@@ -4,6 +4,8 @@ import {
   createPlatformErrorBody,
   defaultPlatformErrorCodeForStatus,
   parsePlatformErrorBody,
+  platformErrorBodyFromCaught,
+  platformErrorBodyFromPayload,
   platformErrorBodyFromText,
   platformErrorBodySchema,
   platformFieldErrorSchema,
@@ -82,4 +84,91 @@ test("platformErrorBodyFromText keeps gateway HTML and 5xx text out of the reade
     message: "The title is required",
   });
   assert.equal(defaultPlatformErrorCodeForStatus(504), "UPSTREAM_UNAVAILABLE");
+});
+
+test("platformErrorBodyFromPayload applies one rule to canonical and legacy HTTP objects", () => {
+  const canonical = platformErrorBodyFromPayload({
+    success: false,
+    error: {
+      code: "UPSTREAM_UNAVAILABLE",
+      message: "The assistant service is temporarily unavailable.",
+      detail: "502 Bad Gateway",
+    },
+  }, { status: 502, correlationId: "req-502" });
+  assert.deepEqual(canonical, {
+    code: "UPSTREAM_UNAVAILABLE",
+    message: "The assistant service is temporarily unavailable.",
+    correlationId: "req-502",
+    detail: "502 Bad Gateway",
+  });
+
+  const html = "<html><body>nginx</body></html>";
+  const legacyGateway = platformErrorBodyFromPayload({ success: false, error: html }, {
+    status: 502,
+    correlationId: "req-legacy",
+  });
+  assert.deepEqual(legacyGateway, {
+    code: "UPSTREAM_UNAVAILABLE",
+    correlationId: "req-legacy",
+    detail: html,
+  });
+
+  assert.deepEqual(platformErrorBodyFromPayload({ success: false, code: 403, message: "Forbidden" }, { status: 403 }), {
+    code: "FORBIDDEN",
+    detail: "Forbidden",
+  });
+  assert.deepEqual(platformErrorBodyFromPayload({ success: false, code: 40301, message: "Missing scope" }, { status: 403 }), {
+    code: "HTTP_40301",
+    message: "Missing scope",
+  });
+});
+
+test("platformErrorBodyFromCaught classifies browser network failures as technical detail", () => {
+  assert.deepEqual(platformErrorBodyFromCaught(new TypeError("Failed to fetch"), "SEND_FAILED"), {
+    code: "NETWORK_UNREACHABLE",
+    detail: "Failed to fetch",
+  });
+  const abort = new Error("The operation was aborted");
+  abort.name = "AbortError";
+  assert.deepEqual(platformErrorBodyFromCaught(abort, "SEND_FAILED"), {
+    code: "NETWORK_UNREACHABLE",
+    detail: "The operation was aborted",
+  });
+  assert.deepEqual(platformErrorBodyFromCaught({ name: "AbortError", message: "The operation was aborted" }, "SEND_FAILED"), {
+    code: "NETWORK_UNREACHABLE",
+    detail: "The operation was aborted",
+  });
+});
+
+test("browser network wording is technical detail even when it crosses a boundary as text", () => {
+  assert.deepEqual(platformErrorBodyFromPayload({ success: false, error: "Failed to fetch" }, { status: 502 }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    detail: "Failed to fetch",
+  });
+  assert.deepEqual(platformErrorBodyFromPayload({ error: { message: "Home preferences store is unavailable" } }, { status: 500 }), {
+    code: "INTERNAL_ERROR",
+    message: "Home preferences store is unavailable",
+  });
+  assert.deepEqual(platformErrorBodyFromPayload({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Form load failed" } }, { status: 500 }), {
+    code: "PANEL_READ_FAILED",
+    message: "Form load failed",
+  });
+  assert.deepEqual(platformErrorBodyFromPayload({ error: { message: "<html><body>nginx</body></html>" } }, { status: 500 }), {
+    code: "INTERNAL_ERROR",
+    detail: "<html><body>nginx</body></html>",
+  });
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: {
+      code: "VALIDATION_ERROR",
+      message: "Request validation failed",
+      correlationId: "nested-req",
+      fieldErrors: [{ field: "name", code: "required" }],
+      ownerSpecific: true,
+    },
+  }, { status: 400 }), {
+    code: "VALIDATION_ERROR",
+    message: "Request validation failed",
+    correlationId: "nested-req",
+    fieldErrors: [{ field: "name", code: "required" }],
+  });
 });

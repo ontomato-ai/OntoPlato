@@ -1,4 +1,4 @@
-import { parsePlatformErrorBody, platformErrorBodyFromText, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { parsePlatformErrorBody, platformErrorBodyFromPayload, platformErrorBodyFromText, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { HttpErrorResponse } from "@ontomato/contracts/http";
 import { workbenchI18n } from "../i18n";
 import { workbenchAuth } from "./auth";
@@ -71,7 +71,8 @@ export class ApiRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly payload: ApiErrorPayload = {}
+    readonly payload: ApiErrorPayload = {},
+    private readonly normalizedProblem?: PlatformErrorBody
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -84,9 +85,9 @@ export class ApiRequestError extends Error {
     return this.payload.code ?? (nested && typeof nested === "object" && "code" in nested && typeof nested.code === "string" ? nested.code : undefined);
   }
 
-  /** Unified error body contract returned by the Workbench HTTP boundary (`{ success: false, error: PlatformErrorBody }`). */
+  /** Unified error body normalized at the Workbench HTTP boundary; `payload` remains the response as received. */
   get problem(): PlatformErrorBody | undefined {
-    return parsePlatformErrorBody(this.payload.error) ?? undefined;
+    return this.normalizedProblem ?? parsePlatformErrorBody(this.payload.error) ?? undefined;
   }
 }
 
@@ -114,32 +115,41 @@ async function createApiRequestError(res: Response, _path: string): Promise<ApiR
   try {
     const contentType = (res.headers.get("content-type") || "").toLowerCase();
     const text = (await res.text()).trim();
+    const correlationId = res.headers.get("x-correlation-id") ?? res.headers.get("x-request-id") ?? undefined;
     const jsonExpected = contentType.includes("json") || text.startsWith("{");
     let unusableJson = false;
     if (jsonExpected) {
-      let payload: ApiErrorPayload | undefined;
+      let parsedBody: unknown;
       try {
-        const parsed = JSON.parse(text) as unknown;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payload = parsed as ApiErrorPayload;
+        parsedBody = JSON.parse(text);
       } catch {
-        payload = undefined;
+        parsedBody = undefined;
+        unusableJson = true;
       }
-      if (payload) {
-        const problem = parsePlatformErrorBody(payload.error);
-        const message = errorMessage(payload, fallback);
-        const fieldSummary = formatFieldErrors(problem?.fieldErrors);
-        return new ApiRequestError(fieldSummary ? `${message}${workbenchErrorPunctuation.detailSeparator}${fieldSummary}` : message, res.status, payload);
+      if (parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)) {
+        const problem = platformErrorBodyFromPayload(parsedBody, {
+          status: res.status,
+          correlationId,
+        });
+        const payload = parsedBody as ApiErrorPayload;
+        const message = problem.message ?? t("platform.errorGenericFallback");
+        const fieldSummary = formatFieldErrors(problem.fieldErrors);
+        return new ApiRequestError(
+          fieldSummary ? `${message}${workbenchErrorPunctuation.detailSeparator}${fieldSummary}` : message,
+          res.status,
+          payload,
+          problem,
+        );
       }
       unusableJson = true;
     }
-    const correlationId = res.headers.get("x-correlation-id") ?? res.headers.get("x-request-id") ?? undefined;
     const problem = platformErrorBodyFromText(text || `HTTP ${res.status}`, {
       status: res.status,
       correlationId,
       treatAsTechnical: !text || text.startsWith("<") || unusableJson,
     });
-    const payload: ApiErrorPayload = { success: false, error: problem };
-    return new ApiRequestError(problem.message ?? t("platform.errorGenericFallback"), res.status, payload);
+    const payload: ApiErrorPayload = { success: false };
+    return new ApiRequestError(problem.message ?? t("platform.errorGenericFallback"), res.status, payload, problem);
   } catch {
     return new ApiRequestError(fallback, res.status);
   }

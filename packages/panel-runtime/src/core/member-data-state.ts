@@ -1,6 +1,7 @@
-import { createPlatformErrorBody, parsePlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { PanelDataState } from "@ontomato/contracts/panel-host";
-import { ApiRequestError } from "@ontomato/platform-core";
+
+export { platformErrorBodyFromCaught as errorBodyFromCaught } from "@ontomato/contracts/error-body";
 
 /** The last successful datum answer for the same target, kept beside a failed or retrying read. */
 export type MemberReadyData = Extract<PanelDataState, { status: "ready" }>;
@@ -25,31 +26,6 @@ export type MemberDataState =
       readonly previous?: MemberReadyData;
     }
   | { status: "awaiting" };
-
-/** Converts a caught client/transport failure into the single `PlatformErrorBody` contract. */
-export function errorBodyFromCaught(reason: unknown, fallbackCode = "READ_FAILED"): PlatformErrorBody {
-  if (reason instanceof ApiRequestError && reason.problem) return reason.problem;
-  const attached = reason && typeof reason === "object"
-    ? parsePlatformErrorBody((reason as { problem?: unknown }).problem)
-    : null;
-  if (attached) return attached;
-  const parsed = parsePlatformErrorBody(reason);
-  if (parsed) return parsed;
-  if (reason instanceof TypeError || reason instanceof SyntaxError) {
-    return createPlatformErrorBody({ code: "NETWORK_UNREACHABLE", detail: reason.message });
-  }
-  const candidate = reason && typeof reason === "object" ? (reason as { code?: unknown; status?: unknown }) : undefined;
-  const code = typeof candidate?.code === "string" && candidate.code.trim()
-    ? candidate.code.trim()
-    : candidate?.status === 409
-      ? "GRAPH_VERSION_CHANGED"
-      : fallbackCode;
-  const text = reason instanceof Error ? reason.message : String(reason);
-  if (reason instanceof ApiRequestError && reason.status >= 500) {
-    return createPlatformErrorBody({ code, detail: text });
-  }
-  return createPlatformErrorBody({ code, message: text });
-}
 
 /** Shows a failed datum beside its last answer and the read that can retry it. */
 export function withMemberReadRetry(result: MemberDataState, previous: MemberReadyData | undefined, retry: () => void): MemberDataState {

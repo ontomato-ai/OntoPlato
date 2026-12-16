@@ -29,12 +29,14 @@ export interface PageCounter {
    * conversation. Omitting `page` opens the conversation directly without docking a side page. `entry.preview` sends it
    * in a new conversation opened as the preview's. A message carrying `attachments` is sent from here, in a new
    * conversation unless `entry` says otherwise, since files cannot travel in the address; the tray is cleared once it went.
+   * Resolving `false` means the counter did not take the text because its navigation was cancelled; rejection means the
+   * send or handoff failed. Any other completion means the counter accepted the text.
    */
   ask(
     agentId: string, text: string, page?: string,
     entry?: { submit: true; newSession?: boolean; pageSkill?: PageSkillContext; preview?: true },
     attachments?: AttachmentTray,
-  ): void | Promise<void>;
+  ): void | boolean | Promise<void | boolean>;
 }
 
 export const pageCounterKey: InjectionKey<PageCounter> = Symbol("page-counter");

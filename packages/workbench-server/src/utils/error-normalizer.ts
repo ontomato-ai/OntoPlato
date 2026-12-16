@@ -4,7 +4,7 @@ import {
   errorBodyParamsSchema,
   isLikelyTechnicalPlatformErrorText,
   parsePlatformErrorBody,
-  platformErrorBodyFromText,
+  platformErrorBodyFromPayload,
   platformFieldErrorSchema,
   type ErrorBodyParams,
   type PlatformErrorBody,
@@ -103,44 +103,6 @@ function asFieldErrors(value: unknown): PlatformFieldError[] | undefined {
   return parsed.length > 0 ? parsed : undefined;
 }
 
-function extractRawCode(record: Record<string, unknown>, status?: number): string | undefined {
-  const direct = asNonEmptyString(record.code);
-  if (direct) return direct;
-  if (record.error && typeof record.error === "object" && !Array.isArray(record.error)) {
-    const nested = asNonEmptyString((record.error as Record<string, unknown>).code);
-    if (nested) return nested;
-  }
-  if (typeof record.code === "number" && Number.isFinite(record.code) && record.code !== 0) {
-    if (record.code === status) return undefined;
-    return `HTTP_${record.code}`;
-  }
-  return undefined;
-}
-
-function extractRawMessage(record: Record<string, unknown>): string | undefined {
-  if (record.error && typeof record.error === "object" && !Array.isArray(record.error)) {
-    const nested = asNonEmptyString((record.error as Record<string, unknown>).message);
-    if (nested) return nested;
-  }
-  return (
-    asNonEmptyString(record.message) ??
-    asNonEmptyString(record.msg) ??
-    asNonEmptyString(record.reason) ??
-    asNonEmptyString(record.error) ??
-    asNonEmptyString(record.title)
-  );
-}
-
-function extractRawDetail(record: Record<string, unknown>): string | undefined {
-  const direct = asNonEmptyString(record.detail);
-  if (direct) return direct;
-  if (record.error && typeof record.error === "object" && !Array.isArray(record.error)) {
-    const nested = asNonEmptyString((record.error as Record<string, unknown>).detail);
-    if (nested) return nested;
-  }
-  return undefined;
-}
-
 function shouldDemoteToDetail(text: string | undefined, status: number, treatAsTechnical?: boolean): boolean {
   if (!text) return false;
   if (treatAsTechnical) return true;
@@ -175,10 +137,12 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
     });
   }
 
-  // Already conforms to the unified contract.
+  // Already conforms to the unified contract. Its explicit message is owner-facing; only an explicit
+  // technical override or technical contents demote it.
   const alreadyUnified = parsePlatformErrorBody(input);
   if (alreadyUnified) {
-    const demote = shouldDemoteToDetail(alreadyUnified.message, status, options.treatAsTechnical);
+    const demote = Boolean(alreadyUnified.message)
+      && (options.treatAsTechnical === true || isLikelyTechnicalPlatformErrorText(alreadyUnified.message!));
     return createPlatformErrorBody({
       code: alreadyUnified.code,
       message: demote ? undefined : alreadyUnified.message,
@@ -239,34 +203,7 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
     });
   }
 
-  if (input && typeof input === "object" && !Array.isArray(input)) {
-    const record = input as Record<string, unknown>;
-    const nestedUnified = parsePlatformErrorBody(record.error);
-    if (nestedUnified) {
-      return normalizeErrorBody(nestedUnified, { ...options, status, correlationId });
-    }
-    const code = extractRawCode(record, status) ?? defaultCodeForStatus(status, options.source);
-    const rawMessage = extractRawMessage(record);
-    const rawDetail = extractRawDetail(record);
-    const params = asParams(record.params);
-    const fieldErrors = asFieldErrors(record.fieldErrors);
-    const demote = shouldDemoteToDetail(rawMessage, status, options.treatAsTechnical);
-    const fallbackDetail =
-      rawDetail ??
-      (demote ? rawMessage : undefined) ??
-      (!rawMessage && status >= 500 ? JSON.stringify(record) : undefined);
-    return createPlatformErrorBody({
-      code,
-      message: demote ? undefined : rawMessage,
-      params,
-      correlationId,
-      detail: fallbackDetail,
-      fieldErrors,
-    });
-  }
-
-  const rawText = typeof input === "string" ? input.trim() : String(input ?? "").trim();
-  return platformErrorBodyFromText(rawText, {
+  return platformErrorBodyFromPayload(input, {
     status,
     correlationId,
     code: defaultCodeForStatus(status, options.source),
@@ -287,22 +224,26 @@ export async function normalizeUpstreamErrorResponse(
     upstreamRes.headers.get("x-correlation-id") ?? upstreamRes.headers.get("x-request-id") ?? undefined;
   const contentType = (upstreamRes.headers.get("content-type") || "").toLowerCase();
   const text = (await upstreamRes.text()).trim();
+  let unusableJson = false;
   if (contentType.includes("json") || text.startsWith("{")) {
     try {
       const parsed: unknown = JSON.parse(text);
-      return normalizeErrorBody(parsed, {
-        ...options,
-        status,
-        correlationId: options.correlationId ?? headerCorrelation,
-      });
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return normalizeErrorBody(parsed, {
+          ...options,
+          status,
+          correlationId: options.correlationId ?? headerCorrelation,
+        });
+      }
+      unusableJson = true;
     } catch {
-      // Fall through to raw text handling below.
+      unusableJson = true;
     }
   }
   return normalizeErrorBody(text || `HTTP ${status}`, {
     ...options,
     status,
     correlationId: options.correlationId ?? headerCorrelation,
-    treatAsTechnical: status >= 500 || isLikelyTechnicalPlatformErrorText(text) || text.startsWith("<"),
+    treatAsTechnical: unusableJson || status >= 500 || isLikelyTechnicalPlatformErrorText(text) || text.startsWith("<"),
   });
 }

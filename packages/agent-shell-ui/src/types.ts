@@ -346,6 +346,10 @@ export interface ShellLabels {
   working: string;
   /** Shown when a message could not be sent; it tells the reader that sending did not complete and to try again. */
   sendFailed?: string;
+  /** Shown when dispatch may have happened but no authoritative outcome came back, so retrying could duplicate it. */
+  sendOutcomeUnknown?: string;
+  /** Shown when the browser never received an HTTP response because the network or connection failed. */
+  sendNetworkUnreachable?: string;
   /** Localized labels for the shared collapsed technical details of a conversation send failure. */
   errorDetails?: Partial<ErrorDisplayLabels>;
   /** Shown on a received message waiting in the session queue for the previous turn to finish. */

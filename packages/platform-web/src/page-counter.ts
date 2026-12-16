@@ -38,13 +38,15 @@ export function providePlatformPageCounter(router: Router) {
           message: text, ...(files && { attachments: files }), ...(entry.pageSkill ? { pageSkillContext: entry.pageSkill } : {}),
         });
         attachments?.clear();
-        await router.push({ path: platformRoutes.chat.path, query: { agentId, sessionId, ...(page ? { page } : {}) } });
-        return;
+        // Once the conversation accepted the message, navigation no longer decides whether the input may clear.
+        await router.push({ path: platformRoutes.chat.path, query: { agentId, sessionId, ...(page ? { page } : {}) } }).catch(() => undefined);
+        return true;
       }
-      void router.push({
+      const failure = await router.push({
         path: platformRoutes.chat.path,
         query: page ? { agentId, prompt: text, page } : { agentId, prompt: text },
       });
+      return !failure;
     },
   } satisfies PageCounter);
 }

@@ -730,6 +730,18 @@ const composerLabels = computed(() => ({
   collapseComposer: t("assistant.collapseComposer"),
   expandComposer: t("assistant.expandComposer"),
   attachments: attachmentLabels(t),
+  sendFailed: t("assistant.sendFailed"),
+  sendOutcomeUnknown: t("assistant.sendOutcomeUnknown"),
+  sendNetworkUnreachable: t("assistant.sendNetworkUnreachable"),
+  errorDetails: {
+    genericMessage: t("platform.errorGenericFallback"),
+    codeLabel: t("platform.errorCodeLabel"),
+    correlationIdLabel: t("platform.errorCorrelationIdLabel"),
+    showDetails: t("platform.errorShowDetails"),
+    hideDetails: t("platform.errorHideDetails"),
+    copyDetails: t("platform.errorCopyDetails"),
+    copied: t("platform.errorDetailsCopied"),
+  },
 }));
 
 /**

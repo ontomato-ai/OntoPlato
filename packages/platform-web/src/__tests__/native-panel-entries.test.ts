@@ -540,19 +540,29 @@ it("keeps the floating composer input and reports a readable send failure throug
       expect(box.element.value).toBe(text);
       expect(mounted.emitted("state")?.at(-1)?.[0]).toMatchObject({ draft: text });
     });
-    const toast = await vi.waitFor(() => {
-      const found = [...document.querySelectorAll<HTMLElement>(".el-message")].at(-1);
-      expect(found?.textContent).toContain("The message was not sent. Your text is still in the input box; try sending it again.");
+    const failure = await vi.waitFor(() => {
+      const found = (app.element as HTMLElement).querySelector<HTMLElement>(region + ' [data-error-code="UPSTREAM_UNAVAILABLE"]');
+      expect(found).not.toBeNull();
       return found!;
     });
-    expect(toast.textContent).not.toContain("<html>");
-    expect(toast.textContent).not.toContain("nginx");
+    expect(app.element.querySelectorAll(region + " [data-error-display]")).toHaveLength(1);
+    expect(failure.querySelector(".fui-error-display-headline")?.textContent)
+      .toBe("The message was not sent. Try sending it again.");
+    expect(failure.textContent).toContain("req-native-502");
+    expect(failure.textContent).not.toContain("<html>");
+    expect(failure.textContent).not.toContain("nginx");
+    expect([...document.querySelectorAll<HTMLElement>(".el-message")]
+      .some(node => node.textContent?.includes("The message was not sent."))).toBe(false);
 
     send.badGateway = false;
     await app.get(region + " button[type=submit]").trigger("click");
     await vi.waitFor(() => {
       expect(dispatched("chat.send")).toHaveLength(3);
       expect(box.element.value).toBe("");
+    });
+    await vi.waitFor(() => {
+      const bubbles = [...(app.element as HTMLElement).querySelectorAll<HTMLElement>(".native-conversation-panel .user-bubble:not(.pending)")];
+      expect(bubbles.at(-1)?.textContent).toContain(text);
     });
   } finally {
     close();

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
-import { parsePlatformErrorBody } from "@ontomato/contracts/error-body";
+import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
+import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
 import type { ShellLabels } from "../types";
 import { usePageCounter } from "../page-counter";
 import { entryAgent, servePageComposerKey, type ComposerEntry, type PageComposerExpand, type PageComposerRequest } from "../page-composer-entry";
@@ -10,6 +11,7 @@ import { composerCandidatesForbidden, composerInitialAgent, readPageComposerCand
 import AgentPicker from "./AgentPicker.vue";
 import ShellComposer from "./ShellComposer.vue";
 import { createAttachmentTray } from "../composer-attachments";
+import { conversationSendErrorDisplayLabels } from "../conversation-send-error";
 
 /**
  * The composer at the foot of a page at its own address: the conversation's own composer, with the agent the counter
@@ -23,7 +25,7 @@ import { createAttachmentTray } from "../composer-attachments";
 const props = defineProps<{
   /** The page's address, as the counter opens it beside the message. */
   page: string;
-  labels: Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed">;
+  labels: Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed" | "sendOutcomeUnknown" | "sendNetworkUnreachable" | "errorDetails">;
   /** The page's own skill declaration, when it has one; it is the one the page hands its conversation too. */
   pageSkill?: PageSkillContext;
 }>();
@@ -104,11 +106,13 @@ watch(agentId, () => tray.clear());
 /** A message carrying files is on its way while they upload; the box holds the next one back. */
 const asking = ref(false);
 const draft = ref("");
+const sendError = ref<PlatformErrorBody | null>(null);
+const sendErrorLabels = computed(() => sendError.value
+  ? conversationSendErrorDisplayLabels(sendError.value, props.labels)
+  : props.labels.errorDetails ?? {});
 
-function sendFailureMessage(reason: unknown): string {
-  const object = reason && typeof reason === "object" ? reason as { problem?: unknown; payload?: { error?: unknown } } : null;
-  const problem = object ? parsePlatformErrorBody(object.problem) ?? parsePlatformErrorBody(object.payload?.error) : null;
-  return problem?.message ?? props.labels.sendFailed ?? (reason instanceof Error ? reason.message : String(reason));
+function sendFailure(reason: unknown): PlatformErrorBody {
+  return platformErrorBodyFromCaught(reason, "SEND_FAILED");
 }
 
 /**
@@ -122,22 +126,38 @@ function candidatesFailureReason(reason: unknown, own: string): string {
   return code === "PAGE_DEFAULT_AGENT_UNAVAILABLE" ? `${own} ${detail}` : detail;
 }
 
-async function ask(text: string) {
+async function submit(text: string, includeTray: boolean, entrySubmit = false) {
   if (!agentId.value) return;
-  const attachments = tray.items.length ? tray : undefined;
+  if (!draft.value) draft.value = text;
+  const attachments = includeTray && tray.items.length ? tray : undefined;
+  sendError.value = null;
   asking.value = true;
   try {
-    if (preview) await counter.ask(agentId.value, text, props.page, { submit: true, newSession: true, pageSkill: props.pageSkill, preview: true }, attachments);
-    else if (newSession) await counter.ask(agentId.value, text, props.page, { submit: true, newSession: true, pageSkill: props.pageSkill }, attachments);
-    else await counter.ask(agentId.value, text, props.page, undefined, attachments);
-    if (draft.value === text) draft.value = "";
-    newSession = false;
-    preview = false;
+    const entryOptions = entrySubmit || newSession || preview
+      ? {
+        submit: true as const,
+        newSession: newSession || preview,
+        pageSkill: props.pageSkill,
+        ...(preview && { preview: true as const }),
+      }
+      : undefined;
+    const accepted = attachments
+      ? await counter.ask(agentId.value, text, props.page, entryOptions, attachments)
+      : await counter.ask(agentId.value, text, props.page, entryOptions);
+    if (accepted !== false && draft.value === text) draft.value = "";
+    if (accepted !== false) {
+      newSession = false;
+      preview = false;
+    }
   } catch (reason) {
-    emit("error", sendFailureMessage(reason));
+    sendError.value = sendFailure(reason);
   } finally {
     asking.value = false;
   }
+}
+
+async function ask(text: string) {
+  await submit(text, true);
 }
 
 /**
@@ -162,14 +182,7 @@ const expand: PageComposerExpand = async (request) => {
   chosen.value = named;
   const text = request.prefill?.trim();
   if (request.submit && text) {
-    try {
-      await counter.ask(named, text, props.page, {
-        submit: true, newSession: request.newSession || preview, pageSkill: props.pageSkill, ...(preview && { preview: true as const }),
-      });
-      preview = false;
-    } catch (reason) {
-      emit("error", reason instanceof Error ? reason.message : String(reason));
-    }
+    await submit(text, false, true);
     return;
   }
   entry.value = { text: request.prefill ?? null, seq: (entry.value?.seq ?? 0) + 1 };
@@ -196,6 +209,7 @@ onBeforeUnmount(() => withdraw?.());
         <AgentPicker variant="pill" :agents="agents" :agent-id="agentId" :label="labels.agent" @select="chosen = $event" />
       </template>
     </ShellComposer>
+    <ErrorDisplay v-if="sendError" class="page-ask-send-error" :error="sendError" :labels="sendErrorLabels" />
   </div>
 </template>
 
@@ -215,10 +229,17 @@ onBeforeUnmount(() => withdraw?.());
   box-sizing: border-box;
   pointer-events: none;
 }
-.page-ask-error {
+.page-ask-error,
+.page-ask-send-error {
   pointer-events: auto;
   width: min(760px, 100%);
   margin: 0 auto var(--spacing-xs);
+}
+.page-ask-send-error {
+  margin-top: var(--spacing-xs);
+  margin-bottom: 0;
+}
+.page-ask-error {
   padding: var(--spacing-xs) var(--spacing-md);
   box-sizing: border-box;
   border: 1px solid var(--el-color-danger-light-5, var(--el-color-danger));

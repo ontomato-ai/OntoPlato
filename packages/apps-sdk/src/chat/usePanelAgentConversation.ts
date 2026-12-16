@@ -19,6 +19,7 @@ import { usePanelContext } from "@ontomato/panel-runtime/core/context";
 import { useMember, useMemberParam, useMemberRead } from "@ontomato/panel-runtime/core/member";
 import type { MemberDataAppendConsume, MemberDataObserveOptions } from "@ontomato/panel-runtime/core/direct";
 import { errorBodyFromCaught, type MemberDataState } from "@ontomato/panel-runtime/core/member-data-state";
+import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
 import { createPlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { sameSubmissionValue } from "@ontomato/panel-runtime/core/operation-binding";
 import { agentSessionRunUsage, createAgentSessionReadState, orderAgentSessionProcess, type AgentSessionReplyValue } from "./session-read";
@@ -36,6 +37,7 @@ interface ConversationOptions {
   otherApplication?: () => string;
   loadFailed: () => string;
   sendFailed: () => string;
+  sendOutcomeUnknown: () => string;
   error: (message: string) => void;
   complete: (result: AgentRunComplete) => void;
   sessionChanged: (id: string | null) => void;
@@ -123,6 +125,16 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       ?? (reason instanceof Error ? reason.message : String(reason));
     options.error(message);
     return message;
+  }
+
+  function clearSendError() {
+    sendError.value = null;
+  }
+
+  function recordSendFailure(reason: unknown) {
+    const failure = errorBodyFromCaught(reason, "SEND_FAILED");
+    sendError.value = failure;
+    return failure;
   }
 
   function clearPresentation() {
@@ -325,30 +337,16 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     }, path.length > 1 || path[0].selection ? { memberPath: path } : undefined);
     if (receipt.decision === "cancel") return null;
     const response = receipt.response;
-    if (response.kind === "not-dispatched") {
-      const err = new Error(response.message) as Error & { code?: string };
-      err.code = response.code;
-      throw err;
-    }
+    if (response.kind === "not-dispatched") throw panelOperationNotDispatchedError(response);
     const outcome = response.outcome;
     if (outcome?.kind === "success") return { receipt, data: outcome.data };
-    const err = new Error(outcome && "message" in outcome ? outcome.message : options.loadFailed()) as Error & {
-      code?: string;
-      problem?: PlatformErrorBody;
-    };
-    if (outcome && "code" in outcome && typeof outcome.code === "string") err.code = outcome.code;
-    if (outcome?.kind === "unknown") {
-      err.problem = createPlatformErrorBody({ code: "ACTION_OUTCOME_UNKNOWN", message: outcome.message });
-    } else if (outcome && "error" in outcome && outcome.error) {
-      err.problem = { ...outcome.error, message: outcome.error.message ?? outcome.message };
-    }
-    throw err;
+    const fallback = name === "cancel" ? options.loadFailed() : options.sendFailed();
+    throw panelOperationOutcomeError(outcome, fallback, options.sendOutcomeUnknown());
   }
 
   async function deliver(
     text: string,
     reply?: { replyTo: string; selectedOption?: number },
-    restoreDraft?: () => void,
     /** Puts the files the message carries into the conversation once it exists; an answer carries none. */
     attach?: (sessionId: string) => Promise<UserAttachment[]>,
   ) {
@@ -388,10 +386,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         if (sequence !== sendSequence || sessionId.value || !stillInContext()) return null;
         const created = await write("createSession", AGENT_DEFINITION, selectedAgent, creation);
         if (sequence !== sendSequence || sessionId.value || !stillInContext()) return null;
-        if (!created) {
-          restoreDraft?.();
-          return null;
-        }
+        if (!created) return null;
         id = runtimeIdSchema.parse(created.data.sessionId);
         const clear = reads.holdInitialTail(id);
         try {
@@ -415,10 +410,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       const selection = current.value;
       const result = await write(reply ? "answer" : "send", AGENT_SESSION, id, input);
       if (!selection || current.value !== selection || sequence !== sendSequence) return null;
-      if (!result) {
-        if (stillInContext()) restoreDraft?.();
-        return null;
-      }
+      if (!result) return null;
       const delivery = messageReceipt.parse(result.data.delivery);
       if (delivery.delivery !== "receipt") {
         observeRun(selection, delivery.runId);
@@ -433,10 +425,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         if (reason instanceof Error && (reason as { code?: string }).code === "CONFIRMATION_ALREADY_SETTLED") {
           void reader.refreshTail();
         }
-        const failure = errorBodyFromCaught(reason, "SEND_FAILED");
-        report(reason, failure);
-        sendError.value = failure;
-        restoreDraft?.();
+        recordSendFailure(reason);
       }
       return null;
     } finally {
@@ -570,6 +559,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     initialInstruction,
     hasInitialInstruction: computed(() => olderCursor.value !== null || messages.value.some(row => row.message.role === "user")),
     deliver,
+    clearSendError,
+    recordSendFailure,
     cancel,
     cancelRun,
     loadOlder: reads.loadOlder,

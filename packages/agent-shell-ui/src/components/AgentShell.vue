@@ -3,6 +3,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, s
 import { PanelLeft, PanelRightOpen, X } from "lucide-vue-next";
 import { ElDrawer } from "@ontomato/foundation-ui/overlay";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { displayPlacementKey, shellContextKey, shellQuestions, type ShellContext } from "../context";
 import { entryAgent, servePageComposerKey, type ComposerEntry, type PageComposerExpand, type PageComposerRequest } from "../page-composer-entry";
 import { displayLink, type ConversationDisplay, type DisplayPage } from "../conversation-display";
@@ -59,6 +60,8 @@ const props = withDefaults(
     conversationReady?: boolean;
     conversationBusy?: boolean;
     conversationSending?: boolean;
+    /** The last failed send initiated from the full-page composer, structured for its inline details. */
+    pageSendError?: PlatformErrorBody | null;
     continueConversation?: ShellContext["continueConversation"];
     labels: ShellLabels;
     feedback?: ShellFeedbackPort;
@@ -437,6 +440,7 @@ onMounted(() => {
       :view="display.view.value"
       :busy="conversationBusy ?? false"
       :sending="sending"
+      :send-error="pageSendError ?? null"
       :entry="entry"
       :disabled="!conversationReady"
       :tray="pageTray"

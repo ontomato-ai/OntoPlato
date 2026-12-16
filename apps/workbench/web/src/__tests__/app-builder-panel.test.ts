@@ -143,7 +143,28 @@ const members = Object.fromEntries(
 
 const chatProjection = projections.get("builtin-product-app-builder-chat")!;
 
-function readBuilderChat(request: Sent, options: { running?: boolean } = {}) {
+type AcceptedChatMessage = {
+  id: string;
+  runId: string;
+  messageSeq: number;
+  contextSeq: number;
+  message: { role: "user"; content: string; timestamp: number };
+};
+type AcceptedChatRun = {
+  id: string;
+  status: "stopped";
+  stopReason: "stop";
+  errorMessage: null;
+  answerMessageId: null;
+  createdAt: string;
+  finishedAt: string;
+  process: [];
+};
+
+function readBuilderChat(
+  request: Sent,
+  options: { running?: boolean; acceptedMessages?: Map<string, AcceptedChatMessage[]>; acceptedRuns?: Map<string, AcceptedChatRun[]> } = {},
+) {
   const read = frameDatum(request, "chat", chatProjection);
   if (!read) return;
   if (read.dataName === "candidates") {
@@ -165,13 +186,17 @@ function readBuilderChat(request: Sent, options: { running?: boolean } = {}) {
   if (read.dataName !== "history") return;
 
   if (sessionId !== SESSION_ID) {
+    const messages = options.acceptedMessages?.get(sessionId) ?? [];
+    const runs = options.acceptedRuns?.get(sessionId) ?? [];
+    const latest = runs.at(-1) ?? null;
     return read.ready(agentSessionHistoryValueSchema.parse({
       session: {
         id: sessionId, agentId: AGENT_ID, applicationId: APP_ID, title: "New orders conversation",
-        createdAt: TIMESTAMP, updatedAt: TIMESTAMP, latestRun: null,
+        createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
+        latestRun: latest ? { id: latest.id, status: latest.status, stopReason: latest.stopReason } : null,
       },
-      messages: [], pendingQuestions: [], runs: [], latestRun: null, replyPosition: null,
-      page: { messageSeq: 0, olderCursor: null, nextCursor: null, throughCursor: "new-cursor" },
+      messages, pendingQuestions: [], runs, latestRun: null, replyPosition: null,
+      page: { messageSeq: messages.length, olderCursor: null, nextCursor: null, throughCursor: `new-cursor:${messages.length}` },
     }));
   }
 
@@ -326,8 +351,6 @@ afterEach(() => {
 });
 
 const NEW_CHAT_SESSION_ID = "88888888-8888-4888-8888-888888888888";
-const NEW_CHAT_RUN_ID = "99999999-9999-4999-9999-999999999999";
-const NEW_CHAT_MESSAGE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 function builderChatOperations() {
   const descriptor = (handlerRef: string, input: "agentTarget" | "sessionTarget") => ({
@@ -382,7 +405,9 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
     history: createMemoryHistory(),
     routes: [{ path: use.path, component: { template: "<div />" } }],
   });
-  const preparations = new Map<string, { operationId: string; call: { input?: Record<string, unknown> } }>();
+  const preparations = new Map<string, { operationId: string; call: { input?: Record<string, unknown>; target?: { primaryKey?: string } } }>();
+  const acceptedMessages = new Map<string, AcceptedChatMessage[]>();
+  const acceptedRuns = new Map<string, AcceptedChatRun[]>();
   const sent = installPlatform((request: Sent) => {
     const { path } = request;
     if (path === `/api/assistant/sessions/${SESSION_ID}/feedback` && request.method === "GET") {
@@ -405,6 +430,23 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         kind: "empty", appId: "app-orders", materialized: true, workspaceId: "workspace-orders",
         entries: [], activeEntryId: null, previewContext: { kind: "preview" },
       });
+    }
+    if (path === "/api/product-panels/live-reads") {
+      const { reads } = request.body as { reads: Array<{ dataName?: string; inputs?: { sessionTarget?: { primaryKey?: string } } }> };
+      const index = reads.findIndex((read) => read.dataName === "taskSnapshot");
+      return new Response(new ReadableStream({
+        start(controller) {
+          if (index >= 0) {
+            const sessionId = reads[index]!.inputs?.sessionTarget?.primaryKey ?? SESSION_ID;
+            const frame = {
+              kind: "value",
+              index,
+              response: { status: "ready", value: { sessionId, tasks: [], queuedRuns: [], preparationFailures: [] } },
+            };
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(frame)}\n\n`));
+          }
+        },
+      }), { headers: { "content-type": "text/event-stream" } });
     }
     if (request.method === "POST" && path === "/api/panel-operations/intents") {
       const body = request.body as { operationId: string; call: { input?: Record<string, unknown> } };
@@ -435,12 +477,31 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         const deleted = (preparation.call as { target?: { primaryKey?: string } }).target?.primaryKey;
         listedApps = listedApps.filter((id) => id !== deleted);
       }
+      const messageId = randomUUID();
+      const runId = randomUUID();
+      if (preparation.operationId === "chat.send") {
+        const targetSession = preparation.call.target?.primaryKey ?? NEW_CHAT_SESSION_ID;
+        const content = typeof preparation.call.input?.message === "string" ? preparation.call.input.message : "";
+        const messages = acceptedMessages.get(targetSession) ?? [];
+        const runs = acceptedRuns.get(targetSession) ?? [];
+        const seq = messages.length + 1;
+        messages.push({
+          id: messageId, runId, messageSeq: seq, contextSeq: seq,
+          message: { role: "user", content, timestamp: seq },
+        });
+        runs.push({
+          id: runId, status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: null,
+          createdAt: TIMESTAMP, finishedAt: TIMESTAMP, process: [],
+        });
+        acceptedMessages.set(targetSession, messages);
+        acceptedRuns.set(targetSession, runs);
+      }
       const data = preparation.operationId === "chat.createSession"
         ? { sessionId: NEW_CHAT_SESSION_ID }
         : preparation.operationId === "chat.send"
           ? {
-              sessionId: NEW_CHAT_SESSION_ID,
-              delivery: { messageId: NEW_CHAT_MESSAGE_ID, runId: NEW_CHAT_RUN_ID, delivery: "run", status: "running" },
+              sessionId: preparation.call.target?.primaryKey ?? NEW_CHAT_SESSION_ID,
+              delivery: { messageId, runId, delivery: "run", status: "completed" },
             }
           : {};
       return Response.json({
@@ -468,7 +529,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         }
         return Response.json({ status: "ready", value: {} });
       }
-      if (member === "chat") return readBuilderChat(request, { running: true }) ?? nothingAt(request);
+      if (member === "chat") return readBuilderChat(request, { running: true, acceptedMessages, acceptedRuns }) ?? nothingAt(request);
       if (member === "projects") {
         projectsReads += 1;
         if (listedApps.length === 0) return Response.json({ status: "empty" });
@@ -510,6 +571,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
             label: "Orders Portal",
             fields: { shortHeadCommit: "abc1234", busyLabel: "Busy" },
             outputs: {
+              appId: "app-orders",
               name: "Orders Portal",
               icon: "package",
               published: false,
@@ -674,7 +736,7 @@ describe("builtin-product-app-builder three-column panel", () => {
       "the project read tried again for the created session",
     );
     const failure = () => mounted.element.querySelector<HTMLElement>('[data-error-code="UPSTREAM_UNAVAILABLE"]')!;
-    expect(failure().textContent).toContain("The message was not sent. Your text is still in the input box; try sending it again.");
+    expect(failure().textContent).toContain("The message was not sent. Try sending it again.");
     expect(failure().textContent).toContain("UPSTREAM_UNAVAILABLE");
     expect(failure().textContent).toContain("req-builder-502");
     expect(failure().textContent).not.toContain("<html>");
@@ -705,6 +767,11 @@ describe("builtin-product-app-builder three-column panel", () => {
     await waitFor(
       () => textarea().value === "",
       "the composer cleared after the retry was accepted",
+    );
+    await waitFor(
+      () => [...mounted.element.querySelectorAll<HTMLElement>(".user-bubble:not(.pending)")]
+        .some((bubble) => bubble.textContent?.includes(text)),
+      "the recovered send is visible as its accepted user message",
     );
     expect(mounted.element.querySelector('[data-error-code="UPSTREAM_UNAVAILABLE"]')).toBeNull();
   });
@@ -871,6 +938,7 @@ describe("builtin-product-app-builder three-column panel", () => {
                 busyLabel: "Idle",
               },
               outputs: {
+                appId: "app-orders",
                 name: "Orders Portal",
                 icon: "package",
                 published: false,
@@ -1295,6 +1363,7 @@ describe("builtin-product-app-builder three-column panel", () => {
               label: "Orders Portal",
               fields: { shortHeadCommit: "abc1234", busyLabel: "Idle" },
               outputs: {
+                appId: "app-orders",
                 name: "Orders Portal",
                 icon: "package",
                 published: false,
@@ -1475,7 +1544,7 @@ describe("builtin-product-app-builder three-column panel", () => {
               primaryKey: "app-orders",
               label: "Orders Portal",
               fields: { shortHeadCommit: "abc1234", busyLabel: "Idle" },
-              outputs: { name: "Orders Portal", icon: "package", published: false, headCommit: WORKSPACE_COMMIT, busy: false, activeRunCount: 0, otherActiveRunCount: 0, previewEntriesJson: "[]" },
+              outputs: { appId: "app-orders", name: "Orders Portal", icon: "package", published: false, headCommit: WORKSPACE_COMMIT, busy: false, activeRunCount: 0, otherActiveRunCount: 0, previewEntriesJson: "[]" },
             },
           });
         }

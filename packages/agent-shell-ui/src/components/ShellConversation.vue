@@ -12,6 +12,7 @@ import MessageAttachments from "./MessageAttachments.vue";
 import { createAttachmentTray, type AttachmentTray } from "../composer-attachments";
 import type { ComposerEntry } from "../page-composer-entry";
 import { writtenText } from "../page-context";
+import { conversationSendErrorDisplayLabels } from "../conversation-send-error";
 import ShellQuestions from "./ShellQuestions.vue";
 import ShellResponse from "./ShellResponse.vue";
 import AgentAvatar from "./AgentAvatar.vue";
@@ -56,10 +57,9 @@ watch(() => props.agent?.id, () => tray.clear());
 watch(() => props.sessionId, (_, previous) => { if (previous !== null) tray.clear(); });
 const shell = inject(shellContextKey)!;
 const labels = computed(() => shell.labels.value);
-const sendErrorLabels = computed(() => ({
-  ...labels.value.errorDetails,
-  genericMessage: labels.value.sendFailed ?? labels.value.errorDetails?.genericMessage,
-}));
+const sendErrorLabels = computed(() => props.sendError
+  ? conversationSendErrorDisplayLabels(props.sendError, labels.value)
+  : labels.value.errorDetails ?? {});
 const questionHome = ref<HTMLElement | null>(null);
 const questionTarget = computed(() => props.questionDock ?? questionHome.value);
 /** The reader's message as written: the page or file line it carries is the agent's, not shown in the bubble. */
@@ -273,6 +273,7 @@ async function send(text: string) {
         <div ref="questionHome" style="display: contents" />
         <div v-if="$slots['composer-context']" class="composer-context"><slot name="composer-context" /></div>
         <ShellComposer ref="emptyComposer" :key="composerKey" v-model:draft="draft" :busy="busy" :sending="sending" :disabled="!agent?.enabled" autofocus :labels="labels" :tray="tray" :entry="entry" @send="send" @stop="emit('stop')" />
+        <ErrorDisplay v-if="sendError" class="send-error" :error="sendError" :labels="sendErrorLabels" />
         <div v-if="starterPrompts.length" class="starter-prompts">
           <button
             v-for="(prompt, index) in starterPrompts"
@@ -285,7 +286,6 @@ async function send(text: string) {
             {{ prompt }}
           </button>
         </div>
-        <ErrorDisplay v-if="sendError" class="send-error" :error="sendError" :labels="sendErrorLabels" />
       </div>
     </div>
     <template v-else>
@@ -347,12 +347,12 @@ async function send(text: string) {
         >
           <ArrowDown :size="16" />
         </button>
-        <ErrorDisplay v-if="sendError" class="send-error" :error="sendError" :labels="sendErrorLabels" />
         <div ref="questionHome" style="display: contents" />
         <div v-if="$slots['composer-context']" class="composer-context"><slot name="composer-context" /></div>
         <div @click="expandFromComposer">
           <ShellComposer :key="composerKey" v-model:draft="draft" :busy="busy" :sending="sending" :disabled="!agent?.enabled" :floating="collapsed" :min-lines="collapsed ? 1 : undefined" :labels="labels" :tray="tray" :entry="entry" @send="send" @stop="emit('stop')" />
         </div>
+        <ErrorDisplay v-if="sendError" class="send-error" :error="sendError" :labels="sendErrorLabels" />
       </div>
     </template>
     <Teleport v-if="questionTarget" :to="questionTarget">

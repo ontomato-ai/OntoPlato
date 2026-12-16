@@ -73,6 +73,51 @@ describe("web API errors", () => {
     });
   });
 
+  it("preserves an explicit owner message in a canonical 502 body and fills correlation from response headers", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      success: false,
+      error: { code: "UPSTREAM_UNAVAILABLE", message: "The assistant service is temporarily unavailable.", detail: "502 Bad Gateway" },
+    }), {
+      status: 502,
+      headers: { "Content-Type": "application/json", "X-Request-ID": "req-json-502" },
+    })));
+
+    await expect(nodeApiPost("/x", {})).rejects.toMatchObject({
+      message: "The assistant service is temporarily unavailable.",
+      problem: {
+        code: "UPSTREAM_UNAVAILABLE",
+        message: "The assistant service is temporarily unavailable.",
+        correlationId: "req-json-502",
+        detail: "502 Bad Gateway",
+      },
+    });
+  });
+
+  it("demotes legacy JSON gateway text while keeping readable legacy client messages", async () => {
+    const html = "<html><body>nginx</body></html>";
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(jsonResponse(502, { success: false, error: html }))
+      .mockResolvedValueOnce(jsonResponse(403, { success: false, code: 40301, message: "Missing scope" })));
+
+    await expect(nodeApiPost("/x", {})).rejects.toMatchObject({
+      problem: { code: "UPSTREAM_UNAVAILABLE", detail: html },
+    });
+    await expect(nodeApiPost("/x", {})).rejects.toMatchObject({
+      problem: { code: "HTTP_40301", message: "Missing scope" },
+    });
+  });
+
+  it("keeps a readable explicit legacy error-object message available on a 500 response", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(500, {
+      error: { message: "Home preferences store is unavailable" },
+    })));
+
+    await expect(nodeApiPost("/x", {})).rejects.toMatchObject({
+      message: "Home preferences store is unavailable",
+      problem: { code: "INTERNAL_ERROR", message: "Home preferences store is unavailable" },
+    });
+  });
+
   it("keeps malformed JSON and empty gateway bodies out of the reader-facing message", async () => {
     vi.stubGlobal("fetch", vi.fn()
       .mockResolvedValueOnce(new Response("{not json", { status: 400, headers: { "Content-Type": "application/json" } }))

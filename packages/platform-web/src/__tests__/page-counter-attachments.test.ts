@@ -23,7 +23,7 @@ const { providePlatformPageCounter } = await import("../page-counter");
  * A message written at a page's foot normally travels to the conversation in its address. Files cannot: a message that
  * carries them is sent from the page, in a new conversation, with the files put into it first.
  */
-it("sends a message carrying files from the page, in a new conversation, after uploading them", async () => {
+it("sends a message carrying files from the page in a new conversation even when navigation after acceptance fails", async () => {
   const push = vi.fn(async () => undefined);
   let counter: PageCounter | undefined;
   const Child = defineComponent({ setup() { counter = inject(pageCounterKey); return () => null; } });
@@ -34,8 +34,9 @@ it("sends a message carrying files from the page, in a new conversation, after u
   await tray.add([new File(["a,b"], "rows.csv", { type: "text/csv" })]);
   const stored: UserAttachment = { path: "inputs/rows.csv", name: "rows.csv", size: 3, mediaType: "text/csv" };
   client.uploadInput.mockResolvedValue(stored);
+  push.mockRejectedValueOnce(new Error("navigation cancelled after acceptance"));
 
-  await counter!.ask("agent-1", "How many rows?", "/reports", undefined, tray);
+  await expect(counter!.ask("agent-1", "How many rows?", "/reports", undefined, tray)).resolves.toBe(true);
 
   expect(client.createSession).toHaveBeenCalledWith("agent-1");
   expect(client.uploadInput).toHaveBeenCalledWith("session-1", expect.any(Blob), "rows.csv");

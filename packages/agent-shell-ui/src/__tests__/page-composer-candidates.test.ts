@@ -33,8 +33,18 @@ vi.mock("../components/AgentPicker.vue", () => ({
 const labels = {
   placeholder: "Ask", send: "Send", stop: "Stop", agent: "Agent",
   pageAgentUnavailable: "This page's agent is unavailable", collapseComposer: "Hide", expandComposer: "Ask about this page",
-  sendFailed: "The message was not sent. Your text is still in the input box; try sending it again.",
-} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed">;
+  sendFailed: "The message was not sent. Try sending it again.",
+  sendNetworkUnreachable: "Could not connect to the service. Try again later.",
+  errorDetails: {
+    genericMessage: "Request failed. Please try again.",
+    codeLabel: "Error code",
+    correlationIdLabel: "Correlation ID",
+    showDetails: "Technical details",
+    hideDetails: "Hide technical details",
+    copyDetails: "Copy details",
+    copied: "Copied",
+  },
+} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed" | "sendNetworkUnreachable" | "errorDetails">;
 
 const agent = (id: string, name: string): AgentHostAgent => ({ id, name, description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } });
 const pageContext = (applicationId: string, entryKey: string, pageKey: string, memberPath: PageSkillContext["memberPath"] = []): PageSkillContext => ({
@@ -439,13 +449,18 @@ it("keeps the written text through a gateway failure and clears it only after th
   });
   drawn.ask.mockRejectedValueOnce(failure);
   drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
-  await vi.waitFor(() => expect(drawn.errors).toEqual([labels.sendFailed]));
+  await vi.waitFor(() => expect(drawn.root.querySelector('[data-error-code="UPSTREAM_UNAVAILABLE"]')).not.toBeNull());
+  expect(drawn.errors).toEqual([]);
   expect(box(drawn.root)!.value).toBe(text);
-  expect(drawn.errors[0]).not.toContain("<html>");
+  expect(drawn.root.querySelectorAll("[data-error-display]")).toHaveLength(1);
+  expect(drawn.root.querySelector(".fui-error-display-headline")?.textContent).toBe(labels.sendFailed);
+  expect(drawn.root.querySelector("[data-error-detail-body]")).toBeNull();
 
+  drawn.ask.mockResolvedValueOnce(true);
   drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
   await vi.waitFor(() => expect(box(drawn.root)!.value).toBe(""));
   expect(drawn.ask).toHaveBeenCalledTimes(2);
+  expect(drawn.root.querySelector("[data-error-display]")).toBeNull();
 });
 
 it("keeps an edit made while a send is waiting when that send succeeds", async () => {

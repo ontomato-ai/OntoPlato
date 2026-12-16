@@ -23,6 +23,7 @@ export { pagePaneElementKey, useConversationContinuation } from "./context";
 export { pageContextLine, pageLineAddress, pageMoved, samePageAddress, writtenText, type PageContext, type PageFormSnapshot, type PageHighlight, type PageLinePrompts, type PageSelection } from "./page-context";
 export { pageCounterKey, usePageCounter, type PageCounter } from "./page-counter";
 export { createAttachmentTray, type AttachmentRefusalReason, type AttachmentTray, type PendingAttachment } from "./composer-attachments";
+export { conversationSendErrorDisplayLabels, conversationSendErrorHeadline } from "./conversation-send-error";
 export { panelChatHostKey, usePanelChatHost, type PanelChatHost } from "./panel-chat";
 export { entryAgent, servePageComposerKey, type ComposerEntry, type EntryAgentResolution, type PageComposerExpand, type PageComposerRequest, type ServePageComposer } from "./page-composer-entry";
 export { composerCandidatesForbidden, composerInitialAgent, readPageComposerCandidates, type PageComposerCandidates } from "./page-composer-candidates";

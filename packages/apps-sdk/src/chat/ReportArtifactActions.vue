@@ -7,6 +7,9 @@ import { isReportArtifactPath } from "@ontomato/contracts/agent-artifact-markdow
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import { appIcon } from "@ontomato/foundation-ui/icons";
 import OperationButton from "../base/OperationButton.vue";
+import { conversationSendErrorHeadline } from "@ontomato/agent-shell-ui";
+import { platformErrorBodyFromCaught } from "@ontomato/contracts/error-body";
+import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
 import type { OperationOutcome } from "@ontomato/panel-runtime/core/operation-dispatch";
 import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 
@@ -29,6 +32,7 @@ const props = defineProps<{
 const emit = defineEmits<{ openDashboard: [id: string] }>();
 
 const { t } = useI18n();
+const shellLabels = useShellLabels();
 const panel = inject(panelContextKey, null);
 const downloading = ref(false);
 const creating = ref(false);
@@ -59,6 +63,11 @@ function notify(kind: "success" | "error", text: string) {
 
 function reportError(error: unknown) {
   notify("error", error instanceof Error ? error.message : String(error));
+}
+
+function reportSendError(error: unknown) {
+  const problem = platformErrorBodyFromCaught(error, "SEND_FAILED");
+  notify("error", conversationSendErrorHeadline(problem, shellLabels.value));
 }
 
 async function openCreatedDashboard(id: string, skippedCharts = 0) {
@@ -128,7 +137,7 @@ async function handleCreatePpt() {
   try {
     await props.createPpt(t("conversationResults.pptRequest", { source: props.artifact.path }));
   } catch (error) {
-    reportError(error);
+    reportSendError(error);
   } finally {
     creatingPpt.value = false;
   }

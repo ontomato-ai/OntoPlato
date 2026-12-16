@@ -11,11 +11,14 @@ import {
   readPageComposerCandidates,
   servePageComposerKey,
   usePageCounter,
+  conversationSendErrorDisplayLabels,
   type AgentHostAgent,
   type ComposerEntry,
   type PageComposerExpand,
 } from "@ontomato/agent-shell-ui";
 import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
+import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
 import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
 
 /**
@@ -88,6 +91,7 @@ const serve = inject(servePageComposerKey, null);
 
 const opening = ref(false);
 const failure = shallowRef<Error | null>(null);
+const sendError = shallowRef<PlatformErrorBody | null>(null);
 
 const buttonLabel = computed(() => {
   if (props.labelKey) return panel.t(props.labelKey);
@@ -139,6 +143,25 @@ const inlineEntry = shallowRef<ComposerEntry | null>(null);
 let pendingExpand: PanelConversationEntry | null = null;
 let loadSeq = 0;
 let newSession = false;
+const sendingInline = ref(false);
+const inlineDraftText = ref("");
+let inlineDraftRevision = 0;
+function setInlineDraft(value: string) {
+  if (inlineDraftText.value === value) return;
+  inlineDraftText.value = value;
+  inlineDraftRevision++;
+}
+const inlineDraft = computed({ get: () => inlineDraftText.value, set: setInlineDraft });
+
+/** Only the still-unchanged draft of this submission can be restored; a newer edit stays the reader's. */
+function takeInlineDraft(message: string) {
+  const previous = inlineDraftText.value || message;
+  setInlineDraft("");
+  const revision = inlineDraftRevision;
+  return () => {
+    if (revision === inlineDraftRevision) setInlineDraft(previous);
+  };
+}
 
 const inlinePlaceholder = computed(() => {
   if (props.placeholderKey) {
@@ -153,7 +176,22 @@ const inlineLabels = computed(() => ({
   send: t("assistant.send"),
   stop: t("assistant.stop"),
   agent: t("assistant.agent"),
+  sendFailed: t("assistant.sendFailed"),
+  sendOutcomeUnknown: t("assistant.sendOutcomeUnknown"),
+  sendNetworkUnreachable: t("assistant.sendNetworkUnreachable"),
+  errorDetails: {
+    genericMessage: t("platform.errorGenericFallback"),
+    codeLabel: t("platform.errorCodeLabel"),
+    correlationIdLabel: t("platform.errorCorrelationIdLabel"),
+    showDetails: t("platform.errorShowDetails"),
+    hideDetails: t("platform.errorHideDetails"),
+    copyDetails: t("platform.errorCopyDetails"),
+    copied: t("platform.errorDetailsCopied"),
+  },
 }));
+const sendErrorLabels = computed(() => sendError.value
+  ? conversationSendErrorDisplayLabels(sendError.value, inlineLabels.value)
+  : inlineLabels.value.errorDetails);
 
 const activeAgentId = computed(() => chosen.value ?? agents.value[0]?.id ?? null);
 
@@ -235,18 +273,28 @@ watch(
 onBeforeUnmount(() => withdrawComposer?.());
 
 async function sendInline(text: string, submit = false) {
-  if (props.disabled || !counter || !activeAgentId.value) return;
+  if (props.disabled || !counter || !activeAgentId.value || sendingInline.value) return;
   const pageAddress = props.attachPage ? panel.instance.pageContext.value.url : undefined;
+  const ownsDraft = !inlineDraftText.value || inlineDraftText.value === text;
+  const restore = ownsDraft ? takeInlineDraft(text) : undefined;
+  sendError.value = null;
+  sendingInline.value = true;
   try {
     // A sent entry carries the page's placement like the foot composer's send: the session opens with this page beside it.
-    if (submit || newSession) await counter.ask(activeAgentId.value, text, pageAddress, { submit: true, newSession, pageSkill: panel.instance.pageSkill ?? undefined });
-    else await counter.ask(activeAgentId.value, text, pageAddress);
+    const accepted = submit || newSession
+      ? await counter.ask(activeAgentId.value, text, pageAddress, { submit: true, newSession, pageSkill: panel.instance.pageSkill ?? undefined })
+      : await counter.ask(activeAgentId.value, text, pageAddress);
+    if (accepted === false) {
+      restore?.();
+      return;
+    }
     newSession = false;
     emit("sent", text);
   } catch (reason) {
-    const error = reason instanceof Error ? reason : new Error(String(reason));
-    failure.value = error;
-    emit("error", error);
+    sendError.value = platformErrorBodyFromCaught(reason, "SEND_FAILED");
+    restore?.();
+  } finally {
+    sendingInline.value = false;
   }
 }
 </script>
@@ -255,7 +303,9 @@ async function sendInline(text: string, submit = false) {
   <div v-if="presentation === 'inline'" class="sdk-conversation-entry sdk-conversation-entry-inline">
     <ShellComposer
       v-if="agents.length"
+      v-model:draft="inlineDraft"
       :busy="false"
+      :sending="sendingInline"
       :disabled="disabled || !activeAgentId"
       :min-lines="minLines"
       :labels="inlineLabels"
@@ -280,6 +330,7 @@ async function sendInline(text: string, submit = false) {
         </slot>
       </template>
     </ShellComposer>
+    <ErrorDisplay v-if="sendError" class="sdk-conversation-entry-send-error" :error="sendError" :labels="sendErrorLabels" />
     <p v-if="failure" role="alert" class="sdk-conversation-entry-error">{{ failure.message }}</p>
   </div>
   <div v-else class="sdk-conversation-entry">
@@ -323,7 +374,9 @@ async function sendInline(text: string, submit = false) {
 .sdk-conversation-entry-inline {
   align-self: stretch;
   display: flex;
+  flex-direction: column;
   width: 100%;
+  gap: var(--spacing-xs, 4px);
 }
 
 .sdk-conversation-entry-btn {

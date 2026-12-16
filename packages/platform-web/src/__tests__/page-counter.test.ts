@@ -1,0 +1,47 @@
+import { afterEach, expect, it } from "vitest";
+import { createApp, defineComponent, h, inject, type App } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
+import { pageCounterKey, type PageCounter } from "@ontomato/agent-shell-ui";
+import { platformRoutes } from "@ontomato/platform-shell/routes";
+import { providePlatformPageCounter } from "../page-counter";
+
+let app: App | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  document.body.innerHTML = "";
+});
+
+it("keeps a page handoff unsent when the real router cancels it and completes the same handoff after recovery", async () => {
+  const page = { path: "/dashboards", component: defineComponent({ render: () => h("div", "Dashboard") }) };
+  const chat = { path: platformRoutes.chat.path, component: defineComponent({ render: () => h("div", "Chat") }) };
+  const router = createRouter({ history: createMemoryHistory(), routes: [page, chat] });
+  await router.push("/dashboards");
+  let counter: PageCounter | null = null;
+  const child = defineComponent({
+    setup() {
+      counter = inject(pageCounterKey, null);
+      return () => h("div");
+    },
+  });
+  const root = document.createElement("div");
+  document.body.append(root);
+  app = createApp(defineComponent({
+    setup() {
+      providePlatformPageCounter(router);
+      return () => h(child);
+    },
+  }));
+  app.use(router);
+  app.mount(root);
+  expect(counter).not.toBeNull();
+
+  const cancel = router.beforeEach(() => false);
+  await expect(counter!.ask("agent-1", "Check this page", "/dashboards")).resolves.toBe(false);
+  expect(router.currentRoute.value.path).toBe("/dashboards");
+
+  cancel();
+  await expect(counter!.ask("agent-1", "Check this page", "/dashboards")).resolves.toBe(true);
+  expect(router.currentRoute.value.path).toBe(platformRoutes.chat.path);
+  expect(router.currentRoute.value.query).toMatchObject({ agentId: "agent-1", prompt: "Check this page", page: "/dashboards" });
+});

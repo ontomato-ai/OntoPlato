@@ -31,6 +31,7 @@ import { panelRecordListSchema } from "@ontomato/contracts/panel-read-values";
 import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
 import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import { observePanelInvocation, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
 import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
 import { memberReadError, usePanelAgentConversation } from "./usePanelAgentConversation";
 
@@ -184,7 +185,7 @@ function takeDraft(message: string) {
   setDraft("");
   const revision = draftRevision;
   return () => {
-    if (revision === draftRevision && (!draftBinding || draftBinding.value.value === "")) setDraft(previous);
+    if (revision === draftRevision) setDraft(previous);
   };
 }
 const candidates = computed(() => {
@@ -252,6 +253,7 @@ const chat: ReturnType<typeof usePanelAgentConversation> | null = hasReads ? use
   otherApplication: () => t("assistant.sessionOtherApplication"),
   loadFailed: () => t("assistant.loadFailed"),
   sendFailed: () => props.labels?.sendFailed ?? t("assistant.sendFailed"),
+  sendOutcomeUnknown: () => props.labels?.sendOutcomeUnknown ?? t("assistant.sendOutcomeUnknown"),
   error: message => emit("error", message),
   complete: payload => emit("runComplete", payload),
   sessionChanged(id) {
@@ -511,13 +513,14 @@ if (chat) useMemberOutput("contextSuffix", () => chat.accessDenied.value ? null 
 async function send(text: string, attachments?: AttachmentTray) {
   entry.value = null;
   if (!text.trim()) return currentSessionId.value;
-  const restore = takeDraft(text);
+  const ownsDraft = !draftText.value || draftText.value === text;
+  const restore = ownsDraft ? takeDraft(text) : undefined;
   const context = messageContext.value;
   const attach = attachments?.items.length
     ? (sessionId: string) => attachments.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name))
     : undefined;
-  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, undefined, attach);
-  if (!delivery) restore();
+  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, attach);
+  if (!delivery) restore?.();
   else {
     attachments?.clear();
     if (context?.line) acceptedContext.value = { messageId: delivery.messageId, target: context.target };
@@ -535,12 +538,39 @@ function successfulInvocation(value: unknown) {
   return result.data.response.outcome?.kind === "success" ? result.data.response.outcome.data : null;
 }
 
+function failedInvocation(value: unknown): Error | null {
+  if (!value || typeof value !== "object" || !("decision" in value)) return null;
+  const result = panelOperationConfirmationResultSchema.safeParse({
+    decision: value.decision,
+    ...("response" in value ? { response: value.response } : {}),
+  });
+  if (!result.success || result.data.decision !== "confirm") return null;
+  if (result.data.response.kind === "not-dispatched") return panelOperationNotDispatchedError(result.data.response);
+  const outcome = result.data.response.outcome;
+  if (outcome?.kind === "success") return null;
+  return panelOperationOutcomeError(
+    outcome,
+    effectiveLabels.value.sendFailed ?? t("assistant.sendFailed"),
+    effectiveLabels.value.sendOutcomeUnknown ?? t("assistant.sendOutcomeUnknown"),
+  );
+}
+
 if (hasReads && panel && member && !member.scoped) {
   const instance = panel.instance;
   const removeCreateObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "createSession"), () => {
     const scope = draftScopeRevision;
+    chat?.clearSendError();
     return result => {
-      if (scope !== draftScopeRevision || currentSessionId.value !== null || result.kind !== "returned") return;
+      if (scope !== draftScopeRevision || currentSessionId.value !== null) return;
+      if (result.kind === "threw") {
+        chat?.recordSendFailure(result.reason);
+        return;
+      }
+      const failure = failedInvocation(result.value);
+      if (failure) {
+        chat?.recordSendFailure(failure);
+        return;
+      }
       const id = successfulInvocation(result.value)?.sessionId;
       if (typeof id === "string") createdSessionForDraft = id;
     };
@@ -548,6 +578,7 @@ if (hasReads && panel && member && !member.scoped) {
   const removeSendObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "send"), input => {
     if (typeof input.message !== "string") return;
     const scope = draftScopeRevision;
+    chat?.clearSendError();
     const sessionId = currentSessionId.value;
     const prompts = contextPrompts();
     const message = input.message;
@@ -556,6 +587,11 @@ if (hasReads && panel && member && !member.scoped) {
     const restore = text && (message === text || writtenText(message, prompts) === text) ? takeDraft(text) : undefined;
     return result => {
       if (scope !== draftScopeRevision || sessionId !== currentSessionId.value) return;
+      if (result.kind === "threw") chat?.recordSendFailure(result.reason);
+      else {
+        const failure = failedInvocation(result.value);
+        if (failure) chat?.recordSendFailure(failure);
+      }
       const accepted = result.kind === "returned" ? successfulInvocation(result.value) : null;
       if (!accepted) restore?.();
       else if (accepted.sessionId === sessionId) {
@@ -571,9 +607,17 @@ if (hasReads && panel && member && !member.scoped) {
   const removeAnswerObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "answer"), () => {
     const scope = draftScopeRevision;
     const sessionId = currentSessionId.value;
+    chat?.clearSendError();
     return result => {
-      if (scope === draftScopeRevision && sessionId && sessionId === currentSessionId.value && result.kind === "returned"
-        && successfulInvocation(result.value)?.sessionId === sessionId) void chat?.refreshTail(result.value as PanelWriteResult);
+      if (scope !== draftScopeRevision || !sessionId || sessionId !== currentSessionId.value) return;
+      if (result.kind === "threw") chat?.recordSendFailure(result.reason);
+      else {
+        const failure = failedInvocation(result.value);
+        if (failure) chat?.recordSendFailure(failure);
+      }
+      if (result.kind === "returned" && successfulInvocation(result.value)?.sessionId === sessionId) {
+        void chat?.refreshTail(result.value as PanelWriteResult);
+      }
     };
   });
   onBeforeUnmount(() => {

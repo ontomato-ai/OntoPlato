@@ -77,19 +77,31 @@ const GENERIC_UPSTREAM_TITLES = new Set([
   "unknown error",
 ]);
 
+const BROWSER_NETWORK_FAILURE_TEXTS = new Set([
+  "failed to fetch",
+  "load failed",
+  "networkerror when attempting to fetch resource",
+  "network error",
+  "network failure",
+]);
+
 const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
   /^\s*[[{][\s\S]*[\]}]\s*$/,
   /^\s*(?:HTTP\s*)?[45]\d{2}\b(?:\s*[:-])/i,
   /\n\s*at\s+\S+\s*\(/,
   /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
   /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
+  /^\s*(?:<!doctype\s+html|<html[\s>]|<\/?(?:head|body|center|title)\b)/i,
 ];
 
 /** Whether response text is a technical diagnostic rather than reader-facing localized copy. */
 export function isLikelyTechnicalPlatformErrorText(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  return TECHNICAL_TEXT_PATTERNS.some((pattern) => pattern.test(trimmed)) || GENERIC_UPSTREAM_TITLES.has(trimmed.toLowerCase());
+  const lower = trimmed.toLowerCase();
+  return TECHNICAL_TEXT_PATTERNS.some((pattern) => pattern.test(trimmed))
+    || GENERIC_UPSTREAM_TITLES.has(lower)
+    || BROWSER_NETWORK_FAILURE_TEXTS.has(lower);
 }
 
 /** Maps an HTTP status code to the platform's stable machine-readable fallback error code. */
@@ -126,6 +138,106 @@ export function platformErrorBodyFromText(input: unknown, options: PlatformError
     message: demote ? undefined : rawText || undefined,
     correlationId: options.correlationId,
     detail: demote ? rawText : undefined,
+  });
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function validParams(value: unknown): ErrorBodyParams | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const parsed = errorBodyParamsSchema.safeParse(value);
+  return parsed.success && Object.keys(parsed.data).length > 0 ? parsed.data : undefined;
+}
+
+function validFieldErrors(value: unknown): PlatformFieldError[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const parsed: PlatformFieldError[] = [];
+  for (const item of value) {
+    const checked = platformFieldErrorSchema.safeParse(item);
+    if (checked.success) parsed.push(checked.data);
+  }
+  return parsed.length > 0 ? parsed : undefined;
+}
+
+function nestedError(record: Record<string, unknown>): Record<string, unknown> | undefined {
+  return record.error && typeof record.error === "object" && !Array.isArray(record.error)
+    ? record.error as Record<string, unknown>
+    : undefined;
+}
+
+function rawCode(record: Record<string, unknown>, status: number): string | undefined {
+  const direct = nonEmptyString(record.code);
+  if (direct) return direct;
+  const nested = nonEmptyString(nestedError(record)?.code);
+  if (nested) return nested;
+  if (typeof record.code === "number" && Number.isFinite(record.code) && record.code !== 0 && record.code !== status) {
+    return `HTTP_${record.code}`;
+  }
+  return undefined;
+}
+
+function rawMessage(record: Record<string, unknown>): { text?: string; legacyEnvelope?: boolean } {
+  const nested = nonEmptyString(nestedError(record)?.message);
+  if (nested) return { text: nested, legacyEnvelope: true };
+  return {
+    text: nonEmptyString(record.message)
+      ?? nonEmptyString(record.msg)
+      ?? nonEmptyString(record.reason)
+      ?? nonEmptyString(record.error)
+      ?? nonEmptyString(record.title),
+  };
+}
+
+function rawDetail(record: Record<string, unknown>): string | undefined {
+  return nonEmptyString(record.detail) ?? nonEmptyString(nestedError(record)?.detail);
+}
+
+/**
+ * Converts a parsed HTTP error payload into the unified error body. A valid `PlatformErrorBody` keeps the
+ * owner-facing message it explicitly carries. Legacy nested error objects keep a readable explicit message, while
+ * raw strings, gateway pages, technical text, and 5xx diagnostics stay collapsed as technical detail.
+ */
+export function platformErrorBodyFromPayload(input: unknown, options: PlatformErrorBodyFromTextOptions = {}): PlatformErrorBody {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return platformErrorBodyFromText(input, options);
+  }
+  const record = input as Record<string, unknown>;
+  const status = options.status ?? (typeof record.status === "number" ? record.status : 500);
+  const correlationId = options.correlationId ?? nonEmptyString(record.correlationId) ?? nonEmptyString(nestedError(record)?.correlationId);
+  const unified = parsePlatformErrorBody(record);
+  if (unified) {
+    const demote = Boolean(unified.message)
+      && (options.treatAsTechnical === true || isLikelyTechnicalPlatformErrorText(unified.message!));
+    return createPlatformErrorBody({
+      code: unified.code,
+      message: demote ? undefined : unified.message,
+      params: unified.params,
+      correlationId: unified.correlationId ?? correlationId,
+      detail: unified.detail ?? (demote ? unified.message : undefined),
+      fieldErrors: unified.fieldErrors,
+    });
+  }
+  const nestedUnified = parsePlatformErrorBody(record.error);
+  if (nestedUnified) {
+    return platformErrorBodyFromPayload(nestedUnified, { ...options, status, correlationId });
+  }
+
+  const message = rawMessage(record);
+  const demote = Boolean(message.text)
+    && (options.treatAsTechnical === true || (status >= 500 && message.legacyEnvelope !== true)
+      || isLikelyTechnicalPlatformErrorText(message.text!));
+  const detail = rawDetail(record)
+    ?? (demote ? message.text : undefined)
+    ?? (!message.text && status >= 500 ? JSON.stringify(record) : undefined);
+  return createPlatformErrorBody({
+    code: rawCode(record, status) ?? (options.code?.trim() || defaultPlatformErrorCodeForStatus(status)),
+    message: demote ? undefined : message.text,
+    params: validParams(record.params) ?? validParams(nestedError(record)?.params),
+    correlationId,
+    detail,
+    fieldErrors: validFieldErrors(record.fieldErrors) ?? validFieldErrors(nestedError(record)?.fieldErrors),
   });
 }
 
@@ -170,4 +282,39 @@ export function createPlatformErrorBody(input: CreatePlatformErrorBodyInput): Pl
 export function parsePlatformErrorBody(value: unknown): PlatformErrorBody | null {
   const parsed = platformErrorBodySchema.safeParse(value);
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Converts a caught client/transport failure into the unified error-body contract without depending on a host's
+ * concrete HTTP error class. Attached or payload-carried unified bodies win; technical 5xx exception text stays in
+ * collapsed detail.
+ */
+export function platformErrorBodyFromCaught(reason: unknown, fallbackCode = "READ_FAILED"): PlatformErrorBody {
+  const object = reason && typeof reason === "object" ? reason as {
+    problem?: unknown;
+    payload?: { error?: unknown };
+    code?: unknown;
+    status?: unknown;
+    name?: unknown;
+  } : undefined;
+  const attached = object ? parsePlatformErrorBody(object.problem) ?? parsePlatformErrorBody(object.payload?.error) : null;
+  if (attached) return attached;
+  const parsed = parsePlatformErrorBody(reason);
+  if (parsed) return parsed;
+  const exceptionName = typeof object?.name === "string" ? object.name : undefined;
+  if (reason instanceof TypeError || reason instanceof SyntaxError
+    || exceptionName === "TypeError" || exceptionName === "SyntaxError" || exceptionName === "AbortError") {
+    const detail = reason instanceof Error ? reason.message : String((reason as { message?: unknown })?.message ?? reason);
+    return createPlatformErrorBody({ code: "NETWORK_UNREACHABLE", detail });
+  }
+  const code = typeof object?.code === "string" && object.code.trim()
+    ? object.code.trim()
+    : object?.status === 409
+      ? "GRAPH_VERSION_CHANGED"
+      : fallbackCode;
+  const text = reason instanceof Error ? reason.message : String(reason);
+  if (typeof object?.status === "number" && object.status >= 500) {
+    return createPlatformErrorBody({ code, detail: text });
+  }
+  return createPlatformErrorBody({ code, message: text });
 }

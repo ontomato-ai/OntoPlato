@@ -54,6 +54,8 @@ return computed<ShellLabels>(() => ({
   working: t("assistant.working"),
   queuedWaiting: t("assistant.queuedWaiting"),
   sendFailed: t("assistant.sendFailed"),
+  sendOutcomeUnknown: t("assistant.sendOutcomeUnknown"),
+  sendNetworkUnreachable: t("assistant.sendNetworkUnreachable"),
   errorDetails: {
     genericMessage: t("platform.errorGenericFallback"),
     codeLabel: t("platform.errorCodeLabel"),

@@ -9,7 +9,10 @@ import { ElInput } from "element-plus/es/components/input/index";
 import { vLoading } from "element-plus/es/components/loading/index";
 import { z } from "zod";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import { useConversationContinuation } from "@ontomato/agent-shell-ui";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { useConversationContinuation, conversationSendErrorDisplayLabels } from "@ontomato/agent-shell-ui";
+import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
+import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
 import { nodeApiGet } from "@ontomato/platform-core/utils/api";
 /** `title` is the dataset's name as the conversation shows it; the new query's message names the file by it and its path. */
 const props = defineProps<{ artifact: RuntimeArtifact; title: string }>();
@@ -18,11 +21,28 @@ const continueConversation = useConversationContinuation();
 const { t, locale } = useI18n();
 const scopeSchema = z.object({ question: z.string(), assumptions: z.array(z.string()), filters: z.array(z.object({ id: z.string(), label: z.string(), expression: z.string() })) });
 const scope = ref<z.infer<typeof scopeSchema> | null>(null);
-const adjustment = ref(""); const error = ref(""); const loading = ref(false); const busy = ref(false);
+const adjustment = ref(""); const error = ref(""); const sendError = ref<PlatformErrorBody | null>(null); const loading = ref(false); const busy = ref(false);
+const detailLabels = computed(() => ({
+  genericMessage: t("platform.errorGenericFallback"),
+  codeLabel: t("platform.errorCodeLabel"),
+  correlationIdLabel: t("platform.errorCorrelationIdLabel"),
+  showDetails: t("platform.errorShowDetails"),
+  hideDetails: t("platform.errorHideDetails"),
+  copyDetails: t("platform.errorCopyDetails"),
+  copied: t("platform.errorDetailsCopied"),
+}));
+const sendErrorLabels = computed(() => sendError.value
+  ? conversationSendErrorDisplayLabels(sendError.value, {
+    sendFailed: t("assistant.sendFailed"),
+    sendOutcomeUnknown: t("assistant.sendOutcomeUnknown"),
+    sendNetworkUnreachable: t("assistant.sendNetworkUnreachable"),
+    errorDetails: detailLabels.value,
+  })
+  : detailLabels.value);
 const endpoint = computed(() => `/assistant/sessions/${props.artifact.sessionId}/artifacts/${props.artifact.id}/analysis-scope`);
 watch(visible, async (open) => {
   if (!open) return;
-  loading.value = true; scope.value = null; adjustment.value = ""; error.value = "";
+  loading.value = true; scope.value = null; adjustment.value = ""; error.value = ""; sendError.value = null;
   try {
     scope.value = scopeSchema.parse(await nodeApiGet(`${endpoint.value}?locale=${encodeURIComponent(locale.value)}`));
   }
@@ -31,12 +51,12 @@ watch(visible, async (open) => {
 });
 async function submit() {
   if (!scope.value || loading.value || !adjustment.value.trim() || busy.value) return;
-  busy.value = true; error.value = "";
+  busy.value = true; error.value = ""; sendError.value = null;
   try {
     await continueConversation!(t("assistant.continuation.adjustScope", {
       file: t("assistant.continuation.file", { title: props.title, path: props.artifact.path }), adjustment: adjustment.value.trim() }));
     visible.value = false;
-  } catch (e) { error.value = (e as Error).message; }
+  } catch (e) { sendError.value = errorBodyFromCaught(e, "SEND_FAILED"); }
   finally { busy.value = false; }
 }
 </script>
@@ -56,6 +76,7 @@ async function submit() {
         <el-form-item :label="t('assistant.scopeAdjustLabel')"><el-input v-model="adjustment" type="textarea" :maxlength="2000" :autosize="{ minRows: 3, maxRows: 6 }" :placeholder="t('assistant.scopeAdjustPlaceholder')" /></el-form-item>
         <p class="scope-hint">{{ t('assistant.scopeAdjustHint') }}</p>
       </el-form>
+      <ErrorDisplay v-if="sendError" :error="sendError" :labels="sendErrorLabels" />
       <el-alert v-if="error" type="error" :closable="false" :title="error" />
     </div>
     <template #footer><div class="scope-footer"><div class="footer-actions"><el-button :disabled="busy" @click="visible = false">{{ t('common.cancel') }}</el-button><el-button type="primary" :loading="busy" :disabled="!scope || loading || !adjustment.trim()" @click="submit">{{ t('assistant.runNewQuery') }}</el-button></div></div></template>

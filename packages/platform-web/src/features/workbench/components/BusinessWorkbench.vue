@@ -13,6 +13,7 @@ import {
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges } from "@ontomato/platform-shell";
 import { type PanelInstanceView } from "@ontomato/panel-runtime";
 import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
+import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
 import "@ontomato/agent-shell-ui/style.css";
 import type { DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
 import type { WorkbenchAppearance } from "@ontomato/contracts/workbench-appearance";
@@ -27,6 +28,7 @@ import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import ReportArtifactActions from "@ontomato/apps-sdk/report-actions";
 import DatasetActions from "./DatasetActions.vue";
 import ChartFileActions from "./ChartFileActions.vue";
@@ -301,6 +303,8 @@ const conversationDraft = computed({
 });
 const conversationReady = computed(() => conversationPanelMounted.value && conversationPanelState.value.status === "ready");
 const sendingFromPane = ref(false);
+const pageSendError = shallowRef<PlatformErrorBody | null>(null);
+watch([agentId, conversationId], () => { pageSendError.value = null; });
 const selectedPageAgent = computed(() => {
   if (!conversationPanelMounted.value || !conversationId.value || !display.pageSkill.value) return null;
   const { agentTarget, sessionId, selectedAgentDisplay, status } = conversationPanelState.value;
@@ -368,10 +372,15 @@ async function invokeChatOperation(
     ...("response" in value ? { response: value.response } : {}),
   });
   if (receipt.decision === "cancel") return null;
-  if (receipt.response.kind === "not-dispatched") throw new Error(receipt.response.message);
+  if (receipt.response.kind === "not-dispatched") throw panelOperationNotDispatchedError(receipt.response);
   const outcome = receipt.response.outcome;
   if (outcome?.kind === "success") return outcome.data;
-  throw new Error(outcome && "message" in outcome ? outcome.message : t("assistant.loadFailed"));
+  const sendOperation = operation === "send" || operation === "createSession";
+  const unknownMessage = sendOperation
+    ? labels.value.sendOutcomeUnknown ?? t("assistant.sendOutcomeUnknown")
+    : t("platform.operationUnknown", { message: "" }).trim();
+  const fallback = sendOperation ? labels.value.sendFailed ?? t("assistant.sendFailed") : t("assistant.loadFailed");
+  throw panelOperationOutcomeError(outcome, fallback, unknownMessage);
 }
 
 async function downloadReportPdf(artifactId: string) {
@@ -391,14 +400,16 @@ let paneSubmission = 0;
 function resetPaneSubmission() {
   paneSubmission++;
   sendingFromPane.value = false;
+  pageSendError.value = null;
 }
 
-async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray) {
+async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray, pageComposer = false) {
   const agent = agentId.value;
   if (!agent || !conversationReady.value || sendingFromPane.value) return false;
   const request = ++paneSubmission;
   let session = conversationId.value;
   if (continuation && !session) return false;
+  if (pageComposer) pageSendError.value = null;
   sendingFromPane.value = true;
   try {
     const context = display.pageContext.value;
@@ -430,7 +441,10 @@ async function sendInConversation(text: string, continuation = false, attachment
       ...(pageSkillContext ? { pageSkillContext } : {}),
       ...(binding ? { presentationBinding: { ...binding, ...(initialPage ? { initialPage } : {}) } } : {}),
     });
-    if (receipt !== null) attachments?.clear();
+    if (receipt !== null) {
+      attachments?.clear();
+      if (pageComposer) pageSendError.value = null;
+    }
     if (receipt !== null && conversationId.value === session && display.view.value === "full") {
       await display.setView("side");
     }
@@ -439,7 +453,7 @@ async function sendInConversation(text: string, continuation = false, attachment
     if (continuation) throw error;
     if (!unmounted.value && request === paneSubmission) {
       const failure = errorBodyFromCaught(error, "SEND_FAILED");
-      ElMessage.error(failure.message ?? labels.value.sendFailed ?? t("assistant.sendFailed"));
+      if (pageComposer) pageSendError.value = failure;
     }
     return false;
   } finally {
@@ -950,6 +964,7 @@ function appearanceSaved(value: WorkbenchAppearance) {
     :client="client"
     :conversation-ready="conversationReady"
     :conversation-sending="sendingFromPane"
+    :page-send-error="pageSendError"
     :conversation-busy="cancelRunId !== null"
     :continue-conversation="continueInConversation"
     :labels="shellLabels"
@@ -957,7 +972,7 @@ function appearanceSaved(value: WorkbenchAppearance) {
     :panel-operations="panelOperations"
     :artifact-renderers="artifactRenderers"
     @error="ElMessage.error($event)"
-    @send="(text: string, attachments?: AttachmentTray) => sendInConversation(text, false, attachments)"
+    @send="(text: string, attachments?: AttachmentTray) => sendInConversation(text, false, attachments, true)"
     @new-conversation="resetPaneSubmission"
     @stop="cancelInConversation"
     @feature-action="emit('featureAction', $event)"

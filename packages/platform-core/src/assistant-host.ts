@@ -147,7 +147,7 @@ export function createPanelOperationSettings(): ShellPanelOperationsPort {
 }
 
 /** The machine code of the host's error body (`agentHostErrorSchema`). */
-const hostCode = (error: ApiRequestError) => agentHostErrorSchema.safeParse(error.payload).data?.error.code;
+const hostCode = (error: ApiRequestError) => error.problem?.code ?? agentHostErrorSchema.safeParse(error.payload).data?.error.code;
 
 /** The verified retrieval behind a dataset file; null for any other file. */
 export async function readDatasetSource(sessionId: string, artifactId: string): Promise<AssistantDatasetSource | null> {

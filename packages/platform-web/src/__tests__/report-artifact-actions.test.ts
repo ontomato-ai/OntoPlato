@@ -112,4 +112,25 @@ describe("ReportArtifactActions", () => {
       en.conversationResults.pptRequest.replace("{source}", "outputs/reports/q4/report.md"),
     );
   });
+
+  it("reports a continuation network failure with the localized send copy rather than the raw TypeError", async () => {
+    const notify = vi.fn();
+    const createPpt = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    const report = mount(ReportArtifactActions, {
+      props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", createPpt },
+      global: {
+        plugins: [i18n],
+        provide: { [panelContextKey as symbol]: { notify } },
+      },
+    });
+
+    await report.findAll("button").at(-1)!.trigger("click");
+
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({
+      kind: "error",
+      text: en.assistant.sendNetworkUnreachable,
+    }));
+    expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("Failed to fetch") }));
+  });
+
 });
