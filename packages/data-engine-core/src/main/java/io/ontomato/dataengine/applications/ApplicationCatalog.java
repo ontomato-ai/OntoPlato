@@ -777,6 +777,7 @@ public class ApplicationCatalog {
                 result.put("theme", settings.get("theme"));
             }
         }
+        if (view == CatalogueView.PANEL_RECORD) result.put("managed", access.isMarketManaged(app));
         return result;
     }
 

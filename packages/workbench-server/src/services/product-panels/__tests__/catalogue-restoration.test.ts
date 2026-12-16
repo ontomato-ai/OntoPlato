@@ -170,7 +170,7 @@ it("loads the authorized frame label only when the owner includes a frame panel"
   expect(row.fields).not.toHaveProperty("framePanel");
 
   const panels = applicationCatalogueRecordSchema.parse({
-    ...legacy, source: "domain", canMaintain: true, canEditEntries: true, canCopy: true,
+    ...legacy, source: "domain", canMaintain: true, canEditEntries: true, canCopy: true, managed: true,
     entry: { ...legacy.entry, renderer: "panels", home: "/applications/app-public/start", entryKey: "start" },
     framePanelId: "frame-panel",
   });
@@ -178,9 +178,9 @@ it("loads the authorized frame label only when the owner includes a frame panel"
     fields: {
       home: "/applications/app-public/start", renderer: "panels",
       framePanel: { kind: "reference", className: "platform:ProductPanel", primaryKey: "frame-panel", label: "Authorized frame" },
-      canMaintain: true, canEditEntries: true, canCopy: true,
+      canMaintain: true, canEditEntries: true, canCopy: true, managed: true,
     },
-    outputs: { canMaintain: true, canEditEntries: true, canCopy: true },
+    outputs: { canMaintain: true, canEditEntries: true, canCopy: true, managed: true },
     tones: { myPermission: "success" },
   });
   expect(loadNames.mock.calls).toEqual([[owner.domainId, ["frame-panel"], view]]);

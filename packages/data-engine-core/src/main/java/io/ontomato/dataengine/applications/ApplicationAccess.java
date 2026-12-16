@@ -64,6 +64,12 @@ public class ApplicationAccess {
                 .map(MarketInstallationStore.Product::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
+    boolean isMarketManaged(JSONObject app) {
+        var target = ApplicationCatalog.applicationTarget(app);
+        return target.domainId() != null
+                && !marketInstallations.findByProduct(target.domainId(), target.kind().name(), target.id()).isEmpty();
+    }
+
     void requireProductWrite(JSONObject app, UUID installationId) {
         var target = ApplicationCatalog.applicationTarget(app);
         marketInstallations.requireProductWrite(target.domainId(), target.kind().name(), target.id(), installationId);
