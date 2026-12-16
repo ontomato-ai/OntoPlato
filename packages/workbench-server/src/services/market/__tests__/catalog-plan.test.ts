@@ -68,20 +68,32 @@ describe("market catalog dependency plan", () => {
     });
   });
 
-  it("skips archived versions by default and permits an explicit archived version", async () => {
+  it("skips archived dependency versions, omits optional dependencies, and still plans an explicitly selected archived root", async () => {
+    const optionalInput: PackageInput = {
+      ...demand(sharedId),
+      required: false,
+      disableWhenMissing: ["run"],
+    };
     const indexes = [{
       source: "public" as const,
       entries: [
-        entry("public", rootId, [{ inputs: [demand(dependencyId)] }]),
+        entry("public", rootId, [
+          { version: "0.9.0", archived: true, inputs: [demand(dependencyId)] },
+          { version, inputs: [demand(dependencyId), optionalInput] },
+        ]),
         entry("public", dependencyId, [{ version: "2.0.0", archived: true }, { version }]),
+        entry("public", sharedId),
       ],
     }];
     await expect(planMarketCatalog(indexes, request("public"))).resolves.toMatchObject([
-      { id: dependencyId, version }, { id: rootId },
+      { id: dependencyId, version }, { id: rootId, version },
     ]);
     await expect(planMarketCatalog(indexes, {
-      ...request("public"), versions: new Map([[dependencyId, "2.0.0"]]),
-    })).resolves.toMatchObject([{ id: dependencyId, version: "2.0.0" }, { id: rootId }]);
+      ...request("public"),
+      root: { source: "public", id: rootId, version: "0.9.0" },
+    })).resolves.toMatchObject([
+      { id: dependencyId, version }, { id: rootId, version: "0.9.0" },
+    ]);
   });
 
   it("rejects the same coordinate in two indexes even when one occurrence is archived", async () => {

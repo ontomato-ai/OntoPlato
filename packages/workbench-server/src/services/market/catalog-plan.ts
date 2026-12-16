@@ -20,8 +20,6 @@ export interface MarketCatalogPlanRequest {
   root: MarketCatalogSelection;
   platformVersion: string;
   scope: Scope;
-  versions?: ReadonlyMap<string, string>;
-  includeOptional?: (from: MarketCoordinate, key: string) => boolean;
 }
 
 /** Full package IDs that have at least one unarchived version in both public and private indexes. */
@@ -37,7 +35,7 @@ export function conflictingMarketPackageIds(indexes: readonly MarketIndex[]): Se
 
 /** Plan from directory declarations. Installed supply is resolved separately by the installation owners. */
 export async function planMarketCatalog(indexes: readonly MarketIndex[], request: MarketCatalogPlanRequest) {
-  const { root, platformVersion, scope, versions, includeOptional } = request;
+  const { root, platformVersion, scope } = request;
   const candidates: CatalogCandidate[] = [];
   const coordinates = new Map<string, Set<string>>();
   let rootCandidate: CatalogCandidate | undefined;
@@ -53,8 +51,7 @@ export async function planMarketCatalog(indexes: readonly MarketIndex[], request
         if (root.source === "public" && source === "private") continue;
         const candidate = { source, manifest: { id, ...release } };
         if (source === root.source && id === root.id && release.version === root.version) rootCandidate = candidate;
-        const pinned = versions?.get(id);
-        if (pinned === undefined ? !release.archived : pinned === release.version) candidates.push(candidate);
+        if (!release.archived) candidates.push(candidate);
       }
     }
   }
@@ -67,7 +64,7 @@ export async function planMarketCatalog(indexes: readonly MarketIndex[], request
   function requirements({ source, manifest }: CatalogCandidate): MarketRequirement[] {
     const from = { id: manifest.id, version: manifest.version };
     return manifest.inputs.flatMap(input => {
-      if (input.type !== "package" || (!input.required && !includeOptional?.(from, input.key))) return [];
+      if (input.type !== "package" || !input.required) return [];
       return [{ from, id: input.id, input: input.key, required: true, scopes: input.scopes,
         versionRange: input.versionRange, uses: input.uses, ...(source === "public" && { source }) }];
     });
