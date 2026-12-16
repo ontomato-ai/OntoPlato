@@ -15,30 +15,46 @@ import { readPolicyWorkbenchObjects } from "../governance/policy-catalog";
 import { HttpError } from "../../utils/errors";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import type { AssistantOwner } from "../assistant/store";
-import { marketDependencyInventory } from "../market/installation-store";
 import { MARKET_MANIFEST_NAME, MarketPackageError, marketPayloadChecksum, marketPlatformCore, marketSlug, parseMarketManifest, type MarketManifest } from "../market/manifest";
 import { createApplicationPackage, inspectApplicationPayload } from "./application-package";
 import { applicationProvidedMembers, canDisableApplicationUsePoint, prepareApplicationExportInputs, validateApplicationInputs, validateApplicationProvides } from "./market-inputs";
+import { readApplicationExportDependencies } from "./market-owner";
 import { readApplicationExport } from "./package-service";
 import { decodeFileText } from "./source-codec";
 
 type SiteInput = Extract<MarketManifest["inputs"][number], { type: "site" }>;
 
 async function prepareExport(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
-  const { name, files, sdk } = await readApplicationExport(owner, credentials, appId);
+  const { name, files, sdk, published } = await readApplicationExport(owner, credentials, appId);
   const portable = files.filter(file => !/^projections\/[^/]+\.json$/u.test(file.path) ||
     JSON.parse(decodeFileText(file)).componentId !== METRIC_CHART_COMPONENT);
   let zip = new AdmZip(createApplicationPackage(name, portable, sdk, credentials.locale));
   let payload = new Map(zip.getEntries().map(entry => [entry.entryName, entry.getData()]));
   let inspected = inspectApplicationPayload(payload, sdk, credentials.locale);
-  const hasMarketProductRefs = inspected.dependencies.some(dep =>
-    dep.kind === "PANEL" || dep.kind === "PROJECTION"
-    || dep.kind === "COMPONENT" || dep.kind === "COMPONENT_PACKAGE" || dep.kind === "SKILL");
-  const installations = hasMarketProductRefs
-    ? await marketDependencyInventory(credentials).catch(error => {
-      if (error instanceof HttpError && error.status === 403) return [];
-      throw error;
-    })
+  const exportRefKinds = new Set(["PANEL", "PROJECTION", "COMPONENT", "COMPONENT_PACKAGE", "SKILL"]);
+  const seenRefs = new Set<string>();
+  const marketRefs: Array<{ kind: string; id: string }> = [];
+  for (const dep of inspected.dependencies) {
+    if (dep.source === "sdk" || dep.id.startsWith("builtin-product-") || dep.id.startsWith("preset:")) continue;
+    if (!exportRefKinds.has(dep.kind)) continue;
+    let refId = dep.id;
+    if (dep.kind === "SKILL" && dep.id.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(dep.id) as { name?: unknown; id?: unknown; namespace?: { kind?: unknown } };
+        if (parsed.namespace?.kind === "provider") continue;
+        if (typeof parsed.name === "string" && parsed.name.length > 0) refId = parsed.name;
+        else if (typeof parsed.id === "string" && parsed.id.length > 0) refId = parsed.id;
+      } catch {
+        // Keep raw identifier if not JSON-encoded.
+      }
+    }
+    const key = `${dep.kind}:${refId}`;
+    if (seenRefs.has(key)) continue;
+    seenRefs.add(key);
+    marketRefs.push({ kind: dep.kind, id: refId });
+  }
+  const installations = marketRefs.length
+    ? await readApplicationExportDependencies(appId, marketRefs, !published, credentials)
     : [];
   const prepared = prepareApplicationExportInputs(inspected, installations);
   if (prepared.rewritten) {

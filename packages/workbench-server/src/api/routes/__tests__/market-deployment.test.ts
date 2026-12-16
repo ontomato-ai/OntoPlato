@@ -36,6 +36,24 @@ vi.mock("../../../infrastructure/product-storage-client", () => ({
   evictProductStorageCacheEntry: vi.fn(),
   parseProductStorageConflict: () => undefined,
 }));
+vi.mock("../../../infrastructure/postgres-transaction", () => ({
+  transaction: async <T>(fn: (client: unknown) => Promise<T>) => fn({}),
+}));
+vi.mock("../../../infrastructure/product-write-lock", () => ({
+  lockProducts: async () => {},
+}));
+vi.mock("../../../services/application-assets/store", () => ({
+  applicationAssetsStore: { listAll: async () => [] },
+}));
+vi.mock("../../../services/app-builder/project-store", () => ({
+  appBuilderProjectStore: {
+    findResourceOwners: async () => new Map(),
+    claimUnclaimedResources: async () => ({ panels: new Map(), projections: new Map() }),
+  },
+}));
+vi.mock("../../../services/app-builder/project-service", () => ({
+  assertNoForeignResourceOwnership: () => {},
+}));
 vi.mock("../../../identity/management", () => ({
   assertManagement: mocks.assertManagement,
 }));
@@ -464,19 +482,43 @@ describe("in-place adoption and deployment market HTTP API", () => {
       source: "domain",
       canMaintain: true,
       names: { en: "Live App" },
-      panelUses: [{ id: "main", panelId: "live-panel-1" }],
+      descriptions: {},
+      icon: "app-window",
+      groups: [],
+      entry: { path: "/live", renderer: "panels" },
+      panelUses: [{ id: "main", pageKey: "main", path: "/live/main", panelId: "live-panel-1", names: { en: "Main" } }],
     });
     mocks.getStoredProducts.mockImplementation(async (_domain: string, kind: string, ids: readonly string[]) => {
       if (kind === "PANEL" && ids.includes("live-panel-1")) {
         return new Map([["live-panel-1", {
           id: "live-panel-1",
           kind: "PANEL",
-          revision: 1,
-          definition: { manifest: { members: { banner: { target: { projectionId: "live-proj-1" } } } } },
+          revision: 3,
+          definition: {
+            name: "Home",
+            description: "",
+            visibility: "domain",
+            manifest: { components: {}, state: {}, members: { banner: { target: { projectionId: "live-proj-1" } } } },
+            content: { html: '<Projection slot="banner" />' },
+          },
         }]]);
       }
       if (kind === "PROJECTION" && ids.includes("live-proj-1")) {
-        return new Map([["live-proj-1", { id: "live-proj-1", kind: "PROJECTION", revision: 1 }]]);
+        return new Map([["live-proj-1", {
+          id: "live-proj-1",
+          kind: "PROJECTION",
+          revision: 4,
+          definition: {
+            name: "Intro",
+            description: "",
+            visibility: "domain",
+            componentId: "@ontomato/sdk:InfoBanner",
+            data: {},
+            inputs: {},
+            outputs: {},
+            config: { tone: "info", text: "Hello" },
+          },
+        }]]);
       }
       return new Map();
     });
@@ -682,6 +724,42 @@ describe("in-place adoption and deployment market HTTP API", () => {
     const plain = await fetch(`${base}/api/component-packages/install`, { method: "POST", body: plainForm });
     expect(plain.status).toBe(200);
     expect(await plain.json()).toMatchObject({ name: "@example/plain", version: "1.0.0" });
+    expect(deploymentInstallations).toHaveLength(1);
+
+    // P2: plain ZIP with nested assets/ontoplato-market.json must NOT be treated as a market archive.
+    const nestedPlainZip = new AdmZip(buildPlainComponentZip("1.0.1", "@example/nested-asset"));
+    nestedPlainZip.addFile("assets/ontoplato-market.json", Buffer.from(JSON.stringify({ not: "a-market-manifest" })));
+    const nestedPlainForm = new FormData();
+    nestedPlainForm.set("mode", "install");
+    nestedPlainForm.set("archive", new Blob([new Uint8Array(nestedPlainZip.toBuffer())], { type: "application/zip" }), "nested.zip");
+    const nestedPlain = await fetch(`${base}/api/component-packages/install`, { method: "POST", body: nestedPlainForm });
+    expect(nestedPlain.status).toBe(200);
+    expect(await nestedPlain.json()).toMatchObject({ name: "@example/nested-asset", version: "1.0.1" });
+    expect(deploymentInstallations).toHaveLength(1);
+
+    // P2: file-set upload with top-level ontoplato-market.json converges onto MarketInstaller,
+    // while file-set upload with assets/ontoplato-market.json stays on the legacy non-market path.
+    const fileSetComp = await buildComponentMarketZip("1.1.0", "@example/charts", "Chart");
+    const marketFilesForm = new FormData();
+    marketFilesForm.set("mode", "install");
+    for (const entry of new AdmZip(fileSetComp.bytes).getEntries()) {
+      if (entry.isDirectory) continue;
+      marketFilesForm.append("files", new Blob([new Uint8Array(entry.getData())]), entry.entryName);
+    }
+    const convergedFiles = await fetch(`${base}/api/component-packages/install`, { method: "POST", body: marketFilesForm });
+    expect(convergedFiles.status).toBe(200);
+    expect(await convergedFiles.json()).toMatchObject({ name: "@example/charts", version: "1.1.0" });
+    expect(deploymentInstallations).toHaveLength(1);
+    expect(deploymentInstallations[0]!.facts.version).toBe("1.1.0");
+
+    const plainFilesForm = new FormData();
+    plainFilesForm.set("mode", "install");
+    for (const entry of new AdmZip(nestedPlainZip.toBuffer()).getEntries()) {
+      if (entry.isDirectory) continue;
+      plainFilesForm.append("files", new Blob([new Uint8Array(entry.getData())]), entry.entryName);
+    }
+    const plainFilesRes = await fetch(`${base}/api/component-packages/install`, { method: "POST", body: plainFilesForm });
+    expect(plainFilesRes.status).toBe(200);
     expect(deploymentInstallations).toHaveLength(1);
   });
 });

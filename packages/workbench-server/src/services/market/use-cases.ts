@@ -31,6 +31,10 @@ export function hasMarketOwner(kind: MarketKind): boolean {
   return marketOwners.has(kind);
 }
 
+export function getMarketOwner(kind: MarketKind): MarketOwner | undefined {
+  return marketOwners.get(kind);
+}
+
 export interface MarketCaller {
   userId: string;
   credentials: AssistantCredentials;

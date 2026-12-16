@@ -22,8 +22,11 @@ interface PlannedPackage {
 }
 
 function sameTarget(a: MarketInputTarget, b: MarketInputTarget): boolean {
-  return a.id === b.id && a.installationId === b.installationId && a.scope.kind === b.scope.kind &&
+  const sameScope = a.scope.kind === b.scope.kind &&
     (a.scope.kind !== "domain" || (b.scope.kind === "domain" && a.scope.domainId === b.scope.domainId));
+  if (!sameScope) return false;
+  if (a.installationId && b.installationId) return a.installationId === b.installationId;
+  return a.id === b.id && a.installationId === b.installationId;
 }
 
 function inputIssue(input: MarketPackage["manifest"]["inputs"][number], code: string, message: string): MarketIssue {
@@ -76,7 +79,13 @@ export class MarketInstaller {
         if (input.planned) {
           const dependency = installed.get(input.planned.id)!;
           dependencies.set(input.key, dependency);
-          inputs.push([input.key, { ...details, id: dependency.id, scope: dependency.scope, installationId: dependency.instanceId }]);
+          const dependencyOwner = this.owners.get(marketKindOf(dependency.id));
+          const target = dependencyOwner?.dependencyTarget?.(dependency) ?? {
+            id: dependency.id,
+            scope: dependency.scope,
+            installationId: dependency.instanceId,
+          };
+          inputs.push([input.key, { ...target, ...details }]);
         }
       }
       const installation = {

@@ -6,6 +6,9 @@ import type { ProductPanelInput, ProductProjectionInput } from "@ontomato/contra
 import { createMarketPackage, readMarketPackage, type MarketPackage } from "../../market/manifest";
 import { MarketInstaller } from "../../market/installer";
 import { javaMarketInstallations } from "../../market/installation-store";
+import type { MarketOwner } from "../../market/owners";
+import { componentPackageDependencyTarget } from "../../component-packages/market-owner";
+import { skillDependencyTarget } from "../../skills/market-owner";
 import { createApplicationPackage } from "../application-package";
 import { exportMarketApplication } from "../market-export";
 import { bindApplicationInputs } from "../market-inputs";
@@ -40,10 +43,12 @@ const state = vi.hoisted(() => ({
   products: new Map<string, StoredProductRecord>(),
   applications: new Map<string, StoredApplication>(),
   installations: new Map<string, JavaInstallation>(),
+  domainPackages: [] as Array<Record<string, unknown>>,
+  domainSkills: new Set<string>(),
   validatedPanels: [] as Array<{ applicationId?: string; uses: Array<{ id: string; panelId: string }> }>,
 }));
 
-function productKey(domain: string, kind: "PANEL" | "PROJECTION", id: string) {
+function productKey(domain: string, kind: "PANEL" | "PROJECTION" | "COMPONENT", id: string) {
   return `${domain}:${kind}:${id}`;
 }
 
@@ -98,6 +103,19 @@ vi.mock("../../product-governance/authorization", async importOriginal => {
     readObjectRanges: async () => ({ USE: { all: true, objectIds: [], authorId: null } }),
   };
 });
+vi.mock("../../skills/view", () => ({
+  readSkillView: async () => ({
+    registry: {
+      getSkills: () => [...state.domainSkills].map(name => ({
+        skill: { namespace: { kind: "domain" as const, domainId }, name },
+        source: { kind: "domain" as const, revision: 1 },
+      })),
+    },
+  }),
+}));
+vi.mock("../../skills/skill-manager", () => ({
+  skillManager: { countSkills: async () => state.domainSkills.size },
+}));
 vi.mock("../../product-panels/application-catalogue", () => ({
   applicationCatalogueClient: () => ({
     record: async (id: string) => {
@@ -152,9 +170,9 @@ vi.mock("../project-service", () => ({
   },
 }));
 vi.mock("../../../infrastructure/product-storage-client", () => ({
-  getStoredProduct: async (domain: string, kind: "PANEL" | "PROJECTION", id: string) =>
+  getStoredProduct: async (domain: string, kind: "PANEL" | "PROJECTION" | "COMPONENT", id: string) =>
     state.products.get(productKey(domain, kind, id)),
-  getStoredProducts: async (domain: string, kind: "PANEL" | "PROJECTION", ids: readonly string[]) => {
+  getStoredProducts: async (domain: string, kind: "PANEL" | "PROJECTION" | "COMPONENT", ids: readonly string[]) => {
     const found = new Map<string, StoredProductRecord>();
     for (const id of ids) {
       const record = state.products.get(productKey(domain, kind, id));
@@ -162,13 +180,20 @@ vi.mock("../../../infrastructure/product-storage-client", () => ({
     }
     return found;
   },
-  listStoredProducts: async () => ({ items: [] }),
+  listStoredProducts: async (query: { domainId?: string; kind?: string }) => ({
+    items: [...state.products.values()].filter(record =>
+      (!query.domainId || record.domainId === query.domainId)
+      && (!query.kind || record.kind === query.kind)),
+  }),
   postStorage: async (_op: string, path: string, body: Record<string, unknown>) => {
     if (path === "/internal/product-storage/platform-component-packages/list") {
       return { releases: [] };
     }
     if (path === "/internal/product-storage/domain-component-packages/list") {
-      return { releases: [] };
+      return { releases: state.domainPackages };
+    }
+    if (path === "/internal/product-storage/component-packages/resolve") {
+      return { packages: state.domainPackages };
     }
     if (path === "/internal/product-storage/market-installations/dependency-inventory") {
       return [...state.installations.values()];
@@ -182,6 +207,27 @@ vi.mock("../../../infrastructure/product-storage-client", () => ({
     const getMatch = /^\/internal\/product-storage\/market-installations\/([^/]+)\/get$/u.exec(path);
     if (getMatch) {
       return state.installations.get(getMatch[1]!)!;
+    }
+    const exportDepsMatch = /^\/internal\/platform\/applications\/([^/]+)\/market\/export-dependencies$/u.exec(path);
+    if (exportDepsMatch) {
+      const references = (body.references as Array<{ kind: string; id: string }> | undefined) ?? [];
+      const wanted = new Set(references.map(ref => `${ref.kind.toUpperCase()}:${ref.id}`));
+      return [...state.installations.values()].flatMap(installation => {
+        const matched = installation.facts.products.filter(product => {
+          if (product.ownership !== "installed") return false;
+          const kind = product.kind.toUpperCase();
+          if (kind === "PLATFORM_COMPONENT_PACKAGE" || kind === "DOMAIN_COMPONENT_PACKAGE" || kind === "COMPONENT_PACKAGE") {
+            return wanted.has(`COMPONENT_PACKAGE:${product.id}`);
+          }
+          return wanted.has(`${kind}:${product.id}`);
+        });
+        if (!matched.length) return [];
+        return [{
+          instanceId: installation.instanceId,
+          domainId: installation.domainId,
+          facts: { ...installation.facts, inputs: {}, products: matched, grants: [] },
+        }];
+      });
     }
     const marketMatch = /^\/internal\/platform\/applications\/([^/]+)\/market\/(relocate|prepare|publish)$/u.exec(path);
     if (!marketMatch) throw new Error(`Unexpected postStorage path: ${path}`);
@@ -751,6 +797,8 @@ describe("application-depends-on-application market binding", () => {
     state.products.clear();
     state.applications.clear();
     state.installations.clear();
+    state.domainPackages.length = 0;
+    state.domainSkills.clear();
     state.validatedPanels.length = 0;
 
     const targetInstall = await installer.apply(
@@ -766,5 +814,295 @@ describe("application-depends-on-application market binding", () => {
       id: "shared-entry",
       panelId: targetBasePanelId,
     });
+  });
+
+  it("co-installs an application with a component-package and skill and automatically reuses both bindings on upgrade (P1-3)", async () => {
+    const compOwner: MarketOwner = {
+      recording: "transactional",
+      dependencyTarget: componentPackageDependencyTarget,
+      preflight: async () => ({ candidates: new Map(), issues: [], impacts: [] }),
+      installOrReplace: async command => {
+        const products: MarketInstallation["products"] = [
+          { kind: "DOMAIN_COMPONENT_PACKAGE", id: "domain-package:@example/charts", version: command.installation.version, ownership: "installed", sourceId: "@example/charts" },
+          { kind: "COMPONENT", id: "domain-package:@example/charts:Chart", version: command.installation.version, ownership: "installed", sourceId: "@example/charts:Chart" },
+        ];
+        const now = new Date().toISOString();
+        state.products.set(productKey(domainId, "COMPONENT", "domain-package:@example/charts:Chart"), {
+          domainId,
+          kind: "COMPONENT",
+          id: "domain-package:@example/charts:Chart",
+          ownerId: userId,
+          name: "Chart",
+          status: "ACTIVE",
+          revision: 1,
+          definition: {},
+          references: [],
+          storageVersion: "v1",
+          createdAt: now,
+          updatedAt: now,
+        });
+        state.domainPackages.splice(0, state.domainPackages.length, {
+          name: "@example/charts",
+          version: command.installation.version,
+          digest: "d".repeat(64),
+          author: "Example",
+          entries: { "@example/charts": "entry.js" },
+          components: [{
+            componentId: "@example/charts:Chart",
+            module: "@example/charts",
+            exportName: "Chart",
+            role: "presentation",
+            meaning: "Chart",
+            data: {},
+            inputs: {},
+            ports: { props: [], events: [], slots: [] },
+          }],
+        });
+        const record: JavaInstallation = {
+          instanceId: command.installation.instanceId,
+          domainId,
+          facts: {
+            id: command.installation.id,
+            title: command.installation.title,
+            version: command.installation.version,
+            platformRange: command.installation.platformRange,
+            checksum: command.installation.checksum,
+            sourceLevel: command.installation.sourceLevel,
+            acquisition: command.installation.acquisition,
+            inputs: command.installation.inputs,
+            products,
+            grants: [],
+          },
+        };
+        state.installations.set(record.instanceId, record);
+        return { products, grants: [], restartRequired: false };
+      },
+      preflightUninstall: async () => ({ issues: [], impacts: [] }),
+      uninstall: async () => ({ restartRequired: false }),
+    };
+
+    const skillOwner: MarketOwner = {
+      recording: "transactional",
+      dependencyTarget: skillDependencyTarget,
+      preflight: async () => ({ candidates: new Map(), issues: [], impacts: [] }),
+      installOrReplace: async command => {
+        const products: MarketInstallation["products"] = [
+          { kind: "SKILL", id: "audit-skill", version: "1", ownership: "installed", sourceId: "audit-skill" },
+        ];
+        state.domainSkills.add("audit-skill");
+        const record: JavaInstallation = {
+          instanceId: command.installation.instanceId,
+          domainId,
+          facts: {
+            id: command.installation.id,
+            title: command.installation.title,
+            version: command.installation.version,
+            platformRange: command.installation.platformRange,
+            checksum: command.installation.checksum,
+            sourceLevel: command.installation.sourceLevel,
+            acquisition: command.installation.acquisition,
+            inputs: command.installation.inputs,
+            products,
+            grants: [],
+          },
+        };
+        state.installations.set(record.instanceId, record);
+        return { products, grants: [], restartRequired: false };
+      },
+      preflightUninstall: async () => ({ issues: [], impacts: [] }),
+      uninstall: async () => ({ restartRequired: false }),
+    };
+
+    const compPack = readMarketPackage(createMarketPackage(
+      new Map([["package.json", Buffer.from('{"name":"@example/charts"}')]]),
+      {
+        id: "example:component-package:charts",
+        kind: "component-package",
+        version: "1.0.0",
+        platformRange: "^5.0.0",
+        title: "Charts",
+        description: "Charts package",
+        provides: ["@example/charts:Chart"],
+        inputs: [],
+        maintainer,
+      },
+      "public",
+    ));
+    const skillPack = readMarketPackage(createMarketPackage(
+      new Map([["SKILL.md", Buffer.from("---\nname: audit-skill\ndescription: Audit\n---\nBody\n")]]),
+      {
+        id: "example:skill:audit-skill",
+        kind: "skill",
+        version: "1.0.0",
+        platformRange: "^5.0.0",
+        title: "Audit Skill",
+        description: "Audit skill",
+        provides: ["audit-skill"],
+        inputs: [],
+        maintainer,
+      },
+      "public",
+    ));
+
+    function makeConsumerApp(version: string, titleText: string): MarketPackage {
+      const files = serializeApplicationSource({
+        kind: "panel",
+        appId: "app-charts-skill",
+        assets: [],
+        application: {
+          declaration: { names: { en: titleText }, descriptions: {}, icon: "app-window", groups: [] },
+          entry: { path: "/charts-skill", renderer: "panels" },
+          initialOpenEntryIds: [],
+          delivery: {
+            panels: [],
+            projections: [],
+            packages: ["@example/charts"],
+            agents: [],
+            skills: [{ namespace: { kind: "domain", domainId }, name: "audit-skill" }],
+          },
+          panelUses: [{ id: "main", pageKey: "main", path: "/charts-skill/main", panelId: "home", names: { en: "Main" } }],
+        },
+        panels: [{
+          id: "home",
+          revision: 1,
+          input: {
+            name: titleText,
+            description: "",
+            visibility: "domain",
+            manifest: { components: {}, state: {}, members: { chart: { target: { projectionId: "chart-view" } } } },
+            content: { html: '<Projection slot="chart" />' },
+          },
+        }],
+        projections: [{
+          id: "chart-view",
+          revision: 1,
+          input: {
+            name: "Chart",
+            description: "",
+            visibility: "domain",
+            componentId: "@example/charts:Chart",
+            data: {},
+            inputs: {},
+            outputs: {},
+            config: {},
+          },
+        }],
+      });
+      const zip = new AdmZip(createApplicationPackage(titleText, files, sdk));
+      const payload = new Map<string, Uint8Array>(zip.getEntries().map(entry => [entry.entryName, entry.getData()]));
+      return readMarketPackage(createMarketPackage(payload, {
+        id: "example:application:charts-skill-consumer",
+        kind: "application",
+        version,
+        platformRange: "^5.0.0",
+        title: titleText,
+        description: "Uses charts and audit skill",
+        provides: ["home", "chart-view"],
+        inputs: [
+          {
+            key: "charts-pkg",
+            title: "Charts",
+            type: "package",
+            id: "example:component-package:charts",
+            versionRange: "^1.0.0",
+            scopes: ["deployment", "domain"],
+            uses: ["@example/charts:Chart"],
+            required: true,
+            usePoints: ["application.json#/delivery/packages/0", "projections/chart-view.json#/componentId"],
+          },
+          {
+            key: "audit-skill",
+            title: "Audit Skill",
+            type: "package",
+            id: "example:skill:audit-skill",
+            versionRange: "^1.0.0",
+            scopes: ["domain"],
+            uses: ["audit-skill"],
+            required: true,
+            usePoints: ["application.json#/delivery/skills/0/name"],
+          },
+        ],
+        maintainer,
+      }, "public"));
+    }
+
+    const installer = new MarketInstaller(
+      new Map<MarketPackage["manifest"]["kind"], MarketOwner>([
+        ["application", applicationMarketOwner],
+        ["component-package", compOwner],
+        ["skill", skillOwner],
+      ]),
+      javaMarketInstallations,
+      () => "5.1.0",
+    );
+
+    // 1. Fresh co-install of application v1.0.0 together with planned component-package and skill.
+    const appV1 = makeConsumerApp("1.0.0", "Consumer v1");
+    const installed = await installer.apply(
+      actor,
+      { operation: "install", artifact: { id: appV1.manifest.id, version: "1.0.0" } },
+      [appV1, compPack, skillPack],
+      "file",
+    );
+    expect(installed.completed).toHaveLength(3);
+    const compInstall = installed.completed.find(r => r.installation.id === compPack.manifest.id)!.installation;
+    const skillInstall = installed.completed.find(r => r.installation.id === skillPack.manifest.id)!.installation;
+    const appInstall = installed.completed.find(r => r.installation.id === appV1.manifest.id)!.installation;
+
+    // Persisted bindings use the exact native target shape generated by each dependency owner.
+    expect(appInstall.inputs["charts-pkg"]).toMatchObject({
+      id: "domain-package:@example/charts",
+      scope: actor.scope,
+      installationId: compInstall.instanceId,
+    });
+    expect(appInstall.inputs["audit-skill"]).toMatchObject({
+      id: "audit-skill",
+      scope: actor.scope,
+      installationId: skillInstall.instanceId,
+    });
+
+    // 2. Upgrade to v1.1.0 with NO explicit choices: both bindings are reused automatically with zero issues.
+    const appV2 = makeConsumerApp("1.1.0", "Consumer v2");
+    const upgradePlan = await installer.preflight(
+      actor,
+      { operation: "upgrade", instanceId: appInstall.instanceId, artifact: { id: appV2.manifest.id, version: "1.1.0" } },
+      [appV2],
+    );
+    expect(upgradePlan[0]!.issues).toEqual([]);
+    expect(upgradePlan[0]!.inputs.find(i => i.key === "charts-pkg")?.selected).toEqual({
+      id: "domain-package:@example/charts",
+      scope: actor.scope,
+      installationId: compInstall.instanceId,
+    });
+    expect(upgradePlan[0]!.inputs.find(i => i.key === "audit-skill")?.selected).toEqual({
+      id: "audit-skill",
+      scope: actor.scope,
+      installationId: skillInstall.instanceId,
+    });
+    const upgraded = await installer.apply(
+      actor,
+      { operation: "upgrade", instanceId: appInstall.instanceId, artifact: { id: appV2.manifest.id, version: "1.1.0" } },
+      [appV2],
+      "file",
+    );
+    expect(upgraded.completed[0]!.installation.version).toBe("1.1.0");
+
+    // 3. Legacy persisted records that saved market package IDs still match by (installationId, scope) on upgrade.
+    const storedAppRecord = state.installations.get(appInstall.instanceId)!;
+    storedAppRecord.facts = {
+      ...storedAppRecord.facts,
+      inputs: {
+        ...storedAppRecord.facts.inputs,
+        "charts-pkg": { ...storedAppRecord.facts.inputs["charts-pkg"]!, id: compPack.manifest.id },
+        "audit-skill": { ...storedAppRecord.facts.inputs["audit-skill"]!, id: skillPack.manifest.id },
+      },
+    };
+    const appV3 = makeConsumerApp("1.2.0", "Consumer v3");
+    const legacyUpgradePlan = await installer.preflight(
+      actor,
+      { operation: "upgrade", instanceId: appInstall.instanceId, artifact: { id: appV3.manifest.id, version: "1.2.0" } },
+      [appV3],
+    );
+    expect(legacyUpgradePlan[0]!.issues).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { JAVA_SKILL_MARKET_PATHS } from "@ontomato/contracts/java-component-packages";
 import { storedProductRecordSchema } from "@ontomato/contracts/java-product-storage";
 import type {
-  MarketInstallation, MarketIssue, MarketPostInstallGuidance, MarketPostInstallTarget,
+  MarketInputTarget, MarketInstallation, MarketIssue, MarketPostInstallGuidance, MarketPostInstallTarget,
 } from "@ontomato/contracts/market";
 import {
   AGENT_DEFINITION, APPLICATION, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, SDK_COMPONENT,
@@ -78,6 +78,14 @@ export function installedSkillId(installation: Pick<MarketInstallation, "product
   return installation.products.find(product => product.ownership === "installed" && product.kind === "SKILL")?.id;
 }
 
+export function skillDependencyTarget(installation: MarketInstallation): MarketInputTarget {
+  return {
+    id: installedSkillId(installation) ?? installation.id,
+    scope: installation.scope,
+    installationId: installation.instanceId,
+  };
+}
+
 function requireDomainScope(actor: MarketActor): string {
   if (actor.scope.kind !== "domain") {
     throw new HttpError(422, marketText(actor.credentials.locale, "skillScope"), "MARKET_SCOPE_UNSUPPORTED");
@@ -87,6 +95,7 @@ function requireDomainScope(actor: MarketActor): string {
 
 export const skillMarketOwner: MarketOwner = {
   recording: "transactional",
+  dependencyTarget: skillDependencyTarget,
 
   async preflight(context) {
     const { actor, package: pack, previous } = context;

@@ -207,8 +207,19 @@ function references(pack: Pick<InspectedApplicationPackage, "files" | "source">)
       } else if (object(value)) {
         const row = value as Row;
         if (path[0] === "delivery" && path[1] === "skills") {
-          const dependency = byId.get(JSON.stringify(row))?.find(dep => dep.kind === "SKILL");
           const name = row.id ?? row.name;
+          const dependency = typeof name === "string"
+            ? deps.find(dep => {
+              if (dep.kind !== "SKILL") return false;
+              if (dep.id === name || dep.id === JSON.stringify(row)) return true;
+              try {
+                const parsed = JSON.parse(dep.id) as Record<string, unknown>;
+                return (parsed.id ?? parsed.name) === name;
+              } catch {
+                return false;
+              }
+            })
+            : undefined;
           if (dependency && typeof name === "string") {
             refs.push({ type: "SKILL", source: name, file, path: [...path, row.id !== undefined ? "id" : "name"] });
           }

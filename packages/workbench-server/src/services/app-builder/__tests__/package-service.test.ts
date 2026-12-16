@@ -5,9 +5,15 @@ import { exportMarketApplication, previewMarketApplicationExport } from "../mark
 import { applicationInputSlots, bindApplicationInputs, validateApplicationInputs } from "../market-inputs";
 import { readMarketPackage } from "../../market/manifest";
 
-const mocks = vi.hoisted(() => ({ authorize: vi.fn(), request: vi.fn(), marketDependencyInventory: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  authorize: vi.fn(),
+  request: vi.fn(),
+  readApplicationExportDependencies: vi.fn(),
+}));
 vi.mock("../project-service", () => ({ authorizeBuilderProject: mocks.authorize }));
-vi.mock("../../market/installation-store", () => ({ marketDependencyInventory: mocks.marketDependencyInventory }));
+vi.mock("../market-owner", () => ({
+  readApplicationExportDependencies: mocks.readApplicationExportDependencies,
+}));
 vi.mock("../../../identity/credential-identity", () => ({
   verifyCredentialIdentity: async () => ({ id: "target-author", domainId: "target-domain", domainName: "Example Research", userName: "Ada" }),
 }));
@@ -37,9 +43,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.request.mockImplementation(async (path: string) =>
     path.endsWith("/export") ? { commit: workspace.headCommit, files } : workspace);
-  mocks.authorize.mockResolvedValue({ runtime: { request: mocks.request },
-    project: { workspaceId: workspace.id }, metadata: { names: { en: "Portable app" } } });
-  mocks.marketDependencyInventory.mockResolvedValue([]);
+  mocks.authorize.mockResolvedValue({
+    published: true,
+    live: { applicationMeta: { canMaintain: true } },
+    runtime: { request: mocks.request },
+    project: { workspaceId: workspace.id },
+    metadata: { names: { en: "Portable app" } },
+  });
+  mocks.readApplicationExportDependencies.mockResolvedValue([]);
 });
 
 it("exports an immutable workspace commit with a verified market manifest", async () => {
@@ -155,7 +166,7 @@ it("rewrites installed application dependency references back to source member I
       { kind: "PROJECTION", id: "app-base-author-projection-1", version: "1", ownership: "installed" as const, sourceId: "base-summary" },
     ],
   };
-  mocks.marketDependencyInventory.mockResolvedValue([installedBase]);
+  mocks.readApplicationExportDependencies.mockResolvedValue([installedBase]);
   const dependentFiles = serializeApplicationSource({
     kind: "panel", appId: "app-sample-author", assets: [], projections: [],
     application: {
@@ -249,7 +260,7 @@ it("exports a consumer application with no owned panels or projections using emp
       { kind: "PANEL", id: "app-base-only-panel-1", version: "1", ownership: "installed" as const, sourceId: "base-panel" },
     ],
   };
-  mocks.marketDependencyInventory.mockResolvedValue([installedBase]);
+  mocks.readApplicationExportDependencies.mockResolvedValue([installedBase]);
   const wrapperFiles = serializeApplicationSource({
     kind: "panel", appId: "app-wrapper", assets: [], projections: [], panels: [],
     application: {
@@ -293,7 +304,7 @@ it("refuses exporting when an owned panel ID collides with a dependency member I
       { kind: "PANEL", id: "app-base-collide-panel-1", version: "1", ownership: "installed" as const, sourceId: "portable" },
     ],
   };
-  mocks.marketDependencyInventory.mockResolvedValue([installedBase]);
+  mocks.readApplicationExportDependencies.mockResolvedValue([installedBase]);
   const collidingFiles = files.map(file => file.path === "application.json"
     ? {
         ...file,
@@ -368,7 +379,7 @@ it("exports application dependencies on platform and domain component packages a
       { kind: "COMPONENT", id: "domain-package:@example/charts:Badge", version: "1.2.0", ownership: "installed" as const, sourceId: "@example/charts:Badge" },
     ],
   };
-  mocks.marketDependencyInventory.mockResolvedValue([domainChartInstall]);
+  mocks.readApplicationExportDependencies.mockResolvedValue([domainChartInstall]);
 
   const appWithCharts = serializeApplicationSource({
     kind: "panel",
@@ -475,4 +486,17 @@ it("exports application dependencies on platform and domain component packages a
   expect(boundDomain.projections[0]!.input.componentId).toBe("domain-package:@example/charts:Chart");
   expect(boundDomain.panels[0]!.input.manifest.components?.["x-badge"]).toBe("domain-package:@example/charts:Badge");
   expect(boundDomain.panels[0]!.input.content.module).toContain('"domain-package:@example/charts:Badge"');
+
+  // P1-4: export resolves dependencies via the application owner's export-dependencies endpoint
+  // with only the product references actually used by the exported application (never market.read inventory).
+  expect(mocks.readApplicationExportDependencies).toHaveBeenCalledWith(
+    "app-charts-consumer",
+    expect.arrayContaining([
+      { kind: "COMPONENT_PACKAGE", id: "domain-package:@example/charts" },
+      { kind: "COMPONENT", id: "domain-package:@example/charts:Chart" },
+      { kind: "COMPONENT", id: "domain-package:@example/charts:Badge" },
+    ]),
+    false,
+    credentials,
+  );
 });

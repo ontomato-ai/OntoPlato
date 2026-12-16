@@ -2,7 +2,8 @@ import { marketScopeKindSchema, type MarketDependencyConflictDetails } from "@on
 import { HttpError } from "../../utils/errors";
 import { resolveMarketDependencies, type MarketRequirement } from "./dependencies";
 import {
-  MarketPackageError, type MarketCoordinate, type MarketIndex, type MarketIndexVersion, type MarketSource,
+  MarketPackageError, type MarketCoordinate, type MarketIndex, type MarketIndexVersion,
+  type MarketPackageInput, type MarketSource,
 } from "./manifest";
 
 export interface MarketCatalogSelection extends MarketCoordinate {
@@ -20,6 +21,12 @@ export interface MarketCatalogPlanRequest {
   root: MarketCatalogSelection;
   platformVersion: string;
   scope: Scope;
+  /** Online install/upgrade hook: skip catalog resolution for package dependencies already satisfied by installed supply. */
+  isInstalledSatisfied?: (
+    from: { id: string; version: string },
+    input: MarketPackageInput,
+    allPackageInputs: readonly MarketPackageInput[],
+  ) => Promise<boolean> | boolean;
 }
 
 /** Full package IDs that have at least one unarchived version in both public and private indexes. */
@@ -61,13 +68,27 @@ export async function planMarketCatalog(indexes: readonly MarketIndex[], request
   const packageConflict = (id: string) => `Market package ${id} has unarchived versions in both market sources`;
   if (conflictingIds.has(root.id)) throw new MarketPackageError(packageConflict(root.id));
 
-  function requirements({ source, manifest }: CatalogCandidate): MarketRequirement[] {
+  const requirementsCache = new Map<string, MarketRequirement[]>();
+  async function requirements({ source, manifest }: CatalogCandidate): Promise<MarketRequirement[]> {
+    const cacheKey = `${source}:${manifest.id}@${manifest.version}`;
+    const cached = requirementsCache.get(cacheKey);
+    if (cached) return cached;
     const from = { id: manifest.id, version: manifest.version };
-    return manifest.inputs.flatMap(input => {
-      if (input.type !== "package" || !input.required) return [];
-      return [{ from, id: input.id, input: input.key, required: true, scopes: input.scopes,
-        versionRange: input.versionRange, uses: input.uses, ...(source === "public" && { source }) }];
-    });
+    const packageInputs = manifest.inputs.filter(
+      (input): input is MarketPackageInput => input.type === "package" && input.required,
+    );
+    const unresolved: MarketRequirement[] = [];
+    for (const input of packageInputs) {
+      if (request.isInstalledSatisfied && await request.isInstalledSatisfied(from, input, packageInputs)) {
+        continue;
+      }
+      unresolved.push({
+        from, id: input.id, input: input.key, required: true, scopes: input.scopes,
+        versionRange: input.versionRange, uses: input.uses, ...(source === "public" && { source }),
+      });
+    }
+    requirementsCache.set(cacheKey, unresolved);
+    return unresolved;
   }
 
   const scopes = [scope, ...marketScopeKindSchema.options.filter(kind => kind !== scope)];
@@ -86,7 +107,7 @@ export async function planMarketCatalog(indexes: readonly MarketIndex[], request
     version: manifest.version,
     scope: graph.scopes.get(manifest.id)!,
     artifact: manifest.artifact,
-    requires: requirements({ source, manifest }),
+    requires: requirementsCache.get(`${source}:${manifest.id}@${manifest.version}`) ?? [],
     siteInputs: manifest.inputs.filter(input => input.type === "site"),
   }));
 }

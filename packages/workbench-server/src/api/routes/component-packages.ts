@@ -16,7 +16,10 @@ import { checkComponentPackageUpgrade } from "../../services/component-packages/
 import { readBuildInfo } from "../../content/build-info";
 import { javaMarketInstallations } from "../../services/market/installation-store";
 import { MarketApplyFailure, MarketInstaller } from "../../services/market/installer";
-import { hasMarketManifest, MarketPackageError, readMarketPackage, type MarketPackage } from "../../services/market/manifest";
+import {
+  hasMarketManifest, hasTopLevelMarketManifest, MarketPackageError, parseMarketPackageArchive, readMarketPackage,
+  type MarketPackage,
+} from "../../services/market/manifest";
 import { marketInstaller } from "../../services/market/use-cases";
 import type { MarketApplyRequest, MarketPlanStep } from "@ontomato/contracts/market";
 import { requireObject } from "../../services/product-governance/authorization";
@@ -116,6 +119,39 @@ function parseMarketComponentPackageArchive(bytes: Uint8Array): MarketPackage {
   return pack;
 }
 
+function extractMarketComponentPackage(
+  input: { archive: Uint8Array } | { files: readonly { path: string; bytes: Uint8Array }[] },
+): MarketPackage | null {
+  if ("archive" in input) {
+    const bytes = Buffer.from(input.archive);
+    if (!hasMarketManifest(bytes, { allowTopLevelDirectory: false })) return null;
+    return parseMarketComponentPackageArchive(bytes);
+  }
+  if (!hasTopLevelMarketManifest(input.files.map(file => file.path), { allowTopLevelDirectory: false })) {
+    return null;
+  }
+  const archive = new Map<string, Uint8Array>();
+  for (const file of input.files) {
+    if (!runtimeRelativePathSchema.safeParse(file.path).success || archive.has(file.path)) {
+      throw new HttpError(400, `Duplicate or invalid market package file '${file.path}'`, "MARKET_PACKAGE_INVALID");
+    }
+    archive.set(file.path, file.bytes);
+  }
+  let pack: MarketPackage;
+  try {
+    pack = parseMarketPackageArchive(archive);
+  } catch (error) {
+    if (error instanceof MarketPackageError) {
+      throw new HttpError(400, error.message, "MARKET_PACKAGE_INVALID");
+    }
+    throw error;
+  }
+  if (pack.manifest.kind !== "component-package") {
+    throw new HttpError(400, "Expected a component-package market archive", "MARKET_PACKAGE_INVALID");
+  }
+  return pack;
+}
+
 function hasIncompatibleUpgradeIssue(steps: readonly MarketPlanStep[] | undefined): boolean {
   return steps?.some(step => step.issues.some(issue => issue.code === COMPONENT_PACKAGE_INCOMPATIBLE)) ?? false;
 }
@@ -134,9 +170,10 @@ export function createDomainComponentPackagesRouter() {
     const input = domainPackageInstallRequestSchema.parse(parts);
     const actor = { ...packageActor(req), domainId: owner.domainId, diagnosticsScope: "domain" as const };
     if (input.mode === "install") requireWrite(actor);
-    if ("archive" in input && hasMarketManifest(Buffer.from(input.archive))) {
+    const marketPack = extractMarketComponentPackage(input);
+    if (marketPack) {
       await packageChange(res, async () => {
-        const pack = parseMarketComponentPackageArchive(input.archive);
+        const pack = marketPack;
         const { release } = await inspectMarketComponentPackage(pack);
         const marketActor = { userId: actor.userId, credentials: actor.credentials, scope: { kind: "domain" as const, domainId: owner.domainId } };
         const applyRequest: MarketApplyRequest = {
@@ -206,11 +243,11 @@ export function createComponentPackagesRouter(
     if (!input.success) throw new HttpError(400, input.error.message, "INVALID_REQUEST");
     const actor = { ...packageActor(req), diagnosticsScope: "deployment" as const };
     if (input.data.mode === "install") requireWrite(actor);
-    if ("archive" in input.data && hasMarketManifest(Buffer.from(input.data.archive))) {
-      const archive = input.data.archive;
+    const marketPack = extractMarketComponentPackage(input.data);
+    if (marketPack) {
       const mode = input.data.mode;
       await packageChange(res, async () => {
-        const pack = parseMarketComponentPackageArchive(archive);
+        const pack = marketPack;
         const { release } = await inspectMarketComponentPackage(pack);
         const installer = checkUpgrade
           ? new MarketInstaller(

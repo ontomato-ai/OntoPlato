@@ -11,7 +11,7 @@ import { domainPackageSummarySchema } from "@ontomato/contracts/domain-component
 import {
   JAVA_COMPONENT_PACKAGE_PATHS, JAVA_PLATFORM_COMPONENT_PACKAGE_PATHS,
 } from "@ontomato/contracts/java-component-packages";
-import type { MarketInstallation, MarketIssue } from "@ontomato/contracts/market";
+import type { MarketInputTarget, MarketInstallation, MarketIssue } from "@ontomato/contracts/market";
 import {
   AGENT_DEFINITION, APPLICATION, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, SDK_COMPONENT,
 } from "@ontomato/contracts/platform-object-types";
@@ -95,6 +95,18 @@ export function installedComponentPackageName(installation: Pick<MarketInstallat
       || product.kind === "COMPONENT_PACKAGE"));
   if (!root) return undefined;
   return root.sourceId ?? parseComponentPackageRef(root.id).name;
+}
+
+export function componentPackageDependencyTarget(installation: MarketInstallation): MarketInputTarget {
+  const root = installation.products.find(product =>
+    product.ownership === "installed" &&
+    (product.kind === "PLATFORM_COMPONENT_PACKAGE" || product.kind === "DOMAIN_COMPONENT_PACKAGE"
+      || product.kind === "COMPONENT_PACKAGE"));
+  return {
+    id: root?.id ?? installation.id,
+    scope: installation.scope,
+    installationId: installation.instanceId,
+  };
 }
 
 function packageScopeOf(actor: MarketActor): ComponentPackageScope {
@@ -310,6 +322,7 @@ export function createComponentPackageMarketOwner(
 ): MarketOwner {
   return {
     recording: "transactional",
+    dependencyTarget: componentPackageDependencyTarget,
 
     async preflight(context) {
       const { actor, package: pack, previous, choices } = context;

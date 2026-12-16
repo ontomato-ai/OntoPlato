@@ -16,12 +16,11 @@ import { formatInvalidSkillPackageMessage } from "../../core/skills/error-messag
 import { InvalidSkillPackageError } from "../../core/skills/manifest";
 import { resolveLocale } from "../../i18n";
 import { assertManagement } from "../../identity/management";
-import { getStoredProducts, postStorage } from "../../infrastructure/product-storage-client";
+import { postStorage } from "../../infrastructure/product-storage-client";
 import { HttpError } from "../../utils/errors";
-import { inspectApplicationPayload } from "../app-builder/application-package";
-import { validateApplicationInputs, validateApplicationProvides } from "../app-builder/market-inputs";
-import { applicationMarketCall } from "../app-builder/market-owner";
-import { readCurrentAppSdkRelease } from "../app-builder/sdk";
+import {
+  commitApplicationAdoption, verifyApplicationAdoption, type AdoptedApplicationDefinition,
+} from "../app-builder/market-adopt";
 import { retainReferenceDetails } from "../component-packages/domain";
 import { listDomainComponentPackages } from "../component-packages/domain-read";
 import { inspectMarketComponentPackage } from "../component-packages/market-owner";
@@ -40,12 +39,6 @@ import type { MarketSourceFetchDeps } from "./sources";
 import { marketText } from "./text";
 import { formatMarketPlanProblem, installerActor, marketArchives, type MarketCaller } from "./use-cases";
 
-interface AdoptedApplicationDefinition {
-  kind: "PANEL" | "PROJECTION";
-  id: string;
-  sourceId: string;
-}
-
 interface VerifiedAdoption {
   actor: MarketActor;
   asset: MarketAdoptableAsset;
@@ -53,9 +46,11 @@ interface VerifiedAdoption {
   acquisition: "file" | "source";
   issues: MarketIssue[];
   impacts: MarketIssue[];
+  resolvedInputs: MarketInstallation["inputs"];
   liveDigest?: string;
   liveRevision?: number;
   applicationDefinitions?: AdoptedApplicationDefinition[];
+  expectedEntryIds?: string[];
 }
 
 function marketKindLabelKey(kind: MarketAdoptableKind): string {
@@ -172,44 +167,19 @@ async function resolveAdoptionArtifact(
   throw new HttpError(400, marketText(locale, "rootMissing"), "MARKET_PACKAGE_MISSING");
 }
 
-function buildAdoptedInputs(
-  pack: MarketPackage,
+function rejectUnexpectedInputs(
   provided: MarketAdoptRequest["inputs"],
-): MarketInstallation["inputs"] {
-  if (!provided) return {};
-  const declarations = new Map(pack.manifest.inputs.map(input => [input.key, input]));
-  const result: MarketInstallation["inputs"] = {};
-  for (const [key, target] of Object.entries(provided)) {
-    const declaration = declarations.get(key);
-    if (!declaration) {
-      throw new HttpError(400, `Unknown market input: ${key}`, "INVALID_REQUEST");
-    }
-    if (!target) continue;
-    result[key] = {
-      ...target,
-      inputType: declaration.type === "site" ? declaration.inputType : "PACKAGE",
-      usePoints: declaration.usePoints,
-    };
+  issues: MarketIssue[],
+): void {
+  if (!provided) return;
+  for (const key of Object.keys(provided)) {
+    issues.push({
+      code: "MARKET_ADOPT_INPUT_INVALID",
+      input: key,
+      message: `Unknown market input: ${key}`,
+      reference: key,
+    });
   }
-  return result;
-}
-
-function panelProjectionTargets(definition: Record<string, unknown> | null | undefined): Map<string, string> {
-  const result = new Map<string, string>();
-  const manifest = definition?.manifest;
-  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) return result;
-  const members = (manifest as Record<string, unknown>).members;
-  if (!members || typeof members !== "object" || Array.isArray(members)) return result;
-  for (const [memberKey, member] of Object.entries(members as Record<string, unknown>)) {
-    if (!member || typeof member !== "object" || Array.isArray(member)) continue;
-    const target = (member as Record<string, unknown>).target;
-    if (!target || typeof target !== "object" || Array.isArray(target)) continue;
-    const projectionId = (target as Record<string, unknown>).projectionId;
-    if (typeof projectionId === "string" && projectionId.length > 0) {
-      result.set(memberKey, projectionId);
-    }
-  }
-  return result;
 }
 
 async function verifyAdoption(
@@ -282,6 +252,7 @@ async function verifyAdoption(
         });
       }
     }
+    rejectUnexpectedInputs(request.inputs, issues);
     if (!issues.length) {
       impacts.push({
         code: "MARKET_ADOPT_READY",
@@ -293,7 +264,7 @@ async function verifyAdoption(
         reference: asset.assetId,
       });
     }
-    return { actor, asset, pack, acquisition, issues, impacts, liveDigest: live.digest };
+    return { actor, asset, pack, acquisition, issues, impacts, resolvedInputs: {}, liveDigest: live.digest };
   }
 
   if (actor.scope.kind !== "domain") {
@@ -363,6 +334,7 @@ async function verifyAdoption(
         }
       }
     }
+    rejectUnexpectedInputs(request.inputs, issues);
     if (!issues.length) {
       impacts.push({
         code: "MARKET_ADOPT_READY",
@@ -374,163 +346,36 @@ async function verifyAdoption(
         reference: asset.assetId,
       });
     }
-    return { actor, asset, pack, acquisition, issues, impacts, liveRevision: source.revision };
+    return { actor, asset, pack, acquisition, issues, impacts, resolvedInputs: {}, liveRevision: source.revision };
   }
 
-  // Application adoption
-  const app = await applicationCatalogueClient(actor.credentials).record(request.assetId);
-  if (app.source !== "domain" || !app.canMaintain) {
-    throw new HttpError(403, "Application maintenance permission is required", "FORBIDDEN");
-  }
-  const asset: MarketAdoptableAsset = {
-    kind: "application",
-    assetId: app.id,
-    label: localizedApplicationText(app.names, resolveLocale(locale)) || app.id,
-  };
-  if (managed.has(`APPLICATION:${app.id}`)) {
-    issues.push({ code: "MARKET_ALREADY_MANAGED", message: marketText(locale, "adoptAlreadyManaged"), reference: app.id });
-  }
-  const definitions: AdoptedApplicationDefinition[] = [];
-  if (pack.manifest.kind !== "application") {
-    issues.push({ code: "MARKET_ADOPT_KIND_MISMATCH", message: marketText(locale, "adoptKindMismatch"), reference: pack.manifest.id });
-  } else {
-    const { manifest: sdk } = await readCurrentAppSdkRelease();
-    const inspected = inspectApplicationPayload(pack.files, sdk, locale);
-    validateApplicationProvides(inspected, pack.manifest.provides);
-    validateApplicationInputs(inspected, pack.manifest.inputs);
-
-    const ownedSourcePanels = new Set(inspected.source.panels.map(panel => panel.id));
-    const ownedSourceProjections = new Set(inspected.source.projections.map(projection => projection.id));
-    const panelMap = new Map<string, string>();
-    const liveUsesById = new Map(app.panelUses.map(use => [use.id, use]));
-    for (const sourceUse of inspected.source.application.panelUses) {
-      const liveUse = liveUsesById.get(sourceUse.id);
-      if (!liveUse) {
-        issues.push({
-          code: "MARKET_ADOPT_MISMATCH",
-          message: marketText(locale, "adoptMismatchMembers", { detail: `entry '${sourceUse.id}'` }),
-          reference: sourceUse.id,
-        });
-        continue;
-      }
-      if ("panelId" in sourceUse && ownedSourcePanels.has(sourceUse.panelId)) {
-        if (!("panelId" in liveUse)) {
-          issues.push({
-            code: "MARKET_ADOPT_MISMATCH",
-            message: marketText(locale, "adoptMismatchMembers", { detail: `entry '${sourceUse.id}'` }),
-            reference: sourceUse.id,
-          });
-          continue;
-        }
-        const mapped = panelMap.get(sourceUse.panelId);
-        if (mapped && mapped !== liveUse.panelId) {
-          issues.push({
-            code: "MARKET_ADOPT_MISMATCH",
-            message: marketText(locale, "adoptMismatchMembers", { detail: `panel '${sourceUse.panelId}'` }),
-            reference: sourceUse.panelId,
-          });
-        } else {
-          panelMap.set(sourceUse.panelId, liveUse.panelId);
-        }
-      }
-    }
-    if (inspected.source.application.framePanelId && ownedSourcePanels.has(inspected.source.application.framePanelId)) {
-      if (!app.framePanelId) {
-        issues.push({
-          code: "MARKET_ADOPT_MISMATCH",
-          message: marketText(locale, "adoptMismatchMembers", { detail: `framePanelId '${inspected.source.application.framePanelId}'` }),
-          reference: inspected.source.application.framePanelId,
-        });
-      } else {
-        panelMap.set(inspected.source.application.framePanelId, app.framePanelId);
-      }
-    }
-    // Fall back to direct ID lookup for any owned panel not mounted directly on an entry.
-    const unmappedPanels = [...ownedSourcePanels].filter(sourceId => !panelMap.has(sourceId));
-    if (unmappedPanels.length) {
-      const direct = await getStoredProducts(domainId, "PANEL", unmappedPanels);
-      for (const sourceId of unmappedPanels) {
-        if (direct.has(sourceId)) panelMap.set(sourceId, sourceId);
-      }
-    }
-
-    const livePanelIds = [...new Set(panelMap.values())];
-    const storedPanels = livePanelIds.length ? await getStoredProducts(domainId, "PANEL", livePanelIds) : new Map();
-    for (const sourceId of ownedSourcePanels) {
-      const liveId = panelMap.get(sourceId);
-      if (!liveId || !storedPanels.has(liveId)) {
-        issues.push({
-          code: "MARKET_ADOPT_MISMATCH",
-          message: marketText(locale, "adoptMismatchMembers", { detail: `panel '${sourceId}'` }),
-          reference: sourceId,
-        });
-      } else if (managed.has(`PANEL:${liveId}`)) {
-        issues.push({ code: "MARKET_ALREADY_MANAGED", message: marketText(locale, "adoptAlreadyManaged"), reference: liveId });
-      }
-    }
-
-    const projectionMap = new Map<string, string>();
-    for (const sourcePanel of inspected.source.panels) {
-      const livePanelId = panelMap.get(sourcePanel.id);
-      const livePanel = livePanelId ? storedPanels.get(livePanelId) : undefined;
-      if (!livePanel) continue;
-      const liveTargets = panelProjectionTargets(livePanel.definition);
-      for (const [memberKey, member] of Object.entries(sourcePanel.input.manifest.members)) {
-        if (!("projectionId" in member.target)) continue;
-        const sourceProjectionId = member.target.projectionId;
-        if (!ownedSourceProjections.has(sourceProjectionId)) continue;
-        const liveProjectionId = liveTargets.get(memberKey);
-        if (liveProjectionId) {
-          projectionMap.set(sourceProjectionId, liveProjectionId);
-        }
-      }
-    }
-    const unmappedProjections = [...ownedSourceProjections].filter(sourceId => !projectionMap.has(sourceId));
-    if (unmappedProjections.length) {
-      const direct = await getStoredProducts(domainId, "PROJECTION", unmappedProjections);
-      for (const sourceId of unmappedProjections) {
-        if (direct.has(sourceId)) projectionMap.set(sourceId, sourceId);
-      }
-    }
-    const liveProjectionIds = [...new Set(projectionMap.values())];
-    const storedProjections = liveProjectionIds.length
-      ? await getStoredProducts(domainId, "PROJECTION", liveProjectionIds)
-      : new Map();
-    for (const sourceId of ownedSourceProjections) {
-      const liveId = projectionMap.get(sourceId);
-      if (!liveId || !storedProjections.has(liveId)) {
-        issues.push({
-          code: "MARKET_ADOPT_MISMATCH",
-          message: marketText(locale, "adoptMismatchMembers", { detail: `projection '${sourceId}'` }),
-          reference: sourceId,
-        });
-      } else if (managed.has(`PROJECTION:${liveId}`)) {
-        issues.push({ code: "MARKET_ALREADY_MANAGED", message: marketText(locale, "adoptAlreadyManaged"), reference: liveId });
-      }
-    }
-
-    if (!issues.length) {
-      for (const [sourceId, liveId] of panelMap) {
-        definitions.push({ kind: "PANEL", id: liveId, sourceId });
-      }
-      for (const [sourceId, liveId] of projectionMap) {
-        definitions.push({ kind: "PROJECTION", id: liveId, sourceId });
-      }
-    }
-  }
+  // Application adoption: delegated to the application owner for strict ownership, payload, and input verification.
+  const domainActor = actor as MarketActor & { scope: { kind: "domain"; domainId: string } };
+  const verifiedApp = await verifyApplicationAdoption(domainActor, request.assetId, pack, request.inputs, managed);
+  issues.push(...verifiedApp.issues);
 
   if (!issues.length) {
     impacts.push({
       code: "MARKET_ADOPT_READY",
       message: marketText(locale, "adoptReady", {
         kind: marketText(locale, marketKindLabelKey(request.kind)),
-        asset: asset.label,
+        asset: verifiedApp.asset.label,
         artifact: `${pack.manifest.id}@${pack.manifest.version}`,
       }),
-      reference: asset.assetId,
+      reference: verifiedApp.asset.assetId,
     });
   }
-  return { actor, asset, pack, acquisition, issues, impacts, applicationDefinitions: definitions };
+  return {
+    actor,
+    asset: verifiedApp.asset,
+    pack,
+    acquisition,
+    issues,
+    impacts,
+    resolvedInputs: verifiedApp.resolvedInputs,
+    applicationDefinitions: verifiedApp.definitions,
+    expectedEntryIds: verifiedApp.expectedEntryIds,
+  };
 }
 
 export async function preflightMarketAdopt(
@@ -557,7 +402,10 @@ export async function adoptMarketAsset(
   deps: MarketSourceFetchDeps = {},
 ): Promise<MarketAdoptResponse> {
   const verified = await verifyAdoption(caller, request, files, deps);
-  const { actor, pack, acquisition, issues, liveDigest, liveRevision, applicationDefinitions } = verified;
+  const {
+    actor, pack, acquisition, issues, resolvedInputs, liveDigest, liveRevision,
+    applicationDefinitions, expectedEntryIds,
+  } = verified;
   const locale = actor.credentials.locale;
   if (issues.length > 0) {
     throw new HttpError(409, issues[0]!.message, issues[0]!.code, {
@@ -577,7 +425,7 @@ export async function adoptMarketAsset(
     checksum,
     sourceLevel,
     acquisition,
-    inputs: buildAdoptedInputs(pack, request.inputs),
+    inputs: resolvedInputs,
   };
 
   if (request.kind === "component-package") {
@@ -612,11 +460,15 @@ export async function adoptMarketAsset(
     return { installation: fromJavaMarketInstallation(javaMarketInstallationSchema.parse(raw)) };
   }
 
-  const raw = await applicationMarketCall("adopt", request.assetId, actor.credentials, {
+  const domainActor = actor as MarketActor & { scope: { kind: "domain"; domainId: string } };
+  const installation = await commitApplicationAdoption(
+    domainActor,
+    request.assetId,
     artifact,
-    definitions: applicationDefinitions ?? [],
-  });
-  return { installation: fromJavaMarketInstallation(javaMarketInstallationSchema.parse(raw)) };
+    applicationDefinitions ?? [],
+    expectedEntryIds ?? [],
+  );
+  return { installation };
 }
 
 export async function prepareMarketAdoptForm(

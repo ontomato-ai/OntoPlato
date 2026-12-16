@@ -5,7 +5,10 @@ import * as installationStore from "../installation-store";
 import { MarketInstaller } from "../installer";
 import type { MarketOwner } from "../owners";
 import { resolveMarketDependencies, type MarketRequirement } from "../dependencies";
-import { createMarketPackage, marketPayloadChecksum, parseMarketManifest, readMarketPackage, supportsMarketPlatform } from "../manifest";
+import {
+  createMarketPackage, hasMarketManifest, hasTopLevelMarketManifest, marketPayloadChecksum,
+  parseMarketManifest, readMarketPackage, supportsMarketPlatform,
+} from "../manifest";
 import { marketArchives, marketInstaller, prepareMarketForm, resolveMarketRootCandidates } from "../use-cases";
 
 function artifact(name: string, version: string) {
@@ -336,5 +339,26 @@ describe("offline bundle direct upload and root package resolution", () => {
       code: "MARKET_PREFLIGHT_BLOCKED",
       message: "请先解除卸载预检中的阻断引用，再卸载此包。",
     });
+  });
+
+  it("detects ontoplato-market.json only at archive root or single top-level package folder (P2)", () => {
+    expect(hasTopLevelMarketManifest(["package.json", "ontoplato-market.json"], { allowTopLevelDirectory: false })).toBe(true);
+    expect(hasTopLevelMarketManifest(["package.json", "assets/ontoplato-market.json"], { allowTopLevelDirectory: false })).toBe(false);
+    expect(hasTopLevelMarketManifest(["package.json", "assets/ontoplato-market.json"], { allowTopLevelDirectory: true })).toBe(false);
+    expect(hasTopLevelMarketManifest(["assets/ontoplato-market.json", "package.json"], { allowTopLevelDirectory: true })).toBe(false);
+    expect(hasTopLevelMarketManifest(["my-skill/SKILL.md", "my-skill/ontoplato-market.json"], { allowTopLevelDirectory: true })).toBe(true);
+    expect(hasTopLevelMarketManifest(["my-skill/SKILL.md", "my-skill/ontoplato-market.json"], { allowTopLevelDirectory: false })).toBe(false);
+    expect(hasTopLevelMarketManifest(["my-skill/SKILL.md", "my-skill/assets/ontoplato-market.json"], { allowTopLevelDirectory: true })).toBe(false);
+
+    const nestedPlainSkill = new AdmZip();
+    nestedPlainSkill.addFile("my-skill/SKILL.md", Buffer.from("# Skill\n"));
+    nestedPlainSkill.addFile("my-skill/assets/ontoplato-market.json", Buffer.from("{}"));
+    expect(hasMarketManifest(nestedPlainSkill.toBuffer())).toBe(false);
+
+    const wrappedMarketSkill = new AdmZip();
+    wrappedMarketSkill.addFile("my-skill/SKILL.md", Buffer.from("# Skill\n"));
+    wrappedMarketSkill.addFile("my-skill/ontoplato-market.json", Buffer.from("{}"));
+    expect(hasMarketManifest(wrappedMarketSkill.toBuffer())).toBe(true);
+    expect(hasMarketManifest(wrappedMarketSkill.toBuffer(), { allowTopLevelDirectory: false })).toBe(false);
   });
 });

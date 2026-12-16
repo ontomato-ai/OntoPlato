@@ -319,12 +319,44 @@ export function marketManifestEntries(archive: ReadonlyMap<string, Uint8Array>) 
   return [...archive].filter(([path]) => path.split("/").at(-1) === MARKET_MANIFEST_NAME);
 }
 
+/**
+ * Detects whether a set of non-directory archive or upload paths declares a top-level market manifest:
+ * - archive root (`ontoplato-market.json`), or
+ * - single wrapping top-level directory (`<dir>/ontoplato-market.json` when `allowTopLevelDirectory` is enabled
+ *   and every entry resides under `<dir>/`).
+ * Nested resource files such as `assets/ontoplato-market.json` are never treated as market manifests.
+ */
+export function hasTopLevelMarketManifest(
+  entryPaths: Iterable<string>,
+  options: { allowTopLevelDirectory?: boolean } = {},
+): boolean {
+  const allowTopLevelDirectory = options.allowTopLevelDirectory ?? true;
+  const normalized: string[] = [];
+  for (const rawPath of entryPaths) {
+    const cleaned = rawPath.replace(/^\.\/+/u, "").replace(/\/+$/u, "");
+    if (cleaned.length > 0) normalized.push(cleaned);
+  }
+  if (!normalized.length) return false;
+  if (normalized.includes(MARKET_MANIFEST_NAME)) return true;
+  if (!allowTopLevelDirectory) return false;
+  const firstSlash = normalized[0]!.indexOf("/");
+  if (firstSlash <= 0) return false;
+  const prefix = normalized[0]!.slice(0, firstSlash + 1);
+  if (!normalized.every(path => path.startsWith(prefix))) return false;
+  return normalized.includes(`${prefix}${MARKET_MANIFEST_NAME}`);
+}
+
 /** Fast check used by legacy manual ZIP upload entrypoints to detect market-packaged archives. */
-export function hasMarketManifest(bytes: Buffer): boolean {
+export function hasMarketManifest(
+  bytes: Buffer,
+  options: { allowTopLevelDirectory?: boolean } = {},
+): boolean {
   try {
-    return new AdmZip(bytes).getEntries().some(
-      entry => !entry.isDirectory && entry.entryName.split("/").at(-1) === MARKET_MANIFEST_NAME,
-    );
+    const paths = new AdmZip(bytes)
+      .getEntries()
+      .filter(entry => !entry.isDirectory)
+      .map(entry => entry.entryName);
+    return hasTopLevelMarketManifest(paths, options);
   } catch {
     return false;
   }
