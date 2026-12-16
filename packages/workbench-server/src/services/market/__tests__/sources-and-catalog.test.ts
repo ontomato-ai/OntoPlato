@@ -619,8 +619,8 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
 
   it("enforces market.read / market.change and owner capability boundaries", async () => {
     const plugin = buildArtifact({
-      id: "example:identity-plugin:only-bundle",
-      kind: "identity-plugin",
+      id: "example:execution-engine-adapter:only-bundle",
+      kind: "execution-engine-adapter",
       version: "1.0.0",
       source: "public",
     });
@@ -635,20 +635,20 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       canRead: true, canChange: false, scope: domainScope, installations: [],
     });
     const catalog = await browseMarketCatalog(readerCreds, {}, deps);
-    expect(catalog.items[0]).toMatchObject({ id: "example:identity-plugin:only-bundle", installSupported: false });
+    expect(catalog.items[0]).toMatchObject({ id: "example:execution-engine-adapter:only-bundle", installSupported: false });
     const query = panelRecordQuerySchema.parse(marketCatalogQueryResult(catalog.items, catalog.canChange, catalog.diagnostics, "en"));
     expect(query.rows[0]!.fields.installSupported).toBe(false);
     const planForm = panelFormDescriptionSchema.parse(
-      await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:identity-plugin:only-bundle" }, {}, deps),
+      await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:execution-engine-adapter:only-bundle" }, {}, deps),
     );
     expect(planForm.save.operation).toBe("market.downloadBundle");
     await expect(downloadMarketBundle(readerCreds, {
-      source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0", platformVersion: "5.0.0", scope: "deployment",
+      source: "public", id: "example:execution-engine-adapter:only-bundle", version: "1.0.0", platformVersion: "5.0.0", scope: "deployment",
     }, deps)).resolves.toMatchObject({ mime: "application/zip" });
     await expect(applyMarketFromSource(caller, {
       operation: "install", source: "public",
-      artifact: { id: "example:identity-plugin:only-bundle", version: "1.0.0" },
-      coordinates: [{ source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0" }],
+      artifact: { id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" },
+      coordinates: [{ source: "public", id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" }],
     }, deps)).rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
 
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
@@ -656,8 +656,8 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     });
     await expect(applyMarketFromSource(caller, {
       operation: "install", source: "public",
-      artifact: { id: "example:identity-plugin:only-bundle", version: "1.0.0" },
-      coordinates: [{ source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0" }],
+      artifact: { id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" },
+      coordinates: [{ source: "public", id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" }],
     }, deps)).rejects.toMatchObject({ status: 422, code: "MARKET_SCOPE_UNSUPPORTED" });
 
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
@@ -665,8 +665,8 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     });
     await expect(applyMarketFromSource(caller, {
       operation: "install", source: "public",
-      artifact: { id: "example:identity-plugin:only-bundle", version: "1.0.0" },
-      coordinates: [{ source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0" }],
+      artifact: { id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" },
+      coordinates: [{ source: "public", id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" }],
     }, deps)).rejects.toMatchObject({ status: 422, code: "MARKET_OWNER_UNAVAILABLE" });
 
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
@@ -675,7 +675,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     await expect(browseMarketCatalog(readerCreds, {}, deps))
       .rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
     await expect(downloadMarketBundle(readerCreds, {
-      source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0", platformVersion: "5.0.0", scope: "deployment",
+      source: "public", id: "example:execution-engine-adapter:only-bundle", version: "1.0.0", platformVersion: "5.0.0", scope: "deployment",
     }, deps)).rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
 
     const { marketPanelOperations } = await import("../panel-capability");
@@ -689,11 +689,11 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     })).toBeDefined();
     expect(applySource.availability?.refuse({
       shared: undefined,
-      facts: { change: true, installSupported: false, kind: "identity-plugin", installUnavailableReason: "No market owner supports identity-plugin" },
+      facts: { change: true, installSupported: false, kind: "execution-engine-adapter", installUnavailableReason: "No market owner supports execution-engine-adapter" },
       target: null,
       params: {},
       locale: "en",
-    })).toEqual({ reason: "No market owner supports identity-plugin" });
+    })).toEqual({ reason: "No market owner supports execution-engine-adapter" });
   });
 
   it("registers the declared market reads matching the platform read contracts", async () => {

@@ -3,6 +3,7 @@ import { validateApplicationInputs, validateApplicationProvides } from "../app-b
 import { readCurrentAppSdkRelease } from "../app-builder/sdk";
 import { inspectMarketComponentPackage } from "../component-packages/market-owner";
 import { inspectMarketSkillPackage } from "../skills/market-owner";
+import { inspectJavaPluginPackage } from "./java-plugin-package";
 import { MarketPackageError, type MarketKind, type MarketPackage } from "./manifest";
 
 /** An owner's offline check of its original payload and the market declarations that describe it. */
@@ -27,6 +28,16 @@ const owners: Partial<Record<MarketKind, MarketPublicationOwner>> = {
   skill: {
     inspectPayload(pack) {
       inspectMarketSkillPackage(pack);
+    },
+  },
+  "identity-plugin": {
+    inspectPayload(pack) {
+      inspectJavaPluginPackage(pack, { checkApiCompatibility: true });
+    },
+  },
+  "data-adapter": {
+    inspectPayload(pack) {
+      inspectJavaPluginPackage(pack, { checkApiCompatibility: true });
     },
   },
 };

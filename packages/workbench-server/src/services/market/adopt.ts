@@ -32,6 +32,9 @@ import { requireWritableSkill } from "../skills/skill-manager";
 import { readSkillView } from "../skills/view";
 import { browseMarketCatalog, downloadVerifiedCoordinates, fetchIndexesForRoot } from "./catalog";
 import { fromJavaMarketInstallation, javaMarketInstallations, javaMarketInstallationSchema } from "./installation-store";
+import {
+  commitAdoptJavaPlugin, listAdoptableJavaPlugins, preflightAdoptJavaPlugin,
+} from "./java-plugin-owners";
 import type { MarketPackage } from "./manifest";
 import type { MarketActor } from "./owners";
 import { describeMarketAdopt, describeMarketAdoptSource } from "./panel-forms";
@@ -56,6 +59,8 @@ interface VerifiedAdoption {
 function marketKindLabelKey(kind: MarketAdoptableKind): string {
   if (kind === "component-package") return "kindComponentPackage";
   if (kind === "skill") return "kindSkill";
+  if (kind === "identity-plugin") return "kindIdentityPlugin";
+  if (kind === "data-adapter") return "kindDataAdapter";
   return "kindApplication";
 }
 
@@ -78,21 +83,34 @@ export async function listAdoptableAssets(
   const assets: MarketAdoptableAsset[] = [];
 
   if (actor.scope.kind === "deployment") {
-    if (kindFilter && kindFilter !== "component-package") return [];
-    const releases = await listComponentPackages();
-    for (const release of releases) {
-      if (managed.has(`PLATFORM_COMPONENT_PACKAGE:${release.name}`)
-          || managed.has(`COMPONENT_PACKAGE:${release.name}`)) continue;
-      assets.push({
-        kind: "component-package",
-        assetId: release.name,
-        label: release.name,
-        version: release.version,
-        digest: release.digest,
-        members: release.components.map(component => component.componentId),
-      });
+    if (kindFilter && kindFilter !== "component-package"
+        && kindFilter !== "identity-plugin" && kindFilter !== "data-adapter") {
+      return [];
     }
-    return assets.sort((left, right) => left.label.localeCompare(right.label));
+    if (!kindFilter || kindFilter === "component-package") {
+      const releases = await listComponentPackages();
+      for (const release of releases) {
+        if (managed.has(`PLATFORM_COMPONENT_PACKAGE:${release.name}`)
+            || managed.has(`COMPONENT_PACKAGE:${release.name}`)) continue;
+        assets.push({
+          kind: "component-package",
+          assetId: release.name,
+          label: release.name,
+          version: release.version,
+          digest: release.digest,
+          members: release.components.map(component => component.componentId),
+        });
+      }
+    }
+    if (!kindFilter || kindFilter === "identity-plugin" || kindFilter === "data-adapter") {
+      const pluginFilter = kindFilter === "identity-plugin" || kindFilter === "data-adapter"
+        ? kindFilter
+        : undefined;
+      assets.push(...await listAdoptableJavaPlugins(actor.credentials, pluginFilter));
+    }
+    return assets.sort((left, right) =>
+      left.kind.localeCompare(right.kind) || left.label.localeCompare(right.label),
+    );
   }
 
   const domainId = actor.scope.domainId;
@@ -267,6 +285,36 @@ async function verifyAdoption(
     return { actor, asset, pack, acquisition, issues, impacts, resolvedInputs: {}, liveDigest: live.digest };
   }
 
+  if (request.kind === "identity-plugin" || request.kind === "data-adapter") {
+    if (actor.scope.kind !== "deployment") {
+      throw new HttpError(422, marketText(locale, "deploymentOnlyScope"), "MARKET_SCOPE_UNSUPPORTED");
+    }
+    const result = await preflightAdoptJavaPlugin(actor, request.kind, request.assetId, pack);
+    issues.push(...result.issues);
+    rejectUnexpectedInputs(request.inputs, issues);
+    if (!issues.length) {
+      impacts.push(...(result.impacts.length > 0 ? result.impacts : [{
+        code: "MARKET_ADOPT_READY",
+        message: marketText(locale, "adoptReady", {
+          kind: marketText(locale, marketKindLabelKey(request.kind)),
+          asset: result.asset.label,
+          artifact: `${pack.manifest.id}@${pack.manifest.version}`,
+        }),
+        reference: result.asset.assetId,
+      }]));
+    }
+    return {
+      actor,
+      asset: result.asset,
+      pack,
+      acquisition,
+      issues,
+      impacts,
+      resolvedInputs: {},
+      liveDigest: result.liveChecksum,
+    };
+  }
+
   if (actor.scope.kind !== "domain") {
     throw new HttpError(
       422,
@@ -427,6 +475,14 @@ export async function adoptMarketAsset(
     acquisition,
     inputs: resolvedInputs,
   };
+
+  if (request.kind === "identity-plugin" || request.kind === "data-adapter") {
+    if (!liveDigest) {
+      throw new HttpError(409, marketText(locale, "adoptMismatchPayload"), "MARKET_ADOPT_MISMATCH");
+    }
+    const installation = await commitAdoptJavaPlugin(actor, request.kind, request.assetId, liveDigest, pack, artifact);
+    return { installation };
+  }
 
   if (request.kind === "component-package") {
     if (actor.scope.kind === "deployment") {

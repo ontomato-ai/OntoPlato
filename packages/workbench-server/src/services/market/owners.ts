@@ -67,5 +67,8 @@ export interface MarketOwner {
     issues: readonly MarketIssue[];
     impacts: readonly MarketIssue[];
   }>;
-  uninstall(context: MarketUninstallContext): Promise<{ restartRequired: boolean }>;
+  uninstall(context: MarketUninstallContext): Promise<{
+    restartRequired: boolean;
+    guidance?: MarketPostInstallGuidance;
+  }>;
 }

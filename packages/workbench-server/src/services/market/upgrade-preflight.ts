@@ -6,6 +6,8 @@ import {
   type MarketInstallation,
   type MarketKind,
   type MarketPlatformUpgradePreflightResponse,
+  type MarketPluginRuntimeFact,
+  type MarketPluginRuntimeReport,
   type MarketScope,
   type MarketSourceState,
   type MarketUpgradeBuiltinHandoff,
@@ -23,6 +25,8 @@ import { readCurrentAppSdkRelease } from "../app-builder/sdk";
 import { inspectMarketComponentPackage } from "../component-packages/market-owner";
 import { inspectMarketSkillPackage } from "../skills/market-owner";
 import { conflictingMarketPackageIds, planMarketCatalog } from "./catalog-plan";
+import { installedJavaPluginId, readJavaPluginRuntimes } from "./java-plugin-owners";
+import { inspectJavaPluginPackage } from "./java-plugin-package";
 import {
   readMarketUpgradeInventory,
   type MarketDeploymentDependencyFact,
@@ -47,6 +51,10 @@ import { hasMarketOwner, marketArchives } from "./use-cases";
 
 export interface MarketUpgradePreflightDeps {
   readInventory?: (credentials: AssistantCredentials) => Promise<MarketUpgradeInventory>;
+  readPluginRuntime?: (
+    credentials: AssistantCredentials,
+    installations: readonly MarketInstallation[],
+  ) => Promise<MarketPluginRuntimeReport>;
   currentVersion?: () => string;
   sourceDeps?: MarketSourceFetchDeps;
   checkApplicationPayload?: (pack: MarketPackage, locale?: string) => Promise<void>;
@@ -108,6 +116,36 @@ async function defaultCheckApplicationPayload(pack: MarketPackage, locale?: stri
   const { manifest: sdk } = await readCurrentAppSdkRelease();
   const application = inspectApplicationPayload(pack.files, sdk, locale);
   validateApplicationInputs(application, pack.manifest.inputs);
+}
+
+function evaluateJavaPluginArtifact(
+  pack: MarketPackage,
+  sameCorePlatform: boolean,
+): { ok: boolean; ownerConfirmed: boolean; unconfirmedFacts: MarketUpgradeUnconfirmedFact[]; errorMessage?: string } {
+  try {
+    const inspected = inspectJavaPluginPackage(pack, { checkApiCompatibility: false });
+    if (sameCorePlatform && !inspected.apiCompatible) {
+      const label = inspected.kind === "identity-plugin" ? "identity" : "adapter";
+      return {
+        ok: false,
+        ownerConfirmed: false,
+        unconfirmedFacts: [],
+        errorMessage: `Incompatible ${label} API version in '${inspected.jarName}': plugin declares ${inspected.declaredApiVersion}, expected ${inspected.expectedApiVersion}`,
+      };
+    }
+    return {
+      ok: true,
+      ownerConfirmed: sameCorePlatform,
+      unconfirmedFacts: sameCorePlatform ? [] : ["owner_spi", "runtime_facts"],
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      ownerConfirmed: false,
+      unconfirmedFacts: sameCorePlatform ? [] : ["owner_spi", "runtime_facts"],
+      errorMessage: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 function findUnmappedInputs(
@@ -418,6 +456,15 @@ async function evaluateCandidatesFor(
         ownerConfirmed = false;
         unconfirmedFacts = sameCorePlatform ? [] : ["runtime_facts"];
       }
+    } else if (kind === "identity-plugin" || kind === "data-adapter") {
+      const check = evaluateJavaPluginArtifact(pack, sameCorePlatform);
+      if (!check.ok) {
+        dependencyIssues.push(marketText(locale, "upgradeReasonArtifactInvalid", {
+          detail: check.errorMessage ?? "",
+        }));
+      }
+      ownerConfirmed = check.ownerConfirmed;
+      unconfirmedFacts = check.unconfirmedFacts;
     } else {
       unconfirmedFacts = ownerFactsForKind(kind);
     }
@@ -519,6 +566,21 @@ export async function runPlatformUpgradePreflight(
   const readInventory = deps.readInventory ?? readMarketUpgradeInventory;
   const checkApplicationPayload = deps.checkApplicationPayload ?? defaultCheckApplicationPayload;
   const inventory = await readInventory(credentials);
+  const hasJavaPlugins = inventory.scope.kind === "deployment" && inventory.installations.some(item => {
+    const kind = marketKindOf(item.id);
+    return kind === "identity-plugin" || kind === "data-adapter";
+  });
+  const pluginRuntimeReport = hasJavaPlugins
+    ? await (deps.readPluginRuntime ?? readJavaPluginRuntimes)(credentials, inventory.installations)
+    : undefined;
+  const runtimeByInstance = new Map<string, MarketPluginRuntimeFact>();
+  const runtimeByKey = new Map<string, MarketPluginRuntimeFact>();
+  if (pluginRuntimeReport) {
+    for (const fact of pluginRuntimeReport.plugins) {
+      if (fact.instanceId) runtimeByInstance.set(fact.instanceId, fact);
+      runtimeByKey.set(`${fact.kind}:${fact.pluginId}`, fact);
+    }
+  }
 
   const availability = marketSourcesAvailability(deps.sourceDeps?.env);
   const configuredSources: MarketSource[] = [
@@ -739,6 +801,22 @@ export async function runPlatformUpgradePreflight(
           });
           continue;
         }
+      } else if (kind === "identity-plugin" || kind === "data-adapter") {
+        const pluginCheck = evaluateJavaPluginArtifact(originalPack, sameCorePlatform);
+        if (!pluginCheck.ok) {
+          rows.push({
+            ...base,
+            verdict: "candidate_unconfirmed",
+            reason: marketText(locale, "upgradeReasonArtifactInvalid", {
+              detail: pluginCheck.errorMessage ?? "",
+            }),
+            candidates: [],
+            unconfirmedFacts: uniqueFacts(
+              pluginCheck.unconfirmedFacts.length > 0 ? pluginCheck.unconfirmedFacts : ["owner_spi"],
+            ),
+          });
+          continue;
+        }
       }
       const packageInputs = originalPack.manifest.inputs.filter((item): item is PackageInput => item.type === "package");
       const depIssues = checkDeclaredPackageDependencies(
@@ -829,7 +907,6 @@ export async function runPlatformUpgradePreflight(
       continue;
     }
 
-    // 1b only provides owner checks for applications; non-application kinds report unconfirmed owner facts.
     if (!hasMarketOwner(kind)) {
       rows.push({
         ...base,
@@ -840,6 +917,109 @@ export async function runPlatformUpgradePreflight(
         }),
         candidates: [],
         unconfirmedFacts: ownerFactsForKind(kind),
+      });
+      continue;
+    }
+
+    if (kind === "identity-plugin" || kind === "data-adapter") {
+      const pluginId = installedJavaPluginId(installation);
+      const runtimeFact = runtimeByInstance.get(installation.instanceId)
+        ?? (pluginId ? runtimeByKey.get(`${kind}:${pluginId}`) : undefined);
+      if (runtimeFact?.runtimeStatus === "failed") {
+        const spiMismatch = Boolean(
+          runtimeFact.declaredApiVersion
+          && runtimeFact.expectedApiVersion !== undefined
+          && runtimeFact.declaredApiVersion !== String(runtimeFact.expectedApiVersion),
+        );
+        if (sameCorePlatform && spiMismatch) {
+          const candidates = await evaluateCandidatesFor(
+            installation, depPool, suppliedById, indexes, conflictingIds,
+            request.targetVersion, targetBuiltinMap, sameCorePlatform, checkApplicationPayload, locale,
+          );
+          rows.push({
+            ...base,
+            verdict: "platform_incompatible",
+            reason: marketText(locale, "upgradeReasonPluginSpiIncompatible", {
+              declared: runtimeFact.declaredApiVersion!,
+              expected: String(runtimeFact.expectedApiVersion!),
+              targetVersion: request.targetVersion,
+            }),
+            candidates,
+            unconfirmedFacts: uniqueFacts(candidates.flatMap(candidate => candidate.unconfirmedFacts)),
+          });
+          continue;
+        }
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginRuntimeFailed", {
+            detail: runtimeFact.failureReason ?? marketText(locale, "pluginRuntimeUnavailable"),
+          }),
+          candidates: [],
+          unconfirmedFacts: uniqueFacts([
+            "runtime_facts",
+            ...(sameCorePlatform ? [] : (["owner_spi"] as const)),
+          ]),
+        });
+        continue;
+      }
+      if (runtimeFact && runtimeFact.pendingStatus && runtimeFact.pendingStatus !== "active") {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginPendingRestart", {
+            status: runtimeFact.pendingStatus,
+          }),
+          candidates: [],
+          unconfirmedFacts: uniqueFacts([
+            "runtime_facts",
+            ...(sameCorePlatform ? [] : (["owner_spi"] as const)),
+          ]),
+        });
+        continue;
+      }
+      if (!sameCorePlatform) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginTargetSpiUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: ["owner_spi", "runtime_facts"],
+        });
+        continue;
+      }
+      if (originalPack || (runtimeFact?.runtimeStatus === "loaded" && runtimeFact.pendingStatus === "active")) {
+        rows.push({
+          ...base,
+          verdict: "compatible",
+          reason: marketText(locale, "upgradeReasonCompatible", { targetVersion: request.targetVersion }),
+          candidates: [],
+          unconfirmedFacts: [],
+        });
+        continue;
+      }
+      if (runtimeFact?.runtimeStatus === "unconfigured" && runtimeFact.pendingStatus === "active") {
+        rows.push({
+          ...base,
+          verdict: "compatible",
+          reason: marketText(locale, "upgradeReasonCompatible", { targetVersion: request.targetVersion }),
+          candidates: [],
+          unconfirmedFacts: ["runtime_facts"],
+        });
+        continue;
+      }
+      rows.push({
+        ...base,
+        verdict: "candidate_unconfirmed",
+        reason: marketText(locale, "upgradeReasonPluginRuntimeUnconfirmed", {
+          targetVersion: request.targetVersion,
+          kind: marketKindLabel(kind, locale),
+        }),
+        candidates: [],
+        unconfirmedFacts: ["owner_spi", "runtime_facts"],
       });
       continue;
     }

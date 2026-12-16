@@ -41,6 +41,11 @@ import io.ontomato.dataengine.identity.spi.IdentityPlugin.VerifiedExternalIdenti
 import io.ontomato.dataengine.identity.spi.IdentityPluginApi;
 import io.ontomato.dataengine.plugins.ExternalJarLoader;
 import io.ontomato.dataengine.plugins.ExternalJarLoader.PluginDirectory;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory.DiskSnapshot;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory.ManifestMetadata;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory.PluginRuntimeStatus;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory.StartupSnapshot;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
 import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
@@ -50,6 +55,7 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginRuntime.Handl
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.PublicProvidersView;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.PublicRedirectProvider;
 import jakarta.annotation.PreDestroy;
+import java.util.TreeSet;
 import lombok.extern.slf4j.Slf4j;
 
 /** Joins deployment configuration to startup results and owns plugin lifecycles. */
@@ -57,7 +63,12 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 public class IdentityPluginRegistry implements AutoCloseable {
     public static final String ENV_CONFIG_PATH = "ONTOMATO_IDENTITY_PLUGINS_CONFIG";
+    public static final String ENV_PLUGINS_DIR = "ONTOMATO_IDENTITY_PLUGINS_DIR";
+    public static final String PROPERTY_PLUGINS_DIR = "ontomato.identity-plugins.dir";
+    public static final String DEFAULT_PLUGINS_DIR = "identity-plugins";
     public static final String REDIRECT_PATH = "/sso/identity-plugins";
+    public static final ExternalJarLoader.Contract CONTRACT = new ExternalJarLoader.Contract(
+            "identity", IdentityPluginApi.VERSION, IdentityPluginApi.MANIFEST_HEADER, IdentityPlugin.class);
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([A-Z_][A-Z0-9_]*)}");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -69,19 +80,30 @@ public class IdentityPluginRegistry implements AutoCloseable {
 
     private record Loaded(IdentityPluginRuntime runtime, Handlers handlers, IdentityPluginConfig config) {}
 
+    private record StartupDiskMeta(String checksum, ManifestMetadata manifest) {}
+
     private final Map<String, PluginState> states = new TreeMap<>();
+    private final Map<String, StartupSnapshot> startupSnapshots = new TreeMap<>();
     private final Map<String, Loaded> loaded = new LinkedHashMap<>();
+    private final Path pluginsRoot;
+    private final Path configFile;
     private final String publicBasePath;
     private final IdentityPluginConfig passwordPlugin;
 
     @Autowired
     public IdentityPluginRegistry(Environment environment) {
-        this(readConfig(environment), Path.of("identity-plugins"),
+        this(readConfig(environment), resolvePluginsDir(environment), resolveConfigFile(environment),
                 environment.getProperty("PUBLIC_BASE_PATH", ""));
     }
 
     public IdentityPluginRegistry(List<IdentityPluginConfig> configs, Path root, String publicBasePath) {
-                String prefix = publicBasePath.strip().replaceAll("/+$", "");
+        this(configs, root, null, publicBasePath);
+    }
+
+    public IdentityPluginRegistry(List<IdentityPluginConfig> configs, Path root, Path configFile, String publicBasePath) {
+        this.pluginsRoot = root == null ? Path.of(DEFAULT_PLUGINS_DIR) : root;
+        this.configFile = configFile;
+        String prefix = publicBasePath.strip().replaceAll("/+$", "");
         this.publicBasePath = prefix.isEmpty() || prefix.startsWith("/") ? prefix : "/" + prefix;
         Map<String, IdentityPluginConfig> byId = configs.stream()
                 .collect(Collectors.toMap(IdentityPluginConfig::id, config -> config));
@@ -89,9 +111,8 @@ public class IdentityPluginRegistry implements AutoCloseable {
         if (passwords.size() > 1) {
             throw new IllegalStateException("Only one password identity plugin can be enabled: " + passwords);
         }
-        var contract = new ExternalJarLoader.Contract("identity", IdentityPluginApi.VERSION,
-                IdentityPluginApi.MANIFEST_HEADER, IdentityPlugin.class);
-        var discovery = ExternalJarLoader.discover(root, contract, IdentityPlugin.class.getClassLoader(),
+        Map<String, StartupDiskMeta> startupDisk = snapshotStartupDirectories(this.pluginsRoot);
+        var discovery = ExternalJarLoader.discover(this.pluginsRoot, CONTRACT, IdentityPlugin.class.getClassLoader(),
                 IdentityPlugin.class.getPackageName()::equals);
         for (var problem : discovery.skipped()) {
             LoadStatus status = problem.reason().startsWith("Incompatible")
@@ -99,15 +120,42 @@ public class IdentityPluginRegistry implements AutoCloseable {
             states.put(problem.pluginDir(), new PluginState(problem.pluginDir(), byId.get(problem.pluginDir()),
                     status, problem.jarName(), problem.declaredApiVersion(), problem.expectedApiVersion(),
                     problem.reason(), null, Set.of()));
+            StartupDiskMeta meta = startupDisk.get(problem.pluginDir());
+            startupSnapshots.put(problem.pluginDir(), new StartupSnapshot(
+                    problem.pluginDir(), true, "failed", status.name(),
+                    null, null, null,
+                    meta == null ? null : meta.checksum(),
+                    problem.jarName(), problem.declaredApiVersion(), problem.expectedApiVersion(),
+                    problem.reason(), List.of(), null));
         }
         for (var directory : discovery.directories()) {
-            load(directory, byId.get(directory.id()));
+            load(directory, byId.get(directory.id()), startupDisk.get(directory.id()));
+        }
+        for (var entry : startupDisk.entrySet()) {
+            String dirId = entry.getKey();
+            if (!startupSnapshots.containsKey(dirId)) {
+                var inspection = ExternalJarLoader.inspectDirectoryReadOnly(this.pluginsRoot.resolve(dirId), CONTRACT);
+                startupSnapshots.put(dirId, new StartupSnapshot(
+                        dirId, true, "failed", LoadStatus.FAILED.name(),
+                        null, null, null,
+                        entry.getValue().checksum(),
+                        inspection.jarName(), inspection.declaredApiVersion(), inspection.expectedApiVersion(),
+                        inspection.problem() == null ? "No identity plugin provider declared in directory" : inspection.problem(),
+                        List.of(), null));
+            }
         }
         for (var config : configs) {
             if (!states.containsKey(config.id())) {
-                String reason = "No identity plugin JAR found in " + root.resolve(config.id());
+                String reason = "No identity plugin JAR found in " + this.pluginsRoot.resolve(config.id());
                 log.warn("Identity plugin [{}]: {}", config.id(), reason);
                 states.put(config.id(), state(config.id(), config, LoadStatus.MISSING, null, null, reason));
+                if (!startupSnapshots.containsKey(config.id())) {
+                    startupSnapshots.put(config.id(), new StartupSnapshot(
+                            config.id(), false, "not_found", LoadStatus.MISSING.name(),
+                            null, null, null, null,
+                            null, null, IdentityPluginApi.VERSION,
+                            reason, List.of(), null));
+                }
             }
         }
         passwordPlugin = loaded.values().stream().map(Loaded::config)
@@ -115,12 +163,36 @@ public class IdentityPluginRegistry implements AutoCloseable {
                 .findFirst().orElse(null);
     }
 
-    private void load(PluginDirectory directory, IdentityPluginConfig config) {
+    private static Map<String, StartupDiskMeta> snapshotStartupDirectories(Path root) {
+        Map<String, StartupDiskMeta> result = new TreeMap<>();
+        for (Path sub : MarketPluginDirectory.listPluginSubdirectories(root)) {
+            String id = sub.getFileName().toString();
+            String checksum = null;
+            try {
+                checksum = MarketPluginDirectory.computePayloadChecksum(sub);
+            } catch (IOException e) {
+                log.warn("Cannot compute startup checksum for identity plugin directory [{}]: {}", id, e.getMessage());
+            }
+            ManifestMetadata manifest = MarketPluginDirectory.readManifestMetadata(sub).orElse(null);
+            result.put(id, new StartupDiskMeta(checksum, manifest));
+        }
+        return result;
+    }
+
+    private void load(PluginDirectory directory, IdentityPluginConfig config, StartupDiskMeta diskMeta) {
         String id = directory.id();
         String version = Integer.toString(IdentityPluginApi.VERSION);
+        String startupChecksum = diskMeta == null ? null : diskMeta.checksum();
+        ManifestMetadata manifest = diskMeta == null ? null : diskMeta.manifest();
         if (config == null || !config.enabled()) {
-            states.put(id, state(id, config, config == null ? LoadStatus.UNCONFIGURED : LoadStatus.DISABLED,
-                    directory.jarName(), version, null));
+            LoadStatus status = config == null ? LoadStatus.UNCONFIGURED : LoadStatus.DISABLED;
+            states.put(id, state(id, config, status, directory.jarName(), version, null));
+            startupSnapshots.put(id, new StartupSnapshot(
+                    id, true, "unconfigured", status.name(),
+                    null, null, null, startupChecksum,
+                    directory.jarName(), version, IdentityPluginApi.VERSION,
+                    status == LoadStatus.DISABLED ? "Disabled in identity-plugins.yaml" : null,
+                    List.of(), null));
             ExternalJarLoader.close(directory.loader());
             return;
         }
@@ -129,16 +201,79 @@ public class IdentityPluginRegistry implements AutoCloseable {
             Handlers handlers = runtime.initialize(config);
             Set<Capability> effective = handlers.capabilities();
             effective.retainAll(config.allowedCapabilities());
+            List<String> capabilityNames = effective.stream().map(Capability::wireName).sorted().toList();
             loaded.put(id, new Loaded(runtime, handlers, config));
             states.put(id, new PluginState(id, config, LoadStatus.READY, directory.jarName(), version,
                     IdentityPluginApi.VERSION, null, handlers.description(), Set.copyOf(effective)));
+            String loadedVersion = MarketPluginDirectory.firstNonBlank(
+                    manifest == null ? null : manifest.version(),
+                    handlers.description() == null ? null : handlers.description().pluginVersion(),
+                    directory.implementationVersion());
+            startupSnapshots.put(id, new StartupSnapshot(
+                    id, true, "loaded", LoadStatus.READY.name(),
+                    manifest == null ? null : manifest.id(),
+                    loadedVersion,
+                    startupChecksum,
+                    startupChecksum,
+                    directory.jarName(), version, IdentityPluginApi.VERSION,
+                    null, capabilityNames, null));
             log.info("Loaded identity plugin [{}] from {} (API {})", id, directory.jarName(), version);
         } catch (IdentityPluginException e) {
             runtime.discard();
             states.put(id, state(id, config, LoadStatus.FAILED, directory.jarName(), version, e.operatorReason()));
+            startupSnapshots.put(id, new StartupSnapshot(
+                    id, true, "failed", LoadStatus.FAILED.name(),
+                    null, null, null, startupChecksum,
+                    directory.jarName(), version, IdentityPluginApi.VERSION,
+                    e.operatorReason(), List.of(), null));
             log.error("Cannot load identity plugin [{}] from {} (API {}): {}",
                     id, directory.jarName(), version, e.operatorReason());
         }
+    }
+
+    public Path pluginsRoot() { return pluginsRoot; }
+
+    public Path configFile() { return configFile; }
+
+    public PluginRuntimeStatus runtimeStatus(String id) {
+        DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(
+                MarketPluginDirectory.isValidIdentityPluginId(id) ? pluginsRoot.resolve(id) : null, CONTRACT);
+        return MarketPluginDirectory.buildRuntimeStatus(
+                "identity-plugin", id, startupSnapshots.get(id), disk, IdentityPluginApi.VERSION);
+    }
+
+    /** Computes two-column startup vs live-disk runtime truth for all known identity plugin directories. */
+    public List<PluginRuntimeStatus> runtimeStatuses() {
+        TreeSet<String> ids = new TreeSet<>(startupSnapshots.keySet());
+        for (Path sub : MarketPluginDirectory.listPluginSubdirectories(pluginsRoot)) {
+            ids.add(sub.getFileName().toString());
+        }
+        List<PluginRuntimeStatus> result = new ArrayList<>(ids.size());
+        for (String id : ids) {
+            DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(pluginsRoot.resolve(id), CONTRACT);
+            result.add(MarketPluginDirectory.buildRuntimeStatus(
+                    "identity-plugin", id, startupSnapshots.get(id), disk, IdentityPluginApi.VERSION));
+        }
+        return List.copyOf(result);
+    }
+
+    public static Path resolvePluginsDir(Environment environment) {
+        String configured = System.getProperty(PROPERTY_PLUGINS_DIR);
+        if (configured == null || configured.isBlank()) {
+            configured = environment.getProperty(PROPERTY_PLUGINS_DIR);
+        }
+        if (configured == null || configured.isBlank()) {
+            configured = environment.getProperty(ENV_PLUGINS_DIR);
+        }
+        if (configured != null && !configured.isBlank()) {
+            return Path.of(configured.trim());
+        }
+        return Path.of(DEFAULT_PLUGINS_DIR);
+    }
+
+    private static Path resolveConfigFile(Environment environment) {
+        String path = environment.getProperty(ENV_CONFIG_PATH);
+        return path == null || path.isBlank() ? null : Path.of(path.trim());
     }
 
     private static PluginState state(String id, IdentityPluginConfig config, LoadStatus status, String jar,

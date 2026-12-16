@@ -70,7 +70,10 @@ public class IdentityPluginAdminController {
             String lastError,
             AuthPolicyView authPolicy,
             DirectoryPolicyView directoryPolicy,
-            SyncRunRecord latestRun) {}
+            SyncRunRecord latestRun,
+            String artifactVersion,
+            String artifactChecksum,
+            String pendingStatus) {}
 
     private final IdentityPluginRegistry registry;
     private final DirectorySyncEngine syncEngine;
@@ -92,7 +95,8 @@ public class IdentityPluginAdminController {
         List<PluginAdminView> views = new ArrayList<>();
         for (PluginState state : registry.all()) {
             SyncRunRecord latest = syncRunDao == null ? null : syncRunDao.findLatestByPlugin(state.id()).orElse(null);
-            views.add(toAdminView(state, latest));
+            var runtime = registry.runtimeStatus(state.id());
+            views.add(toAdminView(state, latest, runtime));
         }
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -140,7 +144,10 @@ public class IdentityPluginAdminController {
                 .body(R.of(runs));
     }
 
-    private static PluginAdminView toAdminView(PluginState state, SyncRunRecord latestRun) {
+    private static PluginAdminView toAdminView(
+            PluginState state,
+            SyncRunRecord latestRun,
+            io.ontomato.dataengine.plugins.MarketPluginDirectory.PluginRuntimeStatus runtime) {
         IdentityPluginConfig plugin = state.config();
         var description = state.description();
         var auth = plugin == null ? null : plugin.authPolicy();
@@ -156,7 +163,10 @@ public class IdentityPluginAdminController {
                         auth.provisionRoleNames(), auth.allowedDomains()),
                 directory == null ? null : new DirectoryPolicyView(directory.cron(), directory.targetDomainIds(),
                         directory.allowGlobalAccountDelete(), directory.allowDomainMembershipRevoke()),
-                latestRun);
+                latestRun,
+                runtime == null ? null : (runtime.loadedVersion() != null ? runtime.loadedVersion() : runtime.diskVersion()),
+                runtime == null ? null : (runtime.loadedChecksum() != null ? runtime.loadedChecksum() : runtime.diskChecksum()),
+                runtime == null ? null : runtime.pendingStatus());
     }
 
     private static ResponseEntity<Map<String, Object>> errorResponse(IdentityPluginException e) {

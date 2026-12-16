@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +18,9 @@ import org.springframework.stereotype.Component;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory.DiskSnapshot;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory.PluginRuntimeStatus;
 import io.ontomato.dataengine.util.DslUtil;
 import jakarta.annotation.PreDestroy;
 
@@ -30,6 +35,8 @@ import jakarta.annotation.PreDestroy;
 public class DataAdapterRegistry implements AutoCloseable {
 
 	private final Map<String, DataAdapterProvider> providers = new HashMap<>();
+	private final Set<String> builtInTypes;
+	private final Path pluginsDir;
 	private final DataRagConfig dataRagConfig;
 	private final JdbcProps platformDatabase;
 	private final List<DataAdapterPluginLoader.SkippedPlugin> skippedPlugins;
@@ -43,6 +50,7 @@ public class DataAdapterRegistry implements AutoCloseable {
 	/** Creates a registry discovering built-in adapters via SPI and external plugins with platform DB access. */
 	public DataAdapterRegistry(DataRagConfig dataRagConfig, Path pluginsDir, JdbcProps platformDatabase) {
 		this.dataRagConfig = dataRagConfig;
+		this.pluginsDir = pluginsDir == null ? DataAdapterPluginLoader.resolvePluginsDir() : pluginsDir;
 		this.platformDatabase = Objects.requireNonNull(platformDatabase, "platformDatabase is required");
 		List<DataAdapterProvider> builtIn = new ArrayList<>();
 		for (DataAdapterProvider provider : ServiceLoader.load(
@@ -51,9 +59,10 @@ public class DataAdapterRegistry implements AutoCloseable {
 		}
 		builtIn.add(new MultiDataSourceAdapterProvider(this));
 		registerAllStrict(builtIn);
+		this.builtInTypes = Set.copyOf(this.providers.keySet());
 
 		this.pluginLoadResult = DataAdapterPluginLoader.load(
-				pluginsDir, this.providers.keySet(), DataAdapterRegistry.class.getClassLoader());
+				this.pluginsDir, this.builtInTypes, DataAdapterRegistry.class.getClassLoader());
 		for (DataAdapterProvider external : this.pluginLoadResult.providers()) {
 			this.providers.putIfAbsent(external.type(), external);
 		}
@@ -64,10 +73,12 @@ public class DataAdapterRegistry implements AutoCloseable {
 	public DataAdapterRegistry(List<DataAdapterProvider> providers, DataRagConfig dataRagConfig,
 			JdbcProps platformDatabase) {
 		this.dataRagConfig = dataRagConfig;
+		this.pluginsDir = DataAdapterPluginLoader.resolvePluginsDir();
 		this.platformDatabase = Objects.requireNonNull(platformDatabase, "platformDatabase is required");
 		this.pluginLoadResult = DataAdapterPluginLoader.LoadResult.empty();
 		this.skippedPlugins = List.of();
 		registerAllStrict(providers);
+		this.builtInTypes = Set.copyOf(this.providers.keySet());
 	}
 
 	private void registerAllStrict(List<DataAdapterProvider> list) {
@@ -106,6 +117,48 @@ public class DataAdapterRegistry implements AutoCloseable {
 	/** External plugin directories skipped during startup due to version mismatch or load errors. */
 	public List<DataAdapterPluginLoader.SkippedPlugin> skippedPlugins() {
 		return skippedPlugins;
+	}
+
+	public Path pluginsDir() {
+		return pluginsDir;
+	}
+
+	public Set<String> builtInTypes() {
+		return builtInTypes;
+	}
+
+	public List<DataAdapterPluginLoader.LoadedPlugin> loadedPlugins() {
+		return pluginLoadResult.loadedPlugins();
+	}
+
+	public PluginRuntimeStatus runtimeStatus(String pluginDir) {
+		Path target = MarketPluginDirectory.isValidDataAdapterDirName(pluginDir) ? pluginsDir.resolve(pluginDir) : null;
+		DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(target, DataAdapterPluginLoader.CONTRACT);
+		return MarketPluginDirectory.buildRuntimeStatus(
+				"data-adapter",
+				pluginDir,
+				pluginLoadResult.startupSnapshots().get(pluginDir),
+				disk,
+				DataAdapterPluginApi.VERSION);
+	}
+
+	/** Computes two-column startup vs live-disk runtime truth for all known external data adapter directories. */
+	public List<PluginRuntimeStatus> runtimeStatuses() {
+		TreeSet<String> dirs = new TreeSet<>(pluginLoadResult.startupSnapshots().keySet());
+		for (Path sub : MarketPluginDirectory.listPluginSubdirectories(pluginsDir)) {
+			dirs.add(sub.getFileName().toString());
+		}
+		List<PluginRuntimeStatus> result = new ArrayList<>(dirs.size());
+		for (String dir : dirs) {
+			DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(pluginsDir.resolve(dir), DataAdapterPluginLoader.CONTRACT);
+			result.add(MarketPluginDirectory.buildRuntimeStatus(
+					"data-adapter",
+					dir,
+					pluginLoadResult.startupSnapshots().get(dir),
+					disk,
+					DataAdapterPluginApi.VERSION));
+		}
+		return List.copyOf(result);
 	}
 
 	/**

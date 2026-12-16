@@ -31,7 +31,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @Owned
 @RequestMapping("/internal/product-storage/market-installations")
 public class MarketInstallationController {
-    static final String READ = "market.read";
+    public static final String READ = "market.read";
     public static final String CHANGE = "market.change";
 
     @Component
