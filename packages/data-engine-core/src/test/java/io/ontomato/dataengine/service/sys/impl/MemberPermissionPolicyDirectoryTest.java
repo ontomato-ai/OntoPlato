@@ -55,7 +55,7 @@ class MemberPermissionPolicyDirectoryTest {
         queries.verify(db).query(contains("FROM sys_post WHERE domain_id=?"), any(RowMapper.class), eq("domain"));
         queries.verify(db).query(contains("post.domain_id=role.domain_id\nWHERE role.domain_id=?"), any(RowMapper.class), eq("domain"));
         queries.verify(db).query(argThat((String sql) -> sql.contains("SELECT DISTINCT permission.post_id, permission.class_name")
-            && sql.contains("WHERE post.domain_id=? AND post.post_type=? AND permission.class_name ~ '[^[:space:]]'")),
+            && sql.contains("WHERE post.domain_id=? AND post.post_type=? AND COALESCE(post.full_data, 0) <> 1 AND permission.class_name ~ '[^[:space:]]'")),
             any(RowMapper.class), eq("domain"), eq(PolicyTypes.BUSINESS_DATA));
         queries.verify(db).query(contains("WHERE domain_id=? AND id = ANY (?)"), any(RowMapper.class), eq("domain"), any(SqlArrayValue.class));
         queries.verify(db).query(contains("AND post.id=? AND scoped.type_id<>''"), any(RowMapper.class),

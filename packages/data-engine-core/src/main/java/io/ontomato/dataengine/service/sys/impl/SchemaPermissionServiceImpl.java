@@ -16,6 +16,8 @@ import io.ontomato.dataengine.dao.sys.CSysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.CSysRoleUserRlt;
 import io.ontomato.dataengine.dao.sys.SysDataPermission;
 import io.ontomato.dataengine.dao.sys.SysDataPermissionDao;
+import io.ontomato.dataengine.dao.sys.SysPost;
+import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
@@ -33,6 +35,9 @@ public class SchemaPermissionServiceImpl {
 
 	@Autowired
 	private SysDataPermissionDao dataPermissionDao;
+
+	@Autowired
+	private SysPostDao postDao;
 
 	public SchemaImportAuthorization prepareImport(User user) {
 		List<String> dataPostIds = getDataPostIdsByUser(user);
@@ -81,8 +86,17 @@ public class SchemaPermissionServiceImpl {
 	                .map(SysRoleUserRlt::getRoleId).filter(Objects::nonNull).distinct().toList();
 	        if (!roleIds.isEmpty()) {
 	            List<SysRolePostRlt> rolePostRlts = rolePostRltDao.queryList(CSysRolePostRlt.builder().postType(PolicyTypes.BUSINESS_DATA).roleIds(roleIds).build());
-	            dataPostIds = rolePostRlts.stream()
+	            List<String> candidatePostIds = rolePostRlts.stream()
 	                    .map(SysRolePostRlt::getPostId).filter(Objects::nonNull).distinct().toList();
+	            if (!candidatePostIds.isEmpty()) {
+	                java.util.Set<String> fullDataIds = postDao.getByIds(candidatePostIds).stream()
+	                        .filter(post -> PolicyTypes.isFullData(post.getPostType(), post.getFullData()))
+	                        .map(SysPost::getId)
+	                        .collect(java.util.stream.Collectors.toSet());
+	                dataPostIds = candidatePostIds.stream()
+	                        .filter(id -> !fullDataIds.contains(id))
+	                        .toList();
+	            }
 	        }
 	    }
 	    return dataPostIds;

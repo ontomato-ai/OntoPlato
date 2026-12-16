@@ -119,6 +119,10 @@ public final class GovernanceRefusals {
         return of("USER_CROSS_DOMAIN_FORBIDDEN", "user.error.crossDomainPermissionForbidden");
     }
 
+    public static OwnerRefusal policyFullDataReadOnly() {
+        return of("POLICY_FULL_DATA_READ_ONLY", "policy.readonly.fullData");
+    }
+
     // Role governance
     public static OwnerRefusal roleNotFound() {
         return of("ROLE_NOT_FOUND", "role.error.notFound");

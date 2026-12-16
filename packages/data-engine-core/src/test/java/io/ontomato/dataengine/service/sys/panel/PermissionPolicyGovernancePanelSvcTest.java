@@ -1215,6 +1215,10 @@ class PermissionPolicyGovernancePanelSvcTest {
         post.setPostType(PolicyTypes.BUSINESS_DATA);
         post.setPostName("All Data Permissions");
         post.setFullData(1);
+        // Even if legacy per-class rows exist on disk, full-data policies report dataRuleCount=0 and fullData=true.
+        SysDataPermission legacyRow = dataRule("legacy-1", 2, "{\"id\":1}");
+        legacyRow.setPostId(POST);
+        when(dataDao.queryList(any())).thenReturn(List.of(legacyRow));
 
         JSONObject record = owner.record(DOMAIN, POST, COPY);
         JSONObject recordFields = record.getJSONObject("fields");

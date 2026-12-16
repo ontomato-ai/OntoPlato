@@ -938,6 +938,25 @@ class RoleAndUserGovernancePanelTest {
                 fullCandidate.getJSONObject("fields").getString("grantSummary"));
         assertEquals(COPY.get("policy.type.businessData") + " · " + COPY.get("policy.fullData.summary"),
                 fullCandidate.getString("subtitle"));
+
+        // Contribution policies and role form /postIds options also expose the full-data summary.
+        when(roleSvc.getRolePosts("r-analyst", DOMAIN)).thenReturn(List.of(
+                SysRolePostRlt.builder().roleId("r-analyst").postId("p-full").postType(PolicyTypes.BUSINESS_DATA).build()));
+        JSONArray contributions = rolePanelSvc.contributionPolicies(DOMAIN, "r-analyst", COPY);
+        assertEquals(1, contributions.size());
+        assertEquals(COPY.get("policy.fullData.summary"),
+                contributions.getJSONObject(0).getJSONObject("fields").getString("grantSummary"));
+
+        JSONObject roleForm = rolePanelSvc.form(DOMAIN, "r-analyst", null, COPY);
+        JSONArray policyOpts = fieldByPath(roleForm.getJSONArray("fields"), "/postIds")
+                .getJSONObject("control").getJSONArray("options");
+        JSONObject fullOpt = policyOpts.stream()
+                .map(JSONObject.class::cast)
+                .filter(opt -> "p-full".equals(opt.getString("value")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(COPY.get("policy.type.businessData") + " · " + COPY.get("policy.fullData.summary"),
+                fullOpt.getString("description"));
     }
 
     private static JSONObject fieldByPath(JSONArray fields, String path) {

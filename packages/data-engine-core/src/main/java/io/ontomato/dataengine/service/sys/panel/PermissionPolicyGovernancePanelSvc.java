@@ -757,7 +757,6 @@ public class PermissionPolicyGovernancePanelSvc {
         }
         fields.put("sort", post.getSort() == null ? 0 : post.getSort());
         boolean fullData = PolicyTypes.isFullData(resolvedPostType, post.getFullData());
-        fields.put("fullData", fullData);
         fields.put("roleCount", roleCount);
         fields.put("childCount", childCount);
         if (sharedRoles != null) {
@@ -768,7 +767,7 @@ public class PermissionPolicyGovernancePanelSvc {
         }
         long mgmtCount = counts.managementOperations().getOrDefault(post.getId(), 0L);
         long objCount = counts.objectGrants().getOrDefault(post.getId(), 0L);
-        long dataRuleCount = counts.dataRules().getOrDefault(post.getId(), 0L);
+        long dataRuleCount = fullData ? 0L : counts.dataRules().getOrDefault(post.getId(), 0L);
         JSONObject summary = JSONObject.of(
                 "managementOperationCount", mgmtCount,
                 "objectGrantCount", objCount,

@@ -516,9 +516,13 @@ public class RoleGovernancePanelSvc {
         Map<String, SysPost> policiesById = postDao.getByIds(policyIds).stream()
                 .filter(post -> Objects.equals(domainId, post.getDomainId()))
                 .collect(Collectors.toMap(SysPost::getId, post -> post));
+        Map<String, Long> dataRules = dataPermissionDao.queryList(CSysDataPermission.builder().postIds(policyIds).build()).stream()
+                .collect(Collectors.groupingBy(SysDataPermission::getPostId, Collectors.counting()));
+        Map<String, Long> managementOperations = authorizationStore.countManagementOperationsByPolicy(domainId, policyIds);
         Map<String, String> labels = new LinkedHashMap<>();
         labels.put("policyName", copy.get("policy.field.postName"));
         labels.put("policyType", copy.get("policy.field.postType"));
+        labels.put("grantSummary", copy.get("role.field.grantSummary"));
         Set<String> reservedPolicyIds = reservedPolicyIds(domainId);
         JSONArray rows = new JSONArray();
         for (String policyId : policyIds) {
@@ -526,11 +530,17 @@ public class RoleGovernancePanelSvc {
             if (policy == null) continue;
             String policyName = DomainMemberPolicy.displayName(reservedPolicyIds.contains(policy.getId()), policy.getPostName(), copy);
             int policyType = PolicyTypeLabels.type(policy.getPostType());
+            String summary = grantSummary(
+                    domainId, policy, policyType,
+                    managementOperations.getOrDefault(policyId, 0L),
+                    dataRules.getOrDefault(policyId, 0L),
+                    copy);
             JSONObject fields = new JSONObject();
             putText(fields, "policyName", policyName);
             putText(fields, "policyType", PolicyTypeLabels.label(policyType, copy));
+            putText(fields, "grantSummary", summary);
             rows.add(GovernancePanelFormHelper.record(
-                    policy.getId(), POLICY_TYPE, policyName, null,
+                    policy.getId(), POLICY_TYPE, policyName, summary,
                     fields, labels, Map.of("policyType", PolicyTypeLabels.tone(policyType)), null));
         }
         return rows;
@@ -743,7 +753,11 @@ public class RoleGovernancePanelSvc {
             result.getFullRowPermissions().add("*");
             result.setFullData(true);
         }
-        Set<String> policyIds = policies.stream().map(SysPost::getId).collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<String> policyIds = policies.stream()
+                .filter(post -> !PolicyTypes.isFullData(post.getPostType(), post.getFullData()))
+                .map(SysPost::getId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (policyIds.isEmpty()) return result;
         Map<String, JSONObject> definitions = classDefinitions(domainId);
         List<SysDataPermission> permissions = dataPermissionDao.queryList(
                 CSysDataPermission.builder().postIds(policyIds).build()).stream()
@@ -1286,9 +1300,12 @@ public class RoleGovernancePanelSvc {
         JSONArray policyOptions = new JSONArray();
         for (SysPost post : domainPolicies) {
             String typeLabel = PolicyTypeLabels.label(PolicyTypeLabels.type(post.getPostType()), copy);
+            String desc = PolicyTypes.isFullData(post.getPostType(), post.getFullData())
+                    ? typeLabel + " · " + copy.get("policy.fullData.summary")
+                    : typeLabel;
             policyOptions.add(option(post.getId(),
                     DomainMemberPolicy.displayName(reservedPolicyIds.contains(post.getId()), post.getPostName(), copy),
-                    typeLabel, null));
+                    desc, null));
         }
 
         String memberReadonlyReason = isDomainMemberRole ? copy.get("role.readonly.domainMemberManaged") : null;
