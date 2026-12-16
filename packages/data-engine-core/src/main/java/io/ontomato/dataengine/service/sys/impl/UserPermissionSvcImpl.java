@@ -376,15 +376,21 @@ public class UserPermissionSvcImpl implements UserPermissionSvc {
             DerivedAttributeReads reads) {
         UserDataPermission result = new UserDataPermission();
         if (SystemUtils.isEmpty(postIds)) return result;
-        boolean allData = postDao.getByIds(postIds).stream().anyMatch(post ->
-                Objects.equals(domainId, post.getDomainId()) && Objects.equals(PolicyTypes.BUSINESS_DATA, post.getPostType())
-                        && Objects.equals(1, post.getFullData()));
-        if (allData) {
+        Set<String> fullDataPostIds = postDao.getByIds(postIds).stream()
+                .filter(post -> Objects.equals(domainId, post.getDomainId())
+                        && PolicyTypes.isFullData(post.getPostType(), post.getFullData()))
+                .map(SysPost::getId)
+                .collect(Collectors.toSet());
+        if (!fullDataPostIds.isEmpty()) {
             result.getFullRowPermissions().add("*");
             result.setFullData(includeFields);
         }
+        Set<String> scopedPostIds = postIds.stream()
+                .filter(id -> !fullDataPostIds.contains(id))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (scopedPostIds.isEmpty()) return result;
         List<SysDataPermission> permissions = dataPermissionDao.queryList(
-                CSysDataPermission.builder().postIds(new LinkedHashSet<>(postIds)).build()).stream()
+                CSysDataPermission.builder().postIds(scopedPostIds).build()).stream()
                 .filter(permission -> classNames.contains(permission.getClassName())).toList();
 
         Map<String, Set<String>> rowPostsByClass = new HashMap<>();

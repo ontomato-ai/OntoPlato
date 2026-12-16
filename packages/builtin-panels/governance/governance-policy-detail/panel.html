@@ -1436,10 +1436,18 @@
                 <header class="policy-card-header">
                   <div class="policy-card-heading">
                     <h2 class="policy-card-title">{{ t("detail.dataTitle") }}</h2>
-                    <p class="policy-card-hint">{{ t("detail.dataHint") }}</p>
+                    <p class="policy-card-hint">{{ isFullDataPolicy ? t("detail.fullDataHint") : t("detail.dataHint") }}</p>
                   </div>
                   <div class="policy-card-actions">
+                    <sdk-tag
+                      v-if="isFullDataPolicy"
+                      size="small"
+                      type="warning"
+                      effect="light"
+                      data-full-data-badge
+                    >{{ t("detail.fullDataBadge") }}</sdk-tag>
                     <operation-button
+                      v-else
                       operation="policyForm.save"
                       trigger-only
                       size="small"
@@ -1459,7 +1467,16 @@
                   :title="dataPermissionsError"
                   data-data-permissions-error
                 ></sdk-alert>
-                <div v-if="configuredDataClasses.length > 0" class="policy-grant-table" role="table">
+                <sdk-alert
+                  v-if="isFullDataPolicy"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                  :title="t('detail.fullDataTitle')"
+                  :description="t('detail.fullDataDescription')"
+                  data-full-data-notice
+                ></sdk-alert>
+                <div v-else-if="configuredDataClasses.length > 0" class="policy-grant-table" role="table">
                   <div class="policy-data-row policy-grant-head" role="row">
                     <span>{{ t("detail.classColumn") }}</span>
                     <span>{{ t("detail.rowRuleColumn") }}</span>

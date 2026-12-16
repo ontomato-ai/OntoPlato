@@ -1,6 +1,6 @@
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION, APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { applicationOpenAddress } from "@ontomato/contracts/platform-identity";
+import { agentOpenAddress, applicationOpenAddress } from "@ontomato/contracts/platform-identity";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { resolveLocale, tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -21,13 +21,12 @@ export function applicationGalleryRead(
   owner: ProductOwner, viewer: AssistantCredentials, params: ApplicationGalleryParams,
 ) {
   const category = params.category ?? "all";
-  const includeApps = category !== "agents";
   const includeAgents = category === "all" || category === "agents";
   return {
-    call: includeApps ? APPLICATION_NAVIGATION_READ : undefined,
+    call: APPLICATION_NAVIGATION_READ,
     ...(includeAgents && { visibility: [{ kind: "AGENT", verbs: ["USE"] }] satisfies PanelReadVisibility[] }),
     async present(payload: unknown, ranges?: PanelReadRanges) {
-      const catalog = includeApps ? applicationNavigationFactsSchema.parse(payload) : [];
+      const catalog = applicationNavigationFactsSchema.parse(payload);
       const [agents, favoritesResult] = await Promise.all([
         includeAgents ? applicationGalleryAgents(owner, viewer, ranges) : [],
         readFavorites(owner).then(
@@ -54,7 +53,11 @@ export function applicationGalleryRead(
       const favoriteAppSet = new Set(favorites.filter(item => item.kind === "application").map(item => item.id));
       const favoriteAgentSet = new Set(favorites.filter(item => item.kind === "agent").map(item => item.id));
       const visibleApps = catalog.filter(app => !GALLERY_EXCLUDED_APP_IDS.has(app.id));
-      const enabledAgents = agents.filter(agent => agent.enabled);
+      const appsById = new Map(catalog.map(app => [app.id, app]));
+      const enabledAgents = agents.filter(agent => agent.enabled && (
+        agent.applicationId === "agents"
+        || (agent.applicationId !== null && appsById.has(agent.applicationId))
+      ));
       const queryText = params.search?.trim().toLocaleLowerCase() ?? "";
 
       const toAppRecord = (app: (typeof visibleApps)[number]): PanelRecord | undefined => {
@@ -86,6 +89,13 @@ export function applicationGalleryRead(
         if (queryText && !`${agent.name}\n${description ?? ""}`.toLocaleLowerCase().includes(queryText)) {
           return undefined;
         }
+        const application = agent.applicationId === null || agent.applicationId === "agents"
+          ? undefined
+          : appsById.get(agent.applicationId);
+        // Only an agent platform agent keeps its own conversation; app agents open their application's page.
+        const railFixed = agent.applicationId !== "agents"
+          && application !== undefined
+          && application.rail !== "shortcuts";
         return {
           primaryKey: agent.id,
           className: AGENT_DEFINITION,
@@ -94,10 +104,11 @@ export function applicationGalleryRead(
           fields: {
             category: "agents",
             icon: agent.icon ?? "",
-            ...(favoritesResult.ok && { favorite: favoriteAgentSet.has(agent.id) }),
+            railFixed,
+            ...(favoritesResult.ok && !railFixed && { favorite: favoriteAgentSet.has(agent.id) }),
           },
           outputs: {
-            openPath: `/agents/chat?agentId=${encodeURIComponent(agent.id)}`,
+            openPath: agentOpenAddress(agent, application),
           },
         };
       };
@@ -143,7 +154,7 @@ async function applicationGalleryAgents(owner: ProductOwner, viewer: AssistantCr
   const range = ranges?.AGENT?.USE;
   if (!range) throw new HttpError(502, "The panel read owner did not provide AGENT/USE visibility", "PANEL_READ_OWNER_RESPONSE_INVALID");
   const { listAssistantAgentsInRange } = await import("../assistant/agents");
-  return (await listAssistantAgentsInRange(owner, viewer, range)).agents;
+  return (await listAssistantAgentsInRange(owner, viewer, range, undefined, { allApplications: true })).agents;
 }
 
 export const applicationGalleryDataReadRegistration = ownerReadRegistration(

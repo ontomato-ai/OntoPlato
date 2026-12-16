@@ -16,11 +16,16 @@ import type { PlatformAppDeclaration } from "./apps";
 import { railApp } from "./apps";
 import {
   canUseAsTemporaryRailItem,
+  nextRailEntryOrigin,
+  railCurrentAgent,
   railEntries,
   railTemporaryOwner,
+  readRailEntryOrigin,
   readTemporaryRailItems,
+  rememberRailEntryOrigin,
   rememberTemporaryRailItem,
   type RailAgent,
+  type RailEntryOrigin,
 } from "./application-shortcuts";
 import type { ConversationAgent } from "./conversation-agent";
 import { routeEntryPath, routeOpenedEntry } from "./panel-entries";
@@ -109,7 +114,7 @@ const AGENT_ROW = "agent:";
 const activeAppId = computed(() => appFor(route.path)?.id ?? null);
 const activeApp = computed(() => props.apps.find((app) => app.id === activeAppId.value) ?? null);
 /** The agent the current conversation reports, only while the address still belongs to its application. */
-const currentAgentId = computed(() => {
+const reportedAgentId = computed(() => {
   const agent = props.conversationAgent;
   return agent && agent.applicationId === activeAppId.value ? agent.agentId : null;
 });
@@ -122,6 +127,21 @@ function credentialForTemporaryOwner() {
   }
 }
 const temporaryOwner = railTemporaryOwner(credentialForTemporaryOwner());
+/** How the reader came into the current application; the rail marks what they clicked (see `RailEntryOrigin`). */
+const entryOrigin = ref<RailEntryOrigin | null>(readRailEntryOrigin(temporaryOwner));
+function setEntryOrigin(origin: RailEntryOrigin | null) {
+  if (origin?.applicationId === entryOrigin.value?.applicationId && origin?.via === entryOrigin.value?.via) return;
+  entryOrigin.value = origin ? rememberRailEntryOrigin(temporaryOwner, origin) : null;
+}
+watch(
+  () => [activeAppId.value, route.query.agentId] as const,
+  ([applicationId, agentId]) => {
+    setEntryOrigin(nextRailEntryOrigin(entryOrigin.value, applicationId, typeof agentId === "string" && agentId ? agentId : null));
+  },
+  { immediate: true },
+);
+/** The agent the rail treats as current: only one the reader came in through, or switched to after coming in that way. */
+const currentAgentId = computed(() => railCurrentAgent(entryOrigin.value, activeAppId.value, reportedAgentId.value));
 const temporaryItems = ref(readTemporaryRailItems(temporaryOwner));
 const railFacts = () => ({
   apps: props.apps ?? [],
@@ -181,6 +201,11 @@ function favoriteOfRow(id: string): HomeItemRef {
     ? { kind: "agent", id: id.slice(AGENT_ROW.length) }
     : { kind: "application", id };
 }
+/** A click on an application's own row says the reader came in through the application, even from one of its agents. */
+function selectRailRow(id: string) {
+  if (!id.startsWith(AGENT_ROW)) setEntryOrigin({ applicationId: id, via: "application" });
+  emit("selectApp", id);
+}
 function pinRow(id: string) {
   emit("pinFavorite", favoriteOfRow(id));
 }
@@ -188,8 +213,8 @@ function unpinRow(id: string) {
   emit("unpinFavorite", favoriteOfRow(id));
 }
 /**
- * The row the rail marks: the agent a conversation of the current application reports, when the rail shows it;
- * otherwise the current application.
+ * The row the rail marks: the agent the reader came in through (or switched to after coming in that way), when the rail
+ * shows it; otherwise the current application, which stays marked while its own agent picker switches agents.
  */
 const activeRowId = computed(() => {
   const row = currentAgentId.value ? AGENT_ROW + currentAgentId.value : null;
@@ -302,7 +327,7 @@ const headerLabels = computed(() => ({
     :locale-names="localeNames"
     :labels="labels"
     :brand="brand"
-    @select-app="emit('selectApp', $event)"
+    @select-app="selectRailRow"
     @reorder-personal="reorderRows"
     @pin="pinRow"
     @unpin="unpinRow"

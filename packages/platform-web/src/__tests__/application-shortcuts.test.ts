@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import type {HomeItemRef} from '@ontomato/contracts/platform-home';
-import {agentBuilderShortcut, railEntries, readTemporaryRailItems, rememberTemporaryRailItem, reorderFavorites} from '../application-shortcuts';
+import {agentBuilderShortcut, nextRailEntryOrigin, railCurrentAgent, railEntries, readRailEntryOrigin, readTemporaryRailItems, rememberRailEntryOrigin, rememberTemporaryRailItem, reorderFavorites} from '../application-shortcuts';
 import {railApp, type PlatformAppDeclaration} from '../apps';
 import {catalogPartition} from '../native-layouts';
 import {appDeclarations} from '../partition';
@@ -160,4 +160,29 @@ it('offers the agent builder only to a reader who may open the agent settings', 
   applications.value = catalog.map(app => app.id === 'agents' ? { ...app, panelUses: [] } : app);
   expect(shortcut()).toBeUndefined();
   applications.value = before;
+});
+
+it('marks what the reader clicked: the agent platform stays marked while its picker switches agents', () => {
+  // Opening the agent platform itself (its rail row, or an address without an agent).
+  let origin = nextRailEntryOrigin(null, 'agents', null);
+  expect(origin).toEqual({ applicationId: 'agents', via: 'application' });
+  // The conversation reports whichever agent it opened or the picker switched to; the rail does not follow it.
+  expect(railCurrentAgent(origin, 'agents', 'regular')).toBeNull();
+  // An agent's rail row or an address naming the agent: that agent is current, and a later switch is followed.
+  origin = nextRailEntryOrigin(origin, 'agents', 'analysis');
+  expect(origin).toEqual({ applicationId: 'agents', via: 'agent' });
+  expect(railCurrentAgent(origin, 'agents', 'analysis')).toBe('analysis');
+  expect(railCurrentAgent(origin, 'agents', 'governance')).toBe('governance');
+  // The conversation consuming its agent address keeps the origin; leaving the application starts a new one.
+  expect(nextRailEntryOrigin(origin, 'agents', null)).toBe(origin);
+  expect(nextRailEntryOrigin(origin, 'dashboards', null)).toEqual({ applicationId: 'dashboards', via: 'application' });
+  expect(railCurrentAgent(origin, 'dashboards', 'analysis')).toBeNull();
+});
+
+it('remembers the entry origin for the tab and login only', () => {
+  const stored = new Map<string, string>();
+  const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) };
+  rememberRailEntryOrigin('login-a', { applicationId: 'agents', via: 'agent' }, storage);
+  expect(readRailEntryOrigin('login-a', storage)).toEqual({ applicationId: 'agents', via: 'agent' });
+  expect(readRailEntryOrigin('login-b', storage)).toBeNull();
 });

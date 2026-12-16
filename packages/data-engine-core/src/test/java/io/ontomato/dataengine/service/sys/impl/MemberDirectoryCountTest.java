@@ -41,15 +41,15 @@ class MemberDirectoryCountTest {
 
     @Test
     void policiesCountAllThreeTypesInTheirOwnDomain() {
-        jdbc.execute("CREATE TABLE sys_post (id VARCHAR PRIMARY KEY, domain_id VARCHAR, post_type INTEGER)");
-        jdbc.update("INSERT INTO sys_post VALUES ('management', 'A', ?), ('object', 'A', ?), ('data', 'A', ?), ('other', 'B', ?)",
-                PolicyTypes.MANAGEMENT, PolicyTypes.OBJECT, PolicyTypes.BUSINESS_DATA, PolicyTypes.MANAGEMENT);
+        jdbc.execute("CREATE TABLE sys_post (id VARCHAR PRIMARY KEY, domain_id VARCHAR, post_type INTEGER, full_data INTEGER)");
+        jdbc.update("INSERT INTO sys_post VALUES ('management', 'A', ?, 0), ('object', 'A', ?, 0), ('data', 'A', ?, 0), ('full-data', 'A', ?, 1), ('other', 'B', ?, 0)",
+                PolicyTypes.MANAGEMENT, PolicyTypes.OBJECT, PolicyTypes.BUSINESS_DATA, PolicyTypes.BUSINESS_DATA, PolicyTypes.MANAGEMENT);
         jdbc.execute("CREATE TABLE sys_data_permission (post_id VARCHAR, class_name VARCHAR)");
-        jdbc.update("INSERT INTO sys_data_permission VALUES ('data', 'Order'), ('object', 'Hidden'), ('management', 'Hidden'), ('other', 'Foreign')");
+        jdbc.update("INSERT INTO sys_data_permission VALUES ('data', 'Order'), ('full-data', 'HiddenFull'), ('object', 'Hidden'), ('management', 'Hidden'), ('other', 'Foreign')");
         var policies = new MemberPermissionPolicyDirectory(jdbc, new DomainMemberPolicy(jdbc));
 
         assertEquals(List.of(new PolicyDataPermission("data", "Order")), policies.listPolicyDataPermissions("A"));
-        assertEquals(3, policies.countInDomain("A"));
+        assertEquals(4, policies.countInDomain("A"));
         assertEquals(1, policies.countInDomain("B"));
     }
 

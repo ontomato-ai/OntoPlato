@@ -118,6 +118,68 @@ export function rememberTemporaryRailItem(
 }
 
 /**
+ * How the reader came into the application they are in: through the application itself (its rail row, or an address
+ * without an agent), or through one of its agents (an agent's rail row, or an address naming the agent). The rail marks
+ * what the reader clicked: the application stays marked while its own agent picker switches agents, and an agent the
+ * reader came in through is marked, followed when the conversation switches to another one.
+ */
+export interface RailEntryOrigin {
+  applicationId: string;
+  via: 'application' | 'agent';
+}
+
+const ENTRY_ORIGIN_KEY = 'ontomato.platform.railEntryOrigin';
+
+/** The tab's remembered entry origin for this login; another login's, or a malformed one, counts as none. */
+export function readRailEntryOrigin(owner: string, storage: TemporaryStorage | undefined = defaultTemporaryStorage()): RailEntryOrigin | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(ENTRY_ORIGIN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<RailEntryOrigin & { owner: unknown }>;
+    if (parsed.owner !== owner || typeof parsed.applicationId !== 'string' || !parsed.applicationId) return null;
+    return parsed.via === 'agent' || parsed.via === 'application' ? { applicationId: parsed.applicationId, via: parsed.via } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers how the reader came into an application, for this tab. */
+export function rememberRailEntryOrigin(
+  owner: string,
+  origin: RailEntryOrigin,
+  storage: TemporaryStorage | undefined = defaultTemporaryStorage(),
+): RailEntryOrigin {
+  try {
+    storage?.setItem(ENTRY_ORIGIN_KEY, JSON.stringify({ owner, ...origin }));
+  } catch {
+    // Like the temporary rows, the origin is a convenience of this tab; losing it must not interrupt navigation.
+  }
+  return origin;
+}
+
+/**
+ * The origin after the address changed: a rail click already said how the reader came in; otherwise entering another
+ * application starts a new origin from the address (an agent named in it means the reader came in through that agent),
+ * and moving within the same application keeps the origin, so a conversation consuming its agent address changes nothing.
+ */
+export function nextRailEntryOrigin(
+  previous: RailEntryOrigin | null,
+  applicationId: string | null,
+  addressAgentId: string | null,
+): RailEntryOrigin | null {
+  if (!applicationId) return null;
+  if (addressAgentId) return { applicationId, via: 'agent' };
+  if (previous?.applicationId === applicationId) return previous;
+  return { applicationId, via: 'application' };
+}
+
+/** The agent the rail treats as current: only the one the reader came in through, or switched to after coming in that way. */
+export function railCurrentAgent(origin: RailEntryOrigin | null, applicationId: string | null, agentId: string | null): string | null {
+  return agentId && origin?.via === 'agent' && origin.applicationId === applicationId ? agentId : null;
+}
+
+/**
  * The rail, top to bottom: the platform's navigation, then the applications and the agents (the domain's defaults
  * first, the reader's own favorites after them, and one temporary row at the end when something open is not on the
  * rail), the tools (the builders, then ontology and operations), and the settings at the foot.

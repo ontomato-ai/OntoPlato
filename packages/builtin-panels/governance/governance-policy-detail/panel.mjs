@@ -35,6 +35,7 @@ const READ_ONLY_VALUE_KEYS = new Set([
   "usageUserCount",
   "entryUsage",
   "dataClassSummaries",
+  "fullData",
 ]);
 
 function escapePointer(segment) {
@@ -699,6 +700,7 @@ await mountPanel({
     // -------------------------------------------------------------------------
     const dataPermissionsField = computed(() => findField("/dataPermissions"));
     const hasDataPermissions = computed(() => Boolean(dataPermissionsField.value));
+    const isFullDataPolicy = computed(() => formValues.value.fullData === true);
 
     const dataClasses = computed(() => {
       const field = dataPermissionsField.value;
@@ -780,7 +782,7 @@ await mountPanel({
     const dataDrawerOpen = ref(false);
 
     function openDataClassPicker() {
-      if (savePolicyUnavailableReason.value) return;
+      if (savePolicyUnavailableReason.value || isFullDataPolicy.value) return;
       instance.state.setState({ pickedDataClasses: [], addingDataClasses: true });
     }
 
@@ -1068,6 +1070,7 @@ await mountPanel({
       inspectAddress,
       userAttributesAddress,
       hasDataPermissions,
+      isFullDataPolicy,
       dataClasses,
       activeClassMeta,
       activeClassParent,

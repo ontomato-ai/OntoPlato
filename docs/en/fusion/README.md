@@ -10,8 +10,6 @@ DataGov provides a governance workbench and a data synchronization entry as a pl
 
 ## Deployment and verification
 
-1. Follow [Install OntoPlato](../deployment/install.md) to deploy the platform, then use the [fusion deployment guide](../../../deploy/fusion/README.md) to configure governance operations and the sync engine.
-2. Use the guide to provision application entries and panel grants for each new domain. Open the workbench as an actual member of the target domain and verify that it opens the corresponding governance project.
-3. Check the sync engine health and host mode, and confirm that the release worker processes batches. For connectivity problems before rollout, see the [network checklist](../../architecture/fusion/2026-12-09-deployment-network-checklist.md) (Chinese).
-
-Historical designs, integration notes, and unimplemented proposals are kept in the [fusion architecture records](../../architecture/fusion/README.md) (Chinese). Do not use them in place of the deployment procedure.
+1. Follow [Install OntoPlato](../deployment/install.md) to deploy the platform, then append `deploy/docker-compose.datagov.yml` to `COMPOSE_FILE` in `.env` with the required shared secrets and databases to start the governance backend, worker, Redis, and sync engine (`ontoplato-data-gov-api` and `ontoplato-sync-engine` are built by the standard `Images` pipeline, with both governance and sync UI bundles packaged inside `ontoplato-data-gov-api`).
+2. Register the governance panel and application from `applications/data-governance/` through the platform application APIs and grant domain access via platform permissions (do not patch database authorization tables manually). Open the workbench as a member of the target domain and verify that it resolves to the associated governance project.
+3. Verify the sync engine health and host mode (`http://datagov-sync-api:19081/health` and `/runtime-mode` on the internal network), confirm that the sync UI loads and the release worker processes batches, and check `docker compose ps` to ensure `datagov-backend`, `datagov-worker`, `datagov-sync-api`, `datagov-sync-worker`, and `datagov-redis` are healthy.

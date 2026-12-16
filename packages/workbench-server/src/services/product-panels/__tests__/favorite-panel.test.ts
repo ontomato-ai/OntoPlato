@@ -22,8 +22,14 @@ const state = vi.hoisted(() => ({
   pinnedSessions: [] as string[],
   pinnedObjects: [] as HomePinnedObject[],
   dashboardsById: {} as Record<string, unknown>,
+  agents: [] as Record<string, unknown>[],
   metricDescribe: vi.fn(),
   metricExecute: vi.fn(),
+}));
+
+vi.mock("../../assistant/agents", async (actual) => ({
+  ...await actual<typeof import("../../assistant/agents")>(),
+  listAssistantAgentsInRange: vi.fn(async () => ({ agents: state.agents })),
 }));
 
 vi.mock("../../platform-home/store", () => ({
@@ -100,7 +106,6 @@ import { readViaJava, type JavaPanelReadResult } from "../java-panel-reads";
 import { registeredPanelOperation } from "../server-operations";
 import { PanelReadBatchCache } from "../member-path";
 
-
 const owner = { domainId: "domain-1", userId: "user-1" };
 const credentials = { token: "tok", locale: "en" };
 const actor = { owner, credentials };
@@ -111,7 +116,10 @@ const host: PanelOperationHost = {
   requestWorkbench: vi.fn(),
   locale: "en",
 };
-async function presentFavoriteRead(method: string, params: Record<string, unknown>, facts: JavaPanelReadResult[] = []) {
+async function presentFavoriteRead(
+  method: string, params: Record<string, unknown>, facts: JavaPanelReadResult[] = [], firstPayload: unknown = null,
+  firstVisibility?: Extract<JavaPanelReadResult, { status: "ready" }>["visibility"],
+) {
   const registration = favoriteDataReadRegistrations.find(read => read.method === method)!;
   const context = {
     owner, credentials, params, inputs: {}, projection: {} as ProductProjection,
@@ -119,7 +127,10 @@ async function presentFavoriteRead(method: string, params: Record<string, unknow
     cache: new PanelReadBatchCache(owner, credentials),
   };
   const plan = await registration.plan(context);
-  return plan.present([{ status: "ready", payload: null }, ...facts], context);
+  return plan.present([
+    { status: "ready", payload: firstPayload, ...(firstVisibility !== undefined && { visibility: firstVisibility }) },
+    ...facts,
+  ], context);
 }
 
 async function listFavorites(targetGroup: "objects" | "sessions" | "dashboardCards"): Promise<PanelRecord[]> {
@@ -147,8 +158,64 @@ beforeEach(() => {
   state.pinnedSessions = [];
   state.pinnedObjects = [];
   state.dashboardsById = {};
+  state.agents = [];
   state.metricDescribe.mockReset();
   state.metricExecute.mockReset();
+});
+
+it("opens favorited agents at their application's page and keeps agent platform agents in conversation", async () => {
+  state.favorites = [
+    { kind: "agent", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    { kind: "agent", id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+  ];
+  state.agents = [
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      name: "Builder",
+      description: "",
+      icon: null,
+      enabled: true,
+      applicationId: "app-builder",
+      attachments: { files: true, images: false },
+    },
+    {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      name: "Analyst",
+      description: "",
+      icon: null,
+      enabled: true,
+      applicationId: "agents",
+      attachments: { files: true, images: false },
+    },
+  ];
+  const catalog = [{
+    id: "app-builder",
+    kind: "native",
+    names: { en: "App builder" },
+    descriptions: { en: "Build applications" },
+    icon: "hammer",
+    rail: "builders",
+    category: "build",
+    sort: 1,
+    entry: { path: "/app-builder", renderer: "app-builder", home: "/app-builder" },
+    scheduleAdapter: null,
+    releaseId: null,
+  }];
+
+  const rows = await presentFavoriteRead(
+    "list", { targetGroup: "agents" }, [], catalog,
+    { AGENT: { USE: { all: true, authorId: null, objectIds: [] } } },
+  ) as PanelRecord[];
+  expect(rows.map(row => ({ id: row.primaryKey, openPath: row.outputs?.openPath }))).toEqual([
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      openPath: "/app-builder",
+    },
+    {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      openPath: "/agents/chat?agentId=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    },
+  ]);
 });
 
 it("lists real object identities, checks status, and adds/removes/reorders across target types", async () => {

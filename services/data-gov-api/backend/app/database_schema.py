@@ -436,35 +436,53 @@ def _public_tables(database_url: str | None = None) -> set[str]:
         engine.dispose()
 
 
+_SCHEMA_PREPARE_LOCK_KEY = "datagov_prepare_database_schema"
+
+
 def prepare_database_schema(database_url: str | None = None) -> str:
     """Upgrade an existing database or initialize a verified empty baseline."""
 
-    ensure_required_extensions(database_url)
-    config = alembic_config(database_url)
-    tables = _public_tables(database_url)
-    has_revision_table = "alembic_version" in tables
-
-    if has_revision_table:
-        command.upgrade(config, "head")
-        mode = "upgraded"
-    else:
-        nonempty_tables = tables - LANGGRAPH_RUNTIME_TABLES - {"spatial_ref_sys"}
-        if nonempty_tables:
-            raise RuntimeError(
-                "Refusing to stamp a non-empty database without alembic_version. "
-                "Unmanaged tables: " + ", ".join(sorted(nonempty_tables))
+    lock_engine = _engine(database_url)
+    try:
+        with lock_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as lock_conn:
+            lock_conn.execute(
+                text("SELECT pg_advisory_lock(hashtext(:key))"),
+                {"key": _SCHEMA_PREPARE_LOCK_KEY},
             )
-        _load_all_models()
-        engine = _engine(database_url)
-        try:
-            with engine.begin() as connection:
-                Base.metadata.create_all(connection)
-                _create_empty_baseline_objects(connection)
-                _ensure_alembic_version_table(connection)
-        finally:
-            engine.dispose()
-        command.stamp(config, "head")
-        mode = "initialized"
+            try:
+                ensure_required_extensions(database_url)
+                config = alembic_config(database_url)
+                tables = _public_tables(database_url)
+                has_revision_table = "alembic_version" in tables
 
-    assert_database_schema_current(database_url)
-    return mode
+                if has_revision_table:
+                    command.upgrade(config, "head")
+                    mode = "upgraded"
+                else:
+                    nonempty_tables = tables - LANGGRAPH_RUNTIME_TABLES - {"spatial_ref_sys"}
+                    if nonempty_tables:
+                        raise RuntimeError(
+                            "Refusing to stamp a non-empty database without alembic_version. "
+                            "Unmanaged tables: " + ", ".join(sorted(nonempty_tables))
+                        )
+                    _load_all_models()
+                    engine = _engine(database_url)
+                    try:
+                        with engine.begin() as connection:
+                            Base.metadata.create_all(connection)
+                            _create_empty_baseline_objects(connection)
+                            _ensure_alembic_version_table(connection)
+                    finally:
+                        engine.dispose()
+                    command.stamp(config, "head")
+                    mode = "initialized"
+
+                assert_database_schema_current(database_url)
+                return mode
+            finally:
+                lock_conn.execute(
+                    text("SELECT pg_advisory_unlock(hashtext(:key))"),
+                    {"key": _SCHEMA_PREPARE_LOCK_KEY},
+                )
+    finally:
+        lock_engine.dispose()

@@ -10,8 +10,6 @@ DataGov 作为平台应用提供治理工作台和数据同步入口。本文面
 
 ## 部署与验证
 
-1. 先按 [安装 OntoPlato](../deployment/install.md) 部署平台，再按 [融合部署说明](../../../deploy/fusion/README.md) 配置治理运行设施和同步引擎。
-2. 按融合部署说明补齐新域的应用条目和面板授权。用目标域的实际成员身份打开工作台，确认进入对应治理项目。
-3. 核对同步引擎健康状态和宿主模式，并确认发布 worker 可以处理批次。部署前遇到连接问题时，参阅 [网络检查清单](../../architecture/fusion/2026-12-09-deployment-network-checklist.md)。
-
-历史设计、联调记录和未实施的提案保存在 [融合架构记录](../../architecture/fusion/README.md)，不能替代当前部署步骤。
+1. 先按 [安装 OntoPlato](../deployment/install.md) 部署平台，再在 `.env` 的 `COMPOSE_FILE` 中叠加 `deploy/docker-compose.datagov.yml` 并配置共享密钥与数据库，启动治理后端、执行器、Redis 与同步引擎（`ontoplato-data-gov-api` 与 `ontoplato-sync-engine` 随主流水线构建发布，治理与同步前端静态资源打在 `ontoplato-data-gov-api` 镜像内）。
+2. 从 `applications/data-governance/` 源码向平台登记数据治理面板与应用，并通过平台权限管理为目标域配置入口与面板授权（不通过手工改库补丁注入权限）。用目标域实际成员打开工作台，确认能正常进入对应治理项目。
+3. 核对同步引擎健康状态与宿主模式（容器内网 `http://datagov-sync-api:19081/health` 与 `/runtime-mode`），确认同步页面可访问且发布 worker 正常处理批次；通过 `docker compose ps` 检查 `datagov-backend`、`datagov-worker`、`datagov-sync-api`、`datagov-sync-worker` 与 `datagov-redis` 均处于健康状态。

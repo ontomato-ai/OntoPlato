@@ -16,20 +16,15 @@ Identity stays in this service for now: the platform authorizes *which domain an
 
 ## Image
 
-```bash
-docker build --network none -f services/data-gov-api/Dockerfile.fusion \
-  -t ontoplato/data-gov-api:<tag> services/data-gov-api
-```
-
-`Dockerfile.fusion` pins an offline base by image id (no registry is reachable on the test host) and copies only this source tree over it, so dependencies, the entrypoint and the license adapter stay as provisioned.
+Built from source through the standard OntoPlato image pipeline (`make data-gov-api ARCH=amd64|arm64`, published as `ghcr.io/ontomato-ai/ontoplato-data-gov-api`). `services/data-gov-api/backend/Dockerfile` compiles both the governance workbench UI (`applications/data-governance/ui`) and sync UI (`services/sync-engine/frontend`) in a multi-stage build and serves them under `/apps/app-datagov-workbench/` alongside the FastAPI backend.
 
 ## Deployment
 
-`compose.fusion.yml` runs the API with its own database on an internal network; connection strings and the database credentials come from the environment and are never committed.
+Enable the optional `deploy/docker-compose.datagov.yml` overlay alongside `deploy/docker-compose.yml` to run the governance API, execution worker, Redis, and sync engine inside the same Compose project and internal network. Database credentials and shared secrets come from `.env` and are never committed.
 
-## Licensing note
+## Licensing
 
-This directory contains the closed-source product's backend. It was moved here at the owner's instruction so the module and its backend share one repository. **Confirm the repository's visibility before publishing**: if this repository is public, the backend must not ship its source and the deployment should reference a private image by digest instead.
+This service is open-sourced as part of OntoPlato and distributed under the repository root [`LICENSE`](../../LICENSE) and [`NOTICE`](../../NOTICE).
 ## Open-source readiness
 
 This tree is published with the rest of the repository, so it ships **no credentials and no vendor endpoints**:

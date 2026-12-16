@@ -4,7 +4,7 @@ import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { panelAddress } from "@ontomato/contracts/panel-host";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import { favoriteTargetGroupSchema, type FavoriteTargetGroup, type HomePinnedObject } from "@ontomato/contracts/platform-home";
-import { applicationOpenAddress } from "@ontomato/contracts/platform-identity";
+import { agentOpenAddress, applicationOpenAddress } from "@ontomato/contracts/platform-identity";
 import { AGENT_DEFINITION, AGENT_SESSION, APPLICATION, DASHBOARD, DASHBOARD_CARD, FAVORITE, PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
 import { findCurrentProduct } from "../../infrastructure/product-current";
 import { resolveLocale, tForLocale } from "../../i18n";
@@ -349,7 +349,7 @@ async function readFavoriteAgents(owner: ProductOwner, credentials: AssistantCre
   const range = visibility?.AGENT?.USE;
   if (!range) throw new HttpError(502, "The panel read owner did not provide AGENT/USE visibility", "PANEL_READ_OWNER_RESPONSE_INVALID");
   const { listAssistantAgentsInRange } = await import("../assistant/agents");
-  return (await listAssistantAgentsInRange(owner, credentials, range)).agents;
+  return (await listAssistantAgentsInRange(owner, credentials, range, undefined, { allApplications: true })).agents;
 }
 
 async function planFavoriteList({
@@ -370,7 +370,7 @@ async function planFavoriteList({
   return {
     reads: [
       {
-        ...(needApps && { call: APPLICATION_NAVIGATION_READ }),
+        ...((needApps || needAgents) && { call: APPLICATION_NAVIGATION_READ }),
         ...(needAgents && { visibleKinds: [{ kind: "AGENT", verbs: ["USE"] }] }),
       },
       ...objects.map(({ className, primaryKey }) => ({ call: customerObjectRecordCall(className, primaryKey) })),
@@ -389,7 +389,7 @@ async function planFavoriteList({
       const rows: PanelRecord[] = [];
 
       const [catalog, agents, dashboards, sessionsById] = await Promise.all([
-        needApps ? applicationNavigationFactsSchema.parse(payload) : [],
+        needApps || needAgents ? applicationNavigationFactsSchema.parse(payload) : [],
         needAgents ? readFavoriteAgents(owner, credentials, visibility) : Promise.resolve([]),
         needDashboards ? listDashboards(owner.userId, owner.domainId) : Promise.resolve([]),
         needSessions && state.pinnedSessions.length > 0
@@ -442,7 +442,8 @@ async function planFavoriteList({
           } else {
             const agent = agentsById.get(item.id);
             const available = Boolean(agent);
-            const openPath = available ? `/agents/chat?agentId=${encodeURIComponent(item.id)}` : "";
+            const application = agent?.applicationId ? appsById.get(agent.applicationId) : undefined;
+            const openPath = agent ? agentOpenAddress(agent, application) : "";
             rows.push({
               className: AGENT_DEFINITION,
               primaryKey: item.id,

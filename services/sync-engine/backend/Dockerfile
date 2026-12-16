@@ -1,4 +1,14 @@
-FROM python:3.11-slim
+# Sync Engine image: Python 3.11 FastAPI API and release worker.
+ARG PYTHON_RUNTIME_IMAGE=docker.io/library/python:3.11-slim-bookworm
+ARG DEBIAN_MIRROR=https://deb.debian.org/debian
+ARG DEBIAN_SECURITY_MIRROR=https://deb.debian.org/debian-security
+ARG PIP_INDEX_URL=https://pypi.org/simple
+
+FROM ${PYTHON_RUNTIME_IMAGE}
+
+ARG DEBIAN_MIRROR
+ARG DEBIAN_SECURITY_MIRROR
+ARG PIP_INDEX_URL
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -9,34 +19,30 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PGTZ=Asia/Shanghai
 
 WORKDIR /app
-ARG PIP_INDEX_URL=
-ARG APT_MIRROR=
 
-RUN if [ -n "$APT_MIRROR" ]; then \
-      sed -i "s#http://deb.debian.org/debian#$APT_MIRROR#g; s#http://deb.debian.org/debian-security#$APT_MIRROR-security#g" /etc/apt/sources.list.d/debian.sources; \
-    fi \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends tzdata \
+RUN --mount=type=bind,source=tools/apt-install.sh,target=/tmp/apt-install.sh \
+    echo 'Acquire::Retries "5"; Acquire::http::Timeout "120";' > /etc/apt/apt.conf.d/99retries \
+    && /bin/sh /tmp/apt-install.sh "${DEBIAN_MIRROR}" "${DEBIAN_SECURITY_MIRROR}" \
+      tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && adduser --disabled-password --gecos "" appuser
 
-COPY requirements.txt .
-RUN --mount=type=cache,target=/root/.cache/pip \
-    if [ -n "$PIP_INDEX_URL" ]; then \
-      pip install --retries 5 --timeout 120 -i "$PIP_INDEX_URL" -r requirements.txt; \
-    else \
-      pip install --retries 5 --timeout 120 -r requirements.txt; \
-    fi
+COPY backend/requirements.txt ./requirements.txt
+RUN --mount=type=cache,id=sync-engine-pip,target=/root/.cache/pip \
+    pip install --retries 5 --timeout 120 --index-url "${PIP_INDEX_URL}" -r requirements.txt
 
-COPY app ./app
-# 目标插件公共模板（GET /application/target-plugins/template 要读它）。
-# 少了这行镜像里就没有 plugin_templates/，接口会 500（2026-10-16 实测复现）。
-COPY plugin_templates ./plugin_templates
-COPY docker-entrypoint.sh /usr/local/bin/data-sync-entrypoint
+COPY backend/app ./app
+# Target plugin templates read by GET /application/target-plugins/template.
+COPY backend/plugin_templates ./plugin_templates
+COPY backend/docker-entrypoint.sh /usr/local/bin/data-sync-entrypoint
+COPY LICENSE NOTICE /licenses/
 
 RUN mkdir -p /app/storage /var/lib/data-sync/exports \
     && chmod +x /usr/local/bin/data-sync-entrypoint \
     && chown -R appuser:appuser /app /var/lib/data-sync
+
+LABEL org.opencontainers.image.source="https://github.com/ontomato-ai/OntoPlato" \
+      org.opencontainers.image.licenses="LicenseRef-OntoPlato"
 
 ENTRYPOINT ["/usr/local/bin/data-sync-entrypoint"]
 

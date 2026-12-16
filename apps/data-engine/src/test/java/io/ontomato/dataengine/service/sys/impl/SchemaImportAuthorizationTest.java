@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.SysDataPermission;
 import io.ontomato.dataengine.dao.sys.SysDataPermissionDao;
+import io.ontomato.dataengine.dao.sys.SysPost;
+import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
@@ -72,14 +74,49 @@ class SchemaImportAuthorizationTest {
         }
     }
 
+    @Test
+    void skipsFullDataPoliciesOnSchemaImport() throws Exception {
+        InMemoryDao<SysRoleUserRlt> users = new InMemoryDao<>(List.of(
+                SysRoleUserRlt.builder().id("ru").userId("u").roleId("r").build()));
+        InMemoryDao<SysRolePostRlt> rolePosts = new InMemoryDao<>(List.of(
+                SysRolePostRlt.builder().id("rp1").roleId("r").postId("post-full").postType(2).build(),
+                SysRolePostRlt.builder().id("rp2").roleId("r").postId("post-regular").postType(2).build()));
+        SysPost full = new SysPost();
+        full.setId("post-full");
+        full.setPostType(2);
+        full.setFullData(1);
+        SysPost regular = new SysPost();
+        regular.setId("post-regular");
+        regular.setPostType(2);
+        regular.setFullData(0);
+        InMemoryDao<SysPost> postStore = new InMemoryDao<>(List.of(full, regular));
+        InMemoryDao<SysDataPermission> permissions = new InMemoryDao<>(List.of());
+        SchemaPermissionServiceImpl service = service(users, rolePosts, permissions, postStore);
+
+        SchemaImportAuthorization authorization = service.prepareImport(user("u"));
+        service.grantImport(authorization, List.of(classDef()));
+
+        // When the first selected policy is already full-data, skip per-class grants so the next regular policy is not widened.
+        assertEquals(List.of(), grantedPosts(permissions));
+    }
+
     private static SchemaPermissionServiceImpl service(
             InMemoryDao<SysRoleUserRlt> users,
             InMemoryDao<SysRolePostRlt> posts,
             InMemoryDao<SysDataPermission> permissions) throws Exception {
+        return service(users, posts, permissions, new InMemoryDao<>(List.of()));
+    }
+
+    private static SchemaPermissionServiceImpl service(
+            InMemoryDao<SysRoleUserRlt> users,
+            InMemoryDao<SysRolePostRlt> posts,
+            InMemoryDao<SysDataPermission> permissions,
+            InMemoryDao<SysPost> postStore) throws Exception {
         SchemaPermissionServiceImpl service = new SchemaPermissionServiceImpl();
         set(service, "roleUserRltDao", users.proxy(SysRoleUserRltDao.class));
         set(service, "rolePostRltDao", posts.proxy(SysRolePostRltDao.class));
         set(service, "dataPermissionDao", permissions.proxy(SysDataPermissionDao.class));
+        set(service, "postDao", postStore.proxy(SysPostDao.class));
         return service;
     }
 

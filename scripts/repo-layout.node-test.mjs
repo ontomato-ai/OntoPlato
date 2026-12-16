@@ -87,7 +87,7 @@ test("no build output, dependency or report directories are tracked", () => {
 });
 
 test("fused directories carry no private network addresses", () => {
-  const scoped = ["applications", "services", path.join("scripts", "fusion")];
+  const scoped = ["applications", "services"];
   const offenders = [];
   for (const relative of scoped) {
     const target = path.join(root, relative);

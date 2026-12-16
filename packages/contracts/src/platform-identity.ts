@@ -1,3 +1,4 @@
+import type { AgentHostAgent } from "./agent-host";
 import { z } from "zod";
 import { applicationMetadataSchema } from "./application-metadata";
 import { applicationEntryRootsChangedSchema } from "./entry-dependencies";
@@ -74,6 +75,20 @@ export function applicationOpenAddress(app: Pick<CatalogApplication, "id" | "kin
   if (app.entry.path.startsWith("/__external/") || app.kind === "link") return app.entry.path;
   if (opensAtApplicationRoot(app)) return applicationRootPath(app.id);
   return app.entry.home ?? app.entry.path;
+}
+
+/**
+ * The address that opens an agent, wherever a page leads to it: the agent platform's conversation with that agent,
+ * or the application the agent belongs to. Agents without a resolvable application (system-level agents) keep their
+ * own conversation.
+ */
+export function agentOpenAddress(
+  agent: Pick<AgentHostAgent, "id" | "applicationId">,
+  application: Pick<CatalogApplication, "id" | "kind" | "entry"> | null | undefined,
+): string {
+  const agentChat = `/agents/chat?agentId=${encodeURIComponent(agent.id)}`;
+  if (agent.applicationId === "agents") return agentChat;
+  return application ? applicationOpenAddress(application) : agentChat;
 }
 
 export function isPlatformCatalogApplication(app: Pick<CatalogApplication, "kind" | "entry">): boolean {

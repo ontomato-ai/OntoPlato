@@ -262,6 +262,108 @@ describe("application gallery real-object reads and favorite operations", () => 
     ]);
   });
 
+  it("lists app agents only when their application is openable and marks fixed-rail apps as fixed", async () => {
+    state.catalog = [
+      ...state.catalog,
+      {
+        id: "app-builder",
+        kind: "native",
+        rail: "builders",
+        category: "build",
+        sort: 1,
+        entry: { path: "/app-builder", renderer: "app-builder", home: "/app-builder" },
+        scheduleAdapter: null,
+        releaseId: null,
+        names: { en: "App builder" },
+        descriptions: { en: "Build applications" },
+        icon: "hammer",
+      },
+      {
+        id: "schedules",
+        kind: "native",
+        rail: "shortcuts",
+        category: "business",
+        sort: 30,
+        entry: { path: "/schedules", renderer: "schedules", home: "/schedules" },
+        scheduleAdapter: null,
+        releaseId: null,
+        names: { en: "Task triggers" },
+        descriptions: { en: "Scheduled tasks" },
+        icon: "clock",
+      },
+    ];
+    state.agents = [
+      ...state.agents,
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        name: "Builder",
+        description: "Builds applications",
+        applicationId: "app-builder",
+        icon: "hammer",
+        enabled: true,
+        attachments: { files: true, images: false },
+      },
+      {
+        id: "44444444-4444-4444-8444-444444444444",
+        name: "Scheduler",
+        description: "Schedules tasks",
+        applicationId: "schedules",
+        icon: "clock",
+        enabled: true,
+        attachments: { files: true, images: false },
+      },
+      {
+        id: "55555555-5555-4555-8555-555555555555",
+        name: "Unreachable app agent",
+        description: "Its application is not in the catalog",
+        applicationId: "operations",
+        icon: "heartbeat",
+        enabled: true,
+        attachments: { files: true, images: false },
+      },
+      {
+        id: "66666666-6666-4666-8666-666666666666",
+        name: "System agent",
+        description: "Belongs to no application",
+        applicationId: null,
+        icon: "sparkles",
+        enabled: true,
+        attachments: { files: true, images: false },
+      },
+    ];
+
+    const rows = (await readAvailable({ category: "agents" })).rows;
+    expect(rows.map(row => ({
+      id: row.primaryKey,
+      openPath: row.outputs?.openPath,
+      railFixed: row.fields.railFixed,
+      favorite: row.fields.favorite,
+      hasFavorite: Object.hasOwn(row.fields, "favorite"),
+    }))).toEqual([
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        openPath: "/agents/chat?agentId=11111111-1111-4111-8111-111111111111",
+        railFixed: false,
+        favorite: true,
+        hasFavorite: true,
+      },
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        openPath: "/app-builder",
+        railFixed: true,
+        favorite: undefined,
+        hasFavorite: false,
+      },
+      {
+        id: "44444444-4444-4444-8444-444444444444",
+        openPath: "/schedules",
+        railFixed: false,
+        favorite: false,
+        hasFavorite: true,
+      },
+    ]);
+  });
+
   it("marks application gallery candidate rows with whether they are already rail defaults", async () => {
     const all = await readRailDefaultCandidates({ category: "all" });
     expect(all.rows.map(row => [row.primaryKey, row.className, row.fields.railDefault])).toEqual([

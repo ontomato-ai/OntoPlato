@@ -1,0 +1,220 @@
+# Optional Data Governance & Sync Engine overlay for OntoPlato.
+# Append this file to COMPOSE_FILE in .env to enable Data Governance inside the
+# same Compose project and internal network (no extra host ports published):
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.registry.yml:docker-compose.datagov.yml
+#
+# Required site secrets in .env (not committed to the repository):
+#   DATAGOV_ASSERTION_SECRET    Shared HMAC secret between workbench and datagov-backend.
+#   DATAGOV_SECRET_KEY          Application secret for datagov-backend and sync-engine.
+#   DATAGOV_ENCRYPTION_KEY      Encryption key for datasource secrets and AI worker runtime.
+#   DATAGOV_SYNC_INTERNAL_TOKEN Shared internal API token between datagov-backend and sync-engine.
+#
+# Databases: datagov-backend and sync-engine reuse the Compose PostgreSQL service
+# with separate databases (DATAGOV_DB, default "datagov"; DATAGOV_SYNC_DB, default "datasync").
+# Create those databases and enable pgvector on DATAGOV_DB before first start.
+
+x-datagov-autoupdate-scope: &datagov-autoupdate-scope
+  com.centurylinklabs.watchtower.scope: ${COMPOSE_PROJECT_NAME:-ontoplato}
+
+x-datagov-backend-environment: &datagov-backend-environment
+  TZ: ${TZ:-Asia/Shanghai}
+  APP_TIMEZONE: ${TZ:-Asia/Shanghai}
+  PGTZ: ${TZ:-Asia/Shanghai}
+  PYTHONPATH: /app
+  DEBUG: ${DATAGOV_DEBUG:-false}
+  SECRET_KEY: ${DATAGOV_SECRET_KEY:?DATAGOV_SECRET_KEY is not set}
+  ENCRYPTION_KEY: ${DATAGOV_ENCRYPTION_KEY:?DATAGOV_ENCRYPTION_KEY is not set}
+  DATABASE_URL: ${DATAGOV_DATABASE_URL:-postgresql+asyncpg://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/${DATAGOV_DB:-datagov}}
+  REDIS_URL: redis://datagov-redis:6379/0
+  CELERY_BROKER_URL: redis://datagov-redis:6379/0
+  CELERY_RESULT_BACKEND: redis://datagov-redis:6379/0
+  AI_RUNTIME_EXECUTION_BACKEND: celery
+  AUTHORIZATION_PROVIDER: platform
+  LICENSE_ENABLED: "false"
+  LICENSE_DEV_MODE: "true"
+  PLATFORM_ASSERTION_SECRET: ${DATAGOV_ASSERTION_SECRET:?DATAGOV_ASSERTION_SECRET is not set}
+  PLATFORM_MEMBERS_URL: http://workbench:3000/api/domain-members
+  DATA_SYNC_INTERNAL_TOKEN: ${DATAGOV_SYNC_INTERNAL_TOKEN:?DATAGOV_SYNC_INTERNAL_TOKEN is not set}
+  DATA_SYNC_SERVICE_AUTO_ENABLE: "true"
+  DATA_SYNC_SERVICE_PUBLIC_BASE_URL: http://datagov-sync-api:19081
+  DATA_SYNC_SERVICE_PUBLIC_UI_URL: ${DATAGOV_SYNC_PUBLIC_UI_URL:-/apps/app-datagov-workbench/sync}
+  PLUGIN_RUNTIME_CONTEXT_BASE_URL: http://datagov-backend:8080
+  FILE_STORAGE_PATH: /app/storage
+  STORAGE_ROOT: /app/storage
+  UPLOAD_DIR: /app/uploads
+  BACKEND_WORKERS: ${DATAGOV_BACKEND_WORKERS:-2}
+
+x-datagov-sync-environment: &datagov-sync-environment
+  TZ: ${TZ:-Asia/Shanghai}
+  APP_TIMEZONE: ${TZ:-Asia/Shanghai}
+  PGTZ: ${TZ:-Asia/Shanghai}
+  SECRET_KEY: ${DATAGOV_SECRET_KEY:?DATAGOV_SECRET_KEY is not set}
+  DATA_SYNC_DATABASE_URL: ${DATAGOV_SYNC_DATABASE_URL:-postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/${DATAGOV_SYNC_DB:-datasync}}
+  DATA_SYNC_SOURCE_DATABASE_URL: ${DATAGOV_SYNC_SOURCE_DATABASE_URL:-postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/${DATAGOV_DB:-datagov}}
+  MAIN_BACKEND_API_BASE: http://datagov-backend:8080/api/v1
+  HOST_PLATFORM_API_BASE: http://datagov-backend:8080/api/v1
+  DATA_SYNC_INTERNAL_TOKEN: ${DATAGOV_SYNC_INTERNAL_TOKEN:?DATAGOV_SYNC_INTERNAL_TOKEN is not set}
+  PUBLIC_BASE_URL: http://datagov-sync-api:19081
+  PUBLIC_UI_URL: ${DATAGOV_SYNC_PUBLIC_UI_URL:-/apps/app-datagov-workbench/sync}
+  REDIS_URL: redis://datagov-redis:6379/1
+
+services:
+  gateway:
+    environment:
+      DATAGOV_API_UPSTREAM: datagov-backend:8080
+
+  workbench:
+    environment:
+      DATAGOV_API_URL: http://datagov-backend:8080
+      DATAGOV_ASSERTION_SECRET: ${DATAGOV_ASSERTION_SECRET:?DATAGOV_ASSERTION_SECRET is not set}
+      DATA_ENGINE_DATABASE_URL: postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/${DATA_ENGINE_DB:-ontoplato_engine}
+
+  datagov-redis:
+    image: ${DATAGOV_REDIS_IMAGE:-redis:7.2.4}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - datagov_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+    networks:
+      - ontoplato-network
+
+  datagov-backend:
+    image: ${DATAGOV_API_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-data-gov-api:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
+    platform: linux/${ARCH:?ARCH not set}
+    pull_policy: missing
+    restart: unless-stopped
+    labels: *datagov-autoupdate-scope
+    environment:
+      <<: *datagov-backend-environment
+      SERVICE_ROLE: backend
+    volumes:
+      - datagov_uploads:/app/uploads
+      - datagov_storage:/app/storage
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      datagov-redis:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    networks:
+      ontoplato-network:
+        aliases:
+          - backend
+
+  datagov-worker:
+    image: ${DATAGOV_API_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-data-gov-api:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
+    platform: linux/${ARCH:?ARCH not set}
+    pull_policy: missing
+    restart: unless-stopped
+    labels: *datagov-autoupdate-scope
+    entrypoint: ["python"]
+    command: ["-m", "services.execution_supervisor"]
+    environment:
+      <<: *datagov-backend-environment
+      SERVICE_ROLE: execution-worker
+      EXECUTOR_PROCESSES: ${DATAGOV_EXECUTOR_PROCESSES:-ai,data,control,scheduler}
+      EXECUTOR_AI_CONCURRENCY: ${DATAGOV_EXECUTOR_AI_CONCURRENCY:-4}
+      EXECUTOR_DATA_CONCURRENCY: ${DATAGOV_EXECUTOR_DATA_CONCURRENCY:-4}
+    volumes:
+      - datagov_uploads:/app/uploads
+      - datagov_storage:/app/storage
+    healthcheck:
+      test: ["CMD", "python", "-m", "services.execution_supervisor", "--health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      datagov-backend:
+        condition: service_healthy
+      datagov-redis:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    networks:
+      - ontoplato-network
+
+  datagov-sync-api:
+    image: ${SYNC_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-sync-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
+    platform: linux/${ARCH:?ARCH not set}
+    pull_policy: missing
+    restart: unless-stopped
+    labels: *datagov-autoupdate-scope
+    environment:
+      <<: *datagov-sync-environment
+      DATA_SYNC_SERVICE_ROLE: api
+    volumes:
+      - datagov_sync_storage:/app/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:19081/health', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      datagov-backend:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    networks:
+      ontoplato-network:
+        aliases:
+          - data-sync-backend
+
+  datagov-sync-worker:
+    image: ${SYNC_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-sync-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
+    platform: linux/${ARCH:?ARCH not set}
+    pull_policy: missing
+    restart: unless-stopped
+    labels: *datagov-autoupdate-scope
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *datagov-sync-environment
+      DATA_SYNC_SERVICE_ROLE: worker
+    volumes:
+      - datagov_sync_storage:/app/storage
+    depends_on:
+      datagov-sync-api:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    networks:
+      - ontoplato-network
+
+volumes:
+  datagov_redis_data:
+  datagov_uploads:
+  datagov_storage:
+  datagov_sync_storage:

@@ -108,17 +108,17 @@ server {
     proxy_set_header X-App-Request-Uri $request_uri;
     proxy_set_header X-Forwarded-Prefix "${PUBLIC_BASE_PATH}";
   }
-  # 治理界面的自己接口：界面按子路径调用，这里转成治理后端的 /api/*。
+  # Governance API proxy: strip application prefix to reach backend /api/*.
   location ^~ ${PUBLIC_BASE_PATH}/apps/app-datagov-workbench/api/ {
     rewrite ^${PUBLIC_BASE_PATH}/apps/app-datagov-workbench/api/(.*)$ /api/$1 break;
     proxy_pass http://$datagov_api;
     proxy_set_header Host $host;
   }
 
-  # 融合进平台的治理界面：静态资源随 workbench 镜像发布，属于前端代码，
-  # 不再走应用入口鉴权（原 /apps/ 规则要求平台会话 Cookie，iframe 内无法携带）。
+  # Governance UI bundles (workbench + sync) are packaged in and served by the governance backend.
   location ^~ ${PUBLIC_BASE_PATH}/apps/app-datagov-workbench/ {
-    proxy_pass http://$workbench;
+    rewrite ^${PUBLIC_BASE_PATH}(/apps/app-datagov-workbench/.*)$ $1 break;
+    proxy_pass http://$datagov_api;
     proxy_set_header Host $host;
   }
   location ~ ^${PUBLIC_BASE_PATH}/apps/ {

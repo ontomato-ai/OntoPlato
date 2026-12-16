@@ -294,7 +294,7 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
     }
   });
 
-  it("shows the agent the current conversation reports as the agents section's temporary row", async () => {
+  it("keeps the agent platform marked when it was opened itself, whichever agent its conversation reports", async () => {
     favorites = [];
     localStorage.setItem("ontomato.platform.railCollapsed", "false");
     const probe = defineComponent({
@@ -307,7 +307,31 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
     });
     const { wrapper, router } = await mountShell(() => true, probe);
     try {
+      await router.push("/home");
+      await flushPromises();
       await router.push("/agents/chat");
+      await flushPromises();
+      expect(wrapper.find(`li[data-app-id="agent:${agentId(3)}"]`).exists()).toBe(false);
+      expect(wrapper.get('li[data-app-id="agents"] .rail-row').classes()).toContain("active");
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("shows an agent opened by its address as the agents section's temporary row", async () => {
+    favorites = [];
+    localStorage.setItem("ontomato.platform.railCollapsed", "false");
+    const probe = defineComponent({
+      setup() {
+        const report = inject(conversationAgentKey)?.claim("agents");
+        report?.update(agentId(3));
+        onUnmounted(() => report?.release());
+        return () => h("div", { "data-page": "/agents/chat" });
+      },
+    });
+    const { wrapper, router } = await mountShell(() => true, probe);
+    try {
+      await router.push(`/agents/chat?agentId=${agentId(3)}`);
       await flushPromises();
       const temporary = wrapper.get(`li[data-app-id="agent:${agentId(3)}"] .rail-item`);
       expect(temporary.classes()).toContain("temporary");

@@ -24,7 +24,6 @@ applications/<application-id>/
 services/<service-name>/
   README.md                 必需：为何独立、边界、如何部署、退役条件
   backend/  frontend/       该服务自己的构建单元
-scripts/fusion/             融合期运行时与验收脚本（标注 transitional）
 ```
 
 `services/README.md` 是服务索引：新增服务必须登记名称、负责人、边界、退役条件；未登记即视为违规。
@@ -52,7 +51,7 @@ scripts/fusion/             融合期运行时与验收脚本（标注 transitio
 2. 每个 `applications/*` 有 `application.json`；有 `ui/` 的必须有 `package.json` 与 `README.md`。
 3. 每个 `services/*` 有 `README.md`，且在 `services/README.md` 索引中登记。
 4. 仓库（除 `node_modules`、`.git`、产物目录外）不含被禁止的产物目录名。
-5. `applications/`、`services/`、`scripts/fusion/` 下不出现 RFC1918 内网地址。
+5. `applications/`、`services/` 下不出现 RFC1918 内网地址。
 
 违反时测试失败，修复方式是改结构或缺内容，**不允许**通过放宽断言绕过。
 
@@ -62,7 +61,6 @@ scripts/fusion/             融合期运行时与验收脚本（标注 transitio
 | --- | --- | --- |
 | `applications/data-governance/ui/` | DataGov 三栏界面的迁移目的地；迁移期保留其构建依赖 | DataGov 旧仓 fusion 分支作废、旧后端退场后仍保留（界面长期归此应用） |
 | `services/sync-engine/` | 复用现有同步引擎，不重写 | 目标适配器由平台或引擎长期维护；若并入平台能力则移入 `packages/` |
-| `scripts/fusion/` | 迁移期验收与运行时桥 | P4 清理阶段删除一次性脚本，保留验收脚本 |
 
 ## 7. 新增内容的准入清单
 
