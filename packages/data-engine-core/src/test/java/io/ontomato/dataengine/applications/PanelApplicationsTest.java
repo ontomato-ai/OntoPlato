@@ -306,7 +306,7 @@ class PanelApplicationsTest {
 
     @Test void retireBuiltinDeletesBothApplicationAndEntryGrantsAcrossDomains() {
         var authStore = mock(io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore.class);
-        var realAccess = new ApplicationAccess(null, null, authStore, null);
+        var realAccess = new ApplicationAccess(null, null, authStore, null, null);
 
         realAccess.retireBuiltin("data-governance");
 
