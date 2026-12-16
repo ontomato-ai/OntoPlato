@@ -7,7 +7,7 @@ import {
   panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelQuestionDispatchResponseSchema, panelUseRefSchema,
   panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, updatePanelOperationSettingsRequestSchema,
 } from "@ontomato/contracts/panel-agent";
-import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOADS_PATH, panelUploadReceiptSchema } from "@ontomato/contracts/panel-upload";
+import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, PANEL_UPLOADS_PATH, panelUploadResponseSchema } from "@ontomato/contracts/panel-upload";
 import { panelDownloadFileSchema } from "@ontomato/contracts/panel-download";
 import { agentSessionRefSchema } from "@ontomato/contracts/agent-channel";
 import { PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN } from "@ontomato/contracts/execution-context";
@@ -22,6 +22,7 @@ import {
 import { panelOperationStore } from "../../services/product-panels/operation-store";
 import { Router, type RequestHandler } from "express";
 import multer from "multer";
+import { boundedMultipartSelection } from "../utils/bounded-multipart";
 import { z } from "zod";
 import {
   APPLICATION_OPEN_PATH, applicationEntryResolutionQuerySchema,
@@ -313,10 +314,7 @@ panelOperationsRouter.post("/panel-operations/read", wrap(async (req, res) => {
   }).send(body);
 }));
 
-// The owner's own limit is checked after the operation is known; this only bounds what is read into memory.
-const pickedFile = multer({
-  storage: multer.memoryStorage(), defParamCharset: "utf8", limits: { fileSize: PANEL_UPLOAD_MAX_BYTES, files: 1, fields: 3 },
-}).single("file");
+const pickedFile = boundedMultipartSelection("file", PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, 3);
 const readPickedFile: RequestHandler = (req, res, next) => pickedFile(req, res, error => {
   if (error instanceof multer.MulterError)
     next(error.code === "LIMIT_FILE_SIZE"
@@ -343,8 +341,8 @@ panelOperationsRouter.post(PANEL_UPLOADS_PATH, readPickedFile, wrap(async (req, 
     ...(input !== undefined && { input }),
     ...(target !== undefined && { target }),
   });
-  const picked = req.file && { name: req.file.originalname, bytes: req.file.buffer };
-  res.json(panelUploadReceiptSchema.parse(await stagePanelUpload(owner, credentials, request.operation, picked, {
+  const picked = (req.files as Express.Multer.File[]).map(file => ({ name: file.originalname, bytes: file.buffer }));
+  res.json(panelUploadResponseSchema.parse(await stagePanelUpload(owner, credentials, request.operation, picked, {
     input: request.input,
     target: request.target,
   })));

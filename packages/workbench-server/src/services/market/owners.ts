@@ -1,14 +1,14 @@
 import type {
   MarketChoices, MarketFacts, MarketInputTarget, MarketInstallation, MarketIssue, MarketScope,
 } from "@ontomato/contracts/market";
-import type { RequestIdentity } from "@ontomato/contracts/identity";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import type { MarketManifest, MarketPackage } from "./manifest";
 
-export type MarketActor = RequestIdentity & { credentials: AssistantCredentials; scope: MarketScope };
+export type MarketActor = { userId: string; credentials: AssistantCredentials; scope: MarketScope };
 
 export interface MarketOwnerInputCandidate {
   target: MarketInputTarget;
+  label: string;
   // Package candidates reported by an owner have already passed its access and running-availability checks.
   package?: { id: string; version: string; provides: readonly string[] };
 }

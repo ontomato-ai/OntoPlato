@@ -488,6 +488,8 @@ public class ApplicationCatalog {
             .distinct().toList();
         var ownerNames = principals.principalNames(subject.actor.domainId(), ownerIds);
         var domainOpenEntries = access.domainOpenEntryIds(subject.actor.domainId());
+        var managed = "maintainable".equals(scope) && !matched.isEmpty()
+                ? access.managedApplicationIds(subject.actor.domainId()) : Set.<String>of();
         CatalogueKey last = null;
         if (page != null && after == null) {
             int start = (page - 1) * size;
@@ -496,8 +498,10 @@ public class ApplicationCatalog {
                 var row = matched.get(i);
                 var app = row.app();
                 boolean maintain = maintainFlags.get(i);
-                rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
-                        domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale));
+                var summary = catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
+                        domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale);
+                if ("maintainable".equals(scope)) summary.put("managed", managed.contains(app.getString("id")));
+                rows.add(summary);
                 last = row.key();
             }
             if (end < total && last != null)
@@ -511,8 +515,10 @@ public class ApplicationCatalog {
             boolean maintain = maintainFlags.get(i);
             if (rows.size() == size)
                 return JSONObject.of("rows", rows, "total", total, "nextCursor", catalogueCursor(last, sort, cursorType));
-            rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
-                    domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale));
+            var summary = catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
+                    domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale);
+            if ("maintainable".equals(scope)) summary.put("managed", managed.contains(app.getString("id")));
+            rows.add(summary);
             last = row.key();
         }
         return JSONObject.of("rows", rows, "total", total);

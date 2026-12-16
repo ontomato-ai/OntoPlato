@@ -5,6 +5,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.PlatformRefusalException;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import org.springframework.context.i18n.LocaleContextHolder;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -91,7 +93,7 @@ public class MarketInstallationStore {
         if (findByProduct(domainId, kind, id).stream()
                 .anyMatch(installation -> !installation.instanceId().equals(writingInstallationId))) {
             throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_INSTALLATION_MANAGED",
-                    "This product is managed by the market. Transfer it to local maintenance first.");
+                    GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()).get("market.installation.managed"));
         }
     }
 

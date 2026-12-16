@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { MarketInputTarget } from "@ontomato/contracts/market";
 import { parseComponentReference } from "@ontomato/contracts/component-reference";
 import { type WorkspaceFile } from "@ontomato/contracts/workspaces";
+import { supportedLocales, tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import type { MarketManifest } from "../market/manifest";
 import { mapApplicationLiterals, packageDependencies, type InspectedApplicationPackage, type PackageDependency } from "./application-package";
@@ -120,7 +121,7 @@ export function applicationInputSlots(pack: Pick<InspectedApplicationPackage, "f
     let input = slots.get(key);
     if (!input) {
       input = {
-        key, type: "site", inputType: ref.type, required: true, usePoints: [],
+        key, title: ref.source, type: "site", inputType: ref.type, required: true, usePoints: [],
         constraints: { sourceId: ref.source, ...(ref.objectType && { objectType: ref.objectType }) },
         ...(ref.objectType && { dependsOn: [inputKey("OBJECT_TYPE", ref.objectType)] }),
       };
@@ -129,6 +130,13 @@ export function applicationInputSlots(pack: Pick<InspectedApplicationPackage, "f
     input.usePoints.push(point(ref.file, ref.path));
   }
   return [...slots.values()].sort((a, b) => Number(a.inputType === "FIELD") - Number(b.inputType === "FIELD"));
+}
+
+export function canDisableApplicationUsePoint(location: string): boolean {
+  const [file, pointer] = location.split("#");
+  return /^projections\/[^/]+\.json$/u.test(file) &&
+      (pointer.startsWith("/operations/") || pointer.startsWith("/data/") || pointer === "/componentId" || pointer === "/metricId") ||
+    /^panels\/[^/]+\/panel\.json$/u.test(file) && /^\/manifest\/members\/[^/]+\/target\/projectionId$/u.test(pointer);
 }
 
 export function validateApplicationInputs(pack: InspectedApplicationPackage, declared: MarketManifest["inputs"]): void {
@@ -165,12 +173,7 @@ export function validateApplicationInputs(pack: InspectedApplicationPackage, dec
       assigned.add(use);
     }
     for (const location of input.disableWhenMissing ?? []) {
-      const [file, pointer] = location.split("#");
-      const projection = /^projections\/[^/]+\.json$/u.test(file) &&
-        (pointer.startsWith("/operations/") || pointer.startsWith("/data/") || pointer === "/componentId" || pointer === "/metricId");
-      const placement = /^panels\/[^/]+\/panel\.json$/u.test(file) &&
-        /^\/manifest\/members\/[^/]+\/target\/projectionId$/u.test(pointer);
-      if (!projection && !placement) {
+      if (!canDisableApplicationUsePoint(location)) {
         throw invalidInput(`Use point cannot be disabled by its application: ${location}`);
       }
     }
@@ -198,7 +201,7 @@ function location(row: Row, path: readonly string[]): Row {
 
 export function bindApplicationInputs(pack: InspectedApplicationPackage, declarations: MarketManifest["inputs"],
   bindings: Readonly<Record<string, MarketInputTarget>>, nativeDependencies: ReadonlyMap<string, string>,
-  locale?: string): WorkspaceFile[] {
+  ): WorkspaceFile[] {
   const rows = documents(pack.files);
   const scriptBindings = new Map<string, Map<string, string>>();
   const disabled = new Map<string, Set<string>>();
@@ -243,13 +246,15 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
     }
   }
 
-  const disabledProjectionIds = new Set<string>();
+  const disabledProjectionMessages = new Map<string, { key: string; titles: string[] }>();
+  const titles = new Map(declarations.map(item => [item.key, item.title]));
   const removedOperations = new Map<string, Set<string>>();
   for (const [file, missing] of disabled) {
     const original = rows.get(file)!;
     const id = file.slice("projections/".length, -".json".length);
-    disabledProjectionIds.add(id);
-    rows.set(file, unavailableProjection(original, missing, locale));
+    const key = inputKey("MESSAGE", id);
+    disabledProjectionMessages.set(id, { key, titles: [...missing].map(input => titles.get(input)!) });
+    rows.set(file, unavailableProjection(original, key));
   }
   for (const [use, missing] of disabledPlacements) {
     const [file, pointer] = use.split("#");
@@ -257,10 +262,11 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
     const member = location(rows.get(file)!, path.slice(0, 3));
     const id = inputKey("PLACEMENT", use);
     member.target = { projectionId: id };
-    disabledProjectionIds.add(id);
+    const key = inputKey("MESSAGE", id);
+    disabledProjectionMessages.set(id, { key, titles: [...missing].map(input => titles.get(input)!) });
     const projectionPath = `projections/${id}.json`;
     if (rows.has(projectionPath)) throw invalidInput(`Application already uses the reserved projection identifier: ${id}`);
-    rows.set(projectionPath, unavailableProjection({ name: "Unavailable", description: "", visibility: "private" }, missing, locale));
+    rows.set(projectionPath, unavailableProjection({ name: "Unavailable", description: "", visibility: "private" }, key));
   }
   for (const [use] of disabledOperations) {
     const [file, operation] = use.split("#");
@@ -280,7 +286,17 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
       const placement = object(member)!;
       const id = object(placement.target)?.projectionId;
       if (typeof id !== "string") continue;
-      if (disabledProjectionIds.has(id)) {
+      const disabledMessage = disabledProjectionMessages.get(id);
+      if (disabledMessage) {
+        const content = object(source.content) ?? {};
+        const originalMessages = object(content.messages);
+        const messages = { ...originalMessages };
+        for (const locale of supportedLocales()) {
+          const names = new Intl.ListFormat(locale).format(disabledMessage.titles);
+          messages[locale] = { ...object(originalMessages?.[locale]),
+            [disabledMessage.key]: tForLocale(locale, "panels.market.missingInputs", { names }) };
+        }
+        source.content = { ...content, messages };
         delete placement.inputs;
         delete placement.outputs;
         delete placement.readOperationInputs;
@@ -309,11 +325,10 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
   return output;
 }
 
-function unavailableProjection(original: Row, missing: ReadonlySet<string>, locale?: string): Row {
-  const keys = [...missing].join(", ");
+function unavailableProjection(original: Row, textKey: string): Row {
   return {
     name: original.name, description: original.description, visibility: original.visibility,
     componentId: "@ontomato/sdk:InfoBanner", inputs: {}, outputs: {}, data: {},
-    config: { tone: "warning", text: locale?.startsWith("zh") ? `缺少输入：${keys}` : `Missing inputs: ${keys}` },
+    config: { tone: "warning", textKey },
   };
 }

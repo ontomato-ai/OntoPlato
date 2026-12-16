@@ -18,6 +18,7 @@ import { HttpError } from "../../utils/errors";
 import { readObjectActions } from "../action/panel-reads";
 import { applicationAssetsStore } from "../application-assets/store";
 import type { AssistantOwner } from "../assistant/store";
+import { assistantName } from "../assistant/labels";
 import { assistantStore } from "../assistant/store";
 import { fromJavaMarketInstallation, javaMarketInstallationSchema, marketDependencyInventory } from "../market/installation-store";
 import type { MarketManifest } from "../market/manifest";
@@ -66,39 +67,40 @@ async function inspect(context: MarketInstallContext) {
 
 type SiteInput = Extract<MarketManifest["inputs"][number], { type: "site" }>;
 
-async function nativeChoices(input: SiteInput, context: MarketInstallContext, actor: AssistantOwner): Promise<string[]> {
+async function nativeChoices(input: SiteInput, context: MarketInstallContext, actor: AssistantOwner): Promise<Array<{ id: string; label: string }>> {
   const credentials = context.actor.credentials;
   const parent = input.dependsOn?.[0];
   switch (input.inputType) {
     case "OBJECT_TYPE":
-      return createOntologyModelReadAdapter(actor, credentials).objectTypeNames();
+      return (await createOntologyModelReadAdapter(actor, credentials).objectTypeOptions()).options
+        .filter(item => !item.unavailable).map(item => ({ id: String(item.value), label: item.label }));
     case "FIELD": {
       const className = parent && (context.choices.inputs?.[parent] ?? context.previous?.inputs[parent])?.id;
       if (!className) return [];
       return (await createOntologyModelReadAdapter(actor, credentials).list("platform:Attribute"))
         .filter(row => row.fields.className === className &&
           (input.constraints.fieldType === undefined || row.fields.type === input.constraints.fieldType))
-        .map(row => row.fields.name as string);
+        .map(row => ({ id: row.fields.name as string, label: row.label }));
     }
     case "ACTION": {
       const target = parent && (context.choices.inputs?.[parent] ?? context.previous?.inputs[parent])?.id;
       const { actions } = await readObjectActions(credentials, target || undefined);
-      return actions.map(action => action.declaration.id);
+      return actions.map(action => ({ id: action.declaration.id, label: action.name }));
     }
     case "AGENT": {
       const { USE } = await readObjectRanges("AGENT", ["USE"], credentials);
       return (await assistantStore.agentDefinitionSummaries(actor.domainId, USE, { includeSystem: true }))
-        .filter(agent => agent.enabled).map(agent => agent.id);
+        .filter(agent => agent.enabled).map(agent => ({ id: agent.id, label: assistantName(agent, credentials.locale) }));
     }
     case "SKILL": {
       await skillManager.countSkills(actor.domainId, credentials);
-      return (await readSkillView(actor.domainId, credentials)).registry.getSkills().map(entry => entry.skill.name);
+      return (await readSkillView(actor.domainId, credentials)).registry.getSkills().map(entry => ({ id: entry.skill.name, label: entry.skill.name }));
     }
     case "PANEL":
     case "PROJECTION": {
       const kind = input.inputType === "PANEL" ? "panel" : "projection";
       const visibility = await readCurrentProductVisibility(kind, actor.domainId, credentials, false);
-      return (await listVisibleCurrentProducts(visibility)).map(row => row.id);
+      return (await listVisibleCurrentProducts(visibility, { includeDefinition: true })).map(row => ({ id: row.id, label: typeof row.definition.name === "string" ? row.definition.name : row.id }));
     }
     case "METRIC": {
       const reply = await new PlatformOntologyOwnerReaders(actor, credentials).metricViews();
@@ -109,7 +111,7 @@ async function nativeChoices(input: SiteInput, context: MarketInstallContext, ac
         ownerFacts: { ownerId: metric.createdBy ?? null, state: "PUBLISHED" },
         verb: "USE",
       })), credentials);
-      return metrics.filter((_, index) => decisions[index].allowed).map(metric => metric.id);
+      return metrics.filter((_, index) => decisions[index].allowed).map(metric => ({ id: metric.id, label: metric.name }));
     }
     default:
       throw new HttpError(422, `Application does not support the site input type ${input.inputType}`, "MARKET_APPLICATION_INPUT_INVALID");
@@ -181,13 +183,13 @@ export const applicationMarketOwner: MarketOwner = {
     const candidates = new Map<string, readonly MarketOwnerInputCandidate[]>();
     for (const input of context.package.manifest.inputs) {
       if (input.type === "site") {
-        const ids = input.inputType === "COMPONENT" ? [...components.keys()]
-          : input.inputType === "COMPONENT_PACKAGE" ? [...componentPackages]
+        const options = input.inputType === "COMPONENT" ? [...components].map(([id, entry]) => ({ id, label: entry.label }))
+          : input.inputType === "COMPONENT_PACKAGE" ? [...componentPackages].map(id => ({ id, label: parseComponentPackageRef(id).name }))
           : await nativeChoices(input, context, actor);
-        candidates.set(input.key, ids.map(id => {
+        candidates.set(input.key, options.map(({ id, label }) => {
           const deployment = input.inputType === "COMPONENT_PACKAGE" && parseComponentPackageRef(id).scope === "platform" ||
             input.inputType === "COMPONENT" && parseComponentReference(id).source === "platform-package";
-          return { target: { id, scope: deployment ? { kind: "deployment" } : context.actor.scope } };
+          return { label, target: { id, scope: deployment ? { kind: "deployment" } : context.actor.scope } };
         }));
       } else {
         const family = input.id.split(":")[1];
@@ -202,7 +204,7 @@ export const applicationMarketOwner: MarketOwner = {
                 return ref.source === "domain-package" || ref.source === "platform-package"
                   ? [product.id, ref.memberName] : [product.id];
               });
-            choices.push({ target: { id: root.id, scope: record.scope, installationId: record.instanceId },
+            choices.push({ label: parseComponentPackageRef(root.id).name, target: { id: root.id, scope: record.scope, installationId: record.instanceId },
               package: { id: record.id, version: record.version, provides } });
           } else if (family === "application" && record.scope.kind === "domain") {
             const id = applicationId(record.products);
@@ -211,7 +213,7 @@ export const applicationMarketOwner: MarketOwner = {
               throw error;
             });
             if (!application) continue;
-            choices.push({ target: { id, scope: record.scope, installationId: record.instanceId },
+            choices.push({ label: application.names[context.actor.credentials.locale ?? "en"] ?? Object.values(application.names)[0] ?? id, target: { id, scope: record.scope, installationId: record.instanceId },
               package: { id: record.id, version: record.version, provides: application.panelUses.map(entry => entry.id) } });
           }
         }
@@ -236,7 +238,7 @@ export const applicationMarketOwner: MarketOwner = {
     const { credentials } = command.actor;
     const pack = command.prepared as InspectedApplicationPackage;
     const deps = new Map([...command.dependencies].map(([key, record]) => [key, record.products[0].id]));
-    const files = bindApplicationInputs(pack, command.package.manifest.inputs, command.installation.inputs, deps, credentials.locale);
+    const files = bindApplicationInputs(pack, command.package.manifest.inputs, command.installation.inputs, deps);
     const source = parseApplicationSource(files, credentials.locale);
     if (source.kind !== "panel-app") throw new HttpError(400, "Missing application source", "MARKET_PACKAGE_INVALID");
     const appId = command.previous ? applicationId(command.previous.products) : `app-${randomUUID()}`;

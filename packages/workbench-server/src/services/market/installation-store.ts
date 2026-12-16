@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  marketInstallationSchema, type MarketInstallation, type MarketInstallationsResponse, type MarketScope,
+  marketInstallationSchema, type MarketAccess, type MarketInstallation, type MarketInstallationsResponse, type MarketScope,
 } from "@ontomato/contracts/market";
 import { postStorage } from "../../infrastructure/product-storage-client";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
@@ -24,6 +24,15 @@ export function fromJavaMarketInstallation({ domainId, instanceId, facts }: z.in
 
 function toJava({ instanceId, scope, ...facts }: MarketInstallation) {
   return { instanceId, domainId: scope.kind === "domain" ? scope.domainId : null, facts };
+}
+
+export async function readMarketAccess(credentials: AssistantCredentials): Promise<MarketAccess> {
+  const access = z.object({
+    domainId: javaDomain, canRead: z.boolean(), canChange: z.boolean(),
+    installations: z.array(javaMarketInstallationSchema).nullish(),
+  }).parse(await postStorage("market-access", `${PATH}/access`, {}, credentials));
+  return { scope: scopeOf(access.domainId), canRead: access.canRead, canChange: access.canChange,
+    installations: access.installations?.map(fromJavaMarketInstallation) ?? null };
 }
 
 export async function marketDependencyInventory(credentials: AssistantCredentials): Promise<MarketInstallation[]> {

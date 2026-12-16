@@ -60,6 +60,18 @@ public class MarketInstallationController {
     public record Inventory(String domainId, List<MarketInstallationStore.Installation> installations) {}
 
     public record Scope(String domainId) {}
+    public record Access(String domainId, boolean canRead, boolean canChange,
+                         List<MarketInstallationStore.Installation> installations) {}
+
+    @PostMapping("/access")
+    public Access access(HttpServletRequest request) {
+        authenticateMarketRequest(request);
+        var decisions = management.systemOrDomainDecisions(List.of(READ, CHANGE));
+        var domainId = decisions.user().getDomainId();
+        var canRead = decisions.operations().get(READ).allowed();
+        return new Access(domainId, canRead, decisions.operations().get(CHANGE).allowed(),
+                canRead ? storage.list(domainId) : null);
+    }
 
     @ManagementEndpoint(value = CHANGE, enforced = false)
     @PostMapping("/change-scope")
@@ -124,6 +136,12 @@ public class MarketInstallationController {
     }
 
     private String requireScope(HttpServletRequest request, String operation) {
+        authenticateMarketRequest(request);
+        management.requireSystemOrDomain(operation);
+        return identity.getCurrentUser().getDomainId();
+    }
+
+    private void authenticateMarketRequest(HttpServletRequest request) {
         workbench.authenticate(request);
         if (request.getHeader(PreviewExecution.HEADER) != null) {
             throw new PlatformRefusalException(HttpStatus.UNPROCESSABLE_ENTITY, "BUILD_TEST_UNSUPPORTED",
@@ -132,7 +150,5 @@ public class MarketInstallationController {
         if (request.getHeader(OntologyAgentAccess.AGENT_EXECUTION_HEADER) != null) {
             throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FORBIDDEN", "A current user credential is required");
         }
-        management.requireSystemOrDomain(operation);
-        return identity.getCurrentUser().getDomainId();
     }
 }

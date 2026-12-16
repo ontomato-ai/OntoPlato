@@ -1,12 +1,16 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { createApplicationPackage, inspectApplicationPackage, type PackageSource } from "../application-package";
 import { serializeApplicationSource, parseApplicationSource } from "../source-codec";
-import { exportMarketApplication } from "../market-export";
+import { exportMarketApplication, previewMarketApplicationExport } from "../market-export";
 import { applicationInputSlots, bindApplicationInputs, validateApplicationInputs } from "../market-inputs";
 import { readMarketPackage } from "../../market/manifest";
 
 const mocks = vi.hoisted(() => ({ authorize: vi.fn(), request: vi.fn() }));
 vi.mock("../project-service", () => ({ authorizeBuilderProject: mocks.authorize }));
+vi.mock("../../../content/build-info", () => ({ readBuildInfo: () => ({ version: "5.1.0-dev-ci.10", sources: [] }) }));
+vi.mock("../../governance/policy-catalog", () => ({ readPolicyWorkbenchObjects: async () => ({
+  catalog: { panels: [{ id: "external-panel", label: "Shared inspection panel" }], projections: [], agents: [], components: [] },
+}) }));
 vi.mock("../sdk", () => ({ readCurrentAppSdkRelease: async () => ({ manifest: { version: "1.1", executionContext: 1, hostTransport: 1, messageBridge: 1 } }) }));
 vi.mock("../../application-assets/store", () => ({ applicationAssetsStore: { listAll: async () => [] } }));
 const owner = { domainId: "target-domain", userId: "target-author" };
@@ -75,7 +79,9 @@ it("publishes a missing-input notice without retaining the displayed projection'
       operations: { run: { operation: { kind: "Action", id: "supplier-action" } } },
     }),
   };
-  const workspaceFiles = [...files, file];
+  const workspaceFiles = [...files.map(item => item.path === "panels/portable/panel.json"
+    ? { ...item, content: JSON.stringify({ ...JSON.parse(item.content),
+      manifest: { state: {}, members: { optional: { target: { projectionId: "optional" } } } } }) } : item), file];
   const inspected = inspectApplicationPackage(createApplicationPackage("Optional", workspaceFiles, sdk), sdk);
   const inputs = applicationInputSlots(inspected).map(input => ({
     ...input, required: false, disableWhenMissing: input.usePoints,
@@ -87,9 +93,21 @@ it("publishes a missing-input notice without retaining the displayed projection'
   const original = source.panels[0].id;
   expect(projected.panels[0].id).toBe(original);
   const [notice] = projected.projections;
-  expect(notice.input).toMatchObject({
-    componentId: "@ontomato/sdk:InfoBanner",
-    config: { tone: "warning", text: expect.stringContaining(inputs[0].key) },
-  });
+  expect(notice.input).toMatchObject({ componentId: "@ontomato/sdk:InfoBanner", config: { tone: "warning" } });
+  const key = notice.input.config.textKey as string;
+  expect(projected.panels[0].input.content.messages?.en[key]).toContain(inputs[0].title);
+  expect(projected.panels[0].input.content.messages?.["zh-CN"][key]).toContain("缺少输入");
+  expect(projected.panels[0].input.content.messages?.en[key]).not.toContain(inputs[0].key);
   expect(notice.input.operations).toBeUndefined();
+});
+
+
+it("lists the export defaults and the source owner's input title before exporting", async () => {
+  const external = files.map(file => file.path === "application.json"
+    ? { ...file, content: file.content.replace('"panelId": "portable"', '"panelId": "external-panel"') } : file);
+  mocks.request.mockResolvedValueOnce(workspace).mockResolvedValueOnce({ commit: workspace.headCommit, files: external });
+  const preview = await previewMarketApplicationExport(owner, credentials, "app-old");
+  expect(preview.defaults).toMatchObject({ title: "Portable app", platformRange: "~5.1.0" });
+  expect(preview.slots).toContainEqual(expect.objectContaining({ title: "Shared inspection panel", inputType: "PANEL" }));
+  expect(mocks.request).toHaveBeenCalledTimes(2);
 });

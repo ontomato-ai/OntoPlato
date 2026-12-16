@@ -58,6 +58,12 @@ public class ApplicationAccess {
         return registry.extendBuiltinDeclaration(applicationId, declaration);
     }
 
+    Set<String> managedApplicationIds(String domainId) {
+        return marketInstallations.list(domainId).stream().flatMap(item -> item.facts().products().stream())
+                .filter(product -> Kind.APPLICATION.name().equals(product.kind()) && "installed".equals(product.ownership()))
+                .map(MarketInstallationStore.Product::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     void requireProductWrite(JSONObject app, UUID installationId) {
         var target = ApplicationCatalog.applicationTarget(app);
         marketInstallations.requireProductWrite(target.domainId(), target.kind().name(), target.id(), installationId);

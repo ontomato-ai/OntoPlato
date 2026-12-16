@@ -21,7 +21,6 @@ import { checkComponentPackageUpgrade } from "../services/component-packages/upg
 import { MARKET_PATH } from "@ontomato/contracts/market";
 import { createMarketRouter } from "../api/routes/market";
 import { marketApplicationsRouter } from "../api/routes/market-applications";
-import { applicationMarketOwner } from "../services/app-builder/market-owner";
 import { workspaceRouter } from "../api/routes/workspaces";
 import { mountAppsSdkStatic } from "../api/routes/apps-sdk";
 import { browserEventsPath } from "@ontomato/contracts/browser-events";
@@ -252,7 +251,7 @@ export function createWorkbenchApp(): Express {
   app.get(COMPONENT_CATALOGUE_PATH, componentCatalogue);
   app.use(DOMAIN_COMPONENT_PACKAGES_PATH, createDomainComponentPackagesRouter());
   app.use(COMPONENT_PACKAGES_PATH, createComponentPackagesRouter(requireDeploymentMaintenance, checkComponentPackageUpgrade));
-  app.use(MARKET_PATH, marketApplicationsRouter, createMarketRouter(new Map([["application", applicationMarketOwner]])));
+  app.use(MARKET_PATH, marketApplicationsRouter, createMarketRouter());
   app.use("/api/workspaces", workspaceRouter);
   app.use("/api/analysis-tasks", analysisTasksRouter);
   app.use(assistantExecutionMountPath, assistantExecutionRouter);

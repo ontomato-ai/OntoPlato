@@ -151,6 +151,7 @@ export function toApplicationPanelRecord(
     icon: row.icon,
     entryCount: row.entryCount,
     canMaintain: row.canMaintain,
+    ...(row.managed !== undefined && { managed: row.managed }),
     canEditEntries: row.canEditEntries,
     canCopy: row.canCopy,
     allowStandalone: row.allowStandalone,

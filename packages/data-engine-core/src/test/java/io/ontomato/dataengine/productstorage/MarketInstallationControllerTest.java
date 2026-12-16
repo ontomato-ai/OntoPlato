@@ -94,6 +94,27 @@ class MarketInstallationControllerTest {
     }
 
     @Test
+    void reportsChangeWithoutReadingInstallationRecordsWhenReadIsDenied() throws Exception {
+        when(user.getId()).thenReturn("installer");
+        when(user.getDomainId()).thenReturn("domain-a");
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+        var subject = mock(AuthorizationService.SubjectContext.class);
+        when(authorization.resolveSubject(any())).thenReturn(subject);
+        when(authorization.decideManagement(subject, List.of(MarketInstallationController.READ, MarketInstallationController.CHANGE)))
+                .thenReturn(java.util.Map.of(
+                        MarketInstallationController.READ, new AuthorizationService.Decision(false, "MANAGEMENT_FORBIDDEN", "Denied"),
+                        MarketInstallationController.CHANGE, new AuthorizationService.Decision(true, null, null)));
+
+        http.perform(post(BASE + "/access").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canRead").value(false))
+                .andExpect(jsonPath("$.canChange").value(true))
+                .andExpect(jsonPath("$.installations").value(org.hamcrest.Matchers.nullValue()));
+        verifyNoInteractions(storage);
+    }
+
+    @Test
     void domainChangeGrantCannotWriteADeploymentInstallation() throws Exception {
         when(user.getId()).thenReturn("administrator");
         when(user.getDomainId()).thenReturn("domain-a");

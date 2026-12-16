@@ -23,7 +23,8 @@ import { panelFormDescriptionSchema, type PanelFormField } from "@ontomato/contr
 import { EXECUTE_OBJECT_ACTION } from "@ontomato/contracts/platform-object-types";
 import {
   AGENT_UPLOAD_UNSUPPORTED, panelFileInputSchema, panelUploadAccepted, panelUploadExtensions, panelUploadFileSchema,
-  readPanelUploadInput, writePanelUploadInput, type PanelUploadDeclaration, type PanelUploadFile, type PanelUploadReceipt,
+  readPanelUploadInput, writePanelUploadInput, panelFilesInputSchema,
+  type PanelUploadDeclaration, type PanelUploadFile, type PanelUploadResponse,
 } from "@ontomato/contracts/panel-upload";
 import type { PanelObjectIdentity, PanelOperationCall } from "@ontomato/contracts/panel-manifest";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
@@ -268,7 +269,10 @@ export async function readPanelOperation(
   const mergedInput = mergeBoundParams(request.call.input, current, key => {
     throw new HttpError(403, `Operation input '${key}' does not match the panel member binding`, "OPERATION_PARAM_MISMATCH");
   });
-  const call = { target, input: handler.inputSchema.parse(mergedInput) };
+  if (request.agentRun) refuseAgentUpload(current.descriptor.uploads, credentials.locale);
+  const checkedInput = handler.inputSchema.parse(mergedInput);
+  const staged = await withUploadInputs(owner, request, current.descriptor.uploads ?? [], checkedInput, credentials.locale);
+  const call = { target, input: staged.input as typeof checkedInput };
   const executionCredentials = request.agentRun
     ? {
         ...credentials,
@@ -518,22 +522,33 @@ async function withStagedFiles(
   if (!declaredUploads?.length || !("call" in invocation)) return { invocation, uploads: [] };
   if ("source" in ref)
     throw new HttpError(422, "Candidate operations cannot stage an upload", "OPERATION_UPLOAD_UNSUPPORTED");
-  let nextInput = invocation.call.input;
-  const stagedUploads: { id: string; file: PanelUploadFile }[] = [];
-  for (const declared of declaredUploads) {
-    const raw = readPanelUploadInput(nextInput, declared.input);
+  const { input, files } = await withUploadInputs(owner, ref, declaredUploads, invocation.call.input, locale, loadBytes);
+  return { invocation: { ...invocation, call: { ...invocation.call, input } }, uploads: files };
+}
+
+async function withUploadInputs(owner: AssistantOwner, ref: PanelOperationRef, declarations: readonly PanelUploadDeclaration[],
+  input: Record<string, unknown>, locale?: string, loadBytes = true) {
+  const files: { id: string; file: PanelUploadFile }[] = [];
+  for (const declared of declarations) {
+    const raw = readPanelUploadInput(input, declared.input);
     if (raw === undefined || raw === null) continue;
-    const { uploadId } = panelFileInputSchema.parse(raw);
+    const refs = declared.maxFiles === undefined ? [panelFileInputSchema.parse(raw)] :
+      panelFilesInputSchema.max(declared.maxFiles).parse(raw);
     if (!loadBytes) {
-      await uploads.check(owner, ref, uploadId, locale, declared.input);
+      for (const refFile of refs) await uploads.check(owner, ref, refFile.uploadId, locale, declared.input, declared.group);
       continue;
     }
-    const { bytes, ...file } = await uploads.read(owner, ref, uploadId, locale, declared.input);
-    nextInput = writePanelUploadInput(nextInput, declared.input, { ...file, bytes });
-    stagedUploads.push({ id: uploadId, file });
+    const staged = await Promise.all(refs.map(async ({ uploadId }) => {
+      const staged = await uploads.read(owner, ref, uploadId, locale, declared.input, declared.group);
+      const { bytes: _bytes, ...file } = staged;
+      return { uploadId, file, staged };
+    }));
+    if (declared.group) validateUploadSelection(staged.map(item => item.staged), declared, locale);
+    input = writePanelUploadInput(input, declared.input, declared.maxFiles === undefined
+      ? staged[0]!.staged : staged.map(item => item.staged));
+    files.push(...staged.map(item => ({ id: item.uploadId, file: item.file })));
   }
-  const call = { ...invocation.call, input: nextInput };
-  return { invocation: { ...invocation, call }, uploads: stagedUploads };
+  return { input, files };
 }
 
 /**
@@ -544,12 +559,12 @@ export async function stagePanelUpload(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   ref: RegisteredPanelOperationRef,
-  picked: { name: string; bytes: Buffer } | undefined,
+  picked: { name: string; bytes: Buffer } | readonly { name: string; bytes: Buffer }[] | undefined,
   options?: { input?: string; target?: PanelOperationCall["target"] },
-): Promise<PanelUploadReceipt> {
+): Promise<PanelUploadResponse> {
   if (credentials.executionKind === "preview")
     throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
-  const current = writeOperation(await operationForUse(owner, credentials, ref, options?.target));
+  const current = await operationForUse(owner, credentials, ref, options?.target);
   const declaredUploads = current.descriptor.uploads;
   if (!declaredUploads?.length)
     throw new HttpError(422, "This operation does not take a file", "OPERATION_UPLOAD_UNSUPPORTED");
@@ -563,22 +578,33 @@ export async function stagePanelUpload(
   } else {
     throw new HttpError(400, "Specify the upload input pointer when an operation declares multiple file inputs", "INVALID_REQUEST");
   }
-  const { locale } = credentials;
-  if (!picked) throw new HttpError(400, tForLocale(locale, "panels.upload.fileRequired"), "UPLOAD_FILE_REQUIRED");
-  if (picked.bytes.length === 0)
-    throw new HttpError(400, tForLocale(locale, "panels.upload.fileEmpty"), "UPLOAD_FILE_EMPTY");
-  const accepted = panelUploadAccepted(declared, picked.name);
-  if (!accepted) {
-    const extensions = panelUploadExtensions(declared);
-    throw new HttpError(400, tForLocale(locale, "panels.upload.typeUnsupported", { extensions: extensions.join(", ") }),
-      "UPLOAD_TYPE_UNSUPPORTED", { extensions });
-  }
-  if (picked.bytes.length > declared.maxBytes)
+  const files = !picked ? [] : "bytes" in picked ? [picked] : picked;
+  const meta = validateUploadSelection(files, declared, credentials.locale);
+  const staged = files.map((file, index) => ({ ...meta[index]!, bytes: file.bytes }));
+  if (declared.maxFiles === undefined && !declared.group) return uploads.stage(owner, ref, staged[0]!, declared.input);
+  const receipts = await uploads.stageMany(owner, ref, staged, declared.input, declared.group);
+  return declared.maxFiles === undefined ? receipts[0]! : { files: receipts };
+}
+
+function validateUploadSelection(picked: readonly { name: string; bytes: Buffer }[], declared: PanelUploadDeclaration, locale?: string) {
+  if (!picked.length) throw new HttpError(400, tForLocale(locale, "panels.upload.fileRequired"), "UPLOAD_FILE_REQUIRED");
+  if (picked.length > (declared.maxFiles ?? 1))
+    throw new HttpError(400, "Too many files for this operation", "UPLOAD_FILE_COUNT", { maxFiles: declared.maxFiles ?? 1 });
+  if (picked.reduce((total, file) => total + file.bytes.length, 0) > declared.maxBytes)
     throw new HttpError(413, tForLocale(locale, "panels.upload.tooLarge", { megabytes: declared.maxBytes / 1024 / 1024 }),
       "UPLOAD_TOO_LARGE", { maxBytes: declared.maxBytes });
-  const file = panelUploadFileSchema.safeParse({ name: picked.name, size: picked.bytes.length, mime: accepted.mime });
-  if (!file.success) throw new HttpError(400, tForLocale(locale, "panels.upload.fileInvalid"), "UPLOAD_FILE_INVALID");
-  return uploads.stage(owner, ref, { ...file.data, bytes: picked.bytes }, declared.input);
+  return picked.map(file => {
+    if (!file.bytes.length) throw new HttpError(400, tForLocale(locale, "panels.upload.fileEmpty"), "UPLOAD_FILE_EMPTY");
+    const accepted = panelUploadAccepted(declared, file.name);
+    if (!accepted) {
+      const extensions = panelUploadExtensions(declared);
+      throw new HttpError(400, tForLocale(locale, "panels.upload.typeUnsupported", { extensions: extensions.join(", ") }),
+        "UPLOAD_TYPE_UNSUPPORTED", { extensions });
+    }
+    const parsed = panelUploadFileSchema.safeParse({ name: file.name, size: file.bytes.length, mime: accepted.mime });
+    if (!parsed.success) throw new HttpError(400, tForLocale(locale, "panels.upload.fileInvalid"), "UPLOAD_FILE_INVALID");
+    return parsed.data;
+  });
 }
 
 function refuseAgentUpload(declaredUploads: readonly PanelUploadDeclaration[] | undefined, locale?: string) {

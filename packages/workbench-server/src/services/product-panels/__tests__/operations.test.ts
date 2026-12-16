@@ -1,3 +1,5 @@
+import { MARKET_OPERATIONS } from "@ontomato/contracts/market";
+import { panelUploadStore } from "../upload-store";
 import { AUTOTEST_RUN, BUILD_TURN_EVIDENCE, DOWNLOAD_TURN_EVIDENCE, KEEP_AUTOTEST_RUN, TURN_EVIDENCE } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import AdmZip from "adm-zip";
@@ -39,7 +41,11 @@ vi.mock("../../../i18n", async (importOriginal) => {
       synthetic[actual.resolveLocale(locale)]?.[key] ?? synthetic.en[key] ?? actual.tForLocale(locale, key, params),
   };
 });
-vi.mock("../../../infrastructure/postgres",()=>({getPostgresPool:()=>({query:mocks.query}),qualifiedTable:(name:string)=>name}));
+vi.mock("../../../infrastructure/postgres",()=>({getPostgresPool:()=>({
+  query:mocks.query,
+  connect:async()=>({query:(sql:string,args?:unknown[]) =>
+    ["BEGIN","COMMIT","ROLLBACK"].includes(sql) ? Promise.resolve({rows:[]}) : mocks.query(sql,args),release:()=>undefined}),
+}),qualifiedTable:(name:string)=>name}));
 vi.mock("../../../config/environment",()=>({environment:{
   agentRuntime:()=>({callbackUrl:"http://workbench.test",queryServiceToken:"fixture-service"}),
   workbenchInternalUrl:()=>"http://workbench.test",
@@ -1370,6 +1376,7 @@ it("validates skill ZIP handles before staging is resolved and gives the declare
   await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes }, { input: "/other" }))
     .rejects.toMatchObject({ code: "OPERATION_UPLOAD_UNSUPPORTED" });
   const receipt = await stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes });
+  if ("files" in receipt) throw new Error("Expected one staged file");
   expect(staged?.operation).toEqual({ ...operation, input: "/file" });
   const request = (overwrite?: boolean) => ({
     ...operation, call: { target: null, input: { file: { kind: "upload", uploadId: receipt.uploadId }, overwrite } },
@@ -2705,4 +2712,36 @@ it.each([
   } else {
     expect(result).toMatchObject({ kind: "dispatched", outcome: { kind: "unknown" } });
   }
+});
+
+it("reuses a multiselect for the declared operation group without accepting it in another placement", async () => {
+  const rows = new Map();
+  mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
+    if (sql.startsWith("DELETE")) return { rows: [] };
+    if (sql.startsWith("INSERT")) {
+      const [domainId, id, userId, operation, name, mime, size, bytes] = args;
+      rows.set(id, { domainId, userId, operation, name, mime, size, bytes });
+      return { rows: [] };
+    }
+    const [domainId, userId, id] = args;
+    const row = rows.get(id);
+    return { rows: row?.domainId === domainId && row?.userId === userId ? [row] : [] };
+  });
+  const inspect = registeredFromCatalog(MARKET_OPERATIONS.inspect)!.declaration;
+  const apply = registeredFromCatalog(MARKET_OPERATIONS.apply)!.declaration;
+  const upload = inspect.uploads![0]!;
+  expect(inspect.effect).toBe("read");
+  expect(upload.maxBytes).toBe(256 * 1024 * 1024);
+  expect(upload).toEqual(apply.uploads![0]);
+  const ref = { applicationId: "gallery", useId: "main", operationId: "market.inspect" };
+  const selected = ["app.zip", "dependency.zip"].map(name => ({
+    name, bytes: Buffer.from(name), size: Buffer.byteLength(name), mime: "application/zip",
+  }));
+  const receipts = await panelUploadStore.stageMany(owner, ref, selected, upload.input, upload.group);
+  const applyRef = { ...ref, operationId: "market.apply" };
+  const files = await Promise.all(receipts.map(receipt =>
+    panelUploadStore.read(owner, applyRef, receipt.uploadId, "en", upload.input, upload.group)));
+  expect(files).toEqual(selected);
+  await expect(panelUploadStore.read(owner, { ...applyRef, useId: "other" }, receipts[0]!.uploadId,
+    "en", upload.input, upload.group)).rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
 });

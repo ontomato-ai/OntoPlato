@@ -107,7 +107,7 @@ describe("market writes", () => {
       manifest: parseMarketManifest({
         ...artifact("consumer", "1.0.0"),
         inputs: [{
-          type: "package", key: "dependency", required: true, usePoints: ["run"],
+          type: "package", key: "dependency", title: "Dependency", required: true, usePoints: ["run"],
           id: dependency.manifest.id, versionRange: "^1.0.0", scopes: ["domain"], uses: ["run"],
         }],
       }),

@@ -181,22 +181,26 @@ export class MarketInstaller {
       if (!inputsByKey.has(key)) throw new HttpError(400, `Unknown market input: ${key}`, "INVALID_REQUEST");
     }
     for (const input of inputs) {
-      const { key, required, usePoints, disableWhenMissing } = input;
+      const { key, title, required, usePoints, disableWhenMissing } = input;
       const candidates = (checkout.candidates.get(key) ?? []).filter(({ target, package: provided }) =>
         input.type === "site" || (provided && input.id === provided.id &&
           input.scopes.includes(target.scope.kind) && satisfiesMarketVersion(provided.version, input.versionRange) &&
-          input.uses.every(member => provided.provides.includes(member)))).map(item => item.target);
+          input.uses.every(member => provided.provides.includes(member)))).map(item => ({
+          target: item.target, label: item.label, ...(item.package && { version: item.package.version }),
+        }));
       const plan: MarketInputPreflight = {
-        key, required, usePoints, disableWhenMissing, candidates, type: input.type,
-        ...(input.type === "site" && { inputType: input.inputType, constraints: input.constraints }),
+        key, title, required, usePoints, candidates, type: input.type,
+        ...(disableWhenMissing && { disableWhenMissing }),
+        ...(input.type === "site" && { inputType: input.inputType, constraints: input.constraints,
+          ...(input.dependsOn && { dependsOn: input.dependsOn }) }),
       };
       inputPlans.push(plan);
       const explicit = Object.hasOwn(requestedInputs, key);
       const requested = explicit ? requestedInputs[key] : context.previous?.inputs[key];
       if (requested) {
-        plan.selected = candidates.find(candidate => sameTarget(candidate, requested));
+        plan.selected = candidates.find(candidate => sameTarget(candidate.target, requested))?.target;
         if (plan.selected) continue;
-        issues.push(inputIssue(input, "MARKET_INPUT_UNAVAILABLE", "The selected input is no longer available"));
+        issues.push(inputIssue(input, "MARKET_INPUT_UNAVAILABLE", "The selected input is unavailable"));
         continue;
       }
       if (explicit) {
@@ -205,7 +209,7 @@ export class MarketInstaller {
       }
       if (input.type === "package") {
         if (candidates.length === 1) {
-          plan.selected = candidates[0];
+          plan.selected = candidates[0].target;
         } else if (candidates.length > 1) {
           issues.push(inputIssue(input, "MARKET_INPUT_CHOICE_REQUIRED", "Choose the installed package to use or omit this optional input"));
         } else {

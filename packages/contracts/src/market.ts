@@ -1,15 +1,28 @@
 import { z } from "zod";
 import type { PlatformErrorBody } from "./error-body";
-import { firstPublicationAccessSchema } from "./object-publication";
+import { firstPublicationAccessSchema, firstPublicationOptionsSchema } from "./object-publication";
+
+export const MARKET = "platform:Market";
+export const MARKET_OPERATIONS = {
+  inspect: "market.inspectPackages",
+  preflight: "market.preflight",
+  apply: "market.apply",
+  uninstallPreflight: "market.uninstallPreflight",
+  uninstall: "market.uninstall",
+  exportApplication: "market.exportApplication",
+  localMaintenance: "market.localMaintenance",
+} as const;
 
 export const MARKET_PATH = "/api/market";
 export const MARKET_ROUTES = {
   installations: "/installations",
+  inspect: "/inspect",
   preflight: "/preflight",
   apply: "/apply",
   uninstallPreflight: "/installations/:instanceId/uninstall-preflight",
   uninstall: "/installations/:instanceId",
   exportApplication: "/applications/:appId/export",
+  previewApplicationExport: "/applications/:appId/export-preview",
   transferApplication: "/applications/:appId/local-maintenance",
 } as const;
 
@@ -79,6 +92,7 @@ export const marketApplicationExportRequestSchema = z.object({
   maintainer: z.object({ name, contact: name }).strict(),
   inputs: z.record(name, z.object({
     required: z.boolean(),
+    title: name.optional(),
     disableWhenMissing: z.array(name).optional(),
   }).strict()).optional(),
 }).strict();
@@ -101,15 +115,23 @@ export interface MarketIssue {
   resolution?: string;
 }
 
+export interface MarketInputCandidate {
+  target: MarketInputTarget;
+  label: string;
+  version?: string;
+}
+
 export interface MarketInputPreflight {
   key: string;
+  title: string;
+  dependsOn?: readonly string[];
   type: "site" | "package";
   inputType?: string;
   constraints?: Readonly<Record<string, unknown>>;
   required: boolean;
   usePoints: readonly string[];
   disableWhenMissing?: readonly string[];
-  candidates: readonly MarketInputTarget[];
+  candidates: readonly MarketInputCandidate[];
   selected?: MarketInputTarget;
   planned?: MarketArtifact;
 }
@@ -125,6 +147,41 @@ export interface MarketPlanStep {
 }
 
 export type MarketPreflightResponse = readonly MarketPlanStep[];
+
+export const marketInventorySchema = z.object({
+  canRead: z.boolean(),
+  canChange: z.boolean(),
+  scope: marketScopeSchema,
+  installations: z.array(marketInstallationSchema).nullable(),
+  firstPublicationOptions: firstPublicationOptionsSchema.nullable(),
+}).strict();
+
+export interface MarketAccess {
+  canRead: boolean;
+  canChange: boolean;
+  scope: MarketScope;
+  installations: MarketInstallation[] | null;
+}
+
+export interface MarketPackageSummary extends MarketArtifact {
+  kind: string;
+  title: string;
+  description: string;
+}
+
+export interface MarketPackageInspection {
+  packages: MarketPackageSummary[];
+  root: MarketArtifact | null;
+}
+
+export const marketExportPreviewSchema = z.object({
+  defaults: z.object({ title: name, description: z.string(), platformRange: name }).strict(),
+  slots: z.array(z.object({
+    key: name, title: name, inputType: name, constraints: z.record(z.unknown()),
+    usePoints: z.array(name), disableableUsePoints: z.array(name),
+  }).strict()),
+}).strict();
+export type MarketExportPreview = z.infer<typeof marketExportPreviewSchema>;
 
 export interface MarketInstallationsResponse {
   scope: MarketScope;

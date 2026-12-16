@@ -25,6 +25,7 @@ const checksum = z.string().regex(/^sha256:[a-f0-9]{64}$/u);
 
 const input = z.object({
   key: text,
+  title: text,
   required: z.boolean(),
   usePoints: textList,
   disableWhenMissing: textList.optional(),
@@ -105,10 +106,14 @@ function platformComparators(range: string) {
   }).filter(Boolean));
 }
 
-export function supportsMarketPlatform(range: string, buildVersion: string): boolean {
+export function marketPlatformCore(buildVersion: string): string {
   const parsed = semver.parse(buildVersion);
   if (!parsed) throw new MarketPlatformVersionError("Platform build metadata does not contain a SemVer version");
-  const core = `${parsed.major}.${parsed.minor}.${parsed.patch}`;
+  return `${parsed.major}.${parsed.minor}.${parsed.patch}`;
+}
+
+export function supportsMarketPlatform(range: string, buildVersion: string): boolean {
+  const core = marketPlatformCore(buildVersion);
   return platformComparators(range).some(group => group.every(comparator => semver.satisfies(core, comparator)));
 }
 
