@@ -51,6 +51,8 @@ const candidatesError = ref<string | null>(null);
 let waiting: PageComposerRequest | null = null;
 let load = 0;
 let newSession = false;
+/** The entry being answered was a direct submit: its parameters belong to the text until a send is accepted. */
+let entrySubmit = false;
 /** The entry being written is a preview's: it goes to a new conversation opened as the preview's. */
 let preview = false;
 
@@ -65,6 +67,7 @@ watch(
     presets.value = undefined;
     waiting = null;
     newSession = false;
+    entrySubmit = false;
     preview = false;
     candidatesError.value = null;
     candidatesState.value = "loading";
@@ -126,14 +129,14 @@ function candidatesFailureReason(reason: unknown, own: string): string {
   return code === "PAGE_DEFAULT_AGENT_UNAVAILABLE" ? `${own} ${detail}` : detail;
 }
 
-async function submit(text: string, includeTray: boolean, entrySubmit = false) {
+async function submit(text: string, includeTray: boolean, entryAutoSubmit = false) {
   if (!agentId.value) return;
   if (!draft.value) draft.value = text;
   const attachments = includeTray && tray.items.length ? tray : undefined;
   sendError.value = null;
   asking.value = true;
   try {
-    const entryOptions = entrySubmit || newSession || preview
+    const entryOptions = entryAutoSubmit || entrySubmit || newSession || preview
       ? {
         submit: true as const,
         newSession: newSession || preview,
@@ -147,10 +150,16 @@ async function submit(text: string, includeTray: boolean, entrySubmit = false) {
     if (accepted !== false && draft.value === text) draft.value = "";
     if (accepted !== false) {
       newSession = false;
+      entrySubmit = false;
       preview = false;
     }
   } catch (reason) {
     sendError.value = sendFailure(reason);
+    // An entry's own text never sat in the box: on failure it joins the draft as the draft stands now,
+    // so a handwritten draft stays and the failed text remains retryable from the same composer.
+    if (entryAutoSubmit && draft.value !== text && !draft.value.endsWith(`\n\n${text}`)) {
+      draft.value = draft.value ? `${draft.value}\n\n${text}` : text;
+    }
   } finally {
     asking.value = false;
   }
@@ -179,6 +188,7 @@ const expand: PageComposerExpand = async (request) => {
   const named = resolved.agentId;
   newSession = request.newSession === true;
   preview = request.preview === true;
+  entrySubmit = request.submit === true;
   chosen.value = named;
   const text = request.prefill?.trim();
   if (request.submit && text) {

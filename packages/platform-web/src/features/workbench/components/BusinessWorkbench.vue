@@ -13,7 +13,6 @@ import {
 } from "@ontomato/agent-shell-ui";
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges } from "@ontomato/platform-shell";
 import { type PanelInstanceView } from "@ontomato/panel-runtime";
-import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
 import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
 import "@ontomato/agent-shell-ui/style.css";
 import type { DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
@@ -304,8 +303,10 @@ const conversationDraft = computed({
 });
 const conversationReady = computed(() => conversationPanelMounted.value && conversationPanelState.value.status === "ready");
 const sendingFromPane = ref(false);
-const pageSendError = shallowRef<PlatformErrorBody | null>(null);
-watch([agentId, conversationId], () => { pageSendError.value = null; });
+const pageSendError = computed(() => {
+  const failure = conversationPanelState.value.sendError;
+  return failure && typeof failure === "object" && !Array.isArray(failure) ? failure as unknown as PlatformErrorBody : null;
+});
 const selectedPageAgent = computed(() => {
   if (!conversationPanelMounted.value || !conversationId.value || !display.pageSkill.value) return null;
   const { agentTarget, sessionId, selectedAgentDisplay, status } = conversationPanelState.value;
@@ -401,16 +402,14 @@ let paneSubmission = 0;
 function resetPaneSubmission() {
   paneSubmission++;
   sendingFromPane.value = false;
-  pageSendError.value = null;
 }
 
-async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray, pageComposer = false) {
+async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray) {
   const agent = agentId.value;
   if (!agent || !conversationReady.value || sendingFromPane.value) return false;
   const request = ++paneSubmission;
   let session = conversationId.value;
   if (continuation && !session) return false;
-  if (pageComposer) pageSendError.value = null;
   sendingFromPane.value = true;
   try {
     const context = display.pageContext.value;
@@ -446,7 +445,6 @@ async function sendInConversation(text: string, continuation = false, attachment
     const receipt = await invokeChatOperation("send", sendInput);
     if (receipt !== null) {
       attachments?.clear();
-      if (pageComposer) pageSendError.value = null;
     }
     if (receipt !== null && conversationId.value === session && display.view.value === "full") {
       await display.setView("side");
@@ -454,10 +452,6 @@ async function sendInConversation(text: string, continuation = false, attachment
     return receipt !== null;
   } catch (error) {
     if (continuation) throw error;
-    if (!unmounted.value && request === paneSubmission) {
-      const failure = errorBodyFromCaught(error, "SEND_FAILED");
-      if (pageComposer) pageSendError.value = failure;
-    }
     return false;
   } finally {
     if (request === paneSubmission) sendingFromPane.value = false;
@@ -723,9 +717,21 @@ onBeforeUnmount(() => {
 /** The page a link's message comes from while the link chooses its conversation; that page stays open. */
 let placingFrom: string | null = null;
 
+/**
+ * The unsent text of a spent link goes back into the draft the target conversation holds at that moment: a draft
+ * the reader wrote meanwhile stays, and the text joins it instead of replacing it. Already mirrored text (the
+ * composer's own copy of the same message) is not duplicated.
+ */
+function mergeUnsentIntoDraft(text: string) {
+  const current = typeof conversationPanelState.value.draft === "string" ? conversationPanelState.value.draft : "";
+  if (!current) return writeConversationDraft(text);
+  if (current === text || current.endsWith(`\n\n${text}`)) return;
+  writeConversationDraft(`${current}\n\n${text}`);
+}
+
 function giveBack(prompt: string | null) {
   pendingLink = null;
-  if (prompt) writeConversationDraft(prompt);
+  if (prompt) mergeUnsentIntoDraft(prompt);
 }
 const knowsPage = () =>
   display.load.value.status !== "loading" && nav.agentsState.value === "ready"
@@ -893,9 +899,9 @@ async function openRequestedAgent() {
     const ownsComposerDraft = !existingDraft || existingDraft === prompt;
     if (ownsComposerDraft) writeConversationDraft(prompt);
     if (!await sendInConversation(prompt)) {
-      if (!ownsComposerDraft && !stale() && conversationPanelState.value.draft === existingDraft) {
-        writeConversationDraft(`${existingDraft}\n\n${prompt}`);
-      }
+      // The failure is read at this moment's draft, not the one the send started with: edits the reader made
+      // while the send was in flight stay, and the unsent text joins whatever the draft holds now.
+      if (!ownsComposerDraft && !stale()) mergeUnsentIntoDraft(prompt);
       pendingLink = null;
       return;
     }
@@ -980,7 +986,7 @@ function appearanceSaved(value: WorkbenchAppearance) {
     :panel-operations="panelOperations"
     :artifact-renderers="artifactRenderers"
     @error="ElMessage.error($event)"
-    @send="(text: string, attachments?: AttachmentTray) => sendInConversation(text, false, attachments, true)"
+    @send="(text: string, attachments?: AttachmentTray) => sendInConversation(text, false, attachments)"
     @new-conversation="resetPaneSubmission"
     @stop="cancelInConversation"
     @feature-action="emit('featureAction', $event)"

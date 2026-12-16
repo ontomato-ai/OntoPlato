@@ -143,6 +143,8 @@ const inlineEntry = shallowRef<ComposerEntry | null>(null);
 let pendingExpand: PanelConversationEntry | null = null;
 let loadSeq = 0;
 let newSession = false;
+/** The entry being answered was a direct submit: its parameters belong to the text until a send is accepted. */
+let entrySubmit = false;
 const sendingInline = ref(false);
 const inlineDraftText = ref("");
 let inlineDraftRevision = 0;
@@ -152,6 +154,14 @@ function setInlineDraft(value: string) {
   inlineDraftRevision++;
 }
 const inlineDraft = computed({ get: () => inlineDraftText.value, set: setInlineDraft });
+
+/** Text that never sat in the draft joins it as it stands now; what the reader wrote meanwhile is not replaced. */
+function mergeUnsentInline(text: string) {
+  const current = inlineDraftText.value;
+  if (!current) return setInlineDraft(text);
+  if (current === text || current.endsWith(`\n\n${text}`)) return;
+  setInlineDraft(`${current}\n\n${text}`);
+}
 
 /** Only the still-unchanged draft of this submission can be restored; a newer edit stays the reader's. */
 function takeInlineDraft(message: string) {
@@ -210,6 +220,7 @@ const expandInline: PageComposerExpand = async (request) => {
   failure.value = null;
   const named = resolved.agentId;
   newSession = request.newSession === true;
+  entrySubmit = request.submit === true;
   chosen.value = named;
   const text = request.prefill?.trim();
   if (request.submit && text) {
@@ -229,6 +240,7 @@ watch(
     presets.value = undefined;
     pendingExpand = null;
     newSession = false;
+    entrySubmit = false;
     readingAgents.value = false;
     if (mode !== "inline" || !counter) return;
     readingAgents.value = true;
@@ -281,18 +293,21 @@ async function sendInline(text: string, submit = false) {
   sendingInline.value = true;
   try {
     // A sent entry carries the page's placement like the foot composer's send: the session opens with this page beside it.
-    const accepted = submit || newSession
+    const accepted = submit || entrySubmit || newSession
       ? await counter.ask(activeAgentId.value, text, pageAddress, { submit: true, newSession, pageSkill: panel.instance.pageSkill ?? undefined })
       : await counter.ask(activeAgentId.value, text, pageAddress);
     if (accepted === false) {
       restore?.();
+      if (!ownsDraft) mergeUnsentInline(text);
       return;
     }
     newSession = false;
+    entrySubmit = false;
     emit("sent", text);
   } catch (reason) {
     sendError.value = platformErrorBodyFromCaught(reason, "SEND_FAILED");
     restore?.();
+    if (!ownsDraft) mergeUnsentInline(text);
   } finally {
     sendingInline.value = false;
   }

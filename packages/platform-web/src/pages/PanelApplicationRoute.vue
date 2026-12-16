@@ -238,7 +238,7 @@ const kept = ref([]) as Ref<KeptPage[]>;
 /** Number of mounted embedded AgentChat projections per entry use ID (suppresses bottom PageComposer). */
 const embeddedChatCounts = reactive<Record<string, number>>({});
 let showings = 0;
-const failure = ref("");
+const failure = ref<unknown>(null);
 /** Non-blocking notice shown when a background entry recheck hits a transient transport failure while offline. */
 const recheckFailure = ref("");
 const catalog = useApplicationCatalog();
@@ -370,7 +370,7 @@ async function requestEntryResolution(
     resolution.value = { ...answer, use: answer.use };
     outerFrame?.reportOpenedEntry(path, answer);
     deniedPath.value = null;
-    failure.value = "";
+    failure.value = null;
     recheckFailure.value = "";
     verifying.value = false;
   } catch (error) {
@@ -386,16 +386,16 @@ async function requestEntryResolution(
     }
     revokeEntry(path);
     if (!(error instanceof ApiRequestError) || error.status !== 404) {
-      failure.value = error instanceof Error ? error.message : String(error);
+      failure.value = error;
       emit("display-loaded", panelUnavailable(error));
     } else {
-      failure.value = "";
+      failure.value = null;
     }
   }
 }
 
 function retryEntryResolution() {
-  failure.value = "";
+  failure.value = null;
   void requestEntryResolution(props.applicationId, entryPath.value!, { blocking: true });
 }
 
@@ -419,7 +419,7 @@ watch(() => props.applicationId, (_next, previous) => {
   resolveEpoch += 1;
   refreshInFlight = null;
   kept.value = [];
-  failure.value = "";
+  failure.value = null;
   recheckFailure.value = "";
   resolution.value = null;
   verifying.value = false;
@@ -434,7 +434,7 @@ watch(() => props.applicationId, (_next, previous) => {
 watch([() => props.applicationId, entryPath], ([applicationId, path]) => {
   const epoch = ++resolveEpoch;
   deniedPath.value = null;
-  failure.value = "";
+  failure.value = null;
   recheckFailure.value = "";
   if (!path) {
     verifying.value = false;
@@ -1061,7 +1061,7 @@ function reportDirty(page: KeptPage, dirty: boolean) {
 
 <template>
   <div ref="area" class="panel-application-area">
-    <EntryResolutionFailure v-if="failure" :failure="{ message: failure, retry: retryEntryResolution }" />
+    <EntryResolutionFailure v-if="failure" :failure="{ error: failure, retry: retryEntryResolution }" />
     <div
       v-else-if="recheckFailure"
       class="panel-application-recheck-notice"

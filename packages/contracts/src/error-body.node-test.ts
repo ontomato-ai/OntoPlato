@@ -159,7 +159,7 @@ test("browser network wording is technical detail even when it crosses a boundar
   });
   assert.deepEqual(platformErrorBodyFromPayload({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Form load failed" } }, { status: 500 }), {
     code: "PANEL_READ_FAILED",
-    message: "Form load failed",
+    detail: "Form load failed",
   });
   assert.deepEqual(platformErrorBodyFromPayload({ error: { message: "<html><body>nginx</body></html>" } }, { status: 500 }), {
     code: "INTERNAL_ERROR",
@@ -204,8 +204,34 @@ test("legacy 503 envelope diagnostics collapse into detail while explicit unifie
     correlationId: "corr-nested",
   }, { status: 503 }), {
     code: "UPSTREAM_UNAVAILABLE",
-    message: "The assistant service is temporarily unavailable.",
     correlationId: "corr-nested",
+    detail: "The assistant service is temporarily unavailable.",
+  });
+
+  // The nested legacy envelope shape-matches the unified contract with nothing but code+message: the real
+  // send path's 503 must never become the headline. A proxy status line is technical even inside a unified body.
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: { code: "DEPENDENCY_UNAVAILABLE", message: "Agent runtime is unavailable" },
+    correlationId: "corr-runtime",
+  }, { status: 503 }), {
+    code: "DEPENDENCY_UNAVAILABLE",
+    correlationId: "corr-runtime",
+    detail: "Agent runtime is unavailable",
+  });
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: { code: "UPSTREAM_UNAVAILABLE", message: "502 Bad Gateway", correlationId: "nested-corr" },
+  }, { status: 502 }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    correlationId: "nested-corr",
+    detail: "502 Bad Gateway",
+  });
+
+  // Readable copy in a 4xx envelope still survives, even when it mentions the words a proxy diagnostic uses.
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: { code: "CONFLICT", message: "Contact support if the message says no healthy upstream." },
+  }, { status: 409 }), {
+    code: "CONFLICT",
+    message: "Contact support if the message says no healthy upstream.",
   });
 });
 

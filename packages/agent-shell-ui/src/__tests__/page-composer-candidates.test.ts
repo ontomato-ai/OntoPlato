@@ -426,6 +426,64 @@ it("hands a declared submission and its fresh-session choice to the counter on c
   });
 });
 
+it("keeps the entry's submission parameters when its failed send is retried from the box", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+  const options = { submit: true, newSession: false, pageSkill: dashboardSkill };
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Entry text", submit: true });
+  expect(drawn.ask).toHaveBeenCalledWith("assistant", "Entry text", "/dashboards?dashboardId=board-a", options);
+  // The failed text sits in the box, retryable.
+  expect(box(drawn.root)?.value).toBe("Entry text");
+
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  // A retry of the entry's own text is still the entry's direct submission, not a degraded route handoff.
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Entry text", "/dashboards?dashboardId=board-a", options);
+});
+
+it("drops the entry's submission parameters once a send is accepted", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Entry text", submit: true });
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Entry text", "/dashboards?dashboardId=board-a", {
+    submit: true, newSession: false, pageSkill: dashboardSkill,
+  });
+
+  // The next message the reader writes is their own: a plain handoff, the entry's parameters spent.
+  const textarea = box(drawn.root)!;
+  textarea.value = "My own next message";
+  textarea.dispatchEvent(new Event("input"));
+  await settle();
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "My own next message", "/dashboards?dashboardId=board-a", undefined);
+});
+
+it("joins the entry's failed text into a handwritten draft instead of losing either", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  const textarea = box(drawn.root)!;
+  textarea.value = "My handwritten draft";
+  textarea.dispatchEvent(new Event("input"));
+  await settle();
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Entry text", submit: true });
+  await settle();
+  // Neither text is lost: the handwritten draft stays and the failed entry text joins it, retryable from the box.
+  expect(box(drawn.root)?.value).toBe("My handwritten draft\n\nEntry text");
+});
+
 it("hands a preview's entry to the counter as a new conversation of the preview's own", async () => {
   const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
   await new Promise((resolve) => setTimeout(resolve));

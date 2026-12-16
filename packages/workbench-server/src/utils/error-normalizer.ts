@@ -137,19 +137,13 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
     });
   }
 
-  // Already conforms to the unified contract. Its explicit message is owner-facing; only an explicit
-  // technical override or technical contents demote it.
-  const alreadyUnified = parsePlatformErrorBody(input);
-  if (alreadyUnified) {
-    const demote = Boolean(alreadyUnified.message)
-      && (options.treatAsTechnical === true || isLikelyTechnicalPlatformErrorText(alreadyUnified.message!));
-    return createPlatformErrorBody({
-      code: alreadyUnified.code,
-      message: demote ? undefined : alreadyUnified.message,
-      params: alreadyUnified.params,
-      correlationId: alreadyUnified.correlationId ?? correlationId,
-      detail: alreadyUnified.detail ?? (demote ? alreadyUnified.message : undefined),
-      fieldErrors: alreadyUnified.fieldErrors,
+  // Already conforms to the unified contract: the contracts package owns the one classification rule for
+  // whether its explicit message stays owner-facing or demotes into detail.
+  if (parsePlatformErrorBody(input)) {
+    return platformErrorBodyFromPayload(input, {
+      status,
+      correlationId,
+      treatAsTechnical: options.treatAsTechnical,
     });
   }
 

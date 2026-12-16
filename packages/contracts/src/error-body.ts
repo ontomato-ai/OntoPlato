@@ -92,9 +92,9 @@ const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
   /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AbortError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
   /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
   /^\s*(?:<!doctype\s+html|<html[\s>]|<\/?(?:head|body|center|title)\b)/i,
-  /\bupstream connect error\b/i,
-  /\bdisconnect\/reset before headers\b/i,
-  /\bno healthy upstream\b/i,
+  /^upstream connect error\b/i,
+  /^disconnect\/reset before headers\b/i,
+  /^no healthy upstream\b/i,
 ];
 
 /** Whether response text is a technical diagnostic rather than reader-facing localized copy. */
@@ -103,8 +103,11 @@ export function isLikelyTechnicalPlatformErrorText(text: string): boolean {
   if (!trimmed) return false;
   const lower = trimmed.toLowerCase();
   const withoutTerminalPunctuation = lower.replace(/[.!]+$/, "");
+  // A bare status line is the transport's own words: "502 Bad Gateway", "HTTP 503 service unavailable".
+  const statusLineRemainder = lower.replace(/^(?:http\s*)?[45]\d{2}\s+/, "");
   return TECHNICAL_TEXT_PATTERNS.some((pattern) => pattern.test(trimmed))
     || GENERIC_UPSTREAM_TITLES.has(lower)
+    || GENERIC_UPSTREAM_TITLES.has(statusLineRemainder)
     || BROWSER_NETWORK_FAILURE_TEXTS.has(withoutTerminalPunctuation);
 }
 
@@ -200,8 +203,10 @@ function rawDetail(record: Record<string, unknown>): string | undefined {
 
 /**
  * Converts a parsed HTTP error payload into the unified error body. A valid `PlatformErrorBody` keeps the
- * owner-facing message it explicitly carries. Legacy payload text is not explicit reader copy: at 5xx it stays
- * collapsed with raw strings, gateway pages, and technical diagnostics as technical detail.
+ * owner-facing message it explicitly carries. A nested envelope only earns that reading when the error object
+ * itself carries the marks of normalized production (`detail` or `correlationId`); everything else is legacy
+ * payload text, and at 5xx it stays collapsed with raw strings, gateway pages, and technical diagnostics as
+ * technical detail.
  */
 export function platformErrorBodyFromPayload(input: unknown, options: PlatformErrorBodyFromTextOptions = {}): PlatformErrorBody {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -223,7 +228,14 @@ export function platformErrorBodyFromPayload(input: unknown, options: PlatformEr
       fieldErrors: unified.fieldErrors,
     });
   }
-  const nestedUnified = parsePlatformErrorBody(record.error);
+  // A nested envelope is the legacy wire shape: it only earns the unified reading when the error object
+  // itself carries the marks of normalized production (`detail` or `correlationId` inside it). The legacy
+  // envelope never does, so its 5xx text falls through to the legacy extraction and demotes below.
+  const nestedRecord = nestedError(record);
+  const nestedUnified = nestedRecord
+    && (nonEmptyString(nestedRecord.detail) !== undefined || nonEmptyString(nestedRecord.correlationId) !== undefined)
+    ? parsePlatformErrorBody(nestedRecord)
+    : null;
   if (nestedUnified) {
     return platformErrorBodyFromPayload(nestedUnified, { ...options, status, correlationId });
   }

@@ -443,6 +443,9 @@ if (chat) {
   useMemberOutput("sessionId", () => currentSessionId.value);
   useMemberOutput("busy", () => innerBusy.value);
   useMemberOutput("cancelRunId", () => chat.cancelRun.value);
+  // The one send error this conversation holds: the host's own composer surfaces read it from the reported
+  // state instead of keeping a second copy that could go stale beside it.
+  useMemberOutput("sendError", () => model.value?.sendError ?? null);
   useMemberOutput("reportSkill", () => activeAgent.value?.reportSkill === true);
 }
 

@@ -137,12 +137,21 @@ it("shows an entry read failure in the shell, retries the same address and lets 
       return button!;
     });
 
+    // The failure's own words are collapsed in the details, so a retry's new failure can be told from the old one.
+    expect(body.querySelector("[data-error-detail-body]")).toBeNull();
+    body.querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
+    await vi.waitFor(() => expect(body.querySelector("[data-error-detail-body]")?.textContent).toContain(reason));
+
+    const firstReason = reason;
     reason = "Entry service is still unavailable";
     const entryReadsBefore = sent.filter((request) => request.path === APPLICATION_ENTRY_PATH).length;
     body.querySelector<HTMLButtonElement>(".fui-data-state-error button")!.click();
     await vi.waitFor(() => expect(sent.filter((request) => request.path === APPLICATION_ENTRY_PATH).length).toBeGreaterThan(entryReadsBefore));
     await vi.waitFor(() => expect(body.querySelector("[role=alert]")?.textContent).toBe(publicEn.platform.errorGenericFallback));
     expect(router.currentRoute.value.fullPath).toBe(address);
+    // After the retry the collapsed detail is the second answer's, never a stale copy of the first.
+    await vi.waitFor(() => expect(body.querySelector("[data-error-detail-body]")?.textContent).toContain(reason));
+    expect(body.querySelector("[data-error-detail-body]")?.textContent).not.toContain(firstReason);
 
     homeButton.click();
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(platformRoutes.home.path));

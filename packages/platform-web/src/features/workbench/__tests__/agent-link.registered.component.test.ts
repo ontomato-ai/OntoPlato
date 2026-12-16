@@ -129,6 +129,19 @@ it("applies only the latest link while the registered directory is still loading
   expect(member.input().element.value).not.toBe("First link");
 });
 
+it("joins a spent link's text into the conversation's own draft when admission fails, instead of replacing it", async () => {
+  const member = await mountRegisteredConsumer({ query: { agentId: sales.id } });
+  await eventually(() => expect(member.selectedAgent()).toBe(sales.id));
+  await member.input().setValue("Draft A");
+  await flushPromises();
+  expect(member.publicState()?.draft).toBe("Draft A");
+
+  // The link's target is unavailable, so nothing is sent: its text goes back beside the reader's own, not over it.
+  await member.arrive({ agentId: retired.id, prefill: "Spent link text" });
+  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe("Draft A\n\nSpent link text"));
+  expect(member.operations("send")).toEqual([]);
+});
+
 it("reports the directory owner's reason, retains the draft and retries on a later link", async () => {
   let result: ProductPanelReadResponse = { status: "error", error: { code: "DIRECTORY_UNAVAILABLE", message: "Agent directory unavailable (503)" } };
   const member = await mountRegisteredConsumer({
@@ -145,4 +158,66 @@ it("reports the directory owner's reason, retains the draft and retries on a lat
   expect(member.directoryReads()).toBeGreaterThan(before);
   expect(member.selectedAgent()).toBe(analyst.id);
   expect(member.operations("send")).toEqual([]);
+});
+
+it("merges a failed linked send into the draft the target conversation already holds", async () => {
+  const member = await mountRegisteredConsumer({ query: { agentId: sales.id }, sendFailure: {} });
+  await eventually(() => expect(member.selectedAgent()).toBe(sales.id));
+  // The reader's own handwritten draft sits in the target conversation when the link arrives.
+  await member.input().setValue("Draft A");
+  await flushPromises();
+  expect(member.publicState()?.draft).toBe("Draft A");
+
+  await member.arrive({ agentId: sales.id, prompt: "Linked text B" });
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe("Draft A\n\nLinked text B"));
+  expect(member.operations("send")[0]?.call.input.message).toBe("Linked text B");
+});
+
+it("merges a failed linked send into the draft as it stands when the send fails, edits included", async () => {
+  const gate = deferred<void>();
+  const member = await mountRegisteredConsumer({ query: { agentId: sales.id }, sendFailure: { wait: gate.promise } });
+  await eventually(() => expect(member.selectedAgent()).toBe(sales.id));
+  await member.input().setValue("Draft A");
+  await flushPromises();
+
+  await member.arrive({ agentId: sales.id, prompt: "Linked text B" });
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  // While the send is in flight the reader keeps writing: their edit is the draft the failure must merge into.
+  await member.input().setValue("Draft A edited");
+  await flushPromises();
+  gate.resolve();
+  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe("Draft A edited\n\nLinked text B"));
+});
+
+it("keeps a mirrored linked text in place without duplication when its send fails", async () => {
+  const member = await mountRegisteredConsumer({ query: { agentId: sales.id, prompt: "Linked text B" }, sendFailure: {} });
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  // The composer held nothing of its own: the link's text was mirrored into the draft before sending and stays as is.
+  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe("Linked text B"));
+});
+
+it("reports the send failure in the conversation state once, and clears it when a send is accepted again", async () => {
+  const gate = deferred<void>();
+  const member = await mountRegisteredConsumer({ query: { agentId: sales.id, prompt: "Linked text B" }, sendFailure: { wait: gate.promise } });
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  gate.resolve();
+  // One failure, one place: the conversation's own state carries it for whichever composer is showing.
+  await eventually(() => expect(member.publicState()?.sendError, member.trace()).toMatchObject({
+    code: "UPSTREAM_UNAVAILABLE", detail: "upstream connect error or disconnect/reset before headers",
+  }));
+});
+
+it("clears the reported send failure once the conversation accepts a send again", async () => {
+  const member = await mountRegisteredConsumer({ query: { agentId: sales.id, prompt: "Linked text B" }, sendFailure: { times: 1 } });
+  await eventually(() => expect(member.publicState()?.sendError, member.trace()).toMatchObject({ code: "UPSTREAM_UNAVAILABLE" }));
+  const draft = member.publicState()?.draft ?? "";
+  expect(draft).toBe("Linked text B");
+
+  // The reader retries the same text from the composer: accepted this time, the one error state clears.
+  await member.input().setValue("Linked text B");
+  await flushPromises();
+  member.input().element.closest("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(2));
+  await eventually(() => expect(member.publicState()?.sendError ?? null, member.trace()).toBeNull());
 });

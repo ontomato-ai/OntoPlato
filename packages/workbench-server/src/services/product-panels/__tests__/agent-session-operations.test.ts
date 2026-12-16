@@ -726,6 +726,23 @@ it("collapses an upstream 5xx send diagnostic into structured detail with its co
   expect(outcome.error).not.toHaveProperty("message");
 });
 
+it("collapses the real runtime-connect failure envelope into detail on the send outcome", async () => {
+  runtimeRequest.mockRejectedValueOnce(new HttpError(503, "Agent runtime is unavailable", "DEPENDENCY_UNAVAILABLE"));
+  const { intentId } = await prepare("send", { message: "Hi" });
+  const outcome = (await dispatch(intentId)).outcome;
+  expect(outcome).toEqual({
+    kind: "failure",
+    code: "DEPENDENCY_UNAVAILABLE",
+    message: "The operation could not be completed. Try again.",
+    error: {
+      code: "DEPENDENCY_UNAVAILABLE",
+      correlationId: "assistant",
+      detail: "Agent runtime is unavailable",
+    },
+  });
+  expect(outcome.error).not.toHaveProperty("message");
+});
+
 it("keeps a readable upstream refusal as the send outcome's owner message", async () => {
   runtimeRequest.mockRejectedValueOnce(new HttpError(409, "This conversation is busy with another run", "SESSION_BUSY"));
   const { intentId } = await prepare("send", { message: "Hi" });
