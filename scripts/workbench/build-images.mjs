@@ -101,15 +101,12 @@ export async function buildWorkbenchImage(app, args) {
     sources: [{ id: "ontoplato", revision: source.revision }],
   })}\n`);
   copyWorkspaceWithInstallMetadata(app.repoRoot, context, record);
-  copyOwnerOperationCatalogs(app.repoRoot, join(context, "workspace"));
-  cpSync(
-    resolveSkillsRoot(app.repoRoot),
-    join(context, "workspace", "skills"),
-    { recursive: true },
-  );
+  const assembly = join(context, "assembly");
+  cpSync(resolveSkillsRoot(app.repoRoot), join(assembly, "skills"), { recursive: true });
+  const applications = "packages/data-engine-core/src/main/resources/applications";
+  cpSync(join(app.repoRoot, applications), join(assembly, applications), { recursive: true });
+  copyOwnerOperationCatalogs(app.repoRoot, assembly);
   await copyTools(app.repoRoot, context);
-  const applicationResources = "packages/data-engine-core/src/main/resources/applications";
-  cpSync(join(app.repoRoot, applicationResources), join(context, "workspace", applicationResources), { recursive: true });
   copyLicenses(app.repoRoot, context);
   writeFileSync(
     join(context, "runtime-requirements.txt"),
