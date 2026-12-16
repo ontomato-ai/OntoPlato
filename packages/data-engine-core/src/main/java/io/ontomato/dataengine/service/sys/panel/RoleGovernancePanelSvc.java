@@ -402,13 +402,14 @@ public class RoleGovernancePanelSvc {
             JSONObject fields = new JSONObject();
             putText(fields, "policyName", policyName);
             putText(fields, "policyType", typeLabel);
-            fields.put("grantSummary", grantSummary(
+            String summary = grantSummary(
                     domainId, policy, type,
                     managementOperations.getOrDefault(policy.getId(), 0L),
                     dataRules.getOrDefault(policy.getId(), 0L),
-                    copy));
+                    copy);
+            fields.put("grantSummary", summary);
             rows.add(GovernancePanelFormHelper.record(
-                    policy.getId(), POLICY_TYPE, policyName, typeLabel,
+                    policy.getId(), POLICY_TYPE, policyName, typeLabel + " · " + summary,
                     fields, labels, Map.of("policyType", PolicyTypeLabels.tone(type)), null));
         }
         return rows;
@@ -487,6 +488,9 @@ public class RoleGovernancePanelSvc {
             return copy.format("role.policySummary.management", Map.of("count", managementOperationCount));
         }
         if (type == io.ontomato.dataengine.service.authorization.PolicyTypes.BUSINESS_DATA) {
+            if (PolicyTypes.isFullData(type, policy.getFullData())) {
+                return copy.get("policy.fullData.summary");
+            }
             return copy.format("role.policySummary.data", Map.of("count", dataRuleCount));
         }
         var grants = authorizationStore.policyObjectGrants(domainId, policy.getId());
@@ -735,7 +739,7 @@ public class RoleGovernancePanelSvc {
         UserDataPermission result = new UserDataPermission();
         List<SysPost> policies = businessDataPolicies(domainId, roleIds);
         if (policies.isEmpty()) return result;
-        if (policies.stream().anyMatch(post -> Objects.equals(1, post.getFullData()))) {
+        if (policies.stream().anyMatch(post -> PolicyTypes.isFullData(post.getPostType(), post.getFullData()))) {
             result.getFullRowPermissions().add("*");
             result.setFullData(true);
         }
@@ -1087,7 +1091,7 @@ public class RoleGovernancePanelSvc {
                     copy.get("user.effective.allClasses"),
                     copy.get("user.effective.allRows"), "",
                     copy.get("user.effective.allColumns"), "",
-                    distinctSources(businessDataAllSources(roles, domainId))));
+                    distinctSources(businessDataAllSources(roles, domainId, copy))));
             return rows;
         }
         Set<String> classNames = dataClassNames(permission);
@@ -1123,11 +1127,15 @@ public class RoleGovernancePanelSvc {
         return sourcesByClass;
     }
 
-    private List<AccessSource> businessDataAllSources(Collection<SysRole> roles, String domainId) {
+    private List<AccessSource> businessDataAllSources(Collection<SysRole> roles, String domainId, GovernancePanelCopy copy) {
         List<AccessSource> sources = new ArrayList<>();
         for (SysRole role : roles) {
+            String roleName = DomainMemberPolicy.displayName(
+                    DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy);
             for (SysPost policy : businessDataPolicies(domainId, Set.of(role.getId()))) {
-                sources.add(new AccessSource(role.getId(), role.getRoleName(), policy.getId(), policy.getPostName()));
+                if (PolicyTypes.isFullData(policy.getPostType(), policy.getFullData())) {
+                    sources.add(new AccessSource(role.getId(), roleName, policy.getId(), policy.getPostName()));
+                }
             }
         }
         return sources;

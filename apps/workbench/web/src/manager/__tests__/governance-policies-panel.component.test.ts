@@ -51,6 +51,7 @@ interface MockPolicy {
   postDesc: string;
   roleCount: number;
   childCount: number;
+  fullData?: boolean;
   deleteUnavailableReason?: string;
   managementOperations: string[];
   entryIds?: string[];
@@ -149,6 +150,7 @@ function toPolicyRecord(policy: MockPolicy) {
           managementOperationCount: policy.managementOperations.length,
           objectGrantCount: (policy.entryIds?.length ?? 0) + Object.keys(policy.panelGrants ?? {}).length,
           dataRuleCount: Object.keys(policy.dataPermissions).length,
+          fullData: policy.fullData === true,
           entryGaps: [],
         },
       },
@@ -571,6 +573,7 @@ function makeEditFormDescription(
       postName: policy.postName,
       postType: policy.postType,
       postDesc: policy.postDesc,
+      ...(policy.postType === 2 ? { fullData: policy.fullData === true } : {}),
       ...(policy.entryIds ? { entryIds: [...policy.entryIds] } : {}),
       dataPermissions: Object.fromEntries(
         Object.entries(policy.dataPermissions)
@@ -677,11 +680,12 @@ afterEach(() => {
 });
 
 async function mountCatalogPanel(options?: {
+  initialPolicies?: MockPolicy[];
   confirmLeaveUnsaved?: () => Promise<boolean>;
   createUnavailableReason?: string;
 }) {
   const { manifest, projections } = buildExpandedPanel(policiesPanelSource as never);
-  const policies = makeInitialPolicies();
+  const policies = options?.initialPolicies ? structuredClone(options.initialPolicies) : makeInitialPolicies();
   const queryCalls: Array<{ search?: string; page?: { number: number; size: number } }> = [];
   const dispatchedCalls: Array<{ operationId: string; invocation: Record<string, unknown> }> = [];
   const navigateMock = vi.fn().mockResolvedValue(undefined);
@@ -2177,5 +2181,34 @@ describe("governance-policy-detail panel component", () => {
       expect(row?.querySelector(`[data-action-execute="${id}"]`)).toBeNull();
       expect(row?.querySelector(`[data-action-edit="${id}"]`)).toBeNull();
     }
+  });
+
+  it("displays full-data summary tag in the policy catalog and full-data notice without add-class in policy detail", async () => {
+    const fullDataPolicy: MockPolicy = {
+      id: "policy-full-data",
+      postName: "All Data Permissions",
+      postType: 2,
+      postDesc: "Preset full data policy",
+      roleCount: 1,
+      childCount: 0,
+      fullData: true,
+      managementOperations: [],
+      dataPermissions: {},
+    };
+
+    const catalog = await mountCatalogPanel({ initialPolicies: [fullDataPolicy] });
+    await vi.waitFor(() => {
+      expect(catalog.element.querySelector('[data-summary-kind="full-data"]')?.textContent?.trim()).toBe("全部数据");
+    });
+    expect(catalog.element.textContent).not.toContain("未配置");
+
+    const detail = await mountDetailPanel({ policy: fullDataPolicy });
+    await vi.waitFor(() => {
+      expect(detail.element.querySelector("[data-full-data-notice]")).not.toBeNull();
+    });
+    expect(detail.element.querySelector("[data-full-data-badge]")?.textContent?.trim()).toBe("全部数据");
+    expect(detail.element.querySelector("[data-full-data-notice]")?.textContent).toContain("本策略已放开全部数据");
+    expect(detail.element.querySelector('[data-action="add-data-class"]')).toBeNull();
+    expect(detail.element.textContent).not.toContain("还没有给任何类");
   });
 });

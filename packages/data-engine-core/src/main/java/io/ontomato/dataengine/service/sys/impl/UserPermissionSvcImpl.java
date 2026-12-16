@@ -377,8 +377,8 @@ public class UserPermissionSvcImpl implements UserPermissionSvc {
         UserDataPermission result = new UserDataPermission();
         if (SystemUtils.isEmpty(postIds)) return result;
         boolean allData = postDao.getByIds(postIds).stream().anyMatch(post ->
-                Objects.equals(domainId, post.getDomainId()) && Objects.equals(PolicyTypes.BUSINESS_DATA, post.getPostType())
-                        && Objects.equals(1, post.getFullData()));
+                Objects.equals(domainId, post.getDomainId())
+                        && PolicyTypes.isFullData(post.getPostType(), post.getFullData()));
         if (allData) {
             result.getFullRowPermissions().add("*");
             result.setFullData(includeFields);

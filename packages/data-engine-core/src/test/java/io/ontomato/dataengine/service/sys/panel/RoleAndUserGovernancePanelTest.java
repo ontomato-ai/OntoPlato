@@ -56,6 +56,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.agent.OntologyAgentLabels;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
@@ -882,6 +883,61 @@ class RoleAndUserGovernancePanelTest {
         assertEquals(3, authoredSummary.getJSONObject("fields").getIntValue("entryPermissionCount"));
         assertTrue(authoredSummary.getJSONObject("fields").getList("entryPermissions", String.class)
                 .contains("app-mine/main"));
+    }
+
+    @Test
+    void fullDataPolicySummaryAndEffectiveAttributionMatchOwnerFacts() {
+        SysRole analystRole = role("r-analyst", "Analyst", 0);
+        SysPost fullDataPolicy = policy("p-full", "All Data Permissions", PolicyTypes.BUSINESS_DATA);
+        fullDataPolicy.setFullData(1);
+        SysPost regularDataPolicy = policy("p-regular", "Orders Read", PolicyTypes.BUSINESS_DATA);
+        regularDataPolicy.setFullData(0);
+
+        when(roleDao.getById("r-analyst")).thenReturn(analystRole);
+        when(roleSvc.getRolePosts("r-analyst", DOMAIN)).thenReturn(List.of(
+                SysRolePostRlt.builder().roleId("r-analyst").postId("p-full").postType(PolicyTypes.BUSINESS_DATA).build(),
+                SysRolePostRlt.builder().roleId("r-analyst").postId("p-regular").postType(PolicyTypes.BUSINESS_DATA).build()));
+        when(postDao.getByIds(any())).thenReturn(List.of(fullDataPolicy, regularDataPolicy));
+        when(postDao.queryList(any())).thenReturn(List.of(fullDataPolicy, regularDataPolicy));
+        when(rolePostDao.queryList(any())).thenReturn(List.of(
+                SysRolePostRlt.builder().roleId("r-analyst").postId("p-full").build(),
+                SysRolePostRlt.builder().roleId("r-analyst").postId("p-regular").build()));
+        when(dataPermissionDao.queryList(any())).thenReturn(List.of(dataRule("p-regular")));
+        when(authorizationStore.countManagementOperationsByPolicy(eq(DOMAIN), any())).thenReturn(Map.of());
+
+        JSONArray assigned = rolePanelSvc.policies(DOMAIN, "r-analyst", COPY);
+        assertEquals(2, assigned.size());
+        assertEquals(COPY.get("policy.fullData.summary"),
+                assigned.getJSONObject(0).getJSONObject("fields").getString("grantSummary"));
+        assertEquals(COPY.format("role.policySummary.data", Map.of("count", 1L)),
+                assigned.getJSONObject(1).getJSONObject("fields").getString("grantSummary"));
+
+        // Effective business data summary attributes full data only to fullData=1 policies.
+        JSONArray effectiveData = rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", "businessData", null, COPY);
+        assertEquals(1, effectiveData.size());
+        JSONObject rowFields = effectiveData.getJSONObject(0).getJSONObject("fields");
+        assertEquals(COPY.get("user.effective.allClasses"), rowFields.getString("object"));
+        assertEquals(COPY.get("user.effective.allRows"), rowFields.getString("permission"));
+        assertEquals(COPY.get("user.effective.allColumns"), rowFields.getString("scope"));
+        JSONArray sources = rowFields.getJSONArray("sources");
+        assertEquals(2, sources.size());
+        assertEquals("r-analyst", sources.getJSONObject(0).getString("primaryKey"));
+        assertEquals("Analyst", sources.getJSONObject(0).getString("label"));
+        assertEquals("p-full", sources.getJSONObject(1).getString("primaryKey"));
+        assertEquals("→ All Data Permissions", sources.getJSONObject(1).getString("label"));
+
+        // Policy candidates include the full-data summary in both grantSummary and picker subtitle.
+        when(roleSvc.getRolePosts("r-analyst", DOMAIN)).thenReturn(List.of());
+        JSONArray candidates = rolePanelSvc.policyCandidates(DOMAIN, "r-analyst", COPY);
+        JSONObject fullCandidate = candidates.stream()
+                .map(JSONObject.class::cast)
+                .filter(item -> "p-full".equals(item.getString("primaryKey")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(COPY.get("policy.fullData.summary"),
+                fullCandidate.getJSONObject("fields").getString("grantSummary"));
+        assertEquals(COPY.get("policy.type.businessData") + " · " + COPY.get("policy.fullData.summary"),
+                fullCandidate.getString("subtitle"));
     }
 
     private static JSONObject fieldByPath(JSONArray fields, String path) {

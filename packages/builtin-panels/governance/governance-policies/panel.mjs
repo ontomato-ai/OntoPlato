@@ -113,7 +113,14 @@ await mountPanel({
           text: t("policies.summaryObjects", { count: objectGrantCount }),
         });
       }
-      if (dataRuleCount > 0) {
+      if (summary.fullData === true) {
+        items.push({
+          key: "full-data",
+          kind: "full-data",
+          type: "warning",
+          text: t("policies.summaryFullData"),
+        });
+      } else if (dataRuleCount > 0) {
         items.push({
           key: "data",
           kind: "data",
