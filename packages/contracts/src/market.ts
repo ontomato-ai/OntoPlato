@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { PlatformErrorBody } from "./error-body";
+import { firstPublicationAccessSchema } from "./object-publication";
 
 export const MARKET_PATH = "/api/market";
 export const MARKET_ROUTES = {
@@ -27,7 +28,7 @@ export const marketInputTargetSchema = z.object({
 }).strict();
 const marketChoicesSchema = z.object({
   inputs: z.record(z.string(), marketInputTargetSchema.nullable()).optional(),
-  publicationAccess: z.unknown().optional(),
+  publicationAccess: firstPublicationAccessSchema.optional(),
 }).strict();
 const operation = z.object({
   artifact: marketArtifactSchema,

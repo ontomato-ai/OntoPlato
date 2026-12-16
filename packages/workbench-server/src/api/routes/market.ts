@@ -4,7 +4,7 @@ import { z } from "zod";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import {
   MARKET_ROUTES, marketApplyRequestSchema,
-  type MarketInstallationsResponse, type MarketOperationErrorResponse,
+  type MarketOperationErrorResponse,
 } from "@ontomato/contracts/market";
 import { readBuildInfo } from "../../content/build-info";
 import { javaMarketInstallations, type MarketInstallationStore } from "../../services/market/installation-store";
@@ -103,23 +103,24 @@ export function createMarketRouter(
   const router = Router();
   const installer = new MarketInstaller(owners, storage, platformVersion);
   const admit = handle(async (req, res, next) => {
-    refuseAgentExecution(req);
     const { userId, userName, loginCode, domainName, roles } = req as AuthenticatedRequest;
     const credentials = credentialsFromRequest(req as AuthenticatedRequest);
-    const inventory = await storage.list(credentials);
-    const { scope } = inventory;
+    const scope = await storage.changeScope(credentials);
     const domainId = scope.kind === "domain" ? scope.domainId : undefined;
     const actor: MarketActor = { userId, domainId, userName, loginCode, domainName, roles, credentials, scope };
     res.locals.marketActor = actor;
-    res.locals.marketInventory = inventory;
     next();
   });
 
-  router.use(rejectPreview, admit);
-  router.get(MARKET_ROUTES.installations, (_req, res) => {
-    const inventory: MarketInstallationsResponse = res.locals.marketInventory;
+  router.use(rejectPreview, handle(async (req, _res, next) => {
+    refuseAgentExecution(req);
+    next();
+  }));
+  router.get(MARKET_ROUTES.installations, handle(async (req, res) => {
+    const inventory = await storage.list(credentialsFromRequest(req as AuthenticatedRequest));
     res.set("Cache-Control", "no-store").json(inventory);
-  });
+  }));
+  router.use(admit);
   router.post(MARKET_ROUTES.preflight, decodeUpload, handle(async (req, res) => {
     const { input, packages } = changeRequest(req);
     res.json(await installer.preflight(res.locals.marketActor, input, packages));

@@ -134,7 +134,7 @@ describe("market writes", () => {
       installOrReplace: install,
       preflightUninstall: vi.fn(),
       uninstall: vi.fn(),
-    }]]), { save, list: vi.fn(), get: vi.fn(), delete: vi.fn() }, () => "5.0.0");
+    }]]), { save, changeScope: vi.fn(), list: vi.fn(), get: vi.fn(), delete: vi.fn() }, () => "5.0.0");
 
     await expect(installer.apply(actor, { operation: "install", artifact: {
       id: root.manifest.id, version: root.manifest.version,

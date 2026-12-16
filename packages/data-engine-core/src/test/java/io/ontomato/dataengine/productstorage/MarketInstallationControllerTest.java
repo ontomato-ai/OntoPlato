@@ -2,6 +2,7 @@ package io.ontomato.dataengine.productstorage;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -11,10 +12,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
-import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
+import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.util.SystemUtils;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -42,11 +45,13 @@ class MarketInstallationControllerTest {
             """;
 
     private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
-    private final AuthorizationSubjects authorization = mock(AuthorizationSubjects.class);
+    private final AuthorizationService authorization = mock(AuthorizationService.class);
     private final MarketInstallationStore storage = mock(MarketInstallationStore.class);
     private final User user = mock(User.class);
+    private final ManagementRequestAccess management = new ManagementRequestAccess(
+            identity, authorization, new ManagementOperations(List.of(new MarketInstallationController.Operations())));
     private final MockMvc http = MockMvcBuilders.standaloneSetup(
-            new MarketInstallationController(new WorkbenchServiceAuthentication(SERVICE_TOKEN), identity, authorization, storage))
+            new MarketInstallationController(new WorkbenchServiceAuthentication(SERVICE_TOKEN), identity, management, storage))
             .setControllerAdvice(new BaseControllerAdvice())
             .build();
 
@@ -66,15 +71,39 @@ class MarketInstallationControllerTest {
     }
 
     @Test
-    void domainAdminCannotWriteADeploymentInstallation() throws Exception {
+    void readGrantAllowsListingWithoutAllowingChanges() throws Exception {
+        when(user.getId()).thenReturn("reader");
+        when(user.getDomainId()).thenReturn("domain-a");
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+        when(identity.workbenchSubjectId(user)).thenReturn("reader");
+        var subject = mock(AuthorizationService.SubjectContext.class);
+        when(authorization.resolveSubject(any())).thenReturn(subject);
+        when(authorization.decide(subject, new AuthorizationService.Management(MarketInstallationController.READ)))
+                .thenReturn(new AuthorizationService.Decision(true, null, null));
+        when(authorization.decide(subject, new AuthorizationService.Management(MarketInstallationController.CHANGE)))
+                .thenReturn(new AuthorizationService.Decision(false, "MANAGEMENT_FORBIDDEN", "Permission denied"));
+
+        http.perform(post(BASE + "/list").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.domainId").value("domain-a"));
+        http.perform(post(BASE + "/change-scope").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MANAGEMENT_FORBIDDEN"));
+        verify(storage).list("domain-a");
+    }
+
+    @Test
+    void domainChangeGrantCannotWriteADeploymentInstallation() throws Exception {
         when(user.getId()).thenReturn("administrator");
         when(user.getDomainId()).thenReturn("domain-a");
         when(user.isEnable()).thenReturn(true);
         when(identity.getCurrentUser()).thenReturn(user);
         when(identity.workbenchSubjectId(user)).thenReturn("administrator");
-        var roles = mock(RoleResolution.class);
-        when(roles.administrator()).thenReturn(true);
-        when(authorization.resolveRoles("domain-a", "administrator")).thenReturn(roles);
+        var subject = mock(AuthorizationService.SubjectContext.class);
+        when(authorization.resolveSubject(any())).thenReturn(subject);
+        when(authorization.decide(subject, new AuthorizationService.Management(MarketInstallationController.CHANGE)))
+                .thenReturn(new AuthorizationService.Decision(true, null, null));
 
         http.perform(post(BASE + "/create").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON).content(DEPLOYMENT_INSTALLATION))

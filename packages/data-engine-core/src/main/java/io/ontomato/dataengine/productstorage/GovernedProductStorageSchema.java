@@ -134,7 +134,7 @@ class GovernedProductStorageSchema {
         db.execute("""
                 CREATE TABLE IF NOT EXISTS market_installation (
                     instance_id uuid PRIMARY KEY,
-                    domain_id varchar(64) REFERENCES sys_domain(id) ON DELETE CASCADE,
+                    domain_id varchar(64) REFERENCES sys_domain(id),
                     facts jsonb NOT NULL
                 )
                 """);
