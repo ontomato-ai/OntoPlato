@@ -319,6 +319,17 @@ export function marketManifestEntries(archive: ReadonlyMap<string, Uint8Array>) 
   return [...archive].filter(([path]) => path.split("/").at(-1) === MARKET_MANIFEST_NAME);
 }
 
+/** Fast check used by legacy manual ZIP upload entrypoints to detect market-packaged archives. */
+export function hasMarketManifest(bytes: Buffer): boolean {
+  try {
+    return new AdmZip(bytes).getEntries().some(
+      entry => !entry.isDirectory && entry.entryName.split("/").at(-1) === MARKET_MANIFEST_NAME,
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function createMarketPackage(payload: ReadonlyMap<string, Uint8Array>, declaration: unknown, source: MarketSource,
   prefix = "",
 ): Buffer {

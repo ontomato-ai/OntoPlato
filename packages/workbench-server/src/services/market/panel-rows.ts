@@ -1,9 +1,12 @@
 import {
-  encodeMarketCatalogRef, type MarketAccess, type MarketInstallation, type MarketKind,
+  encodeMarketCatalogRef, type MarketAccess, type MarketAdoptableAsset, type MarketInstallation, type MarketKind,
   type MarketUninstallPreflight,
 } from "@ontomato/contracts/market";
+import { parseComponentPackageRef } from "@ontomato/contracts/component-reference";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
-import { APPLICATION, APPLICATION_PANEL_USE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
+import {
+  APPLICATION, APPLICATION_PANEL_USE, PRODUCT_PANEL, PRODUCT_PROJECTION, SDK_COMPONENT, SKILL,
+} from "@ontomato/contracts/platform-object-types";
 import { resolveLocale } from "../../i18n";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import type { PanelFieldTone, PanelRecord, PanelRecordQuery } from "@ontomato/contracts/panel-projection";
@@ -13,6 +16,7 @@ import { installedApplicationId } from "../app-builder/market-owner";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import { readCurrentPanel, readCurrentProjectionRecords } from "../product-panels/current";
 import { resolveObjectTypeLabel } from "../product-panels/asset-graph";
+import { readSkillView } from "../skills/view";
 import type { MarketCatalogEntryHeader, MarketCatalogItemSummary, MarketCatalogReleaseSummary } from "./catalog";
 import { marketText } from "./text";
 import { marketKindOf, type MarketSource } from "./manifest";
@@ -26,6 +30,7 @@ function absentProduct(error: unknown): undefined {
 
 const productTypes: Readonly<Record<string, string>> = {
   APPLICATION, ENTRY: APPLICATION_PANEL_USE, PANEL: PRODUCT_PANEL, PROJECTION: PRODUCT_PROJECTION,
+  COMPONENT: SDK_COMPONENT, SKILL,
 };
 
 function formatProductLabel(
@@ -33,8 +38,18 @@ function formatProductLabel(
   names: ReadonlyMap<string, string>,
   locale: string,
 ): string {
-  const type = resolveObjectTypeLabel(productTypes[product.kind], locale) ?? marketText(locale, "product");
-  return [type, names.get(`${product.kind}:${product.id}`), product.version].filter(Boolean).join(" · ");
+  const isComponentPackage = product.kind === "PLATFORM_COMPONENT_PACKAGE"
+    || product.kind === "DOMAIN_COMPONENT_PACKAGE"
+    || product.kind === "COMPONENT_PACKAGE";
+  const type = isComponentPackage
+    ? marketText(locale, "kindComponentPackage")
+    : resolveObjectTypeLabel(productTypes[product.kind], locale) ?? marketText(locale, "product");
+  const fallbackName = isComponentPackage
+    ? product.sourceId ?? parseComponentPackageRef(product.id).name
+    : product.kind === "COMPONENT" || product.kind === "SKILL"
+      ? product.sourceId ?? product.id
+      : undefined;
+  return [type, names.get(`${product.kind}:${product.id}`) ?? fallbackName, product.version].filter(Boolean).join(" · ");
 }
 
 function formatInstallationInputsSummary(inputs: MarketInstallation["inputs"]): string {
@@ -54,10 +69,12 @@ export async function resolveInstalledProductNames(
   const products = installations.flatMap(installation => installation.products);
   const ids = (kind: string) => [...new Set(products.filter(product => product.kind === kind).map(product => product.id))];
   const applications = applicationCatalogueClient(credentials);
-  const [apps, panels, projections] = await Promise.all([
+  const skillIds = ids("SKILL");
+  const [apps, panels, projections, skillView] = await Promise.all([
     Promise.all(ids("APPLICATION").map(async id => [id, await applications.record(id).catch(absentProduct)] as const)),
     Promise.all(ids("PANEL").map(async id => [id, await readCurrentPanel(owner, credentials, id).catch(absentProduct)] as const)),
     readCurrentProjectionRecords(owner, credentials, ids("PROJECTION")),
+    skillIds.length ? readSkillView(owner.domainId, credentials).catch(() => undefined) : Promise.resolve(undefined),
   ]);
   const locale = resolveLocale(credentials.locale);
   const applicationRecords = new Map(apps);
@@ -77,6 +94,12 @@ export async function resolveInstalledProductNames(
   for (const [id, result] of projections) {
     if (!result.ok) absentProduct(result.error);
     else if (result.projection.name) names.set(`PROJECTION:${id}`, result.projection.name);
+  }
+  if (skillView) {
+    for (const id of skillIds) {
+      const entry = skillView.registry.getSkillById(id);
+      if (entry) names.set(`SKILL:${id}`, entry.displayTitle ?? entry.skill.name);
+    }
   }
   return { names, applicationRecords };
 }
@@ -445,4 +468,29 @@ export function marketCatalogVersionRows(data: {
       },
     };
   });
+}
+
+export function marketAdoptableRows(
+  assets: readonly MarketAdoptableAsset[],
+  canChange: boolean,
+  locale?: string,
+): PanelRecordQuery {
+  const rows: PanelRecord[] = assets.map(asset => ({
+    primaryKey: `${asset.kind}:${asset.assetId}`,
+    label: asset.label,
+    fields: {
+      kind: asset.kind,
+      assetId: asset.assetId,
+      label: asset.label,
+      ...(asset.version && { version: asset.version }),
+      ...(asset.revision !== undefined && { revision: asset.revision }),
+      ...(asset.digest && { digest: asset.digest }),
+      ...(asset.members && { members: [...asset.members] }),
+      canChange,
+    },
+    valueLabels: {
+      kind: marketKindLabel(asset.kind, locale),
+    },
+  }));
+  return { rows, total: rows.length };
 }

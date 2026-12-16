@@ -16,7 +16,7 @@ import { checkComponentPackageUpgrade } from "./upgrade";
 
 type DomainActor = Parameters<CheckComponentPackageUpgrade>[2] & { domainId: string; diagnosticsScope: "domain" };
 
-function retainReferenceDetails(error: unknown): never {
+export function retainReferenceDetails(error: unknown): never {
   const conflict = parseProductStorageConflict(error);
   if (conflict?.kind === "OBJECT_IN_USE") {
     throw new HttpError(409, conflict.error.message, conflict.kind, { usedBy: conflict.error.usedBy });
@@ -24,7 +24,7 @@ function retainReferenceDetails(error: unknown): never {
   throw error;
 }
 
-async function prepare(
+export async function prepareDomainPackage(
   actor: DomainActor, name: string, operation: "install" | "delete", publicationAccess?: FirstPublicationAccess,
 ) {
   const result = await postStorage("package-prepare", paths.prepare, {
@@ -36,9 +36,9 @@ async function prepare(
 export async function installDomainPackage(actor: DomainActor, request: DomainPackageInstallRequest) {
   const { release, files, memberFiles } = await inspectComponentPackage(request);
   const { artifactRoot: _platformRoot, ...candidate } = release;
-  const current = await prepare(actor, candidate.name, "install", request.publicationAccess);
+  const current = await prepareDomainPackage(actor, candidate.name, "install", request.publicationAccess);
   await requireCompatibleComponentPackage(current, candidate, actor, checkComponentPackageUpgrade);
-  if (request.mode === "inspect") return packageSummary(candidate);
+  if (request.mode === "inspect") return domainPackageSummary(candidate);
 
   const metadata: JavaPackageSaveMetadata = {
     domainId: actor.domainId,
@@ -56,12 +56,12 @@ export async function installDomainPackage(actor: DomainActor, request: DomainPa
   return domainPackageSummarySchema.parse(result);
 }
 
-function packageSummary({ name, version, digest, components }: DomainPackageRelease) {
+export function domainPackageSummary({ name, version, digest, components }: DomainPackageRelease) {
   return { name, version, digest, componentIds: components.map(item => packageComponentId("domain", item.componentId)) };
 }
 
 export async function deleteDomainPackage(actor: DomainActor, name: string) {
-  const current = await prepare(actor, name, "delete");
+  const current = await prepareDomainPackage(actor, name, "delete");
   await requireCompatibleComponentPackage(current, null, actor, checkComponentPackageUpgrade);
   await postStorage("package-delete", paths.delete, {
     domainId: actor.domainId, name, expectedDigest: current!.digest,

@@ -7,8 +7,18 @@ import {
 } from "@ontomato/contracts/domain-component-packages";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
 import { componentCataloguePage } from "../../services/product-panels/component-catalogue";
-import { deleteDomainPackage, installDomainPackage } from "../../services/component-packages/domain";
+import { deleteDomainPackage, domainPackageSummary, installDomainPackage, prepareDomainPackage } from "../../services/component-packages/domain";
 import { readDomainPackageAsset, resolveDomainPackages } from "../../services/component-packages/domain-read";
+import {
+  createComponentPackageMarketOwner, inspectMarketComponentPackage,
+} from "../../services/component-packages/market-owner";
+import { checkComponentPackageUpgrade } from "../../services/component-packages/upgrade";
+import { readBuildInfo } from "../../content/build-info";
+import { javaMarketInstallations } from "../../services/market/installation-store";
+import { MarketApplyFailure, MarketInstaller } from "../../services/market/installer";
+import { hasMarketManifest, MarketPackageError, readMarketPackage, type MarketPackage } from "../../services/market/manifest";
+import { marketInstaller } from "../../services/market/use-cases";
+import type { MarketApplyRequest, MarketPlanStep } from "@ontomato/contracts/market";
 import { requireObject } from "../../services/product-governance/authorization";
 import { sendAssetBytes } from "../utils/asset-bytes";
 import { context, wrap } from "../utils/agent-host";
@@ -90,6 +100,26 @@ export const componentCatalogue = wrap(async (req, res) => {
   );
 });
 
+function parseMarketComponentPackageArchive(bytes: Uint8Array): MarketPackage {
+  let pack: MarketPackage;
+  try {
+    pack = readMarketPackage(Buffer.from(bytes));
+  } catch (error) {
+    if (error instanceof MarketPackageError) {
+      throw new HttpError(400, error.message, "MARKET_PACKAGE_INVALID");
+    }
+    throw error;
+  }
+  if (pack.manifest.kind !== "component-package") {
+    throw new HttpError(400, "Expected a component-package market archive", "MARKET_PACKAGE_INVALID");
+  }
+  return pack;
+}
+
+function hasIncompatibleUpgradeIssue(steps: readonly MarketPlanStep[] | undefined): boolean {
+  return steps?.some(step => step.issues.some(issue => issue.code === COMPONENT_PACKAGE_INCOMPATIBLE)) ?? false;
+}
+
 export function createDomainComponentPackagesRouter() {
   const router = Router();
   const relative = (path: string) => path.slice(DOMAIN_COMPONENT_PACKAGES_PATH.length);
@@ -104,6 +134,46 @@ export function createDomainComponentPackagesRouter() {
     const input = domainPackageInstallRequestSchema.parse(parts);
     const actor = { ...packageActor(req), domainId: owner.domainId, diagnosticsScope: "domain" as const };
     if (input.mode === "install") requireWrite(actor);
+    if ("archive" in input && hasMarketManifest(Buffer.from(input.archive))) {
+      await packageChange(res, async () => {
+        const pack = parseMarketComponentPackageArchive(input.archive);
+        const { release } = await inspectMarketComponentPackage(pack);
+        const marketActor = { userId: actor.userId, credentials: actor.credentials, scope: { kind: "domain" as const, domainId: owner.domainId } };
+        const applyRequest: MarketApplyRequest = {
+          operation: "install",
+          artifact: { id: pack.manifest.id, version: pack.manifest.version },
+          ...(input.publicationAccess && { choices: { [pack.manifest.id]: { publicationAccess: input.publicationAccess } } }),
+        };
+        if (input.mode === "inspect") {
+          const steps = await marketInstaller.preflight(marketActor, applyRequest, [pack]);
+          if (hasIncompatibleUpgradeIssue(steps)) {
+            await requireCompatibleComponentPackage(
+              await prepareDomainPackage(actor, release.name, "install", input.publicationAccess),
+              release, actor, checkComponentPackageUpgrade,
+            );
+          }
+          if (steps[0]?.issues.length) {
+            throw new HttpError(409, steps[0].issues[0]!.message, steps[0].issues[0]!.code, { plan: steps });
+          }
+          return domainPackageSummary(release);
+        }
+        try {
+          await marketInstaller.apply(marketActor, applyRequest, [pack], "file");
+        } catch (error) {
+          if (error instanceof MarketApplyFailure) throw error.cause;
+          if (error instanceof HttpError && error.code === "MARKET_PREFLIGHT_BLOCKED"
+              && hasIncompatibleUpgradeIssue((error.details as { plan?: MarketPlanStep[] } | undefined)?.plan)) {
+            await requireCompatibleComponentPackage(
+              await prepareDomainPackage(actor, release.name, "install", input.publicationAccess),
+              release, actor, checkComponentPackageUpgrade,
+            );
+          }
+          throw error;
+        }
+        return domainPackageSummary(release);
+      });
+      return;
+    }
     await packageChange(res, () => installDomainPackage(actor, input));
   }));
   router.delete("/:name", wrap(async (req, res) => {
@@ -136,6 +206,52 @@ export function createComponentPackagesRouter(
     if (!input.success) throw new HttpError(400, input.error.message, "INVALID_REQUEST");
     const actor = { ...packageActor(req), diagnosticsScope: "deployment" as const };
     if (input.data.mode === "install") requireWrite(actor);
+    if ("archive" in input.data && hasMarketManifest(Buffer.from(input.data.archive))) {
+      const archive = input.data.archive;
+      const mode = input.data.mode;
+      await packageChange(res, async () => {
+        const pack = parseMarketComponentPackageArchive(archive);
+        const { release } = await inspectMarketComponentPackage(pack);
+        const installer = checkUpgrade
+          ? new MarketInstaller(
+              new Map([["component-package", createComponentPackageMarketOwner(checkUpgrade)]]),
+              javaMarketInstallations,
+              () => readBuildInfo().version,
+            )
+          : marketInstaller;
+        const marketActor = { userId: actor.userId, credentials: actor.credentials, scope: { kind: "deployment" as const } };
+        const applyRequest: MarketApplyRequest = {
+          operation: "install",
+          artifact: { id: pack.manifest.id, version: pack.manifest.version },
+        };
+        if (mode === "inspect") {
+          const steps = await installer.preflight(marketActor, applyRequest, [pack]);
+          if (hasIncompatibleUpgradeIssue(steps)) {
+            await requireCompatibleComponentPackage(
+              await readComponentPackage(release.name), release, actor, checkUpgrade ?? checkComponentPackageUpgrade,
+            );
+          }
+          if (steps[0]?.issues.length) {
+            throw new HttpError(409, steps[0].issues[0]!.message, steps[0].issues[0]!.code, { plan: steps });
+          }
+          return release;
+        }
+        try {
+          await installer.apply(marketActor, applyRequest, [pack], "file");
+        } catch (error) {
+          if (error instanceof MarketApplyFailure) throw error.cause;
+          if (error instanceof HttpError && error.code === "MARKET_PREFLIGHT_BLOCKED"
+              && hasIncompatibleUpgradeIssue((error.details as { plan?: MarketPlanStep[] } | undefined)?.plan)) {
+            await requireCompatibleComponentPackage(
+              await readComponentPackage(release.name), release, actor, checkUpgrade ?? checkComponentPackageUpgrade,
+            );
+          }
+          throw error;
+        }
+        return (await readComponentPackage(release.name)) ?? release;
+      });
+      return;
+    }
     const { release, files } = await inspectComponentPackage(input.data);
     await packageChange(res, async () => {
       if (input.data.mode === "inspect") {

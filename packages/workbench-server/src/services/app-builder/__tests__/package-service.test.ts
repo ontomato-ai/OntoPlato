@@ -1,13 +1,13 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { createApplicationPackage, inspectApplicationPackage, type PackageSource } from "../application-package";
+import { createApplicationPackage, inspectApplicationPackage, inspectApplicationPayload, type PackageSource } from "../application-package";
 import { serializeApplicationSource, parseApplicationSource } from "../source-codec";
 import { exportMarketApplication, previewMarketApplicationExport } from "../market-export";
 import { applicationInputSlots, bindApplicationInputs, validateApplicationInputs } from "../market-inputs";
 import { readMarketPackage } from "../../market/manifest";
 
-const mocks = vi.hoisted(() => ({ authorize: vi.fn(), request: vi.fn(), readMarketAccess: vi.fn() }));
+const mocks = vi.hoisted(() => ({ authorize: vi.fn(), request: vi.fn(), marketDependencyInventory: vi.fn() }));
 vi.mock("../project-service", () => ({ authorizeBuilderProject: mocks.authorize }));
-vi.mock("../../market/installation-store", () => ({ readMarketAccess: mocks.readMarketAccess }));
+vi.mock("../../market/installation-store", () => ({ marketDependencyInventory: mocks.marketDependencyInventory }));
 vi.mock("../../../identity/credential-identity", () => ({
   verifyCredentialIdentity: async () => ({ id: "target-author", domainId: "target-domain", domainName: "Example Research", userName: "Ada" }),
 }));
@@ -39,9 +39,7 @@ beforeEach(() => {
     path.endsWith("/export") ? { commit: workspace.headCommit, files } : workspace);
   mocks.authorize.mockResolvedValue({ runtime: { request: mocks.request },
     project: { workspaceId: workspace.id }, metadata: { names: { en: "Portable app" } } });
-  mocks.readMarketAccess.mockResolvedValue({
-    canRead: true, canChange: true, scope: { kind: "domain", domainId: owner.domainId }, installations: [],
-  });
+  mocks.marketDependencyInventory.mockResolvedValue([]);
 });
 
 it("exports an immutable workspace commit with a verified market manifest", async () => {
@@ -157,9 +155,7 @@ it("rewrites installed application dependency references back to source member I
       { kind: "PROJECTION", id: "app-base-author-projection-1", version: "1", ownership: "installed" as const, sourceId: "base-summary" },
     ],
   };
-  mocks.readMarketAccess.mockResolvedValue({
-    canRead: true, canChange: true, scope: { kind: "domain", domainId: owner.domainId }, installations: [installedBase],
-  });
+  mocks.marketDependencyInventory.mockResolvedValue([installedBase]);
   const dependentFiles = serializeApplicationSource({
     kind: "panel", appId: "app-sample-author", assets: [], projections: [],
     application: {
@@ -253,9 +249,7 @@ it("exports a consumer application with no owned panels or projections using emp
       { kind: "PANEL", id: "app-base-only-panel-1", version: "1", ownership: "installed" as const, sourceId: "base-panel" },
     ],
   };
-  mocks.readMarketAccess.mockResolvedValue({
-    canRead: true, canChange: true, scope: { kind: "domain", domainId: owner.domainId }, installations: [installedBase],
-  });
+  mocks.marketDependencyInventory.mockResolvedValue([installedBase]);
   const wrapperFiles = serializeApplicationSource({
     kind: "panel", appId: "app-wrapper", assets: [], projections: [], panels: [],
     application: {
@@ -299,9 +293,7 @@ it("refuses exporting when an owned panel ID collides with a dependency member I
       { kind: "PANEL", id: "app-base-collide-panel-1", version: "1", ownership: "installed" as const, sourceId: "portable" },
     ],
   };
-  mocks.readMarketAccess.mockResolvedValue({
-    canRead: true, canChange: true, scope: { kind: "domain", domainId: owner.domainId }, installations: [installedBase],
-  });
+  mocks.marketDependencyInventory.mockResolvedValue([installedBase]);
   const collidingFiles = files.map(file => file.path === "application.json"
     ? {
         ...file,
@@ -355,4 +347,132 @@ it("preserves component-package componentId member-name binding unchanged", () =
   }]]));
   const parsed = parseApplicationSource(bound) as PackageSource;
   expect(parsed.projections[0].input.componentId).toBe("domain-package:installed-charts:Pie");
+});
+
+it("exports application dependencies on platform and domain component packages and rebinds across both scopes", async () => {
+  const domainChartInstall = {
+    instanceId: "44444444-4444-4444-8444-444444444444",
+    id: "example:component-package:charts",
+    title: "Charts Package",
+    version: "1.2.0",
+    platformRange: "^5.0.0",
+    checksum: "sha256:" + "e".repeat(64),
+    sourceLevel: "public" as const,
+    acquisition: "source" as const,
+    scope: { kind: "domain" as const, domainId: owner.domainId },
+    inputs: {},
+    grants: [],
+    products: [
+      { kind: "DOMAIN_COMPONENT_PACKAGE", id: "domain-package:@example/charts", version: "1.2.0", ownership: "installed" as const, sourceId: "@example/charts" },
+      { kind: "COMPONENT", id: "domain-package:@example/charts:Chart", version: "1.2.0", ownership: "installed" as const, sourceId: "@example/charts:Chart" },
+      { kind: "COMPONENT", id: "domain-package:@example/charts:Badge", version: "1.2.0", ownership: "installed" as const, sourceId: "@example/charts:Badge" },
+    ],
+  };
+  mocks.marketDependencyInventory.mockResolvedValue([domainChartInstall]);
+
+  const appWithCharts = serializeApplicationSource({
+    kind: "panel",
+    appId: "app-charts-consumer",
+    assets: [],
+    application: {
+      declaration: { names: { en: "Charts Consumer" }, descriptions: {}, icon: "app-window", groups: [] },
+      entry: { path: "/charts-consumer", renderer: "panels" },
+      initialOpenEntryIds: [],
+      delivery: { panels: [], projections: [], packages: ["domain-package:@example/charts"], agents: [], skills: [] },
+      panelUses: [{ id: "main", pageKey: "main", path: "/charts-consumer/main", panelId: "home", names: { en: "Home" } }],
+    },
+    panels: [{
+      id: "home",
+      revision: 1,
+      input: {
+        name: "Home",
+        description: "",
+        visibility: "domain",
+        manifest: {
+          components: { "x-badge": "domain-package:@example/charts:Badge" },
+          state: {},
+          members: { chart: { target: { projectionId: "chart-view" } } },
+        },
+        content: {
+          html: '<Projection slot="chart" /><x-badge />',
+          module: 'export const badgeId = "domain-package:@example/charts:Badge";',
+        },
+      },
+    }],
+    projections: [{
+      id: "chart-view",
+      revision: 1,
+      input: {
+        name: "Chart View",
+        description: "",
+        visibility: "domain",
+        componentId: "domain-package:@example/charts:Chart",
+        data: {},
+        inputs: {},
+        outputs: {},
+        config: {},
+      },
+    }],
+  });
+  mocks.request.mockImplementation(async (path: string) =>
+    path.endsWith("/export") ? { commit: workspace.headCommit, files: appWithCharts } : workspace);
+
+  const exportedBytes = await exportMarketApplication(owner, credentials, "app-charts-consumer", {
+    ...metadata,
+    id: "example:application:charts-consumer",
+  });
+  const exported = readMarketPackage(exportedBytes);
+  const pkgInput = exported.manifest.inputs.find(input => input.type === "package" && input.id === "example:component-package:charts");
+  expect(pkgInput).toMatchObject({
+    type: "package",
+    id: "example:component-package:charts",
+    versionRange: "^1.2.0",
+    scopes: ["deployment", "domain"],
+    uses: ["@example/charts:Badge", "@example/charts:Chart"],
+  });
+
+  // Exported archive is scope-neutral (canonical @example/charts IDs).
+  const appJson = JSON.parse(Buffer.from(exported.files.get("application.json")!).toString("utf8"));
+  expect(appJson.delivery.packages).toEqual(["@example/charts"]);
+  const projJson = JSON.parse(Buffer.from(exported.files.get("projections/chart-view.json")!).toString("utf8"));
+  expect(projJson.componentId).toBe("@example/charts:Chart");
+  const panelJson = JSON.parse(Buffer.from(exported.files.get("panels/home/panel.json")!).toString("utf8"));
+  expect(panelJson.manifest.components["x-badge"]).toBe("@example/charts:Badge");
+  const panelScript = Buffer.from(exported.files.get("panels/home/panel.mjs")!).toString("utf8");
+  expect(panelScript).toContain('"@example/charts:Badge"');
+
+  // Rebind to a deployment-scoped platform component package.
+  const platformInstall = {
+    ...domainChartInstall,
+    instanceId: "55555555-5555-4555-8555-555555555555",
+    scope: { kind: "deployment" as const },
+    products: [
+      { kind: "PLATFORM_COMPONENT_PACKAGE", id: "@example/charts", version: "1.3.0", ownership: "installed" as const, sourceId: "@example/charts" },
+      { kind: "COMPONENT", id: "@example/charts:Chart", version: "1.3.0", ownership: "installed" as const, sourceId: "@example/charts:Chart" },
+      { kind: "COMPONENT", id: "@example/charts:Badge", version: "1.3.0", ownership: "installed" as const, sourceId: "@example/charts:Badge" },
+    ],
+  };
+  const inspected = inspectApplicationPayload(exported.files, sdk);
+  const boundPlatform = parseApplicationSource(bindApplicationInputs(
+    inspected,
+    exported.manifest.inputs,
+    { [pkgInput!.key]: { id: "@example/charts", scope: { kind: "deployment" }, installationId: platformInstall.instanceId } },
+    new Map([[pkgInput!.key, platformInstall]]),
+  )) as PackageSource;
+  expect(boundPlatform.application.delivery?.packages).toEqual(["@example/charts"]);
+  expect(boundPlatform.projections[0]!.input.componentId).toBe("@example/charts:Chart");
+  expect(boundPlatform.panels[0]!.input.manifest.components?.["x-badge"]).toBe("@example/charts:Badge");
+  expect(boundPlatform.panels[0]!.input.content.module).toContain('"@example/charts:Badge"');
+
+  // Rebind to a domain-scoped component package.
+  const boundDomain = parseApplicationSource(bindApplicationInputs(
+    inspected,
+    exported.manifest.inputs,
+    { [pkgInput!.key]: { id: "domain-package:@example/charts", scope: { kind: "domain", domainId: owner.domainId }, installationId: domainChartInstall.instanceId } },
+    new Map([[pkgInput!.key, domainChartInstall]]),
+  )) as PackageSource;
+  expect(boundDomain.application.delivery?.packages).toEqual(["domain-package:@example/charts"]);
+  expect(boundDomain.projections[0]!.input.componentId).toBe("domain-package:@example/charts:Chart");
+  expect(boundDomain.panels[0]!.input.manifest.components?.["x-badge"]).toBe("domain-package:@example/charts:Badge");
+  expect(boundDomain.panels[0]!.input.content.module).toContain('"domain-package:@example/charts:Badge"');
 });

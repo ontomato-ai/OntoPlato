@@ -86,13 +86,13 @@ export class MarketInstaller {
       };
       let ownerApplied = false;
       try {
-        const { restartRequired, ...facts } = await owner.installOrReplace({ ...context, prepared, installation, dependencies });
+        const { restartRequired, guidance, ...facts } = await owner.installOrReplace({ ...context, prepared, installation, dependencies });
         ownerApplied = true;
         const record = { ...installation, ...facts };
         const saved = owner.recording === "transactional" ? record :
           await this.storage.save(actor.credentials, record, context.previous !== undefined);
         installed.set(id, saved);
-        completed.push({ installation: saved, restartRequired });
+        completed.push({ installation: saved, restartRequired, ...(guidance && { guidance }) });
       } catch (cause) {
         throw new MarketApplyFailure(completed, step.artifact, ownerApplied, cause);
       }
@@ -147,12 +147,24 @@ export class MarketInstaller {
     }
     const available = packages.map(item => item.manifest);
     const drafts = new Map<MarketPackage, PlannedPackage>();
+    let scopedInstallations: readonly MarketInstallation[] | undefined;
+    const findSingleInstancePrevious = async (packageFile: MarketPackage): Promise<MarketInstallation | undefined> => {
+      if (packageFile === root && previous) return previous;
+      if (packageFile.manifest.kind === "application") return undefined;
+      scopedInstallations ??= (await this.storage.list(actor.credentials))?.installations ?? [];
+      const existing = scopedInstallations.find(item => item.id === packageFile.manifest.id);
+      if (existing && existing.version === packageFile.manifest.version
+          && existing.checksum !== packageFile.manifest.checksum) {
+        throw new HttpError(409, marketText(locale, "upgradeMismatch"), "MARKET_UPGRADE_MISMATCH");
+      }
+      return existing;
+    };
     const graph = await resolveMarketDependencies(root, packages, actor.scope.kind, this.platformVersion(), async packageFile => {
       let draft = drafts.get(packageFile);
       if (!draft) {
         draft = await this.preflightPackage({
           actor, package: packageFile, available,
-          previous: packageFile === root ? previous : undefined,
+          previous: await findSingleInstancePrevious(packageFile),
           choices: request.choices?.[packageFile.manifest.id] ?? {},
         });
         drafts.set(packageFile, draft);

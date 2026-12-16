@@ -15,6 +15,7 @@ import { runPlatformUpgradePreflight } from "../../services/market/upgrade-prefl
 import { MARKET_PACKAGE_BYTE_LIMIT } from "../../services/market/manifest";
 import { HttpError } from "../../utils/errors";
 import { credentialsFromRequest, refuseAgentExecution, type AuthenticatedRequest } from "../../utils/request-identity";
+import { createDeploymentMarketRouter } from "./market-deployment";
 
 const instanceIdSchema = z.string().uuid();
 const upload = boundedMultipartSelection("packages", MARKET_PACKAGE_BYTE_LIMIT, PANEL_UPLOAD_MAX_FILES, 1);
@@ -96,6 +97,7 @@ export function createMarketRouter() {
     refuseAgentExecution(req);
     next();
   });
+  router.use("/deployment", createDeploymentMarketRouter());
   router.get(MARKET_ROUTES.installations, handle(async ({ credentials }, _req, res) => {
     res.set("Cache-Control", "no-store").json(await readMarketInventory(credentials));
   }));

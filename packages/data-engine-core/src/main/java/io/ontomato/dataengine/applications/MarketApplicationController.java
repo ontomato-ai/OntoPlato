@@ -77,6 +77,13 @@ class MarketApplicationController {
         service.transfer(id, marketActor(request));
     }
 
+    @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
+    @PostMapping("/adopt")
+    public Installation adopt(@PathVariable("id") String id, @RequestBody MarketApplicationService.Adoption input,
+            HttpServletRequest request) {
+        return service.adopt(id, input, marketActor(request));
+    }
+
     private User marketActor(HttpServletRequest request) {
         requireInteractiveWorkbench(request);
         return management.require(MarketInstallationController.CHANGE);

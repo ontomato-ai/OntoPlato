@@ -10,6 +10,8 @@ export const MARKET_OPERATIONS = {
   uninstall: "market.uninstall",
   exportApplication: "market.exportApplication",
   localMaintenance: "market.localMaintenance",
+  adopt: "market.adopt",
+  adoptSource: "market.adoptSource",
 } as const;
 
 export const MARKET_PATH = "/api/market";
@@ -24,6 +26,28 @@ export const MARKET_ROUTES = {
   previewApplicationExport: "/applications/:appId/export-preview",
   transferApplication: "/applications/:appId/local-maintenance",
   platformUpgradePreflight: "/platform-upgrade-preflight",
+} as const;
+
+export const MARKET_DEPLOYMENT_PATH = "/api/market/deployment";
+export const MARKET_DEPLOYMENT_ROUTES = {
+  sources: "/sources",
+  catalog: "/catalog",
+  catalogEntry: "/catalog/:source/:id",
+  catalogVersions: "/catalog/:source/:id/versions",
+  catalogPlan: "/catalog/plan",
+  downloadBundle: "/catalog/bundle",
+  installations: "/installations",
+  inspect: "/inspect",
+  preflight: "/preflight",
+  apply: "/apply",
+  preflightSource: "/source/preflight",
+  applySource: "/source/apply",
+  upgradeCandidates: "/installations/:instanceId/upgrade-candidates",
+  uninstallPreflight: "/installations/:instanceId/uninstall-preflight",
+  uninstall: "/installations/:instanceId",
+  adoptable: "/adoptable",
+  adoptPreflight: "/adopt/preflight",
+  adopt: "/adopt",
 } as const;
 
 const name = z.string().min(1);
@@ -236,6 +260,69 @@ export const marketApplyRequestSchema = z.discriminatedUnion("operation", [
   operation.extend({ operation: z.literal("upgrade"), instanceId: z.string().uuid() }).strict(),
 ]);
 
+export const marketApplySourceRequestSchema = z.discriminatedUnion("operation", [
+  operation.extend({
+    operation: z.literal("install"),
+    source: marketSourceLevelSchema,
+    coordinates: z.array(marketCatalogCoordinateSchema).min(1),
+  }).strict(),
+  operation.extend({
+    operation: z.literal("upgrade"),
+    instanceId: z.string().uuid(),
+    source: marketSourceLevelSchema,
+    coordinates: z.array(marketCatalogCoordinateSchema).min(1),
+  }).strict(),
+]);
+
+export const marketSourcePreflightRequestSchema = z.discriminatedUnion("operation", [
+  z.object({
+    operation: z.literal("install"),
+    source: marketSourceLevelSchema,
+    id: marketIdSchema,
+    version: name,
+    choices: z.record(z.string(), marketChoicesSchema).optional(),
+  }).strict(),
+  z.object({
+    operation: z.literal("upgrade"),
+    instanceId: z.string().uuid(),
+    source: marketSourceLevelSchema,
+    id: marketIdSchema,
+    version: name,
+    choices: z.record(z.string(), marketChoicesSchema).optional(),
+  }).strict(),
+]);
+
+export const marketAdoptableKindSchema = z.enum(["component-package", "skill", "application"]);
+export const marketAdoptableAssetSchema = z.object({
+  kind: marketAdoptableKindSchema,
+  assetId: name,
+  label: name,
+  version: name.optional(),
+  revision: z.number().int().positive().optional(),
+  digest: name.optional(),
+  members: z.array(name).optional(),
+}).strict();
+
+export const marketAdoptRequestSchema = z.object({
+  kind: marketAdoptableKindSchema,
+  assetId: name,
+  source: marketCatalogCoordinateSchema.optional(),
+  inputs: z.record(z.string(), marketInputTargetSchema.nullable()).optional(),
+}).strict();
+
+export const marketPostInstallTargetSchema = z.object({
+  className: name,
+  primaryKey: name,
+  label: name,
+  editable: z.boolean().optional(),
+}).strict();
+
+export const marketPostInstallGuidanceSchema = z.object({
+  message: name,
+  settingsPath: name,
+  targets: z.array(marketPostInstallTargetSchema),
+}).strict();
+
 const marketProductSchema = z.object({
   kind: name,
   id: name,
@@ -282,10 +369,13 @@ export const marketApplicationExportRequestSchema = z.object({
 }).strict();
 
 export type MarketApplyRequest = z.infer<typeof marketApplyRequestSchema>;
-export type MarketApplySourceRequest = MarketApplyRequest & {
-  source: z.infer<typeof marketSourceLevelSchema>;
-  coordinates: MarketCatalogCoordinate[];
-};
+export type MarketApplySourceRequest = z.infer<typeof marketApplySourceRequestSchema>;
+export type MarketSourcePreflightRequest = z.infer<typeof marketSourcePreflightRequestSchema>;
+export type MarketAdoptableKind = z.infer<typeof marketAdoptableKindSchema>;
+export type MarketAdoptableAsset = z.infer<typeof marketAdoptableAssetSchema>;
+export type MarketAdoptRequest = z.infer<typeof marketAdoptRequestSchema>;
+export type MarketPostInstallTarget = z.infer<typeof marketPostInstallTargetSchema>;
+export type MarketPostInstallGuidance = z.infer<typeof marketPostInstallGuidanceSchema>;
 export type MarketCatalogCoordinate = z.infer<typeof marketCatalogCoordinateSchema>;
 export type MarketCatalogPlanRequestBody = z.infer<typeof marketCatalogPlanRequestSchema>;
 export type MarketSourceStatus = z.infer<typeof marketSourceStatusSchema>;
@@ -421,6 +511,42 @@ export interface MarketApplyResponse {
 export interface MarketInstallReceipt {
   installation: MarketInstallation;
   restartRequired: boolean;
+  guidance?: MarketPostInstallGuidance;
+}
+
+export interface MarketAdoptPreflightResponse {
+  ok: boolean;
+  asset: MarketAdoptableAsset;
+  artifact?: MarketPackageSummary;
+  issues: readonly MarketIssue[];
+  impacts: readonly MarketIssue[];
+}
+
+export interface MarketAdoptResponse {
+  installation: MarketInstallation;
+}
+
+export interface MarketDeploymentSourcesResponse {
+  publicConfigured: boolean;
+  privateConfigured: boolean;
+  platformVersion: string;
+  platformCoreVersion: string | null;
+}
+
+export interface MarketUpgradeCandidateSummary {
+  source: z.infer<typeof marketSourceLevelSchema>;
+  version: string;
+  platformRange: string;
+  title: string;
+  description: string;
+  compatible: boolean | null;
+}
+
+export interface MarketUpgradeCandidatesResponse {
+  installation: MarketInstallation;
+  recommendedVersion: string | null;
+  candidates: readonly MarketUpgradeCandidateSummary[];
+  sourceErrors: readonly string[];
 }
 
 export interface MarketUninstallReceipt {

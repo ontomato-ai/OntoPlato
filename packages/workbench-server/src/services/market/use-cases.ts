@@ -4,6 +4,8 @@ import { normalizeErrorBody } from "../../utils/error-normalizer";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import { applicationMarketOwner, applicationMarketCall } from "../app-builder/market-owner";
+import { componentPackageMarketOwner } from "../component-packages/market-owner";
+import { skillMarketOwner } from "../skills/market-owner";
 import { readFirstPublicationOptions } from "../product-governance/authorization";
 import { MarketApplyFailure, MarketInstaller } from "./installer";
 import { javaMarketInstallations, readMarketAccess } from "./installation-store";
@@ -13,12 +15,16 @@ import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values
 import { PANEL_UPLOAD_MAX_FILES, type PanelFileInput } from "@ontomato/contracts/panel-upload";
 import type { PanelUploadedFile } from "../product-panels/upload-store";
 import {
-  isMarketBundleArchive, MARKET_PACKAGE_BYTE_LIMIT, MarketPackageError, MarketPlatformVersionError,
+  isMarketBundleArchive, MARKET_PACKAGE_BYTE_LIMIT, marketKindOf, MarketPackageError, MarketPlatformVersionError,
   parseMarketPackageArchive, readMarketArchive, readMarketPackage, type MarketKind, type MarketPackage,
 } from "./manifest";
 import type { MarketOwner } from "./owners";
 
-const marketOwners = new Map<MarketKind, MarketOwner>([["application", applicationMarketOwner]]);
+const marketOwners = new Map<MarketKind, MarketOwner>([
+  ["application", applicationMarketOwner],
+  ["component-package", componentPackageMarketOwner],
+  ["skill", skillMarketOwner],
+]);
 export const marketInstaller = new MarketInstaller(marketOwners, javaMarketInstallations, () => readBuildInfo().version);
 
 export function hasMarketOwner(kind: MarketKind): boolean {
@@ -196,7 +202,9 @@ export async function prepareMarketForm(caller: MarketCaller, selection: {
       problem = formatMarketPlanProblem(error, locale);
     }
   }
-  const publication = !instanceId && actor.scope.kind === "domain" ? await readFirstPublicationOptions(caller.credentials) : undefined;
+  const needsPublication = !instanceId && actor.scope.kind === "domain"
+    && (!selected || marketKindOf(selected.id) !== "skill");
+  const publication = needsPublication ? await readFirstPublicationOptions(caller.credentials) : undefined;
   return describeMarketPrepare({
     references: selection.references, instanceId, incoming, selected, roots,
     showRootPicker: autoRoot === undefined && roots.length > 0,

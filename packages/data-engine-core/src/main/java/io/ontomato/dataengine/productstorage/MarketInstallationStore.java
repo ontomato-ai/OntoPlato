@@ -36,6 +36,8 @@ public class MarketInstallationStore {
     public record Product(String kind, String id, String version, String ownership,
             @JsonInclude(JsonInclude.Include.NON_NULL) String sourceId) {}
     public record Grant(String policyId, String targetKind, String targetId, String verb) {}
+    public record PackageFacts(UUID instanceId, String id, String title, String version, String platformRange,
+                               String checksum, String sourceLevel, String acquisition, Map<String, JsonNode> inputs) {}
     public record Facts(String id, @JsonInclude(JsonInclude.Include.NON_NULL) String title,
                         String version, String platformRange, String checksum, String sourceLevel,
                         String acquisition, Map<String, JsonNode> inputs, List<Product> products, List<Grant> grants) {}
@@ -43,7 +45,10 @@ public class MarketInstallationStore {
 
     private static final String COLUMNS = "instance_id, domain_id, facts";
     private static final String SCOPE = "domain_id IS NOT DISTINCT FROM ?";
-    private static final Set<String> TRANSACTIONAL_PRODUCT_KINDS = Set.of("APPLICATION", "ENTRY", "PANEL", "PROJECTION");
+    private static final Set<String> TRANSACTIONAL_PRODUCT_KINDS = Set.of(
+            "APPLICATION", "ENTRY", "PANEL", "PROJECTION",
+            "COMPONENT_PACKAGE", "PLATFORM_COMPONENT_PACKAGE", "DOMAIN_COMPONENT_PACKAGE",
+            "COMPONENT", "SKILL");
 
     @Transactional
     public Installation createFromWorkbench(Installation installation) {
@@ -127,6 +132,22 @@ public class MarketInstallationStore {
                 + " AND facts->'products' @> jsonb_build_array(jsonb_build_object("
                 + "'kind', ?::text, 'id', ?::text, 'ownership', 'installed'))",
                 this::read, domainId, kind, id);
+    }
+
+    /** Finds installations in the scope matching the market package identifier. */
+    public List<Installation> findByMarketId(String domainId, String marketId) {
+        return db.query("SELECT " + COLUMNS + " FROM market_installation WHERE " + SCOPE
+                + " AND facts->>'id' = ? ORDER BY instance_id",
+                this::read, domainId, marketId);
+    }
+
+    /** Removes any installation records that introduced the given product when removed or replaced outside the market. */
+    @Transactional
+    public int deleteByProduct(String domainId, String kind, String id) {
+        return db.update("DELETE FROM market_installation WHERE " + SCOPE
+                + " AND facts->'products' @> jsonb_build_array(jsonb_build_object("
+                + "'kind', ?::text, 'id', ?::text, 'ownership', 'installed'))",
+                domainId, kind, id);
     }
 
     public boolean isManagedProduct(String domainId, String kind, String id) {

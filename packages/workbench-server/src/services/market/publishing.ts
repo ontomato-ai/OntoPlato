@@ -250,7 +250,19 @@ async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource
   if (marketManifestEntries(files).length > 0) {
     throw new MarketPackageError(`Payload in ${pkg.relativeDir} must not contain ${MARKET_MANIFEST_NAME}`);
   }
-  const bytes = createMarketPackage(files, pkg.declaration, source);
+  let payload = files;
+  let prefix = "";
+  if (marketKindOf(pkg.id) === "skill" && !files.has("SKILL.md")) {
+    const nestedSkillMd = [...files.keys()].filter(entry => /^[^/]+\/SKILL\.md$/u.test(entry));
+    if (nestedSkillMd.length === 1) {
+      const candidatePrefix = nestedSkillMd[0]!.slice(0, -"SKILL.md".length);
+      if ([...files.keys()].every(entry => entry.startsWith(candidatePrefix))) {
+        prefix = candidatePrefix;
+        payload = new Map([...files].map(([entry, bytes]) => [entry.slice(prefix.length), bytes]));
+      }
+    }
+  }
+  const bytes = createMarketPackage(payload, pkg.declaration, source, prefix);
   return { package: readMarketPackage(bytes), bytes };
 }
 

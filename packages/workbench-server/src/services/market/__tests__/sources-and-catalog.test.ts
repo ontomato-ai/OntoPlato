@@ -617,11 +617,16 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
   });
 
   it("enforces market.read / market.change and owner capability boundaries", async () => {
-    const skill = buildArtifact({ id: "example:skill:only-bundle", kind: "skill", version: "1.0.0", source: "public" });
-    const index: MarketIndex = { source: "public", entries: [skill.entry] };
+    const plugin = buildArtifact({
+      id: "example:identity-plugin:only-bundle",
+      kind: "identity-plugin",
+      version: "1.0.0",
+      source: "public",
+    });
+    const index: MarketIndex = { source: "public", entries: [plugin.entry] };
     const fetchMock = mockFetch(async input => {
       if (String(input).endsWith("/index.json")) return new Response(JSON.stringify(index), { status: 200 });
-      return binaryResponse(skill.bytes);
+      return binaryResponse(plugin.bytes);
     });
     const deps = { env: makeEnv({ includePrivate: false }), fetch: fetchMock };
 
@@ -629,20 +634,20 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       canRead: true, canChange: false, scope: domainScope, installations: [],
     });
     const catalog = await browseMarketCatalog(readerCreds, {}, deps);
-    expect(catalog.items[0]).toMatchObject({ id: "example:skill:only-bundle", installSupported: false });
+    expect(catalog.items[0]).toMatchObject({ id: "example:identity-plugin:only-bundle", installSupported: false });
     const query = panelRecordQuerySchema.parse(marketCatalogQueryResult(catalog.items, catalog.canChange, catalog.diagnostics, "en"));
     expect(query.rows[0]!.fields.installSupported).toBe(false);
     const planForm = panelFormDescriptionSchema.parse(
-      await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:skill:only-bundle" }, {}, deps),
+      await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:identity-plugin:only-bundle" }, {}, deps),
     );
     expect(planForm.save.operation).toBe("market.downloadBundle");
     await expect(downloadMarketBundle(readerCreds, {
-      source: "public", id: "example:skill:only-bundle", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
+      source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0", platformVersion: "5.0.0", scope: "deployment",
     }, deps)).resolves.toMatchObject({ mime: "application/zip" });
     await expect(applyMarketFromSource(caller, {
       operation: "install", source: "public",
-      artifact: { id: "example:skill:only-bundle", version: "1.0.0" },
-      coordinates: [{ source: "public", id: "example:skill:only-bundle", version: "1.0.0" }],
+      artifact: { id: "example:identity-plugin:only-bundle", version: "1.0.0" },
+      coordinates: [{ source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0" }],
     }, deps)).rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
 
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
@@ -650,8 +655,17 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     });
     await expect(applyMarketFromSource(caller, {
       operation: "install", source: "public",
-      artifact: { id: "example:skill:only-bundle", version: "1.0.0" },
-      coordinates: [{ source: "public", id: "example:skill:only-bundle", version: "1.0.0" }],
+      artifact: { id: "example:identity-plugin:only-bundle", version: "1.0.0" },
+      coordinates: [{ source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0" }],
+    }, deps)).rejects.toMatchObject({ status: 422, code: "MARKET_SCOPE_UNSUPPORTED" });
+
+    vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
+      canRead: true, canChange: true, scope: { kind: "deployment" }, installations: [],
+    });
+    await expect(applyMarketFromSource(caller, {
+      operation: "install", source: "public",
+      artifact: { id: "example:identity-plugin:only-bundle", version: "1.0.0" },
+      coordinates: [{ source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0" }],
     }, deps)).rejects.toMatchObject({ status: 422, code: "MARKET_OWNER_UNAVAILABLE" });
 
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
@@ -660,7 +674,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     await expect(browseMarketCatalog(readerCreds, {}, deps))
       .rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
     await expect(downloadMarketBundle(readerCreds, {
-      source: "public", id: "example:skill:only-bundle", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
+      source: "public", id: "example:identity-plugin:only-bundle", version: "1.0.0", platformVersion: "5.0.0", scope: "deployment",
     }, deps)).rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
 
     const { marketPanelOperations } = await import("../panel-capability");
@@ -674,14 +688,14 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     })).toBeDefined();
     expect(applySource.availability?.refuse({
       shared: undefined,
-      facts: { change: true, installSupported: false, kind: "skill", installUnavailableReason: "No market owner supports skill" },
+      facts: { change: true, installSupported: false, kind: "identity-plugin", installUnavailableReason: "No market owner supports identity-plugin" },
       target: null,
       params: {},
       locale: "en",
-    })).toEqual({ reason: "No market owner supports skill" });
+    })).toEqual({ reason: "No market owner supports identity-plugin" });
   });
 
-  it("registers only the simplified S2 market reads matching the platform read contracts", async () => {
+  it("registers the declared market reads matching the platform read contracts", async () => {
     const { MARKET } = await import("@ontomato/contracts/market");
     const { productCatalogueTypes } = await import("@ontomato/contracts/read-owners/products");
     const { marketDataReads } = await import("../panel-capability");
@@ -690,12 +704,15 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     expect(registered).toEqual(declared);
     expect(declared).toEqual([
       "access",
+      "adoptable",
       "catalog",
       "catalogEntry",
       "catalogPlan",
       "catalogVersions",
       "inventory",
       "prepare",
+      "prepareAdopt",
+      "prepareAdoptSource",
       "prepareSource",
       "prepareUpgrade",
       "uninstallPreflight",

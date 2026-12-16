@@ -169,7 +169,36 @@ class MarketInstallationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(domainInstallation("projection")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MARKET_OWNER_TRANSACTION_REQUIRED"));
+        for (String kind : List.of("PLATFORM_COMPONENT_PACKAGE", "DOMAIN_COMPONENT_PACKAGE", "COMPONENT", "SKILL")) {
+            requests.perform(post(BASE + "/create").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON).content(domainInstallation(kind)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("MARKET_OWNER_TRANSACTION_REQUIRED"));
+        }
         verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void dependencyInventoryAllowsReadersToListDomainAndDeploymentDependencies() throws Exception {
+        when(user.getId()).thenReturn("reader");
+        when(user.getDomainId()).thenReturn("domain-a");
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+        var subject = mock(AuthorizationService.SubjectContext.class);
+        when(authorization.resolveSubject(any())).thenReturn(subject);
+        when(authorization.decideManagement(subject, List.of(MarketInstallationController.READ, MarketInstallationController.CHANGE)))
+                .thenReturn(java.util.Map.of(
+                        MarketInstallationController.READ, new AuthorizationService.Decision(true, null, null),
+                        MarketInstallationController.CHANGE, new AuthorizationService.Decision(false, "MANAGEMENT_FORBIDDEN", "Denied")));
+        var json = new ObjectMapper();
+        var domainApp = json.readValue(domainInstallation("APPLICATION"), Installation.class);
+        var deploymentPkg = json.readValue(DEPLOYMENT_INSTALLATION, Installation.class);
+        when(storage.list("domain-a")).thenReturn(List.of(domainApp));
+        when(storage.list(null)).thenReturn(List.of(deploymentPkg));
+
+        http.perform(post(BASE + "/dependency-inventory").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
     }
 
     @Test

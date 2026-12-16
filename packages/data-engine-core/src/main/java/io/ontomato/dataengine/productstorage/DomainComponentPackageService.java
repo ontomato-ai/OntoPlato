@@ -7,12 +7,19 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.bean.AuditLog;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dao.AuditLogDao;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.Facts;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.Grant;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.PackageFacts;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.Product;
 import io.ontomato.dataengine.service.ComponentReferences;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,19 +44,28 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @Service
 public class DomainComponentPackageService {
+    public static final String PRODUCT_KIND = "DOMAIN_COMPONENT_PACKAGE";
     private static final Pattern DIGEST = Pattern.compile("^[0-9a-f]{64}$");
     private static final Pattern ENTRY_SUBPATH = Pattern.compile("^[a-zA-Z0-9._/-]+$");
     private static final int MAX_RESOLVE_BATCH = 200;
 
+    public record PackageListInput(String domainId) {}
+    public record PackageListResult(List<JsonNode> releases) {}
     public record PublicationAccess(String kind, String policyId) {}
     public record PrepareInput(String domainId, String name, String operation, PublicationAccess publicationAccess) {}
     public record PrepareResult(@JsonInclude(JsonInclude.Include.ALWAYS) JsonNode current) {}
 
     public record SaveMetadata(String domainId, String expectedDigest, JsonNode release,
                                Map<String, List<String>> memberFiles, PublicationAccess publicationAccess) {}
+    public record MarketSaveMetadata(String domainId, String expectedDigest, JsonNode release,
+                                     Map<String, List<String>> memberFiles, PublicationAccess publicationAccess,
+                                     PackageFacts artifact) {}
     public record PackageSummary(String name, String version, String digest, List<String> componentIds) {}
+    public record MarketSaveResult(PackageSummary summary, Installation installation) {}
 
     public record DeleteInput(String domainId, String name, String expectedDigest) {}
+    public record MarketDeleteInput(String domainId, UUID instanceId, String name, String expectedDigest) {}
+    public record MarketAdoptInput(String domainId, String name, String expectedDigest, PackageFacts artifact) {}
 
     public record ResolveInput(String domainId, List<String> componentIds) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -71,6 +87,8 @@ public class DomainComponentPackageService {
     private final TransactionTemplate transactions;
     private final AuthorizationService authorization;
     private final AuthorizationPolicies policies;
+    private final JdbcAuthorizationStore grants;
+    private final MarketInstallationStore installations;
     private final AuditLogDao audit;
     private final ObjectMapper json;
 
@@ -81,6 +99,8 @@ public class DomainComponentPackageService {
             TransactionTemplate transactions,
             AuthorizationService authorization,
             AuthorizationPolicies policies,
+            JdbcAuthorizationStore grants,
+            MarketInstallationStore installations,
             AuditLogDao audit,
             ObjectMapper json) {
         this.packages = packages;
@@ -89,8 +109,22 @@ public class DomainComponentPackageService {
         this.transactions = transactions;
         this.authorization = authorization;
         this.policies = policies;
+        this.grants = grants;
+        this.installations = installations;
         this.audit = audit;
         this.json = json;
+    }
+
+    static String packageProductId(String name) {
+        return "domain-package:" + name;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PackageListResult list(String domainId) {
+        requireDomain(domainId);
+        return new PackageListResult(packages.listPackages(domainId).stream()
+                .map(DomainComponentPackageStore.PackageRecord::release)
+                .toList());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -132,103 +166,70 @@ public class DomainComponentPackageService {
         return transactions.execute(tx -> {
             String domainId = metadata.domainId();
             products.lockDomain(domainId);
+            var summary = persistPackage(domainId, metadata.expectedDigest(), metadata.release(),
+                    validated, validatedFiles, selection, subject, null);
+            installations.deleteByProduct(domainId, PRODUCT_KIND, packageProductId(validated.name()));
+            return summary;
+        });
+    }
 
-            requireAllowed(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.COMPONENT)));
-            var existing = packages.findPackage(domainId, validated.name());
-            var existingMembers = existing == null
-                    ? List.<DomainComponentPackageStore.MemberRecord>of()
-                    : packages.findMembersByPackage(domainId, validated.name());
+    public MarketSaveResult marketSave(MarketSaveMetadata metadata, Map<String, byte[]> files, SubjectContext subject) {
+        if (metadata == null || metadata.artifact() == null) {
+            throw invalidRequest("Market package save metadata and artifact facts are required.");
+        }
+        requireDomain(metadata.domainId());
+        if (metadata.expectedDigest() != null && !isValidDigest(metadata.expectedDigest())) {
+            throw invalidRequest("Expected digest must be a 64-character lowercase SHA-256 hex string.");
+        }
+        var selection = parsePublicationAccess(metadata.publicationAccess());
+        var validatedFiles = validateUploadedFiles(files);
+        var validated = validateRelease(metadata.release(), metadata.memberFiles(), validatedFiles);
+        var artifact = metadata.artifact();
 
-            if (existing != null) {
-                requireEditAll(subject, existingMembers);
-            }
-            if (existing == null) {
-                if (metadata.expectedDigest() != null) {
-                    throw revisionConflict("Package does not exist in this domain: " + validated.name());
+        return transactions.execute(tx -> {
+            String domainId = metadata.domainId();
+            products.lockDomain(domainId);
+
+            String productId = packageProductId(validated.name());
+            var slotOwners = installations.findByProduct(domainId, PRODUCT_KIND, productId);
+            Installation prior = null;
+            if (!slotOwners.isEmpty()) {
+                var owner = slotOwners.getFirst();
+                if (!owner.facts().id().equals(artifact.id())) {
+                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_SLOT_CONFLICT",
+                            "Domain component package '" + validated.name() + "' is already managed by " + owner.facts().id());
                 }
-            } else if (metadata.expectedDigest() == null || !metadata.expectedDigest().equals(existing.digest())) {
-                throw revisionConflict("Package digest has changed: " + validated.name());
-            }
-
-            validateFirstPublication(subject, selection);
-
-            var existingById = new LinkedHashMap<String, DomainComponentPackageStore.MemberRecord>();
-            for (var member : existingMembers) {
-                existingById.put(member.componentId(), member);
-            }
-            var nextIds = new LinkedHashSet<String>();
-            for (var member : validated.members()) {
-                nextIds.add(member.fullId());
-            }
-
-            var added = new ArrayList<DeclaredMember>();
-            var retained = new ArrayList<DeclaredMember>();
-            for (var member : validated.members()) {
-                if (existingById.containsKey(member.fullId())) {
-                    retained.add(member);
-                } else {
-                    added.add(member);
+                if (!owner.instanceId().equals(artifact.instanceId())) {
+                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_UPGRADE_MISMATCH",
+                            "Domain component package installation changed");
                 }
+                prior = owner;
             }
-            var removed = existingMembers.stream()
-                    .filter(member -> !nextIds.contains(member.componentId()))
-                    .toList();
-
-            for (var member : added) {
-                var key = new Key(domainId, Kind.COMPONENT, member.fullId());
-                if (products.sharedIdTaken(key)) {
-                    throw new Failure(HttpStatus.CONFLICT, "ID_CONFLICT",
-                            "Component ID is already taken: " + member.fullId(), null);
+            for (var existingById : installations.findByMarketId(domainId, artifact.id())) {
+                if (prior == null || !existingById.instanceId().equals(prior.instanceId())) {
+                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_SLOT_CONFLICT",
+                            "Market package " + artifact.id() + " is already installed in this domain.");
                 }
             }
 
-            if (!removed.isEmpty()) {
-                var removedIds = removed.stream().map(DomainComponentPackageStore.MemberRecord::componentId).toList();
-                var usedBy = storage.componentReferences(domainId, removedIds, subject);
-                if (usedBy != null) {
-                    throw new Failure(HttpStatus.CONFLICT, "OBJECT_IN_USE",
-                            "Removed package component is still in use: " + String.join(", ", removedIds), usedBy);
+            var createdGrants = new ArrayList<Grant>();
+            var summary = persistPackage(domainId, metadata.expectedDigest(), metadata.release(),
+                    validated, validatedFiles, selection, subject, createdGrants);
+            if (prior != null && grants != null) {
+                var currentIds = new LinkedHashSet<>(summary.componentIds());
+                for (var grant : prior.facts().grants()) {
+                    if (currentIds.contains(grant.targetId())
+                            && grants.policyObjectGrants(domainId, grant.policyId()).stream()
+                                    .anyMatch(row -> matchesGrant(grant, row))) {
+                        createdGrants.add(grant);
+                    }
                 }
             }
-
-            packages.upsertPackage(domainId, validated.name(), validated.version(), validated.digest(),
-                    writeJson(metadata.release()));
-            packages.replaceFiles(domainId, validated.name(), validatedFiles);
-
-            for (var member : removed) {
-                var key = new Key(domainId, Kind.COMPONENT, member.componentId());
-                packages.deleteMember(domainId, member.componentId());
-                policies.retireObject(componentTarget(domainId, member.componentId()));
-                products.delete(key);
-                audit(key, subject, AuditLog.OPERATION_DEL);
-            }
-
-            for (var member : retained) {
-                var prev = existingById.get(member.fullId());
-                var key = new Key(domainId, Kind.COMPONENT, member.fullId());
-                products.update(key, prev.ownerId(), member.declarationId(), "ACTIVE",
-                        memberPointerJson(validated.name(), member.declarationId(), validated.digest()));
-                packages.upsertMember(domainId, validated.name(), member.fullId(), member.declarationId(),
-                        writeJson(validated.memberFiles().get(member.fullId())));
-                audit(key, subject, AuditLog.OPERATION_UPD);
-            }
-
-            String actorId = subject.identity().userId();
-            for (var member : added) {
-                var key = new Key(domainId, Kind.COMPONENT, member.fullId());
-                products.insert(key, actorId, member.declarationId(), "ACTIVE", 1,
-                        memberPointerJson(validated.name(), member.declarationId(), validated.digest()),
-                        null, null, false);
-                packages.upsertMember(domainId, validated.name(), member.fullId(), member.declarationId(),
-                        writeJson(validated.memberFiles().get(member.fullId())));
-                if (selection != null && selection.kind() != AuthorizationPolicies.Audience.self) {
-                    applyFirstPublication(subject, componentTarget(domainId, member.fullId()), actorId, selection);
-                }
-                audit(key, subject, AuditLog.OPERATION_ADD);
-            }
-
-            var componentIds = validated.members().stream().map(DeclaredMember::fullId).toList();
-            return new PackageSummary(validated.name(), validated.version(), validated.digest(), componentIds);
+            var facts = buildFacts(artifact, validated.name(), validated.version(), validated.members(),
+                    createdGrants.stream().distinct().toList());
+            var record = new Installation(artifact.instanceId(), domainId, facts);
+            var saved = prior == null ? installations.create(record) : installations.update(record);
+            return new MarketSaveResult(summary, saved);
         });
     }
 
@@ -243,33 +244,256 @@ public class DomainComponentPackageService {
         transactions.executeWithoutResult(tx -> {
             String domainId = input.domainId();
             products.lockDomain(domainId);
+            removePackage(domainId, input.name(), input.expectedDigest(), subject);
+            installations.deleteByProduct(domainId, PRODUCT_KIND, packageProductId(input.name()));
+        });
+    }
+
+    public void marketDelete(MarketDeleteInput input, SubjectContext subject) {
+        if (input == null || input.instanceId() == null) {
+            throw invalidRequest("Market delete request and instanceId are required.");
+        }
+        requireDomain(input.domainId());
+        requirePackageName(input.name());
+        if (!isValidDigest(input.expectedDigest())) {
+            throw invalidRequest("Expected digest must be a 64-character lowercase SHA-256 hex string.");
+        }
+
+        transactions.executeWithoutResult(tx -> {
+            String domainId = input.domainId();
+            products.lockDomain(domainId);
+            var prior = installations.get(domainId, input.instanceId());
+            String productId = packageProductId(input.name());
+            boolean ownsPackage = prior.facts().products().stream().anyMatch(product ->
+                    PRODUCT_KIND.equals(product.kind()) && productId.equals(product.id())
+                            && "installed".equals(product.ownership()));
+            if (!ownsPackage) {
+                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_UPGRADE_MISMATCH",
+                        "Installation does not own domain component package: " + input.name());
+            }
+            removePackage(domainId, input.name(), input.expectedDigest(), subject);
+            installations.delete(domainId, input.instanceId());
+        });
+    }
+
+    public Installation marketAdopt(MarketAdoptInput input, SubjectContext subject) {
+        if (input == null || input.artifact() == null) {
+            throw invalidRequest("Market adopt request and artifact facts are required.");
+        }
+        requireDomain(input.domainId());
+        requirePackageName(input.name());
+        if (!isValidDigest(input.expectedDigest())) {
+            throw invalidRequest("Expected digest must be a 64-character lowercase SHA-256 hex string.");
+        }
+        var artifact = input.artifact();
+
+        return transactions.execute(tx -> {
+            String domainId = input.domainId();
+            products.lockDomain(domainId);
 
             var existing = packages.findPackage(domainId, input.name());
             if (existing == null) throw packageNotFound(input.name());
-
-            var members = packages.findMembersByPackage(domainId, input.name());
-            requireEditAll(subject, members);
-
             if (!input.expectedDigest().equals(existing.digest())) {
                 throw revisionConflict("Package digest has changed: " + input.name());
             }
+            var members = packages.findMembersByPackage(domainId, input.name());
+            requireEditAll(subject, members);
 
-            var memberIds = members.stream().map(DomainComponentPackageStore.MemberRecord::componentId).toList();
-            var usedBy = storage.componentReferences(domainId, memberIds, subject);
+            String productId = packageProductId(input.name());
+            if (!installations.findByProduct(domainId, PRODUCT_KIND, productId).isEmpty()) {
+                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
+                        "Domain component package is already managed by the market: " + input.name());
+            }
+            if (!installations.findByMarketId(domainId, artifact.id()).isEmpty()) {
+                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_INSTALLED",
+                        "Market package is already installed in this domain: " + artifact.id());
+            }
+
+            var productRecords = new ArrayList<Product>(members.size() + 1);
+            productRecords.add(new Product(PRODUCT_KIND, productId, existing.version(), "installed", existing.name()));
+            for (var member : members) {
+                productRecords.add(new Product("COMPONENT", member.componentId(), existing.version(), "installed",
+                        member.declarationId()));
+            }
+            var facts = new Facts(artifact.id(), artifact.title(), artifact.version(), artifact.platformRange(),
+                    artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(),
+                    artifact.inputs() == null ? Map.of() : artifact.inputs(),
+                    List.copyOf(productRecords), List.of());
+            return installations.create(new Installation(artifact.instanceId(), domainId, facts));
+        });
+    }
+
+    private PackageSummary persistPackage(
+            String domainId,
+            String expectedDigest,
+            JsonNode release,
+            ValidatedRelease validated,
+            Map<String, byte[]> validatedFiles,
+            AuthorizationPolicies.Selection selection,
+            SubjectContext subject,
+            List<Grant> createdGrants) {
+        requireAllowed(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.COMPONENT)));
+        var existing = packages.findPackage(domainId, validated.name());
+        var existingMembers = existing == null
+                ? List.<DomainComponentPackageStore.MemberRecord>of()
+                : packages.findMembersByPackage(domainId, validated.name());
+
+        if (existing != null) {
+            requireEditAll(subject, existingMembers);
+        }
+        if (existing == null) {
+            if (expectedDigest != null) {
+                throw revisionConflict("Package does not exist in this domain: " + validated.name());
+            }
+        } else if (expectedDigest == null || !expectedDigest.equals(existing.digest())) {
+            throw revisionConflict("Package digest has changed: " + validated.name());
+        }
+
+        validateFirstPublication(subject, selection);
+
+        var existingById = new LinkedHashMap<String, DomainComponentPackageStore.MemberRecord>();
+        for (var member : existingMembers) {
+            existingById.put(member.componentId(), member);
+        }
+        var nextIds = new LinkedHashSet<String>();
+        for (var member : validated.members()) {
+            nextIds.add(member.fullId());
+        }
+
+        var added = new ArrayList<DeclaredMember>();
+        var retained = new ArrayList<DeclaredMember>();
+        for (var member : validated.members()) {
+            if (existingById.containsKey(member.fullId())) {
+                retained.add(member);
+            } else {
+                added.add(member);
+            }
+        }
+        var removed = existingMembers.stream()
+                .filter(member -> !nextIds.contains(member.componentId()))
+                .toList();
+
+        for (var member : added) {
+            var key = new Key(domainId, Kind.COMPONENT, member.fullId());
+            if (products.sharedIdTaken(key)) {
+                throw new Failure(HttpStatus.CONFLICT, "ID_CONFLICT",
+                        "Component ID is already taken: " + member.fullId(), null);
+            }
+        }
+
+        if (!removed.isEmpty()) {
+            var removedIds = removed.stream().map(DomainComponentPackageStore.MemberRecord::componentId).toList();
+            var usedBy = storage.componentReferences(domainId, removedIds, subject);
             if (usedBy != null) {
                 throw new Failure(HttpStatus.CONFLICT, "OBJECT_IN_USE",
-                        "Component package is still in use: " + input.name(), usedBy);
+                        "Removed package component is still in use: " + String.join(", ", removedIds), usedBy);
             }
+        }
 
-            for (var member : members) {
-                var key = new Key(domainId, Kind.COMPONENT, member.componentId());
-                packages.deleteMember(domainId, member.componentId());
-                policies.retireObject(componentTarget(domainId, member.componentId()));
-                products.delete(key);
-                audit(key, subject, AuditLog.OPERATION_DEL);
+        packages.upsertPackage(domainId, validated.name(), validated.version(), validated.digest(),
+                writeJson(release));
+        packages.replaceFiles(domainId, validated.name(), validatedFiles);
+
+        for (var member : removed) {
+            var key = new Key(domainId, Kind.COMPONENT, member.componentId());
+            packages.deleteMember(domainId, member.componentId());
+            policies.retireObject(componentTarget(domainId, member.componentId()));
+            products.delete(key);
+            audit(key, subject, AuditLog.OPERATION_DEL);
+        }
+
+        for (var member : retained) {
+            var prev = existingById.get(member.fullId());
+            var key = new Key(domainId, Kind.COMPONENT, member.fullId());
+            products.update(key, prev.ownerId(), member.declarationId(), "ACTIVE",
+                    memberPointerJson(validated.name(), member.declarationId(), validated.digest()));
+            packages.upsertMember(domainId, validated.name(), member.fullId(), member.declarationId(),
+                    writeJson(validated.memberFiles().get(member.fullId())));
+            audit(key, subject, AuditLog.OPERATION_UPD);
+        }
+
+        String actorId = subject.identity().userId();
+        boolean trackGrants = createdGrants != null && grants != null
+                && !added.isEmpty() && selection != null && selection.kind() != AuthorizationPolicies.Audience.self;
+        String grantPolicyId = null;
+        Set<AuthorizationTypes.ObjectGrant> beforeGrants = Set.of();
+        if (trackGrants) {
+            grantPolicyId = selection.kind() == AuthorizationPolicies.Audience.domain
+                    ? grants.domainPolicy(domainId).policyId()
+                    : selection.policyId();
+            beforeGrants = Set.copyOf(grants.policyObjectGrants(domainId, grantPolicyId));
+        }
+        for (var member : added) {
+            var key = new Key(domainId, Kind.COMPONENT, member.fullId());
+            products.insert(key, actorId, member.declarationId(), "ACTIVE", 1,
+                    memberPointerJson(validated.name(), member.declarationId(), validated.digest()),
+                    null, null, false);
+            packages.upsertMember(domainId, validated.name(), member.fullId(), member.declarationId(),
+                    writeJson(validated.memberFiles().get(member.fullId())));
+            if (selection != null && selection.kind() != AuthorizationPolicies.Audience.self) {
+                applyFirstPublication(subject, componentTarget(domainId, member.fullId()), actorId, selection);
             }
-            packages.deletePackage(domainId, input.name());
-        });
+            audit(key, subject, AuditLog.OPERATION_ADD);
+        }
+        if (trackGrants) {
+            String resolvedPolicy = grantPolicyId;
+            Set<AuthorizationTypes.ObjectGrant> before = beforeGrants;
+            grants.policyObjectGrants(domainId, resolvedPolicy).stream()
+                    .filter(grant -> !before.contains(grant))
+                    .forEach(grant -> createdGrants.add(new Grant(
+                            resolvedPolicy, grant.target().kind().name(), grant.target().id(), grant.verb().name())));
+        }
+
+        var componentIds = validated.members().stream().map(DeclaredMember::fullId).toList();
+        return new PackageSummary(validated.name(), validated.version(), validated.digest(), componentIds);
+    }
+
+    private void removePackage(String domainId, String name, String expectedDigest, SubjectContext subject) {
+        var existing = packages.findPackage(domainId, name);
+        if (existing == null) throw packageNotFound(name);
+
+        var members = packages.findMembersByPackage(domainId, name);
+        requireEditAll(subject, members);
+
+        if (!expectedDigest.equals(existing.digest())) {
+            throw revisionConflict("Package digest has changed: " + name);
+        }
+
+        var memberIds = members.stream().map(DomainComponentPackageStore.MemberRecord::componentId).toList();
+        var usedBy = storage.componentReferences(domainId, memberIds, subject);
+        if (usedBy != null) {
+            throw new Failure(HttpStatus.CONFLICT, "OBJECT_IN_USE",
+                    "Component package is still in use: " + name, usedBy);
+        }
+
+        for (var member : members) {
+            var key = new Key(domainId, Kind.COMPONENT, member.componentId());
+            packages.deleteMember(domainId, member.componentId());
+            policies.retireObject(componentTarget(domainId, member.componentId()));
+            products.delete(key);
+            audit(key, subject, AuditLog.OPERATION_DEL);
+        }
+        packages.deletePackage(domainId, name);
+    }
+
+    private static boolean matchesGrant(Grant record, AuthorizationTypes.ObjectGrant row) {
+        return row.policyId().equals(record.policyId())
+                && row.target().kind().name().equals(record.targetKind())
+                && row.target().id().equals(record.targetId())
+                && row.verb().name().equals(record.verb());
+    }
+
+    private static Facts buildFacts(PackageFacts artifact, String name, String version,
+            List<DeclaredMember> members, List<Grant> recordedGrants) {
+        var productRecords = new ArrayList<Product>(members.size() + 1);
+        productRecords.add(new Product(PRODUCT_KIND, packageProductId(name), version, "installed", name));
+        for (var member : members) {
+            productRecords.add(new Product("COMPONENT", member.fullId(), version, "installed", member.declarationId()));
+        }
+        return new Facts(artifact.id(), artifact.title(), artifact.version(), artifact.platformRange(),
+                artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(),
+                artifact.inputs() == null ? Map.of() : artifact.inputs(),
+                List.copyOf(productRecords), recordedGrants);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

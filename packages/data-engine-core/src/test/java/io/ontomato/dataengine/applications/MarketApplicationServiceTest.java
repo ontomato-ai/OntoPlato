@@ -93,4 +93,46 @@ class MarketApplicationServiceTest {
                 .andExpect(status().isNoContent());
         verify(service).transfer("app-test", user);
     }
+
+    @Test
+    void adoptVerifiesOwnershipAndDefinitionsAndWritesRecordWithoutMutatingLiveApp() {
+        var txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        var catalog = mock(ApplicationCatalog.class);
+        var products = mock(GovernedProductStorageService.class);
+        var records = mock(MarketInstallationStore.class);
+        var user = mock(User.class);
+        when(user.getDomainId()).thenReturn("target");
+        when(user.getId()).thenReturn("owner");
+        var app = JSONObject.of("id", "app-live", "domainId", "target");
+        when(catalog.require("app-live")).thenReturn(app);
+        when(records.findByProduct("target", "APPLICATION", "app-live")).thenReturn(List.of());
+        var panelRecord = new io.ontomato.dataengine.productstorage.ProductStorageTypes.StoredRecord(
+                "target", io.ontomato.dataengine.productstorage.ProductStorageTypes.Kind.PANEL,
+                "app-live-panel-1", "owner", "Main", "ACTIVE", 3, "v3", "t", "t", null, List.of());
+        when(products.get(any())).thenReturn(new io.ontomato.dataengine.productstorage.ProductStorageTypes.GetResult(
+                List.of(panelRecord), List.of()));
+        when(records.isManagedProduct("target", "PANEL", "app-live-panel-1")).thenReturn(false);
+        when(records.create(any())).thenAnswer(call -> call.getArgument(0));
+
+        var service = new MarketApplicationService(new TransactionTemplate(txManager), catalog, records, products,
+                mock(GovernedEntryDependencies.class), mock(AuthorizationService.class), mock(AuthorizationPolicies.class),
+                mock(JdbcAuthorizationStore.class), mock(SaTokenIdentityService.class));
+        var instanceId = UUID.randomUUID();
+        var artifact = new MarketApplicationService.PackageFacts(instanceId, "example:application:live",
+                "Live App", "1.0.0", "^5.0.0", "sha256:" + "a".repeat(64), "private", "file", Map.of());
+        var adoption = new MarketApplicationService.Adoption(artifact, List.of(
+                new MarketApplicationService.AdoptedDefinition(
+                        io.ontomato.dataengine.productstorage.ProductStorageTypes.Kind.PANEL,
+                        "app-live-panel-1", "main")));
+
+        var installed = service.adopt("app-live", adoption, user);
+        org.junit.jupiter.api.Assertions.assertEquals(instanceId, installed.instanceId());
+        org.junit.jupiter.api.Assertions.assertEquals(2, installed.facts().products().size());
+        org.junit.jupiter.api.Assertions.assertEquals("app-live", installed.facts().products().get(0).id());
+        org.junit.jupiter.api.Assertions.assertEquals("main", installed.facts().products().get(1).sourceId());
+        org.junit.jupiter.api.Assertions.assertEquals("3", installed.facts().products().get(1).version());
+        verify(catalog).requireDomainMaintainer(app, user);
+        verify(catalog, never()).publishMarketPanelSource(any(), any(), any(), anyBoolean(), any(), any(), any());
+    }
 }

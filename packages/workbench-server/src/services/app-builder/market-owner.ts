@@ -37,7 +37,10 @@ import { skillManager } from "../skills/skill-manager";
 import { readSkillView } from "../skills/view";
 import { applyPackageRelocation, inspectApplicationPayload, type InspectedApplicationPackage, type PackageSource } from "./application-package";
 import { verifyApplicationComponentDependencies } from "./component-dependencies";
-import { bindApplicationInputs, installedApplicationMembers, validateApplicationInputs, validateApplicationProvides } from "./market-inputs";
+import {
+  bindApplicationInputs, findComponentPackageRootProduct, installedApplicationMembers,
+  validateApplicationInputs, validateApplicationProvides,
+} from "./market-inputs";
 import { assertNoForeignResourceOwnership, deleteBuilderRecords } from "./project-service";
 import { appBuilderProjectStore, type OwnedResourceRef } from "./project-store";
 import { readCurrentAppSdkRelease } from "./sdk";
@@ -197,6 +200,10 @@ export const applicationMarketOwner: MarketOwner = {
       input.type === "site" && ["COMPONENT", "COMPONENT_PACKAGE"].includes(input.inputType));
     const components = componentInputs ? await readAuthorComponentCatalogue(actor, context.actor.credentials) : new Map();
     const componentPackages = new Set([...components.values()].flatMap(entry => entry.packageName ? [entry.packageName] : []));
+    const skillPackageInputs = packageInputs.some(input => input.id.includes(":skill:"));
+    const visibleSkills = skillPackageInputs
+      ? new Set((await readSkillView(actor.domainId, context.actor.credentials)).registry.getSkills().map(entry => entry.skill.name))
+      : undefined;
     const candidates = new Map<string, readonly MarketOwnerInputCandidate[]>();
     for (const input of context.package.manifest.inputs) {
       if (input.type === "site") {
@@ -213,16 +220,35 @@ export const applicationMarketOwner: MarketOwner = {
         const choices: MarketOwnerInputCandidate[] = [];
         for (const record of inventory.filter(record => record.id === input.id)) {
           if (family === "component-package") {
-            const root = record.products.find(product => product.kind === "COMPONENT_PACKAGE");
+            const root = findComponentPackageRootProduct(record.products);
             if (!root || !componentPackages.has(root.id)) continue;
-            const provides = record.products.filter(product => product.kind === "COMPONENT" && components.has(product.id))
+            const provides = [...new Set(record.products
+              .filter(product => product.ownership === "installed" && product.kind === "COMPONENT" && components.has(product.id))
               .flatMap(product => {
                 const ref = parseComponentReference(product.id);
-                return ref.source === "domain-package" || ref.source === "platform-package"
-                  ? [product.id, ref.memberName] : [product.id];
-              });
-            choices.push({ label: parseComponentPackageRef(root.id).name, target: { id: root.id, scope: record.scope, installationId: record.instanceId },
-              package: { id: record.id, version: record.version, provides } });
+                return [
+                  product.id,
+                  ...(product.sourceId ? [product.sourceId] : []),
+                  ...(ref.source === "domain-package" || ref.source === "platform-package"
+                    ? [ref.declarationId, ref.memberName]
+                    : []),
+                ];
+              }))];
+            const scopeLabel = marketText(context.actor.credentials.locale, record.scope.kind);
+            choices.push({
+              label: `${parseComponentPackageRef(root.id).name} (${scopeLabel})`,
+              target: { id: root.id, scope: record.scope, installationId: record.instanceId },
+              package: { id: record.id, version: record.version, provides },
+            });
+          } else if (family === "skill" && record.scope.kind === "domain") {
+            const skillProduct = record.products.find(product => product.ownership === "installed" && product.kind === "SKILL");
+            if (!skillProduct || !visibleSkills?.has(skillProduct.id)) continue;
+            const provides = [...new Set([skillProduct.id, ...(skillProduct.sourceId ? [skillProduct.sourceId] : [])])];
+            choices.push({
+              label: record.title ?? skillProduct.id,
+              target: { id: skillProduct.id, scope: record.scope, installationId: record.instanceId },
+              package: { id: record.id, version: record.version, provides },
+            });
           } else if (family === "application" && record.scope.kind === "domain") {
             const id = installedApplicationId(record.products)!;
             const application = await applicationCatalogueClient(context.actor.credentials).record(id).catch(error => {

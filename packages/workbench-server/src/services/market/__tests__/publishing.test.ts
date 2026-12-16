@@ -529,4 +529,90 @@ describe("market staging", () => {
     await writeFile(join(root, "pom.xml"), "<project><properties></properties></project>");
     await expect(resolveMarketPlatformVersion()).rejects.toThrow(/POM must contain one concrete revision/u);
   });
+
+  it("stages skill packages from root ZIP, nested-directory ZIP, and payload/ directory, and rejects invalid skill payloads", async () => {
+    function skillPayloadZip(skillName: string, prefix = "", extraConfig?: Record<string, unknown>): Buffer {
+      const zip = new AdmZip();
+      zip.addFile(`${prefix}SKILL.md`, Buffer.from(
+        `---\nname: ${skillName}\ndescription: Inspect financial reports\n---\n\n# Financial Review\n\nCheck totals.\n`,
+      ));
+      if (extraConfig) {
+        zip.addFile(`${prefix}ontoplato.json`, Buffer.from(JSON.stringify(extraConfig)));
+      }
+      return zip.toBuffer();
+    }
+
+    function skillManifest(releaseVersion: string, skillName = "fin-review", provides = [skillName]) {
+      return {
+        id: `example:skill:${skillName}`,
+        kind: "skill",
+        version: releaseVersion,
+        platformRange: "^5.0.0",
+        title: "Financial Review",
+        description: "Inspect financial reports",
+        provides,
+        inputs: [],
+        maintainer: maintainers,
+      };
+    }
+
+    const packagesDir = await makeTempDir();
+    await writeSourcePackage(packagesDir, "skill-root", skillManifest("1.0.0"), skillPayloadZip("fin-review"), "zip");
+    await writeSourcePackage(packagesDir, "skill-nested", skillManifest("1.1.0"), skillPayloadZip("fin-review", "fin-review/"), "zip");
+    await writeSourcePackage(packagesDir, "skill-dir", skillManifest("1.2.0"), skillPayloadZip("fin-review"), "dir");
+
+    const staged = await stageMarketSource({
+      source: "public",
+      packagesDir,
+      previous: publicIndex,
+      changes: noChanges,
+    });
+    expect(staged.hasChanges).toBe(true);
+    expect(staged.artifacts).toHaveLength(3);
+    expect(staged.index.entries[0]!.versions.map(v => v.version)).toEqual(["1.2.0", "1.1.0", "1.0.0"]);
+
+    // Verify nested-directory ZIP placed ontoplato-market.json alongside fin-review/SKILL.md.
+    const nestedArtifact = staged.artifacts.find(item => item.version === "1.1.0")!;
+    const nestedEntries = new AdmZip(nestedArtifact.bytes).getEntries().map(entry => entry.entryName).sort();
+    expect(nestedEntries).toEqual(["fin-review/SKILL.md", "fin-review/ontoplato-market.json"]);
+
+    // Rejects system-only skill packages during staging.
+    const sysOnlyDir = await makeTempDir();
+    await writeSourcePackage(
+      sysOnlyDir,
+      "sys-skill",
+      skillManifest("1.0.0"),
+      skillPayloadZip("fin-review", "", { selectionScope: "system-only" }),
+      "zip",
+    );
+    await expect(stageMarketSource({
+      source: "public", packagesDir: sysOnlyDir, previous: publicIndex, changes: noChanges,
+    })).rejects.toThrow(/system-only/u);
+
+    // Rejects mismatched skill provides.
+    const badProvidesDir = await makeTempDir();
+    await writeSourcePackage(
+      badProvidesDir,
+      "bad-provides",
+      skillManifest("1.0.0", "fin-review", ["other-skill"]),
+      skillPayloadZip("fin-review"),
+      "zip",
+    );
+    await expect(stageMarketSource({
+      source: "public", packagesDir: badProvidesDir, previous: publicIndex, changes: noChanges,
+    })).rejects.toThrow(/does not match skill/u);
+
+    // Rejects mismatched component-package version and unknown provides.
+    const badCompDir = await makeTempDir();
+    await writeSourcePackage(
+      badCompDir,
+      "bad-comp-version",
+      componentPackageManifest("example", "2.0.0"),
+      componentPackagePayloadZip("@example/charts", "1.0.0"),
+      "zip",
+    );
+    await expect(stageMarketSource({
+      source: "public", packagesDir: badCompDir, previous: publicIndex, changes: noChanges,
+    })).rejects.toThrow(/does not match market version/u);
+  });
 });

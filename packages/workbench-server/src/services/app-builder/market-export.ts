@@ -15,7 +15,7 @@ import { readPolicyWorkbenchObjects } from "../governance/policy-catalog";
 import { HttpError } from "../../utils/errors";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import type { AssistantOwner } from "../assistant/store";
-import { readMarketAccess } from "../market/installation-store";
+import { marketDependencyInventory } from "../market/installation-store";
 import { MARKET_MANIFEST_NAME, MarketPackageError, marketPayloadChecksum, marketPlatformCore, marketSlug, parseMarketManifest, type MarketManifest } from "../market/manifest";
 import { createApplicationPackage, inspectApplicationPayload } from "./application-package";
 import { applicationProvidedMembers, canDisableApplicationUsePoint, prepareApplicationExportInputs, validateApplicationInputs, validateApplicationProvides } from "./market-inputs";
@@ -31,8 +31,15 @@ async function prepareExport(owner: AssistantOwner, credentials: AssistantCreden
   let zip = new AdmZip(createApplicationPackage(name, portable, sdk, credentials.locale));
   let payload = new Map(zip.getEntries().map(entry => [entry.entryName, entry.getData()]));
   let inspected = inspectApplicationPayload(payload, sdk, credentials.locale);
-  const hasAppProductRefs = inspected.dependencies.some(dep => dep.kind === "PANEL" || dep.kind === "PROJECTION");
-  const installations = hasAppProductRefs ? (await readMarketAccess(credentials)).installations ?? [] : [];
+  const hasMarketProductRefs = inspected.dependencies.some(dep =>
+    dep.kind === "PANEL" || dep.kind === "PROJECTION"
+    || dep.kind === "COMPONENT" || dep.kind === "COMPONENT_PACKAGE" || dep.kind === "SKILL");
+  const installations = hasMarketProductRefs
+    ? await marketDependencyInventory(credentials).catch(error => {
+      if (error instanceof HttpError && error.status === 403) return [];
+      throw error;
+    })
+    : [];
   const prepared = prepareApplicationExportInputs(inspected, installations);
   if (prepared.rewritten) {
     zip = new AdmZip(createApplicationPackage(name, prepared.files, sdk, credentials.locale));

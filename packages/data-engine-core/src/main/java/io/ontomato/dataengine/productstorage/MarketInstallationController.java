@@ -79,10 +79,16 @@ public class MarketInstallationController {
                 canRead ? storage.list(domainId) : null);
     }
 
-    @ManagementEndpoint(value = CHANGE, enforced = false)
+    @ManagementEndpoint(value = {READ, CHANGE}, enforced = false)
     @PostMapping("/dependency-inventory")
     public List<MarketInstallationStore.Installation> dependencyInventory(HttpServletRequest request) {
-        var domain = requireScope(request, CHANGE);
+        authenticateMarketRequest(request);
+        var decisions = management.systemOrDomainDecisions(List.of(READ, CHANGE));
+        if (!decisions.operations().get(READ).allowed() && !decisions.operations().get(CHANGE).allowed()) {
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "MANAGEMENT_FORBIDDEN",
+                    decisions.operations().get(READ).reason());
+        }
+        var domain = decisions.user().getDomainId();
         var local = storage.list(domain);
         return domain == null ? local : java.util.stream.Stream.concat(local.stream(), storage.list(null).stream()).toList();
     }

@@ -43,10 +43,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class MarketApplicationService {
     record Definition(String sourceId, UpsertInput product) {}
+    record AdoptedDefinition(Kind kind, String id, String sourceId) {}
     record PackageFacts(UUID instanceId, String id, String title, String version, String platformRange, String checksum,
                         String sourceLevel, String acquisition, Map<String, JsonNode> inputs) {}
     record Publication(PackageFacts artifact, String previousVersion, ApplicationController.PanelRegistration registration,
                        ApplicationPanelReferences.References references, List<Definition> definitions, Selection publicationAccess) {}
+    record Adoption(PackageFacts artifact, List<AdoptedDefinition> definitions) {}
     record Prepared(String previousVersion, ApplicationController.PanelRegistration registration) {}
     record Relocation(String previousVersion, ApplicationController.RelocateSourceRequest source) {}
     record Use(String productId, UsedBy references) {}
@@ -175,6 +177,55 @@ class MarketApplicationService {
             catalog.requireDomainMaintainer(catalog.require(appId), user);
             var installation = managedInDomain(user, appId);
             installations.delete(user.getDomainId(), installation.instanceId());
+        });
+    }
+
+    Installation adopt(String appId, Adoption request, User user) {
+        if (request == null || request.artifact() == null) {
+            throw ApplicationCatalog.bad("Adoption request and artifact facts are required");
+        }
+        var artifact = request.artifact();
+        return transactions.execute(tx -> {
+            catalog.lockCatalog();
+            var domain = user.getDomainId();
+            var app = catalog.require(appId);
+            if (!Objects.equals(domain, app.getString("domainId"))) {
+                throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                        "Application must belong to your domain");
+            }
+            catalog.requireDomainMaintainer(app, user);
+            if (!installations.findByProduct(domain, APPLICATION, appId).isEmpty()) {
+                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
+                        "Application is already managed by the market: " + appId);
+            }
+            var owned = new ArrayList<Product>();
+            owned.add(new Product(APPLICATION, appId, artifact.version(), "installed", null));
+            var seen = new java.util.LinkedHashSet<String>();
+            for (var def : request.definitions() == null ? List.<AdoptedDefinition>of() : request.definitions()) {
+                if (def == null || (def.kind() != Kind.PANEL && def.kind() != Kind.PROJECTION)
+                        || def.id() == null || def.id().isBlank() || def.sourceId() == null || def.sourceId().isBlank()) {
+                    throw ApplicationCatalog.bad("Adopted application definitions must specify panel or projection IDs and source IDs");
+                }
+                if (!seen.add(def.kind().name() + ":" + def.id())) {
+                    throw ApplicationCatalog.bad("Duplicate adopted application definition: " + def.id());
+                }
+                var stored = products.get(new GetInput(domain, def.kind(), List.of(def.id()), Map.of(), false)).items();
+                if (stored.isEmpty()) {
+                    throw new PlatformRefusalException(HttpStatus.NOT_FOUND, "OBJECT_NOT_FOUND",
+                            "Application definition not found in domain: " + def.id());
+                }
+                if (installations.isManagedProduct(domain, def.kind().name(), def.id())) {
+                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
+                            "Application definition is already managed by another market installation: " + def.id());
+                }
+                var record = stored.getFirst();
+                owned.add(new Product(record.kind().name(), record.id(), Integer.toString(record.revision()),
+                        "installed", def.sourceId()));
+            }
+            var facts = new MarketInstallationStore.Facts(artifact.id(), artifact.title(), artifact.version(),
+                    artifact.platformRange(), artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(),
+                    artifact.inputs() == null ? Map.of() : artifact.inputs(), List.copyOf(owned), List.of());
+            return installations.create(new Installation(artifact.instanceId(), domain, facts));
         });
     }
 

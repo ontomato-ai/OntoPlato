@@ -20,6 +20,8 @@ import { HttpError } from "../../utils/errors";
 import { inspectApplicationPayload } from "../app-builder/application-package";
 import { validateApplicationInputs } from "../app-builder/market-inputs";
 import { readCurrentAppSdkRelease } from "../app-builder/sdk";
+import { inspectMarketComponentPackage } from "../component-packages/market-owner";
+import { inspectMarketSkillPackage } from "../skills/market-owner";
 import { conflictingMarketPackageIds, planMarketCatalog } from "./catalog-plan";
 import {
   readMarketUpgradeInventory,
@@ -392,6 +394,30 @@ async function evaluateCandidatesFor(
       }
       ownerConfirmed = check.ownerConfirmed;
       unconfirmedFacts = check.unconfirmedFacts;
+    } else if (kind === "component-package") {
+      try {
+        await inspectMarketComponentPackage(pack);
+        ownerConfirmed = true;
+        unconfirmedFacts = sameCorePlatform ? [] : ["owner_sdk", "runtime_facts"];
+      } catch (error) {
+        dependencyIssues.push(marketText(locale, "upgradeReasonArtifactInvalid", {
+          detail: error instanceof Error ? error.message : String(error),
+        }));
+        ownerConfirmed = false;
+        unconfirmedFacts = sameCorePlatform ? [] : ["owner_sdk", "runtime_facts"];
+      }
+    } else if (kind === "skill") {
+      try {
+        inspectMarketSkillPackage(pack);
+        ownerConfirmed = true;
+        unconfirmedFacts = sameCorePlatform ? [] : ["runtime_facts"];
+      } catch (error) {
+        dependencyIssues.push(marketText(locale, "upgradeReasonArtifactInvalid", {
+          detail: error instanceof Error ? error.message : String(error),
+        }));
+        ownerConfirmed = false;
+        unconfirmedFacts = sameCorePlatform ? [] : ["runtime_facts"];
+      }
     } else {
       unconfirmedFacts = ownerFactsForKind(kind);
     }
@@ -680,6 +706,36 @@ export async function runPlatformUpgradePreflight(
             reason: marketText(locale, "upgradeReasonArtifactInvalid", { detail: appCheck.errorMessage ?? "" }),
             candidates: [],
             unconfirmedFacts: uniqueFacts(appCheck.unconfirmedFacts),
+          });
+          continue;
+        }
+      } else if (kind === "component-package") {
+        try {
+          await inspectMarketComponentPackage(originalPack);
+        } catch (error) {
+          rows.push({
+            ...base,
+            verdict: "candidate_unconfirmed",
+            reason: marketText(locale, "upgradeReasonArtifactInvalid", {
+              detail: error instanceof Error ? error.message : String(error),
+            }),
+            candidates: [],
+            unconfirmedFacts: sameCorePlatform ? [] : ["owner_sdk", "runtime_facts"],
+          });
+          continue;
+        }
+      } else if (kind === "skill") {
+        try {
+          inspectMarketSkillPackage(originalPack);
+        } catch (error) {
+          rows.push({
+            ...base,
+            verdict: "candidate_unconfirmed",
+            reason: marketText(locale, "upgradeReasonArtifactInvalid", {
+              detail: error instanceof Error ? error.message : String(error),
+            }),
+            candidates: [],
+            unconfirmedFacts: sameCorePlatform ? [] : ["runtime_facts"],
           });
           continue;
         }

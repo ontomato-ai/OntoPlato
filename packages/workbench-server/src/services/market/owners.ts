@@ -1,5 +1,5 @@
 import type {
-  MarketChoices, MarketFacts, MarketInputTarget, MarketInstallation, MarketIssue, MarketScope,
+  MarketChoices, MarketFacts, MarketInputTarget, MarketInstallation, MarketIssue, MarketPostInstallGuidance, MarketScope,
 } from "@ontomato/contracts/market";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import type { MarketManifest, MarketPackage } from "./manifest";
@@ -52,7 +52,10 @@ export interface MarketOwner {
   /** Transactional owners commit the record with their writes. Other owners return their actual effects first. */
   recording: "transactional" | "after-owner";
   preflight(context: MarketInstallContext): Promise<MarketOwnerPreflight>;
-  installOrReplace(command: MarketOwnerInstallCommand): Promise<MarketFacts & { restartRequired: boolean }>;
+  installOrReplace(command: MarketOwnerInstallCommand): Promise<MarketFacts & {
+    restartRequired: boolean;
+    guidance?: MarketPostInstallGuidance;
+  }>;
   preflightUninstall(context: MarketUninstallContext): Promise<{
     issues: readonly MarketIssue[];
     impacts: readonly MarketIssue[];
