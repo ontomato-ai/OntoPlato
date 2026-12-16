@@ -218,9 +218,9 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 展开上下文 | Show context | `apps/workbench/web/src/episteme/KnowledgeEvidence.vue` | Source text and readable neighbors. |
 | 折叠分组 | Collapse groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Collapse source document groups. |
 | 展开分组 | Expand groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Expand source document groups. |
-| 市场管理 | Market management | `builtin-panels/workspace/application-gallery/panel.json` | Manage market package installations, upgrades, and uninstallation in the current domain. |
-| 市场目录 | Catalog | `builtin-panels/workspace/application-gallery/panel.json` | Browse market source catalogs, review entry details and versions, install or upgrade from the catalog, and download offline bundles. |
-| 导出与维护 | Export & maintenance | `builtin-panels/workspace/application-gallery/panel.json` | Export maintainable applications as market packages or transfer managed applications to local maintenance. |
+| 市场 | Market | `builtin-panels/workspace/application-gallery/panel.json` | Secondary view in Application gallery combining the merged installable catalog and installed package management. |
+| 可安装 / 已安装 | Installable / Installed | `builtin-panels/workspace/application-gallery/panel.json` | Switch inside the Market view between browsing configured source catalogs and managing installed market instances. |
+| 我维护的 | Maintained by me | `builtin-panels/workspace/application-gallery/panel.json` | Filter in the Gallery view listing applications the current user has maintenance permission for, with export and local-maintenance actions. |
 | 导出安装包 | Export package | `builtin-panels/workspace/application-gallery/panel.json` | Export a maintainable application as a market package ZIP archive. |
 | 市场包 | Market package | `builtin-panels/workspace/application-gallery/panel.json` | Portable ZIP archive distributed for market installation and upgrade. |
 | 从文件安装 | Install from file | `builtin-panels/workspace/application-gallery/panel.json` | Upload market package ZIP archive(s), review preflight, map inputs, and publish directly. |
