@@ -16,6 +16,8 @@ const nodeData = new Map<string, any>();
 const edgeData = new Map<string, any>();
 /** The zoom G6 reports, and the zoom its fitView would choose for the whole graph. */
 const view = { zoom: 1, fitted: 1, options: null as any };
+/** Holds the next draw so a test can unmount while initialization awaits it. */
+let holdingDraw: ((release: () => void) => void) | undefined;
 
 vi.mock("@antv/g6", () => ({
   Graph: class {
@@ -32,9 +34,17 @@ vi.mock("@antv/g6", () => ({
     on(name: string, handler: (event: any) => void) {
       handlers[name] = handler;
     }
+    off(name: string, handler?: (event: any) => void) {
+      if (!handler || handlers[name] === handler) delete handlers[name];
+    }
     async render() {}
     async draw() {
       calls.push(["draw", null]);
+      if (holdingDraw) {
+        const hold = holdingDraw;
+        holdingDraw = undefined;
+        await new Promise<void>((release) => hold(release));
+      }
     }
     addData(data: { nodes?: any[]; edges?: any[] }) {
       calls.push(["add", data]);
@@ -101,6 +111,8 @@ beforeEach(() => {
   calls.length = 0;
   nodeData.clear();
   edgeData.clear();
+  holdingDraw = undefined;
+  for (const name of Object.keys(handlers)) delete handlers[name];
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 800, height: 600 } as DOMRect);
 });
 afterEach(() => {
@@ -583,4 +595,29 @@ it("composites a custom background on exportImage({ background }) while keeping 
   expect(ops[0]?.[0]).toBe("fillStyle");
   expect(ops[1]).toEqual(["fillRect", [0, 0, 200, 120]]);
   wrapper.unmount();
+});
+
+it("reports its initial viewport and again after a zoom", async () => {
+  const wrapper = mount(G6GraphCanvas, { props: { label: "Graph", nodes: placed(2), layout: { type: "preset" } } });
+  await flushPromises();
+  expect(wrapper.emitted("viewport")).toEqual([[{ x: 0, y: 0, width: 800, height: 600, zoom: 1 }]]);
+  view.zoom = 2;
+  handlers["aftertransform"]!({});
+  expect(wrapper.emitted("viewport")?.at(-1)).toEqual([{ x: 0, y: 0, width: 400, height: 300, zoom: 2 }]);
+  wrapper.unmount();
+});
+
+it("stops initializing when unmounted before the first draw finishes, reporting no viewport and leaving no listeners", async () => {
+  let releaseDraw: (() => void) | undefined;
+  holdingDraw = (release) => {
+    releaseDraw = release;
+  };
+  const wrapper = mount(G6GraphCanvas, { props: { label: "Graph", nodes: placed(2), layout: { type: "preset" } } });
+  await vi.waitFor(() => expect(releaseDraw).toBeDefined());
+  wrapper.unmount();
+  releaseDraw!();
+  await flushPromises();
+  expect(wrapper.emitted("viewport")).toBeUndefined();
+  expect(handlers["aftertransform"]).toBeUndefined();
+  expect(handlers["afterdraw"]).toBeUndefined();
 });
