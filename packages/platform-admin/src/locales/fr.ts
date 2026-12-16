@@ -31,8 +31,6 @@ export default {
     "copiedToClipboard": "Copié dans le presse-papier",
     "copyFailedManual": "Échec de la copie. Sélectionnez et copiez manuellement.",
     "copy": "Copier",
-    "dataGovernance": "Plateforme de gouvernance des données",
-    "dataGovernanceJumpFailed": "Échec de redirection vers la gouvernance des données, réessayez plus tard",
     "deleted": "Supprimé",
     "description": "Description",
     "edit": "Modifier",
@@ -442,9 +440,6 @@ export default {
   },
   "platform": {
     "layers": { "facts": "Faits", "capabilities": "Capacités", "governance": "Gouvernance", "products":"Produits" },
-    "productAssets":"Ressources produit",
-    "descriptions": {
-      "permissions": "Membres, rôles, stratégies d'autorisation et organisation"
-    }
+    "productAssets":"Ressources produit"
   }
 };

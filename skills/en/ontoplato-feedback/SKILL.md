@@ -21,6 +21,8 @@ A submission carries only three descriptions plus the product version; do not as
 
 ## 2. Always Confirm Before Submitting
 
+Users who haven't submitted feedback yet can also ask their delivery contact to submit it on their behalf.
+
 1. Draft `situation`, `want`, and `why` from the user's description. If any item is clearly missing, ask a brief follow-up to fill it in.
 2. Present all three drafted items verbatim to the user and ask for explicit confirmation to submit. **Never run the submit script without the user's explicit confirmation.**
 3. Once the user confirms, invoke the script directly without asking again.
@@ -36,7 +38,11 @@ After a successful submission, clearly report to the user:
 - **Feedback ID** (`feedbackId`)
 - **Claim code** (`claimCode`)
 - **Site URL** (`siteUrl`) and the included **product version** (`productVersion`)
-- **How to follow up**: Internal colleagues can sign in to that site and use the feedback ID and claim code in the assistant to claim the report, review assessment progress, and provide follow-up details. External or customer users only need to share the feedback ID with their delivery contact so that contact can claim and follow up (keep the claim code safe).
+
+Only staff who can sign in to the company site with WeCom can claim feedback, check progress on the site, or add details. Explain that assessment starts after a claim and tell users how to follow up.
+
+- **Staff** sign in and use the feedback ID and claim code in the assistant to claim their own submissions. This includes reports filed on a customer's behalf. Give the customer the ID for status inquiries. Never pass the claim code to a customer.
+- **If you cannot sign in**, privately share **both the feedback ID and the claim code with your designated delivery contact** so they can claim the feedback and follow up. Do not post them in group chats, tickets, or public channels. Keep the ID to ask your contact for updates.
 
 ## 4. Handling Failures
 

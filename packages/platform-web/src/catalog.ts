@@ -2,14 +2,16 @@ import { computed, shallowRef } from "vue";
 import { applicationCatalogSchema, navigationApplicationCatalogSchema, isPanelApplication, isPlatformCatalogApplication, type CatalogApplication } from "@ontomato/contracts/platform-identity";
 import { isFrameConversationEntry, isNativeApplicationEntry } from "@ontomato/contracts/product-panels";
 import { panelUsePath } from "@ontomato/contracts/panel-host";
-import { nodeApiRequest } from "@ontomato/platform-core";
+import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
 
 const applications = shallowRef<CatalogApplication[]>([]);
 const details = shallowRef<ReadonlyMap<string, CatalogApplication>>(new Map());
 const error = shallowRef<string | null>(null);
 const loading = shallowRef(true);
 const inFlightDetails = new Map<string, Promise<CatalogApplication>>();
+const detailSeq = new Map<string, number>();
 let inFlightCatalog: Promise<void> | null = null;
+let catalogSeq = 0;
 let generation = 0;
 
 const mergedApplications = computed<CatalogApplication[]>(() => {
@@ -28,6 +30,8 @@ const mergedApplications = computed<CatalogApplication[]>(() => {
 
 export function resetApplicationCatalog(): void {
   generation += 1;
+  catalogSeq = 0;
+  detailSeq.clear();
   applications.value = [];
   details.value = new Map();
   inFlightDetails.clear();
@@ -63,8 +67,10 @@ export function applicationById(id: string): CatalogApplication | null {
 
 export async function refreshApplication(id: string): Promise<CatalogApplication> {
   const epoch = generation;
+  const seq = (detailSeq.get(id) ?? 0) + 1;
+  detailSeq.set(id, seq);
   const task = readApplication(id).then((app) => {
-    if (epoch === generation) storeDetail(app);
+    if (epoch === generation && detailSeq.get(id) === seq) storeDetail(app);
     return app;
   }).finally(() => {
     if (inFlightDetails.get(id) === task) inFlightDetails.delete(id);
@@ -83,25 +89,72 @@ export async function ensureApplication(id: string): Promise<CatalogApplication>
   return refreshApplication(id);
 }
 
-async function refreshCatalog(): Promise<void> {
+function pruneDetails(visibleIds: ReadonlySet<string>): void {
+  if (details.value.size === 0) return;
+  let changed = false;
+  const next = new Map<string, CatalogApplication>();
+  for (const [id, app] of details.value) {
+    if (visibleIds.has(id)) next.set(id, app);
+    else changed = true;
+  }
+  if (changed) details.value = next;
+}
+
+function removeDetail(id: string): void {
+  if (!details.value.has(id)) return;
+  const next = new Map(details.value);
+  next.delete(id);
+  details.value = next;
+}
+
+async function refreshCatalog(options: { preserveOnError?: boolean } = {}): Promise<void> {
   const epoch = generation;
+  const seq = ++catalogSeq;
   loading.value = true;
   const task = readApplicationCatalog().then(
     (next) => {
-      if (epoch !== generation) return;
+      if (epoch !== generation || seq !== catalogSeq) return;
       applications.value = next;
+      pruneDetails(new Set(next.map((app) => app.id)));
       error.value = null;
     },
     (failure) => {
-      if (epoch !== generation) return;
+      if (epoch !== generation || seq !== catalogSeq) return;
+      if (options.preserveOnError && applications.value.length > 0) {
+        console.error(failure);
+        return;
+      }
       error.value = failure instanceof Error ? failure.message : String(failure);
     },
   ).finally(() => {
-    if (epoch === generation) loading.value = false;
+    if (epoch === generation && seq === catalogSeq) loading.value = false;
     if (inFlightCatalog === task) inFlightCatalog = null;
   });
   inFlightCatalog = task;
   return task;
+}
+
+/**
+ * Re-reads the navigation catalog and every cached or in-flight application detail already requested
+ * by the shell. Transient background failures preserve the previously loaded catalog instead of
+ * blocking an active page.
+ */
+async function refreshLoaded(): Promise<void> {
+  const loadedIds = new Set<string>([...details.value.keys(), ...inFlightDetails.keys()]);
+  const tasks: Promise<unknown>[] = [];
+  if (applications.value.length > 0 || inFlightCatalog !== null || !loading.value) {
+    tasks.push(refreshCatalog({ preserveOnError: true }));
+  }
+  for (const id of loadedIds) {
+    tasks.push(refreshApplication(id).catch((failure) => {
+      if (failure instanceof ApiRequestError && (failure.status === 403 || failure.status === 404)) {
+        removeDetail(id);
+        return;
+      }
+      console.error(failure);
+    }));
+  }
+  await Promise.all(tasks);
 }
 
 async function ensureCatalog(): Promise<void> {
@@ -128,6 +181,7 @@ export function useApplicationCatalog() {
     refreshApplication,
     ensureCatalog,
     refresh: refreshCatalog,
+    refreshLoaded,
   };
 }
 

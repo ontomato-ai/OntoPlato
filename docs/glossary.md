@@ -37,7 +37,6 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 权限管理 | Permissions | `applications/permissions.json` | Domain identity, roles, policies, and organization. |
 | 系统设置 | System settings | `applications/settings.json`, `platform-core` (`base/en.ts`) | Domain models, connections, general settings, logs. |
 | 超管控制台 | Super Admin Console | `platform-admin` (`en.ts`: `superAdmin.title`) | Platform-level console for `superAdmin` (`#/super-admin`). |
-| 数据治理平台 | Data Governance | `applications/data-governance.json` | External/integrated governance entry when enabled. |
 
 ## 2. Ontology Manager Layers and Sections
 
@@ -80,6 +79,10 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 接口权限 / 功能组 | Interface permissions / Function groups | `platform-core` (`base/en.ts`: `effectivePermissionsManagementGroups`) | One of the three policy categories, granted by owner-declared function group (`READ` / `CHANGE`). |
 | 入口与对象 | Entry and object permissions | `platform-core` (`base/en.ts`: `effectivePermissionsEntryAndObject`) | Policy category covering app entries, metrics, actions, agents, panels, triggers. |
 | 业务数据 / 数据权限 | Data permissions | `platform-core` (`base/en.ts`), `platform-admin` (`en.ts`) | Row filters and column permissions per object type. |
+| 全部设为… | Set all to… | `builtin-panels` (`governance/governance-policy-detail/panel.json`: `detail.objectSetAll`) | Bulk tier action on each object-kind group in a policy's **Objects** tab. |
+| 清空 | Clear | `builtin-panels` (`governance/governance-policy-detail/panel.json`: `detail.objectClear`) | In the policy **Objects** tab, clears grants only in the current filtered result for that kind. |
+| 只看已给的 | Granted only | `builtin-panels` (`governance/governance-policy-detail/panel.json`: `detail.onlyGranted`) | Checkbox filtering the policy **Objects** tab to existing grants. |
+| 全选当前结果 | Select all current results | `apps-sdk` (`src/base/PickerDialog.vue`: `pickerSelectAll`) | Shared multi-select picker action; selects only enabled rows already loaded in the current filtered result. |
 | 模型 | Models | `applications/settings.json` (`groups.models`) | Settings group. |
 | 服务商和模型 | Providers & models | `applications/settings.json` (`model-connections`) | Model provider registration and connectivity test. |
 | 模型用途 | Model usage | `applications/settings.json` (`model-usage`) | Default chat model, embedding model, and vector rebuild. |

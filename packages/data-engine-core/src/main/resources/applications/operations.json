@@ -133,7 +133,13 @@
         },
         "descriptions": {
           "en": "Ratings and comments users give on query and analysis results",
-          "zh-CN": "用户对问答与分析结果的评价和留言"
+          "zh-CN": "用户对问答与分析结果的评价和留言",
+          "zh-TW": "使用者對問答與分析結果的評價和留言",
+          "ja": "クエリや分析結果に対するユーザーの評価とコメント",
+          "ar": "التقييمات والتعليقات التي يقدمها المستخدمون على نتائج الاستعلام والتحليل",
+          "fr": "Évaluations et commentaires des utilisateurs sur les résultats de requêtes et d'analyses",
+          "de": "Bewertungen und Kommentare der Nutzer zu Abfrage- und Analyseergebnissen",
+          "it": "Valutazioni e commenti degli utenti sui risultati di query e analisi"
         }
       },
       {
@@ -164,7 +170,13 @@
         },
         "descriptions": {
           "en": "Review autotest runs, accuracy summaries, case verdicts, retention, and downloads",
-          "zh-CN": "查看自动测试批次汇总、用例评估结论、保留状态与导出下载"
+          "zh-CN": "查看自动测试批次汇总、用例评估结论、保留状态与导出下载",
+          "zh-TW": "檢視自動測試批次彙總、用例評估結論、保留狀態與匯出下載",
+          "ja": "自動テストの実行結果、精度サマリー、ケース判定、保持状態、ダウンロードを確認",
+          "ar": "مراجعة تشغيلات الاختبار الآلي وملخصات الدقة وأحكام الحالات والاحتفاظ والتنزيلات",
+          "fr": "Consulter les exécutions de tests automatiques, résumés de précision, verdicts, rétention et téléchargements",
+          "de": "Autotest-Läufe, Genauigkeitszusammenfassungen, Fallbewertungen, Aufbewahrung und Downloads prüfen",
+          "it": "Consulta le esecuzioni di autotest, i riepiloghi di accuratezza, gli esiti dei casi, la conservazione e i download"
         }
       },
       {
@@ -212,7 +224,13 @@
         },
         "descriptions": {
           "en": "Inspect captured turn evidence workspaces, artifacts, retention, and downloads",
-          "zh-CN": "查看已采集的 Turn 取证工作区、产物文件、保留状态与导出下载"
+          "zh-CN": "查看已采集的 Turn 取证工作区、产物文件、保留状态与导出下载",
+          "zh-TW": "檢視已採集的 Turn 取證工作區、產物檔案、保留狀態與匯出下載",
+          "ja": "収集済みの Turn エビデンスワークスペース、成果物、保持状態、ダウンロードを確認",
+          "ar": "فحص مساحات عمل أدلة الجولات الملتقطة والمخرجات والاحتفاظ والتنزيلات",
+          "fr": "Examiner les espaces de preuves de tour collectés, les artefacts, la rétention et les téléchargements",
+          "de": "Erfasste Turn-Beleg-Arbeitsbereiche, Artefakte, Aufbewahrung und Downloads prüfen",
+          "it": "Ispeziona gli spazi di evidenza turno acquisiti, gli artefatti, la conservazione e i download"
         }
       },
       {
@@ -238,7 +256,13 @@
         },
         "descriptions": {
           "en": "Browse quality diagnosis knowledge documents and cross-document references",
-          "zh-CN": "浏览质量诊断知识文档与文内关联说明"
+          "zh-CN": "浏览质量诊断知识文档与文内关联说明",
+          "zh-TW": "瀏覽品質診斷知識文件與文內關聯說明",
+          "ja": "品質診断ナレッジ文書と文書間参照を閲覧",
+          "ar": "تصفّح مستندات معرفة تشخيص الجودة والمراجع المتبادلة بين المستندات",
+          "fr": "Parcourir les documents de connaissances de diagnostic qualité et leurs références croisées",
+          "de": "Wissensdokumente zur Qualitätsdiagnose und Querverweise durchsuchen",
+          "it": "Sfoglia i documenti di conoscenza della diagnostica qualità e i riferimenti incrociati"
         }
       },
       {
@@ -264,7 +288,13 @@
         },
         "descriptions": {
           "en": "Stream and inspect live service logs for operations troubleshooting",
-          "zh-CN": "实时查看与筛选服务运行日志，辅助排障定位"
+          "zh-CN": "实时查看与筛选服务运行日志，辅助排障定位",
+          "zh-TW": "即時檢視與篩選服務執行日誌，輔助排障定位",
+          "ja": "運用トラブルシューティング向けにサービスのライブログをストリーミング・確認",
+          "ar": "بث وفحص سجلات الخدمة الحية لاستكشاف مشكلات التشغيل وإصلاحها",
+          "fr": "Diffuser et inspecter les journaux de service en direct pour le dépannage",
+          "de": "Live-Dienstprotokolle zur Fehleranalyse im Betrieb streamen und prüfen",
+          "it": "Visualizza e ispeziona i log di servizio in tempo reale per la risoluzione dei problemi"
         }
       },
       {
@@ -290,7 +320,13 @@
         },
         "descriptions": {
           "en": "Edit and execute read-only DSL queries against the current domain",
-          "zh-CN": "编写并执行当前域的只读 DSL 查询，查看表格与原始响应结果"
+          "zh-CN": "编写并执行当前域的只读 DSL 查询，查看表格与原始响应结果",
+          "zh-TW": "撰寫並執行目前域的唯讀 DSL 查詢，檢視表格與原始回應結果",
+          "ja": "現在のドメインに対して読み取り専用 DSL クエリを編集・実行",
+          "ar": "تحرير وتنفيذ استعلامات DSL للقراءة فقط على النطاق الحالي",
+          "fr": "Modifier et exécuter des requêtes DSL en lecture seule sur le domaine actuel",
+          "de": "Schreibgeschützte DSL-Abfragen für die aktuelle Domäne bearbeiten und ausführen",
+          "it": "Modifica ed esegui query DSL di sola lettura sul dominio corrente"
         }
       },
       {
@@ -316,7 +352,13 @@
         },
         "descriptions": {
           "en": "Create, import, edit, and delete autotest case sets in form or JSON mode",
-          "zh-CN": "新建、导入、表单/JSON 双视图编辑与删除自动测试用例集"
+          "zh-CN": "新建、导入、表单/JSON 双视图编辑与删除自动测试用例集",
+          "zh-TW": "新增、匯入、表單/JSON 雙檢視編輯與刪除自動測試用例集",
+          "ja": "フォームまたは JSON モードで自動テストケース集を作成・インポート・編集・削除",
+          "ar": "إنشاء واستيراد وتحرير وحذف مجموعات حالات الاختبار الآلي بوضع النموذج أو JSON",
+          "fr": "Créer, importer, modifier et supprimer des jeux de cas de test automatique en mode formulaire ou JSON",
+          "de": "Autotest-Fallgruppen im Formular- oder JSON-Modus erstellen, importieren, bearbeiten und löschen",
+          "it": "Crea, importa, modifica ed elimina set di casi di autotest in modalità modulo o JSON"
         }
       },
       {
@@ -342,7 +384,13 @@
         },
         "descriptions": {
           "en": "Run automated test suites and follow live execution progress",
-          "zh-CN": "执行自动测试批次并实时观察测试进度与日志"
+          "zh-CN": "执行自动测试批次并实时观察测试进度与日志",
+          "zh-TW": "執行自動測試批次並即時觀察測試進度與日誌",
+          "ja": "自動テストスイートを実行し、進捗をリアルタイムで確認",
+          "ar": "تشغيل مجموعات الاختبار الآلي ومتابعة تقدم التنفيذ مباشرة",
+          "fr": "Exécuter des suites de tests automatiques et suivre la progression en direct",
+          "de": "Automatisierte Testsuiten ausführen und den Fortschritt live verfolgen",
+          "it": "Esegui suite di test automatizzati e segui l'avanzamento in tempo reale"
         }
       }
     ]

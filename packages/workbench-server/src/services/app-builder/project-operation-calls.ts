@@ -139,9 +139,9 @@ class FormValidationRefusal extends HttpError {
   }
 }
 
-async function formWrite<T>(locale: string | undefined, write: () => Promise<T>): Promise<T> {
+function parseFormInput<T>(locale: string | undefined, parse: () => T): T {
   try {
-    return await write();
+    return parse();
   } catch (error) {
     if (!(error instanceof z.ZodError)) throw error;
     throw new FormValidationRefusal(zodIssuesToFieldErrors(error.issues, { locale }));
@@ -262,19 +262,20 @@ export function uploadAssetRefusal(error: HttpError, host: PanelOperationHost) {
 const builderMetaPatchSchema = builderDraftFieldsSchema.partial({ name: true });
 
 export const builderWrites = {
-  createDraft: ({ executor, locale }: PanelOperationHost, input: PanelFormSaveInput) => formWrite(locale, async () => {
-    const body = builderDraftFieldsSchema.parse(input.values);
+  createDraft: async ({ executor, locale }: PanelOperationHost, input: PanelFormSaveInput) => {
+    const body = parseFormInput(locale, () => builderDraftFieldsSchema.parse(input.values));
     const { appId } = await createDraftProject(executor.owner, executor.credentials, body);
     return { id: appId };
-  }),
-  updateMeta: ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, input: PanelFormSaveInput) => formWrite(locale, async () => {
+  },
+  updateMeta: async ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, input: PanelFormSaveInput) => {
     const { values, submittedFields } = input;
     const submitted = submittedFields === undefined ? values
       : Object.fromEntries(Object.entries(values).filter(([field]) => submittedFields.includes(`/${field}`)));
     const schema = submittedFields === undefined || submittedFields.includes("/name")
       ? builderDraftFieldsSchema : builderMetaPatchSchema;
-    await updateBuilderProjectMeta(executor.owner, executor.credentials, target.primaryKey, schema.parse(submitted));
-  }),
+    const body = parseFormInput(locale, () => schema.parse(submitted));
+    await updateBuilderProjectMeta(executor.owner, executor.credentials, target.primaryKey, body);
+  },
   async restore({ executor }: PanelOperationHost, target: PanelRecordTarget, input: z.infer<typeof workspaceRestoreSchema>, basis?: unknown) {
     const discard = confirmedDiscard(basis, executor.credentials.locale);
     await restoreApplicationSourceCommit(executor.owner, executor.credentials, target.primaryKey, input.commit, discard);
@@ -282,12 +283,12 @@ export const builderWrites = {
   sync: ({ executor }: PanelOperationHost, target: PanelRecordTarget, basis?: unknown) => syncApplicationBuilderSource(
     executor.owner, executor.credentials, target.primaryKey, confirmedDiscard(basis, executor.credentials.locale),
   ),
-  publish: ({ executor, locale }: PanelOperationHost, input: PanelFormSaveInput) => formWrite(locale, async (): Promise<PanelOwnerReceipt> => {
-    const { appId, ...body } = builderPublishFieldsSchema.parse(input.values);
+  publish: async ({ executor, locale }: PanelOperationHost, input: PanelFormSaveInput): Promise<PanelOwnerReceipt> => {
+    const { appId, ...body } = parseFormInput(locale, () => builderPublishFieldsSchema.parse(input.values));
     const release = await publishApplicationBuilderSource(executor.owner, executor.credentials, appId, body);
     const message = release.openingAccess && formatApplicationOpeningAccess(release.openingAccess, executor.credentials.locale);
     return { kind: "success", data: release, ...(message && { message }) };
-  }),
+  },
   deleteDraft: ({ executor }: PanelOperationHost, target: PanelRecordTarget) =>
     deleteApplicationBuilderDraft(executor.owner, executor.credentials, target.primaryKey),
   rollback: ({ executor }: PanelOperationHost, target: PanelRecordTarget, input: z.infer<typeof releaseInput>) =>

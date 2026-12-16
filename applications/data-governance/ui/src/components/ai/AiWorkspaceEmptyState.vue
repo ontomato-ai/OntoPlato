@@ -312,7 +312,7 @@ const advanceOptions = computed(() => buildOntologyAdvanceOptions(ontologyState.
 const advanceHint = computed(() => {
   const recommended = advanceOptions.value.find((item: any) => item.recommended)
   if (!recommended) return ''
-  return t('当前建议：{0}', [recommended.label])
+  return t('当前建议：{0}', [t(recommended.label)])
 })
 
 const advanceModalOpen = ref(false)

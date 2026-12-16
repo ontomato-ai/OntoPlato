@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { APPLICATION, APPLICATION_IMPORT_PACKAGE, APPLICATION_PUBLISH_BUILDER_SOURCE } from "@ontomato/contracts/platform-object-types";
 import { supportedLocales } from "../../../i18n";
 import { BackendResponseError } from "../../../utils/backend-client";
@@ -224,6 +225,30 @@ describe("app-builder publish create form", () => {
       { appId: "app-demo", icon: "box", commit: null },
     );
     expect(refreshed.values).not.toHaveProperty("commit");
+  });
+
+  it("keeps a downstream ZodError a system failure while returning form field errors for invalid input", async () => {
+    const downstreamError = new z.ZodError([{
+      code: z.ZodIssueCode.custom,
+      path: ["releaseId"],
+      message: "release id must be a UUID",
+    }]);
+    mocks.publishApplicationBuilderSource.mockRejectedValueOnce(downstreamError);
+
+    await expect(publishOperation().execute(host as never, { kind: "draft" }, {
+      values: { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB },
+      submittedFields: [],
+    }, "test-intent")).rejects.toBe(downstreamError);
+
+    const invalidInput = await publishOperation().execute(host as never, { kind: "draft" }, {
+      values: { appId: "app-demo", name: "", icon: "box", commit: commitB },
+      submittedFields: [],
+    }, "test-intent");
+    expect(invalidInput).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_REQUEST",
+      errors: [{ field: "/name", code: "required" }],
+    });
   });
 
   it("leaves the form open while conversations run, keeps a chosen commit, and publishes without run ownership", async () => {

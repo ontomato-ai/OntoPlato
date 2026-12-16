@@ -28,8 +28,8 @@ export const DEFAULT_LOCALE = 'zh-CN'
 export const LOCALES = [
   {
     code: 'zh-CN',
-    label: '简体中文',
-    englishLabel: 'Simplified Chinese',
+    label: '简体',
+    englishLabel: 'Simplified',
     htmlLang: 'zh-CN',
     antd: 'zh_CN',
     dayjs: 'zh-cn',
@@ -37,8 +37,8 @@ export const LOCALES = [
   },
   {
     code: 'zh-TW',
-    label: '繁體中文',
-    englishLabel: 'Traditional Chinese',
+    label: '繁体',
+    englishLabel: 'Traditional',
     htmlLang: 'zh-Hant-TW',
     antd: 'zh_TW',
     dayjs: 'zh-tw',
@@ -158,6 +158,14 @@ export function writeStoredLocale(code, storage) {
  * 注意：不读取后端用户配置，语言属于本机偏好（与用户中心解耦）。
  */
 export function detectLocale() {
+  // 融合宿主：平台的语言键（app-locale）优先，保证切换平台语言时治理界面跟随。
+  try {
+    const embedded = typeof window !== 'undefined' && !!window.__DATAGOV_EMBED_CONTEXT__
+    const hostLocale = embedded ? normalizeLocale(browserStorage?.getItem('app-locale')) : null
+    if (hostLocale) return hostLocale
+  } catch {
+    /* 读取宿主语言失败时按本应用偏好继续 */
+  }
   const stored = readStoredLocale()
   if (stored) return stored
   if (typeof navigator !== 'undefined') {

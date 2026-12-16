@@ -3,7 +3,7 @@ import { componentPackageRefSchema } from "./component-reference";
 import { defaultAgentSchema } from "./default-agent";
 import { runtimeSkillRefSchema } from "./agent-runtime-skills";
 import { panelThemeOverridesSchema } from "./panel-member-values";
-import { applicationMetadataSchema } from "./application-metadata";
+import { applicationCategorySchema, applicationMetadataSchema } from "./application-metadata";
 import { runtimeJsonValueSchema } from "./agent-runtime-values";
 import { objectDetailUsedByResponseSchema } from "./object-detail";
 import { productCurrentIdParamsSchema } from "./product-record-id";
@@ -179,6 +179,7 @@ export const applicationPanelUsesManagementSchema = applicationPanelUsesResponse
   panelUses: z.array(panelApplicationEntryUseSchema),
   declaration: applicationMetadataSchema,
   allowStandalone: z.boolean().optional(),
+  category: applicationCategorySchema.optional(),
   ...applicationEntrySettings,
 });
 

@@ -4157,9 +4157,9 @@ const industryKnowledgeThemeDefinitions = [
 
 const industryKnowledgeGraphTypeLabelMap = {
   pack: t('知识素材包'),
-  object: '对象',
-  attribute: '属性',
-  relation: '关系',
+  object: t('对象'),
+  attribute: t('属性'),
+  relation: t('关系'),
   term: t('业务术语'),
   rule: t('规则'),
   flow: t('业务流程'),

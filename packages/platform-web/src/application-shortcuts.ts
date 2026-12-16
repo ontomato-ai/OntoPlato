@@ -26,6 +26,8 @@ export interface RailAgent {
   name: string;
   /** The agent's stored avatar (icon key and swatch), or null for the default one. */
   icon: string | null;
+  /** Where the agent opens on its own (`agentOpenAddress`), when its application may be opened standalone. */
+  standaloneAddress?: string;
 }
 
 /** One row of the rail: where it sits, and whether the reader put it there (a favorite) rather than the platform or the domain. */

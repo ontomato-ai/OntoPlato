@@ -6,7 +6,7 @@ import { citationPages } from "../episteme/citation-pages";
 import ProductApplicationIdentity from "./ProductApplicationIdentity.vue";
 
 /**
- * The product platform shell: the shared platform layout plus product external applications (the data governance platform).
+ * The product platform shell: the shared platform layout plus product external applications.
  * Permission administration is driven by catalog declarations and generic frame panels. Brand assets live in public/,
  * use page-relative paths so they follow the deployment prefix, and include a dark-theme variant.
  */

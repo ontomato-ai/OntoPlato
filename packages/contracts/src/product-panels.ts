@@ -22,7 +22,7 @@ import {
 } from "./panel-projection";
 import { METRIC_VIEW, platformObjectTypes, platformOperationOwners } from "./platform-object-types";
 import { applicationAssetManifestSchema } from "./application-assets";
-import { applicationMetadataSchema } from "./application-metadata";
+import { applicationCategorySchema, applicationMetadataSchema } from "./application-metadata";
 import { domainApplicationIconSchema } from "./application-icons";
 import { pageSkillContextSchema } from "./page-context";
 import { type RuntimeJsonValue } from "./agent-runtime-values";
@@ -701,6 +701,8 @@ export const registerApplicationPanelUsesRequestSchema = z.object({
   initialOpenEntryIds: z.array(applicationPanelUseSchema.shape.id).optional(),
   /** Whether the application allows standalone open (`standalone=1`) and exposes an external link; defaults to true. */
   allowStandalone: z.boolean().optional(),
+  /** Optional application gallery category (`business` when omitted). */
+  category: applicationCategorySchema.optional(),
   ...applicationEntrySettings,
 }).strict();
 export type RegisterApplicationPanelUsesRequest = z.infer<typeof registerApplicationPanelUsesRequestSchema>;

@@ -199,6 +199,12 @@ function getConfirmButton(): HTMLButtonElement {
   return btn;
 }
 
+function getSelectAllButton(): HTMLButtonElement {
+  const btn = document.querySelector<HTMLButtonElement>("[data-picker-select-all]");
+  if (!btn) throw new Error("Select-all button not found");
+  return btn;
+}
+
 function getCancelButton(): HTMLButtonElement {
   const btn = document.querySelector<HTMLButtonElement>("[data-picker-cancel]");
   if (!btn) throw new Error("Cancel button not found");
@@ -409,6 +415,46 @@ describe("PickerDialog", () => {
     expect(document.querySelector("[data-picker-state='empty']")).not.toBeNull();
   });
 
+  it("selects all enabled loaded options in the current local filter while preserving outside selections", async () => {
+    const confirmed = vi.fn();
+    mountPanel(
+      makeManifest(),
+      { "member-picker": makeOptionsProjection() },
+      () =>
+        ready({
+          options: [
+            { primaryKey: "u-1", value: "u-1", label: "Alpine Panel" },
+            { primaryKey: "u-2", value: "u-2", label: "Alphabet Legacy", unavailable: { reason: "Deprecated" } },
+            { primaryKey: "u-3", value: "u-3", label: "Alps Projection" },
+            { primaryKey: "u-4", value: "u-4", label: "Beta Tool" },
+          ],
+          total: 4,
+        }),
+      { initial: { pickerOpen: true, selectedIds: ["u-4"] }, onConfirm: confirmed },
+    );
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-picker-option="u-1"]')).not.toBeNull();
+    });
+    expect(getSelectAllButton().disabled).toBe(false);
+
+    setSearchValue("alp");
+    await settle(2);
+    expect(document.querySelectorAll("[data-picker-option]")).toHaveLength(3);
+
+    getSelectAllButton().click();
+    await settle(2);
+    expect(getOptionRow("u-1").getAttribute("aria-selected")).toBe("true");
+    expect(getOptionRow("u-2").getAttribute("aria-selected")).toBe("false");
+    expect(getOptionRow("u-3").getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector("[data-picker-selected-count]")?.textContent?.trim()).toBe("3 selected");
+    expect(getSelectAllButton().disabled).toBe(true);
+
+    getConfirmButton().click();
+    await settle();
+    expect(confirmed).toHaveBeenCalledWith(["u-4", "u-1", "u-3"]);
+  });
+
   it("delegates search as keyword to the owner and shows the narrow-results notice when options are truncated", async () => {
     const { reads } = mountPanel(
       makeManifest(),
@@ -439,6 +485,8 @@ describe("PickerDialog", () => {
     });
     const notice = document.querySelector("[data-picker-truncated]");
     expect(notice?.textContent).toContain("请搜索缩小范围");
+    expect(getSelectAllButton().disabled).toBe(true);
+    expect(getSelectAllButton().title).toContain("先搜索缩小范围");
 
     setSearchValue("zoe");
     await vi.waitFor(() => {
@@ -448,8 +496,13 @@ describe("PickerDialog", () => {
     expect(reads[1]!.runtimeParams?.keyword).toBe("zoe");
     expect(document.querySelectorAll("[data-picker-option]")).toHaveLength(1);
     expect(getOptionRow("u-99").textContent).toContain("Zoe Zhang");
-    // Narrowed answer has total === 1 === loaded -> truncation notice clears.
+    // Narrowed answer has total === 1 === loaded -> truncation notice clears and select-all becomes available.
     expect(document.querySelector("[data-picker-truncated]")).toBeNull();
+    expect(getSelectAllButton().disabled).toBe(false);
+    getSelectAllButton().click();
+    await settle(2);
+    expect(getOptionRow("u-99").getAttribute("aria-selected")).toBe("true");
+    expect(getSelectAllButton().disabled).toBe(true);
 
     // Clearing the search re-reads the unfiltered list from the owner.
     setSearchValue("");
@@ -491,6 +544,8 @@ describe("PickerDialog", () => {
       expect(document.querySelector("[data-picker-truncated]")).not.toBeNull();
     });
     expect(document.querySelector("[data-picker-truncated]")?.textContent).toContain("Search to narrow results");
+    expect(getSelectAllButton().disabled).toBe(true);
+    expect(getSelectAllButton().title).toContain("Search to narrow results before selecting all");
 
     setSearchValue("david");
     await vi.waitFor(() => {
@@ -499,6 +554,11 @@ describe("PickerDialog", () => {
     });
     expect(reads[1]!.runtimeParams?.search).toBe("david");
     expect(getOptionRow("u-42").textContent).toContain("David");
+    expect(document.querySelector("[data-picker-truncated]")).toBeNull();
+    expect(getSelectAllButton().disabled).toBe(false);
+    getSelectAllButton().click();
+    await settle(2);
+    expect(getOptionRow("u-42").getAttribute("aria-selected")).toBe("true");
   });
 
   it("supports keyboard navigation (ArrowDown/ArrowUp/Home/End/Space/Enter/Ctrl+Enter) and cancel without mutating selected", async () => {
@@ -683,8 +743,10 @@ describe("PickerDialog", () => {
       const title = document.querySelector(".el-dialog__title")?.textContent?.trim() ?? "";
       const selectedCount = document.querySelector("[data-picker-selected-count]")?.textContent?.trim() ?? "";
       const confirmLabel = getConfirmButton().textContent?.trim() ?? "";
+      const selectAllLabel = getSelectAllButton().textContent?.trim() ?? "";
+      const selectAllTitle = getSelectAllButton().title.trim();
       const truncated = document.querySelector("[data-picker-truncated]")?.textContent?.trim() ?? "";
-      for (const text of [title, selectedCount, confirmLabel, truncated]) {
+      for (const text of [title, selectedCount, confirmLabel, selectAllLabel, selectAllTitle, truncated]) {
         expect(text.length, `${loc}: empty text`).toBeGreaterThan(0);
         expect(text, `${loc}: raw key leak`).not.toContain("picker");
       }

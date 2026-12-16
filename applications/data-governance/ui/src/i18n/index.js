@@ -49,6 +49,16 @@ export {
 /** 当前语言（响应式，便于同页切换时组件重绘） */
 export const currentLocale = ref(detectLocale())
 
+// 融合宿主切换语言时会写 app-locale；同源 iframe 收到 storage 事件后整页刷新，
+// 让模块级常量文案也一起切换，避免只改一半。
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', event => {
+    if (event.key !== 'app-locale' || !window.__DATAGOV_EMBED_CONTEXT__) return
+    const next = normalizeLocale(event.newValue)
+    if (next && next !== currentLocale.value) window.location.reload()
+  })
+}
+
 /** 语言包：code -> { 中文原文: 译文 }，只放已加载的语言 */
 const packs = new Map()
 

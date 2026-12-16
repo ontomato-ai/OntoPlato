@@ -59,7 +59,13 @@
         },
         "descriptions": {
           "en": "Discover applications and pin shortcuts to your personal workspace",
-          "zh-CN": "发现应用，并将常用入口固定到个人工作台"
+          "zh-CN": "发现应用，并将常用入口固定到个人工作台",
+          "zh-TW": "探索應用程式，並將常用入口固定到個人工作台",
+          "ja": "アプリを見つけ、よく使う入口をパーソナルワークスペースに固定",
+          "ar": "اكتشف التطبيقات وثبّت الاختصارات في مساحة العمل الشخصية",
+          "fr": "Découvrez des applications et épinglez des raccourcis sur votre espace personnel",
+          "de": "Anwendungen entdecken und Verknüpfungen im persönlichen Arbeitsbereich anheften",
+          "it": "Scopri applicazioni e fissa le scorciatoie nella tua area di lavoro personale"
         }
       }
     ]

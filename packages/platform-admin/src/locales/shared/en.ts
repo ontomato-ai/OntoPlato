@@ -194,15 +194,13 @@ export default {
     "title": "Platform Management",
     "serviceName": "Ontomato",
     "navigation": "Ontology Service navigation",
-    "agentPlatform": "Agent Platform",
     "openInNewTab": "Opens in a new tab",
     "descriptions": {
       "auditLog": "Sign-ins and changes recorded across the platform",
       "systemMonitor": "Service status and resource usage of the data engine",
       "general": "Knowledge recall, the DSL time limit and the data engine's language",
       "dataAdapters": "The data source the ontology reads its records from",
-      "userFeedback": "Ratings and comments users give on query and analysis results",
-      "objectBrowser": "Browse object records and explore relationships between instances"
+      "userFeedback": "Ratings and comments users give on query and analysis results"
     }
   }
 };

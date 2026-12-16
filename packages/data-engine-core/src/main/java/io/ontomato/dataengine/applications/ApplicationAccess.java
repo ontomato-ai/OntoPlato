@@ -83,6 +83,11 @@ public class ApplicationAccess {
         authorizationStore.retireEntries(domainId, targetKeys);
     }
 
+    public void retireBuiltin(String applicationId) {
+        authorizationStore.retireObjectAllDomains(Kind.APPLICATION, applicationId);
+        authorizationStore.retireApplicationEntriesAllDomains(applicationId);
+    }
+
     public boolean canReadPolicies(SubjectContext subject) {
         return policies != null && policies.canReadPolicies(subject);
     }

@@ -55,7 +55,13 @@
         },
         "descriptions": {
           "en": "Schedule application tasks and review their execution history",
-          "zh-CN": "配置各应用的定时任务，查看执行记录与结果"
+          "zh-CN": "配置各应用的定时任务，查看执行记录与结果",
+          "zh-TW": "設定各應用的排程任務，檢視執行紀錄與結果",
+          "ja": "アプリケーションタスクのスケジュールを設定し、実行履歴を確認",
+          "ar": "جدولة مهام التطبيقات ومراجعة سجل تنفيذها",
+          "fr": "Planifier les tâches d'application et consulter leur historique d'exécution",
+          "de": "Anwendungsaufgaben planen und ihren Ausführungsverlauf prüfen",
+          "it": "Pianifica le attività delle applicazioni e consulta la cronologia di esecuzione"
         }
       }
     ]

@@ -15,11 +15,23 @@
   "declaration": {
     "names": {
       "en": "Ontology manager",
-      "zh-CN": "本体管理器"
+      "zh-CN": "本体管理器",
+      "zh-TW": "本體管理器",
+      "ja": "オントロジーマネージャー",
+      "ar": "مدير الأنطولوجيا",
+      "fr": "Gestionnaire d'ontologie",
+      "de": "Ontologie-Manager",
+      "it": "Gestore ontologia"
     },
     "descriptions": {
       "en": "Model the ontology and manage its metrics, functions, actions, workflows and skills",
-      "zh-CN": "建模本体，管理指标、函数、动作、流程与技能"
+      "zh-CN": "建模本体，管理指标、函数、动作、流程与技能",
+      "zh-TW": "建模本體，管理指標、函式、動作、流程與技能",
+      "ja": "オントロジーをモデリングし、指標・関数・アクション・ワークフロー・スキルを管理",
+      "ar": "نمذجة الأنطولوجيا وإدارة مؤشراتها ودوالها وإجراءاتها وسير عملها ومهاراتها",
+      "fr": "Modélisez l’ontologie et gérez ses mesures, fonctions, actions, workflows et compétences",
+      "de": "Ontologie modellieren und ihre Kennzahlen, Funktionen, Aktionen, Workflows und Skills verwalten",
+      "it": "Modella l’ontologia e gestiscine metriche, funzioni, azioni, workflow e skill"
     },
     "icon": "ontology",
     "groups": [
@@ -31,23 +43,95 @@
     "panelUses": [{
       "id": "ontology-playground", "pageKey": "ontology-playground", "panelId": "builtin-product-ontology-graph",
       "path": "/ontology/playground",
-      "descriptions": {"en": "Explore object types, attributes, and relationships in the ontology", "zh-CN": "探索本体中对象类型、属性与关系的结构"},
-      "names": {"en": "Ontology graph", "zh-CN": "本体图谱"}, "groupKey": "facts"
+      "descriptions": {
+        "en": "Explore object types, attributes, and relationships in the ontology",
+        "zh-CN": "探索本体中对象类型、属性与关系的结构",
+        "zh-TW": "探索本體中物件類型、屬性與關係的結構",
+        "ja": "オントロジー内のオブジェクトタイプ、属性、関係の構造を探索",
+        "ar": "استكشف أنواع الكائنات والسمات والعلاقات داخل الأنطولوجيا",
+        "fr": "Explorer les types d'objets, les attributs et les relations de l'ontologie",
+        "de": "Objekttypen, Attribute und Beziehungen in der Ontologie erkunden",
+        "it": "Esplora tipi di oggetti, attributi e relazioni nell'ontologia"
+      },
+      "names": {
+        "en": "Ontology graph",
+        "zh-CN": "本体图谱",
+        "zh-TW": "本體圖譜",
+        "ja": "オントロジーグラフ",
+        "ar": "مخطط الأنطولوجيا",
+        "fr": "Graphe d'ontologie",
+        "de": "Ontologiegraph",
+        "it": "Grafo ontologico"
+      }, "groupKey": "facts"
     }, {
       "id": "ontology-objects", "pageKey": "ontology-objects", "panelId": "builtin-product-ontology-objects",
       "path": "/ontology/objects",
-      "descriptions": {"en": "Define business object types, attributes, and identifier fields", "zh-CN": "定义业务对象类型、属性与标识字段"},
-      "names": {"en": "Object types", "zh-CN": "对象类型"}, "groupKey": "facts"
+      "descriptions": {
+        "en": "Define business object types, attributes, and identifier fields",
+        "zh-CN": "定义业务对象类型、属性与标识字段",
+        "zh-TW": "定義業務物件類型、屬性與識別欄位",
+        "ja": "ビジネスオブジェクトタイプ、属性、識別フィールドを定義",
+        "ar": "تعريف أنواع كائنات الأعمال والسمات وحقول المعرّفات",
+        "fr": "Définir les types d'objets métier, leurs attributs et leurs champs d'identification",
+        "de": "Geschäftsobjekttypen, Attribute und Identifikationsfelder definieren",
+        "it": "Definisci i tipi di oggetti aziendali, gli attributi e i campi identificativi"
+      },
+      "names": {
+        "en": "Object types",
+        "zh-CN": "对象类型",
+        "zh-TW": "物件類型",
+        "ja": "オブジェクトタイプ",
+        "ar": "أنواع الكائنات",
+        "fr": "Types d'objets",
+        "de": "Objekttypen",
+        "it": "Tipi di oggetto"
+      }, "groupKey": "facts"
     }, {
       "id": "ontology-attributes", "pageKey": "ontology-attributes", "panelId": "builtin-product-ontology-attributes",
       "path": "/ontology/attributes",
-      "descriptions": {"en": "Every object type's attributes: filter by type, then create, edit, set the primary key or delete one.", "zh-CN": "各对象类型的属性：按类筛选，新建、修改、设为主键和删除。"},
-      "names": {"en": "Attributes", "zh-CN": "属性"}, "groupKey": "facts"
+      "descriptions": {
+        "en": "Every object type's attributes: filter by type, then create, edit, set the primary key or delete one.",
+        "zh-CN": "各对象类型的属性：按类筛选，新建、修改、设为主键和删除。",
+        "zh-TW": "各物件類型的屬性：依類型篩選，新增、修改、設為主鍵與刪除。",
+        "ja": "各オブジェクトタイプの属性：タイプ別に絞り込み、作成・編集・主キー設定・削除を行います。",
+        "ar": "سمات كل نوع كائن: صفِّ حسب النوع ثم أنشئ أو عدّل أو عيّن المفتاح الأساسي أو احذف.",
+        "fr": "Attributs de chaque type d'objet : filtrer par type, puis créer, modifier, définir la clé primaire ou supprimer.",
+        "de": "Attribute aller Objekttypen: nach Typ filtern, erstellen, bearbeiten, Primärschlüssel festlegen oder löschen.",
+        "it": "Attributi di ogni tipo di oggetto: filtra per tipo, quindi crea, modifica, imposta la chiave primaria o elimina."
+      },
+      "names": {
+        "en": "Attributes",
+        "zh-CN": "属性",
+        "zh-TW": "屬性",
+        "ja": "属性",
+        "ar": "السمات",
+        "fr": "Attributs",
+        "de": "Attribute",
+        "it": "Attributi"
+      }, "groupKey": "facts"
     }, {
       "id": "ontology-relations", "pageKey": "ontology-relations", "panelId": "builtin-product-ontology-relations",
       "path": "/ontology/relations",
-      "descriptions": {"en": "Define relationships and their endpoints between object types", "zh-CN": "定义对象类型之间的关系及其关联端点"},
-      "names": {"en": "Relation types", "zh-CN": "关系类型"}, "groupKey": "facts"
+      "descriptions": {
+        "en": "Define relationships and their endpoints between object types",
+        "zh-CN": "定义对象类型之间的关系及其关联端点",
+        "zh-TW": "定義物件類型之間的關係及其關聯端點",
+        "ja": "オブジェクトタイプ間の関係と接続エンドポイントを定義",
+        "ar": "تعريف العلاقات ونقاط ربطها بين أنواع الكائنات",
+        "fr": "Définir les relations et leurs extrémités entre les types d'objets",
+        "de": "Beziehungen und deren Endpunkte zwischen Objekttypen definieren",
+        "it": "Definisci le relazioni e i relativi estremi tra i tipi di oggetti"
+      },
+      "names": {
+        "en": "Relation types",
+        "zh-CN": "关系类型",
+        "zh-TW": "關係類型",
+        "ja": "関係タイプ",
+        "ar": "أنواع العلاقات",
+        "fr": "Types de relation",
+        "de": "Beziehungstypen",
+        "it": "Tipi di relazione"
+      }, "groupKey": "facts"
     }, {
       "id": "ontology-relation-detail", "pageKey": "ontology-relation-detail", "panelId": "builtin-product-ontology-relation-detail",
       "names": {
@@ -66,18 +150,72 @@
       "id": "business-knowledge", "pageKey": "business-knowledge", "panelId": "builtin-product-business-knowledge",
       "defaultAgent": { "kind": "preset", "agentKind": "knowledge-governance" },
       "path": "/ontology/knowledge",
-      "descriptions": {"en": "Maintain business rules and terminology, and review pending knowledge", "zh-CN": "维护业务规则与术语，审核待确认的知识"},
-      "names": {"en": "Business knowledge", "zh-CN": "业务知识"}, "groupKey": "facts"
+      "descriptions": {
+        "en": "Maintain business rules and terminology, and review pending knowledge",
+        "zh-CN": "维护业务规则与术语，审核待确认的知识",
+        "zh-TW": "維護業務規則與術語，審核待確認的知識",
+        "ja": "ビジネスルールと用語を管理し、承認待ちのナレッジを確認",
+        "ar": "إدارة قواعد الأعمال والمصطلحات ومراجعة المعرفة قيد الاعتماد",
+        "fr": "Gérer les règles et la terminologie métier, et valider les connaissances en attente",
+        "de": "Geschäftsregeln und Terminologie pflegen sowie ausstehendes Wissen prüfen",
+        "it": "Gestisci regole e terminologia aziendale e verifica le conoscenze in sospeso"
+      },
+      "names": {
+        "en": "Business knowledge",
+        "zh-CN": "业务知识",
+        "zh-TW": "業務知識",
+        "ja": "ビジネスナレッジ",
+        "ar": "المعرفة التجارية",
+        "fr": "Connaissances métier",
+        "de": "Geschäftswissen",
+        "it": "Conoscenza aziendale"
+      }, "groupKey": "facts"
     }, {
       "id": "ontology-visual-modeling", "pageKey": "ontology-visual-modeling", "panelId": "builtin-product-ontology-visual-modeling",
       "path": "/ontology/visual-modeling",
-      "descriptions": {"en": "Edit this domain's object types, attributes and relations on one canvas: drag the layout, draw a relation between two types, select to edit or delete.", "zh-CN": "在一张画布上编辑本域的对象类型、属性与关系：拖动布局、连线建关系、选中编辑与删除。"},
-      "names": {"en": "Visual modeling", "zh-CN": "可视化建模"}, "groupKey": "facts"
+      "descriptions": {
+        "en": "Edit this domain's object types, attributes and relations on one canvas: drag the layout, draw a relation between two types, select to edit or delete.",
+        "zh-CN": "在一张画布上编辑本域的对象类型、属性与关系：拖动布局、连线建关系、选中编辑与删除。",
+        "zh-TW": "在一張畫布上編輯本域的物件類型、屬性與關係：拖曳版面、連線建關係、選取編輯與刪除。",
+        "ja": "このドメインのオブジェクトタイプ・属性・関係を 1 つのキャンバスで編集：配置のドラッグ、関係線の描画、選択して編集・削除。",
+        "ar": "عدّل أنواع الكائنات والسمات والعلاقات لهذا النطاق على لوحة واحدة: اسحب التخطيط، ارسم علاقة بين نوعين، وحدّد للتعديل أو الحذف.",
+        "fr": "Modifiez sur un même canevas les types d'objets, attributs et relations de ce domaine : déplacez la disposition, reliez deux types, sélectionnez pour modifier ou supprimer.",
+        "de": "Objekttypen, Attribute und Beziehungen dieser Domäne auf einer Arbeitsfläche bearbeiten: anordnen, Beziehungen ziehen, auswählen zum Bearbeiten oder Löschen.",
+        "it": "Modifica su un'unica area tipi di oggetti, attributi e relazioni di questo dominio: disponi il layout, traccia relazioni, seleziona per modificare o eliminare."
+      },
+      "names": {
+        "en": "Visual modeling",
+        "zh-CN": "可视化建模",
+        "zh-TW": "視覺化建模",
+        "ja": "ビジュアルモデリング",
+        "ar": "النمذجة المرئية",
+        "fr": "Modélisation visuelle",
+        "de": "Visuelle Modellierung",
+        "it": "Modellazione visiva"
+      }, "groupKey": "facts"
     }, {
       "id": "ontology-metric-views", "pageKey": "metric-views", "panelId": "builtin-product-ontology-metric-views",
       "path": "/ontology/assets/metrics",
-      "descriptions": {"en": "Define business metrics and the queries used to calculate them", "zh-CN": "定义业务指标及其计算查询"},
-      "names": {"en": "Metric Views", "zh-CN": "指标视图"}, "groupKey": "capabilities"
+      "descriptions": {
+        "en": "Define business metrics and the queries used to calculate them",
+        "zh-CN": "定义业务指标及其计算查询",
+        "zh-TW": "定義業務指標及其計算查詢",
+        "ja": "ビジネス指標とその算出クエリを定義",
+        "ar": "تعريف مؤشرات الأعمال والاستعلامات المستخدمة لحسابها",
+        "fr": "Définir les indicateurs métier et les requêtes permettant de les calculer",
+        "de": "Geschäftskennzahlen und die zugehörigen Berechnungsabfragen definieren",
+        "it": "Definisci le metriche aziendali e le query per calcolarle"
+      },
+      "names": {
+        "en": "Metric Views",
+        "zh-CN": "指标视图",
+        "zh-TW": "指標檢視",
+        "ja": "指標ビュー",
+        "ar": "عروض المؤشرات",
+        "fr": "Vues de métriques",
+        "de": "Kennzahlansichten",
+        "it": "Viste metriche"
+      }, "groupKey": "capabilities"
     }, {
       "id": "ontology-metric-view-detail", "pageKey": "metric-view-detail", "panelId": "builtin-product-ontology-metric-view-detail",
       "names": {
@@ -95,8 +233,26 @@
     }, {
       "id": "ontology-functions", "pageKey": "ontology-functions", "panelId": "builtin-product-ontology-functions",
       "path": "/ontology/assets/functions",
-      "descriptions": {"en": "Read functions keep a query package and column labels; write functions keep parameters and Python code. A name is edited once, here.", "zh-CN": "读函数维护查询逻辑包和列标签，写函数维护参数和 Python 代码；名称只在这里编辑一次。"},
-      "names": {"en": "Functions", "zh-CN": "函数"}, "groupKey": "capabilities"
+      "descriptions": {
+        "en": "Read functions keep a query package and column labels; write functions keep parameters and Python code. A name is edited once, here.",
+        "zh-CN": "读函数维护查询逻辑包和列标签，写函数维护参数和 Python 代码；名称只在这里编辑一次。",
+        "zh-TW": "讀函式維護查詢邏輯套件與欄位標籤，寫函式維護參數與 Python 程式碼；名稱只在此編輯一次。",
+        "ja": "読み取り関数はクエリパッケージと列ラベルを、書き込み関数はパラメーターと Python コードを保持します。名称はここで一度だけ編集します。",
+        "ar": "تحتفظ دوال القراءة بحزمة الاستعلام وتسميات الأعمدة، وتحتفظ دوال الكتابة بالمعاملات وشيفرة Python. يُعدَّل الاسم مرة واحدة هنا.",
+        "fr": "Les fonctions de lecture contiennent un paquet de requêtes et des libellés de colonnes ; les fonctions d'écriture contiennent des paramètres et du code Python. Le nom est modifié ici une seule fois.",
+        "de": "Lesefunktionen enthalten Abfragepaket und Spaltenbezeichnungen; Schreibfunktionen enthalten Parameter und Python-Code. Der Name wird hier einmalig gepflegt.",
+        "it": "Le funzioni di lettura mantengono pacchetto di query ed etichette di colonna; le funzioni di scrittura mantengono parametri e codice Python. Il nome si modifica una sola volta qui."
+      },
+      "names": {
+        "en": "Functions",
+        "zh-CN": "函数",
+        "zh-TW": "函式",
+        "ja": "関数",
+        "ar": "الدوال",
+        "fr": "Fonctions",
+        "de": "Funktionen",
+        "it": "Funzioni"
+      }, "groupKey": "capabilities"
     }, {
       "id": "ontology-function-detail", "pageKey": "function-detail", "panelId": "builtin-product-ontology-function-detail",
       "names": {
@@ -114,8 +270,26 @@
     }, {
       "id": "ontology-actions", "pageKey": "actions", "panelId": "builtin-product-ontology-actions",
       "path": "/ontology/assets/actions",
-      "descriptions": {"en": "Every action of this domain: its definition, the definition its code derives, the explanation of that code, status and deletion.", "zh-CN": "本域的全部动作：定义、由代码推导的定义、代码解释，以及状态和删除。"},
-      "names": {"en": "Actions", "zh-CN": "动作"}, "groupKey": "capabilities"
+      "descriptions": {
+        "en": "Every action of this domain: its definition, the definition its code derives, the explanation of that code, status and deletion.",
+        "zh-CN": "本域的全部动作：定义、由代码推导的定义、代码解释，以及状态和删除。",
+        "zh-TW": "本域的全部動作：定義、由程式碼推導的定義、程式碼說明，以及狀態與刪除。",
+        "ja": "このドメインのすべてのアクション：定義、コードから導出された定義、コード説明、ステータス、削除。",
+        "ar": "جميع إجراءات هذا النطاق: تعريفها، والتعريف المستخلص من الشيفرة، وشرح الشيفرة، والحالة، والحذف.",
+        "fr": "Toutes les actions de ce domaine : leur définition, celle dérivée du code, l'explication du code, le statut et la suppression.",
+        "de": "Alle Aktionen dieser Domäne: Definition, aus dem Code abgeleitete Definition, Code-Erklärung, Status und Löschung.",
+        "it": "Tutte le azioni di questo dominio: definizione, definizione derivata dal codice, spiegazione del codice, stato ed eliminazione."
+      },
+      "names": {
+        "en": "Actions",
+        "zh-CN": "动作",
+        "zh-TW": "動作",
+        "ja": "アクション",
+        "ar": "الإجراءات",
+        "fr": "Actions",
+        "de": "Aktionen",
+        "it": "Azioni"
+      }, "groupKey": "capabilities"
     }, {
       "id": "ontology-action-detail", "pageKey": "action-detail", "panelId": "builtin-product-ontology-action-detail",
       "names": {
@@ -133,12 +307,39 @@
     }, {
       "id": "ontology-workflows", "pageKey": "ontology-workflows", "panelId": "builtin-product-ontology-workflows",
       "path": "/ontology/assets/workflows",
-      "descriptions": {"en": "Define workflow steps, execution roles, and case record permissions", "zh-CN": "定义流程步骤、执行角色与单据权限"},
-      "names": {"en": "Workflows", "zh-CN": "工作流"}, "groupKey": "capabilities"
+      "descriptions": {
+        "en": "Define workflow steps, execution roles, and case record permissions",
+        "zh-CN": "定义流程步骤、执行角色与单据权限",
+        "zh-TW": "定義流程步驟、執行角色與單據權限",
+        "ja": "ワークフローのステップ、実行ロール、ケース記録の権限を定義",
+        "ar": "تعريف خطوات سير العمل وأدوار التنفيذ وصلاحيات سجلات الحالات",
+        "fr": "Définir les étapes de workflow, les rôles d'exécution et les autorisations sur les dossiers",
+        "de": "Workflow-Schritte, Ausführungsrollen und Berechtigungen für Vorgangsdatensätze definieren",
+        "it": "Definisci i passaggi del workflow, i ruoli di esecuzione e i permessi sui fascicoli"
+      },
+      "names": {
+        "en": "Workflows",
+        "zh-CN": "工作流",
+        "zh-TW": "工作流",
+        "ja": "ワークフロー",
+        "ar": "سير العمل",
+        "fr": "Workflows",
+        "de": "Workflows",
+        "it": "Workflow"
+      }, "groupKey": "capabilities"
     }, {
       "id": "ontology-triggers", "pageKey": "ontology-triggers", "panelId": "builtin-product-scheduled-tasks",
       "path": "/ontology/assets/triggers",
-      "descriptions": {"en": "Configure task triggers for actions, workflows, and applications, and review their execution history", "zh-CN": "配置动作、流程与应用的任务触发，并查看运行记录"},
+      "descriptions": {
+        "en": "Configure task triggers for actions, workflows, and applications, and review their execution history",
+        "zh-CN": "配置动作、流程与应用的任务触发，并查看运行记录",
+        "zh-TW": "設定動作、流程與應用的任務觸發，並檢視執行紀錄",
+        "ja": "アクション・ワークフロー・アプリのタスクトリガーを設定し、実行履歴を確認",
+        "ar": "إعداد مشغّلات المهام للإجراءات وسير العمل والتطبيقات ومراجعة سجل تنفيذها",
+        "fr": "Configurer les déclencheurs de tâches pour les actions, workflows et applications, et consulter leur historique",
+        "de": "Aufgabenauslöser für Aktionen, Workflows und Anwendungen konfigurieren und den Ausführungsverlauf prüfen",
+        "it": "Configura i trigger delle attività per azioni, workflow e applicazioni e consulta la cronologia di esecuzione"
+      },
       "names": {
         "en": "Task triggers",
         "zh-CN": "任务触发",
@@ -189,18 +390,72 @@
     }, {
       "id": "capability-map", "pageKey": "capability-map", "panelId": "builtin-product-capability-map",
       "path": "/ontology/assets/capability-map",
-      "descriptions": {"en": "Explore four-layer platform types and how roles, processes, capabilities, and products relate", "zh-CN": "查看四层平台类型及角色、流程、能力与产品对象之间的关系"},
-      "names": {"en": "Capability map", "zh-CN": "能力图谱"}, "groupKey": "governance"
+      "descriptions": {
+        "en": "Explore four-layer platform types and how roles, processes, capabilities, and products relate",
+        "zh-CN": "查看四层平台类型及角色、流程、能力与产品对象之间的关系",
+        "zh-TW": "檢視四層平台類型及角色、流程、能力與產品物件之間的關係",
+        "ja": "4 層のプラットフォームタイプと、ロール・プロセス・ケイパビリティ・プロダクト間の関係を確認",
+        "ar": "استكشف أنواع المنصة ذات الطبقات الأربع وعلاقات الأدوار والعمليات والقدرات والمنتجات",
+        "fr": "Explorer les types de plateforme en quatre couches et les relations entre rôles, processus, capacités et produits",
+        "de": "Vierschichtige Plattformtypen sowie Beziehungen zwischen Rollen, Prozessen, Fähigkeiten und Produkten erkunden",
+        "it": "Esplora i tipi di piattaforma a quattro livelli e le relazioni tra ruoli, processi, capacità e prodotti"
+      },
+      "names": {
+        "en": "Capability map",
+        "zh-CN": "能力图谱",
+        "zh-TW": "能力圖譜",
+        "ja": "ケイパビリティマップ",
+        "ar": "خريطة القدرات",
+        "fr": "Carte des capacités",
+        "de": "Fähigkeitskarte",
+        "it": "Mappa delle capacità"
+      }, "groupKey": "governance"
     }, {
       "id": "ontology-components", "pageKey": "ontology-components", "panelId": "builtin-product-sdk-components",
       "path": "/ontology/components",
-      "descriptions": {"zh-CN": "当前部署的 SDK 发行声明的组件。组件随发行增改，这一页只读：可以搜索和查看声明，不能新增、修改或删除。", "zh-TW": "目前部署的 SDK 發行聲明的組件。組件隨發行增改，這一頁唯讀：可以搜尋和查看聲明，不能新增、修改或刪除。", "en": "The components the deployed SDK release declares. Components change with a release, so this page is read-only: search and read declarations; nothing is created, changed or deleted here."},
-      "names": {"zh-CN": "基础组件", "zh-TW": "基礎組件", "en": "Base components"}, "groupKey": "products"
+      "descriptions": {
+        "zh-CN": "当前部署的 SDK 发行声明的组件。组件随发行增改，这一页只读：可以搜索和查看声明，不能新增、修改或删除。",
+        "zh-TW": "目前部署的 SDK 發行聲明的組件。組件隨發行增改，這一頁唯讀：可以搜尋和查看聲明，不能新增、修改或刪除。",
+        "en": "The components the deployed SDK release declares. Components change with a release, so this page is read-only: search and read declarations; nothing is created, changed or deleted here.",
+        "ja": "現在デプロイされている SDK リリースで宣言されたコンポーネント。リリースごとに更新されるため、このページは読み取り専用です。宣言の検索と閲覧のみ可能で、追加・変更・削除はできません。",
+        "ar": "المكوّنات التي يعلنها إصدار SDK المنشور حالياً. تتغير المكوّنات مع كل إصدار لذا فهذه الصفحة للقراءة فقط: يمكنك البحث واستعراض الإعلانات دون إنشاء أو تعديل أو حذف.",
+        "fr": "Les composants déclarés par la version du SDK déployée. Ils évoluent à chaque version ; cette page est donc en lecture seule : recherchez et consultez les déclarations sans rien créer, modifier ni supprimer.",
+        "de": "Die von der bereitgestellten SDK-Version deklarierten Komponenten. Sie ändern sich mit jeder Version; diese Seite ist schreibgeschützt: Deklarationen suchen und lesen, ohne etwas anzulegen, zu ändern oder zu löschen.",
+        "it": "I componenti dichiarati dalla versione SDK distribuita. Cambiano con ogni rilascio, quindi questa pagina è di sola lettura: cerca e consulta le dichiarazioni senza creare, modificare o eliminare nulla."
+      },
+      "names": {
+        "zh-CN": "基础组件",
+        "zh-TW": "基礎組件",
+        "en": "Base components",
+        "ja": "基本コンポーネント",
+        "ar": "المكوّنات الأساسية",
+        "fr": "Composants de base",
+        "de": "Basiskomponenten",
+        "it": "Componenti di base"
+      }, "groupKey": "products"
     }, {
       "id": "use-ontology-projections", "pageKey": "ontology-projections", "panelId": "builtin-product-ontology-projections",
       "path": "/ontology/projections",
-      "descriptions": {"en": "The projections of this domain you can use. Select one to see what it reads, how it is configured, which operations its owner registered, and which panels use it.", "zh-CN": "本域里我能使用的投影。选中一条，看它读什么、怎么配置、属主登记了哪些操作，以及哪些面板在用它。"},
-      "names": {"en": "Projections","zh-CN": "投影"}, "groupKey": "products"
+      "descriptions": {
+        "en": "The projections of this domain you can use. Select one to see what it reads, how it is configured, which operations its owner registered, and which panels use it.",
+        "zh-CN": "本域里我能使用的投影。选中一条，看它读什么、怎么配置、属主登记了哪些操作，以及哪些面板在用它。",
+        "zh-TW": "本域裡我能使用的投影。選取一條，看它讀什麼、怎麼設定、屬主登記了哪些操作，以及哪些面板在用它。",
+        "ja": "このドメインで利用できるプロジェクション。1 件選ぶと、読み取り内容・設定・所有者が登録した操作・利用しているパネルを確認できます。",
+        "ar": "العروض الإسقاطية التي يمكنك استخدامها في هذا النطاق. اختر واحداً للاطلاع على ما يقرأه وكيفية إعداده والعمليات المسجلة واللوحات التي تستخدمه.",
+        "fr": "Les projections de ce domaine que vous pouvez utiliser. Sélectionnez-en une pour voir ce qu'elle lit, sa configuration, les opérations enregistrées par son propriétaire et les panneaux qui l'utilisent.",
+        "de": "Die für Sie nutzbaren Projektionen dieser Domäne. Wählen Sie eine aus, um Datenquelle, Konfiguration, registrierte Operationen und verwendende Panels zu sehen.",
+        "it": "Le proiezioni di questo dominio che puoi usare. Selezionane una per vedere cosa legge, come è configurata, quali operazioni sono registrate e quali pannelli la usano."
+      },
+      "names": {
+        "en": "Projections",
+        "zh-CN": "投影",
+        "zh-TW": "投影",
+        "ja": "プロジェクション",
+        "ar": "العروض الإسقاطية",
+        "fr": "Projections",
+        "de": "Projektionen",
+        "it": "Proiezioni"
+      }, "groupKey": "products"
     }, {
       "id": "use-ontology-projection-detail", "pageKey": "ontology-projection-detail", "panelId": "builtin-product-ontology-projection-detail",
       "names": {
@@ -218,8 +473,26 @@
     }, {
       "id": "use-ontology-panels", "pageKey": "ontology-panels", "panelId": "builtin-product-ontology-panels",
       "path": "/ontology/panels",
-      "descriptions": {"en": "The panels this domain grants you: name, owner, sharing scope and template use; each panel's source, style, members, usage and grants.", "zh-CN": "本域授予你使用的面板：名称、所属人、共享范围与模板用途，以及每个面板的源码、样式、成员、引用与授权。"},
-      "names": {"en": "Panels","zh-CN": "面板"}, "groupKey": "products"
+      "descriptions": {
+        "en": "The panels this domain grants you: name, owner, sharing scope and template use; each panel's source, style, members, usage and grants.",
+        "zh-CN": "本域授予你使用的面板：名称、所属人、共享范围与模板用途，以及每个面板的源码、样式、成员、引用与授权。",
+        "zh-TW": "本域授予你使用的面板：名稱、所屬人、共享範圍與範本用途，以及每個面板的原始碼、樣式、成員、參照與授權。",
+        "ja": "このドメインで利用が許可されているパネル：名称・所有者・共有範囲・テンプレート用途、および各パネルのソース・スタイル・メンバー・参照・権限。",
+        "ar": "اللوحات المصرح لك باستخدامها في هذا النطاق: الاسم والمالك ونطاق المشاركة واستخدام القالب، ومصدر كل لوحة ونمطها وأعضاؤها واستخدامها ومنحها.",
+        "fr": "Les panneaux autorisés dans ce domaine : nom, propriétaire, portée de partage et usage de modèle ; source, style, membres, utilisations et autorisations de chaque panneau.",
+        "de": "Die in dieser Domäne für Sie freigegebenen Panels: Name, Eigentümer, Freigabebereich und Vorlagennutzung sowie Quelle, Stil, Mitglieder, Verwendung und Berechtigungen.",
+        "it": "I pannelli concessi in questo dominio: nome, proprietario, ambito di condivisione e uso come modello; sorgente, stile, membri, utilizzi e permessi di ogni pannello."
+      },
+      "names": {
+        "en": "Panels",
+        "zh-CN": "面板",
+        "zh-TW": "面板",
+        "ja": "パネル",
+        "ar": "اللوحات",
+        "fr": "Panneaux",
+        "de": "Panels",
+        "it": "Pannelli"
+      }, "groupKey": "products"
     }, {
       "id": "use-ontology-panel-detail", "pageKey": "ontology-panel-detail", "panelId": "builtin-product-ontology-panel-detail",
       "names": {
@@ -237,8 +510,26 @@
     }, {
       "id": "use-ontology-applications", "pageKey": "ontology-applications", "panelId": "builtin-product-ontology-applications",
       "path": "/ontology/applications",
-      "descriptions": {"en": "Every application visible in this domain, built-in and domain-built alike. Open one to see its identity, entries and the panels it uses.", "zh-CN": "本域可见的全部应用：内置的与域内建的同列。展开一行看它的身份、入口和用到的面板。"},
-      "names": {"en": "Applications","zh-CN": "应用"}, "groupKey": "products"
+      "descriptions": {
+        "en": "Every application visible in this domain, built-in and domain-built alike. Open one to see its identity, entries and the panels it uses.",
+        "zh-CN": "本域可见的全部应用：内置的与域内建的同列。展开一行看它的身份、入口和用到的面板。",
+        "zh-TW": "本域可見的全部應用：內建的與域內建的同列。展開一列看它的身分、入口與用到的面板。",
+        "ja": "このドメインで閲覧できるすべてのアプリケーション（組み込み・ドメイン作成の両方）。開くと基本情報・入口・使用パネルを確認できます。",
+        "ar": "جميع التطبيقات المرئية في هذا النطاق، المدمجة والمبنية داخل النطاق على حد سواء. افتح أي تطبيق لعرض هويته ومداخله واللوحات التي يستخدمها.",
+        "fr": "Toutes les applications visibles dans ce domaine, intégrées comme créées dans le domaine. Ouvrez-en une pour voir son identité, ses entrées et les panneaux utilisés.",
+        "de": "Alle in dieser Domäne sichtbaren Anwendungen, sowohl integrierte als auch selbst erstellte. Öffnen Sie eine, um Identität, Einstiege und verwendete Panels zu sehen.",
+        "it": "Tutte le applicazioni visibili in questo dominio, sia integrate sia create nel dominio. Aprine una per vederne identità, voci e pannelli utilizzati."
+      },
+      "names": {
+        "en": "Applications",
+        "zh-CN": "应用",
+        "zh-TW": "應用",
+        "ja": "アプリケーション",
+        "ar": "التطبيقات",
+        "fr": "Applications",
+        "de": "Anwendungen",
+        "it": "Applicazioni"
+      }, "groupKey": "products"
     }, {
       "id": "use-ontology-application-detail", "pageKey": "ontology-application-detail", "panelId": "builtin-product-ontology-application-detail",
       "names": {
@@ -257,8 +548,26 @@
       "id": "ontology-agent-settings", "pageKey": "agent-settings", "panelId": "builtin-product-agent-settings",
       "path": "/ontology/agents",
       "inputs": {"detailPath": {"literal": "/ontology/agents/detail"}},
-      "descriptions": {"en": "Browse, search and create domain agents, or open one to edit its instructions, model, skills and data scope.", "zh-CN": "浏览、搜索并新建域内智能体，点开一条修改它的提示词、模型、技能和数据范围。"},
-      "names": {"en": "Agents", "zh-CN": "智能体"}, "groupKey": "products"
+      "descriptions": {
+        "en": "Browse, search and create domain agents, or open one to edit its instructions, model, skills and data scope.",
+        "zh-CN": "浏览、搜索并新建域内智能体，点开一条修改它的提示词、模型、技能和数据范围。",
+        "zh-TW": "瀏覽、搜尋並新增域內智慧體，點開一條修改它的提示詞、模型、技能與資料範圍。",
+        "ja": "ドメインのエージェントを一覧・検索・新規作成し、選択してプロンプト・モデル・スキル・データ範囲を編集します。",
+        "ar": "تصفّح وكلاء النطاق وابحث فيهم وأنشئ وكلاء جدداً، أو افتح أحدهم لتعديل تعليماته ونموذجه ومهاراته ونطاق بياناته.",
+        "fr": "Parcourez, recherchez et créez des agents du domaine, ou ouvrez-en un pour modifier ses instructions, son modèle, ses compétences et son périmètre de données.",
+        "de": "Domänen-Agenten durchsuchen, finden und erstellen oder einen öffnen, um Anweisungen, Modell, Skills und Datenbereich zu bearbeiten.",
+        "it": "Esplora, cerca e crea agenti del dominio oppure aprine uno per modificarne istruzioni, modello, competenze e ambito dati."
+      },
+      "names": {
+        "en": "Agents",
+        "zh-CN": "智能体",
+        "zh-TW": "智慧體",
+        "ja": "エージェント",
+        "ar": "الوكلاء",
+        "fr": "Agents",
+        "de": "Agenten",
+        "it": "Agenti"
+      }, "groupKey": "products"
     }, {
       "id": "ontology-agent-detail", "pageKey": "agent-detail", "panelId": "builtin-product-agent-detail",
       "names": {

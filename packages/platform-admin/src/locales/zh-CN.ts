@@ -31,8 +31,6 @@ export default {
     "copiedToClipboard": "已复制到剪贴板",
     "copyFailedManual": "复制失败，请手动选取复制",
     "copy": "复制",
-    "dataGovernance": "数据治理平台",
-    "dataGovernanceJumpFailed": "数据治理平台跳转失败，请稍后重试",
     "deleted": "已删除",
     "description": "描述",
     "edit": "编辑",
@@ -442,9 +440,6 @@ export default {
   },
   "platform": {
     "layers": { "facts": "事实层", "capabilities": "能力层", "governance": "治理层", "products":"产品层" },
-    "productAssets":"产品资产",
-    "descriptions": {
-      "permissions": "成员、角色、权限策略与组织架构"
-    }
+    "productAssets":"产品资产"
   }
 };

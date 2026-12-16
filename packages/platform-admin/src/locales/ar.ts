@@ -31,8 +31,6 @@ export default {
     "copiedToClipboard": "تم النسخ إلى الحافظة",
     "copyFailedManual": "فشل النسخ. يرجى التحديد والنسخ يدويًا.",
     "copy": "نسخ",
-    "dataGovernance": "منصة حوكمة البيانات",
-    "dataGovernanceJumpFailed": "فشل الانتقال إلى منصة حوكمة البيانات، يرجى المحاولة لاحقاً",
     "deleted": "محذوف",
     "description": "الوصف",
     "edit": "تحرير",
@@ -442,9 +440,6 @@ export default {
   },
   "platform": {
     "layers": { "facts": "طبقة الحقائق", "capabilities": "طبقة القدرات", "governance": "طبقة الحوكمة", "products":"طبقة المنتج" },
-    "productAssets":"أصول المنتج",
-    "descriptions": {
-      "permissions": "الأعضاء والأدوار وسياسات الصلاحيات والهيكل التنظيمي"
-    }
+    "productAssets":"أصول المنتج"
   }
 };

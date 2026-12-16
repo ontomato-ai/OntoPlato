@@ -663,7 +663,7 @@ const props = withDefaults(defineProps<{
   /** 宿主是否有 AI 执行链弹框：没有时统计条退化成纯读数 */
   executionChainEnabled?: boolean
 }>(), {
-  emptyTitle: t('AI 数据治理助手'),
+  emptyTitle: t('格物 AI 助手'),
   emptyHint: t('描述你的数据需求，或上传文件作为当前会话上下文'),
   emptyVariant: null,
   surface: 'default',

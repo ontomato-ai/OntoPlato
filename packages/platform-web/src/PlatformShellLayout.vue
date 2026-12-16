@@ -23,7 +23,7 @@ import type { PlatformShownPage } from "./PlatformLayout.vue";
 import { appDeclarations } from "./partition";
 import { catalogPartition, type NativeLayout } from "./native-layouts";
 import type { PlatformBrand } from "@ontomato/platform-shell";
-import { isPanelApplication } from "@ontomato/contracts/platform-identity";
+import { agentOpenAddress, allowsStandalone, isPanelApplication } from "@ontomato/contracts/platform-identity";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { builtinApplicationForPath, panelEntryApplication, resetApplicationCatalog, useApplicationCatalog } from "./catalog";
 import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
@@ -71,6 +71,7 @@ const shortcutReadError = ref<string | null>(null);
 /** The agents the conversation application offers the reader; the rail names those the defaults or favorites list. */
 const railAgents = ref<RailAgent[]>([]);
 const agentsReadError = ref<string | null>(null);
+let agentsReadSeq = 0;
 
 async function readShortcuts() {
   const readSeq = favoritesSaveSeq;
@@ -97,16 +98,31 @@ async function readShortcuts() {
 const conversationApplicationId = computed(() =>
   host.access.canEnter(platformRoutes.chat.path) ? appAt(declarations.value, platformRoutes.chat.path)?.id ?? null : null);
 async function readAgents() {
+  const seq = ++agentsReadSeq;
   const applicationId = conversationApplicationId.value;
   if (!applicationId) {
     railAgents.value = [];
+    agentsReadError.value = null;
     return;
   }
   try {
     const agents = await readConversationAgents(applicationId);
-    railAgents.value = agents.filter(agent => agent.enabled).map(agent => ({ id: agent.id, name: agent.name, icon: agent.icon }));
+    if (seq !== agentsReadSeq) return;
+    railAgents.value = agents.filter(agent => agent.enabled).map(agent => {
+      // Where the agent opens and whether it may open standalone follow its own application, as everywhere else.
+      const application = catalog.mergedApplications.value.find(app => app.id === agent.applicationId) ?? null;
+      return {
+        id: agent.id,
+        name: agent.name,
+        icon: agent.icon,
+        ...(application && allowsStandalone(application)
+          ? { standaloneAddress: agentOpenAddress({ id: agent.id, applicationId: agent.applicationId }, application) }
+          : {}),
+      };
+    });
     agentsReadError.value = null;
   } catch (error) {
+    if (seq !== agentsReadSeq) return;
     console.error(error);
     agentsReadError.value = (error instanceof Error ? error.message : String(error)).trim();
   }
@@ -204,6 +220,25 @@ const partition = computed(() => catalogPartition(catalog.mergedApplications.val
 
 const declarations = computed<PlatformAppDeclaration[]>(() =>
   appDeclarations(host.navigation.value, host.access, partition.value, (key) => t(key)),
+);
+/**
+ * Single shell-level reload for every server-supplied resource whose payload depends on the active UI locale
+ * (navigation catalog, cached application entry tables, and rail agents). Home shortcuts hold ID references only.
+ */
+function refreshLocalizedShellData() {
+  const tasks: Promise<unknown>[] = [catalog.refreshLoaded()];
+  if (railVisible.value) {
+    tasks.push(readAgents());
+  }
+  return Promise.all(tasks);
+}
+watch(
+  () => host.preferences.locale.value,
+  (next, previous) => {
+    if (previous !== undefined && next !== previous) {
+      void refreshLocalizedShellData();
+    }
+  },
 );
 watch([railVisible, conversationApplicationId], ([visible]) => {
   if (visible) void readAgents();

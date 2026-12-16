@@ -320,13 +320,6 @@ export function platformApi(client: PlatformClient) {
       siteTabAppearanceSchema.parse((await client.get("/platform/site-appearance")).data),
     saveSiteAppearance: async (value: SiteTabAppearance): Promise<SiteTabAppearance> =>
       siteTabAppearanceSchema.parse((await client.post("/platform/site-appearance/save", value)).data),
-    /** Signed jump to the external data governance platform; the ontology service signs it. */
-    getDataGovernanceSsoUrl: (targetPath?: string) =>
-      client.get(
-        targetPath
-          ? `/data-governance/sso-url?target_path=${encodeURIComponent(targetPath)}`
-          : "/data-governance/sso-url"
-      ),
   };
 }
 

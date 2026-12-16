@@ -57,7 +57,7 @@ import jakarta.servlet.http.HttpSession;
 @Configuration
 // @EnableAsync
 @PropertySource({"classpath:datarag-enterprise.properties"})
-@EnableConfigurationProperties({SSOProps.class, DataGovernanceProps.class})
+@EnableConfigurationProperties(SSOProps.class)
 public class BaseConfiguration implements WebMvcConfigurer {
 
     Set<String> permitAll = new HashSet<>(Arrays.asList("/rsm/**", "/favicon.*", "/**/*.js", "/**/*.css", "/**/*.jpg", "/**/*.jpeg", "/**/*.bmp", //

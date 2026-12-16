@@ -158,7 +158,7 @@ async function submitSecurityAnswers() {
           >
         </div>
         <div class="brand-body">
-          <h1>{{ $t('数据治理平台') }}</h1>
+          <h1>{{ $t('格物 Metron') }}</h1>
           <p class="brand-desc">
             Data Governance Platform
           </p>

@@ -58,15 +58,21 @@ public class ApplicationController {
     public record PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                     ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                     String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
-                                    Boolean allowStandalone) {
+                                    Boolean allowStandalone, String category) {
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, null, null, null, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, null, null, null, null, null);
         }
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                  String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, null, null);
+        }
+        public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
+                                 ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
+                                 String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
+                                 Boolean allowStandalone) {
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, allowStandalone, null);
         }
     }
     public record CatalogueFormTarget(String kind, String id, String objectType, String primaryKey) {}

@@ -6,7 +6,7 @@
       <div class="datagov-skeleton-work"><i></i><i></i><i></i></div>
     </div>
     <div class="datagov-loading-message" role="status">
-      <span v-if="phase === 'loading'">正在加载数据治理工作台…</span>
+      <span v-if="phase === 'loading'">正在加载格物工作台…</span>
       <template v-else>
         <span>工作台加载超时，请重试。</span>
         <button type="button" @click="start">重新加载</button>
@@ -17,7 +17,7 @@
     ref="frame"
     :aria-hidden="phase !== 'ready'"
     :tabindex="phase === 'ready' ? 0 : -1"
-    title="数据治理工作台"
+    title="格物工作台"
     sandbox="allow-scripts allow-same-origin allow-top-navigation-by-user-activation"
     referrerpolicy="no-referrer"
     data-workbench-url="/apps/app-datagov-workbench/project/{projectId}/workbench"

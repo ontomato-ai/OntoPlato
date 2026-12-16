@@ -54,6 +54,11 @@ import org.springframework.http.HttpStatus;
 public class ApplicationCatalog {
     private static final org.slf4j.Logger log = LoggerFactory.getLogger(ApplicationCatalog.class);
     public static final String DEFAULT_FRAME_PANEL_ID = "builtin-product-platform-frame";
+    static final List<String> CATEGORIES = List.of("business", "build", "admin");
+
+    static boolean validCategory(String category) {
+        return category != null && CATEGORIES.contains(category);
+    }
     public record EntryOpenDecision(boolean allowed, boolean unavailable, String code, String reason) {
         public static final EntryOpenDecision ALLOWED = new EntryOpenDecision(true, false, null, null);
         public static EntryOpenDecision forbidden(String code, String reason) {
@@ -840,7 +845,7 @@ public class ApplicationCatalog {
             "icon", app.getString("icon"), "source", builtin ? "builtin" : "domain", "canMaintain", maintain,
             "myPermissionLabel", myPermissionLabel,
             "canEditEntries", canEditEntries(app, maintain), "canCopy", canCopy(app), "entryCount", entryCount,
-            "allowStandalone", allowsStandalone(app));
+            "allowStandalone", allowsStandalone(app), "category", app.getString("category"));
         if (domainWide != null) summary.put("domainWide", domainWide);
         if (app.get("updatedAt") instanceof Instant ts) summary.put("updatedAt", ts.toString());
         var ownerId = app.getString("ownerUserId");
@@ -999,6 +1004,9 @@ public class ApplicationCatalog {
             "panelUses", copiedUses);
         if (plan.framePanelId() != null) {
             draft.put("framePanelId", plan.framePanelId());
+        }
+        if (validCategory(source.getString("category"))) {
+            draft.put("category", source.getString("category"));
         }
         if (settings != null && settings.containsKey("theme") && settings.get("theme") != null) {
             draft.put("theme", settings.get("theme"));
@@ -1480,15 +1488,26 @@ public class ApplicationCatalog {
         return entry;
     }
 
-    /** Reconcile a service's complete builtin collection; retired builtins of that service are removed. */
+    /** Reconcile a service's complete builtin collection; retired builtins of that service are removed with their grants. */
     public void reconcileBuiltins(String service, List<Builtin> declarations) {
         transactions.executeWithoutResult(tx -> {
+            lockCatalog();
+            var keep = JSON.toJSONString(declarations.stream().map(Builtin::id).toList());
+            var retiredIds = db.queryForList("""
+                SELECT id FROM sys_application
+                WHERE owner_service=? AND domain_id IS NULL AND kind IN ('native','link')
+                  AND id NOT IN (SELECT jsonb_array_elements_text(?::jsonb))
+                ORDER BY id
+                """, String.class, service, keep);
             db.update("""
                 DELETE FROM sys_application
                 WHERE owner_service=? AND domain_id IS NULL AND kind IN ('native','link')
                   AND id NOT IN (SELECT jsonb_array_elements_text(?::jsonb))
-                """, service, JSON.toJSONString(declarations.stream().map(Builtin::id).toList()));
+                """, service, keep);
             builtins(service, declarations);
+            for (var retiredId : retiredIds) {
+                access.retireBuiltin(retiredId);
+            }
         });
     }
     public void builtins(String service, List<Builtin> declarations) {
@@ -1501,7 +1520,7 @@ public class ApplicationCatalog {
                 var declaration = new Declaration(raw.names(), raw.descriptions(), raw.icon(), raw.groups(),
                     raw.includePlatformAgentsInChat(), ApplicationPanelUse.canonical(raw.panelUses(), true));
                 if (!List.of("native","link").contains(d.kind()) || !List.of("top","shortcuts","builders","apps","bottom").contains(d.rail())
-                    || d.category() == null || !List.of("business","build","admin").contains(d.category()))
+                    || !validCategory(d.category()))
                     throw bad("Invalid built-in application");
                 var old = all().stream().filter(a -> d.id().equals(a.getString("id"))).findFirst();
                 if (old.isPresent() && (!service.equals(old.get().getString("ownerService")) || old.get().getString("domainId") != null))
@@ -1913,7 +1932,7 @@ public class ApplicationCatalog {
             declaration.put("includePlatformAgentsInChat", includePlatformAgentsInChat(app));
         var result = JSONObject.of("applicationId", id, "entry", app.getJSONObject("entry"),
             "panelUses", app.getList("panelUses", ApplicationPanelUse.class), "declaration", declaration,
-            "allowStandalone", allowsStandalone(app));
+            "allowStandalone", allowsStandalone(app), "category", app.getString("category"));
         result.putAll(app.getJSONObject("panelSettings"));
         return result;
     }
@@ -1940,6 +1959,8 @@ public class ApplicationCatalog {
         var declaration = body.declaration();
         if (declaration == null) throw bad("Candidate entry resolution requires application metadata");
         validate(declaration);
+        if (body.category() != null && !validCategory(body.category()))
+            throw bad("Application category must be business, build or admin");
         var settings = new PanelSettings(body.framePanelId(), body.theme(), body.delivery());
         validatePanelSettings(settings);
         var uses = ApplicationPanelUse.canonical(body.panelUses());
@@ -2019,6 +2040,8 @@ public class ApplicationCatalog {
         if (existing.isEmpty() && (supplied == null || body.initialOpenEntryIds() == null)) throw bad("New applications require metadata and initialOpenEntryIds");
         if (supplied != null && !supplied.panelUses().isEmpty()) throw bad("Supply panelUses only once");
         if (supplied != null) validate(supplied);
+        if (body.category() != null && !validCategory(body.category()))
+            throw bad("Application category must be business, build or admin");
         var settings = new PanelSettings(body.framePanelId(), body.theme(), body.delivery());
         validatePanelSettings(settings);
         var subject = new ApplicationSubject(user);
@@ -2058,17 +2081,18 @@ public class ApplicationCatalog {
             if (!references.equals(validation.references()))
                 throw ApplicationRefusals.registrationChanged();
             boolean allowStandalone = body.allowStandalone() != null ? body.allowStandalone() : (old == null || allowsStandalone(old));
+            String category = body.category() != null ? body.category() : (old == null ? "business" : old.getString("category"));
             JSONObject stored;
             if (old != null && supplied == null) {
-                db.update("UPDATE sys_application SET entry=?::jsonb,entry_path=?,panel_uses=?::jsonb,panel_settings=?::jsonb,allow_standalone=?,updated_at=now() WHERE id=?",
+                db.update("UPDATE sys_application SET entry=?::jsonb,entry_path=?,panel_uses=?::jsonb,panel_settings=?::jsonb,allow_standalone=?,category=?,updated_at=now() WHERE id=?",
                     entry.toJSONString(), entryPath, JSON.toJSONString(uses, JSONWriter.Feature.WriteMapNullValue),
-                    settings.json().toJSONString(), allowStandalone, id);
+                    settings.json().toJSONString(), allowStandalone, category, id);
                 stored = require(id);
             } else {
                 var declaration = new Declaration(supplied.names(), supplied.descriptions(), supplied.icon(), supplied.groups(),
                     supplied.includePlatformAgentsInChat(), uses);
                 save(id, user.getDomainId(), "workbench", old == null ? user.getId() : old.getString("ownerUserId"),
-                    "product", old == null ? "apps" : old.getString("rail"), old == null ? "business" : old.getString("category"),
+                    "product", old == null ? "apps" : old.getString("rail"), category,
                     old == null ? 100 : old.getIntValue("sort"), entry, null, null, declaration, settings.json(), allowStandalone);
                 stored = require(id);
             }
