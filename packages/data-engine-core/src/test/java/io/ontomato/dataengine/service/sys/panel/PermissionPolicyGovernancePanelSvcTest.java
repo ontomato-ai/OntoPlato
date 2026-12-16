@@ -1243,6 +1243,7 @@ class PermissionPolicyGovernancePanelSvcTest {
                 .filter(f -> "/dataPermissions".equals(f.getString("path")))
                 .findFirst()
                 .orElseThrow();
+        assertEquals("hidden", dataField.getJSONObject("control").getString("kind"));
         assertEquals(true, dataField.getBoolean("readOnly"));
         assertEquals(COPY.get("policy.readonly.fullData"), dataField.getString("readOnlyReason"));
         verify(admin, never()).getJSONRule(any());

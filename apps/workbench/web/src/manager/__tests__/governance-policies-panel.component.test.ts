@@ -397,6 +397,40 @@ function makeEditFormDescription(
     };
   }
 
+  if (policy.fullData === true) {
+    return {
+      fields: [
+        ...baseFields,
+        {
+          path: "/dataPermissions",
+          label: "数据权限规则",
+          control: { kind: "hidden" as const },
+          valueSchema: { type: "object" },
+          required: true,
+          readOnly: true,
+          readOnlyReason: "本策略已放开全部数据，无需按类配置规则。",
+        },
+      ],
+      values: {
+        postName: policy.postName,
+        postType: policy.postType,
+        postDesc: policy.postDesc,
+        fullData: true,
+        dataPermissions: {},
+        dataClassSummaries: [],
+        usageRoleCount: policy.roleCount,
+        usageUserCount: policy.roleCount * 2,
+        usageRoles: Array.from({ length: policy.roleCount }, (_, index) => ({ id: `role-${index + 1}`, name: `角色 ${index + 1}` })),
+      },
+      errors: [],
+      save: {
+        method: "POST" as const,
+        path: "/panel/governance/policies/save",
+        bodySchema: { type: "object" },
+      },
+    };
+  }
+
   return {
     fields: [
       ...baseFields,
@@ -2195,6 +2229,8 @@ describe("governance-policy-detail panel component", () => {
       managementOperations: [],
       dataPermissions: {},
     };
+
+    expect(() => panelFormDescriptionSchema.parse(makeEditFormDescription(fullDataPolicy, { groups: [] }))).not.toThrow();
 
     const catalog = await mountCatalogPanel({ initialPolicies: [fullDataPolicy] });
     await vi.waitFor(() => {
