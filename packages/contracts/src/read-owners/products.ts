@@ -203,7 +203,6 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         result: sdkResults.panelRecord,
         outputs: {
           canMaintain: { kind: "scalar", type: "boolean" },
-          managed: { kind: "scalar", type: "boolean" },
           canEditEntries: { kind: "scalar", type: "boolean" },
           canCopy: { kind: "scalar", type: "boolean" },
           openPath: { kind: "scalar", type: "string" },

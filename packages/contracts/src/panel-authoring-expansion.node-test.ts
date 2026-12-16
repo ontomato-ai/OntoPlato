@@ -712,7 +712,6 @@ test("cross-type collection reads declare rowType so ObjectList state.selected b
   assert.equal(appTable.objectTypes[applicationType].reads?.usedPanels?.rowType, panelType);
   assert.deepEqual(appTable.objectTypes[applicationType].reads?.record?.outputs, {
     canMaintain: { kind: "scalar", type: "boolean" },
-    managed: { kind: "scalar", type: "boolean" },
     canEditEntries: { kind: "scalar", type: "boolean" },
     canCopy: { kind: "scalar", type: "boolean" },
     openPath: { kind: "scalar", type: "string" },

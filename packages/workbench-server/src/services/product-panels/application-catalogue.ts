@@ -227,7 +227,6 @@ export function toApplicationPanelRecord(
   const outputs: PanelRecord["outputs"] = "entry" in row
     ? {
         canMaintain: row.canMaintain,
-        ...(row.managed !== undefined && { managed: row.managed }),
         canEditEntries: row.canEditEntries,
         canCopy: row.canCopy,
         openPath: row.entry.home ?? row.entry.path,

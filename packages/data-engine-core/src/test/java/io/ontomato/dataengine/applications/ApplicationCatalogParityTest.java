@@ -19,7 +19,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSONObject;
-import io.ontomato.dataengine.productstorage.MarketInstallationStore;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -113,27 +112,6 @@ class ApplicationCatalogParityTest {
             assertEquals(names.get(id), catalog.catalogueApplicationName(id, subject, Locale.CANADA_FRENCH));
         for (var id : List.of("app-hidden", "app-foreign", "app-missing"))
             assertThrows(OwnerRefusal.class, () -> catalog.catalogueApplicationName(id, subject, Locale.CANADA_FRENCH));
-    }
-
-    @Test
-    void applicationPanelRecordReadsMarketOwnershipFromInstallationStorage() {
-        var installations = mock(MarketInstallationStore.class);
-        when(installations.findByProduct("domain-a", "APPLICATION", "app-managed"))
-            .thenReturn(List.of(mock(MarketInstallationStore.Installation.class)), List.of());
-        var access = spy(new ApplicationAccess(null, null, null, null, installations));
-        doReturn(false).when(access).canReadPolicies(any());
-        var authorization = EntryAuthorizationFixture.allowEntries();
-        var app = domainApp("app-managed", "domain-a", "reader", "Managed");
-        EntryAuthorizationFixture.allowEdit(authorization, new QueryAccessService.GrantUser("reader", "domain-a"), app);
-        var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), access,
-            "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class),
-            authorization, EntryAuthorizationFixture.allPanelsPresent()));
-        doReturn(List.of(app)).when(catalog).all();
-        var subject = authorization.resolveSubject(new VerifiedIdentity("domain-a", "reader", CredentialLimit.UNRESTRICTED));
-        var handler = new ApplicationController(catalog, null, null).applicationPanelRecord().handler();
-        var input = Map.<String, Object>of("primaryKey", "app-managed");
-        assertEquals(Boolean.TRUE, ((JSONObject) handler.read(subject, input)).get("managed"));
-        assertEquals(Boolean.FALSE, ((JSONObject) handler.read(subject, input)).get("managed"));
     }
 
     @Test
