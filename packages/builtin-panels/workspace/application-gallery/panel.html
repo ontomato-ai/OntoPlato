@@ -25,6 +25,15 @@
     width: min(100%, 1200px);
     margin-inline: auto;
   }
+  .gallery-view-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--sdk-border-color-lighter);
+    padding-bottom: var(--spacing-sm);
+  }
   .gallery-toolbar {
     display: flex;
     align-items: center;
@@ -118,6 +127,251 @@
     margin: 0;
     font-size: var(--text-sm);
   }
+  .market-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+  .market-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+  }
+  .market-section-title {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .market-section-desc {
+    margin: 4px 0 0;
+    font-size: var(--text-sm);
+    color: var(--sdk-text-color-secondary);
+  }
+  .market-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+  .market-install-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+  .market-install-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border: 1px solid var(--sdk-border-color-lighter);
+    border-radius: var(--radius-md);
+    background: var(--sdk-bg-color);
+  }
+  .market-install-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+  }
+  .market-install-identity {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    min-width: 0;
+  }
+  .market-install-id {
+    font-family: var(--font-mono, monospace);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+    overflow-wrap: anywhere;
+  }
+  .market-install-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+  }
+  .market-install-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+  }
+  .market-products {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
+    padding-top: var(--spacing-xs);
+    border-top: 1px solid var(--sdk-border-color-extra-light, var(--sdk-border-color-lighter));
+  }
+  .market-product-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--sdk-fill-color-light);
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-regular);
+  }
+  .market-product-chip code {
+    font-family: var(--font-mono, monospace);
+  }
+  .market-managed-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+  }
+  .market-dialog-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+  .market-step-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-md);
+    border: 1px solid var(--sdk-border-color-lighter);
+    border-radius: var(--radius-md);
+    background: var(--sdk-fill-color-blank, var(--sdk-bg-color));
+  }
+  .market-step-title {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .market-hint {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    color: var(--sdk-text-color-secondary);
+  }
+  .market-plan-step {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid var(--sdk-border-color-lighter);
+    border-radius: var(--radius-sm);
+    background: var(--sdk-fill-color-lighter);
+  }
+  .market-plan-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+  .market-input-group-label {
+    margin: var(--spacing-xs) 0 0;
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+  .market-input-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--spacing-sm);
+    border: 1px solid var(--sdk-border-color-lighter);
+    border-radius: var(--radius-sm);
+    background: var(--sdk-bg-color);
+  }
+  .market-input-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+  }
+  .market-input-title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    color: var(--sdk-text-color-primary);
+  }
+  .market-issue-list {
+    margin: 0;
+    padding-inline-start: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--text-xs);
+    color: var(--sdk-color-danger);
+  }
+  .market-warning-text {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--sdk-color-warning);
+    line-height: 1.45;
+  }
+  .market-radio-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-xs);
+  }
+  .market-radio-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .market-slot-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid var(--sdk-border-color-lighter);
+    border-radius: var(--radius-sm);
+    background: var(--sdk-fill-color-lighter);
+  }
+  .market-slot-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+  .market-code-list {
+    margin: 0;
+    padding-inline-start: 1.25rem;
+    font-family: var(--font-mono, monospace);
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+    overflow-wrap: anywhere;
+  }
+  .market-dialog-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+  .market-alert-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+  .market-data-host {
+    display: none;
+  }
+  .market-slot-title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+  }
   @container gallery-page (max-width: 34rem) {
     .gallery-body {
       padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);
@@ -129,68 +383,798 @@
 </style>
 <div id="app" v-cloak>
   <section class="gallery-page">
-    <page-header :title="t('panel.title')" :description="t('panel.description')"></page-header>
+    <page-header :title="t('panel.title')" :description="t('panel.description')">
+      <template #actions>
+        <sdk-button
+          v-if="canMarketChange"
+          type="primary"
+          data-action="market-install-from-file"
+          @click="openInstallWizard"
+        >
+          {{ t("market.installFromFile") }}
+        </sdk-button>
+      </template>
+    </page-header>
+
+    <!-- Non-rendering market inventory & lifecycle projection -->
+    <div class="market-data-host" aria-hidden="true">
+      <projection ref="marketRef" slot="market"></projection>
+    </div>
+
     <div class="gallery-body">
       <div class="gallery-content">
-        <div class="gallery-toolbar">
-          <nav class="gallery-segments" :aria-label="t('panel.categoriesLabel')">
+        <div v-if="showViewSwitch" class="gallery-view-bar">
+          <nav class="gallery-segments" :aria-label="t('view.navLabel')">
             <button
-              v-for="item in categories"
+              v-for="item in availableViews"
               :key="item"
               type="button"
               class="gallery-segment"
-              :class="{ 'is-active': category === item }"
-              :aria-pressed="category === item"
-              @click="selectCategory(item)"
+              :class="{ 'is-active': view === item }"
+              :aria-pressed="view === item"
+              :data-view="item"
+              @click="selectView(item)"
             >
-              {{ t(`panel.category.${item}`) }}
+              {{ t(`view.${item}`) }}
             </button>
           </nav>
-          <sdk-input
-            v-model="searchText"
-            class="gallery-search"
-            clearable
-            :placeholder="t('panel.searchPlaceholder')"
-            :aria-label="t('panel.searchPlaceholder')"
-          >
-            <template #prefix>
-              <svg class="gallery-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <path d="m21 21-4.3-4.3"></path>
-              </svg>
-            </template>
-          </sdk-input>
         </div>
 
-        <projection
-          slot="applications"
-          class="gallery-list"
-          @clear-filters="clearFilters"
+        <!-- Surface market inventory read failures truthfully instead of hiding Market management -->
+        <sdk-alert
+          v-if="inventoryState.status === 'error' && view !== 'market'"
+          type="error"
+          :closable="false"
+          show-icon
         >
-          <template #item-leading="{ ref, icon }">
-            <agent-avatar v-if="ref.className === 'platform:AgentDefinition'" :icon="icon" :size="22"></agent-avatar>
-            <span v-else class="gallery-app-icon">
-              <component :is="appIcon(icon ?? 'app-window')" :size="16"></component>
-            </span>
-          </template>
-          <template #empty>
-            <div class="gallery-empty">
-              <svg v-if="filtered" class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <path d="m21 21-4.3-4.3"></path>
-              </svg>
-              <svg v-else class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-                <path d="M10 4v4"></path>
-                <path d="M2 8h20"></path>
-                <path d="M6 4v4"></path>
-              </svg>
-              <p role="status">{{ t("panel.empty") }}</p>
-              <sdk-button v-if="filtered" text @click="clearFilters">{{ t("panel.clear") }}</sdk-button>
+          <template #title>
+            <div class="market-alert-row">
+              <span>{{ t("market.inventoryFailed") }}: {{ inventoryState.error?.message || inventoryState.error?.code }}</span>
+              <sdk-button size="small" text type="primary" @click="refreshMarket">{{ t("common.retry") }}</sdk-button>
             </div>
           </template>
-        </projection>
+        </sdk-alert>
+
+        <!-- View 1: Original Application & Agent gallery (kept unchanged) -->
+        <div v-show="view === 'gallery'" class="market-section">
+          <div class="gallery-toolbar">
+            <nav class="gallery-segments" :aria-label="t('panel.categoriesLabel')">
+              <button
+                v-for="item in categories"
+                :key="item"
+                type="button"
+                class="gallery-segment"
+                :class="{ 'is-active': category === item }"
+                :aria-pressed="category === item"
+                @click="selectCategory(item)"
+              >
+                {{ t(`panel.category.${item}`) }}
+              </button>
+            </nav>
+            <sdk-input
+              v-model="searchText"
+              class="gallery-search"
+              clearable
+              :placeholder="t('panel.searchPlaceholder')"
+              :aria-label="t('panel.searchPlaceholder')"
+            >
+              <template #prefix>
+                <svg class="gallery-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </svg>
+              </template>
+            </sdk-input>
+          </div>
+
+          <projection
+            ref="applicationsRef"
+            slot="applications"
+            class="gallery-list"
+            @clear-filters="clearFilters"
+          >
+            <template #item-leading="{ ref, icon }">
+              <agent-avatar v-if="ref.className === 'platform:AgentDefinition'" :icon="icon" :size="22"></agent-avatar>
+              <span v-else class="gallery-app-icon">
+                <component :is="appIcon(icon ?? 'app-window')" :size="16"></component>
+              </span>
+            </template>
+            <template #empty>
+              <div class="gallery-empty">
+                <svg v-if="filtered" class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </svg>
+                <svg v-else class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                  <path d="M10 4v4"></path>
+                  <path d="M2 8h20"></path>
+                  <path d="M6 4v4"></path>
+                </svg>
+                <p role="status">{{ t("panel.empty") }}</p>
+                <sdk-button v-if="filtered" text @click="clearFilters">{{ t("panel.clear") }}</sdk-button>
+              </div>
+            </template>
+          </projection>
+        </div>
+
+        <!-- View 2: Market management (visible with market.read or market.change) -->
+        <div v-if="view === 'market'" class="market-section" data-section="market-management">
+          <div class="market-section-head">
+            <div>
+              <h2 class="market-section-title">{{ t("market.sectionTitle") }}</h2>
+            </div>
+            <div class="market-head-actions">
+              <sdk-button @click="refreshMarket">{{ t("common.refresh") }}</sdk-button>
+              <sdk-button v-if="canMarketChange" type="primary" @click="openInstallWizard">
+                {{ t("market.installFromFile") }}
+              </sdk-button>
+            </div>
+          </div>
+
+          <sdk-skeleton v-if="inventoryState.status === 'loading'" :rows="4" animated></sdk-skeleton>
+
+          <sdk-alert v-else-if="inventoryState.status === 'error'" type="error" :closable="false" show-icon>
+            <template #title>
+              <div class="market-alert-row">
+                <span>{{ t("market.inventoryFailed") }}: {{ inventoryState.error?.message || inventoryState.error?.code }}</span>
+                <sdk-button size="small" text type="primary" @click="refreshMarket">{{ t("common.retry") }}</sdk-button>
+              </div>
+            </template>
+          </sdk-alert>
+
+          <sdk-alert v-else-if="installations === null" type="info" :closable="false" show-icon>
+            <template #title>{{ t("market.noReadPermission") }}</template>
+          </sdk-alert>
+
+          <div v-else-if="installations.length === 0" class="gallery-empty">
+            <p role="status">{{ t("market.emptyInstallations") }}</p>
+            <sdk-button v-if="canMarketChange" type="primary" @click="openInstallWizard">
+              {{ t("market.installFromFile") }}
+            </sdk-button>
+          </div>
+
+          <div v-else class="market-install-list">
+            <article
+              v-for="item in installations"
+              :key="item.instanceId"
+              class="market-install-card"
+              :data-instance-id="item.instanceId"
+            >
+              <div class="market-install-top">
+                <div class="market-install-identity">
+                  <span class="market-install-id">{{ item.id }}</span>
+                  <div class="market-install-meta">
+                    <sdk-tag size="small">{{ t("market.colVersion") }}: {{ item.version }}</sdk-tag>
+                    <sdk-tag size="small" :type="item.sourceLevel === 'public' ? 'success' : 'info'">
+                      {{ t(`market.sourceLevel.${item.sourceLevel}`) }}
+                    </sdk-tag>
+                    <sdk-tag size="small" type="info">
+                      {{ t(`market.acquisition.${item.acquisition}`) }}
+                    </sdk-tag>
+                    <sdk-tag size="small" type="info">
+                      {{ t("market.colPlatformRange") }}: {{ item.platformRange }}
+                    </sdk-tag>
+                  </div>
+                </div>
+                <div v-if="canMarketChange" class="market-install-actions">
+                  <sdk-button size="small" @click="openUpgradeWizard(item)">{{ t("market.upgrade") }}</sdk-button>
+                  <sdk-button
+                    v-if="installationAppId(item)"
+                    size="small"
+                    @click="openTransferDialog(installationAppId(item), item.id)"
+                  >
+                    {{ t("market.transferLocal") }}
+                  </sdk-button>
+                  <sdk-button size="small" type="danger" plain @click="openUninstallDialog(item)">
+                    {{ t("market.uninstall") }}
+                  </sdk-button>
+                </div>
+              </div>
+
+              <div class="market-products">
+                <span
+                  v-for="(product, idx) in item.products"
+                  :key="`${product.kind}:${product.id}:${idx}`"
+                  class="market-product-chip"
+                >
+                  <span>{{ product.kind }}</span>
+                  <code>{{ product.id }}</code>
+                  <span>({{ product.version }} · {{ t(`market.ownership.${product.ownership}`) }})</span>
+                </span>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- View 3: Maintainable applications (export & local maintenance transfer) -->
+        <div v-show="view === 'maintain'" class="market-section" data-section="market-maintain">
+          <div class="market-section-head">
+            <div>
+              <h2 class="market-section-title">{{ t("maintain.title") }}</h2>
+              <p class="market-section-desc">{{ t("maintain.description") }}</p>
+            </div>
+            <sdk-input
+              v-model="maintainSearchText"
+              class="gallery-search"
+              clearable
+              :placeholder="t('maintain.searchPlaceholder')"
+              :aria-label="t('maintain.searchPlaceholder')"
+            />
+          </div>
+
+          <projection
+            ref="maintainableRef"
+            slot="maintainableApps"
+            class="gallery-list"
+            @row-action="onMaintainableRowAction"
+          >
+            <template #cell-managed="{ value, ref: appRef }">
+              <div class="market-managed-cell">
+                <sdk-tag size="small" :type="value === true ? 'warning' : 'info'">
+                  {{ value === true ? t("market.managedTag") : t("market.localTag") }}
+                </sdk-tag>
+                <sdk-button
+                  v-if="value === true && canMarketChange"
+                  size="small"
+                  link
+                  type="warning"
+                  @click.stop="openTransferDialog(appRef.primaryKey, appRef.label)"
+                >
+                  {{ t("market.transferLocal") }}
+                </sdk-button>
+              </div>
+            </template>
+          </projection>
+        </div>
       </div>
     </div>
+
+    <!-- Install / Upgrade wizard dialog -->
+    <sdk-dialog
+      v-model="wizardOpen"
+      :title="wizardMode === 'upgrade' && wizardTarget ? t('market.wizardUpgradeTitle', { id: wizardTarget.id }) : t('market.wizardInstallTitle')"
+      width="min(760px, calc(100vw - 24px))"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="market-dialog-stack">
+        <sdk-alert
+          v-if="wizardMode === 'upgrade' && wizardTarget"
+          type="info"
+          :closable="false"
+          show-icon
+          :title="t('market.upgradeCurrentVersion', { version: wizardTarget.version })"
+        />
+
+        <!-- Step 1: Upload ZIP package(s) on the shared marketPackages placement -->
+        <div class="market-step-block">
+          <h3 class="market-step-title">{{ t("market.stepUpload") }}</h3>
+          <p class="market-hint">{{ t("market.choosePackagesHint") }}</p>
+          <projection
+            v-if="wizardOpen"
+            :key="wizardUploadKey"
+            slot="marketPackages"
+            @uploaded="onPackagesInspected"
+            @error="onPackagesInspectError"
+          ></projection>
+
+          <div v-if="inspectedPackages.length > 0" class="market-dialog-stack">
+            <p class="market-input-group-label">{{ t("market.uploadedPackages") }}</p>
+            <sdk-radio-group
+              v-if="inspectedPackages.length > 1"
+              :model-value="selectedRootKey"
+              class="market-radio-stack"
+              @update:model-value="onRootChange"
+            >
+              <sdk-radio
+                v-for="pkg in inspectedPackages"
+                :key="`${pkg.id}@${pkg.version}`"
+                :value="`${pkg.id}@${pkg.version}`"
+              >
+                <strong>{{ pkg.title }}</strong> ({{ pkg.id }}@{{ pkg.version }} · {{ pkg.kind }})
+              </sdk-radio>
+            </sdk-radio-group>
+            <div v-else class="market-product-chip">
+              <strong>{{ inspectedPackages[0].title }}</strong>
+              <code>{{ inspectedPackages[0].id }}@{{ inspectedPackages[0].version }}</code>
+              <span>({{ inspectedPackages[0].kind }})</span>
+            </div>
+            <p v-if="inspectedPackages.length > 1 && !selectedRootKey" class="market-hint">
+              {{ t("market.rootSelectHint") }}
+            </p>
+          </div>
+        </div>
+
+        <!-- Step 2: Preflight & input mapping -->
+        <div v-if="selectedRoot" class="market-step-block">
+          <div class="market-plan-head">
+            <h3 class="market-step-title">{{ t("market.stepInputs") }}</h3>
+            <sdk-button size="small" :loading="preflightLoading" @click="runPreflight">
+              {{ t("market.runPreflight") }}
+            </sdk-button>
+          </div>
+
+          <sdk-skeleton v-if="preflightLoading && !preflightPlan" :rows="3" animated></sdk-skeleton>
+
+          <sdk-alert v-if="preflightError" type="error" :closable="false" show-icon>
+            <template #title>{{ preflightError.message }} <code v-if="preflightError.code">({{ preflightError.code }})</code></template>
+            <div v-if="preflightError.details?.constraints" class="market-dialog-stack">
+              <p class="market-step-title">{{ t("market.conflictTitle", { id: preflightError.details.id }) }}</p>
+              <ul class="market-code-list">
+                <li v-for="(c, idx) in preflightError.details.constraints" :key="idx">
+                  {{ c.from.id }}@{{ c.from.version }} · {{ c.input }}: {{ c.versionRange }} ({{ c.scopes.join(", ") }})
+                </li>
+              </ul>
+            </div>
+            <div v-if="preflightError.details?.cycle" class="market-dialog-stack">
+              <p class="market-step-title">{{ t("market.cycleTitle") }}</p>
+              <p class="market-code-list">
+                {{ preflightError.details.cycle.map((node) => `${node.id}@${node.version}`).join(" → ") }}
+              </p>
+            </div>
+          </sdk-alert>
+
+          <template v-if="preflightPlan">
+            <div v-for="step in preflightPlan" :key="`${step.artifact.id}@${step.artifact.version}`" class="market-plan-step">
+              <div class="market-plan-head">
+                <div>
+                  <strong>{{ step.title }}</strong>
+                  <span class="market-hint"> · {{ step.artifact.id }}@{{ step.artifact.version }}</span>
+                </div>
+                <sdk-tag size="small" type="info">{{ t(`market.scope.${step.scope.kind}`) }}</sdk-tag>
+              </div>
+              <p v-if="step.description" class="market-hint">{{ step.description }}</p>
+
+              <ul v-if="generalIssuesFor(step).length > 0" class="market-issue-list">
+                <li v-for="(issue, idx) in generalIssuesFor(step)" :key="idx">
+                  {{ issue.message }}
+                  <span v-if="issue.reference"> ({{ t("market.uninstallReference", { reference: issue.reference }) }})</span>
+                  <span v-if="issue.resolution"> — {{ issue.resolution }}</span>
+                </li>
+              </ul>
+
+              <ul v-if="step.impacts?.length > 0" class="market-code-list">
+                <li v-for="(impact, idx) in step.impacts" :key="idx">{{ impact.message }}</li>
+              </ul>
+
+              <p v-if="step.inputs.length === 0" class="market-hint">{{ t("market.noInputs") }}</p>
+
+              <!-- Required inputs -->
+              <template v-if="step.inputs.some((item) => item.required)">
+                <p class="market-input-group-label">{{ t("market.requiredInputs") }}</p>
+                <div
+                  v-for="input in step.inputs.filter((item) => item.required)"
+                  :key="input.key"
+                  class="market-input-row"
+                >
+                  <div class="market-input-row-head">
+                    <span class="market-input-title">{{ input.title }}</span>
+                    <div class="market-install-meta">
+                      <sdk-tag size="small" type="danger">{{ t("export.inputRequired") }}</sdk-tag>
+                      <sdk-tag v-if="input.inputType" size="small" type="info">{{ input.inputType }}</sdk-tag>
+                      <sdk-tag
+                        v-if="input.type === 'package' && input.candidates.length === 1 && input.selected"
+                        size="small"
+                        type="success"
+                      >
+                        {{ t("market.inputAutoMatched") }}
+                      </sdk-tag>
+                    </div>
+                  </div>
+
+                  <p v-if="input.planned" class="market-hint">
+                    {{ t("market.inputPlanned", { id: input.planned.id, version: input.planned.version }) }}
+                  </p>
+                  <template v-else-if="input.candidates.length > 0">
+                    <p v-if="input.type === 'package' && input.candidates.length > 1 && !selectedInputKey(step, input)" class="market-warning-text">
+                      {{ t("market.inputMultipleChoice") }}
+                    </p>
+                    <sdk-select
+                      :model-value="selectedInputKey(step, input)"
+                      :placeholder="t('market.inputSelectPlaceholder')"
+                      filterable
+                      @update:model-value="(val) => onInputChoiceChange(step, input, val)"
+                    >
+                      <sdk-option
+                        v-for="cand in input.candidates"
+                        :key="targetKey(cand.target)"
+                        :value="targetKey(cand.target)"
+                        :label="cand.version ? `${cand.label} (${cand.version} · ${t(`market.scope.${cand.target.scope.kind}`)})` : cand.label"
+                      />
+                    </sdk-select>
+                  </template>
+                  <p v-else-if="hasUnselectedParent(step, input)" class="market-hint">
+                    {{ t("market.inputParentHint") }}
+                  </p>
+                  <p v-else class="market-warning-text">
+                    {{ t("market.inputNoCandidates") }}
+                  </p>
+
+                  <ul v-if="inputIssuesFor(step, input.key).length > 0" class="market-issue-list">
+                    <li v-for="(issue, idx) in inputIssuesFor(step, input.key)" :key="idx">{{ issue.message }}</li>
+                  </ul>
+                </div>
+              </template>
+
+              <!-- Optional inputs -->
+              <template v-if="step.inputs.some((item) => !item.required)">
+                <p class="market-input-group-label">{{ t("market.optionalInputs") }}</p>
+                <div
+                  v-for="input in step.inputs.filter((item) => !item.required)"
+                  :key="input.key"
+                  class="market-input-row"
+                >
+                  <div class="market-input-row-head">
+                    <span class="market-input-title">{{ input.title }}</span>
+                    <div class="market-install-meta">
+                      <sdk-tag size="small" type="info">{{ t("export.inputOptional") }}</sdk-tag>
+                      <sdk-tag v-if="input.inputType" size="small" type="info">{{ input.inputType }}</sdk-tag>
+                      <sdk-tag
+                        v-if="input.type === 'package' && input.candidates.length === 1 && input.selected"
+                        size="small"
+                        type="success"
+                      >
+                        {{ t("market.inputAutoMatched") }}
+                      </sdk-tag>
+                    </div>
+                  </div>
+
+                  <p v-if="input.disableWhenMissing?.length" class="market-warning-text">
+                    {{ t("market.disableWhenMissing", { items: input.disableWhenMissing.join(", ") }) }}
+                  </p>
+
+                  <p v-if="input.planned" class="market-hint">
+                    {{ t("market.inputPlanned", { id: input.planned.id, version: input.planned.version }) }}
+                  </p>
+                  <template v-else-if="input.candidates.length > 0">
+                    <p v-if="input.type === 'package' && input.candidates.length > 1 && !selectedInputKey(step, input)" class="market-warning-text">
+                      {{ t("market.inputMultipleChoice") }}
+                    </p>
+                    <sdk-select
+                      :model-value="selectedInputKey(step, input)"
+                      :placeholder="t('market.inputOptionalPlaceholder')"
+                      clearable
+                      filterable
+                      @update:model-value="(val) => onInputChoiceChange(step, input, val)"
+                    >
+                      <sdk-option
+                        v-for="cand in input.candidates"
+                        :key="targetKey(cand.target)"
+                        :value="targetKey(cand.target)"
+                        :label="cand.version ? `${cand.label} (${cand.version} · ${t(`market.scope.${cand.target.scope.kind}`)})` : cand.label"
+                      />
+                    </sdk-select>
+                  </template>
+                  <p v-else-if="hasUnselectedParent(step, input)" class="market-hint">
+                    {{ t("market.inputParentHint") }}
+                  </p>
+                  <p v-else class="market-hint">
+                    {{ t("market.inputNoCandidates") }}
+                  </p>
+
+                  <ul v-if="inputIssuesFor(step, input.key).length > 0" class="market-issue-list">
+                    <li v-for="(issue, idx) in inputIssuesFor(step, input.key)" :key="idx">{{ issue.message }}</li>
+                  </ul>
+                </div>
+              </template>
+            </div>
+
+            <sdk-alert v-if="hasPlanIssues" type="warning" :closable="false" show-icon :title="t('market.preflightBlocked')" />
+          </template>
+        </div>
+
+        <!-- Step 3: Publication audience (install mode) -->
+        <div
+          v-if="wizardMode === 'install' && preflightPlan && !hasPlanIssues && firstPublicationOptions"
+          class="market-step-block"
+        >
+          <h3 class="market-step-title">{{ t("market.stepAudience") }} — {{ firstPublicationOptions.fieldLabel }}</h3>
+          <p v-if="firstPublicationOptions.fieldHelp" class="market-hint">{{ firstPublicationOptions.fieldHelp }}</p>
+          <sdk-radio-group v-model="audienceKind" class="market-radio-stack">
+            <div v-for="opt in firstPublicationOptions.options" :key="opt.kind" class="market-radio-item">
+              <sdk-radio :value="opt.kind" :disabled="opt.disabled">{{ opt.label }}</sdk-radio>
+              <span v-if="opt.disabled && opt.disabledReason" class="market-hint">{{ opt.disabledReason }}</span>
+              <span v-else-if="opt.description" class="market-hint">{{ opt.description }}</span>
+            </div>
+          </sdk-radio-group>
+          <template v-if="audienceKind === 'policy'">
+            <sdk-select
+              v-if="firstPublicationOptions.policies.length > 0"
+              v-model="audiencePolicyId"
+              :placeholder="t('market.policyPlaceholder')"
+              filterable
+            >
+              <sdk-option
+                v-for="policy in firstPublicationOptions.policies"
+                :key="policy.id"
+                :value="policy.id"
+                :label="policy.name"
+              />
+            </sdk-select>
+            <p v-else class="market-warning-text">{{ firstPublicationOptions.noPoliciesHelp }}</p>
+          </template>
+        </div>
+
+        <!-- Step 4: Execution result (success or partial failure) -->
+        <div v-if="applyResult" class="market-step-block" data-section="market-apply-result">
+          <sdk-alert
+            v-if="applyResult.ok"
+            type="success"
+            :closable="false"
+            show-icon
+            :title="wizardMode === 'upgrade' ? t('market.resultUpgradeSuccessTitle') : t('market.resultSuccessTitle')"
+          />
+          <sdk-alert
+            v-else
+            type="error"
+            :closable="false"
+            show-icon
+            :title="applyResult.completed.length > 0 ? t('market.resultPartialTitle') : applyResult.message"
+          >
+            <p v-if="applyResult.completed.length > 0" class="market-hint">
+              {{ applyResult.message }} <code v-if="applyResult.code">({{ applyResult.code }})</code>
+            </p>
+            <p v-if="applyResult.failed" class="market-hint">
+              {{ t("market.resultFailedItem", { id: applyResult.failed.id, version: applyResult.failed.version }) }}
+            </p>
+            <p v-if="applyResult.failed" class="market-hint">
+              {{ applyResult.ownerApplied ? t("market.resultOwnerAppliedYes") : t("market.resultOwnerAppliedNo") }}
+            </p>
+          </sdk-alert>
+
+          <div v-if="applyResult.completed.length > 0" class="market-dialog-stack">
+            <p class="market-input-group-label">{{ t("market.resultCompletedList") }}</p>
+            <div
+              v-for="receipt in applyResult.completed"
+              :key="receipt.installation.instanceId"
+              class="market-input-row"
+            >
+              <div class="market-input-row-head">
+                <span class="market-install-id">{{ receipt.installation.id }}@{{ receipt.installation.version }}</span>
+                <sdk-tag v-if="receipt.restartRequired" size="small" type="warning">
+                  {{ t("market.resultRestartRequired") }}
+                </sdk-tag>
+              </div>
+              <div class="market-products">
+                <span
+                  v-for="(product, idx) in receipt.installation.products"
+                  :key="`${product.kind}:${product.id}:${idx}`"
+                  class="market-product-chip"
+                >
+                  {{ product.kind }} <code>{{ product.id }}</code>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <template v-if="!applyResult?.ok" #footer>
+        <div class="market-dialog-footer">
+          <sdk-button :disabled="applyLoading" @click="closeWizard">{{ t("common.cancel") }}</sdk-button>
+          <sdk-button
+            type="primary"
+            :disabled="!canSubmitApply"
+            :loading="applyLoading"
+            data-action="market-confirm-apply"
+            @click="submitApply"
+          >
+            {{ applyLoading ? t("market.applying") : (wizardMode === "upgrade" ? t("market.confirmUpgrade") : t("market.confirmInstall")) }}
+          </sdk-button>
+        </div>
+      </template>
+    </sdk-dialog>
+
+    <!-- Uninstall dialog -->
+    <sdk-dialog
+      v-model="uninstallOpen"
+      :title="uninstallTarget ? t('market.uninstallTitle', { id: uninstallTarget.id }) : t('market.uninstall')"
+      width="min(620px, calc(100vw - 24px))"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="market-dialog-stack">
+        <sdk-skeleton v-if="uninstallChecking" :rows="3" animated></sdk-skeleton>
+
+        <sdk-alert v-if="uninstallError" type="error" :closable="false" show-icon>
+          <template #title>
+            <div class="market-alert-row">
+              <span>{{ uninstallError }}</span>
+              <sdk-button size="small" text type="primary" @click="runUninstallPreflight">{{ t("common.retry") }}</sdk-button>
+            </div>
+          </template>
+        </sdk-alert>
+
+        <sdk-alert
+          v-if="uninstallResult"
+          type="success"
+          :closable="false"
+          show-icon
+          :title="t('market.uninstallDone')"
+        >
+          <p v-if="uninstallResult.restartRequired" class="market-hint">{{ t("market.resultRestartRequired") }}</p>
+        </sdk-alert>
+
+        <template v-else-if="uninstallPreflight">
+          <sdk-alert
+            v-if="uninstallPreflight.issues.length === 0"
+            type="warning"
+            :closable="false"
+            show-icon
+            :title="t('market.uninstallNoIssues')"
+          />
+          <sdk-alert
+            v-else
+            type="error"
+            :closable="false"
+            show-icon
+            :title="t('market.uninstallBlocked')"
+          >
+            <ul class="market-issue-list">
+              <li v-for="(issue, idx) in uninstallPreflight.issues" :key="idx">
+                <span>{{ issue.message }}</span>
+                <span v-if="issue.reference"> · {{ t("market.uninstallReference", { reference: issue.reference }) }}</span>
+                <span v-if="issue.resolution"> · {{ t("market.uninstallResolution", { resolution: issue.resolution }) }}</span>
+              </li>
+            </ul>
+          </sdk-alert>
+
+          <div v-if="uninstallPreflight.impacts.length > 0" class="market-step-block">
+            <h3 class="market-step-title">{{ t("market.uninstallImpacts") }}</h3>
+            <ul class="market-code-list">
+              <li v-for="(impact, idx) in uninstallPreflight.impacts" :key="idx">{{ impact.message }}</li>
+            </ul>
+          </div>
+        </template>
+      </div>
+
+      <template v-if="!uninstallResult" #footer>
+        <div class="market-dialog-footer">
+          <sdk-button :disabled="uninstallRunning" @click="uninstallOpen = false">{{ t("common.cancel") }}</sdk-button>
+          <sdk-button
+            type="danger"
+            :disabled="!canConfirmUninstall"
+            :loading="uninstallRunning"
+            data-action="market-confirm-uninstall"
+            @click="confirmUninstall"
+          >
+            {{ t("market.uninstallConfirm") }}
+          </sdk-button>
+        </div>
+      </template>
+    </sdk-dialog>
+
+    <!-- Transfer to local maintenance dialog -->
+    <sdk-dialog
+      v-model="transferOpen"
+      :title="t('market.transferTitle')"
+      width="min(520px, calc(100vw - 24px))"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="market-dialog-stack">
+        <sdk-alert
+          v-if="transferTarget"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="t('market.transferWarning', { name: transferTarget.name })"
+        />
+        <sdk-alert v-if="transferError" type="error" :closable="false" show-icon :title="transferError" />
+      </div>
+      <template #footer>
+        <div class="market-dialog-footer">
+          <sdk-button :disabled="transferRunning" @click="transferOpen = false">{{ t("common.cancel") }}</sdk-button>
+          <sdk-button
+            type="warning"
+            :loading="transferRunning"
+            data-action="market-confirm-transfer"
+            @click="confirmTransfer"
+          >
+            {{ t("market.transferConfirm") }}
+          </sdk-button>
+        </div>
+      </template>
+    </sdk-dialog>
+
+    <!-- Export application package dialog -->
+    <sdk-dialog
+      v-model="exportOpen"
+      :title="exportTarget ? t('export.title', { name: exportTarget.name }) : t('market.export')"
+      width="min(720px, calc(100vw - 24px))"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="market-data-host" aria-hidden="true">
+        <projection v-if="exportOpen" ref="exportPreviewRef" slot="exportPreview"></projection>
+      </div>
+
+      <div class="market-dialog-stack">
+        <sdk-skeleton v-if="exportPreviewState.status === 'loading'" :rows="5" animated></sdk-skeleton>
+
+        <sdk-alert v-else-if="exportPreviewState.status === 'error'" type="error" :closable="false" show-icon>
+          <template #title>
+            <div class="market-alert-row">
+              <span>{{ t("export.loadFailed") }}: {{ exportPreviewState.error?.message || exportPreviewState.error?.code }}</span>
+              <sdk-button size="small" text type="primary" @click="retryExportPreview">{{ t("common.retry") }}</sdk-button>
+            </div>
+          </template>
+        </sdk-alert>
+
+        <template v-else-if="exportPreviewState.status === 'ready'">
+          <sdk-form label-position="top">
+            <sdk-form-item :label="t('export.fieldId')" required>
+              <sdk-input v-model="exportForm.id" :placeholder="t('export.fieldIdPlaceholder')" />
+              <p class="market-hint">{{ t("export.fieldIdHint") }}</p>
+            </sdk-form-item>
+            <sdk-form-item :label="t('export.fieldVersion')" required>
+              <sdk-input v-model="exportForm.version" placeholder="1.0.0" />
+            </sdk-form-item>
+            <sdk-form-item :label="t('export.fieldPlatformRange')" required>
+              <sdk-input v-model="exportForm.platformRange" />
+            </sdk-form-item>
+            <sdk-form-item :label="t('export.fieldTitle')" required>
+              <sdk-input v-model="exportForm.title" />
+            </sdk-form-item>
+            <sdk-form-item :label="t('export.fieldDescription')" required>
+              <sdk-input v-model="exportForm.description" type="textarea" :rows="2" />
+            </sdk-form-item>
+            <sdk-form-item :label="t('export.fieldSourceLevel')" required>
+              <sdk-radio-group v-model="exportForm.sourceLevel">
+                <sdk-radio value="private">{{ t("market.sourceLevel.private") }}</sdk-radio>
+                <sdk-radio value="public">{{ t("market.sourceLevel.public") }}</sdk-radio>
+              </sdk-radio-group>
+            </sdk-form-item>
+            <sdk-form-item :label="t('export.fieldMaintainerName')" required>
+              <sdk-input v-model="exportForm.maintainerName" />
+            </sdk-form-item>
+            <sdk-form-item :label="t('export.fieldMaintainerContact')" required>
+              <sdk-input v-model="exportForm.maintainerContact" />
+            </sdk-form-item>
+          </sdk-form>
+
+          <div class="market-step-block">
+            <h3 class="market-step-title">{{ t("export.inputsSection") }}</h3>
+            <p v-if="exportSlots.length === 0" class="market-hint">{{ t("export.noInputs") }}</p>
+            <div v-for="slot in exportSlots" :key="slot.key" class="market-slot-card">
+              <div class="market-slot-head">
+                <div class="market-slot-title-row">
+                  <span class="market-input-title">{{ slot.title }}</span>
+                  <sdk-tag size="small" type="info">{{ slot.inputType }}</sdk-tag>
+                </div>
+                <sdk-radio-group v-if="slot.canBeOptional" v-model="slot.required" size="small">
+                  <sdk-radio-button :value="true">{{ t("export.inputRequired") }}</sdk-radio-button>
+                  <sdk-radio-button :value="false">{{ t("export.inputOptional") }}</sdk-radio-button>
+                </sdk-radio-group>
+                <sdk-tag v-else size="small" type="danger">{{ t("export.inputRequired") }}</sdk-tag>
+              </div>
+              <p v-if="!slot.canBeOptional" class="market-hint">{{ t("export.inputCannotBeOptional") }}</p>
+              <p class="market-hint">{{ slot.required ? t("export.inputUsePoints") : t("export.inputDisableWhenMissing") }}:</p>
+              <ul class="market-code-list">
+                <li v-for="point in slot.usePoints" :key="point">{{ point }}</li>
+              </ul>
+            </div>
+          </div>
+
+          <sdk-alert v-if="exportError" type="error" :closable="false" show-icon :title="exportError" />
+        </template>
+      </div>
+
+      <template #footer>
+        <div class="market-dialog-footer">
+          <sdk-button :disabled="exportRunning" @click="exportOpen = false">{{ t("common.cancel") }}</sdk-button>
+          <sdk-button
+            type="primary"
+            :disabled="!canSubmitExport"
+            :loading="exportRunning"
+            data-action="market-confirm-export"
+            @click="submitExport"
+          >
+            {{ exportRunning ? t("export.exporting") : t("export.submit") }}
+          </sdk-button>
+        </div>
+      </template>
+    </sdk-dialog>
   </section>
 </div>
