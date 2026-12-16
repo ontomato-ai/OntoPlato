@@ -150,8 +150,8 @@ export function describeMarketPrepare({ references, instanceId, incoming, select
   return form(MARKET_OPERATIONS.apply, fields, values, sections, errors);
 }
 
-export function describeMarketExport(preview: MarketExportPreview, incoming: RuntimeJsonObject, locale?: string): PanelFormDescription {
-  const values: RuntimeJsonObject = { ...preview.defaults, ...incoming };
+export function describeMarketExport(preview: MarketExportPreview, incoming: RuntimeJsonObject | undefined, locale?: string): PanelFormDescription {
+  const values: RuntimeJsonObject = { ...(incoming ?? preview.defaults) };
   const word = (key: string) => marketText(locale, key);
   const fields = [
     { ...text("/id", word("packageId")), help: word("packageIdHelp") },

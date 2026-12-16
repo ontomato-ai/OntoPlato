@@ -154,6 +154,6 @@ export const marketDataReads = [
   }),
   localReadRegistration(APPLICATION, "marketExport", {
     read: async (owner, _visibility, _facts, credentials, key, params) =>
-      describeMarketExport(await previewMarketApplicationExport(owner, credentials, key!), formParams(params).values ?? {}, credentials.locale),
+      describeMarketExport(await previewMarketApplicationExport(owner, credentials, key!), formParams(params).values, credentials.locale),
   }),
 ];

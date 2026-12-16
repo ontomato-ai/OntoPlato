@@ -51,7 +51,7 @@ it("describes export settings and locks inputs that would leave a live use unbou
       { key: "record", title: "Record", inputType: "OBJECT_TYPE", constraints: {}, usePoints: ["preview"], disableableUsePoints: ["preview"] },
       { key: "action", title: "Action", inputType: "ACTION", constraints: {}, usePoints: ["save"], disableableUsePoints: [] },
     ],
-  }, { "input/export/record": "optional", "input/export/action": "optional" }, "en"));
+  }, { ...defaults, "input/export/record": "optional", "input/export/action": "optional" }, "en"));
   expect(form.fields.find(field => field.label === "Action")).toMatchObject({
     readOnly: true, readOnlyReason: expect.any(String),
   });
@@ -92,8 +92,7 @@ it("localizes export fields and upgrade prompts and preserves user-edited values
   const exportLabels = new Set<string>();
   const rootLabels = new Set<string>();
   for (const locale of supportedLocales()) {
-    const exported = panelFormDescriptionSchema.parse(describeMarketExport({ defaults, slots: [] },
-      { id: "example:application:edited", sourceLevel: "public" }, locale));
+    const exported = panelFormDescriptionSchema.parse(describeMarketExport({ defaults, slots: [] }, undefined, locale));
     const prepared = panelFormDescriptionSchema.parse(describeMarketPrepare({
       references, instanceId: "00000000-0000-4000-8000-000000000002", incoming: {}, roots: [root, { ...root, version: "2.0.0" }],
       plan: [], problem: "Owner preflight issue", locale,
@@ -102,7 +101,7 @@ it("localizes export fields and upgrade prompts and preserves user-edited values
     exportLabels.add(id.label);
     rootLabels.add(prepared.fields.find(field => field.path === "/root")!.label);
     expect(id.help).toContain("application");
-    expect(exported.values).toMatchObject({ id: "example:application:edited", sourceLevel: "public", version: "1.0.0", maintainerName: "Ada" });
+    expect(exported.values).toEqual(defaults);
     expect(prepared.fields.some(field => field.path === "/audience")).toBe(false);
     if (locale === "zh-CN") {
       expect(id.label).toBe("包标识");
@@ -114,4 +113,6 @@ it("localizes export fields and upgrade prompts and preserves user-edited values
   }
   expect(exportLabels.size).toBe(8);
   expect(rootLabels.size).toBe(8);
+  const edited = { id: "example:application:edited", sourceLevel: "public" };
+  expect(describeMarketExport({ defaults, slots: [] }, edited, "en").values).toEqual(edited);
 });
