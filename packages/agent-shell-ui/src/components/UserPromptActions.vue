@@ -13,11 +13,12 @@ const copied = ref(false);
 const copyFailed = ref(false);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
 let copySequence = 0;
+let unmounted = false;
 
 async function copy() {
   const sequence = ++copySequence;
   const succeeded = await copyText(props.text);
-  if (sequence !== copySequence) return;
+  if (unmounted || sequence !== copySequence) return;
   copied.value = succeeded;
   copyFailed.value = !succeeded;
   if (copyTimer) clearTimeout(copyTimer);
@@ -29,14 +30,15 @@ async function copy() {
 }
 
 onBeforeUnmount(() => {
+  unmounted = true;
+  copySequence++;
   if (copyTimer) clearTimeout(copyTimer);
 });
 </script>
 
 <template>
   <div class="prompt-actions" :class="{ feedback: copied || copyFailed }">
-    <span v-if="copied" class="prompt-copy-feedback copied" role="status">{{ labels.copied }}</span>
-    <span v-else-if="copyFailed" class="prompt-copy-feedback failed" role="status">{{ labels.copyFailedManual }}</span>
+    <span class="prompt-copy-feedback" :class="{ copied, failed: copyFailed, inactive: !copied && !copyFailed }" role="status" aria-atomic="true">{{ copied ? labels.copied : copyFailed ? labels.copyFailedManual : "" }}</span>
     <button
       type="button"
       class="prompt-action"
@@ -87,6 +89,9 @@ onBeforeUnmount(() => {
   font-size: var(--text-xs);
   line-height: 20px;
   white-space: nowrap;
+}
+.prompt-copy-feedback.inactive {
+  padding: 0;
 }
 .prompt-copy-feedback.copied {
   color: var(--el-color-success);

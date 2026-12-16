@@ -785,6 +785,7 @@ defineExpose({
       </header>
       <div class="sdk-agent-chat-body">
         <ShellAgentChat
+          v-model:draft="composerDraft"
           :conversation="model"
           :actions="actions"
           :artifacts="artifactPort"
@@ -798,7 +799,7 @@ defineExpose({
           :greeting="greeting"
           :description="description"
           :entry="entry"
-          v-model:draft="composerDraft"
+          :overlay-root="panel?.overlayRoot ?? null"
           :feedback="activeFeedback"
           :panel-operations="chatHost?.panelOperations"
           :custom-input="customInput"

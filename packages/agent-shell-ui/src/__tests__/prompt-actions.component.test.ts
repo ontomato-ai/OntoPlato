@@ -34,6 +34,7 @@ const LABELS = {
   overwriteDraftMessage: "The input box already contains unsent text. Replace it with this question?",
   overwriteDraftConfirm: "Replace",
   cancel: "Cancel",
+  answered: (text: string) => `Answer: ${text}`,
   elapsed: (time: string) => time,
   pageContext: (page: { label: string; url: string }) => `Current page: ${page.label} (${page.url})`,
   pageContextAddress: (url: string) => `Current page: ${url}`,
@@ -103,6 +104,7 @@ function userMessage(id: string, text: string): AgentSessionMessageRecord {
 function mountChat(options: {
   conversation?: Partial<RegisteredConversation>;
   draft?: string;
+  overlayRoot?: HTMLElement;
 } = {}) {
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -131,6 +133,7 @@ function mountChat(options: {
       artifacts,
       agent: makeAgent(),
       labels: LABELS,
+      overlayRoot: options.overlayRoot ?? null,
       draft: state.draft,
       "onUpdate:draft": (value: string | undefined) => { state.draft = value ?? ""; },
     }),
@@ -217,6 +220,18 @@ describe("question copy and refill actions", () => {
     expect(host.querySelector(".user-bubble.pending")?.textContent).toBe("Pending question");
   });
 
+
+
+  it("does not offer question actions for a pending answer to an agent question", async () => {
+    const { host } = mountChat({
+      conversation: { pendingInput: "2024", pendingInputAnswer: true, sending: true },
+    });
+    await nextTick();
+
+    expect(host.querySelector(".user-bubble.pending")?.textContent).toBe("2024");
+    expect(host.querySelector(".prompt-action")).toBeNull();
+  });
+
   it("leaves an existing draft unchanged when overwriting is cancelled", async () => {
     confirmDangerMock.mockResolvedValue(false);
     const { host, state } = mountChat({
@@ -252,4 +267,155 @@ describe("question copy and refill actions", () => {
     expect(state.draft).toBe("Original question");
     expect(host.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("Original question");
   });
+
+  it("does not offer question actions on a recorded answer to an agent question", async () => {
+    const { host } = mountChat({
+      conversation: {
+        messages: [{
+          id: "answer-1",
+          runId: null,
+          messageSeq: 1,
+          contextSeq: null,
+          message: {
+            role: "notification",
+            kind: "agent-answer",
+            source: { kind: "user" },
+            replyTo: "question-1",
+            content: "2024",
+            timestamp: 1,
+          },
+        }],
+      },
+    });
+    await nextTick();
+
+    expect(host.querySelector(".user-bubble")?.textContent).toContain("2024");
+    expect(host.querySelector(".prompt-action")).toBeNull();
+  });
+
+  it("offers the actions for a follow-up inside the running reply's process and refills its written text", async () => {
+    const writtenQuestion = "Follow up";
+    const rawQuestion = `${writtenQuestion}
+
+Current page: Sales (/sales)`;
+    const input = { ...userMessage("input-1", rawQuestion), runId: "run-1", contextSeq: 1 };
+    const { host, state } = mountChat({
+      conversation: {
+        messages: [input],
+        runs: [{
+          id: "run-1",
+          status: "running",
+          stopReason: null,
+          errorMessage: null,
+          answerMessageId: null,
+          createdAt: new Date(0).toISOString(),
+          finishedAt: null,
+          process: [{
+            key: "input:input-1",
+            kind: "input",
+            runId: "run-1",
+            messageId: "input-1",
+            text: rawQuestion,
+            order: 1,
+          }],
+        }],
+      },
+    });
+    await nextTick();
+
+    expect(host.querySelector(".process-bubble")?.textContent).toBe(writtenQuestion);
+    promptButton(host, "Edit question").click();
+    await settle();
+
+    expect(state.draft).toBe(writtenQuestion);
+    expect(host.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe(writtenQuestion);
+  });
+
+
+
+  it("does not offer question actions for an answer inside the reply's process", async () => {
+    const answer = {
+      id: "answer-input-1",
+      runId: "run-1",
+      messageSeq: 1,
+      contextSeq: 1,
+      message: {
+        role: "notification" as const,
+        kind: "agent-answer" as const,
+        source: { kind: "user" as const },
+        replyTo: "question-1",
+        content: "2024",
+        timestamp: 1,
+      },
+    };
+    const { host } = mountChat({
+      conversation: {
+        messages: [answer],
+        runs: [{
+          id: "run-1",
+          status: "running",
+          stopReason: null,
+          errorMessage: null,
+          answerMessageId: null,
+          createdAt: new Date(0).toISOString(),
+          finishedAt: null,
+          process: [{
+            key: "input:answer-input-1",
+            kind: "input",
+            runId: "run-1",
+            messageId: "answer-input-1",
+            text: "2024",
+            replyTo: "question-1",
+            order: 1,
+          }],
+        }],
+      },
+    });
+    await nextTick();
+
+    expect(host.querySelector(".process-bubble")?.textContent).toContain("2024");
+    expect(host.querySelector(".prompt-action")).toBeNull();
+  });
+
+  it("keeps a confirmed refill when the first session is created while the confirmation is open", async () => {
+    let resolveConfirm: (value: boolean) => void = () => undefined;
+    confirmDangerMock.mockImplementation(() => new Promise<boolean>((resolve) => { resolveConfirm = resolve; }));
+    const { host, state } = mountChat({
+      conversation: { sessionId: null, pendingInput: "First question", sending: true },
+      draft: "Unsent draft",
+    });
+    await nextTick();
+
+    promptButton(host, "Edit question").click();
+    await settle();
+    state.conversation = makeConversation({ sessionId: "session-1", pendingInput: "First question", sending: true });
+    await nextTick();
+    resolveConfirm(true);
+    await settle();
+
+    expect(state.draft).toBe("First question");
+    expect(host.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("First question");
+  });
+
+  it("passes a connected host overlay root to the overwrite confirmation", async () => {
+    confirmDangerMock.mockResolvedValue(false);
+    const overlayRoot = document.createElement("section");
+    document.body.append(overlayRoot);
+    const { host } = mountChat({
+      conversation: { messages: [userMessage("message-1", "Original question")] },
+      draft: "Unsent draft",
+      overlayRoot,
+    });
+    await nextTick();
+
+    promptButton(host, "Edit question").click();
+    await settle();
+
+    expect(confirmDangerMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      expect.objectContaining({ appendTo: overlayRoot }),
+    );
+  });
+
 });

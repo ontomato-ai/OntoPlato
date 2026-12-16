@@ -50,6 +50,7 @@ export interface RegisteredConversation {
   olderError: string | null;
   sendError: PlatformErrorBody | null;
   pendingInput: string | null;
+  pendingInputAnswer?: boolean;
   historyRevision: number;
 }
 

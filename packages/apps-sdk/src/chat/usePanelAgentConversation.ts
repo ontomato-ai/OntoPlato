@@ -97,6 +97,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   }
   const sending = ref(false);
   const pendingInput = ref<string | null>(null);
+  const pendingInputAnswer = ref(false);
   const submittedRun = ref<string | null>(null);
   const reported = new Set<string>();
   const runs = computed(() => {
@@ -371,6 +372,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     sending.value = true;
     setSendError(null);
     pendingInput.value = text;
+    pendingInputAnswer.value = Boolean(reply);
     try {
       const display = options.display();
       const observed = display?.snapshot();
@@ -443,6 +445,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         pendingCreationAgentId = null;
         sending.value = false;
         pendingInput.value = null;
+        pendingInputAnswer.value = false;
         if (opened && opened === current.value) {
           void reads.resumeInitialTail(opened);
           if (!taskScope) startTaskSnapshot(opened);
@@ -563,6 +566,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         ? sendError.value
         : null,
       pendingInput: pendingInput.value,
+      pendingInputAnswer: pendingInputAnswer.value,
       historyRevision: historyRevision.value,
     })),
     sessionId,
