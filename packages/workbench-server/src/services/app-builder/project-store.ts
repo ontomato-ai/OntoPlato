@@ -213,6 +213,15 @@ export const appBuilderProjectStore = {
     );
   },
 
+  async removeOwnedResources(domainId: string, appId: string, resourceIds: readonly string[], client: PoolClient): Promise<void> {
+    if (!resourceIds.length) return;
+    await client.query(
+      `DELETE FROM ${t("app_builder_owned_resources")}
+       WHERE domain_id = $1 AND app_id = $2 AND resource_id = ANY($3::text[])`,
+      [domainId, appId, resourceIds],
+    );
+  },
+
   /** Looks up current single-application owners for the given resource IDs. */
   async findResourceOwners(
     domainId: string,

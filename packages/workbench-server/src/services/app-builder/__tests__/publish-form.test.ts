@@ -313,32 +313,8 @@ describe("app-builder publish create form", () => {
     }
   });
 
-  it("localizes application package import validation refusals at inspectImpact and execute boundaries", async () => {
-    const importOp = panelServerOperation(APPLICATION_IMPORT_PACKAGE);
-    if (importOp.kind !== "action" || importOp.effect !== "write" || importOp.targetInput !== undefined || !importOp.inspectImpact) {
-      throw new Error("Missing importPackage operation");
-    }
-    const invalidFile = { uploadId: "11111111-1111-4111-8111-111111111111", name: "broken.zip", size: 8, mime: "application/zip", bytes: Buffer.from("not-a-zip") };
-    await expect(
-      importOp.inspectImpact.inspect(host as never, [{ target: null, input: { file: invalidFile } } as never]),
-    ).rejects.toMatchObject({
-      status: 400,
-      code: "APPLICATION_PACKAGE_INVALID",
-      problem: expect.objectContaining({
-        code: "APPLICATION_PACKAGE_INVALID",
-        message: expect.stringContaining("无法解析该应用包"),
-        detail: expect.any(String),
-      }),
-    });
-
-    const outcome = await importOp.execute(host as never, null, { file: invalidFile }, "test-import-intent");
-    expect(outcome.kind).toBe("refusal");
-    if (outcome.kind === "refusal") {
-      expect(outcome.code).toBe("APPLICATION_PACKAGE_INVALID");
-      expect(outcome.message).toContain("无法解析该应用包");
-      expect(outcome.error?.code).toBe("APPLICATION_PACKAGE_INVALID");
-      expect(outcome.error?.detail).toBeTruthy();
-    }
+  it("no longer exposes the retired builder package import handler", () => {
+    expect(() => panelServerOperation(APPLICATION_IMPORT_PACKAGE)).toThrow();
   });
 
   it("declares publishForm in app-builder panel.json as a create form with localized Publish labels across all locales", () => {

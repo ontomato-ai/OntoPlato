@@ -31,7 +31,6 @@ export default {
     "copiedToClipboard": "تم النسخ إلى الحافظة",
     "copyFailedManual": "فشل النسخ. يرجى التحديد والنسخ يدويًا.",
     "copy": "نسخ",
-    "dataGovernanceJumpFailed": "فشل الانتقال إلى منصة حوكمة البيانات، يرجى المحاولة لاحقاً",
     "deleted": "محذوف",
     "description": "الوصف",
     "edit": "تحرير",

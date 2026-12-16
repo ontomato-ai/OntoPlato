@@ -131,5 +131,16 @@ class GovernedProductStorageSchema {
                 CREATE INDEX IF NOT EXISTS platform_component_package_member_package_idx
                 ON platform_component_package_member (package_name, component_id)
                 """);
+        db.execute("""
+                CREATE TABLE IF NOT EXISTS market_installation (
+                    instance_id uuid PRIMARY KEY,
+                    domain_id varchar(64) REFERENCES sys_domain(id),
+                    facts jsonb NOT NULL
+                )
+                """);
+        db.execute("""
+                CREATE INDEX IF NOT EXISTS market_installation_domain_idx
+                ON market_installation (domain_id)
+                """);
     }
 }

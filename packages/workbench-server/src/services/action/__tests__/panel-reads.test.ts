@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { panelOperationDeclarationSchema } from "@ontomato/contracts/panel-operations";
 import { en } from "../../../i18n/locales/en";
 import { objectActionDeclaration } from "../object-actions";
-import { createActionReadAdapter, readObjectActions } from "../panel-reads";
+import { readObjectActions } from "../catalog";
+import { createActionReadAdapter } from "../panel-reads";
 
 vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://owner.test/" } } }));
 // The operation registry these describes come from also registers the agent operations, which these reads never load.

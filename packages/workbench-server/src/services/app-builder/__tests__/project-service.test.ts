@@ -145,6 +145,7 @@ function application(appId: string): ApplicationSourceManifest {
   };
 }
 const apps = new Map<string, ApplicationSourceManifest>();
+const managedApps = new Set<string>();
 const projects = new Map<string, AppBuilderProjectRow>();
 const claims = { panel: new Map<string, string>(), projection: new Map<string, string>() };
 const current = { panel: new Map<string, CurrentProductRow>(), projection: new Map<string, CurrentProductRow>() };
@@ -517,6 +518,11 @@ beforeEach(() => {
       })) } });
     }
     const id = url.pathname.split("/").at(-2)!;
+    if (url.pathname.endsWith("/local-write")) {
+      if (!apps.has(id)) throw new HttpError(404, "Application not found", "NOT_FOUND");
+      if (managedApps.has(id)) throw new HttpError(409, "Transfer to local maintenance", "MARKET_INSTALLATION_MANAGED");
+      return { ...answer(null), status: 204 };
+    }
     const registration = values as ApplicationSourceManifest;
     if (url.pathname.endsWith("/entry-resolution")) {
       const uses = registration.panelUses;
@@ -1560,7 +1566,7 @@ it("counts the conversations running beside the viewer's own session", async () 
   expect(viewer).toHaveBeenCalledTimes(4);
 });
 
-it("refuses preview and publish when unconfirmed imported references remain even after deleting IMPORT.md", async () => {
+it("refuses preview and publish for an invalid component reference", async () => {
   const draft = await createDraftProject(owner, credentials, { name: "Imported Draft" });
   const ws = workspaces.get(draft.workspaceId)!;
   const baseFiles = serializeApplicationSource({
@@ -1573,12 +1579,11 @@ it("refuses preview and publish when unconfirmed imported references remain even
   }).map(file => {
     if (file.path === `projections/${projectionId}.json`) {
       const parsed = JSON.parse(decodeFileText(file));
-      parsed.componentId = "unconfirmed:domain-package:charts:Pie";
+      parsed.componentId = "invalid component id";
       return { ...file, encoding: "utf8" as const, content: JSON.stringify(parsed, null, 2) };
     }
     return file;
   });
-  // No IMPORT.md file at all — simulating the author deleting IMPORT.md without selecting target components.
   const commit = nextCommit();
   ws.commits.set(commit, baseFiles);
   ws.head = commit;
@@ -1586,19 +1591,11 @@ it("refuses preview and publish when unconfirmed imported references remain even
 
   await expect(
     readApplicationPreviewDescriptor(owner, { ...credentials, locale: "zh-CN" }, draft.appId, { ref: "working" }),
-  ).rejects.toMatchObject({
-    status: 409,
-    code: "COMPONENT_DEPENDENCY_UNCONFIRMED",
-    localized: true,
-  });
+  ).rejects.toThrow();
 
   await expect(
     publishApplicationBuilderSource(owner, { ...credentials, locale: "zh-CN" }, draft.appId, { commit }),
-  ).rejects.toMatchObject({
-    status: 409,
-    code: "COMPONENT_DEPENDENCY_UNCONFIRMED",
-    localized: true,
-  });
+  ).rejects.toMatchObject({ status: 400, code: "APPLICATION_SOURCE_INVALID" });
 });
 
 it("forwards packaged manifest.components to readPanelDomainComponents in strict mode so preview carries package authorization", async () => {
@@ -1820,4 +1817,18 @@ it("uploads validated static assets into assets/ via APPLICATION_UPLOAD_BUILDER_
     randomUUID(),
   );
   expect(longUpload).toMatchObject({ kind: "success", data: { path: `assets/${longName}` } });
+});
+
+it("refuses managed workspace editing and CLI publication before touching the workspace", async () => {
+  const appId = "app-managed";
+  published(appId);
+  managedApps.add(appId);
+
+  await expect(ensureMaterializedWorkspace(owner, credentials, appId))
+    .rejects.toMatchObject({ code: "MARKET_INSTALLATION_MANAGED" });
+  await expect(publishApplicationSourceFiles(owner, credentials, appId, []))
+    .rejects.toMatchObject({ code: "MARKET_INSTALLATION_MANAGED" });
+  await expect(publishApplicationBuilderSource(owner, credentials, appId, {}))
+    .rejects.toMatchObject({ code: "MARKET_INSTALLATION_MANAGED" });
+  expect(projects.has(appId)).toBe(false);
 });

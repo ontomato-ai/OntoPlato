@@ -193,9 +193,10 @@ const platformType = { kind: "object", objectType: "platform:OntologyType" } as 
 const unionType = { kind: "object-union", objectTypes: [businessType.objectType, platformType.objectType] } satisfies DirectPanelPortType;
 const version = { kind: "scalar", type: "string" } as const;
 const candidateTarget = { fromState: "choice", candidates: { projectionIds: [businessId, platformId] } } satisfies PanelMember["target"];
-const builtinProjection = (inputs: BuiltinProductProjectionInput["inputs"], outputs = {}): BuiltinProductProjectionInput => ({
-  ...projection, visibility: "platform", inputs, outputs,
-});
+const builtinProjection = (inputs: BuiltinProductProjectionInput["inputs"], outputs = {}): BuiltinProductProjectionInput => {
+  const { operations: _operations, marketInputNames: _marketInputNames, ...base } = projection;
+  return { ...base, visibility: "platform", inputs, outputs };
+};
 
 function connectedPanel(type: DirectPanelPortType, wiring: PanelMember): BuiltinProductPanelInput {
   return {

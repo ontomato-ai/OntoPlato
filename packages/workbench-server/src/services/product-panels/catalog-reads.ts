@@ -1,3 +1,4 @@
+import { unmappedInputRefusal } from "./operation-bindings";
 import { parseComponentReference } from "@ontomato/contracts/component-reference";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
@@ -883,6 +884,8 @@ function formatPortType(port: DirectPanelPortType, locale: string): string {
   const word = (key: string, params?: Record<string, string | number>) =>
     tForLocale(locale, `panels.productCatalog.projection.${key}`, params);
   switch (port.kind) {
+    case "upload-receipts":
+      return "Staged file references";
     case "object":
       return word("portObject", { objectType: port.objectType });
     case "object-union":
@@ -1369,10 +1372,12 @@ export function createProductProjectionReadAdapter(
     async operationRows(primaryKey: string): Promise<PanelRecord[]> {
       const projection = await rawRecord(primaryKey);
       return Object.entries(projection.operations ?? {}).map(([name, binding]): PanelRecord => {
-        const opLabel = `${binding.operation.kind} · ${binding.operation.id}`;
-        const operationField: PanelRecordFieldValue = binding.operation.kind === "Action"
-          ? { kind: "reference", className: ACTION, primaryKey: binding.operation.id, label: opLabel }
-          : opLabel;
+        const operationField: PanelRecordFieldValue = "unmappedInput" in binding
+          ? unmappedInputRefusal(projection, binding.unmappedInput, language).reason
+          : binding.operation.kind === "Action"
+            ? { kind: "reference", className: ACTION, primaryKey: binding.operation.id,
+              label: `${binding.operation.kind} · ${binding.operation.id}` }
+            : `${binding.operation.kind} · ${binding.operation.id}`;
         return {
           primaryKey: name,
           className: PRODUCT_PROJECTION,

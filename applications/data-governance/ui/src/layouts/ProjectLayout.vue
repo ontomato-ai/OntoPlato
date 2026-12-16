@@ -251,11 +251,11 @@ const pluginNavResolved = ref(true)
 // that plugin is unhealthy or stopped.
 const LOCAL_DATA_SYNC_ITEM = Object.freeze({
   key: 'project-data-sync',
-  label: '数据同步',
+  label: t('数据同步'),
   pluginName: 'remote.data_sync_service',
   route: '/project/:projectId/plugins/project-data-sync',
   entry: Object.freeze({
-    type: 'project_menu', key: 'project-data-sync', label: '数据同步',
+    type: 'project_menu', key: 'project-data-sync', label: t('数据同步'),
     route: '/project/:projectId/plugins/project-data-sync',
   }),
 })
@@ -284,7 +284,7 @@ const blankProjectTemplate = {
   summary: t('从零开始，自由配置数据源、本体模型和映射规则'),
   tags: [t('完全自定义')],
   bgColor: '#F1F5F9',
-  namePlaceholder: t('我的数据治理项目'),
+  namePlaceholder: t('我的格物项目'),
   formDescription: '',
   data: null,
   svgPath: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
@@ -2102,8 +2102,8 @@ onUnmounted(() => {
 
 function syncDocumentTitle() {
   document.title = currentProject.value?.name
-    ? t('{0} - 数据治理平台', [currentProject.value.name])
-    : t('数据治理平台')
+    ? t('{0} - 格物 Metron', [currentProject.value.name])
+    : t('格物 Metron · 本体数据治理智能体')
 }
 
 watch(
@@ -2203,7 +2203,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           <!-- 左栏顶部：项目选择 + 收起左栏（用户 2026-09-30：**去掉「返回」按钮** ——
                平台管理层的项目列表页已随下沉删除，返回无处可回（点了只会被重定向回当前项目），
                去掉后项目切换器获得更多宽度。 -->
-          <h1 class="fusion-rail-title">{{ $t('数据治理') }}</h1>
+          <h1 class="fusion-rail-title">{{ $t('格物') }}</h1>
           <div v-if="false" class="header-left">
           <!-- 左上角优锘 LOGO、返回按钮均已去掉（用户 2026-09-25 / 2026-09-30）：左栏顶部只留项目切换 + 收起左栏 -->
 

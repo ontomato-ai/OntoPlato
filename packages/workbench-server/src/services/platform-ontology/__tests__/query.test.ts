@@ -1,3 +1,4 @@
+import { MARKET } from "@ontomato/contracts/market";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -494,6 +495,9 @@ describe("platform-ontology composite query", () => {
       expect(entry?.rules).toBe(detail?.rules);
     }
 
+    expect(platformObjectTypes[MARKET]?.reads?.inventory).toMatchObject({ source: "type" });
+    expect(byId.has(MARKET)).toBe(false);
+
     const agent = byId.get(AGENT_DEFINITION);
     expect(agent?.definition).toBe(platformTypeDetails[AGENT_DEFINITION]?.definition);
     expect(Object.keys(agent?.reads ?? {})).toEqual(expect.arrayContaining(["createForm", "form", "list", "record"]));
@@ -505,6 +509,7 @@ describe("platform-ontology composite query", () => {
     expect(application?.definition).toBe(platformTypeDetails[APPLICATION]?.definition);
     expect(application?.reads).toMatchObject({
       available: { source: "type" },
+      marketExport: { source: "object" },
       count: { source: "type" },
       query: { source: "type" },
       record: { source: "object" },

@@ -1,18 +1,19 @@
 {
+  "category": "build",
   "entry": {
     "path": "/applications/app-datagov-workbench",
     "renderer": "panels"
   },
   "declaration": {
     "names": {
-      "zh-CN": "数据治理",
-      "en": "Data Governance"
+      "zh-CN": "格物",
+      "en": "Metron"
     },
     "descriptions": {
-      "zh-CN": "在当前域管理数据源、证据、本体工作稿及发布。",
-      "en": "Govern data sources, evidence, ontology drafts and releases in the current domain."
+      "zh-CN": "本体数据治理智能体：把数据源、证据、本体工作稿与发布收进一个智能体工作台。",
+      "en": "Metron — ontology data governance agent: data sources, evidence, ontology drafts and releases in one agent workbench."
     },
-    "icon": "app-window",
+    "icon": "governance",
     "groups": []
   },
   "panelUses": [
@@ -22,8 +23,8 @@
       "panelId": "datagov-workbench",
       "path": "/applications/app-datagov-workbench/workbench",
       "names": {
-        "zh-CN": "治理工作台",
-        "en": "Governance workbench"
+        "zh-CN": "格物工作台",
+        "en": "Metron workbench"
       },
       "pageComposer": "none"
     }

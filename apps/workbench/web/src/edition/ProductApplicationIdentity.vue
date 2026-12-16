@@ -14,6 +14,7 @@ const identities: Record<string, { name: string; traditional: string; english: s
   "app-builder": { name: "开物", traditional: "開物", english: "Forma" },
   "agent-builder": { name: "点睛", traditional: "點睛", english: "Nous" },
   permissions: { name: "知止", traditional: "知止", english: "Polis" },
+  "app-datagov-workbench": { name: "格物", traditional: "格物", english: "Metron" },
 };
 const identity = computed(() => identities[props.application.id]);
 const chineseName = computed(() => locale.value === "zh-TW" ? identity.value?.traditional : identity.value?.name);

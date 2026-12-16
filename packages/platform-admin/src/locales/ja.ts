@@ -31,7 +31,6 @@ export default {
     "copiedToClipboard": "クリップボードにコピー",
     "copyFailedManual": "コピーに失敗しました。手動で選択してコピーしてください。",
     "copy": "コピー",
-    "dataGovernanceJumpFailed": "データガバナンスプラットフォームへの移動に失敗しました。後でもう一度お試しください",
     "deleted": "削除済み",
     "description": "説明",
     "edit": "編集",

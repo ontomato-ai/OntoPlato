@@ -203,7 +203,7 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
   await withDocker({ ...docker, mode: "ok" }, async () => {
     await buildWorkbenchImage(descriptor(root), ["--arch", "amd64"]);
   });
-  assert.equal(readFileSync(join(root, ".build/contexts/workbench/amd64/image/workspace/skills/en/ontoplato-app-builder/SKILL.md"), "utf8"), "@ontomato/workbench");
+  assert.equal(readFileSync(join(root, ".build/contexts/workbench/amd64/image/assembly/skills/en/ontoplato-app-builder/SKILL.md"), "utf8"), "@ontomato/workbench");
   const build = calls(docker.state).find((argv) => argv.includes("buildx"));
   assert.ok(build.includes("--load"));
   assert.equal(build.some((arg) => arg.startsWith("WORKSPACE=")), false);
@@ -233,7 +233,7 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
     "tools/workbench/runtime-layout.mjs",
     "tools/workbench/stage-app.mjs",
     "tools/workbench/builtin-panels.mjs",
-    "workspace/packages/data-engine-core/src/main/resources/applications/fixture.json",
+    "assembly/packages/data-engine-core/src/main/resources/applications/fixture.json",
     "tools/build-support.mjs",
     "runtime-requirements.txt",
     "launch.sh",
@@ -243,7 +243,7 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
     assert.equal(existsSync(join(ctx, rel)), true, rel);
   }
   for (const path of Object.keys(ownerOperationCatalogs)) {
-    assert.deepEqual(readFileSync(join(ctx, "workspace", path)), readFileSync(join(root, path)), path);
+    assert.deepEqual(readFileSync(join(ctx, "assembly", path)), readFileSync(join(root, path)), path);
   }
 });
 

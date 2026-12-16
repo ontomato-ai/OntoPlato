@@ -1,3 +1,4 @@
+import { marketDataReads } from "../market/panel-capability";
 import { dataAdapterDataReadRegistrations } from "../admin/data-adapters-panel";
 import { feedbackDataReadRegistrations } from "../admin/feedback-panel-reads";
 import { modelSettingsDataReadRegistrations } from "../admin/model-settings-panel";
@@ -42,6 +43,7 @@ import type { RegisteredDataReadRegistration } from "./registered-data-read";
 export const registeredDataReads: readonly RegisteredDataReadRegistration[] = [
   ...customerDataReadRegistrations,
   ...applicationCatalogueDataReadRegistrations,
+  ...marketDataReads,
   applicationGalleryDataReadRegistration,
   railDefaultsDataReadRegistration,
   railDefaultCandidatesDataReadRegistration,

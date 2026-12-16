@@ -131,12 +131,12 @@ const members = Object.fromEntries(
       },
       components: catalogue,
     });
-    projections.set(definition.id!, platformProjection(definition.id!, {
+    projections.set(definition.id!, platformProjection(definition.id!, builtinProductProjectionInputSchema.parse({
       ...projection,
       name,
       description: name,
       visibility: "platform",
-    }));
+    })));
     return [name, { ...placement, target: { projectionId: definition.id! } }];
   }),
 );

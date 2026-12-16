@@ -38,7 +38,6 @@
   {"id": "menu:observer", "target": {"kind": "ENTRY", "key": "operations/ops-diagnosis", "verb": "ENTER"}, "menuAll": ["observer"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
   {"id": "menu:observer", "target": {"kind": "ENTRY", "key": "operations/ops-turn-evidence", "verb": "ENTER"}, "menuAll": ["observer"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
   {"id": "menu:observer", "target": {"kind": "ENTRY", "key": "operations/ops-live-logs", "verb": "ENTER"}, "menuAll": ["observer"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
-  {"id": "menu:data-governance", "target": {"kind": "ENTRY", "key": "data-governance/main", "verb": "ENTER"}, "menuAll": ["data-governance"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
   {"id": "builtin-conversation", "target": {"kind": "ENTRY", "key": "agents/agents", "verb": "ENTER"}, "audience": "member"},
   {"id": "operation:skills.library.read", "target": {"kind": "MANAGEMENT", "key": "skills.library.read"}, "menuAll": ["skill-management"], "apiAll": ["/sysop/getUserMenuPermissions"]},
   {"id": "operation:skills.library.change", "targets": [

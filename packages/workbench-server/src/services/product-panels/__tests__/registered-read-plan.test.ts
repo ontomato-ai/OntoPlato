@@ -6733,3 +6733,48 @@ it("keeps append actions and opaque positions distinct in the Java reuse key", a
     ["append", "P"], ["append", "Q"], ["admit", undefined],
   ]);
 });
+
+it("resolves each form reread's staged reference against its declared sibling operation", async () => {
+  const { MARKET } = await import("@ontomato/contracts/market");
+  const { prepareProjectionDataRead } = await vi.importActual<typeof import("../data-reads")>("../data-reads");
+  const operations = await import("../direct-operations");
+  const { panelUploadStore } = await import("../upload-store");
+  const receipt = { kind: "upload" as const, uploadId: "00000000-0000-4000-8000-000000000001" };
+  const file = { name: "example.zip", bytes: Buffer.from("example"), mime: "application/zip", size: 7 };
+  const upload = { input: "/packages", maxBytes: 256, maxFiles: 2, group: "example" };
+  const declaration = vi.spyOn(operations, "declaredPanelUpload").mockResolvedValue(upload);
+  const read = vi.spyOn(panelUploadStore, "read").mockResolvedValue(file);
+  const member = { inputs: { packages: { output: { member: "picker", name: "receipts" } } } };
+  const placement = {
+    member,
+    panel: { manifest: { members: { picker: { upload: { member: "submit", operation: "apply", input: upload.input } } } } },
+    projection: {
+      componentId: "@ontomato/sdk:ObjectForm",
+      inputs: { packages: { kind: "upload-receipts" } },
+      data: { createForm: {
+        source: { type: { kind: "PlatformObjectType", id: MARKET } }, read: "prepare", params: { packages: { input: "packages" } },
+      } },
+    },
+    component: { data: { createForm: { runtimeParams: ["values", "changedField"] } } },
+    inputs: { packages: [receipt] },
+  };
+  const requests: ProductPanelReadRequest[] = [undefined, "/root", "/audience"].map(changedField => ({
+    ...request, dataName: "createForm", inputs: placement.inputs, memberPath: [{ member: "nested" }, { member: "form" }],
+    ...(changedField && { runtimeParams: { changedField, values: {} } }),
+  }));
+  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
+  for (const _request of requests) {
+    mocks.resolve.mockResolvedValueOnce(placement);
+    mocks.prepare.mockImplementationOnce(prepareProjectionDataRead);
+  }
+
+  const result = await prepareRegisteredDataReads(credentials, requests);
+  expect(result.plans.map(plan => plan.ok && plan.kind === "data" && plan.readContext.params.packages))
+    .toEqual(requests.map(() => ({ references: [receipt], files: [file] })));
+  const ref = { applicationId: source.applicationId, useId: source.useId, operationId: "nested.submit.apply",
+    memberPath: [{ member: "nested" }, { member: "submit" }] };
+  expect(declaration.mock.calls).toEqual(requests.map(() => [viewer, credentials, ref, upload.input]));
+  expect(read.mock.calls).toEqual(requests.map(() => [viewer, ref, receipt.uploadId, credentials.locale, upload.input, upload.group]));
+  declaration.mockRestore();
+  read.mockRestore();
+});

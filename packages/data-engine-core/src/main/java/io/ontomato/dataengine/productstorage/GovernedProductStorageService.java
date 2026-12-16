@@ -44,6 +44,7 @@ public class GovernedProductStorageService {
     private final AuthorizationPolicies policies;
     private final ApplicationCatalog applications;
     private final AuditLogDao audit;
+    private final MarketInstallationStore marketInstallations;
 
     private static final Comparator<PolicyCatalogItem> POLICY_CATALOG_ORDER = Comparator
             .comparing(PolicyCatalogItem::label, String.CASE_INSENSITIVE_ORDER)
@@ -54,7 +55,7 @@ public class GovernedProductStorageService {
     GovernedProductStorageService(GovernedProductStore store, TransactionTemplate transactions,
             @Lazy BuiltinProductCatalog builtins, PlatformComponentPackageStore platformPackages,
             AuthorizationService authorization, AuthorizationPolicies policies,
-            ApplicationCatalog applications, AuditLogDao audit) {
+            ApplicationCatalog applications, AuditLogDao audit, MarketInstallationStore marketInstallations) {
         this.store = store;
         this.transactions = transactions;
         this.builtins = builtins;
@@ -63,6 +64,7 @@ public class GovernedProductStorageService {
         this.policies = policies;
         this.applications = applications;
         this.audit = audit;
+        this.marketInstallations = marketInstallations;
     }
 
     public boolean registered(String domain, Kind kind, String id) {
@@ -206,23 +208,38 @@ public class GovernedProductStorageService {
     public UpsertResult upsert(UpsertInput input, SubjectContext subject) {
         return transactions.execute(tx -> {
             store.lockDomain(input.domainId());
-            return write(input.domainId(), input, input.enforceUserAuthorization(), subject);
+            return write(input.domainId(), input, input.enforceUserAuthorization(), subject, null, false);
         });
     }
 
     public BatchResult batchUpsert(BatchInput input, SubjectContext subject) {
+        return batchUpsert(input, subject, null, false);
+    }
+
+    /** The Java installer resolves the prior installation itself. A new installation has no prior write authority. */
+    public BatchResult batchUpsertForMarket(BatchInput input, SubjectContext subject, UUID priorInstallationId) {
+        return batchUpsert(input, subject, priorInstallationId, true);
+    }
+
+    private BatchResult batchUpsert(BatchInput input, SubjectContext subject, UUID writingInstallationId,
+            boolean writingMarketPackage) {
         return transactions.execute(tx -> {
             store.lockDomain(input.domainId());
             return new BatchResult(input.items().stream().map(item -> write(input.domainId(), item,
-                    input.enforceUserAuthorization() || item.enforceUserAuthorization(), subject).record()).toList());
+                    input.enforceUserAuthorization() || item.enforceUserAuthorization(), subject, writingInstallationId, writingMarketPackage).record()).toList());
         });
     }
 
-    private UpsertResult write(String domain, UpsertInput input, boolean enforce, SubjectContext subject) {
+    private UpsertResult write(String domain, UpsertInput input, boolean enforce, SubjectContext subject,
+            UUID writingInstallationId, boolean writingMarketPackage) {
         var key = new Key(domain, input.kind(), input.id());
         requireCustomId(key);
+        marketInstallations.requireProductWrite(domain, key.kind().name(), key.id(), writingInstallationId);
         requireStandaloneComponentWrite(key, input.definition());
-        var existing = store.find(key, false, false);
+        boolean restricted = key.kind() == Kind.PROJECTION && MarketInstallationStore.declaresUnmappedInputs(input.definition());
+        var existing = store.find(key, restricted && !writingMarketPackage, false);
+        if (restricted) marketInstallations.requireInputDeclarationWrite(input.definition(),
+                existing == null ? null : existing.definition(), writingMarketPackage);
         var revision = input.expectedRevision();
         if (revision != null && revision > 0 && (existing == null || existing.revision() != revision))
             throw revisionConflict(key);
@@ -264,10 +281,16 @@ public class GovernedProductStorageService {
     }
 
     public DeleteResult delete(DeleteInput input, SubjectContext subject) {
+        return delete(input, subject, null);
+    }
+
+    /** Only Java owners pass an installation ID here, resolved from their own scoped installation. */
+    public DeleteResult delete(DeleteInput input, SubjectContext subject, UUID writingInstallationId) {
         return transactions.execute(tx -> {
             var key = new Key(input.domainId(), input.kind(), input.id());
             store.lockDomain(key.domainId());
             requireCustomId(key);
+            marketInstallations.requireProductWrite(key.domainId(), key.kind().name(), key.id(), writingInstallationId);
             requireStandaloneComponentWrite(key, null);
             var row = store.find(key, false, input.cascadeExclusiveProjections() && key.kind() == Kind.PANEL);
             if (row == null)
@@ -304,7 +327,7 @@ public class GovernedProductStorageService {
                         .filter(id -> !id.startsWith(BUILTIN_PREFIX)
                                 && (allowed == null || allowed.contains(id))
                                 && !excluded.contains(id))
-                        .forEach(id -> cascadeProjection(row.key(), id, editor, deleted, retainedWithoutEdit));
+                        .forEach(id -> cascadeProjection(row.key(), id, editor, deleted, retainedWithoutEdit, writingInstallationId));
             }
             remove(row, editor, deleted);
             return new DeleteResult(deleted, retainedWithoutEdit);
@@ -312,7 +335,7 @@ public class GovernedProductStorageService {
     }
 
     private void cascadeProjection(Key panel, String id, SubjectContext subject,
-            List<Deleted> deleted, List<String> retainedWithoutEdit) {
+            List<Deleted> deleted, List<String> retainedWithoutEdit, UUID writingInstallationId) {
         var projection = store.find(new Key(panel.domainId(), Kind.PROJECTION, id), false, false);
         if (projection == null) return;
 
@@ -323,6 +346,7 @@ public class GovernedProductStorageService {
             retainedWithoutEdit.add(id);
             return;
         }
+        marketInstallations.requireProductWrite(panel.domainId(), Kind.PROJECTION.name(), id, writingInstallationId);
         remove(projection, subject, deleted);
     }
 

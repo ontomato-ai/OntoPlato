@@ -34,6 +34,8 @@ import ChunkSettings from "./ChunkSettings.vue";
 import KnowledgeDisclosure from "./KnowledgeDisclosure.vue";
 import ImportQualityPanel from "./ImportQualityPanel.vue";
 import DocumentFields, { type DocumentFieldsValue } from "./DocumentFields.vue";
+import KnowledgeDocumentEditor from "./KnowledgeDocumentEditor.vue";
+import { knowledgeEditorFileLimit } from "@ontomato/contracts/episteme-document-editor";
 import DocumentDeadlineStatus from "./DocumentDeadlineStatus.vue";
 import { documentDeadlines } from "./document-deadlines";
 import { knowledgeMembers } from "./knowledge-members";
@@ -732,7 +734,34 @@ function heading(value: string) {
 function locationLabel(value: unknown) { const data = sourceLocation(value); return data.page ? `${t("page")} ${data.page}` : data.startLine ? `${t("lines")} ${data.startLine}–${data.endLine ?? data.startLine}` : t("sourceLocation"); }
 function clearDocumentFilters() { documentQuery.value = ""; documentState.value = ""; documentType.value = ""; onlyReview.value = false; }
 function showDueDocuments() { clearDocumentFilters(); onlyReview.value = true; }
+const editorAvailable = ref(false);
+const editingDocument = ref<{ id: string; versionId: string }>();
+const documentEditor = ref<InstanceType<typeof KnowledgeDocumentEditor>>();
+watch(() => route.value.fullPath, () => { editingDocument.value = undefined; });
+const canEditOnline = computed(() => !props.embedded && editorAvailable.value && canUpload.value
+  && !!currentVersion.value && selected.value?.document.state !== "offline"
+  && currentVersion.value.id === versions.value[0]?.id
+  && knowledgeEditorFileLimit(String(currentVersion.value.filename)) !== null);
+async function closeDocumentEditor(done?: () => void) {
+  if (documentEditor.value && !await documentEditor.value.beforeLeave()) return;
+  editingDocument.value = undefined; done?.();
+}
+async function savedDocumentEdit(result: { results: Array<{ version_id: string; runId?: string; state?: string }> }) {
+  const id = editingDocument.value?.id;
+  editingDocument.value = undefined;
+  for (const task of result.results) if (task.runId) knownTaskStates.set(task.runId, task.state ?? "pending");
+  window.dispatchEvent(new CustomEvent("episteme-ingestion-submitted", { detail: { spaceId: space.value, tasks: result.results } }));
+  await run(async () => { await refresh(); if (id) await loadDocument(id, undefined, result.results[0]?.version_id); });
+  ElMessage.success(text("新版本已提交处理，完成后可发布。", "The new version is being processed. Publish it when ready."));
+}
+onMounted(async () => {
+  if (props.embedded) return;
+  try { editorAvailable.value = !!(await request("/document-editor")).available; }
+  catch { editorAvailable.value = false; }
+});
+
 const actions = computed<PlatformPageAction[]>(() => isReader.value ? [
+  ...(canEditOnline.value ? [{ id: "edit-online", label: text("在线编辑", "Edit online"), icon: Pencil, disabled: busy.value, onClick: () => { editingDocument.value = { id: String(selected.value!.document.id), versionId: version.value }; } }] : []),
   { id: "download", label: t("download"), icon: Download, disabled: busy.value, onClick: () => run(downloadSource) },
   { id: "edit", label: t("edit"), icon: Pencil, disabled: busy.value, onClick: () => openMetadata() },
   { id: "publish", label: t("publish"), primary: true, disabled: busy.value || !canPublishCurrentVersion.value, onClick: () => run(() => lifecycle("publish")) },
@@ -994,6 +1023,9 @@ v-if="uploadQuality" :quality="uploadQuality.quality" :passages="uploadQuality.p
       <template #footer><div class="knowledge-dialog-footer"><el-button v-if="dialog === 'space' && editingSpace?.can_delete" class="space-delete" type="danger" plain :icon="Trash2" :disabled="busy" @click="deleteSpace">{{ text('删除知识空间', 'Delete knowledge space') }}</el-button><span v-else-if="dialog === 'space' && editingSpace?.can_delete === false" class="space-protected">{{ text('默认“我的知识空间”不能删除', 'The default personal knowledge space cannot be deleted') }}</span><div class="knowledge-dialog-actions"><el-button :disabled="busy" @click="discardDialog">{{ t('cancel') }}</el-button><el-button type="primary" :loading="busy" :disabled="dialog === 'upload' && !files.length && !reprocessVersion" @click="run(saveDialog)">{{ busy && dialog === 'upload' ? t('uploadingFile') : reprocessVersion && dialog === 'upload' ? text('创建新版本', 'Create new version') : t(dialog === 'upload' ? 'upload' : 'save') }}</el-button></div></div></template>
     </el-dialog>
   </div></main>
+  <el-dialog :model-value="!!editingDocument" :show-close="false" :close-on-click-modal="false" :close-on-press-escape="false" :before-close="closeDocumentEditor" destroy-on-close class="knowledge-editor-dialog" :title="text('在线编辑', 'Online editing')">
+    <KnowledgeDocumentEditor v-if="editingDocument" ref="documentEditor" :key="`${editingDocument.id}:${editingDocument.versionId}`" :document-id="editingDocument.id" :version-id="editingDocument.versionId" :api="api" :headers="headers" @close="closeDocumentEditor()" @saved="savedDocumentEdit" />
+  </el-dialog>
 </template>
 
 <style scoped>
@@ -1173,4 +1205,30 @@ v-if="uploadQuality" :quality="uploadQuality.quality" :passages="uploadQuality.p
 @container (max-width: 600px) { .citation-reader .episteme { flex-direction: column; } .workspace { width: 100%; } .query-input { max-width: none; width: 100%; } .filter-bar .el-select { flex: 1; width: 120px; } .filter-bar .el-checkbox { flex-basis: 100%; } .search-line { flex-wrap: wrap; } .search-line > .el-input { flex-basis: 100%; } }
 @container (max-width: 600px) { .object-form :deep(.el-form-item) { max-width: none; flex-basis: 100%; min-width: 0; } .object-form > .el-button { width: 100%; } }
 @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; gap: var(--spacing-md); } }
+</style>
+
+
+<style>
+.el-dialog.knowledge-editor-dialog {
+  --knowledge-editor-gap: 24px;
+  display: flex;
+  flex-direction: column;
+  width: calc(100% - var(--knowledge-editor-gap) * 2);
+  min-width: 0;
+  max-width: none;
+  height: calc(100dvh - var(--knowledge-editor-gap) * 2);
+  margin: var(--knowledge-editor-gap) auto;
+  overflow: hidden;
+}
+.knowledge-editor-dialog .el-dialog__header { display: none; }
+.knowledge-editor-dialog .el-dialog__body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--spacing-lg) !important;
+  overflow: hidden;
+}
+@media (max-width: 600px) {
+  .el-dialog.knowledge-editor-dialog { --knowledge-editor-gap: 8px; }
+  .knowledge-editor-dialog .el-dialog__body { padding: var(--spacing-md) !important; }
+}
 </style>

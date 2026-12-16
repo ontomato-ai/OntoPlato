@@ -54,6 +54,11 @@ import org.springframework.http.HttpStatus;
 public class ApplicationCatalog {
     private static final org.slf4j.Logger log = LoggerFactory.getLogger(ApplicationCatalog.class);
     public static final String DEFAULT_FRAME_PANEL_ID = "builtin-product-platform-frame";
+    static final List<String> CATEGORIES = List.of("business", "build", "admin");
+
+    static boolean validCategory(String category) {
+        return category != null && CATEGORIES.contains(category);
+    }
     public record EntryOpenDecision(boolean allowed, boolean unavailable, String code, String reason) {
         public static final EntryOpenDecision ALLOWED = new EntryOpenDecision(true, false, null, null);
         public static EntryOpenDecision forbidden(String code, String reason) {
@@ -488,6 +493,8 @@ public class ApplicationCatalog {
             .distinct().toList();
         var ownerNames = principals.principalNames(subject.actor.domainId(), ownerIds);
         var domainOpenEntries = access.domainOpenEntryIds(subject.actor.domainId());
+        var managed = "maintainable".equals(scope) && !matched.isEmpty()
+                ? access.managedApplicationIds(subject.actor.domainId()) : Set.<String>of();
         CatalogueKey last = null;
         if (page != null && after == null) {
             int start = (page - 1) * size;
@@ -496,8 +503,10 @@ public class ApplicationCatalog {
                 var row = matched.get(i);
                 var app = row.app();
                 boolean maintain = maintainFlags.get(i);
-                rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
-                        domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale));
+                var summary = catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
+                        domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale);
+                if ("maintainable".equals(scope)) summary.put("managed", managed.contains(app.getString("id")));
+                rows.add(summary);
                 last = row.key();
             }
             if (end < total && last != null)
@@ -511,8 +520,10 @@ public class ApplicationCatalog {
             boolean maintain = maintainFlags.get(i);
             if (rows.size() == size)
                 return JSONObject.of("rows", rows, "total", total, "nextCursor", catalogueCursor(last, sort, cursorType));
-            rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
-                    domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale));
+            var summary = catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
+                    domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale);
+            if ("maintainable".equals(scope)) summary.put("managed", managed.contains(app.getString("id")));
+            rows.add(summary);
             last = row.key();
         }
         return JSONObject.of("rows", rows, "total", total);
@@ -834,7 +845,7 @@ public class ApplicationCatalog {
             "icon", app.getString("icon"), "source", builtin ? "builtin" : "domain", "canMaintain", maintain,
             "myPermissionLabel", myPermissionLabel,
             "canEditEntries", canEditEntries(app, maintain), "canCopy", canCopy(app), "entryCount", entryCount,
-            "allowStandalone", allowsStandalone(app));
+            "allowStandalone", allowsStandalone(app), "category", app.getString("category"));
         if (domainWide != null) summary.put("domainWide", domainWide);
         if (app.get("updatedAt") instanceof Instant ts) summary.put("updatedAt", ts.toString());
         var ownerId = app.getString("ownerUserId");
@@ -994,6 +1005,9 @@ public class ApplicationCatalog {
         if (plan.framePanelId() != null) {
             draft.put("framePanelId", plan.framePanelId());
         }
+        if (validCategory(source.getString("category"))) {
+            draft.put("category", source.getString("category"));
+        }
         if (settings != null && settings.containsKey("theme") && settings.get("theme") != null) {
             draft.put("theme", settings.get("theme"));
         }
@@ -1020,7 +1034,7 @@ public class ApplicationCatalog {
         return transactions.execute(tx -> {
             lockCatalog();
             var current = require(id);
-            requireDomainMaintainer(current, user);
+            requireLocalWrite(current, user);
             new ApplicationSubject(user).requireSave();
             var candidate = JSONObject.of("names", update.names(), "descriptions", update.descriptions(), "icon", update.icon());
             if (update.allowStandalone() != null) candidate.put("allowStandalone", update.allowStandalone());
@@ -1375,7 +1389,7 @@ public class ApplicationCatalog {
         transactions.executeWithoutResult(tx -> {
             lockCatalog();
             var app = require(id);
-            requireDomainMaintainer(app, user);
+            requireLocalWrite(app, user);
             new ApplicationSubject(user).requireSave();
             if (icon == null) throw bad("An application icon is required");
             requireIconChange(app, icon);
@@ -1474,15 +1488,26 @@ public class ApplicationCatalog {
         return entry;
     }
 
-    /** Reconcile a service's complete builtin collection; retired builtins of that service are removed. */
+    /** Reconcile a service's complete builtin collection; retired builtins of that service are removed with their grants. */
     public void reconcileBuiltins(String service, List<Builtin> declarations) {
         transactions.executeWithoutResult(tx -> {
+            lockCatalog();
+            var keep = JSON.toJSONString(declarations.stream().map(Builtin::id).toList());
+            var retiredIds = db.queryForList("""
+                SELECT id FROM sys_application
+                WHERE owner_service=? AND domain_id IS NULL AND kind IN ('native','link')
+                  AND id NOT IN (SELECT jsonb_array_elements_text(?::jsonb))
+                ORDER BY id
+                """, String.class, service, keep);
             db.update("""
                 DELETE FROM sys_application
                 WHERE owner_service=? AND domain_id IS NULL AND kind IN ('native','link')
                   AND id NOT IN (SELECT jsonb_array_elements_text(?::jsonb))
-                """, service, JSON.toJSONString(declarations.stream().map(Builtin::id).toList()));
+                """, service, keep);
             builtins(service, declarations);
+            for (var retiredId : retiredIds) {
+                access.retireBuiltin(retiredId);
+            }
         });
     }
     public void builtins(String service, List<Builtin> declarations) {
@@ -1495,7 +1520,7 @@ public class ApplicationCatalog {
                 var declaration = new Declaration(raw.names(), raw.descriptions(), raw.icon(), raw.groups(),
                     raw.includePlatformAgentsInChat(), ApplicationPanelUse.canonical(raw.panelUses(), true));
                 if (!List.of("native","link").contains(d.kind()) || !List.of("top","shortcuts","builders","apps","bottom").contains(d.rail())
-                    || d.category() == null || !List.of("business","build","admin").contains(d.category()))
+                    || !validCategory(d.category()))
                     throw bad("Invalid built-in application");
                 var old = all().stream().filter(a -> d.id().equals(a.getString("id"))).findFirst();
                 if (old.isPresent() && (!service.equals(old.get().getString("ownerService")) || old.get().getString("domainId") != null))
@@ -1547,7 +1572,7 @@ public class ApplicationCatalog {
                 var a = old.get();
                 if (panelManaged(a)) throw bad("A panels application cannot use legacy publication");
                 if (!"connected".equals(a.getString("kind"))) throw denied();
-                requireDomainMaintainer(a, user);
+                requireLocalWrite(a, user);
             } else {
                 var subject = new ApplicationSubject(user);
                 var decision = authorization.decide(subject.context(), new Management(ApplicationController.CONNECT_APPLICATION));
@@ -1710,10 +1735,15 @@ public class ApplicationCatalog {
     }
 
     public void deleteDomainApplication(String id, User user) {
+        deleteDomainApplication(id, user, null);
+    }
+
+    void deleteDomainApplication(String id, User user, UUID writingInstallationId) {
         transactions.executeWithoutResult(tx -> {
             lockCatalog();
             var app = require(id);
             requireDomainMaintainer(app, user);
+            access.requireProductWrite(app, writingInstallationId);
             access.retire(app);
             var entries = app.getList("panelUses", ApplicationPanelUse.class);
             var entryKey = app.getJSONObject("entry").getString("entryKey");
@@ -1731,8 +1761,17 @@ public class ApplicationCatalog {
         return new ObjectTarget(app.getString("domainId"), Kind.APPLICATION, app.getString("id"));
     }
 
-    private void requireDomainMaintainer(JSONObject app, User user) {
+    void requireDomainMaintainer(JSONObject app, User user) {
         new ApplicationSubject(user).requireEdit(app);
+    }
+
+    public void requireLocalWrite(String id, User user) {
+        requireLocalWrite(require(id), user);
+    }
+
+    private void requireLocalWrite(JSONObject app, User user) {
+        requireDomainMaintainer(app, user);
+        access.requireProductWrite(app, null);
     }
 
     public boolean legacyMaintenance(String id, User user) {
@@ -1893,7 +1932,7 @@ public class ApplicationCatalog {
             declaration.put("includePlatformAgentsInChat", includePlatformAgentsInChat(app));
         var result = JSONObject.of("applicationId", id, "entry", app.getJSONObject("entry"),
             "panelUses", app.getList("panelUses", ApplicationPanelUse.class), "declaration", declaration,
-            "allowStandalone", allowsStandalone(app));
+            "allowStandalone", allowsStandalone(app), "category", app.getString("category"));
         result.putAll(app.getJSONObject("panelSettings"));
         return result;
     }
@@ -1920,6 +1959,8 @@ public class ApplicationCatalog {
         var declaration = body.declaration();
         if (declaration == null) throw bad("Candidate entry resolution requires application metadata");
         validate(declaration);
+        if (body.category() != null && !validCategory(body.category()))
+            throw bad("Application category must be business, build or admin");
         var settings = new PanelSettings(body.framePanelId(), body.theme(), body.delivery());
         validatePanelSettings(settings);
         var uses = ApplicationPanelUse.canonical(body.panelUses());
@@ -1939,7 +1980,13 @@ public class ApplicationCatalog {
 
     public JSONObject preparePanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly) {
         requireRegistrationIdentity(user.getDomainId());
-        return processPanelSource(id, body, user, createOnly, null);
+        return processPanelSource(id, body, user, createOnly, null, null, null);
+    }
+
+    JSONObject prepareMarketPanelSource(String id, ApplicationController.PanelRegistration body, User user,
+            boolean createOnly, UUID writingInstallationId) {
+        requireRegistrationIdentity(user.getDomainId());
+        return processPanelSource(id, body, user, createOnly, null, writingInstallationId, null);
     }
 
     public JSONObject publishValidatedPanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly,
@@ -1947,7 +1994,20 @@ public class ApplicationCatalog {
         requireRegistrationIdentity(user.getDomainId());
         if (body == null || validation == null || validation.references() == null || validation.candidates() == null)
             throw bad("Source publication requires validated panel references");
-        return processPanelSource(id, body, user, createOnly, validation);
+        return processPanelSource(id, body, user, createOnly, validation, null, null);
+    }
+
+    JSONObject publishMarketPanelSource(String id, ApplicationController.PanelRegistration body, User user,
+            boolean createOnly, UUID writingInstallationId, ApplicationPanelReferences.References references,
+            MarketEntryPublication opening) {
+        requireRegistrationIdentity(user.getDomainId());
+        return processPanelSource(id, body, user, createOnly, new ValidatedReferences(references, List.of()),
+                writingInstallationId, opening);
+    }
+
+    @FunctionalInterface
+    interface MarketEntryPublication {
+        EntryOpeningResult open(SubjectContext subject, Set<String> openingIds, List<InitialEntryRoot> roots);
     }
 
     private void requireRegistrationIdentity(String domain) {
@@ -1961,7 +2021,8 @@ public class ApplicationCatalog {
     }
 
     private JSONObject processPanelSource(String id, ApplicationController.PanelRegistration body, User user,
-                                    boolean createOnly, ValidatedReferences validation) {
+                                    boolean createOnly, ValidatedReferences validation, UUID writingInstallationId,
+                                    MarketEntryPublication marketOpening) {
         validateId(id);
         if (user.getDomainId() == null || !id.startsWith("app-")) throw bad("A panel application requires an app- ID and domain");
         if (body == null || body.entry() == null || body.panelUses() == null || !"panels".equals(body.entry().renderer()))
@@ -1979,6 +2040,8 @@ public class ApplicationCatalog {
         if (existing.isEmpty() && (supplied == null || body.initialOpenEntryIds() == null)) throw bad("New applications require metadata and initialOpenEntryIds");
         if (supplied != null && !supplied.panelUses().isEmpty()) throw bad("Supply panelUses only once");
         if (supplied != null) validate(supplied);
+        if (body.category() != null && !validCategory(body.category()))
+            throw bad("Application category must be business, build or admin");
         var settings = new PanelSettings(body.framePanelId(), body.theme(), body.delivery());
         validatePanelSettings(settings);
         var subject = new ApplicationSubject(user);
@@ -1990,17 +2053,22 @@ public class ApplicationCatalog {
             if (createOnly && current.isPresent()) throw applicationAlreadyExists(id);
             if (current.isPresent() && current.get().getString("domainId") == null) throw denied();
             if (current.isPresent() && !panelManaged(current.get())) throw bad("Use registration cannot take over an existing application");
-            current.ifPresent(subject::requireEdit);
+            current.ifPresent(app -> {
+                subject.requireEdit(app);
+                access.requireProductWrite(app, writingInstallationId);
+            });
             var old = current.orElse(null);
             if (old == null && (supplied == null || body.initialOpenEntryIds() == null)) throw bad("New applications require metadata and initialOpenEntryIds");
             var useIds = new HashSet<>(uses.stream().map(ApplicationPanelUse::id).toList());
-            if (old == null && !useIds.containsAll(body.initialOpenEntryIds()))
+            if (body.initialOpenEntryIds() != null && (old == null || marketOpening != null)
+                    && !useIds.containsAll(body.initialOpenEntryIds()))
                 throw ApplicationRefusals.initialOpenEntriesInvalid();
             if (uses.stream().anyMatch(use -> use.groupKey() != null))
                 validateUseGroups(uses, supplied == null ? old.getList("groups", Group.class) : supplied.groups());
             var entry = JSONObject.of("path", entryPath, "renderer", "panels");
             validateMappings(id, user.getDomainId(), entry, uses);
-            var openingIds = old == null ? entryTargets(id, body.initialOpenEntryIds()) : Set.<String>of();
+            var openingIds = old == null || marketOpening != null && body.initialOpenEntryIds() != null
+                    ? entryTargets(id, body.initialOpenEntryIds()) : Set.<String>of();
             var roots = ApplicationEntryEvents.roots(id, uses, entryFramePanelId(true, settings.framePanelId()));
             var openingRoots = openingIds.stream().sorted()
                 .map(key -> new InitialEntryRoot(key, roots.getOrDefault(key, ApplicationEntryEvents.Roots.EMPTY)))
@@ -2013,17 +2081,18 @@ public class ApplicationCatalog {
             if (!references.equals(validation.references()))
                 throw ApplicationRefusals.registrationChanged();
             boolean allowStandalone = body.allowStandalone() != null ? body.allowStandalone() : (old == null || allowsStandalone(old));
+            String category = body.category() != null ? body.category() : (old == null ? "business" : old.getString("category"));
             JSONObject stored;
             if (old != null && supplied == null) {
-                db.update("UPDATE sys_application SET entry=?::jsonb,entry_path=?,panel_uses=?::jsonb,panel_settings=?::jsonb,allow_standalone=?,updated_at=now() WHERE id=?",
+                db.update("UPDATE sys_application SET entry=?::jsonb,entry_path=?,panel_uses=?::jsonb,panel_settings=?::jsonb,allow_standalone=?,category=?,updated_at=now() WHERE id=?",
                     entry.toJSONString(), entryPath, JSON.toJSONString(uses, JSONWriter.Feature.WriteMapNullValue),
-                    settings.json().toJSONString(), allowStandalone, id);
+                    settings.json().toJSONString(), allowStandalone, category, id);
                 stored = require(id);
             } else {
                 var declaration = new Declaration(supplied.names(), supplied.descriptions(), supplied.icon(), supplied.groups(),
                     supplied.includePlatformAgentsInChat(), uses);
                 save(id, user.getDomainId(), "workbench", old == null ? user.getId() : old.getString("ownerUserId"),
-                    "product", old == null ? "apps" : old.getString("rail"), old == null ? "business" : old.getString("category"),
+                    "product", old == null ? "apps" : old.getString("rail"), category,
                     old == null ? 100 : old.getIntValue("sort"), entry, null, null, declaration, settings.json(), allowStandalone);
                 stored = require(id);
             }
@@ -2035,6 +2104,7 @@ public class ApplicationCatalog {
             ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(),
                 old == null ? Map.of() : ApplicationEntryEvents.roots(old), ApplicationEntryEvents.roots(stored));
             var openingAccess = openingIds.isEmpty() ? EntryOpeningResult.empty()
+                : marketOpening != null ? marketOpening.open(subject.context(), openingIds, openingRoots)
                 : access.initialOpenEntries(subject.context(), openingIds, validation.candidates());
             return JSONObject.of("applicationId", id, "entry", entry, "panelUses", uses, "openingAccess", openingAccess);
         });
@@ -2061,7 +2131,7 @@ public class ApplicationCatalog {
 
     private static final String CATALOG_LOCK = "application-catalog";
 
-    private void lockCatalog() {
+    void lockCatalog() {
         db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", Object.class, CATALOG_LOCK);
     }
     public static ResponseStatusException bad(String reason) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason); }

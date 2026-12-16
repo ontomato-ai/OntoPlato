@@ -3,7 +3,7 @@
 # (.github/workflows/images.yml) only decides when and on which runner each step runs.
 #
 #   scripts/registry.sh guard           validate a release/rc tag shape, doc links, and branch ancestry
-#   scripts/registry.sh build <arch>    build the five final images for one architecture
+#   scripts/registry.sh build <arch>    build the final images for one architecture
 #   scripts/registry.sh license <arch>  verify every image carries LICENSE/NOTICE and OCI labels
 #   scripts/registry.sh smoke <arch>    start the whole stack from those images and probe the entry points
 #   scripts/registry.sh push <arch>     push <build>-<arch> for every image; prints image=build lines
@@ -273,20 +273,23 @@ EOF
 
 push() {
   local arch=$1 entry local_name image build
+  local -a tags=() builds=()
   for entry in "${IMAGES[@]}"; do
     read -r _ local_name image <<< "$entry"
     build=$(docker image inspect --format '{{index .Config.Labels "io.ontomato.build"}}' "$local_name:deploy-$arch")
     docker tag "$local_name:deploy-$arch" "$REGISTRY/$image:$build-$arch"
-    "${RETRY[@]}" docker push --quiet "$REGISTRY/$image:$build-$arch" > /dev/null
-    echo "$image=$build"
+    tags+=("$REGISTRY/$image:$build-$arch")
+    builds+=("$image=$build")
   done
+  printf '%s\n' "${tags[@]}" | xargs -n 1 -P 3 "${RETRY[@]}" docker push --quiet >&2
+  printf '%s\n' "${builds[@]}"
 }
 
 index() {
   # Two passes so a partial publish never leaves a mixed set: first every image gets its
   # immutable <build> tag (contains "-ci", so registry mirrors excluding CI build tags
   # ignore it); only then the moving/version tags (dev for develop, <version> plus rc for
-  # release/* RC tags, or <version> plus latest for main release tags) move for all five
+  # release/* RC tags, or <version> plus latest for main release tags) move for all
   # images within seconds. develop publishes linux/amd64 only; release/RC tags and ci/**
   # rehearsals combine both amd64 and arm64.
   local builds=${1:?needs the image=build lines from push} tag_lines arch_lines image build arch tag sources moving arches

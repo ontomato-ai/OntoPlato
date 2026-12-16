@@ -16,10 +16,11 @@ Functions and Actions run inside a network-isolated sandbox: any external or
 private-network HTTP/HTTPS call must honor the injected `HTTP_PROXY` /
 `HTTPS_PROXY` environment variables (never disable proxies via
 `urllib.request.ProxyHandler({})`, `requests` `trust_env=False`, or
-`proxies={}`), and must be permitted by Sandbox egress policy (private IPs
-require `allowPrivateNetworks` at deployment level; rules without HTTP method
-restrictions forward HTTPS verbatim over `CONNECT`, preserving custom private
-CA verification).
+`proxies={}`), and must be permitted by Sandbox egress policy (private IPs outside the
+deployment's own container subnets require `allowPrivateNetworks` at deployment
+level, while the deployment's own container subnets remain permanently blocked;
+rules without HTTP method restrictions forward HTTPS verbatim over `CONNECT`,
+preserving custom private CA verification).
 
 For a parameterless DSL query, submit a single `.json` file with one DSL object
 and a nonempty `answer.steps` array. Java stores it as `query.json` and adds

@@ -251,24 +251,8 @@ export function builderOperationRefusal(
   };
 }
 
-export function normalizeBuilderImpactError(error: unknown, locale: string | undefined, fallbackCode: string): never {
-  if (!(error instanceof HttpError)) throw error;
-  const refusal = builderOperationRefusal(error, locale, fallbackCode);
-  if (refusal.error) {
-    throw new HttpError(error.status, refusal.message, refusal.code, undefined, { problem: refusal.error });
-  }
-  throw new HttpError(error.status, refusal.message, refusal.code, undefined, {
-    localized: true,
-    problem: createPlatformErrorBody({ code: refusal.code, message: refusal.message }),
-  });
-}
-
 export function publishRefusal(error: HttpError, host: PanelOperationHost) {
   return builderOperationRefusal(error, host.locale ?? host.executor.credentials.locale, "PUBLISH_REFUSED");
-}
-
-export function importPackageRefusal(error: HttpError, host: PanelOperationHost) {
-  return builderOperationRefusal(error, host.locale ?? host.executor.credentials.locale, "APPLICATION_PACKAGE_INVALID");
 }
 
 export function uploadAssetRefusal(error: HttpError, host: PanelOperationHost) {

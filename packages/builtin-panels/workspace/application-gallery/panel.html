@@ -25,6 +25,15 @@
     width: min(100%, 1200px);
     margin-inline: auto;
   }
+  .gallery-view-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--sdk-border-color-lighter);
+    padding-bottom: var(--spacing-sm);
+  }
   .gallery-toolbar {
     display: flex;
     align-items: center;
@@ -118,6 +127,30 @@
     margin: 0;
     font-size: var(--text-sm);
   }
+  .market-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+  }
+  .market-flow-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+  }
+  .market-flow-heading {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .market-action-row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
   @container gallery-page (max-width: 34rem) {
     .gallery-body {
       padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);
@@ -129,67 +162,225 @@
 </style>
 <div id="app" v-cloak>
   <section class="gallery-page">
-    <page-header :title="t('panel.title')" :description="t('panel.description')"></page-header>
+    <page-header :title="t('panel.title')" :description="t('panel.description')">
+      <template #actions>
+        <sdk-button
+          v-if="canMarketChange"
+          type="primary"
+          data-action="market-install-from-file"
+          @click="openInstallFlow"
+        >
+          {{ t("market.installFromFile") }}
+        </sdk-button>
+      </template>
+    </page-header>
+
     <div class="gallery-body">
       <div class="gallery-content">
-        <div class="gallery-toolbar">
-          <nav class="gallery-segments" :aria-label="t('panel.categoriesLabel')">
+        <!-- Reads market access outputs (canRead, canChange); stays hidden when empty, renders standard error on failure -->
+        <projection slot="marketAccess"></projection>
+
+        <div v-if="showViewSwitch" class="gallery-view-bar">
+          <nav class="gallery-segments" :aria-label="t('view.navLabel')">
             <button
-              v-for="item in categories"
+              v-for="item in availableViews"
               :key="item"
               type="button"
               class="gallery-segment"
-              :class="{ 'is-active': category === item }"
-              :aria-pressed="category === item"
-              @click="selectCategory(item)"
+              :class="{ 'is-active': view === item }"
+              :aria-pressed="view === item"
+              :data-view="item"
+              @click="selectView(item)"
             >
-              {{ t(`panel.category.${item}`) }}
+              {{ t(`view.${item}`) }}
             </button>
           </nav>
-          <sdk-input
-            v-model="searchText"
-            class="gallery-search"
-            clearable
-            :placeholder="t('panel.searchPlaceholder')"
-            :aria-label="t('panel.searchPlaceholder')"
-          >
-            <template #prefix>
-              <svg class="gallery-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <path d="m21 21-4.3-4.3"></path>
-              </svg>
-            </template>
-          </sdk-input>
         </div>
 
-        <projection
-          slot="applications"
-          class="gallery-list"
-          @clear-filters="clearFilters"
-        >
-          <template #item-leading="{ ref, icon }">
-            <agent-avatar v-if="ref.className === 'platform:AgentDefinition'" :icon="icon" :size="22"></agent-avatar>
-            <span v-else class="gallery-app-icon">
-              <component :is="appIcon(icon ?? 'app-window')" :size="16"></component>
-            </span>
-          </template>
-          <template #empty>
-            <div class="gallery-empty">
-              <svg v-if="filtered" class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <path d="m21 21-4.3-4.3"></path>
-              </svg>
-              <svg v-else class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-                <path d="M10 4v4"></path>
-                <path d="M2 8h20"></path>
-                <path d="M6 4v4"></path>
-              </svg>
-              <p role="status">{{ t("panel.empty") }}</p>
-              <sdk-button v-if="filtered" text @click="clearFilters">{{ t("panel.clear") }}</sdk-button>
+        <!-- View 1: Original Application & Agent gallery (kept unchanged) -->
+        <div v-show="view === 'gallery'" class="market-section">
+          <div class="gallery-toolbar">
+            <nav class="gallery-segments" :aria-label="t('panel.categoriesLabel')">
+              <button
+                v-for="item in categories"
+                :key="item"
+                type="button"
+                class="gallery-segment"
+                :class="{ 'is-active': category === item }"
+                :aria-pressed="category === item"
+                @click="selectCategory(item)"
+              >
+                {{ t(`panel.category.${item}`) }}
+              </button>
+            </nav>
+            <sdk-input
+              v-model="searchText"
+              class="gallery-search"
+              clearable
+              :placeholder="t('panel.searchPlaceholder')"
+              :aria-label="t('panel.searchPlaceholder')"
+            >
+              <template #prefix>
+                <svg class="gallery-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </svg>
+              </template>
+            </sdk-input>
+          </div>
+
+          <projection
+            ref="applicationsRef"
+            slot="applications"
+            class="gallery-list"
+            @clear-filters="clearFilters"
+          >
+            <template #item-leading="{ ref, icon }">
+              <agent-avatar v-if="ref.className === 'platform:AgentDefinition'" :icon="icon" :size="22"></agent-avatar>
+              <span v-else class="gallery-app-icon">
+                <component :is="appIcon(icon ?? 'app-window')" :size="16"></component>
+              </span>
+            </template>
+            <template #empty>
+              <div class="gallery-empty">
+                <svg v-if="filtered" class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </svg>
+                <svg v-else class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                  <path d="M10 4v4"></path>
+                  <path d="M2 8h20"></path>
+                  <path d="M6 4v4"></path>
+                </svg>
+                <p role="status">{{ t("panel.empty") }}</p>
+                <sdk-button v-if="filtered" text @click="clearFilters">{{ t("panel.clear") }}</sdk-button>
+              </div>
+            </template>
+          </projection>
+        </div>
+
+        <!-- View 2: Market management (assembled solely from official SDK components) -->
+        <div v-if="view === 'market'" class="market-section" data-section="market-management">
+          <!-- Install or Upgrade flow -->
+          <template v-if="marketFlow === 'install' || marketFlow === 'upgrade'">
+            <div class="market-flow-bar">
+              <h2 class="market-flow-heading">
+                {{ marketFlow === "upgrade" ? t("market.upgradeHeading", { label: activeTargetLabel }) : t("market.installHeading") }}
+              </h2>
+              <sdk-button @click="clearMarketFlow">{{ t("common.back") }}</sdk-button>
             </div>
+
+            <section-group
+              :title="t('market.stepUploadTitle')"
+              :description="t('market.stepUploadDescription')"
+            >
+              <projection slot="marketPackages"></projection>
+            </section-group>
+
+            <section-group
+              v-if="hasStagedPackages"
+              :title="t('market.stepConfigureTitle')"
+              :description="t('market.stepConfigureDescription')"
+            >
+              <projection slot="installForm" @saved="onInstallApplied"></projection>
+              <div class="market-action-row">
+                <projection slot="marketApply"></projection>
+              </div>
+            </section-group>
           </template>
-        </projection>
+
+          <!-- Uninstall flow -->
+          <template v-else-if="marketFlow === 'uninstall' && uninstallInstanceId">
+            <div class="market-flow-bar">
+              <h2 class="market-flow-heading">
+                {{ t("market.uninstallHeading", { label: activeTargetLabel }) }}
+              </h2>
+              <sdk-button @click="clearMarketFlow">{{ t("common.back") }}</sdk-button>
+            </div>
+
+            <section-group
+              :title="t('market.uninstallUsageTitle')"
+              :description="t('market.uninstallUsageDescription')"
+            >
+              <projection slot="uninstallPreflight" class="gallery-list"></projection>
+            </section-group>
+
+            <section-group
+              :title="t('market.uninstallConfirmTitle')"
+              :description="t('market.uninstallConfirmDescription')"
+            >
+              <div class="market-action-row">
+                <projection slot="marketUninstall" @done="onUninstallDone"></projection>
+              </div>
+            </section-group>
+          </template>
+
+          <!-- Domain installation inventory -->
+          <section-group
+            v-else
+            :title="t('market.installationsTitle')"
+            :description="t('market.installationsDescription')"
+          >
+            <div class="market-action-row">
+              <sdk-button @click="refreshAll">{{ t("common.refresh") }}</sdk-button>
+            </div>
+            <projection
+              ref="marketInventoryRef"
+              slot="marketInventory"
+              class="gallery-list"
+              @row-action="onInventoryRowAction"
+              @operation-done="onMarketMutationDone"
+            ></projection>
+          </section-group>
+        </div>
+
+        <!-- View 3: Maintainable applications (export & local maintenance transfer) -->
+        <div v-show="view === 'maintain'" class="market-section" data-section="market-maintain">
+          <!-- Export flow -->
+          <template v-if="exportApp">
+            <div class="market-flow-bar">
+              <h2 class="market-flow-heading">
+                {{ t("export.heading", { label: exportTargetLabel }) }}
+              </h2>
+              <sdk-button @click="clearExportFlow">{{ t("common.back") }}</sdk-button>
+            </div>
+
+            <section-group
+              :title="t('export.sectionTitle')"
+              :description="t('export.sectionDescription')"
+            >
+              <projection slot="exportForm"></projection>
+              <div class="market-action-row">
+                <projection slot="marketExport" @read="onExportDownloaded"></projection>
+              </div>
+            </section-group>
+          </template>
+
+          <!-- Maintainable applications list -->
+          <section-group
+            v-else
+            :title="t('maintain.title')"
+            :description="t('maintain.description')"
+          >
+            <div class="gallery-toolbar">
+              <sdk-input
+                v-model="maintainSearchText"
+                class="gallery-search"
+                clearable
+                :placeholder="t('maintain.searchPlaceholder')"
+                :aria-label="t('maintain.searchPlaceholder')"
+              />
+            </div>
+            <projection
+              ref="maintainableRef"
+              slot="maintainableApps"
+              class="gallery-list"
+              @row-action="onMaintainableRowAction"
+              @operation-done="onMarketMutationDone"
+            ></projection>
+          </section-group>
+        </div>
       </div>
     </div>
   </section>

@@ -1,3 +1,5 @@
+import { knowledgeEditBaseSchema } from "@ontomato/contracts/episteme-document-editor";
+import { knowledgeEditorBinding, openKnowledgeEditor, saveKnowledgeEdit } from "../../services/episteme/document-editor";
 import { assistantStore } from "../../services/assistant/store";
 import { allowedAgents } from "../../services/assistant/authorization";
 import { listAgentDefinitions, saveAgentDefinitionSnapshot } from "../../services/assistant/definitions";
@@ -71,6 +73,26 @@ epistemeRouter.post("/agent-scope", wrap(async (req, res) => {
   const saved = await saveAgentDefinitionSnapshot(input.id, { values: { knowledgeSpaceIds: input.spaceIds }, submittedFields: ["/knowledgeSpaceIds"] }, current, current.credentials);
   res.json({ id: saved.definition.id, spaceIds: saved.definition.knowledgeSpaceIds });
 }));
+epistemeRouter.get("/document-editor", wrap(async (req, res) => {
+  res.set("Cache-Control", "private, no-store").json({ available: !!knowledgeEditorBinding(caller(req).domainId, caller(req).credentials.locale) });
+}));
+epistemeRouter.get("/documents/:id/editor", wrap(async (req, res) => {
+  res.set("Cache-Control", "private, no-store").json(await openKnowledgeEditor(caller(req), String(req.params.id), z.string().min(1).parse(req.query.version_id)));
+}));
+const editedFile = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } }).single("file");
+epistemeRouter.post("/documents/:id/edited", wrap(async (req, res) => {
+  const current = caller(req);
+  await new Promise<void>((resolve, reject) => editedFile(req, res, error => error ? reject(epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale)) : resolve()));
+  let input: unknown;
+  try { input = JSON.parse(req.body.base); } catch { throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale); }
+  const base = knowledgeEditBaseSchema.parse(input);
+  if (!req.file) throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale);
+  const result = await saveKnowledgeEdit(current, String(req.params.id), base, {
+    filename: readableFilename(req.file.originalname), bytes: req.file.buffer,
+  }, z.string().min(1).max(200).parse(req.header("Idempotency-Key")));
+  res.status(202).json({ results: [result] });
+}));
+
 epistemeRouter.get("/spaces", wrap(async (req, res) => { res.json(await queryKnowledge(caller(req), "space")); }));
 epistemeRouter.get("/ingestions", wrap(async (req, res) => {
   const tasks = await listIngestions(caller(req), z.string().min(1).parse(req.query.space_id));

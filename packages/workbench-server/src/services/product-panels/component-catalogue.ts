@@ -174,6 +174,8 @@ function formatSdkPortType(
   const word = (key: string, params?: Record<string, unknown>) => tForLocale(locale, `panels.sdkComponent.${key}`, params);
   if (componentId === "@ontomato/sdk:ObjectRelations" && name === "visibleRelationKinds") return word("portRelationKinds");
   switch (type.kind) {
+    case "upload-receipts":
+      return "Staged file references";
     case "object":
       if (type.objectType === "@any") return word("portAnyOntologyObject");
       return type.objectType === "@binding"

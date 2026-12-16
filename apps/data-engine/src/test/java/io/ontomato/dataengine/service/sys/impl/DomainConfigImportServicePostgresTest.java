@@ -224,7 +224,7 @@ class DomainConfigImportServicePostgresTest {
         imports = new DomainConfigImportService(jdbc, transactions, json, users, functions, metrics, vectors,
                 mock(OntologyScheduleReferences.class), registrations, authorization, admin, actions, knowledge, organizations,
                 new PostSvcImpl(postDao, dataPermissions, rolePosts, domainPolicy), roles, dataPermissions,
-                products, episteme, null);
+                products, episteme, null, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
         // The rail defaults store writes through this test's database; preset lookups are not reached by these packages.
         var railDefaults = mock(RailDefaults.class, org.mockito.Mockito.CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(railDefaults, "jdbc", jdbc);

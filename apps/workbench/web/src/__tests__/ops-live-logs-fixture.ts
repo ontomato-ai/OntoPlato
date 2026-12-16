@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { expect, vi } from "vitest";
 import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -34,7 +35,7 @@ export function expandLogsPanel() {
     const { projection, placement } = expandPanelAuthoringMember(slot, definition, {
       state: manifest.state, typeTable: { objectTypes }, components: catalogue,
     });
-    projections[id] = {
+    projections[id] = productProjectionSchema.parse({
       ...projection,
       id,
       name: slot,
@@ -46,7 +47,7 @@ export function expandLogsPanel() {
       revision: 1,
       createdAt: "2026-11-25T00:00:00Z",
       updatedAt: "2026-11-25T00:00:00Z",
-    };
+    });
     return [slot, { ...placement, target: { projectionId: id } }];
   }));
   return {

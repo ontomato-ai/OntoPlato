@@ -4,6 +4,7 @@ import { dashboardCardRequestSchema } from "./dashboard";
 import { defaultAgentSchema } from "./default-agent";
 import { panelConversationEntryFields } from "./panel-conversation-entry";
 import { formFieldErrorSchema } from "./form-fields";
+import { panelMemberUploadSchema } from "./panel-member-values";
 import { panelManifestSchema, panelMemberInputSchema, panelMemberOutputRefSchema, panelMemberSchema, panelObjectRefSchema, panelReadOperationInputsSchema, panelStateFieldRefSchema, panelStateRefSchema } from "./panel-manifest";
 import { panelOperationDeclarationSchema } from "./panel-operations";
 import { directProjectionDataSchema, directProjectionPortsSchema } from "./panel-projection";
@@ -80,6 +81,7 @@ export const panelAuthoringInlineMemberSchema = z.object({
     z.object({ fromSlot: z.literal(true) }).strict(),
   ]).optional().describe("Panel state field holding the target object (or object list), or {fromSlot: true} when supplied by an enclosing Vue slot via <Projection :inputs=\"{ target: ref }\">."),
   data: z.record(readName, authoringDataSchema).optional().describe("Map the component's datum names to owner reads. Use a read name or {read, type?, params?}. Each params value is {state: stateName}, {state: stateName, field: primaryKey or objectType}, {literal: value}, {output: {member, name, path?}} for another member's read-only output, or {fromSlot: true}."),
+  upload: panelMemberUploadSchema.optional().describe("Stage files with FileUploadControl for a sibling operation. Set { member, operation, input } and bind the receipts output to a read parameter that accepts staged files."),
   operation: panelOperationDeclarationSchema.shape.id.optional().describe("Single operation ID from the owner's entry in the type table."),
   operationParams: z.record(readName, authoringOperationParamSchema).optional().describe("Bind input parameters for `operation` to {literal: value}, {state: fieldName}, {input: portName}, {row: 'primaryKey' | 'label'}, {rowField: fieldKey}, {formField: '/fieldPath'}, or {formFields: {key: '/fieldPath'}}."),
   operations: z.record(readName, authoringOperationEntrySchema).optional().describe("Map local operation names to owner operations (e.g. row actions on ObjectList or multiple actions on ObjectHeader). Each value is an operation ID or {operation, type?, target?, params?, draft?} where target may be 'row', {rowField: key} when the target is a field of the clicked row, {state: fieldName}, or {literal: ref}, and draft names a form member in this panel. Omit target on an ObjectList placement to address the clicked row."),
@@ -134,7 +136,11 @@ export const panelAuthoringInlineMemberSchema = z.object({
   const hasOperations = member.operation !== undefined || (member.operations !== undefined && Object.keys(member.operations).length > 0);
   const isStaticGroupedGrid = isOfficialComponent(member.component, "GroupedGrid")
     && (Array.isArray(member.config?.items) || member.state?.layout !== undefined || member.inputs?.layout !== undefined);
-  if (!data.length && !hasOperations && !isStaticGroupedGrid) {
+  const stagesFiles = isOfficialComponent(member.component, "FileUploadControl") && member.upload !== undefined;
+  if (member.upload && (!stagesFiles || hasOperations)) {
+    issue(["upload"], "Staging requires a FileUploadControl without a bound operation");
+  }
+  if (!data.length && !hasOperations && !isStaticGroupedGrid && !stagesFiles) {
     issue(["data"], "Declare a named read or an operation from the component catalogue, or bind them in an explicit projection");
   }
   if (member.operationParams !== undefined && member.operation === undefined) {

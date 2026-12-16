@@ -20,6 +20,8 @@ import { egressDenialMessage } from "./messages";
 import {
   INVALID_EGRESS_HOST,
   defaultHostResolver,
+  detectDeploymentContainerSubnets,
+  normalizeProtectedSubnets,
   validateAndResolveEgressTarget,
   type HostResolver,
   type ResolvedAddress,
@@ -61,6 +63,11 @@ export interface SandboxEgressProxyOptions {
   readonly allowLoopbackForTests?: boolean;
   readonly upstreamCaForTests?: string;
   readonly ipDialOverrideForTests?: (ip: string) => ResolvedAddress | null;
+  /**
+   * Explicit CIDR subnets permanently blocked as deployment container networks.
+   * When omitted, detected automatically from the runtime container's non-loopback interfaces.
+   */
+  readonly protectedSubnets?: readonly string[];
 }
 
 interface TunnelMetadata {
@@ -190,6 +197,7 @@ function writeConnectRejection(socket: Socket, statusCode: number, reasonPhrase:
  * (agent sessions and standalone Action/Function code executions).
  */
 export class SandboxEgressProxy {
+  readonly protectedSubnets: readonly string[];
   private readonly hostResolver: HostResolver;
   private readonly allowLoopbackForTests: boolean;
   private readonly upstreamCaForTests?: string;
@@ -206,6 +214,10 @@ export class SandboxEgressProxy {
     this.allowLoopbackForTests = options.allowLoopbackForTests ?? false;
     this.upstreamCaForTests = options.upstreamCaForTests;
     this.ipDialOverrideForTests = options.ipDialOverrideForTests;
+    this.protectedSubnets =
+      options.protectedSubnets !== undefined
+        ? normalizeProtectedSubnets(options.protectedSubnets)
+        : detectDeploymentContainerSubnets();
   }
 
   private resolveDialAddress(resolved: ResolvedAddress): ResolvedAddress {
@@ -635,8 +647,8 @@ export class SandboxEgressProxy {
         this.hostResolver,
         this.allowLoopbackForTests,
         443,
+        this.protectedSubnets,
       );
-      if (clientSocket.destroyed || ctx.signal?.aborted) return;
 
       if (!validation.ok) {
         const decisionSource: EgressDecisionSource =
@@ -647,15 +659,20 @@ export class SandboxEgressProxy {
               : "default_policy";
         const status = validation.reason === "dns_failed" ? 502 : 403;
         const reasonPhrase = status === 502 ? "Bad Gateway" : "Forbidden";
+        const errorCode =
+          validation.reason === "private_network_blocked" && validation.permanentlyBlocked
+            ? "PROTECTED_NETWORK_BLOCKED"
+            : validation.reason.toUpperCase();
         const msg =
           validation.reason === "dns_failed"
             ? `DNS resolution failed for ${validation.host}: ${validation.detail}`
-            : egressDenialMessage(ctx.language, decisionSource, {
-                method: "CONNECT",
-                host: validation.host,
-                path: "",
-              });
-        if (validation.reason !== "dns_failed") ctx.onDenied?.(msg);
+            : egressDenialMessage(
+                ctx.language,
+                decisionSource,
+                { method: "CONNECT", host: validation.host, path: "" },
+                { permanentlyBlocked: validation.permanentlyBlocked },
+              );
+        if (validation.reason !== "dns_failed" && !ctx.signal?.aborted) ctx.onDenied?.(msg);
         await this.safeRecord(ctx, {
           method: "CONNECT",
           scheme: "https",
@@ -668,12 +685,15 @@ export class SandboxEgressProxy {
           approverUserId: null,
           statusCode: status,
           durationMs: performance.now() - started,
-          errorCode: validation.reason.toUpperCase(),
+          errorCode,
         });
-        handedOff = true;
-        writeConnectRejection(clientSocket, status, reasonPhrase, msg);
+        if (!clientSocket.destroyed && !ctx.signal?.aborted) {
+          handedOff = true;
+          writeConnectRejection(clientSocket, status, reasonPhrase, msg);
+        }
         return;
       }
+      if (clientSocket.destroyed || ctx.signal?.aborted) return;
 
       const domainPolicy = await this.egressStore.getDomainPolicy(ctx.domainId);
       if (clientSocket.destroyed || ctx.signal?.aborted) return;
@@ -903,8 +923,8 @@ export class SandboxEgressProxy {
         this.hostResolver,
         this.allowLoopbackForTests,
         80,
+        this.protectedSubnets,
       );
-      if (requestAbort.signal.aborted) return;
       if (!validation.ok) {
         const decisionSource: EgressDecisionSource =
           validation.reason === "private_network_blocked"
@@ -913,15 +933,20 @@ export class SandboxEgressProxy {
               ? "invalid_target"
               : "default_policy";
         const status = validation.reason === "dns_failed" ? 502 : 403;
+        const errorCode =
+          validation.reason === "private_network_blocked" && validation.permanentlyBlocked
+            ? "PROTECTED_NETWORK_BLOCKED"
+            : validation.reason.toUpperCase();
         const msg =
           validation.reason === "dns_failed"
             ? `DNS resolution failed for ${validation.host}: ${validation.detail}`
-            : egressDenialMessage(ctx.language, decisionSource, {
-                method,
-                host: validation.host,
-                path: auditPath,
-              });
-        if (validation.reason !== "dns_failed") ctx.onDenied?.(msg);
+            : egressDenialMessage(
+                ctx.language,
+                decisionSource,
+                { method, host: validation.host, path: auditPath },
+                { permanentlyBlocked: validation.permanentlyBlocked },
+              );
+        if (validation.reason !== "dns_failed" && !requestAbort.signal.aborted) ctx.onDenied?.(msg);
         await this.safeRecord(ctx, {
           method,
           scheme: "http",
@@ -934,9 +959,17 @@ export class SandboxEgressProxy {
           approverUserId: null,
           statusCode: status,
           durationMs: performance.now() - started,
-          errorCode: validation.reason.toUpperCase(),
+          errorCode,
         });
-        this.sendDenial(res, status, msg);
+        if (!requestAbort.signal.aborted) {
+          this.sendDenial(res, status, msg);
+        } else if (!res.destroyed) {
+          res.destroy();
+        }
+        return;
+      }
+      if (requestAbort.signal.aborted) {
+        if (!res.destroyed) res.destroy();
         return;
       }
 

@@ -80,6 +80,26 @@ export async function startAgentRuntime(
       : undefined,
   });
   await runtime.initialize();
+  if (runtime.egressProxy.protectedSubnets.length > 0) {
+    runtimeLogger.info(
+      `Sandbox egress permanently blocks deployment container subnets: ${runtime.egressProxy.protectedSubnets.join(", ")}\n`,
+    );
+    if (
+      runtime.egressProxy.protectedSubnets.every(
+        (cidr) =>
+          (!cidr.includes(":") && cidr.endsWith("/32")) ||
+          (cidr.includes(":") && cidr.endsWith("/128")),
+      )
+    ) {
+      runtimeLogger.warn(
+        "Sandbox egress only detected host-scoped (/32 or /128) container interfaces; peer container subnets in point-to-point networks could not be inferred automatically.\n",
+      );
+    }
+  } else if (!runtime.worker.development) {
+    runtimeLogger.warn(
+      "Sandbox egress detected no deployment container subnets (not running inside a recognized container network); container-subnet protection is inactive.\n",
+    );
+  }
   if (runtime.worker.development)
     runtimeLogger.warn(
       "Agent runtime development mode: worker UID isolation and per-worker process-count limits are disabled; Darwin lacks address-space rlimits and Windows lacks POSIX rlimits. This is not production isolation.\n",

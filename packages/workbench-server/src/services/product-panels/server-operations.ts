@@ -34,6 +34,7 @@ import { governanceCompositeReadOperations } from "../governance/composite-opera
 import { governanceCompositeWriteOperations } from "../governance/object-permission-reads";
 import { diagnosisOperations } from "../ops-diagnosis/panel-operations";
 import { caseSetOperations } from "../ops-diagnosis/case-sets-panel";
+import { marketPanelOperations } from "../market/panel-capability";
 import { builderProjectOperations } from "../app-builder/project-operations";
 import { dashboardOperations } from "../dashboard/panel-operations";
 import { skillOperations } from "../skills/panel-operation-owner";
@@ -235,6 +236,7 @@ type ReadTarget = Extract<PanelOwnerOperationDescriptor["target"], { source: "in
 type ReadResult = z.infer<typeof panelReadOperationJsonResultSchema> | ({ kind: "file" } & PanelDownloadFile);
 
 export interface PanelReadServerOperation extends OperationInputDescription {
+  uploads?: readonly PanelUploadDeclaration[];
   handlerRef: string;
   binding: OntologyElementRef;
   labelKey?: string;
@@ -271,6 +273,7 @@ const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
   ...platformHomeOperations,
   ...builderProjectOperations,
+  ...marketPanelOperations,
   ...dashboardOperations,
   ...productCatalogOperations,
   ...objectDetailOperations,
@@ -322,9 +325,9 @@ function requireDeclaredUploadInputs(handler: PanelServerOperation) {
   }
 }
 
-/** The declared file inputs of a single write action. */
+/** The declared file inputs of a single action. */
 export function panelOperationUploads(handler: PanelServerOperation): readonly PanelUploadDeclaration[] | undefined {
-  return handler.effect === "write" && handler.kind === "action" && handler.uploads?.length
+  return handler.kind === "action" && handler.uploads?.length
     ? handler.uploads
     : undefined;
 }

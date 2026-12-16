@@ -6,8 +6,10 @@ import {
   deploymentEgressPolicySchema,
   domainEgressPolicySchema,
   evaluateEgressPolicy,
+  isIpInCidr,
   normalizeEgressDomainPattern,
   normalizeEgressHost,
+  normalizeIpCidr,
   parseDeploymentEgressPolicy,
   requiresEgressHttpMethodInspection,
 } from "./sandbox-egress";
@@ -318,4 +320,31 @@ test("requiresEgressHttpMethodInspection terminates TLS only when effective poli
   assert.equal(requiresEgressHttpMethodInspection(dep, dom, "api.corp.example.com"), true);
   // Disabled deployment never terminates TLS.
   assert.equal(requiresEgressHttpMethodInspection({ ...dep, enabled: false }, dom, "api.corp.example.com"), false);
+});
+
+test("normalizeIpCidr and isIpInCidr handle IPv4, IPv6, zone suffixes, and IPv4-mapped IPv6 consistently", () => {
+  assert.equal(normalizeIpCidr("198.51.100.42/24"), "198.51.100.0/24");
+  assert.equal(normalizeIpCidr("203.0.113.17/25"), "203.0.113.0/25");
+  assert.equal(normalizeIpCidr("192.0.2.10"), "192.0.2.10/32");
+  assert.equal(normalizeIpCidr("192.0.2.10/32"), "192.0.2.10/32");
+  assert.equal(normalizeIpCidr("2001:0DB8:0001::0004/64"), "2001:db8:1::/64");
+  assert.equal(normalizeIpCidr("2001:db8:1::4"), "2001:db8:1::4/128");
+  assert.equal(normalizeIpCidr("0.0.0.0/0"), null);
+  assert.equal(normalizeIpCidr("::/0"), null);
+  assert.equal(normalizeIpCidr("198.51.100.0/0"), null);
+  assert.equal(normalizeIpCidr("198.51.100.0/33"), null);
+  assert.equal(normalizeIpCidr("198.51.100.0/08"), null);
+  assert.equal(normalizeIpCidr("::ffff:198.51.100.4/112"), null);
+  assert.equal(normalizeIpCidr("not-a-cidr"), null);
+
+  assert.equal(isIpInCidr("198.51.100.1", "198.51.100.0/24"), true);
+  assert.equal(isIpInCidr("198.51.100.254", "198.51.100.42/24"), true);
+  assert.equal(isIpInCidr("203.0.113.2", "198.51.100.0/24"), false);
+  assert.equal(isIpInCidr("::ffff:198.51.100.2", "198.51.100.0/24"), true);
+  assert.equal(isIpInCidr("::ffff:203.0.113.2", "198.51.100.0/24"), false);
+  assert.equal(isIpInCidr("2001:db8:1::2", "2001:db8:1::/64"), true);
+  assert.equal(isIpInCidr("2001:db8:1::2%eth0", "2001:db8:1::/64"), true);
+  assert.equal(isIpInCidr("2001:db8:2::2", "2001:db8:1::/64"), false);
+  assert.equal(isIpInCidr("198.51.100.2", "2001:db8:1::/64"), false);
+  assert.equal(isIpInCidr("2001:db8:1::2", "198.51.100.0/24"), false);
 });

@@ -81,6 +81,12 @@ export async function uploadKnowledge(caller: EpistemeCaller, bytes: Uint8Array,
         revision: document.revision }, `${key}:publish:${document.revision}`);
     return { ...registered, state: "completed" };
   }
+  if (metadata.edited_from_version_id && background && version.run_ref) {
+    const run = await praxisRequest(caller, `/runs/${encodeURIComponent(String(version.run_ref))}`);
+    if (!run.actsOn?.some((target: Row) => target.targetClass === "episteme_document" && target.targetId === registered.document_id))
+      throw new HttpError(403, "The ingestion run belongs to another document");
+    return { ...registered, runId: run.id, state: run.status };
+  }
   const parseRevision = Number(version.parse_revision) || 1;
   const { workflowId } = await configuration(caller);
   const payloads = [

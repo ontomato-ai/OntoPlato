@@ -31,7 +31,6 @@ export default {
     "copiedToClipboard": "Copiato negli appunti",
     "copyFailedManual": "Copia non riuscita. Seleziona e copia manualmente.",
     "copy": "Copia",
-    "dataGovernanceJumpFailed": "Reindirizzamento a Governance dati non riuscito, riprova più tardi",
     "deleted": "Eliminato",
     "description": "Descrizione",
     "edit": "Modifica",

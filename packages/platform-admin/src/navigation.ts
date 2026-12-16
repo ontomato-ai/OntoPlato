@@ -93,7 +93,7 @@ export function fallbackPage(
 }
 
 /**
- * A link to another application in the sidebar's function area (Agent Platform, Data Governance Platform). It always
+ * A link to another application in the sidebar's function area. It always
  * opens in a new tab: `href` as a link, or `open` for a target the host must resolve first (a signed jump).
  */
 export interface PlatformLink {

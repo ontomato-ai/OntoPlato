@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { applicationMetadataSchema } from "./application-metadata";
+import { applicationCategorySchema, applicationMetadataSchema } from "./application-metadata";
 import { panelFormRequestSchema } from "./panel-read-values";
 import { applicationFormSectionSchema } from "./product-catalog-query";
 import { productCurrentIdParamsSchema } from "./product-record-id";
@@ -28,11 +28,13 @@ const summary = applicationMetadataSchema.pick({ names: true, descriptions: true
   id: productCurrentIdParamsSchema.shape.id,
   source: z.enum(["builtin", "domain"]),
   canMaintain: z.boolean(),
+  managed: z.boolean().optional(),
   myPermissionLabel: z.string().optional(),
   canEditEntries: z.boolean(),
   canCopy: z.boolean(),
   entryCount: z.number().int().nonnegative(),
   allowStandalone: z.boolean(),
+  category: applicationCategorySchema.optional(),
   updatedAt: z.string().optional(),
   ownerName: z.string().optional(),
   domainWide: domainWideSummarySchema.optional(),
@@ -76,7 +78,7 @@ export const applicationCatalogueCreateSchema = registerApplicationPanelUsesRequ
   declaration: true, initialOpenEntryIds: true,
 });
 export const applicationEntriesUpdateSchema = registerApplicationPanelUsesRequestSchema.omit({
-  declaration: true, initialOpenEntryIds: true, allowStandalone: true,
+  declaration: true, initialOpenEntryIds: true, allowStandalone: true, category: true,
 });
 
 const sourcePath = z.string().regex(/^\/(?!\/)/);

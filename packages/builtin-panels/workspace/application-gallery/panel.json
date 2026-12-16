@@ -15,6 +15,44 @@
           "type": "string"
         },
         "deepLink": true
+      },
+      "view": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "gallery",
+        "deepLink": true
+      },
+      "maintainSearch": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "upgradeInstanceId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "uninstallInstanceId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "exportApp": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Application"
+        }
+      },
+      "exportAppId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
       }
     },
     "members": {
@@ -82,6 +120,349 @@
           }
         },
         "id": "builtin-product-6c1b4d8e-52f9-4a13-8c7b-39e6d04f1a21"
+      },
+      "marketAccess": {
+        "component": "InfoBanner",
+        "type": "platform:Market",
+        "data": {
+          "record": "access"
+        },
+        "config": {
+          "tone": "info",
+          "hideWhenEmpty": true
+        },
+        "name": "Market access",
+        "description": "Reads market permission outputs (canRead, canChange) for the current reader.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0101"
+      },
+      "marketInventory": {
+        "component": "ObjectList",
+        "type": "platform:Market",
+        "data": {
+          "rows": "inventory"
+        },
+        "operations": {
+          "localMaintenance": "market.localMaintenance"
+        },
+        "config": {
+          "searchable": true,
+          "searchFields": ["id", "version", "platformRange", "products"],
+          "showFooter": false,
+          "actionErrorPlacement": "top",
+          "emptyText": "market.emptyInstallations",
+          "columns": [
+            {
+              "key": "id",
+              "labelKey": "market.colId",
+              "minWidth": 180
+            },
+            {
+              "key": "version",
+              "labelKey": "market.colVersion",
+              "width": 110
+            },
+            {
+              "key": "sourceLevel",
+              "labelKey": "market.colSourceLevel",
+              "kind": "tag",
+              "width": 110,
+              "valueMap": {
+                "public": { "labelKey": "market.sourceLevel.public" },
+                "private": { "labelKey": "market.sourceLevel.private" }
+              }
+            },
+            {
+              "key": "acquisition",
+              "labelKey": "market.colAcquisition",
+              "kind": "tag",
+              "width": 110,
+              "valueMap": {
+                "file": { "labelKey": "market.acquisition.file" },
+                "source": { "labelKey": "market.acquisition.source" }
+              }
+            },
+            {
+              "key": "platformRange",
+              "labelKey": "market.colPlatformRange",
+              "width": 130
+            },
+            {
+              "key": "products",
+              "labelKey": "market.colProducts",
+              "kind": "tags",
+              "listStyle": "tags",
+              "minWidth": 220,
+              "wrap": true
+            }
+          ],
+          "rowActions": {
+            "maxVisible": 3,
+            "items": [
+              {
+                "kind": "local",
+                "id": "upgrade",
+                "labelKey": "market.upgrade",
+                "availabilityOperation": "marketApply.apply"
+              },
+              {
+                "kind": "operation",
+                "operation": "localMaintenance",
+                "labelKey": "market.transferLocal",
+                "tone": "warning"
+              },
+              {
+                "kind": "local",
+                "id": "uninstall",
+                "labelKey": "market.uninstall",
+                "tone": "danger",
+                "availabilityOperation": "marketUninstall.uninstall"
+              }
+            ]
+          }
+        },
+        "name": "Market installations",
+        "description": "Lists market package installations in the current scope with lifecycle actions.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0102"
+      },
+      "marketPackages": {
+        "component": "FileUploadControl",
+        "upload": {
+          "member": "marketApply",
+          "operation": "apply",
+          "input": "/packages"
+        },
+        "config": {
+          "label": "market.choosePackages",
+          "type": "primary"
+        },
+        "name": "Market package files",
+        "description": "Stages one or more market ZIP archives and publishes opaque upload receipts.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0103"
+      },
+      "installForm": {
+        "component": "ObjectForm",
+        "type": "platform:Market",
+        "data": {
+          "createForm": {
+            "read": "prepare",
+            "params": {
+              "packages": {
+                "output": {
+                  "member": "marketPackages",
+                  "name": "receipts"
+                }
+              },
+              "instanceId": {
+                "state": "upgradeInstanceId"
+              }
+            }
+          }
+        },
+        "config": {
+          "mode": "create",
+          "actions": "none"
+        },
+        "name": "Install or upgrade configuration",
+        "description": "Owner-declared form for root selection, input mapping, preflight issues, and publication audience.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0104"
+      },
+      "marketApply": {
+        "component": "OperationButton",
+        "type": "platform:Market",
+        "operation": "market.apply",
+        "draft": "installForm",
+        "config": {
+          "type": "primary",
+          "labelKey": "market.confirmApply"
+        },
+        "name": "Apply market packages",
+        "description": "Submits the prepared install or upgrade form draft to market.apply.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0105"
+      },
+      "uninstallPreflight": {
+        "component": "ObjectList",
+        "type": "platform:Market",
+        "data": {
+          "rows": {
+            "read": "uninstallPreflight",
+            "params": {
+              "instanceId": {
+                "state": "uninstallInstanceId"
+              }
+            }
+          }
+        },
+        "config": {
+          "searchable": false,
+          "showFooter": false,
+          "emptyText": "market.uninstallNoIssues",
+          "columns": [
+            {
+              "key": "blocking",
+              "labelKey": "market.colUsageType",
+              "kind": "tag",
+              "width": 110,
+              "valueMap": {
+                "true": { "labelKey": "market.usageBlocking" },
+                "false": { "labelKey": "market.usageImpact" }
+              }
+            },
+            {
+              "key": "usePoint",
+              "labelKey": "market.colUsePoint",
+              "minWidth": 160,
+              "wrap": true
+            },
+            {
+              "key": "problem",
+              "labelKey": "market.colProblem",
+              "minWidth": 200,
+              "wrap": true
+            },
+            {
+              "key": "location",
+              "labelKey": "market.colLocation",
+              "kind": "reference",
+              "minWidth": 160
+            },
+            {
+              "key": "resolution",
+              "labelKey": "market.colResolution",
+              "minWidth": 200,
+              "wrap": true
+            }
+          ]
+        },
+        "name": "Uninstall preflight",
+        "description": "Lists active references and impacts discovered before uninstalling an installation.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0106"
+      },
+      "marketUninstall": {
+        "component": "OperationButton",
+        "type": "platform:Market",
+        "operation": "market.uninstall",
+        "operationParams": {
+          "instanceId": {
+            "state": "uninstallInstanceId"
+          }
+        },
+        "config": {
+          "type": "danger",
+          "labelKey": "market.uninstallConfirm"
+        },
+        "name": "Confirm uninstall",
+        "description": "Removes the selected market installation after preflight review.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0107"
+      },
+      "maintainableApps": {
+        "component": "ObjectList",
+        "type": "platform:Application",
+        "data": {
+          "rows": {
+            "read": "query",
+            "params": {
+              "scope": {
+                "literal": "maintainable"
+              },
+              "search": {
+                "state": "maintainSearch"
+              }
+            }
+          }
+        },
+        "operations": {
+          "localMaintenance": {
+            "type": "platform:Market",
+            "operation": "market.localMaintenance",
+            "target": "row"
+          }
+        },
+        "config": {
+          "searchable": false,
+          "showFooter": true,
+          "actionErrorPlacement": "top",
+          "emptyText": "maintain.empty",
+          "columns": [
+            {
+              "key": "id",
+              "labelKey": "maintain.colId",
+              "minWidth": 160
+            },
+            {
+              "key": "source",
+              "labelKey": "maintain.colSource",
+              "width": 120
+            },
+            {
+              "key": "managed",
+              "labelKey": "maintain.colManaged",
+              "kind": "tag",
+              "width": 140,
+              "valueMap": {
+                "true": { "labelKey": "market.managedTag" },
+                "false": { "labelKey": "market.localTag" }
+              }
+            }
+          ],
+          "rowActions": {
+            "maxVisible": 2,
+            "items": [
+              {
+                "kind": "local",
+                "id": "export",
+                "labelKey": "market.export"
+              },
+              {
+                "kind": "operation",
+                "operation": "localMaintenance",
+                "labelKey": "market.transferLocal",
+                "tone": "warning",
+                "when": {
+                  "field": "managed",
+                  "equals": true
+                }
+              }
+            ]
+          }
+        },
+        "name": "Maintainable applications",
+        "description": "Lists applications the current reader may maintain for market export and local maintenance transfer.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0108"
+      },
+      "exportForm": {
+        "component": "ObjectForm",
+        "type": "platform:Application",
+        "target": "exportApp",
+        "data": {
+          "form": "marketExport"
+        },
+        "config": {
+          "mode": "edit",
+          "actions": "none"
+        },
+        "name": "Export application package form",
+        "description": "Owner-declared form for market package metadata and required or optional input declarations.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0109"
+      },
+      "marketExport": {
+        "component": "OperationButton",
+        "type": "platform:Market",
+        "operation": "market.exportApplication",
+        "draft": "exportForm",
+        "parameters": {
+          "fields": {
+            "appId": {
+              "state": "exportAppId"
+            }
+          }
+        },
+        "config": {
+          "type": "primary",
+          "labelKey": "export.submit"
+        },
+        "name": "Download market package",
+        "description": "Submits the export form draft and downloads a publishable ZIP archive.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0110"
       }
     }
   },
@@ -96,116 +477,588 @@
         "panel.category.agents": "智能体",
         "panel.category.build": "构建",
         "panel.category.admin": "管理",
-        "panel.searchPlaceholder": "搜索应用或智能体",
-        "panel.empty": "没有可显示的应用或智能体",
+        "panel.searchPlaceholder": "搜索应用和智能体",
+        "panel.addFavorite": "添加到个人工作台",
+        "panel.removeFavorite": "从个人工作台移除",
+        "panel.empty": "没有匹配的应用或智能体",
         "panel.clear": "清除筛选",
-        "panel.addFavorite": "收藏到左栏和个人工作台",
-        "panel.removeFavorite": "取消收藏"
+        "view.navLabel": "视图",
+        "view.gallery": "广场",
+        "view.market": "市场管理",
+        "view.maintain": "导出与维护",
+        "common.back": "返回",
+        "common.refresh": "刷新",
+        "market.installFromFile": "从文件安装",
+        "market.installationsTitle": "本域安装记录",
+        "market.installationsDescription": "查看本域已安装的市场包，并执行升级、转为本地维护或卸载。",
+        "market.emptyInstallations": "本域暂无市场安装记录",
+        "market.colId": "包标识",
+        "market.colVersion": "版本",
+        "market.colSourceLevel": "来源级别",
+        "market.colAcquisition": "取得方式",
+        "market.colPlatformRange": "平台版本范围",
+        "market.colProducts": "已安装产物",
+        "market.sourceLevel.public": "公开",
+        "market.sourceLevel.private": "私有",
+        "market.acquisition.file": "本地文件",
+        "market.acquisition.source": "市场源",
+        "market.upgrade": "升级",
+        "market.uninstall": "卸载",
+        "market.transferLocal": "转为本地维护",
+        "market.export": "导出",
+        "market.managedTag": "市场托管",
+        "market.localTag": "本地维护",
+        "market.installHeading": "从文件安装市场包",
+        "market.upgradeHeading": "升级安装实例：{label}",
+        "market.stepUploadTitle": "1. 选择安装包文件",
+        "market.stepUploadDescription": "一次可选择 1 至 16 个市场 ZIP 包（合计不超过 256 MiB）；含依赖包时一并上传。",
+        "market.choosePackages": "选择 ZIP 包",
+        "market.stepConfigureTitle": "2. 确认根包、输入对应与发布受众",
+        "market.stepConfigureDescription": "根据预检结果补全必需与可选输入；变更关联项会自动刷新后续候选。",
+        "market.confirmApply": "确认提交",
+        "market.uninstallHeading": "卸载安装实例：{label}",
+        "market.uninstallUsageTitle": "1. 卸载预检与引用检查",
+        "market.uninstallUsageDescription": "卸载前先核对正在使用该包的引用位置及解除方法。",
+        "market.uninstallNoIssues": "未发现阻塞引用，可以执行卸载。",
+        "market.colUsageType": "类型",
+        "market.usageBlocking": "阻断",
+        "market.usageImpact": "影响",
+        "market.colUsePoint": "使用点",
+        "market.colProblem": "说明",
+        "market.colLocation": "位置",
+        "market.colResolution": "解除方法",
+        "market.uninstallConfirmTitle": "2. 确认卸载",
+        "market.uninstallConfirmDescription": "确认解除所有阻断项后提交卸载。",
+        "market.uninstallConfirm": "确认卸载",
+        "maintain.title": "可维护的应用",
+        "maintain.description": "导出可上架的市场安装包，或将市场托管应用转为本地维护。",
+        "maintain.searchPlaceholder": "搜索可维护的应用",
+        "maintain.empty": "当前没有可维护的应用",
+        "maintain.colId": "应用标识",
+        "maintain.colSource": "来源",
+        "maintain.colManaged": "维护方式",
+        "export.heading": "导出应用包：{label}",
+        "export.sectionTitle": "填写安装包元数据与输入声明",
+        "export.sectionDescription": "确认包标识、版本及每个输入是必需还是可选（可选输入将在缺失时停用对应能力）。",
+        "export.submit": "导出安装包"
       },
       "en": {
         "panel.title": "Application gallery",
-        "panel.description": "Discover applications and agents, and pin shortcuts to your personal workspace",
+        "panel.description": "Discover applications and agents, and pin favorites to your personal workspace",
         "panel.categoriesLabel": "Categories",
         "panel.category.all": "All",
         "panel.category.business": "Business",
         "panel.category.agents": "Agents",
         "panel.category.build": "Build",
         "panel.category.admin": "Admin",
-        "panel.searchPlaceholder": "Search applications or agents",
-        "panel.empty": "No applications or agents to show",
-        "panel.clear": "Clear",
-        "panel.addFavorite": "Pin to the rail and personal workspace",
-        "panel.removeFavorite": "Unpin from the rail and personal workspace"
+        "panel.searchPlaceholder": "Search applications and agents",
+        "panel.addFavorite": "Pin to personal workspace",
+        "panel.removeFavorite": "Unpin from personal workspace",
+        "panel.empty": "No matching applications or agents",
+        "panel.clear": "Clear filters",
+        "view.navLabel": "Views",
+        "view.gallery": "Gallery",
+        "view.market": "Market management",
+        "view.maintain": "Export & maintenance",
+        "common.back": "Back",
+        "common.refresh": "Refresh",
+        "market.installFromFile": "Install from file",
+        "market.installationsTitle": "Domain installations",
+        "market.installationsDescription": "Inspect market packages installed in this domain, and upgrade, transfer to local maintenance, or uninstall.",
+        "market.emptyInstallations": "No market installations in this domain yet",
+        "market.colId": "Package ID",
+        "market.colVersion": "Version",
+        "market.colSourceLevel": "Source level",
+        "market.colAcquisition": "Acquisition",
+        "market.colPlatformRange": "Platform range",
+        "market.colProducts": "Installed products",
+        "market.sourceLevel.public": "Public",
+        "market.sourceLevel.private": "Private",
+        "market.acquisition.file": "Local file",
+        "market.acquisition.source": "Market source",
+        "market.upgrade": "Upgrade",
+        "market.uninstall": "Uninstall",
+        "market.transferLocal": "Transfer to local maintenance",
+        "market.export": "Export",
+        "market.managedTag": "Managed by market",
+        "market.localTag": "Local maintenance",
+        "market.installHeading": "Install market packages from file",
+        "market.upgradeHeading": "Upgrade installation: {label}",
+        "market.stepUploadTitle": "1. Choose package archive(s)",
+        "market.stepUploadDescription": "Select 1 to 16 market ZIP archives (up to 256 MiB total); include dependency packages together.",
+        "market.choosePackages": "Choose ZIP archive(s)",
+        "market.stepConfigureTitle": "2. Configure root package, inputs, and audience",
+        "market.stepConfigureDescription": "Review preflight output, map required and optional inputs, and choose publication audience.",
+        "market.confirmApply": "Confirm and apply",
+        "market.uninstallHeading": "Uninstall installation: {label}",
+        "market.uninstallUsageTitle": "1. Uninstall preflight and active references",
+        "market.uninstallUsageDescription": "Review active references and how to resolve them before removing this installation.",
+        "market.uninstallNoIssues": "No blocking references found. This installation can be uninstalled.",
+        "market.colUsageType": "Type",
+        "market.usageBlocking": "Blocking",
+        "market.usageImpact": "Impact",
+        "market.colUsePoint": "Use point",
+        "market.colProblem": "Details",
+        "market.colLocation": "Location",
+        "market.colResolution": "Resolution",
+        "market.uninstallConfirmTitle": "2. Confirm uninstall",
+        "market.uninstallConfirmDescription": "Confirm removal once all blocking references are resolved.",
+        "market.uninstallConfirm": "Confirm uninstall",
+        "maintain.title": "Maintainable applications",
+        "maintain.description": "Export publishable market packages or transfer managed applications to local maintenance.",
+        "maintain.searchPlaceholder": "Search maintainable applications",
+        "maintain.empty": "No maintainable applications found",
+        "maintain.colId": "Application ID",
+        "maintain.colSource": "Source",
+        "maintain.colManaged": "Maintenance",
+        "export.heading": "Export application package: {label}",
+        "export.sectionTitle": "Package metadata and input declarations",
+        "export.sectionDescription": "Confirm package identity, version, and whether each input is required or optional.",
+        "export.submit": "Export package"
       },
       "zh-TW": {
         "panel.title": "應用廣場",
-        "panel.description": "探索應用與智慧體，並將常用入口固定至個人工作台",
+        "panel.description": "探索應用與智能體，並將常用入口固定至個人工作台",
         "panel.categoriesLabel": "類別",
         "panel.category.all": "全部",
         "panel.category.business": "業務",
-        "panel.category.agents": "智慧體",
+        "panel.category.agents": "智能體",
         "panel.category.build": "建置",
         "panel.category.admin": "管理",
-        "panel.searchPlaceholder": "搜尋應用或智慧體",
-        "panel.empty": "沒有可顯示的應用或智慧體",
+        "panel.searchPlaceholder": "搜尋應用與智能體",
+        "panel.addFavorite": "固定至個人工作台",
+        "panel.removeFavorite": "從個人工作台移除",
+        "panel.empty": "找不到符合的應用或智能體",
         "panel.clear": "清除篩選",
-        "panel.addFavorite": "收藏至左欄與個人工作台",
-        "panel.removeFavorite": "取消收藏"
+        "view.navLabel": "檢視",
+        "view.gallery": "廣場",
+        "view.market": "市場管理",
+        "view.maintain": "匯出與維護",
+        "common.back": "返回",
+        "common.refresh": "重新整理",
+        "market.installFromFile": "從檔案安裝",
+        "market.installationsTitle": "本域安裝紀錄",
+        "market.installationsDescription": "檢視本域已安裝的市場套件，並執行升級、轉為本機維護或解除安裝。",
+        "market.emptyInstallations": "本域尚無市場安裝紀錄",
+        "market.colId": "套件識別碼",
+        "market.colVersion": "版本",
+        "market.colSourceLevel": "來源層級",
+        "market.colAcquisition": "取得方式",
+        "market.colPlatformRange": "平台版本範圍",
+        "market.colProducts": "已安裝產物",
+        "market.sourceLevel.public": "公開",
+        "market.sourceLevel.private": "私有",
+        "market.acquisition.file": "本機檔案",
+        "market.acquisition.source": "市場來源",
+        "market.upgrade": "升級",
+        "market.uninstall": "解除安裝",
+        "market.transferLocal": "轉為本機維護",
+        "market.export": "匯出",
+        "market.managedTag": "市場託管",
+        "market.localTag": "本機維護",
+        "market.installHeading": "從檔案安裝市場套件",
+        "market.upgradeHeading": "升級安裝執行個體：{label}",
+        "market.stepUploadTitle": "1. 選擇安裝套件檔案",
+        "market.stepUploadDescription": "一次可選擇 1 至 16 個市場 ZIP 套件（合計不超過 256 MiB）；若有相依套件請一併上傳。",
+        "market.choosePackages": "選擇 ZIP 套件",
+        "market.stepConfigureTitle": "2. 確認根套件、輸入對應與發布受眾",
+        "market.stepConfigureDescription": "依預檢結果補全必需與選用輸入；變更關聯欄位會自動重新整理後續候選。",
+        "market.confirmApply": "確認送出",
+        "market.uninstallHeading": "解除安裝執行個體：{label}",
+        "market.uninstallUsageTitle": "1. 解除安裝預檢與參照檢查",
+        "market.uninstallUsageDescription": "解除安裝前請先確認正在使用此套件的參照位置與解除方式。",
+        "market.uninstallNoIssues": "未發現阻斷參照，可執行解除安裝。",
+        "market.colUsageType": "類型",
+        "market.usageBlocking": "阻斷",
+        "market.usageImpact": "影響",
+        "market.colUsePoint": "使用點",
+        "market.colProblem": "說明",
+        "market.colLocation": "位置",
+        "market.colResolution": "解除方式",
+        "market.uninstallConfirmTitle": "2. 確認解除安裝",
+        "market.uninstallConfirmDescription": "確認已解除所有阻斷項後再送出解除安裝。",
+        "market.uninstallConfirm": "確認解除安裝",
+        "maintain.title": "可維護的應用程式",
+        "maintain.description": "匯出可上架的市場安裝套件，或將市場託管應用程式轉為本機維護。",
+        "maintain.searchPlaceholder": "搜尋可維護的應用程式",
+        "maintain.empty": "目前沒有可維護的應用程式",
+        "maintain.colId": "應用程式識別碼",
+        "maintain.colSource": "來源",
+        "maintain.colManaged": "維護方式",
+        "export.heading": "匯出應用套件：{label}",
+        "export.sectionTitle": "填寫安裝套件中繼資料與輸入宣告",
+        "export.sectionDescription": "確認套件識別碼、版本，以及每個輸入為必需或選用。",
+        "export.submit": "匯出安裝套件"
       },
       "ja": {
         "panel.title": "アプリギャラリー",
-        "panel.description": "アプリやエージェントを見つけ、よく使う入口を個人ワークスペースに固定します",
+        "panel.description": "アプリとエージェントを見つけ、よく使う入口を個人ワークスペースに固定できます",
         "panel.categoriesLabel": "カテゴリ",
         "panel.category.all": "すべて",
         "panel.category.business": "業務",
         "panel.category.agents": "エージェント",
         "panel.category.build": "構築",
         "panel.category.admin": "管理",
-        "panel.searchPlaceholder": "アプリまたはエージェントを検索",
-        "panel.empty": "表示できるアプリやエージェントがありません",
-        "panel.clear": "クリア",
-        "panel.addFavorite": "サイドバーと個人ワークスペースに固定",
-        "panel.removeFavorite": "固定を解除"
+        "panel.searchPlaceholder": "アプリとエージェントを検索",
+        "panel.addFavorite": "個人ワークスペースに固定",
+        "panel.removeFavorite": "個人ワークスペースから解除",
+        "panel.empty": "一致するアプリまたはエージェントがありません",
+        "panel.clear": "フィルターをクリア",
+        "view.navLabel": "ビュー",
+        "view.gallery": "ギャラリー",
+        "view.market": "マーケット管理",
+        "view.maintain": "エクスポートと管理",
+        "common.back": "戻る",
+        "common.refresh": "更新",
+        "market.installFromFile": "ファイルからインストール",
+        "market.installationsTitle": "ドメイン内のインストール履歴",
+        "market.installationsDescription": "このドメインにインストールされたマーケットパッケージを確認し、アップグレード・ローカル管理への切り替え・アンインストールを行います。",
+        "market.emptyInstallations": "このドメインにインストール済みのパッケージはありません",
+        "market.colId": "パッケージID",
+        "market.colVersion": "バージョン",
+        "market.colSourceLevel": "ソースレベル",
+        "market.colAcquisition": "取得元",
+        "market.colPlatformRange": "対応プラットフォーム範囲",
+        "market.colProducts": "インストール済みプロダクト",
+        "market.sourceLevel.public": "公開",
+        "market.sourceLevel.private": "非公開",
+        "market.acquisition.file": "ローカルファイル",
+        "market.acquisition.source": "マーケットソース",
+        "market.upgrade": "アップグレード",
+        "market.uninstall": "アンインストール",
+        "market.transferLocal": "ローカル管理へ切り替え",
+        "market.export": "エクスポート",
+        "market.managedTag": "マーケット管理",
+        "market.localTag": "ローカル管理",
+        "market.installHeading": "ファイルからマーケットパッケージをインストール",
+        "market.upgradeHeading": "インストールをアップグレード：{label}",
+        "market.stepUploadTitle": "1. パッケージファイルを選択",
+        "market.stepUploadDescription": "1〜16 個のマーケット ZIP アーカイブ（合計最大 256 MiB）を選択します。依存パッケージも同時に選択してください。",
+        "market.choosePackages": "ZIP パッケージを選択",
+        "market.stepConfigureTitle": "2. ルートパッケージ・入力割り当て・公開対象を確認",
+        "market.stepConfigureDescription": "事前チェック結果を確認し、必須・任意入力と公開対象を設定します。",
+        "market.confirmApply": "確認して実行",
+        "market.uninstallHeading": "インストールをアンインストール：{label}",
+        "market.uninstallUsageTitle": "1. アンインストール事前チェックと参照状況",
+        "market.uninstallUsageDescription": "削除前に使用中の参照先と解消手順を確認します。",
+        "market.uninstallNoIssues": "ブロッキング参照はありません。アンインストールできます。",
+        "market.colUsageType": "種別",
+        "market.usageBlocking": "ブロッキング",
+        "market.usageImpact": "影響",
+        "market.colUsePoint": "使用箇所",
+        "market.colProblem": "内容",
+        "market.colLocation": "参照先",
+        "market.colResolution": "解消手順",
+        "market.uninstallConfirmTitle": "2. アンインストールを確定",
+        "market.uninstallConfirmDescription": "すべてのブロッキング参照を解消したうえで実行します。",
+        "market.uninstallConfirm": "アンインストールを確定",
+        "maintain.title": "管理可能なアプリ",
+        "maintain.description": "公開可能なマーケットパッケージをエクスポートするか、マーケット管理アプリをローカル管理へ切り替えます。",
+        "maintain.searchPlaceholder": "管理可能なアプリを検索",
+        "maintain.empty": "管理可能なアプリはありません",
+        "maintain.colId": "アプリID",
+        "maintain.colSource": "ソース",
+        "maintain.colManaged": "管理方式",
+        "export.heading": "アプリパッケージをエクスポート：{label}",
+        "export.sectionTitle": "パッケージメタデータと入力宣言",
+        "export.sectionDescription": "パッケージ識別子・バージョンおよび各入力の必須／任意を確認します。",
+        "export.submit": "パッケージをエクスポート"
       },
       "de": {
         "panel.title": "Anwendungsgalerie",
-        "panel.description": "Anwendungen und Agenten entdecken und im persönlichen Arbeitsbereich anheften",
+        "panel.description": "Anwendungen und Agenten entdecken und Favoriten im persönlichen Arbeitsbereich anheften",
         "panel.categoriesLabel": "Kategorien",
         "panel.category.all": "Alle",
         "panel.category.business": "Geschäft",
         "panel.category.agents": "Agenten",
         "panel.category.build": "Erstellen",
         "panel.category.admin": "Verwaltung",
-        "panel.searchPlaceholder": "Anwendungen oder Agenten suchen",
-        "panel.empty": "Keine Anwendungen oder Agenten vorhanden",
-        "panel.clear": "Zurücksetzen",
-        "panel.addFavorite": "In Seitenleiste und persönlichem Arbeitsbereich anheften",
-        "panel.removeFavorite": "Aus Seitenleiste und persönlichem Arbeitsbereich entfernen"
+        "panel.searchPlaceholder": "Anwendungen und Agenten suchen",
+        "panel.addFavorite": "Im persönlichen Arbeitsbereich anheften",
+        "panel.removeFavorite": "Aus persönlichem Arbeitsbereich lösen",
+        "panel.empty": "Keine passenden Anwendungen oder Agenten",
+        "panel.clear": "Filter zurücksetzen",
+        "view.navLabel": "Ansichten",
+        "view.gallery": "Galerie",
+        "view.market": "Marktverwaltung",
+        "view.maintain": "Export & Verwaltung",
+        "common.back": "Zurück",
+        "common.refresh": "Aktualisieren",
+        "market.installFromFile": "Aus Datei installieren",
+        "market.installationsTitle": "Domänen-Installationen",
+        "market.installationsDescription": "Installierte Marktpakete in dieser Domäne prüfen, aktualisieren, in lokale Verwaltung übernehmen oder deinstallieren.",
+        "market.emptyInstallations": "Noch keine Marktinstallationen in dieser Domäne",
+        "market.colId": "Paket-ID",
+        "market.colVersion": "Version",
+        "market.colSourceLevel": "Quellenstufe",
+        "market.colAcquisition": "Bezugsweg",
+        "market.colPlatformRange": "Plattformbereich",
+        "market.colProducts": "Installierte Produkte",
+        "market.sourceLevel.public": "Öffentlich",
+        "market.sourceLevel.private": "Privat",
+        "market.acquisition.file": "Lokale Datei",
+        "market.acquisition.source": "Marktquelle",
+        "market.upgrade": "Aktualisieren",
+        "market.uninstall": "Deinstallieren",
+        "market.transferLocal": "In lokale Verwaltung übernehmen",
+        "market.export": "Exportieren",
+        "market.managedTag": "Vom Markt verwaltet",
+        "market.localTag": "Lokale Verwaltung",
+        "market.installHeading": "Marktpakete aus Datei installieren",
+        "market.upgradeHeading": "Installation aktualisieren: {label}",
+        "market.stepUploadTitle": "1. Paketarchiv(e) auswählen",
+        "market.stepUploadDescription": "1 bis 16 Markt-ZIP-Archive (insgesamt bis 256 MiB) auswählen; Abhängigkeiten gemeinsam hochladen.",
+        "market.choosePackages": "ZIP-Archiv(e) wählen",
+        "market.stepConfigureTitle": "2. Hauptpaket, Eingaben und Zielgruppe konfigurieren",
+        "market.stepConfigureDescription": "Vorprüfung prüfen, erforderliche und optionale Eingaben zuordnen und Veröffentlichungszielgruppe wählen.",
+        "market.confirmApply": "Bestätigen und ausführen",
+        "market.uninstallHeading": "Installation deinstallieren: {label}",
+        "market.uninstallUsageTitle": "1. Deinstallations-Vorprüfung und Verwendungen",
+        "market.uninstallUsageDescription": "Aktive Verwendungen und Lösungsschritte vor der Entfernung prüfen.",
+        "market.uninstallNoIssues": "Keine blockierenden Verwendungen gefunden. Deinstallation ist möglich.",
+        "market.colUsageType": "Typ",
+        "market.usageBlocking": "Blockierend",
+        "market.usageImpact": "Auswirkung",
+        "market.colUsePoint": "Verwendungsstelle",
+        "market.colProblem": "Beschreibung",
+        "market.colLocation": "Ort",
+        "market.colResolution": "Lösung",
+        "market.uninstallConfirmTitle": "2. Deinstallation bestätigen",
+        "market.uninstallConfirmDescription": "Nach Klärung aller blockierenden Verwendungen deinstallieren.",
+        "market.uninstallConfirm": "Deinstallation bestätigen",
+        "maintain.title": "Verwaltbare Anwendungen",
+        "maintain.description": "Veröffentlichbare Marktpakete exportieren oder verwaltete Anwendungen in lokale Verwaltung übernehmen.",
+        "maintain.searchPlaceholder": "Verwaltbare Anwendungen suchen",
+        "maintain.empty": "Keine verwaltbaren Anwendungen gefunden",
+        "maintain.colId": "Anwendungs-ID",
+        "maintain.colSource": "Quelle",
+        "maintain.colManaged": "Verwaltung",
+        "export.heading": "Anwendungspaket exportieren: {label}",
+        "export.sectionTitle": "Paket-Metadaten und Eingabedeklarationen",
+        "export.sectionDescription": "Paket-ID, Version sowie erforderliche oder optionale Eingaben festlegen.",
+        "export.submit": "Paket exportieren"
       },
       "fr": {
-        "panel.title": "Galerie d'applications",
-        "panel.description": "Découvrez les applications et agents et épinglez vos raccourcis dans votre espace personnel",
+        "panel.title": "Galerie d’applications",
+        "panel.description": "Découvrez les applications et les agents, et épinglez vos favoris dans votre espace personnel",
         "panel.categoriesLabel": "Catégories",
         "panel.category.all": "Tout",
         "panel.category.business": "Métier",
         "panel.category.agents": "Agents",
         "panel.category.build": "Création",
         "panel.category.admin": "Administration",
-        "panel.searchPlaceholder": "Rechercher des applications ou agents",
-        "panel.empty": "Aucune application ni aucun agent à afficher",
-        "panel.clear": "Effacer",
-        "panel.addFavorite": "Épingler dans la barre latérale et l'espace personnel",
-        "panel.removeFavorite": "Retirer de la barre latérale et de l'espace personnel"
+        "panel.searchPlaceholder": "Rechercher des applications et des agents",
+        "panel.addFavorite": "Épingler dans l’espace personnel",
+        "panel.removeFavorite": "Retirer de l’espace personnel",
+        "panel.empty": "Aucune application ni aucun agent correspondant",
+        "panel.clear": "Effacer les filtres",
+        "view.navLabel": "Vues",
+        "view.gallery": "Galerie",
+        "view.market": "Gestion du marché",
+        "view.maintain": "Export & maintenance",
+        "common.back": "Retour",
+        "common.refresh": "Actualiser",
+        "market.installFromFile": "Installer depuis un fichier",
+        "market.installationsTitle": "Installations du domaine",
+        "market.installationsDescription": "Consultez les paquets installés dans ce domaine, mettez-les à niveau, transférez-les en maintenance locale ou désinstallez-les.",
+        "market.emptyInstallations": "Aucune installation du marché dans ce domaine",
+        "market.colId": "Identifiant du paquet",
+        "market.colVersion": "Version",
+        "market.colSourceLevel": "Niveau de source",
+        "market.colAcquisition": "Origine",
+        "market.colPlatformRange": "Plage plateforme",
+        "market.colProducts": "Produits installés",
+        "market.sourceLevel.public": "Public",
+        "market.sourceLevel.private": "Privé",
+        "market.acquisition.file": "Fichier local",
+        "market.acquisition.source": "Source du marché",
+        "market.upgrade": "Mettre à niveau",
+        "market.uninstall": "Désinstaller",
+        "market.transferLocal": "Passer en maintenance locale",
+        "market.export": "Exporter",
+        "market.managedTag": "Géré par le marché",
+        "market.localTag": "Maintenance locale",
+        "market.installHeading": "Installer des paquets depuis un fichier",
+        "market.upgradeHeading": "Mettre à niveau l’installation : {label}",
+        "market.stepUploadTitle": "1. Sélectionner les archives",
+        "market.stepUploadDescription": "Sélectionnez de 1 à 16 archives ZIP (256 MiB au total) ; incluez les dépendances ensemble.",
+        "market.choosePackages": "Choisir des archives ZIP",
+        "market.stepConfigureTitle": "2. Configurer le paquet racine, les entrées et l’audience",
+        "market.stepConfigureDescription": "Vérifiez la pré-vérification, associez les entrées requises ou optionnelles et choisissez l’audience de publication.",
+        "market.confirmApply": "Confirmer et appliquer",
+        "market.uninstallHeading": "Désinstaller l’installation : {label}",
+        "market.uninstallUsageTitle": "1. Pré-vérification et références actives",
+        "market.uninstallUsageDescription": "Consultez les références actives et leur résolution avant la désinstallation.",
+        "market.uninstallNoIssues": "Aucune référence bloquante détectée. La désinstallation est possible.",
+        "market.colUsageType": "Type",
+        "market.usageBlocking": "Bloquant",
+        "market.usageImpact": "Impact",
+        "market.colUsePoint": "Point d’utilisation",
+        "market.colProblem": "Détails",
+        "market.colLocation": "Emplacement",
+        "market.colResolution": "Résolution",
+        "market.uninstallConfirmTitle": "2. Confirmer la désinstallation",
+        "market.uninstallConfirmDescription": "Confirmez la suppression une fois les blocages levés.",
+        "market.uninstallConfirm": "Confirmer la désinstallation",
+        "maintain.title": "Applications maintenables",
+        "maintain.description": "Exportez un paquet publiable ou passez une application gérée en maintenance locale.",
+        "maintain.searchPlaceholder": "Rechercher des applications maintenables",
+        "maintain.empty": "Aucune application maintenable trouvée",
+        "maintain.colId": "Identifiant",
+        "maintain.colSource": "Source",
+        "maintain.colManaged": "Maintenance",
+        "export.heading": "Exporter le paquet d’application : {label}",
+        "export.sectionTitle": "Métadonnées et déclaration des entrées",
+        "export.sectionDescription": "Vérifiez l’identifiant, la version et le caractère requis ou optionnel de chaque entrée.",
+        "export.submit": "Exporter le paquet"
       },
       "it": {
-        "panel.title": "Galleria applicazioni",
-        "panel.description": "Scopri applicazioni e agenti e aggiungi scorciatoie al tuo spazio personale",
+        "panel.title": "Galleria delle applicazioni",
+        "panel.description": "Scopri applicazioni e agenti e fissa i preferiti nella tua area personale",
         "panel.categoriesLabel": "Categorie",
-        "panel.category.all": "Tutto",
+        "panel.category.all": "Tutti",
         "panel.category.business": "Business",
         "panel.category.agents": "Agenti",
         "panel.category.build": "Sviluppo",
         "panel.category.admin": "Amministrazione",
-        "panel.searchPlaceholder": "Cerca applicazioni o agenti",
-        "panel.empty": "Nessuna applicazione o agente da mostrare",
-        "panel.clear": "Cancella",
-        "panel.addFavorite": "Aggiungi alla barra laterale e allo spazio personale",
-        "panel.removeFavorite": "Rimuovi dalla barra laterale e dallo spazio personale"
+        "panel.searchPlaceholder": "Cerca applicazioni e agenti",
+        "panel.addFavorite": "Fissa nell’area personale",
+        "panel.removeFavorite": "Rimuovi dall’area personale",
+        "panel.empty": "Nessuna applicazione o agente corrispondente",
+        "panel.clear": "Cancella filtri",
+        "view.navLabel": "Viste",
+        "view.gallery": "Galleria",
+        "view.market": "Gestione mercato",
+        "view.maintain": "Esportazione e manutenzione",
+        "common.back": "Indietro",
+        "common.refresh": "Aggiorna",
+        "market.installFromFile": "Installa da file",
+        "market.installationsTitle": "Installazioni del dominio",
+        "market.installationsDescription": "Esamina i pacchetti installati nel dominio, aggiornali, passa alla manutenzione locale o disinstallali.",
+        "market.emptyInstallations": "Nessuna installazione del mercato in questo dominio",
+        "market.colId": "ID pacchetto",
+        "market.colVersion": "Versione",
+        "market.colSourceLevel": "Livello sorgente",
+        "market.colAcquisition": "Origine",
+        "market.colPlatformRange": "Intervallo piattaforma",
+        "market.colProducts": "Prodotti installati",
+        "market.sourceLevel.public": "Pubblico",
+        "market.sourceLevel.private": "Privato",
+        "market.acquisition.file": "File locale",
+        "market.acquisition.source": "Sorgente mercato",
+        "market.upgrade": "Aggiorna",
+        "market.uninstall": "Disinstalla",
+        "market.transferLocal": "Passa a manutenzione locale",
+        "market.export": "Esporta",
+        "market.managedTag": "Gestita dal mercato",
+        "market.localTag": "Manutenzione locale",
+        "market.installHeading": "Installa pacchetti del mercato da file",
+        "market.upgradeHeading": "Aggiorna installazione: {label}",
+        "market.stepUploadTitle": "1. Seleziona archivi pacchetto",
+        "market.stepUploadDescription": "Seleziona da 1 a 16 archivi ZIP (fino a 256 MiB totali); includi insieme le dipendenze.",
+        "market.choosePackages": "Scegli archivi ZIP",
+        "market.stepConfigureTitle": "2. Configura pacchetto radice, input e visibilità",
+        "market.stepConfigureDescription": "Verifica il preflight, associa gli input obbligatori o facoltativi e scegli il pubblico di pubblicazione.",
+        "market.confirmApply": "Conferma e applica",
+        "market.uninstallHeading": "Disinstalla installazione: {label}",
+        "market.uninstallUsageTitle": "1. Preflight di disinstallazione e riferimenti attivi",
+        "market.uninstallUsageDescription": "Verifica i riferimenti attivi e come risolverli prima della rimozione.",
+        "market.uninstallNoIssues": "Nessun riferimento bloccante trovato. È possibile disinstallare.",
+        "market.colUsageType": "Tipo",
+        "market.usageBlocking": "Bloccante",
+        "market.usageImpact": "Impatto",
+        "market.colUsePoint": "Punto d’uso",
+        "market.colProblem": "Dettagli",
+        "market.colLocation": "Posizione",
+        "market.colResolution": "Risoluzione",
+        "market.uninstallConfirmTitle": "2. Conferma disinstallazione",
+        "market.uninstallConfirmDescription": "Conferma la rimozione una volta risolti tutti i blocchi.",
+        "market.uninstallConfirm": "Conferma disinstallazione",
+        "maintain.title": "Applicazioni manutenibili",
+        "maintain.description": "Esporta pacchetti pubblicabili o passa le applicazioni gestite alla manutenzione locale.",
+        "maintain.searchPlaceholder": "Cerca applicazioni manutenibili",
+        "maintain.empty": "Nessuna applicazione manutenibile trovata",
+        "maintain.colId": "ID applicazione",
+        "maintain.colSource": "Origine",
+        "maintain.colManaged": "Manutenzione",
+        "export.heading": "Esporta pacchetto applicazione: {label}",
+        "export.sectionTitle": "Metadati del pacchetto e dichiarazione degli input",
+        "export.sectionDescription": "Conferma ID, versione e se ogni input è obbligatorio o facoltativo.",
+        "export.submit": "Esporta pacchetto"
       },
       "ar": {
         "panel.title": "معرض التطبيقات",
-        "panel.description": "استكشف التطبيقات والوكلاء وثبّت الاختصارات في مساحة عملك الشخصية",
+        "panel.description": "اكتشف التطبيقات والوكلاء وثبّت المفضلة في مساحة عملك الشخصية",
         "panel.categoriesLabel": "الفئات",
         "panel.category.all": "الكل",
         "panel.category.business": "الأعمال",
         "panel.category.agents": "الوكلاء",
         "panel.category.build": "البناء",
         "panel.category.admin": "الإدارة",
-        "panel.searchPlaceholder": "ابحث عن التطبيقات أو الوكلاء",
-        "panel.empty": "لا توجد تطبيقات أو وكلاء للعرض",
-        "panel.clear": "مسح",
-        "panel.addFavorite": "تثبيت في الشريط الجانبي ومساحة العمل الشخصية",
-        "panel.removeFavorite": "إزالة من الشريط الجانبي ومساحة العمل الشخصية"
+        "panel.searchPlaceholder": "ابحث عن التطبيقات والوكلاء",
+        "panel.addFavorite": "تثبيت في مساحة العمل الشخصية",
+        "panel.removeFavorite": "إزالة من مساحة العمل الشخصية",
+        "panel.empty": "لا توجد تطبيقات أو وكلاء مطابقون",
+        "panel.clear": "مسح الفلاتر",
+        "view.navLabel": "طرق العرض",
+        "view.gallery": "المعرض",
+        "view.market": "إدارة السوق",
+        "view.maintain": "التصدير والصيانة",
+        "common.back": "رجوع",
+        "common.refresh": "تحديث",
+        "market.installFromFile": "التثبيت من ملف",
+        "market.installationsTitle": "تثبيتات النطاق",
+        "market.installationsDescription": "استعرض حزم السوق المثبتة في هذا النطاق، وقم بالترقية أو النقل إلى الصيانة المحلية أو إزالة التثبيت.",
+        "market.emptyInstallations": "لا توجد تثبيتات سوق في هذا النطاق بعد",
+        "market.colId": "معرّف الحزمة",
+        "market.colVersion": "الإصدار",
+        "market.colSourceLevel": "مستوى المصدر",
+        "market.colAcquisition": "طريقة الحصول",
+        "market.colPlatformRange": "نطاق المنصة",
+        "market.colProducts": "المنتجات المثبتة",
+        "market.sourceLevel.public": "عام",
+        "market.sourceLevel.private": "خاص",
+        "market.acquisition.file": "ملف محلي",
+        "market.acquisition.source": "مصدر السوق",
+        "market.upgrade": "ترقية",
+        "market.uninstall": "إزالة التثبيت",
+        "market.transferLocal": "نقل إلى الصيانة المحلية",
+        "market.export": "تصدير",
+        "market.managedTag": "مُدار عبر السوق",
+        "market.localTag": "صيانة محلية",
+        "market.installHeading": "تثبيت حزم السوق من ملف",
+        "market.upgradeHeading": "ترقية التثبيت: {label}",
+        "market.stepUploadTitle": "1. اختيار ملفات الحزمة",
+        "market.stepUploadDescription": "اختر من 1 إلى 16 ملف ZIP (بإجمالي لا يتجاوز 256 MiB)، وأدرج حزم التبعيات معاً.",
+        "market.choosePackages": "اختيار ملفات ZIP",
+        "market.stepConfigureTitle": "2. تحديد الحزمة الجذرية والمدخلات وجمهور النشر",
+        "market.stepConfigureDescription": "راجع الفحص المسبق وحدد المدخلات المطلوبة والاختيارية وجمهور النشر.",
+        "market.confirmApply": "تأكيد والتنفيذ",
+        "market.uninstallHeading": "إزالة التثبيت: {label}",
+        "market.uninstallUsageTitle": "1. الفحص المسبق والمراجع النشطة",
+        "market.uninstallUsageDescription": "راجع المراجع النشطة وطريقة معالجتها قبل الإزالة.",
+        "market.uninstallNoIssues": "لم يتم العثور على مراجع مانعة. يمكن إزالة التثبيت.",
+        "market.colUsageType": "النوع",
+        "market.usageBlocking": "مانع",
+        "market.usageImpact": "تأثير",
+        "market.colUsePoint": "نقطة الاستخدام",
+        "market.colProblem": "التفاصيل",
+        "market.colLocation": "الموقع",
+        "market.colResolution": "طريقة المعالجة",
+        "market.uninstallConfirmTitle": "2. تأكيد إزالة التثبيت",
+        "market.uninstallConfirmDescription": "أكّد الإزالة بعد معالجة جميع الموانع.",
+        "market.uninstallConfirm": "تأكيد إزالة التثبيت",
+        "maintain.title": "التطبيقات القابلة للصيانة",
+        "maintain.description": "صدّر حزم السوق القابلة للنشر أو انقل التطبيقات المُدارة إلى الصيانة المحلية.",
+        "maintain.searchPlaceholder": "ابحث عن التطبيقات القابلة للصيانة",
+        "maintain.empty": "لا توجد تطبيقات قابلة للصيانة",
+        "maintain.colId": "معرّف التطبيق",
+        "maintain.colSource": "المصدر",
+        "maintain.colManaged": "الصيانة",
+        "export.heading": "تصدير حزمة التطبيق: {label}",
+        "export.sectionTitle": "بيانات الحزمة وإعلان المدخلات",
+        "export.sectionDescription": "أكّد معرّف الحزمة والإصدار وحدد ما إذا كان كل مدخل مطلوباً أم اختيارياً.",
+        "export.submit": "تصدير الحزمة"
       }
     }
   }

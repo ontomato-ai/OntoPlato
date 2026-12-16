@@ -29,7 +29,7 @@ A legacy single-panel root omits `name`, `description` and `visibility`; its `re
 
 | Field | Required | Value |
 | --- | --- | --- |
-| `type` | Yes | The value's type: `{ "kind": "scalar", "type": "string" \| "number" \| "boolean" \| "date" }`, `{ "kind": "object", "objectType" }`, `{ "kind": "object-union", "objectTypes"?, "layers"? }`, `{ "kind": "child-object", "parentType", "collection" }`, `{ "kind": "list", "items" }` (items: scalar, object or object-union), `{ "kind": "json" }`, `{ "kind": "placement", "candidates" }` or `{ "kind": "grid-layout" }`. |
+| `type` | Yes | The value's type: `{ "kind": "scalar", "type": "string" \| "number" \| "boolean" \| "date" }`, `{ "kind": "object", "objectType" }`, `{ "kind": "object-union", "objectTypes"?, "layers"? }`, `{ "kind": "child-object", "parentType", "collection" }`, `{ "kind": "list", "items" }` (items: scalar, object or object-union), `{ "kind": "json" }`, `{ "kind": "placement", "candidates" }` or `{ "kind": "grid-layout" }`. The `upload-receipts` type is reserved for upload output wiring without a panel state field. |
 | `default` | No | Initial value; it must match `type`. Without it the field starts as `null`. |
 | `deepLink` | No (`false`) | `true` carries the field in the page address as its own query parameter. Which fields may set it: [URL parameters](recipes/url-parameters.md). |
 | `external` | No (`false`) | `true` exposes the field as an input and output port of this panel: a panel that places it with `target: { panelId }` wires it in `inputs`/`outputs`, and an application entry sets it through `panelUses[].inputs` (`{ literal }` or `{ frameState }`). |
@@ -49,6 +49,7 @@ A legacy single-panel root omits `name`, `description` and `visibility`; its `re
 | `data` | No (`{}`) | Datum name (from the component page) → `{ source, read, params }`. `source` is `{ "type": { "kind": "PlatformObjectType" \| "ObjectType" \| "Relationship", "id" } }` or `{ "object": { "input": "<port>" } }` (or `{ "object": { "literal": { className, primaryKey } } }`); `read` is a read name from `panel type`; each `params` value is `{ "literal": value }` or `{ "input": "<port>" }`. |
 | `operations` | No | Local operation name → `{ operation, target?, params? }`. `operation` is `{ "kind": "PlatformOperation" \| "Action", "id" }`; `target` is `{ "input" }`, `{ "literal" }`, `{ "row": true }` or `{ "rowField" }` (omit it for a targetless Action); each `params` value is `{ "literal" }`, `{ "input" }`, `{ "row": "primaryKey" \| "label" }`, `{ "rowField" }`, `{ "formField": "/pointer" }` or `{ "formFields": { key: "/pointer" } }`. |
 | `config` | Yes | The component's fixed configuration: only keys its page (`sdk read docs/components/<Name>.md`) lists. Write `{}` when none. |
+| `marketInputNames` | Owner supplied | Input titles and localized names the installing application records for unmapped inputs. |
 | `conversationEntry` | No | For `ConversationEntry` and `AgentChat`: `{ target, prefill? or prefillKey?, submit?, newSession? }` with `target` `{ "kind": "page-default" }`, `{ "kind": "id", "id" }` or `{ "kind": "preset", "agentKind" }`. |
 
 ## Member placement (`manifest.members.<member>`)
@@ -59,6 +60,7 @@ A legacy single-panel root omits `name`, `description` and `visibility`; its `re
 | `inputs` | No | Port name → `{ "state" }`, `{ "state", "field": "primaryKey" \| "objectType" }`, `{ "literal": value }` or `{ "output": { "member", "name", "path"? } }`. The port is an input the projection declares, a read parameter its `params` leave unmapped, or an `external` state field of a nested panel. |
 | `outputs` | No | Port name → `{ "state" }`: writes the value back to that state field. The projection must declare the port in its `outputs` (or the nested panel as an `external` field), and the state field's `type` must accept the port's type. |
 | `theme` | No | `{ light?, dark? }` `--sdk-*` token overrides for this placement. |
+| `upload` | No | Stage-only FileUploadControl: `{ member, operation, input }` identifies the sibling member, local operation name and upload input pointer. It publishes `receipts` without running the operation. |
 | `readOperationInputs` | No | Read operation name → `{ parameters, draft?, bindingId? }` for an operation that reads a form draft; `draft` is `{ "slot": "<form member>" }`. |
 | `operationDrafts` | No | Write operation local name → `{ "slot": "<form member>" }`: the form member in this panel whose draft the operation submits. |
 
@@ -70,6 +72,9 @@ A legacy single-panel root omits `name`, `description` and `visibility`; its `re
 - A component's read-only outputs (`readOnlyOutputs` on its page, such as `ObjectList` `listed` and `total`) are not
   declared in the projection: read them in `panel.mjs` with `usePanelOutput(member, name)`, or pass one to another
   member as `inputs.<port>: { "output": { "member", "name", "path"? } }` (`path` is a JSON Pointer into the value).
+
+- Declare the uploader's `receipts` output and the receiving input as `upload-receipts`. Bind the whole output
+  to a `stagedFiles` read parameter. Reading preserves the same staged selection for later submission.
 
 ## Where a member's value is written
 
@@ -246,6 +251,7 @@ binds explicit sources; the shorthand has no `outputs` key.
 | `type` | No | Default owner type ID from the type table for this member's reads and operations. |
 | `target` | No | Panel state field holding the target object (or object list), or {fromSlot: true} when supplied by an enclosing Vue slot via <Projection :inputs="{ target: ref }">. |
 | `data` | No | Map the component's datum names to owner reads. Use a read name or {read, type?, params?}. Each params value is {state: stateName}, {state: stateName, field: primaryKey or objectType}, {literal: value}, {output: {member, name, path?}} for another member's read-only output, or {fromSlot: true}. |
+| `upload` | No | Stage files with FileUploadControl for a sibling operation. Set { member, operation, input } and bind the receipts output to a read parameter that accepts staged files. |
 | `operation` | No | Single operation ID from the owner's entry in the type table. |
 | `operationParams` | No | Bind input parameters for `operation` to {literal: value}, {state: fieldName}, {input: portName}, {row: 'primaryKey' \| 'label'}, {rowField: fieldKey}, {formField: '/fieldPath'}, or {formFields: {key: '/fieldPath'}}. |
 | `operations` | No | Map local operation names to owner operations (e.g. row actions on ObjectList or multiple actions on ObjectHeader). Each value is an operation ID or {operation, type?, target?, params?, draft?} where target may be 'row', {rowField: key} when the target is a field of the clicked row, {state: fieldName}, or {literal: ref}, and draft names a form member in this panel. Omit target on an ObjectList placement to address the clicked row. |

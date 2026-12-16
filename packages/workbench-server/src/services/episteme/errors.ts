@@ -2,6 +2,11 @@ import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 
 export type EpistemeErrorCode =
+  | "KNOWLEDGE_EDITOR_CONFIGURATION"
+  | "KNOWLEDGE_EDITOR_UNAVAILABLE"
+  | "KNOWLEDGE_EDITOR_FORMAT"
+  | "KNOWLEDGE_EDITOR_LIMIT"
+  | "KNOWLEDGE_EDITOR_INCOMPATIBLE"
   | "KNOWLEDGE_UPLOAD_LIMIT"
   | "KNOWLEDGE_INVALID_RESPONSE"
   | "KNOWLEDGE_ACTION_FORBIDDEN"

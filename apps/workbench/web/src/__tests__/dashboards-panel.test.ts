@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 /* eslint-disable vue/one-component-per-file */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
@@ -119,7 +120,7 @@ function buildDashboardsPanel() {
         typeTable: { objectTypes },
         components: catalogue,
       });
-      projections.set(definition.id!, {
+      projections.set(definition.id!, productProjectionSchema.parse({
         ...projection,
         id: definition.id!,
         name: memberName,
@@ -131,7 +132,7 @@ function buildDashboardsPanel() {
         revision: 1,
         createdAt: "2026-11-25T00:00:00.000Z",
         updatedAt: "2026-11-25T00:00:00.000Z",
-      });
+      }));
       return [memberName, { ...placement, target: { projectionId: definition.id! } }];
     }),
   );

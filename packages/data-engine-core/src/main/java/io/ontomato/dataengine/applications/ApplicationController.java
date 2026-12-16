@@ -58,15 +58,21 @@ public class ApplicationController {
     public record PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                     ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                     String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
-                                    Boolean allowStandalone) {
+                                    Boolean allowStandalone, String category) {
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, null, null, null, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, null, null, null, null, null);
         }
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                  String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, null, null);
+        }
+        public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
+                                 ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
+                                 String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
+                                 Boolean allowStandalone) {
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, allowStandalone, null);
         }
     }
     public record CatalogueFormTarget(String kind, String id, String objectType, String primaryKey) {}
@@ -314,6 +320,13 @@ public class ApplicationController {
     public record RelocateSourceRequest(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                         String framePanelId, ApplicationCatalog.Delivery delivery,
                                         List<String> ownedPanelIds, List<String> ownedProjectionIds) {}
+
+    @PostMapping("/internal/platform/applications/{id}/local-write")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void requireLocalWrite(@PathVariable String id, HttpServletRequest request) {
+        authentication.authenticate(request);
+        catalog.requireLocalWrite(id, current());
+    }
 
     @PostMapping("/internal/platform/applications/{id}/relocate")
     public R<ApplicationRelocation.Plan> relocateSource(@PathVariable String id, @RequestBody RelocateSourceRequest body,
