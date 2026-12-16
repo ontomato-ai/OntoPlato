@@ -13,9 +13,10 @@ on:
         type: boolean
         default: false
 
-# Only a new revision of the same PR supersedes a check run.
+# Keep the running develop check and only the latest pending push.
+# A new PR revision also cancels the previous run for that PR.
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  group: checks-${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 'develop' || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

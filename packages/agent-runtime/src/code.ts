@@ -1,6 +1,6 @@
 import { getServiceLogContext, withServiceLogContext, updateServiceLogContext } from "@ontomato/service-logging";
 import { runtimeLogger, runtimeDiagnostic } from "./logging";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   chmod,
   mkdir,
@@ -48,18 +48,24 @@ export const sourceHash = (text: string) =>
 const scopeKey = (scope: Scope, id: string) =>
   canonical([scope.hostId, scope.domainId, id]);
 
-const FORWARDED_CALLBACK_HEADERS = [
-  "accept",
-  "accept-language",
-  "authorization",
-  "content-type",
-  "idempotency-key",
-  "tk",
-  "x-correlation-id",
-  "x-ontomato-domain-id",
-  "x-ontomato-run-id",
-  "x-ontomato-session-id",
-] as const;
+const CALLBACK_HEADERS = ["accept", "accept-language", "content-type", "idempotency-key", "x-correlation-id"] as const;
+const PRAXIS_HEADERS = [...CALLBACK_HEADERS, "authorization", "tk", "x-ontomato-domain-id",
+  "x-ontomato-run-id", "x-ontomato-session-id"] as const;
+
+/** Only the host knows the upstream grant. Each worker gets a per-execution local token. */
+export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks" | "environment">, runId: string) {
+  const { ONTOMATO_TK: grant, ...secrets } = request.environment.secrets;
+  const environment = { ...request.environment.values, ...secrets };
+  delete environment.ONTOMATO_ONTOLOGY_URL;
+  delete environment.ONTOMATO_TK;
+  const ontology = request.callbacks?.ontology && grant
+    ? { baseUrl: request.callbacks.ontology, grant, runId, localToken: randomUUID() }
+    : undefined;
+  if (ontology) environment.ONTOMATO_TK = ontology.localToken;
+  return { environment, callbacks: { ontology, praxis: request.callbacks?.praxis } };
+}
+
+type CodeCallbacks = ReturnType<typeof bindCodeCallbacks>["callbacks"];
 
 async function readRequestBody(req: IncomingMessage): Promise<Buffer | undefined> {
   if (req.method === "GET" || req.method === "HEAD") return undefined;
@@ -70,8 +76,8 @@ async function readRequestBody(req: IncomingMessage): Promise<Buffer | undefined
   return chunks.length ? Buffer.concat(chunks) : undefined;
 }
 
-async function openCodeCallbackBridge(
-  callbacks: NonNullable<CodeExecutionRequest["callbacks"]>,
+export async function openCodeCallbackBridge(
+  callbacks: CodeCallbacks,
   signal: AbortSignal,
 ): Promise<{ endpoint: { host: string; port: number }; baseUrl: string; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
@@ -106,14 +112,21 @@ async function openCodeCallbackBridge(
 async function handleCodeCallback(
   req: IncomingMessage,
   res: ServerResponse,
-  callbacks: NonNullable<CodeExecutionRequest["callbacks"]>,
+  callbacks: CodeCallbacks,
   runSignal: AbortSignal,
 ): Promise<void> {
   const incomingUrl = new URL(req.url || "/", "http://127.0.0.1");
   let baseUrl: string | undefined;
+  let ontology: CodeCallbacks["ontology"];
   let suffix = "";
   if (incomingUrl.pathname === "/ontology" || incomingUrl.pathname.startsWith("/ontology/")) {
-    baseUrl = callbacks.ontology;
+    ontology = callbacks.ontology;
+    if (!ontology || req.headers.tk !== ontology.localToken) {
+      res.writeHead(403);
+      res.end("A local execution credential is required");
+      return;
+    }
+    baseUrl = ontology.baseUrl;
     suffix = incomingUrl.pathname.slice("/ontology".length) || "/";
   } else if (incomingUrl.pathname === "/praxis" || incomingUrl.pathname.startsWith("/praxis/")) {
     baseUrl = callbacks.praxis;
@@ -136,9 +149,13 @@ async function handleCodeCallback(
   target.search = incomingUrl.search;
 
   const headers = new Headers();
-  for (const name of FORWARDED_CALLBACK_HEADERS) {
+  for (const name of ontology ? CALLBACK_HEADERS : PRAXIS_HEADERS) {
     const value = req.headers[name];
     if (typeof value === "string" && value.length > 0) headers.set(name, value);
+  }
+  if (ontology) {
+    headers.set("tk", ontology.grant);
+    headers.set("X-Ontomato-Run-Id", ontology.runId);
   }
   const body = await readRequestBody(req);
   const client = new AbortController();
@@ -342,6 +359,7 @@ export class CodeExecutor {
     const directory = path.join(parent, execution.id);
     const outputs: Record<string, string> = {};
     let identity: Awaited<ReturnType<typeof workerIdentity>> | undefined;
+    const { callbacks, environment } = bindCodeCallbacks(request, execution.id);
     let callbackBridge: Awaited<ReturnType<typeof openCodeCallbackBridge>> | undefined;
     let loopbackEgress: { url: string; close: () => Promise<void> } | undefined;
     let codeSandbox: Awaited<ReturnType<typeof openCodeSandbox>> | undefined;
@@ -394,9 +412,8 @@ export class CodeExecutor {
         libraries.push(dest);
       }
 
-      const hasCallbacks = Boolean(request.callbacks?.ontology || request.callbacks?.praxis);
-      if (hasCallbacks) {
-        callbackBridge = await openCodeCallbackBridge(request.callbacks!, signal);
+      if (callbacks.ontology || callbacks.praxis) {
+        callbackBridge = await openCodeCallbackBridge(callbacks, signal);
       }
 
       let byteCount = 0;
@@ -422,12 +439,11 @@ export class CodeExecutor {
           PYTHONPATH: codeSandbox.libraryPaths.join(path.posix.delimiter),
           // Default CA trust first so explicit Action CA env vars (e.g. REQUESTS_CA_BUNDLE) are preserved.
           ...(codeSandbox.caBundlePath ? egressCaEnvironment(codeSandbox.caBundlePath) : {}),
-          ...request.environment.values,
-          ...request.environment.secrets,
-          ...(request.callbacks?.ontology && codeSandbox.callbackBaseUrl
+          ...environment,
+          ...(callbacks.ontology && codeSandbox.callbackBaseUrl
             ? { ONTOMATO_ONTOLOGY_URL: `${codeSandbox.callbackBaseUrl}/ontology` }
             : {}),
-          ...(request.callbacks?.praxis && codeSandbox.callbackBaseUrl
+          ...(callbacks.praxis && codeSandbox.callbackBaseUrl
             ? { ONTOMATO_PRAXIS_URL: `${codeSandbox.callbackBaseUrl}/praxis` }
             : {}),
           // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
@@ -491,12 +507,11 @@ export class CodeExecutor {
           TMPDIR: directory,
           // Default CA trust first so explicit Action CA env vars (e.g. REQUESTS_CA_BUNDLE) are preserved.
           ...(loopbackEgress && this.egress ? egressCaEnvironment(this.egress.caBundlePath()) : {}),
-          ...request.environment.values,
-          ...request.environment.secrets,
-          ...(request.callbacks?.ontology && callbackBridge
+          ...environment,
+          ...(callbacks.ontology && callbackBridge
             ? { ONTOMATO_ONTOLOGY_URL: `${callbackBridge.baseUrl}/ontology` }
             : {}),
-          ...(request.callbacks?.praxis && callbackBridge
+          ...(callbacks.praxis && callbackBridge
             ? { ONTOMATO_PRAXIS_URL: `${callbackBridge.baseUrl}/praxis` }
             : {}),
           // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
@@ -607,7 +622,7 @@ export class CodeExecutor {
         execution.errorMessage = "Execution workspace cleanup failed";
       }
     }
-    const secretValues = Object.values(request.environment.secrets)
+    const secretValues = [...Object.values(request.environment.secrets), callbacks.ontology?.localToken]
       .filter((value): value is string => typeof value === "string" && value.length > 0)
       .sort((left, right) => right.length - left.length);
     for (const [name, text] of Object.entries(outputs))

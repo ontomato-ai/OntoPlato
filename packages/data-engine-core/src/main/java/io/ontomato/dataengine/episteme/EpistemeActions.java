@@ -529,6 +529,15 @@ public class EpistemeActions implements NativeActionExecutor {
         if (documentId == null || documentId.isBlank()) documentId = UUID.randomUUID().toString();
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + documentId);
         var docs = jdbc.queryForList("SELECT * FROM " + table(domain, "document") + " WHERE id=? FOR UPDATE", documentId);
+        if (body.containsKey("edited_from_version_id")) {
+            var latest = jdbc.queryForList("SELECT id FROM " + table(domain, "version") + " WHERE document_id=? ORDER BY version_no DESC LIMIT 1", documentId);
+            if (docs.isEmpty() || latest.isEmpty() || !body.containsKey("expected_document_revision")
+                    || docs.getFirst().get("revision") == null
+                    || ((Number) docs.getFirst().get("revision")).intValue() != body.getIntValue("expected_document_revision")
+                    || !java.util.Objects.toString(docs.getFirst().get("current_version_id"), "").equals(body.getString("expected_current_version_id"))
+                    || !latest.getFirst().get("id").equals(body.getString("edited_from_version_id")))
+                throw refusal(lang, "EPISTEME_DOCUMENT_REVISION_CHANGED");
+        }
         String now = Instant.now().toString();
         boolean existingDocument = !docs.isEmpty();
         if (!existingDocument) {

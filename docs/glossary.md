@@ -158,6 +158,8 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 中文 | English | Source | Meaning |
 | --- | --- | --- | --- |
 | 本体增强知识库 | Ontology-enhanced knowledge base | `packages/data-engine-core/src/main/resources/applications/episteme.json` | Knowledge application |
+| 在线编辑 | Edit online | `apps/workbench/web/src/episteme/EpistemePage.vue` | Opens the configured document editor. |
+| 保存为新版本 | Save as new version | `apps/workbench/web/src/episteme/KnowledgeDocumentEditor.vue` | Saves an edited source as a draft for processing and later publication. |
 | 知识空间 | Knowledge space | `apps/workbench/web/src/episteme/text.ts` | Document and access management unit. |
 | 当前知识空间 | Current knowledge space | `apps/workbench/web/src/episteme/KnowledgeWorkspaceNav.vue` | Selected space. |
 | 知识空间权限与范围 | Knowledge space access and scope | `apps/workbench/web/src/episteme/EpistemePage.vue` | Space settings. |

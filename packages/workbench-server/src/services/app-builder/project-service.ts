@@ -65,8 +65,8 @@ import {
 } from "./project-store";
 import {
   APPLICATION_SOURCE_FILE, PANELS_SOURCE_DIR, applicationDirectPanelIds, computeLiveFingerprint,
-  detectConflictMarkers, diffFingerprints, panelDirectReferences, parseApplicationSource, serializeApplicationSource,
-  sha256Canonical,
+  detectConflictMarkers, diffFingerprints, panelDirectReferences, parseApplicationSource, readStoredApplicationSource,
+  serializeApplicationSource, sha256Canonical,
   type ApplicationSourceManifest, type DriftReport,
 } from "./source-codec";
 import { tForLocale as builderOperationText } from "../../i18n";
@@ -136,6 +136,8 @@ export interface BuilderPreviewEntry {
 export interface BuilderProjectDetail extends BuilderProjectSummary {
   sourceKind: "panel" | "empty";
   materialized: boolean;
+  managed?: boolean;
+  managedReason?: string;
   headCommit: string | null;
   openPath: string | null;
   managePath: string | null;
@@ -147,6 +149,22 @@ export interface BuilderProjectDetail extends BuilderProjectSummary {
   foreignProjectionIds: string[];
   currentReleaseId: string | null;
 }
+
+export interface BuilderPublishEntryChoice {
+  id: string;
+  label: string;
+  path: string;
+}
+
+export type BuilderPublishEntryChoices =
+  | {
+      kind: "entries";
+      commit: string;
+      entries: BuilderPublishEntryChoice[];
+      initialOpenEntryIds?: string[];
+    }
+  | { kind: "missing" }
+  | { kind: "invalid"; reason: string };
 
 /** Why the publish form cannot submit. Publishing reads committed history and is not blocked by active runs. */
 export function builderPublishBlock(detail: BuilderProjectDetail) {
@@ -376,8 +394,13 @@ function previewEntriesFromManifest(manifest: ApplicationSourceManifest, locale?
 }
 
 /** Reads application identity and workspace status without traversing source files or live definitions. */
-export async function getBuilderProjectStatus(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
-  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+export async function getBuilderProjectStatus(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+  options: { localWrite?: boolean } = {},
+) {
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true, ...options });
   return readBuilderProjectStatus(ctx, credentials.locale);
 }
 
@@ -467,6 +490,8 @@ export async function readBuilderProjectDetail(
     canEditEntries: live?.applicationMeta.canEditEntries ?? false,
     sourceKind,
     materialized: project !== null,
+    ...(live?.applicationMeta.managed && { managed: true }),
+    ...(live?.applicationMeta.managedReason !== undefined && { managedReason: live.applicationMeta.managedReason }),
     headCommit: workspace?.headCommit ?? null,
     openPath: live ? (live.applicationMeta.entryHome ?? live.applicationMeta.entryPath) : null,
     managePath: live ? `/ontology/applications/detail?selected=${encodeURIComponent(appId)}&tab=permissions` : null,
@@ -706,6 +731,52 @@ export async function readBuilderCommitPage(ctx: AuthorizedProjectContext, offse
     `/v1/workspaces/${ctx.project.workspaceId}/commits?${new URLSearchParams({ offset: String(offset), limit: String(limit + 1) })}`,
   )) as WorkspaceCommitPage;
   return { items: page.items.slice(0, limit), hasMore: page.items.length > limit };
+}
+
+export async function readBuilderCommitEntryChoices(
+  ctx: AuthorizedProjectContext,
+  commit: string | null,
+  locale?: string,
+): Promise<BuilderPublishEntryChoices> {
+  if (!ctx.project || !commit) return { kind: "missing" };
+  const tree = (await ctx.runtime.request(
+    `/v1/workspaces/${ctx.project.workspaceId}/tree?${new URLSearchParams({ commit })}`,
+  )) as WorkspaceTree;
+  if (!tree.files.some(file => file.path === APPLICATION_SOURCE_FILE)) {
+    return { kind: "missing" };
+  }
+  const params = new URLSearchParams({ path: APPLICATION_SOURCE_FILE, commit });
+  const bytes = await ctx.runtime.bytes(`/v1/workspaces/${ctx.project.workspaceId}/files/content?${params}`);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(bytes.toString("utf8"));
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return { kind: "invalid", reason: tForLocale(locale, "panels.appBuilder.sourceInvalidJson", { path: APPLICATION_SOURCE_FILE }) };
+    }
+    throw error;
+  }
+  let parsed: ApplicationSourceManifest;
+  try {
+    parsed = readStoredApplicationSource(raw);
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { kind: "invalid", reason: tForLocale(locale, "panels.appBuilder.sourceInvalidSchema") };
+    }
+    throw error;
+  }
+  const resolvedLocale = resolveLocale(locale);
+  const entries = parsed.panelUses.map(use => ({
+    id: use.id,
+    label: localizedApplicationText(use.names, resolvedLocale) ?? use.id,
+    path: use.path,
+  }));
+  return {
+    kind: "entries",
+    commit,
+    entries,
+    ...(parsed.initialOpenEntryIds !== undefined && { initialOpenEntryIds: parsed.initialOpenEntryIds }),
+  };
 }
 
 export async function readBuilderSourceDiff(ctx: AuthorizedProjectContext, target: string) {
@@ -953,10 +1024,10 @@ async function applyPanelSourceToPlatform(
   panels: Array<{ id: string; input: ProductPanelInput }>,
   projections: Array<{ id: string; input: ProductProjectionInput }>,
   assets: readonly ApplicationAssetRecord[],
-  overrides?: { name?: string; icon?: string },
+  overrides?: { name?: string; icon?: string; initialOpenEntryIds?: string[] },
 ): Promise<BuilderPublication> {
-  const { initialOpenEntryIds: requestedOpenEntries, ...definition } = manifest;
-  const initialOpenEntryIds = isPublished ? null : requestedOpenEntries;
+  const { initialOpenEntryIds: manifestOpenEntries, ...definition } = manifest;
+  const initialOpenEntryIds = isPublished ? null : (overrides?.initialOpenEntryIds ?? manifestOpenEntries);
   if (initialOpenEntryIds === undefined) {
     throw new HttpError(
       400,
@@ -1156,7 +1227,7 @@ export async function publishApplicationBuilderSource(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
-  input: { commit?: string | null; name?: string; icon?: string },
+  input: { commit?: string | null; name?: string; icon?: string; initialOpenEntryIds?: string[] },
 ): Promise<BuilderPublication> {
   if (credentials.headers?.[AGENT_EXECUTION_HEADER] !== undefined) {
     if (credentials.executionKind === "preview") {
@@ -1236,7 +1307,11 @@ export async function publishApplicationBuilderSource(
     parsed.panels,
     parsed.projections,
     parsed.assets,
-    { name: input.name, icon: input.icon },
+    {
+      name: input.name,
+      icon: input.icon,
+      ...(input.initialOpenEntryIds !== undefined && { initialOpenEntryIds: input.initialOpenEntryIds }),
+    },
   );
 }
 

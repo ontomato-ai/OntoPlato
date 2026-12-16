@@ -2,7 +2,11 @@ export { EgressCertificateAuthority, type LeafCredentials } from "./ca";
 export {
   classifyIpAddress,
   defaultHostResolver,
+  detectDeploymentContainerSubnets,
+  extractInterfaceSubnets,
+  normalizeProtectedSubnets,
   validateAndResolveEgressTarget,
+  type ContainerNetworkDetectionDeps,
   type HostResolver,
   type IpClassification,
   type ResolvedAddress,

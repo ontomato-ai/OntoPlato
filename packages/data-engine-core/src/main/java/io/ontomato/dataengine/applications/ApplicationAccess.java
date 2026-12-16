@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -62,6 +63,14 @@ public class ApplicationAccess {
         return marketInstallations.list(domainId).stream().flatMap(item -> item.facts().products().stream())
                 .filter(product -> Kind.APPLICATION.name().equals(product.kind()) && "installed".equals(product.ownership()))
                 .map(MarketInstallationStore.Product::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    boolean isManagedApplication(String domainId, String applicationId) {
+        return domainId != null && marketInstallations.isManagedProduct(domainId, Kind.APPLICATION.name(), applicationId);
+    }
+
+    String managedApplicationReason(Locale locale) {
+        return MarketInstallationStore.managedMessage(locale);
     }
 
     void requireProductWrite(JSONObject app, UUID installationId) {

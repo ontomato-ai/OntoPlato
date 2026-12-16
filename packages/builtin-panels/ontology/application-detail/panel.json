@@ -43,6 +43,13 @@
           "type": "boolean"
         },
         "default": false
+      },
+      "publishDialog": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
       }
     },
     "members": {
@@ -165,6 +172,29 @@
         "name": "应用详情 · 复制应用表单",
         "description": "基于当前应用的允许复制入口声明与面板引用创建应用副本。",
         "id": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a22"
+      },
+      "publishForm": {
+        "component": "ObjectForm",
+        "type": "platform:Application",
+        "data": {
+          "createForm": {
+            "read": "builderPublishForm",
+            "params": {
+              "appId": {
+                "state": "selected",
+                "field": "primaryKey"
+              }
+            }
+          }
+        },
+        "operation": "applications.publishBuilderSource",
+        "config": {
+          "actions": "footer",
+          "submitLabel": "action.publish"
+        },
+        "name": "应用详情 · 发布应用表单",
+        "description": "与应用构建共用同一属主描述发布表单与发布操作，选择已提交版本发布当前应用。",
+        "id": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a24"
       },
       "save": {
         "component": "ObjectForm",
@@ -436,6 +466,7 @@
         "panel.name": "应用详情",
         "action.back": "返回应用",
         "action.openApp": "打开应用",
+        "action.publish": "发布",
         "action.copy": "复制",
         "action.retry": "重试",
         "action.edit": "编辑",
@@ -448,6 +479,7 @@
         "detail.readonlyTitle": "应用信息",
         "detail.declarationJson": "完整公开声明（JSON）",
         "copy.title": "复制应用",
+        "publish.title": "发布应用",
         "copy.suffix": "{name}（副本）",
         "tab.identity": "基本信息",
         "tab.entries": "入口",
@@ -493,6 +525,7 @@
         "panel.name": "Application detail",
         "action.back": "Back to applications",
         "action.openApp": "Open application",
+        "action.publish": "Publish",
         "action.copy": "Copy",
         "action.retry": "Retry",
         "action.edit": "Edit",
@@ -505,6 +538,7 @@
         "detail.readonlyTitle": "Application details",
         "detail.declarationJson": "Full public declaration (JSON)",
         "copy.title": "Copy application",
+        "publish.title": "Publish application",
         "copy.suffix": "{name} (Copy)",
         "tab.identity": "Basics",
         "tab.entries": "Entries",
@@ -550,6 +584,7 @@
         "panel.name": "應用詳情",
         "action.back": "返回應用",
         "action.openApp": "開啟應用",
+        "action.publish": "發布",
         "action.copy": "複製",
         "action.retry": "重試",
         "action.edit": "編輯",
@@ -562,6 +597,7 @@
         "detail.readonlyTitle": "應用資訊",
         "detail.declarationJson": "完整公開聲明（JSON）",
         "copy.title": "複製應用",
+        "publish.title": "發布應用",
         "copy.suffix": "{name}（副本）",
         "tab.identity": "基本資訊",
         "tab.entries": "入口",
@@ -607,6 +643,7 @@
         "panel.name": "アプリ詳細",
         "action.back": "アプリ一覧に戻る",
         "action.openApp": "アプリを開く",
+        "action.publish": "公開",
         "action.copy": "複製",
         "action.retry": "再試行",
         "action.edit": "編集",
@@ -619,6 +656,7 @@
         "detail.readonlyTitle": "アプリ情報",
         "detail.declarationJson": "公開宣言の全文（JSON）",
         "copy.title": "アプリを複製",
+        "publish.title": "アプリを公開",
         "copy.suffix": "{name}（コピー）",
         "tab.identity": "基本情報",
         "tab.entries": "入口",
@@ -664,6 +702,7 @@
         "panel.name": "تفاصيل التطبيق",
         "action.back": "العودة إلى التطبيقات",
         "action.openApp": "فتح التطبيق",
+        "action.publish": "نشر",
         "action.copy": "نسخ",
         "action.retry": "إعادة المحاولة",
         "action.edit": "تحرير",
@@ -676,6 +715,7 @@
         "detail.readonlyTitle": "معلومات التطبيق",
         "detail.declarationJson": "التعريف العام الكامل (JSON)",
         "copy.title": "نسخ التطبيق",
+        "publish.title": "نشر التطبيق",
         "copy.suffix": "{name} (نسخة)",
         "tab.identity": "المعلومات الأساسية",
         "tab.entries": "المداخل",
@@ -721,6 +761,7 @@
         "panel.name": "Détails de l'application",
         "action.back": "Retour aux applications",
         "action.openApp": "Ouvrir l'application",
+        "action.publish": "Publier",
         "action.copy": "Copier",
         "action.retry": "Réessayer",
         "action.edit": "Modifier",
@@ -733,6 +774,7 @@
         "detail.readonlyTitle": "Informations sur l'application",
         "detail.declarationJson": "Déclaration publique complète (JSON)",
         "copy.title": "Copier l'application",
+        "publish.title": "Publier l'application",
         "copy.suffix": "{name} (copie)",
         "tab.identity": "Informations générales",
         "tab.entries": "Entrées",
@@ -778,6 +820,7 @@
         "panel.name": "Anwendungsdetails",
         "action.back": "Zurück zu Anwendungen",
         "action.openApp": "Anwendung öffnen",
+        "action.publish": "Veröffentlichen",
         "action.copy": "Kopieren",
         "action.retry": "Erneut versuchen",
         "action.edit": "Bearbeiten",
@@ -790,6 +833,7 @@
         "detail.readonlyTitle": "Anwendungsinformationen",
         "detail.declarationJson": "Vollständige öffentliche Deklaration (JSON)",
         "copy.title": "Anwendung kopieren",
+        "publish.title": "Anwendung veröffentlichen",
         "copy.suffix": "{name} (Kopie)",
         "tab.identity": "Grunddaten",
         "tab.entries": "Einstiege",
@@ -835,6 +879,7 @@
         "panel.name": "Dettagli applicazione",
         "action.back": "Torna alle applicazioni",
         "action.openApp": "Apri applicazione",
+        "action.publish": "Pubblica",
         "action.copy": "Copia",
         "action.retry": "Riprova",
         "action.edit": "Modifica",
@@ -847,6 +892,7 @@
         "detail.readonlyTitle": "Informazioni sull'applicazione",
         "detail.declarationJson": "Dichiarazione pubblica completa (JSON)",
         "copy.title": "Copia applicazione",
+        "publish.title": "Pubblica applicazione",
         "copy.suffix": "{name} (copia)",
         "tab.identity": "Informazioni di base",
         "tab.entries": "Ingressi",

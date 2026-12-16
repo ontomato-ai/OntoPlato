@@ -123,12 +123,20 @@ public class MarketInstallationStore {
                 this::read, domainId, kind, id);
     }
 
+    public boolean isManagedProduct(String domainId, String kind, String id) {
+        return !findByProduct(domainId, kind, id).isEmpty();
+    }
+
+    public static String managedMessage(Locale locale) {
+        return GovernancePanelCopy.of(locale != null ? locale.toLanguageTag() : "en").get("market.installation.managed");
+    }
+
     /** A market writer can change its own products only. Ordinary writes have no installation identity. */
     public void requireProductWrite(String domainId, String kind, String id, UUID writingInstallationId) {
         if (findByProduct(domainId, kind, id).stream()
                 .anyMatch(installation -> !installation.instanceId().equals(writingInstallationId))) {
             throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_INSTALLATION_MANAGED",
-                    GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()).get("market.installation.managed"));
+                    managedMessage(LocaleContextHolder.getLocale()));
         }
     }
 

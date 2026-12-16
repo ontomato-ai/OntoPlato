@@ -205,6 +205,7 @@ POST /episteme/candidates	login-or-service-token	handler-owned
 POST /episteme/check-object	login-or-service-token	handler-owned
 POST /episteme/claim-current	login-or-service-token	handler-owned
 POST /episteme/document-deletion-preview	login-or-service-token	handler-owned
+POST /episteme/document-edit-context	login-or-service-token	handler-owned
 POST /episteme/document-graph	login-or-service-token	handler-owned
 POST /episteme/document-links	login-or-service-token	handler-owned
 POST /episteme/egress	login-or-service-token	handler-owned
@@ -237,6 +238,7 @@ POST /function/save	login-or-service-token	handler-owned
 POST /internal/agent-execution/prepare-setting	login-or-service-token	service-token
 POST /internal/agent-execution/resolve	login-or-service-token	service-token
 POST /internal/agent-execution/validate-setting	login-or-service-token	service-token
+POST /internal/ontology/query/vector-attachment	login-or-service-token	python-execution-grant:read/write/trial+DETAIL+row+current-scope-attachment
 POST /internal/panel/business-knowledge/approve	login-or-service-token	domain-operation:business-knowledge.change
 POST /internal/panel/business-knowledge/inspect-delete	login-or-service-token	domain-operation:business-knowledge.read
 POST /internal/panel/business-knowledge/record	login-or-service-token	domain-operation:business-knowledge.read

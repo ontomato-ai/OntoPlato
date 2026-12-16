@@ -185,7 +185,7 @@ public class PythonExecuteServiceImpl implements PythonExecuteService {
             stderr,
             grants.queryError(authority.domainId(), id),
             snapshot.getString("egressDenialMessage"),
-            files.stream().map(file -> file.get("path")).toList()));
+            files.stream().map(file -> file.get("path")).toList(), lang));
         result.setResult(null);
       }
       if (outputs.contains("query-status.json")) {

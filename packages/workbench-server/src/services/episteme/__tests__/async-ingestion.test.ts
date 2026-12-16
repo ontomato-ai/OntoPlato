@@ -53,3 +53,17 @@ it("reads v2 node progress and work item errors instead of empty legacy steps", 
   run.workItems.push({ error: "Extraction connection failed" });
   expect(await listIngestions(caller, "space1")).toMatchObject([{ completedSteps: 1, totalSteps: 4, error: "Extraction connection failed" }]);
 });
+
+it("reuses an edited version's queued ingestion receipt after an interrupted save acknowledgement", async () => {
+  mocks.post.mockImplementation(async (_name: string, _url: string, body: { kind: string }) => ({ text: JSON.stringify(body.kind === "version"
+    ? [{ id: "ver1", parse_revision: 0, run_ref: "run1" }] : [{ id: "doc1", revision: 0 }]) }));
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith("/episteme/configuration")) return Response.json({ actions: { register: "reg" } });
+    if (url.endsWith("/runs/run1")) return Response.json({ id: "run1", status: "running", actsOn: [{ targetClass: "episteme_document", targetId: "doc1" }] });
+    if (url.endsWith("/action/execute")) return Response.json({ success: true, data: { result: JSON.stringify({ answer: { document_id: "doc1", version_id: "ver1", duplicate: true } }) } });
+    throw new Error("A retry must not enqueue another ingestion workflow");
+  });
+  vi.stubGlobal("fetch", fetch);
+  expect(await uploadKnowledge(caller, new Uint8Array([1]), "guide.md", { edited_from_version_id: "old" }, "retry", true))
+    .toMatchObject({ runId: "run1", state: "running" });
+});

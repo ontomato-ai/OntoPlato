@@ -115,6 +115,27 @@ class EpistemeRefusalAndUpdatedAtTest {
                 zhTw.get("Episteme.errors.EPISTEME_FILE_TOO_LARGE"));
     }
 
+    @Test void editedSourcesRejectStalePublicationOrNewerDraftBeforeStoringBytes() {
+        for (int conflict = 0; conflict < 3; conflict++) {
+            var jdbc = mock(JdbcTemplate.class);
+            var actions = new EpistemeActions(jdbc, noopTransactions(), mock(ActionDao.class), mock(FunctionDao.class),
+                mock(AdminService.class), mock(EpistemeAuthority.class), mock(EpistemeReadService.class), mock(EpistemeExtraction.class));
+            actions.setLangService((language, key) -> key);
+            when(jdbc.queryForList(contains("episteme_space"), eq("space"))).thenReturn(List.of(Map.of("scope_type", "personal")));
+            when(jdbc.queryForList(contains("SELECT * FROM"), eq("doc"))).thenReturn(List.of(Map.of(
+                "revision", conflict == 0 ? 4 : 3, "current_version_id", conflict == 1 ? "v2" : "v1", "space_id", "space", "state", "active")));
+            when(jdbc.queryForList(contains("ORDER BY version_no"), eq("doc"))).thenReturn(List.of(Map.of("id", conflict == 2 ? "v2" : "v1")));
+            var body = JSONObject.of("space_id", "space", "document_id", "doc", "filename", "guide.md", "title", "Guide",
+                "bytes", Base64.getEncoder().encodeToString("new source".getBytes()), "edited_from_version_id", "v1",
+                "expected_document_revision", 3, "expected_current_version_id", "v1");
+            var params = JSONObject.of("document_id", "doc", "idempotency_key", "edit", "payload", body.toJSONString());
+            var refusal = assertThrows(OwnerRefusal.class, () -> actions.executeAdmitted(nativeAction("domain-a", "register"), params,
+                "en", user(), ExecutionTarget.LIVE, new AuthorizationService.Standalone()));
+            assertEquals("EPISTEME_DOCUMENT_REVISION_CHANGED", refusal.code());
+            verify(jdbc, never()).update(contains("INSERT INTO"), any(Object[].class));
+        }
+    }
+
     @Test void publishRefusesProcessingAndFailedVersionsWithLangServiceMessages() throws Exception {
         var jdbc = mock(JdbcTemplate.class);
         var authority = mock(EpistemeAuthority.class);

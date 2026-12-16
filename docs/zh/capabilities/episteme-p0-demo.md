@@ -219,3 +219,11 @@ EPISTEME_BASE_URL=http://127.0.0.1:3000 node scripts/episteme-acceptance.mjs
 
 - [本体增强知识库接口](../reference/episteme-kernel.md)
 - [既往 P0 实现与验收记录](../../design/EPISTEME-P0.md)
+
+## 在线编辑原文
+
+安装兼容的域内文档编辑组件后，在 Workbench 的环境变量中配置 `EPISTEME_DOCUMENT_EDITORS`，值为域 ID 到组件 ID 的 JSON 映射，例如 `{"example-domain":"domain-component:11111111-1111-4111-8111-111111111111"}`，并重启 Workbench。组件须声明 `documentFile`、`mode`、`exportRequest` 属性和 `document-status`、`document-exported` 事件；由已授权的组件读取接口提供当前 revision，不绑定特定环境的固定 ID。组件单独安装，不随平台打包其第三方编辑引擎；部署者需核对组件与引擎的许可和源码提供要求。
+
+有知识贡献权限的用户可在最新文档版本详情中选择 **在线编辑**。首期支持 Markdown、TXT（最多 2 MiB）和 DOCX（最多 10 MiB）；历史版本、下线文档和其他格式不提供编辑入口。只读引用视图继续使用原有预览。
+
+选择 **保存为新版本** 后，完整文件进入解析和索引流程，保留原生效版本，处理完成后从文档详情发布。保存前会重新检查权限，并在注册新版本的事务内校验文档修订、当前生效版本和最新草稿，拒绝覆盖他人的更新。旧分段的手工修正不会套用到新原文；保存失败时编辑内容保留，可下载已导出的副本。未保存离开会提示；没有服务器自动保存或多人协作。DOCX 复杂版式应以真实文档验收，48 MB 等大型文档继续使用下载、离线修改、上传新版本流程。

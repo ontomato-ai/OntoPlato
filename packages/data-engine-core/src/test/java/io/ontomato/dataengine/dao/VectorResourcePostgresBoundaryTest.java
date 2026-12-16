@@ -125,11 +125,11 @@ class VectorResourcePostgresBoundaryTest extends PostgresTestDatabase {
         assertTrue(r1.getPath().startsWith(longLogicalD1 + "/"));
         assertTrue(Files.isRegularFile(directory.resolve(r1.getPath())));
         String file1 = Path.of(r1.getPath()).getFileName().toString();
-        assertEquals("alpha.pdf", dao.storedFileName(longLogicalD1, file1));
-        assertEquals("beta.pdf", dao.storedFileName(
+        assertEquals("alpha.pdf", dao.browserFile(longLogicalD1, file1).name());
+        assertEquals("beta.pdf", dao.browserFile(
                 VectorResourceNaming.logicalName(longClass, "attachments", "1002"),
-                Path.of(r2.getPath()).getFileName().toString()));
-        assertEquals("hl.pdf", dao.storedFileName(hLongLogicalD1, Path.of(rHLong.getPath()).getFileName().toString()));
+                Path.of(r2.getPath()).getFileName().toString()).name());
+        assertEquals("hl.pdf", dao.browserFile(hLongLogicalD1, Path.of(rHLong.getPath()).getFileName().toString()).name());
 
         // Cross-domain find is completely isolated.
         assertEquals(List.of(r1.getId()), dao.find("q", 10, longClass, "attachments", "1001").stream().map(VectorResource::getId).toList());

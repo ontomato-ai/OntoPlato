@@ -67,3 +67,31 @@ it("retries a failed version with its stored source and chunk settings", async (
   expect(denied.status).toBe(409);
   expect(upload).toHaveBeenCalledTimes(1);
 });
+
+it("sends edited multipart bytes and the exact base snapshot through the existing version owner", async () => {
+  const editor = await import("../../../services/episteme/document-editor");
+  const save = vi.spyOn(editor, "saveKnowledgeEdit").mockResolvedValue({ version_id: "next", state: "pending" });
+  const form = new FormData();
+  form.append("file", new File(["edited"], "guide.md", { type: "text/markdown" }));
+  const snapshot = { version_id: "v1", revision: 2, current_version_id: "v1" };
+  form.append("base", JSON.stringify(snapshot));
+  const response = await fetch(`${base}/episteme/documents/doc/edited`, { method: "POST", headers: { "Idempotency-Key": "save-edit" }, body: form });
+  expect(response.status).toBe(202);
+  expect(save.mock.calls[0][0]).toMatchObject({ domainId: "domain-a", userId: "alice" });
+  expect(save.mock.calls[0][2]).toEqual(snapshot);
+  expect(new TextDecoder().decode(save.mock.calls[0][3].bytes)).toBe("edited");
+  expect(save.mock.calls[0][3].filename).toBe("guide.md");
+});
+
+it("rejects edited multipart requests that omit the base revision or attach multiple files", async () => {
+  const editor = await import("../../../services/episteme/document-editor");
+  const save = vi.spyOn(editor, "saveKnowledgeEdit");
+  for (const multiple of [false, true]) {
+    const form = new FormData(); form.append("file", new Blob(["edit"]), "guide.md");
+    if (multiple) form.append("file", new Blob(["other"]), "other.md");
+    form.append("base", JSON.stringify({ version_id: "v1" }));
+    const response = await fetch(`${base}/episteme/documents/doc/edited`, { method: "POST", headers: { "Idempotency-Key": "save-edit" }, body: form });
+    expect(response.status).toBe(400);
+  }
+  expect(save).not.toHaveBeenCalled();
+});

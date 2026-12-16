@@ -32,6 +32,7 @@ class ActionRuntimeGrantBoundaryTest {
     private static final String QUERY = "/ontology/query/execute-dsl";
     private static final String WRITE = "/writeFunctionOperation/update";
     private static final ActionRuntimeGrant.Row ROW = new ActionRuntimeGrant.Row("Order", "order-7");
+    private static final String READ_FILE = "/internal/ontology/query/vector-attachment";
     private static final User ACTOR = new QueryAccessService.GrantUser("operator", "domain");
 
     private final UUID run = UUID.randomUUID();
@@ -56,21 +57,21 @@ class ActionRuntimeGrantBoundaryTest {
     void abcRuntimeCallbacksRecheckTheDeclaredActionAndCurrentTargetBeforeBothReadsAndWrites() throws Exception {
         var action = new ActionRuntimeGrant("domain", "operator", "approve", ROW, null);
         var token = start(action, ExecutionTarget.LIVE, List.of("Order"));
-        for (String path : List.of(QUERY, WRITE)) {
+        for (String path : List.of(QUERY, READ_FILE, WRITE)) {
             var request = request(path, token);
             var response = new MockHttpServletResponse();
             var chain = mock(FilterChain.class);
             filter.doFilter(request, response, chain);
             verify(chain).doFilter(request, response);
         }
-        verify(owner, times(2)).requireCurrent(same(ACTOR), eq(action),
+        verify(owner, times(3)).requireCurrent(same(ACTOR), eq(action),
                 argThat(execution -> execution.mode() == ExecutionTarget.Mode.LIVE
                         && execution.classScopeMode() == ExecutionTarget.ClassScopeMode.CALLER
                         && execution.classNames().isEmpty()));
 
         doThrow(new OwnerRefusal("ACTION_TARGET_OUT_OF_SCOPE", "The target no longer belongs to this actor"))
                 .when(owner).requireCurrent(same(ACTOR), eq(action), any());
-        for (String path : List.of(QUERY, WRITE)) {
+        for (String path : List.of(QUERY, READ_FILE, WRITE)) {
             var response = reject(request(path, token), 403);
             assertTrue(response.getContentAsString().contains("ACTION_TARGET_OUT_OF_SCOPE"));
         }
@@ -144,6 +145,13 @@ class ActionRuntimeGrantBoundaryTest {
         var emptySandbox = ExecutionTarget.actionTrial("empty-sample", List.of(), deadline);
         when(contexts.requireActionTrial("empty-sample", "operator", "domain")).thenReturn(emptySandbox);
         var emptyTrialToken = start(computation, emptySandbox, List.of());
+        var download = new MockHttpServletRequest("GET", "/vectorResource/resource/vector-Order-files-domain/item.pdf");
+        download.addHeader("tk", token);
+        download.addHeader("X-Ontomato-Run-Id", run.toString());
+        reject(download, 403);
+        var attachment = grants.verifyRequest(token, run.toString(), "POST", READ_FILE);
+        assertEquals(sandbox, QueryGrantService.target(attachment));
+        reject(request(READ_FILE, emptyTrialToken), 403);
         reject(request(QUERY, emptyTrialToken), 403);
         reject(request(WRITE, emptyTrialToken), 403);
     }

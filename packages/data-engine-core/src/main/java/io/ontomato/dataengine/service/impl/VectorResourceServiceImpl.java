@@ -13,6 +13,10 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.VectorResource;
 import io.ontomato.dataengine.config.BusinessConfig;
+import io.ontomato.dataengine.config.DataRagConfig;
+import io.ontomato.dataengine.dao.VectorResourceNaming;
+import io.ontomato.dataengine.service.DataSandboxService;
+import io.ontomato.dataengine.util.HttpRequestUtil;
 import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
@@ -32,6 +36,11 @@ public class VectorResourceServiceImpl implements VectorResourceService {
 	@Autowired
 	private VectorResourceDao vectorResourceDao;
 
+	@Autowired
+	private DataSandboxService dataSandboxes;
+
+	@Autowired
+	private DataRagConfig dataRagConfig;
 
 	@Autowired
 	private DataAdapterRegistry dataAdapterRegistry;
@@ -278,13 +287,60 @@ public class VectorResourceServiceImpl implements VectorResourceService {
 	}
 
 	@Override
-	public File getFile(String indexName, String fileName) {
-		return vectorResourceDao.getFile(indexName, fileName);
+	public VectorResource.StoredFile download(String indexName, String fileId) throws Exception {
+		var stored = vectorResourceDao.browserFile(indexName, fileId);
+		if (stored == null) return null;
+		String domain = VectorResourceNaming.extractDomainId(indexName);
+		String cls = stored.className(), attr = stored.attrName();
+		if (!VectorResourceNaming.logicalName(cls, attr, domain).equals(VectorResourceNaming.parsePathLogicalName(stored.path())))
+			return null;
+		var rule = jsonRuleDao.adapterView(domain);
+		var adapter = dataAdapterRegistry.create(businessConfigService.get(domain), rule);
+		try {
+			var definition = requireClassDef(cls, rule);
+			requireVectorAttr(definition, attr);
+			var references = adapter.queryVectorAttr(definition, attr, stored.objectId());
+			return attached(stored, cls, attr, stored.objectId(), references);
+		} catch (IllegalArgumentException missingObjectOrAttribute) {
+			return null;
+		}
 	}
 
 	@Override
-	public String storedFileName(String indexName, String fileName) {
-		return vectorResourceDao.storedFileName(indexName, fileName);
+	public File readAttachment(String domainId, String sandboxId, String className, String attrName,
+			String objectId, String fileId, Object currentReferences) {
+		var rule = jsonRuleDao.adapterView(domainId);
+		requireVectorAttr(requireClassDef(className, rule), attrName);
+		String index;
+		if (sandboxId == null) {
+			index = VectorResourceNaming.logicalName(className, attrName, domainId);
+		} else {
+			var target = dataSandboxes.resolveTarget(sandboxId, domainId);
+			var adapter = dataAdapterRegistry.create(businessConfigService.get(domainId), rule).forSandbox(target);
+			index = target.vectorTable(className, attrName);
+			objectId = adapter.sandboxObjectId(sandboxId, className, objectId);
+			className = adapter.sandboxClassName(sandboxId, className);
+		}
+		var stored = vectorResourceDao.storedFile(index, fileId, sandboxId != null);
+		var match = attached(stored, className, attrName, objectId, currentReferences);
+		return match == null ? null : match.file();
+	}
+
+	/** Both browser downloads and scoped reads require the registered owner and a current attachment. */
+	private VectorResource.StoredFile attached(VectorResource.StoredFile stored, String cls, String attr,
+			String objectId, Object currentReferences) {
+		if (stored == null || !cls.equals(stored.className()) || !attr.equals(stored.attrName())
+				|| !objectId.equals(stored.objectId())) return null;
+		JSONArray references = currentReferences instanceof List<?> list ? new JSONArray(list)
+				: DslUtil.parseVectorAttr(currentReferences);
+		for (int i = 0; i < references.size(); i++) {
+			// Migrated rows can contain serialized objects inside the array.
+			JSONObject ref = references.getJSONObject(i);
+			String path = ref.getString("path");
+			if (stored.path().equals(path) || HttpRequestUtil.vectorResourceUrl(dataRagConfig, stored.path()).equals(path))
+				return stored;
+		}
+		return null;
 	}
 
 }

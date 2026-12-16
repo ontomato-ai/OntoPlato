@@ -264,6 +264,85 @@ export function classifyIpAddress(ip: string): IpClassification {
   return "always_blocked";
 }
 
+function ipv4SubnetMask(prefix: number): number {
+  return prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - prefix)) >>> 0);
+}
+
+function parseIpCidrParts(raw: string): ParsedIpCidr | null {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (trimmed.includes("/")) {
+    const parts = trimmed.split("/");
+    if (parts.length !== 2) return null;
+    const [addrPart, prefixPart] = parts as [string, string];
+    if (!STRICT_PREFIX_RE.test(prefixPart)) return null;
+    const prefix = Number(prefixPart);
+    const ipv4 = parseIpv4Strict(addrPart);
+    if (ipv4 && prefix >= 1 && prefix <= 32) {
+      const mask = ipv4SubnetMask(prefix);
+      const network = (ipv4.value & mask) >>> 0;
+      return { family: 4, network, prefix, canonical: `${formatIpv4Int(network)}/${prefix}` };
+    }
+    const ipv6 = parseIpv6Strict(addrPart);
+    if (ipv6 && !ipv6.ipv4Mapped && prefix >= 1 && prefix <= 128) {
+      const shift = BigInt(128 - prefix);
+      const network = (ipv6.value >> shift) << shift;
+      const groups: number[] = [];
+      for (let i = 7; i >= 0; i--) {
+        groups.push(Number((network >> BigInt(i * 16)) & 0xffffn));
+      }
+      return { family: 6, network, prefix, canonical: `${formatIpv6Groups(groups)}/${prefix}` };
+    }
+    return null;
+  }
+  const ipv4 = parseIpv4Strict(trimmed);
+  if (ipv4) return { family: 4, network: ipv4.value, prefix: 32, canonical: `${ipv4.canonical}/32` };
+  const ipv6 = parseIpv6Strict(trimmed);
+  if (ipv6 && !ipv6.ipv4Mapped) {
+    return { family: 6, network: ipv6.value, prefix: 128, canonical: `${ipv6.canonical}/128` };
+  }
+  return null;
+}
+
+function matchesParsedCidr(ip: ParsedIpLiteral, cidr: ParsedIpCidr): boolean {
+  if (ip.family !== cidr.family) return false;
+  if (ip.family === 4 && cidr.family === 4) {
+    return ((ip.value & ipv4SubnetMask(cidr.prefix)) >>> 0) === cidr.network;
+  }
+  if (ip.family === 6 && cidr.family === 6) {
+    const shift = BigInt(128 - cidr.prefix);
+    return (ip.value >> shift) === (cidr.network >> shift);
+  }
+  return false;
+}
+
+/**
+ * Normalize an IPv4/IPv6 address or CIDR range by zeroing host bits (for example,
+ * `198.51.100.42/24` -> `198.51.100.0/24`, `2001:db8:1::4/64` -> `2001:db8:1::/64`).
+ * Rejects `/0` prefixes, IPv4-mapped IPv6 literals, and malformed inputs.
+ */
+export function normalizeIpCidr(raw: string): string | null {
+  return parseIpCidrParts(raw)?.canonical ?? null;
+}
+
+/**
+ * Returns true if `ip` (including zone-suffixed IPv6 or IPv4-mapped IPv6 addresses)
+ * falls inside the given IPv4/IPv6 CIDR range.
+ */
+export function isIpInCidr(ip: string, cidr: string): boolean {
+  const parsedCidr = parseIpCidrParts(cidr);
+  if (!parsedCidr) return false;
+  const stripped = ip.trim().toLowerCase().split("%")[0] ?? "";
+  const ipv4 = parseIpv4Strict(stripped);
+  if (ipv4) return matchesParsedCidr(ipv4, parsedCidr);
+  const ipv6 = parseIpv6Strict(stripped);
+  if (!ipv6) return false;
+  if (ipv6.ipv4Mapped) {
+    return isIpInCidr(ipv6.ipv4Mapped, cidr);
+  }
+  return matchesParsedCidr(ipv6, parsedCidr);
+}
+
 function parseRuleIpOrCidr(trimmed: string): ParsedIpCidr | null {
   if (trimmed.includes("/")) {
     const parts = trimmed.split("/");
@@ -276,7 +355,7 @@ function parseRuleIpOrCidr(trimmed: string): ParsedIpCidr | null {
       if (prefix < 1 || prefix > 32) {
         throw new Error(`Invalid CIDR '${trimmed}': IPv4 prefix length must be between 1 and 32`);
       }
-      const mask = prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - prefix)) >>> 0);
+      const mask = ipv4SubnetMask(prefix);
       const network = (ipv4.value & mask) >>> 0;
       if (network !== ipv4.value) {
         throw new Error(
@@ -565,30 +644,6 @@ interface MatchedRule {
   methodSpecificity: number;
 }
 
-function parseNormalizedRuleCidr(pattern: string): ParsedIpCidr | null {
-  if (pattern.includes("/")) {
-    const [addrPart, prefixPart] = pattern.split("/") as [string, string];
-    if (!STRICT_PREFIX_RE.test(prefixPart)) return null;
-    const prefix = Number(prefixPart);
-    const ipv4 = parseIpv4Strict(addrPart);
-    if (ipv4 && prefix >= 1 && prefix <= 32) {
-      const mask = prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - prefix)) >>> 0);
-      return { family: 4, network: (ipv4.value & mask) >>> 0, prefix, canonical: pattern };
-    }
-    const ipv6 = parseIpv6Strict(addrPart);
-    if (ipv6 && !ipv6.ipv4Mapped && prefix >= 1 && prefix <= 128) {
-      const shift = BigInt(128 - prefix);
-      return { family: 6, network: (ipv6.value >> shift) << shift, prefix, canonical: pattern };
-    }
-    return null;
-  }
-  const ipv4 = parseIpv4Strict(pattern);
-  if (ipv4) return { family: 4, network: ipv4.value, prefix: 32, canonical: pattern };
-  const ipv6 = parseIpv6Strict(pattern);
-  if (ipv6 && !ipv6.ipv4Mapped) return { family: 6, network: ipv6.value, prefix: 128, canonical: pattern };
-  return null;
-}
-
 /**
  * Match a normalized request host against a normalized rule target:
  * - Domain pattern (`example.com`) matches `example.com` and any subdomain (`api.example.com`),
@@ -599,17 +654,9 @@ function parseNormalizedRuleCidr(pattern: string): ParsedIpCidr | null {
 export function matchesEgressDomainPattern(pattern: string, host: string): number {
   const hostIp = parseIpLiteral(host);
   if (hostIp) {
-    const ruleCidr = parseNormalizedRuleCidr(pattern);
-    if (!ruleCidr || ruleCidr.family !== hostIp.family) return -1;
-    if (hostIp.family === 4 && ruleCidr.family === 4) {
-      const mask = ruleCidr.prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - ruleCidr.prefix)) >>> 0);
-      return ((hostIp.value & mask) >>> 0) === ruleCidr.network ? ruleCidr.prefix : -1;
-    }
-    if (hostIp.family === 6 && ruleCidr.family === 6) {
-      const shift = BigInt(128 - ruleCidr.prefix);
-      return (hostIp.value >> shift) === (ruleCidr.network >> shift) ? ruleCidr.prefix : -1;
-    }
-    return -1;
+    const ruleCidr = parseIpCidrParts(pattern);
+    if (!ruleCidr) return -1;
+    return matchesParsedCidr(hostIp, ruleCidr) ? ruleCidr.prefix : -1;
   }
   if (pattern.includes("/") || pattern.includes(":") || parseIpv4Strict(pattern) !== null) {
     return -1;

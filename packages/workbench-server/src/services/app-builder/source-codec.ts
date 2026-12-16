@@ -35,7 +35,7 @@ const legacyApplicationSourceSchema = z.object({
   }).passthrough()),
 }).passthrough();
 
-function readStoredApplicationSource(source: unknown): ApplicationSourceManifest {
+export function readStoredApplicationSource(source: unknown): ApplicationSourceManifest {
   if (source && typeof source === "object" && ("entryAccess" in source ||
       ("panelUses" in source && Array.isArray(source.panelUses) &&
         source.panelUses.some(use => use && typeof use === "object" && "access" in use)))) {
