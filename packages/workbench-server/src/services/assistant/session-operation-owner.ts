@@ -3,6 +3,7 @@ import {
   agentHostCancelResponseSchema, agentHostSendRequestSchema, agentHostSendResultSchema,
 } from "@ontomato/contracts/agent-host";
 import { runtimeIdSchema } from "@ontomato/contracts/agent-runtime-values";
+import { normalizeGatewayTimeoutErrorBody } from "@ontomato/contracts/error-body";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
@@ -79,8 +80,9 @@ async function refusedSessionOperation(host: PanelOperationHost, response: Respo
   // outcome stays unknown — never a "not sent, retry" that would double the message. The diagnostic the reader
   // can unfold carries the detail; the correlation id rides inside it because the unknown shape is text-only.
   if (response.status === 504) {
-    const detail = error.detail ?? error.message ?? "504 Gateway Timeout";
-    return { kind: "unknown", message: error.correlationId ? `${detail}\ncorrelationId: ${error.correlationId}` : detail };
+    const normalized = normalizeGatewayTimeoutErrorBody(error);
+    const detail = normalized.detail ?? "504 Gateway Timeout";
+    return { kind: "unknown", message: normalized.correlationId ? `${detail}\ncorrelationId: ${normalized.correlationId}` : detail };
   }
   return {
     kind: response.status >= 500 ? "failure" : "refusal",

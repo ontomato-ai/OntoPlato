@@ -1,4 +1,5 @@
 import type { AppExecutionContext } from "@ontomato/contracts/execution-context";
+import { normalizeGatewayTimeoutErrorBody } from "@ontomato/contracts/error-body";
 import {EXECUTION_CONTEXT_HEADER,previewExecutionContextHeader} from '@ontomato/contracts/execution-context';
 import { defineComponent,ref,watch,h,type App } from "vue";
 import { ElCheckbox } from "element-plus";
@@ -126,8 +127,9 @@ export async function confirmPanelIntent(
     // A gateway timeout on the dispatch POST leaves delivery unknowable: the server may already have accepted
     // the write behind the proxy, so report the same `unknown` outcome contract instead of advising a retry.
     if (error instanceof ApiRequestError && error.status === 504) {
-      const detail = error.problem?.detail ?? error.problem?.message ?? "504 Gateway Timeout";
-      const message = error.problem?.correlationId ? `${detail}\ncorrelationId: ${error.problem.correlationId}` : detail;
+      const normalized = error.problem ? normalizeGatewayTimeoutErrorBody(error.problem) : null;
+      const detail = normalized?.detail ?? "504 Gateway Timeout";
+      const message = normalized?.correlationId ? `${detail}\ncorrelationId: ${normalized.correlationId}` : detail;
       response = { kind: "dispatched", intentId, outcome: { kind: "unknown", message } };
     } else {
       throw error;

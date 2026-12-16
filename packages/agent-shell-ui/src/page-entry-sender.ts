@@ -115,6 +115,11 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
   }
 
   function bindEntry(request: PageComposerRequest, agentId: string) {
+    // Opening a new entry supersedes any in-flight send so its late failure cannot merge into
+    // the new entry's draft or inherit the new entry's parameters.
+    sendSeq++;
+    asking.value = false;
+    sendError.value = null;
     entryParams = bindEntryParams(request, agentId);
   }
 

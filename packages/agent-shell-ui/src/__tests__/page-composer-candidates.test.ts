@@ -674,3 +674,32 @@ it("keeps newSession and preview options when submitting an unchanged prefill wi
     submit: true, newSession: true, preview: true, pageSkill: dashboardSkill,
   });
 });
+
+it("does not merge a late failed preview auto-submit into a newer live entry opened for the same agent", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  let rejectPreview!: (reason: unknown) => void;
+  drawn.ask.mockImplementationOnce(() => new Promise<boolean>((_resolve, reject) => { rejectPreview = reject; }));
+  const pendingPreview = drawn.served.at(-1)!({
+    target: { kind: "page-default" }, prefill: "Preview question", submit: true, preview: true,
+  });
+  await settle();
+
+  // Opening a newer live entry for the same agent supersedes the in-flight preview submission.
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Live question" });
+  await settle();
+  expect(box(drawn.root)?.value).toBe("Live question");
+
+  rejectPreview(new TypeError("Failed to fetch"));
+  await pendingPreview;
+  await settle();
+
+  expect(drawn.root.querySelector("[data-error-display]")).toBeNull();
+  expect(box(drawn.root)?.value).toBe("Live question");
+
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Live question", "/dashboards?dashboardId=board-a");
+});

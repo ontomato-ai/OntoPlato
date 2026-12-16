@@ -410,6 +410,14 @@ const expandEntry: PageComposerExpand = async (request) => {
     }
     return;
   }
+  // A live entry supersedes any in-flight or failed preview entry so its late settlement cannot merge into the live draft.
+  previewSeq++;
+  previewSending.value = false;
+  pendingPreviewEntry = null;
+  if (localPreviewSendError.value !== null) {
+    localPreviewSendError.value = null;
+    emit("previewSendError", null);
+  }
   const startsNew = named !== agentId.value || request.newSession === true;
   if (startsNew) {
     emit("newConversation");
