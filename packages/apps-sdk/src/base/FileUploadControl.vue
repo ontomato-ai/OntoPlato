@@ -73,12 +73,12 @@ const emit = defineEmits<{
   /** Emitted with the host's receipt after the owner accepted the file(s). */
   uploaded: [
     response: PanelHumanOperationDispatchResponse | PanelReadOperationResult,
-    meta: { readonly file: PanelUploadReceipt; readonly files: readonly PanelUploadReceipt[] },
+    meta: { readonly file: PanelUploadReceipt; readonly files?: readonly PanelUploadReceipt[] },
   ];
   /** Emitted when the owner refuses the dispatched write, carrying the staged file receipt(s) for optional panel follow-up. */
   refused: [
     response: PanelHumanOperationDispatchResponse,
-    meta: { readonly file: PanelUploadReceipt; readonly files: readonly PanelUploadReceipt[] },
+    meta: { readonly file: PanelUploadReceipt; readonly files?: readonly PanelUploadReceipt[] },
   ];
   /** Emitted when the file is refused before it is sent, or staging or execution fails. */
   error: [error: Error];
@@ -187,8 +187,15 @@ function fail(reason: unknown) {
   emit("error", error);
 }
 
+function uploadEventMeta(upload: PanelUploadDeclaration, files: readonly PanelUploadReceipt[]) {
+  return upload.maxFiles !== undefined
+    ? { file: files[0]!, files }
+    : { file: files[0]! };
+}
+
 /** Reads once with the staged file(s). */
 async function read(
+  upload: PanelUploadDeclaration,
   input: Record<string, RuntimeJsonValue>,
   files: readonly PanelUploadReceipt[],
   target: PanelOperationCall["target"],
@@ -213,11 +220,12 @@ async function read(
     return;
   }
   receipt.value = { message: t("platform.operationDone"), ok: true, files };
-  emit("uploaded", response, { file: files[0]!, files });
+  emit("uploaded", response, uploadEventMeta(upload, files));
 }
 
 /** Writes once with the staged file(s). */
 async function write(
+  upload: PanelUploadDeclaration,
   input: Record<string, RuntimeJsonValue>,
   files: readonly PanelUploadReceipt[],
   target: PanelOperationCall["target"],
@@ -232,7 +240,7 @@ async function write(
   const outcome = response.outcome;
   if (outcome?.kind === "success") {
     receipt.value = { message: outcome.message ?? t("platform.operationDone"), ok: true, files };
-    emit("uploaded", response, { file: files[0]!, files });
+    emit("uploaded", response, uploadEventMeta(upload, files));
     return;
   }
   const message = outcome === null || outcome.kind === "batch" ? t("platform.operationUnknown", { message: "" })
@@ -243,7 +251,7 @@ async function write(
     : undefined;
   receipt.value = { message, ok: false, files, ...(code ? { code } : {}), ...(error ? { error } : {}) };
   if (outcome?.kind === "refusal") {
-    emit("refused", response, { file: files[0]!, files });
+    emit("refused", response, uploadEventMeta(upload, files));
   }
 }
 
@@ -289,9 +297,9 @@ async function onFileChange(event: Event) {
       t,
     });
     if (descriptor.effect === "read") {
-      await read(input, receipts, target);
+      await read(upload, input, receipts, target);
     } else {
-      await write(input, receipts, target);
+      await write(upload, input, receipts, target);
     }
   } catch (reason) {
     fail(reason);
