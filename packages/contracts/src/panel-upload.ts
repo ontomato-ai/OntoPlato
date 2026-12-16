@@ -127,6 +127,10 @@ export const panelUploadResponseSchema = z.union([panelUploadReceiptSchema, pane
 export type PanelUploadResponse = z.infer<typeof panelUploadResponseSchema>;
 export const panelFilesInputSchema = z.array(panelFileInputSchema).min(1).max(PANEL_UPLOAD_MAX_FILES);
 
+/** A staged selection travels between members as opaque file references. */
+export const PANEL_UPLOAD_RECEIPTS = "receipts";
+export const panelUploadReceiptsTypeSchema = z.object({ kind: z.literal("upload-receipts") }).strict();
+
 type PanelUploadAcceptDeclaration = {
   readonly input: string;
   readonly accept?: "any" | readonly z.infer<typeof panelUploadAcceptSchema>[];

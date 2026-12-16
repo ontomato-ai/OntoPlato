@@ -1060,6 +1060,11 @@ async function checkWorkspacePanel(workspace, applications, records, {
     }
   }
 
+  checks.validatePanelStagedReads(manifest.members, member => {
+    const target = manifest.members[member]?.target;
+    return target?.projectionId && resolvedReferences.get(`projection:${target.projectionId}`);
+  });
+
   const resolverCtx = {
     checks,
     sdkComponents: components,

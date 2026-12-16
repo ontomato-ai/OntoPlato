@@ -9,6 +9,7 @@ export type MarketActor = { userId: string; credentials: AssistantCredentials; s
 export interface MarketOwnerInputCandidate {
   target: MarketInputTarget;
   label: string;
+  unavailable?: string;
   // Package candidates reported by an owner have already passed its access and running-availability checks.
   package?: { id: string; version: string; provides: readonly string[] };
 }
@@ -26,6 +27,11 @@ export interface MarketInstallContext {
   previous?: MarketInstallation;
   choices: MarketChoices;
   available: readonly MarketManifest[];
+}
+
+export function marketRequestedInput(context: MarketInstallContext, key: string) {
+  const { inputs } = context.choices;
+  return inputs && Object.hasOwn(inputs, key) ? inputs[key] : context.previous?.inputs[key];
 }
 
 export type PendingMarketInstallation = Omit<MarketInstallation, keyof MarketFacts>;

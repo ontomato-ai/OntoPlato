@@ -16,10 +16,18 @@ interface DependencyGraph<T extends Candidate> {
   selected: ReadonlyMap<string, T>;
 }
 
+export function marketRequirementRefusal(
+  manifest: { version: string; provides: readonly string[] },
+  requirement: Pick<MarketRequirement, "scopes" | "versionRange" | "uses">,
+  scope: MarketScope["kind"],
+): string | undefined {
+  if (!requirement.scopes.includes(scope)) return "This installation is in an incompatible scope";
+  if (!satisfiesMarketVersion(manifest.version, requirement.versionRange)) return `Requires ${requirement.versionRange}`;
+  if (!requirement.uses.every(item => manifest.provides.includes(item))) return "The installation is missing required members";
+}
+
 export function matchesMarketRequirement(candidate: Candidate, requirement: MarketRequirement, scope: MarketScope["kind"]) {
-  return requirement.scopes.includes(scope) &&
-    satisfiesMarketVersion(candidate.manifest.version, requirement.versionRange) &&
-    requirement.uses.every(item => candidate.manifest.provides.includes(item));
+  return marketRequirementRefusal(candidate.manifest, requirement, scope) === undefined;
 }
 
 /** Recompute incoming constraints whenever a selected version changes its outgoing dependencies. */

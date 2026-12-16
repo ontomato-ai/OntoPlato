@@ -1,4 +1,4 @@
-import { MARKET, MARKET_OPERATIONS, marketExportPreviewSchema, marketInventorySchema } from "../market";
+import { MARKET, MARKET_OPERATIONS } from "../market";
 import {
   applicationCatalogueEntriesSchema, applicationEntryMenuSchema, productPanelUsedBySchema,
   productProjectionUsedBySchema,
@@ -61,19 +61,18 @@ const sDKComponentDefinitionShape = {
   meaning: "The SDK component owner's complete component definition: declared data ports, inputs, outputs, config and authoring metadata.",
 } as const;
 
-const marketInventoryShape = {
-  id: "platform:Market/Inventory", schema: marketInventorySchema,
-  meaning: "Market permission decisions, visible installation instances, and allowed first-publication audiences.",
-} as const;
-const marketExportPreviewShape = {
-  id: "platform:Market/ApplicationExport", schema: marketExportPreviewSchema,
-  meaning: "Portable application export defaults and the application owner's named input slots.",
-} as const;
-
 export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   [MARKET]: {
     ...describeType("market"),
-    reads: { inventory: { source: "type", parameterMode: "fixed", params: {}, result: marketInventoryShape } },
+    reads: {
+      inventory: { source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
+      access: { source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
+        outputs: { canRead: { kind: "scalar", type: "boolean" }, canChange: { kind: "scalar", type: "boolean" } } },
+      prepare: { source: "type", parameterMode: "fixed", params: { ...definitionFormParams, packages: "stagedFiles", instanceId: "uuid" },
+        requiredParams: ["packages"], result: sdkResults.panelFormDescription },
+      uninstallPreflight: { source: "type", parameterMode: "fixed", params: { instanceId: "uuid" },
+        requiredParams: ["instanceId"], result: sdkResults.panelRecordList },
+    },
     operations: Object.values(MARKET_OPERATIONS),
   },
   [SDK_COMPONENT]: {
@@ -183,7 +182,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
   [APPLICATION]: {
     ...describeType("application", "product"),
     reads: {
-      marketExport: { source: "object", parameterMode: "fixed", params: {}, result: marketExportPreviewShape },
+      marketExport: { source: "object", parameterMode: "fixed", params: definitionFormParams, result: sdkResults.panelFormDescription },
       count: countRead,
       query: {
         source: "type", parameterMode: "fixed",

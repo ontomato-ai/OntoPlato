@@ -5,10 +5,10 @@ import type {
   MarketUninstallReceipt,
 } from "@ontomato/contracts/market";
 import { HttpError } from "../../utils/errors";
-import { matchesMarketRequirement, resolveMarketDependencies, type MarketRequirement } from "./dependencies";
+import { marketRequirementRefusal, matchesMarketRequirement, resolveMarketDependencies, type MarketRequirement } from "./dependencies";
 import type { MarketInstallationStore } from "./installation-store";
-import { marketKindOf, satisfiesMarketVersion, type MarketKind, type MarketPackage } from "./manifest";
-import type { MarketActor, MarketInstallContext, MarketOwner, MarketUninstallContext } from "./owners";
+import { marketKindOf, type MarketKind, type MarketPackage } from "./manifest";
+import { marketRequestedInput, type MarketActor, type MarketInstallContext, type MarketOwner, type MarketUninstallContext } from "./owners";
 
 interface PlannedPackage {
   context: MarketInstallContext;
@@ -182,12 +182,12 @@ export class MarketInstaller {
     }
     for (const input of inputs) {
       const { key, title, required, usePoints, disableWhenMissing } = input;
-      const candidates = (checkout.candidates.get(key) ?? []).filter(({ target, package: provided }) =>
-        input.type === "site" || (provided && input.id === provided.id &&
-          input.scopes.includes(target.scope.kind) && satisfiesMarketVersion(provided.version, input.versionRange) &&
-          input.uses.every(member => provided.provides.includes(member)))).map(item => ({
-          target: item.target, label: item.label, ...(item.package && { version: item.package.version }),
-        }));
+      const candidates = (checkout.candidates.get(key) ?? []).map(({ target, label, unavailable, package: provided }) => {
+        const reason = unavailable ?? (input.type === "site" ? undefined : provided?.id === input.id
+          ? marketRequirementRefusal(provided, input, target.scope.kind) : "This installation supplies a different package");
+        return { target, label, ...(provided && { version: provided.version }), ...(reason && { unavailable: reason }) };
+      });
+      const available = candidates.filter(candidate => !candidate.unavailable);
       const plan: MarketInputPreflight = {
         key, title, required, usePoints, candidates, type: input.type,
         ...(disableWhenMissing && { disableWhenMissing }),
@@ -196,9 +196,9 @@ export class MarketInstaller {
       };
       inputPlans.push(plan);
       const explicit = Object.hasOwn(requestedInputs, key);
-      const requested = explicit ? requestedInputs[key] : context.previous?.inputs[key];
+      const requested = marketRequestedInput(context, key);
       if (requested) {
-        plan.selected = candidates.find(candidate => sameTarget(candidate.target, requested))?.target;
+        plan.selected = available.find(candidate => sameTarget(candidate.target, requested))?.target;
         if (plan.selected) continue;
         issues.push(inputIssue(input, "MARKET_INPUT_UNAVAILABLE", "The selected input is unavailable"));
         continue;
@@ -208,9 +208,9 @@ export class MarketInstaller {
         continue;
       }
       if (input.type === "package") {
-        if (candidates.length === 1) {
-          plan.selected = candidates[0].target;
-        } else if (candidates.length > 1) {
+        if (available.length === 1) {
+          plan.selected = available[0].target;
+        } else if (available.length > 1) {
           issues.push(inputIssue(input, "MARKET_INPUT_CHOICE_REQUIRED", "Choose the installed package to use or omit this optional input"));
         } else {
           requirements.push({ id: input.id, from: artifact, input: key, required,

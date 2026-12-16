@@ -1,6 +1,8 @@
 import { customerOntologyReads, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
 import type { ProductPanelReadRequest, ProductPanelReadResponse, ProductPanelReadSource } from "@ontomato/contracts/panel-host";
-import type { PanelRecord, PanelRecordQuery } from "@ontomato/contracts/panel-projection";
+import { panelOperationId } from "@ontomato/contracts/panel-manifest";
+import type { PanelFileInput } from "@ontomato/contracts/panel-upload";
+import { stagedReadUploadSource, type PanelRecord, type PanelRecordQuery } from "@ontomato/contracts/panel-projection";
 import type { PlatformReadDeclaration } from "@ontomato/contracts/platform-read-declarations";
 import { ZodError } from "zod";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
@@ -23,6 +25,7 @@ import {
   type PanelReadSelection, type RegisteredDataReadContext, type RegisteredDataReadPlan, type RegisteredDataReadRegistration,
 } from "./registered-data-read";
 import { registeredDataReads } from "./registered-data-reads";
+import { resolveStagedUploads } from "./upload-store";
 import { prepareRegisteredOperationRead } from "./registered-operation-reads";
 
 type RegisteredSource = Extract<ProductPanelReadSource, { kind: "registered" | "frame" }>;
@@ -163,6 +166,25 @@ export async function prepareRegisteredDataReads(
       const prepared = await prepareProjectionDataRead(credentials, placement, request.dataName, resolved.inputs,
         request.runtimeParams, "component" in resolved ? resolved.component : undefined);
       const { selection, params, inputs, declaration } = prepared;
+      const parameters = declaration.parameterMode === "fixed" ? Object.entries(declaration.params) : [];
+      for (const [name, type] of parameters) {
+        if (type !== "stagedFiles" || !Object.hasOwn(params, name)) continue;
+        const upload = stagedReadUploadSource(placement.projection.data[request.dataName], name, placement.member, placement.panel.manifest.members);
+        if (!upload || (source.kind !== "registered" && source.kind !== "frame"))
+          throw new HttpError(422, "Staged files require a declared upload member in a published panel", "PANEL_UPLOAD_SOURCE_REQUIRED");
+        const path = [...request.memberPath.slice(0, -1), { member: upload.member }];
+        const operation = {
+          applicationId: source.applicationId, useId: source.useId,
+          ...(source.kind === "frame" && { root: source.kind }),
+          operationId: panelOperationId(path.map(segment => segment.member), upload.operation),
+          ...(path.length > 1 && { memberPath: path as typeof request.memberPath }),
+        };
+        const { declaredPanelUpload } = await import("./operations");
+        const declared = await declaredPanelUpload(viewer, credentials, operation, upload.input);
+        const references = params[name] as PanelFileInput[];
+        const files = await resolveStagedUploads(viewer, operation, declared, references, credentials.locale);
+        params[name] = { references, files: files.map(file => file.staged) };
+      }
       const registration = registrationFor(selection);
       const resultShape = platformReadResultShapes.get(declaration.result);
       if (!resultShape) {

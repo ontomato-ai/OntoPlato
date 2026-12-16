@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { PanelOperationRef } from "@ontomato/contracts/panel-agent";
-import { PANEL_UPLOAD_TTL_MINUTES, type PanelUploadFile, type PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
+import {
+  PANEL_UPLOAD_TTL_MINUTES, panelUploadAccepted, panelUploadExtensions, panelUploadFileSchema,
+  type PanelFileInput, type PanelUploadDeclaration, type PanelUploadFile, type PanelUploadReceipt,
+} from "@ontomato/contracts/panel-upload";
 import { getPostgresPool, qualifiedTable as t } from "../../infrastructure/postgres";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { HttpError } from "../../utils/errors";
@@ -88,3 +91,43 @@ export const panelUploadStore = {
     await db().query(`DELETE FROM ${table()} WHERE domain_id=$1 AND owner_id=$2 AND id=$3`, [owner.domainId, owner.userId, uploadId]);
   },
 };
+
+export function validateUploadSelection(picked: readonly { name: string; bytes: Buffer }[], declared: PanelUploadDeclaration, locale?: string) {
+  if (!picked.length) throw new HttpError(400, tForLocale(locale, "panels.upload.fileRequired"), "UPLOAD_FILE_REQUIRED");
+  if (picked.length > (declared.maxFiles ?? 1))
+    throw new HttpError(400, "Too many files for this operation", "UPLOAD_FILE_COUNT", { maxFiles: declared.maxFiles ?? 1 });
+  if (picked.reduce((total, file) => total + file.bytes.length, 0) > declared.maxBytes)
+    throw new HttpError(413, tForLocale(locale, "panels.upload.tooLarge", { megabytes: declared.maxBytes / 1024 / 1024 }),
+      "UPLOAD_TOO_LARGE", { maxBytes: declared.maxBytes });
+  return picked.map(file => {
+    if (!file.bytes.length) throw new HttpError(400, tForLocale(locale, "panels.upload.fileEmpty"), "UPLOAD_FILE_EMPTY");
+    const accepted = panelUploadAccepted(declared, file.name);
+    if (!accepted) {
+      const extensions = panelUploadExtensions(declared);
+      throw new HttpError(400, tForLocale(locale, "panels.upload.typeUnsupported", { extensions: extensions.join(", ") }),
+        "UPLOAD_TYPE_UNSUPPORTED", { extensions });
+    }
+    const parsed = panelUploadFileSchema.safeParse({ name: file.name, size: file.bytes.length, mime: accepted.mime });
+    if (!parsed.success) throw new HttpError(400, tForLocale(locale, "panels.upload.fileInvalid"), "UPLOAD_FILE_INVALID");
+    return parsed.data;
+  });
+}
+
+/** Resolve a staged selection using the same store scope for an operation and a parameterized read. */
+export async function resolveStagedUploads(
+  owner: AssistantOwner, operation: PanelOperationRef, declaration: PanelUploadDeclaration,
+  refs: readonly PanelFileInput[], locale?: string, loadBytes = true,
+) {
+  if (!loadBytes) {
+    for (const { uploadId } of refs)
+      await panelUploadStore.check(owner, operation, uploadId, locale, declaration.input, declaration.group);
+    return [];
+  }
+  const staged = await Promise.all(refs.map(async ({ uploadId }) => {
+    const staged = await panelUploadStore.read(owner, operation, uploadId, locale, declaration.input, declaration.group);
+    const { bytes: _bytes, ...file } = staged;
+    return { uploadId, file, staged };
+  }));
+  validateUploadSelection(staged.map(item => item.staged), declaration, locale);
+  return staged;
+}

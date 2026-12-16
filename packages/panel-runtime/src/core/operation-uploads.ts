@@ -6,11 +6,13 @@ import {
   panelUploadExtensions,
   panelUploadSize,
   readPanelUploadInput,
+  PANEL_UPLOAD_RECEIPTS,
   writePanelUploadInput,
   type PanelUploadDeclaration,
   type PanelUploadReceipt,
   type PanelUploadResponse,
 } from "@ontomato/contracts/panel-upload";
+import type { PanelInstance } from "./instance";
 
 export type UploadTranslator = (key: string, params?: Record<string, unknown>) => string;
 
@@ -134,4 +136,23 @@ export async function stageOperationUploads(options: {
     receipts.push(receipt);
   }
   return { input: nextInput as Record<string, RuntimeJsonValue>, receipts };
+}
+
+
+/** Stage for the uploader's declared sibling operation and publish its typed output without dispatching it. */
+export async function stageMemberUploads(
+  instance: Pick<PanelInstance, "manifest" | "operationIdOf" | "uploadFile" | "setMemberOutput">,
+  member: string, declared: PanelUploadDeclaration, picked: readonly File[],
+  translate: UploadTranslator, locale?: string,
+): Promise<readonly PanelUploadReceipt[]> {
+  const { member: anchor, operation, input } = instance.manifest.members[member].upload!;
+  const { receipts } = await stageOperationUploads({
+    stager: instance,
+    operationId: instance.operationIdOf(anchor, operation),
+    descriptor: { uploads: [declared] },
+    input: writePanelUploadInput({}, input, declared.maxFiles === undefined ? picked[0] : picked),
+    target: null, locale, t: translate,
+  });
+  instance.setMemberOutput(member, PANEL_UPLOAD_RECEIPTS, receipts.map(({ uploadId }) => ({ kind: "upload", uploadId })));
+  return receipts;
 }

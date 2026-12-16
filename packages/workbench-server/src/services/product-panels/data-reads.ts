@@ -122,7 +122,7 @@ async function readParameters(
     const names = appsSdkComponentDatum(component?.data, dataName)?.runtimeParams ?? [];
     for (const [name, value] of runtime) {
       const parameter = panelReadParameterId(declaration, name);
-      if (!parameter || !names.includes(name))
+      if (!parameter || parameter === "stagedFiles" || !names.includes(name))
         throw new HttpError(400, `Runtime parameter '${name}' is not declared for data '${dataName}'`, "PANEL_RUNTIME_PARAMETER_UNKNOWN");
       if (value == null) continue;
       const parsed = parseReadParameter(parameter, value);

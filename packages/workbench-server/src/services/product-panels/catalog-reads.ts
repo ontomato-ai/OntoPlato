@@ -884,6 +884,8 @@ function formatPortType(port: DirectPanelPortType, locale: string): string {
   const word = (key: string, params?: Record<string, string | number>) =>
     tForLocale(locale, `panels.productCatalog.projection.${key}`, params);
   switch (port.kind) {
+    case "upload-receipts":
+      return "Staged file references";
     case "object":
       return word("portObject", { objectType: port.objectType });
     case "object-union":

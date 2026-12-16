@@ -4,10 +4,7 @@ import { firstPublicationAccessSchema, firstPublicationOptionsSchema } from "./o
 
 export const MARKET = "platform:Market";
 export const MARKET_OPERATIONS = {
-  inspect: "market.inspectPackages",
-  preflight: "market.preflight",
   apply: "market.apply",
-  uninstallPreflight: "market.uninstallPreflight",
   uninstall: "market.uninstall",
   exportApplication: "market.exportApplication",
   localMaintenance: "market.localMaintenance",
@@ -114,12 +111,14 @@ export interface MarketIssue {
   usePoints?: readonly string[];
   reference?: string;
   resolution?: string;
+  entry?: { className: string; primaryKey: string };
 }
 
 export interface MarketInputCandidate {
   target: MarketInputTarget;
   label: string;
   version?: string;
+  unavailable?: string;
 }
 
 export interface MarketInputPreflight {

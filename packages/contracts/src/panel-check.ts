@@ -36,7 +36,7 @@ export {
 export {
   directReadDeclaration, directReadRowType, implicitProjectionReadParameters, matchPanelRecordItemKey,
   missingRequiredReadParameters, panelOperationTargetPort, panelReadParameterSchemas, panelRecordItemKey,
-  projectionOperationTargetMatches,
+  projectionOperationTargetMatches, validatePanelStagedReads,
 } from "./panel-projection";
 export { isSdkGenericPanelReadResult, panelReadResultSchemas, sdkGenericPanelReadResultIds } from "./panel-operations";
 export { PANEL_RESULT_FROM_BINDING, panelComponentAcceptsResult, panelComponentResultsSchema } from "./panel-read-results";

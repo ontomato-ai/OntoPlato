@@ -99,7 +99,12 @@ export async function exportMarketApplication(owner: AssistantOwner, credentials
       ...release,
       kind: "application",
       provides: inspected.source.application.panelUses.map(entry => entry.id),
-      inputs: slots.map(slot => ({ ...slot, ...supplements[slot.key] })),
+      inputs: slots.map(slot => {
+        const supplement = supplements[slot.key];
+        return { ...slot, ...supplement,
+          ...(supplement?.required === false && supplement.disableWhenMissing === undefined
+            && { disableWhenMissing: slot.usePoints.filter(canDisableApplicationUsePoint) }) };
+      }),
       checksum: marketPayloadChecksum(payload),
     });
     validateApplicationInputs(inspected, manifest.inputs);

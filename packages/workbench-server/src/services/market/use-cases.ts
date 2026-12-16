@@ -1,4 +1,4 @@
-import type { MarketApplyRequest, MarketOperationErrorResponse, MarketPackageInspection } from "@ontomato/contracts/market";
+import type { MarketApplyRequest, MarketDependencyConflictDetails, MarketOperationErrorResponse, MarketPackageInspection, MarketPreflightResponse } from "@ontomato/contracts/market";
 import { readBuildInfo } from "../../content/build-info";
 import { normalizeErrorBody } from "../../utils/error-normalizer";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
@@ -7,6 +7,10 @@ import { applicationMarketOwner, applicationMarketCall } from "../app-builder/ma
 import { readFirstPublicationOptions } from "../product-governance/authorization";
 import { MarketApplyFailure, MarketInstaller } from "./installer";
 import { javaMarketInstallations, readMarketAccess } from "./installation-store";
+import { describeMarketPrepare, marketDraftRequest, selectedMarketRoot } from "./panel-forms";
+import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
+import type { PanelFileInput } from "@ontomato/contracts/panel-upload";
+import type { PanelUploadedFile } from "../product-panels/upload-store";
 import { MARKET_PACKAGE_BYTE_LIMIT, MarketPackageError, MarketPlatformVersionError, readMarketPackage } from "./manifest";
 
 const installer = new MarketInstaller(new Map([["application", applicationMarketOwner]]),
@@ -25,9 +29,11 @@ export async function readMarketInventory(credentials: AssistantCredentials) {
   return { ...access, firstPublicationOptions };
 }
 
+export const marketChangeRefusal = { reason: "Market changes require market.change" };
+
 async function installerActor(caller: MarketCaller) {
   const { scope, canChange } = await readMarketAccess(caller.credentials);
-  if (!canChange) throw new HttpError(403, "Market changes require market.change", "MANAGEMENT_FORBIDDEN");
+  if (!canChange) throw new HttpError(403, marketChangeRefusal.reason, "MANAGEMENT_FORBIDDEN");
   return { ...caller, scope };
 }
 
@@ -56,6 +62,33 @@ export async function inspectMarketArchives(caller: MarketCaller, files: readonl
     ({ id, version, kind, title, description }));
   const [only] = packages;
   return { packages, root: packages.length === 1 ? { id: only!.id, version: only!.version } : null };
+}
+
+export async function prepareMarketForm(caller: MarketCaller, selection: {
+  references: PanelFileInput[];
+  files: PanelUploadedFile[];
+}, instanceId: string | undefined, incoming: RuntimeJsonObject) {
+  const actor = await installerActor(caller);
+  const packages = marketArchives(selection.files.map(file => file.bytes));
+  const roots = packages.map(({ manifest: { id, version, title, description } }) => ({ id, version, title, description }));
+  const selected = selectedMarketRoot(roots, incoming.root);
+  let plan: MarketPreflightResponse = [];
+  let problem: string | undefined;
+  if (selected) {
+    try {
+      plan = await installer.preflight(actor, marketDraftRequest(incoming, selected, instanceId), packages);
+    } catch (error) {
+      if (!(error instanceof HttpError) || ![400, 409, 422].includes(error.status)) throw error;
+      problem = error.message;
+      if (error.code === "MARKET_DEPENDENCY_CONFLICT") {
+        const { constraints } = error.details as MarketDependencyConflictDetails;
+        problem = [problem, ...constraints.map(({ from, versionRange, scopes, uses }) =>
+          `${from.id}@${from.version} requires ${versionRange} (${scopes.join(", ")}) · ${uses.join(", ")}`)].join("\n");
+      }
+    }
+  }
+  const publication = !instanceId && actor.scope.kind === "domain" ? await readFirstPublicationOptions(caller.credentials) : undefined;
+  return describeMarketPrepare({ references: selection.references, instanceId, incoming, selected, roots, plan, publication, problem });
 }
 
 export async function preflightMarket(caller: MarketCaller, request: MarketApplyRequest, files: readonly Buffer[]) {

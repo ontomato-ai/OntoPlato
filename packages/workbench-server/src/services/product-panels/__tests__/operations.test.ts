@@ -107,6 +107,7 @@ import {
   prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, stagePanelUpload,
 } from "../operations";
 
+import { resolveStagedUploads } from "../upload-store";
 import { panelOperationStore } from "../operation-store";
 import { readRegisteredProjectionOperations } from "./registered-operations-fixture";
 import { requireDirectPanelMember } from "../current";
@@ -2727,23 +2728,31 @@ it("reuses a multiselect for the declared operation group without accepting it i
     const row = rows.get(id);
     return { rows: row?.domainId === domainId && row?.userId === userId ? [row] : [] };
   });
-  const inspect = registeredFromCatalog(MARKET_OPERATIONS.inspect)!.declaration;
-  const apply = registeredFromCatalog(MARKET_OPERATIONS.apply)!.declaration;
-  const upload = inspect.uploads![0]!;
-  expect(inspect.effect).toBe("read");
+  const upload = registeredFromCatalog(MARKET_OPERATIONS.apply)!.declaration.uploads![0]!;
   expect(upload.maxBytes).toBe(256 * 1024 * 1024);
-  expect(upload).toEqual(apply.uploads![0]);
-  const ref = { applicationId: "gallery", useId: "main", operationId: "market.inspect" };
+  const ref = { applicationId: "gallery", useId: "main", operationId: "market.apply" };
   const selected = ["app.zip", "dependency.zip"].map(name => ({
     name, bytes: Buffer.from(name), size: Buffer.byteLength(name), mime: "application/zip",
   }));
   const receipts = await panelUploadStore.stageMany(owner, ref, selected, upload.input, upload.group);
-  const applyRef = { ...ref, operationId: "market.apply" };
-  const files = await Promise.all(receipts.map(receipt =>
-    panelUploadStore.read(owner, applyRef, receipt.uploadId, "en", upload.input, upload.group)));
-  expect(files).toEqual(selected);
-  await expect(panelUploadStore.read(owner, { ...applyRef, useId: "other" }, receipts[0]!.uploadId,
-    "en", upload.input, upload.group)).rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  const references = receipts.map(({ uploadId }) => ({ kind: "upload" as const, uploadId }));
+  for (const operationId of ["market.prepare", "market.prepare", "market.apply"]) {
+    const files = await resolveStagedUploads(owner, { ...ref, operationId }, upload, references, "en");
+    expect(files.map(file => file.staged)).toEqual(selected);
+  }
+  expect(rows.size).toBe(selected.length);
+  for (const { who, operation, declaration } of [
+    { who: { ...owner, userId: "other" }, operation: ref, declaration: upload },
+    { who: { ...owner, domainId: "other" }, operation: ref, declaration: upload },
+    { who: owner, operation: { ...ref, operationId: "other.apply" }, declaration: upload },
+    { who: owner, operation: { ...ref, useId: "other" }, declaration: upload },
+    { who: owner, operation: ref, declaration: { ...upload, group: "other" } },
+  ]) {
+    for (const loadBytes of [true, false]) {
+      await expect(resolveStagedUploads(who, operation, declaration, references, "en", loadBytes))
+        .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+    }
+  }
 });
 
 

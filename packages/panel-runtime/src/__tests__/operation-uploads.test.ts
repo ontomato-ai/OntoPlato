@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import type { PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
-import { stageOperationUploads, validatePickedFiles, type UploadTranslator } from "../core/operation-uploads";
+import { panelManifestSchema } from "@ontomato/contracts/panel-manifest";
+import { stageMemberUploads, stageOperationUploads, validatePickedFiles, type UploadTranslator } from "../core/operation-uploads";
 
 const t: UploadTranslator = (key, params) => `${key}:${JSON.stringify(params ?? {})}`;
 
@@ -15,10 +16,10 @@ const multiZipDeclaration: PanelUploadDeclaration = {
 
 function multiUploadDescriptor(): PanelOwnerOperationDescriptor {
   return {
-    handlerRef: "market.inspectPackages",
-    label: "Inspect packages",
+    handlerRef: "market.apply",
+    label: "Apply packages",
     kind: "action",
-    effect: "read",
+    effect: "write",
     batch: false,
     target: { source: "none" },
     inputSchema: { type: "object", properties: { packages: { type: "array" } } },
@@ -64,7 +65,7 @@ describe("stageOperationUploads", () => {
 
     const result = await stageOperationUploads({
       stager: { uploadFile },
-      operationId: "marketPackages.inspect",
+      operationId: "marketPackages.apply",
       descriptor: multiUploadDescriptor(),
       input: { packages: [a, b] },
       target: null,
@@ -72,7 +73,7 @@ describe("stageOperationUploads", () => {
     });
 
     expect(uploadFile).toHaveBeenCalledTimes(1);
-    expect(uploadFile).toHaveBeenCalledWith("marketPackages.inspect", [a, b], { input: "/packages", target: null });
+    expect(uploadFile).toHaveBeenCalledWith("marketPackages.apply", [a, b], { input: "/packages", target: null });
     expect(result.receipts).toHaveLength(2);
     expect(result.input).toEqual({
       packages: [
@@ -91,7 +92,7 @@ describe("stageOperationUploads", () => {
 
     const result = await stageOperationUploads({
       stager: { uploadFile },
-      operationId: "marketPackages.preflight",
+      operationId: "marketPackages.apply",
       descriptor: multiUploadDescriptor(),
       input: { packages: stagedRefs, request: { operation: "install", artifact: { id: "app.a", version: "1.0.0" } } },
       target: null,
@@ -102,4 +103,20 @@ describe("stageOperationUploads", () => {
     expect(result.receipts).toEqual([]);
     expect(result.input.packages).toEqual(stagedRefs);
   });
+});
+
+
+it("stages a member's selection for its declared anchor and publishes only the references as that member's output", async () => {
+  const picked = [new File([new Uint8Array(20)], "a.zip", { type: "application/zip" })];
+  const manifest = panelManifestSchema.parse({ state: {}, members: {
+    upload: { target: { projectionId: "upload" }, upload: { member: "submit", operation: "apply", input: "/packages" } },
+    submit: { target: { projectionId: "submit" } },
+  } });
+  const receipt = { uploadId: "00000000-0000-4000-8000-000000000001", name: "a.zip", size: 20, mime: "application/zip" };
+  const uploadFile = vi.fn(async () => ({ files: [receipt] }));
+  const setMemberOutput = vi.fn();
+  const instance = { manifest, uploadFile, setMemberOutput, operationIdOf: (member: string, operation: string) => `${member}.${operation}` };
+  expect(await stageMemberUploads(instance, "upload", multiZipDeclaration, picked, t)).toEqual([receipt]);
+  expect(uploadFile).toHaveBeenCalledWith("submit.apply", picked, { input: "/packages", target: null });
+  expect(setMemberOutput).toHaveBeenCalledWith("upload", "receipts", [{ kind: "upload", uploadId: receipt.uploadId }]);
 });

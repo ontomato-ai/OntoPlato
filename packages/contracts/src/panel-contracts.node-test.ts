@@ -4722,3 +4722,37 @@ test("package asset offsets cover the literal URL expression, including a static
     assert.equal(debug, undefined);
   }
 });
+
+test("staged file reads accept a whole uploader output through the typed parameter", async () => {
+  const { validatePanelStagedReads } = await import("./panel-projection");
+  const { MARKET } = await import("./market");
+  const { panelPortAccepts } = await import("./panel-manifest");
+  const componentId = "@ontomato/sdk:ObjectForm";
+  const stage = { member: "apply", operation: "apply", input: "/packages" };
+  const receipt = { kind: "upload-receipts" as const };
+  const members = {
+    upload: { target: { projectionId: "uploader" }, upload: stage },
+    apply: { target: { projectionId: "submitter" } },
+    form: { target: { projectionId: "prepare" }, inputs: { packages: { output: { member: "upload", name: "receipts" } } } },
+  };
+  const empty = { componentId, inputs: {}, outputs: {}, config: {}, data: {} };
+  const definitions = {
+    upload: { ...empty, outputs: { receipts: receipt } },
+    apply: { ...empty, operations: { apply: { operation: { kind: "PlatformOperation" as const, id: "market.apply" } } } },
+    form: {
+      ...empty, inputs: { packages: receipt },
+      data: { createForm: {
+        source: { type: { kind: "PlatformObjectType" as const, id: MARKET } },
+        read: "prepare", params: { packages: { input: "packages" } },
+      } },
+    },
+  };
+  assert.doesNotThrow(() => validatePanelStagedReads(members, key => definitions[key as keyof typeof definitions]));
+  assert.equal(panelPortAccepts({ kind: "json" }, receipt), false);
+  assert.throws(() => validatePanelStagedReads({
+    ...members, form: { ...members.form, inputs: { packages: { literal: [] } } },
+  }, key => definitions[key as keyof typeof definitions]), /invalid staged file connection/);
+  assert.throws(() => validatePanelStagedReads({
+    ...members, form: { ...members.form, inputs: { packages: { output: { member: "upload", name: "receipts", path: "/0" } } } },
+  }, key => definitions[key as keyof typeof definitions]), /invalid staged file connection/);
+});

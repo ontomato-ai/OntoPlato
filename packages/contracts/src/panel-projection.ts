@@ -11,6 +11,7 @@ import {
   productProjectionComponentFilterSchema, productProjectionObjectTypeFilterSchema,
 } from "./product-catalog-query";
 import { z } from "zod";
+import { PANEL_UPLOAD_RECEIPTS, panelFilesInputSchema } from "./panel-upload";
 import { workspaceCommitSchema, workspacePathSchema } from "./workspaces";
 import { componentReferenceIdSchema } from "./component-reference";
 import { agentSkillTargetSchema } from "./skills";
@@ -329,6 +330,8 @@ export const recordFiltersSchema = z.array(recordFilterSchema);
 export const recordSortSchema = z.object({ field: z.string().min(1), order: z.enum(["asc", "desc"]) }).strict();
 
 export const panelReadParameterSchemas = {
+  stagedFiles: panelFilesInputSchema,
+  uuid: z.string().uuid(),
   productScope: productCatalogQuerySchema.shape.scope.removeDefault(),
   productSort: productCatalogQuerySchema.shape.sort.removeDefault(),
   productTemplate: productPanelCatalogQuerySchema.shape.template.unwrap(),
@@ -410,11 +413,14 @@ export type ServiceLogSourceRole = z.infer<typeof panelReadParameterSchemas.logS
 type ReadInput = DirectProjectionPorts["inputs"][string];
 
 export function directProjectionInputAccepts(target: ReadInput, source: DirectPanelPortType): boolean {
-  return target.kind === "json" ? true : panelPortAccepts(target, source);
+  return panelPortAccepts(target, source);
 }
 
 export function panelReadInputMatches(parameter: PanelReadParameterId, input: ReadInput | undefined): boolean {
+  if (parameter === "stagedFiles" || input?.kind === "upload-receipts")
+    return parameter === "stagedFiles" && input?.kind === "upload-receipts";
   switch (parameter) {
+    case "uuid":
     case "changedField":
     case "keyword":
     case "logSource":
@@ -575,6 +581,64 @@ export function readParameterUsesStateField(
   return binding !== undefined && "field" in binding;
 }
 
+/** A staged selection comes from one whole member output, never from component parameters or state. */
+export function stagedReadReceiptPort(data: DirectProjectionData, parameter: string, member: Pick<PanelMember, "inputs" | "outputs">) {
+  const source = authoredReadParameterSource(data.params, parameter, member);
+  const binding = source && "input" in source ? member.inputs?.[source.input] : source;
+  if (!binding || !("output" in binding) || binding.output.name !== PANEL_UPLOAD_RECEIPTS || binding.output.path !== undefined)
+    return undefined;
+  return binding.output.member;
+}
+
+export function stagedReadUploadSource(
+  data: DirectProjectionData, parameter: string, member: Pick<PanelMember, "inputs" | "outputs">,
+  members: Readonly<Record<string, Pick<PanelMember, "upload">>>,
+) {
+  const uploader = stagedReadReceiptPort(data, parameter, member);
+  return uploader && members[uploader]?.upload || undefined;
+}
+
+/** Check the receipt connection once the projections for this panel's placements are known. */
+export function validatePanelStagedReads(
+  members: Readonly<Record<string, PanelMember>>,
+  projectionOf: (member: string) => DirectProjectionPorts | undefined,
+): void {
+  for (const [slot, member] of Object.entries(members)) {
+    const projection = projectionOf(slot);
+    if (!projection) continue;
+    if (member.upload) {
+      const anchor = projectionOf(member.upload.member);
+      if (member.upload.member === slot || projection.outputs[PANEL_UPLOAD_RECEIPTS]?.kind !== "upload-receipts"
+        || !anchor?.operations?.[member.upload.operation])
+        throw new Error(`Member '${slot}' must declare a receipt output and name an upload operation on a fixed sibling member`);
+    }
+    const stagedInputs = new Set<string>();
+    for (const [datum, data] of Object.entries(projection.data)) {
+      const declaration = directReadDeclaration(projection, data);
+      if (!declaration) continue;
+      const names = declaration.parameterMode === "fixed" ? Object.keys(declaration.params) : Object.keys(data.params);
+      for (const name of names) {
+        const source = authoredReadParameterSource(data.params, name, member);
+        const binding = source && "input" in source ? member.inputs?.[source.input] : source;
+        const initialType = binding && "output" in binding
+          ? projectionOf(binding.output.member)?.outputs[binding.output.name] : undefined;
+        const staged = panelReadParameterId(declaration, name) === "stagedFiles";
+        const wired = stagedReadUploadSource(data, name, member, members);
+        if ((staged && (!wired || initialType?.kind !== "upload-receipts"))
+          || (!staged && initialType?.kind === "upload-receipts"))
+          throw new Error(`Member '${slot}' read '${datum}' parameter '${name}' has an invalid staged file connection`);
+        if (staged) stagedInputs.add(source && "input" in source ? source.input : name);
+      }
+    }
+    for (const [name, input] of Object.entries(member.inputs ?? {})) {
+      if ("output" in input && projectionOf(input.output.member)?.outputs[input.output.name]?.kind === "upload-receipts"
+        && !stagedInputs.has(name))
+        throw new Error(`Member '${slot}' input '${name}' must be used by a read accepting staged files`);
+    }
+
+  }
+}
+
 export interface ImplicitProjectionReadParameters {
   /** Binding names supplied directly to a read parameter by placement state/output wiring (allowed without projection declaration). */
   implicit: Set<string>;
@@ -657,6 +721,8 @@ export function validateDirectProjection(projection: DirectProjectionPorts, ctx:
       const parameter = panelReadParameterId(declaration, param);
       if (!parameter) {
         issue([...path, "params", param], "Parameter is not registered for this read");
+      } else if (parameter === "stagedFiles" && "literal" in value) {
+        issue([...path, "params", param, "literal"], "Staged files must come from an upload member output");
       } else if ("literal" in value) {
         if (!panelReadParameterSchemas[parameter].safeParse(value.literal).success)
           issue([...path, "params", param, "literal"], "Value does not match the read parameter type");
