@@ -107,7 +107,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
       uninstallPreflight: { source: "type", parameterMode: "fixed", params: { instanceId: "uuid" },
         requiredParams: ["instanceId"], result: sdkResults.panelRecordQuery },
       adoptable: { source: "type", parameterMode: "fixed", params: { kind: "marketKind" },
-        result: sdkResults.panelRecordList },
+        result: sdkResults.panelRecordQuery },
       prepareAdopt: { source: "type", parameterMode: "fixed",
         params: { ...definitionFormParams, kind: "marketKind", assetId: "keyword", packages: "stagedFiles" },
         requiredParams: ["kind", "assetId", "packages"], result: sdkResults.panelFormDescription },

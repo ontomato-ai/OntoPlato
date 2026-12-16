@@ -730,6 +730,13 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       expect(catalogDecl.params).not.toHaveProperty("includeArchived");
       expect(catalogDecl.result.id).toBe("panelRecordQuery");
     }
+    const adoptableDecl = productCatalogueTypes[MARKET]!.reads!.adoptable;
+    expect(adoptableDecl.parameterMode).toBe("fixed");
+    if (adoptableDecl.parameterMode === "fixed") {
+      expect(adoptableDecl.requiredParams).toBeUndefined();
+      expect(adoptableDecl.params).toEqual({ kind: "marketKind" });
+      expect(adoptableDecl.result.id).toBe("panelRecordQuery");
+    }
   });
 
   it("populates localized fieldLabels on catalogEntry records for catalogSummary", async () => {

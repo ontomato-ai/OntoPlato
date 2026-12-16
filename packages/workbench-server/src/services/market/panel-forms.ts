@@ -195,11 +195,12 @@ function appendPlanAndAudienceFields({
       ? [marketText(locale, "matchedInputsSummary", { count: String(matchedCount) })]
       : [];
     const generalIssues = step.issues.filter(issue => issue.input === undefined).map(issue => issue.message);
+    const hint = [step.description, ...matchedHint, ...planned, ...generalIssues,
+      ...step.impacts.map(impact => impact.message)].filter(Boolean).join("\n");
     sections.push({
       key: section,
       title: `${step.title} · ${step.artifact.version}`,
-      hint: [step.description, ...matchedHint, ...planned, ...generalIssues,
-        ...step.impacts.map(impact => impact.message)].filter(Boolean).join("\n"),
+      ...(hint && { hint }),
     });
   }
   if (publication) {
@@ -430,7 +431,8 @@ export function describeMarketExport(preview: MarketExportPreview, incoming: Run
         section, readOnly: locked, ...(reason && { readOnlyReason: reason }), refreshOnChange: true,
         ...(optional && { help: marketText(locale, "leaveEmpty", { points: choices.join(", ") }) }),
       }));
-    return { key: section, title: slot.title, hint: slot.usePoints.join("\n") };
+    const hint = slot.usePoints.filter(Boolean).join("\n");
+    return { key: section, title: slot.title, ...(hint && { hint }) };
   });
   return form(MARKET_OPERATIONS.exportApplication, fields, values, sections);
 }
@@ -473,10 +475,11 @@ export function describeMarketAdopt({
     hints.unshift(problem);
     errors.push({ field: "/packages", code: "target_unavailable", message: problem });
   }
+  const hint = hints.filter(Boolean).join("\n");
   sections.push({
     key: "adopt",
     title: marketText(locale, "adoptSummary"),
-    hint: hints.join("\n"),
+    ...(hint && { hint }),
   });
   return form(MARKET_OPERATIONS.adopt, fields, values, sections, errors);
 }
@@ -527,10 +530,11 @@ export function describeMarketAdoptSource({
     hints.unshift(problem);
     errors.push({ field: "/coordinate", code: "target_unavailable", message: problem });
   }
+  const hint = hints.filter(Boolean).join("\n");
   sections.push({
     key: "adopt-source",
     title: marketText(locale, "adoptSummary"),
-    hint: hints.join("\n"),
+    ...(hint && { hint }),
   });
   return form(MARKET_OPERATIONS.adoptSource, fields, values, sections, errors);
 }
