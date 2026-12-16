@@ -44,7 +44,7 @@ it("describes one standard install form, ordering dependent inputs and carrying 
   }));
 });
 
-it("describes export settings and locks inputs that would leave a live use unbound", () => {
+it("describes export settings, tucks overridable display/source fields into advanced details, and locks inputs that would leave a live use unbound", () => {
   const form = panelFormDescriptionSchema.parse(describeMarketExport({
     defaults,
     slots: [
@@ -52,6 +52,13 @@ it("describes export settings and locks inputs that would leave a live use unbou
       { key: "action", title: "Action", inputType: "ACTION", constraints: {}, usePoints: ["save"], disableableUsePoints: [] },
     ],
   }, { ...defaults, "input/export/record": "optional", "input/export/action": "optional" }, "en"));
+  expect(form.fields.filter(field => !field.section && field.advanced !== true).map(field => field.path)).toEqual([
+    "/id", "/version", "/platformRange", "/maintainerName", "/maintainerContact",
+  ]);
+  expect(form.fields.filter(field => field.advanced === true).map(field => field.path)).toEqual([
+    "/title", "/description", "/sourceLevel",
+  ]);
+  expect(form.fields.find(field => field.path === "/sourceLevel")?.help).toBeTruthy();
   expect(form.fields.find(field => field.label === "Action")).toMatchObject({
     readOnly: true, readOnlyReason: expect.any(String),
   });

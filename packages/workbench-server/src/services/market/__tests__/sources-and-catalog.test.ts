@@ -15,7 +15,8 @@ import { zhCN } from "../../../i18n/locales/zh-CN";
 import { zhTW } from "../../../i18n/locales/zh-TW";
 import {
   applyMarketFromSource, browseMarketCatalog, computeMarketCatalogPlan, downloadMarketBundle,
-  prepareMarketCatalogPlanForm, readMarketCatalogEntry, readMarketCatalogVersions, readMarketSourceState,
+  prepareMarketCatalogPlanForm, prepareMarketSourceForm, readMarketCatalogEntry, readMarketCatalogVersions,
+  readMarketSourceState,
 } from "../catalog";
 import {
   createMarketPackage, MARKET_PACKAGE_BYTE_LIMIT,
@@ -400,7 +401,7 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
       message: expect.stringContaining("17"),
     });
 
-    // Exceeding 256 MiB via Content-Length is rejected before buffering.
+    // Exceeding 256 MiB via Content-Length is rejected at the response boundary with the total limit.
     const single = buildArtifact({ id: "example:application:big", kind: "application", version: "1.0.0", source: "public" });
     const bigIndex: MarketIndex = { source: "public", entries: [single.entry] };
     const oversizedFetch = mockFetch(async input => {
@@ -412,8 +413,68 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
     await expect(downloadMarketBundle(readerCreds, {
       source: "public", id: "example:application:big", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
     }, { env: makeEnv({ includePrivate: false }), fetch: oversizedFetch })).rejects.toMatchObject({
-      status: 413, code: "MARKET_BUNDLE_TOO_LARGE",
+      status: 413, code: "MARKET_BUNDLE_TOO_LARGE", details: { maxBytes: MARKET_PACKAGE_BYTE_LIMIT },
     });
+
+    // Cumulative remaining budget is enforced at the response boundary on the second artifact and reports total maxBytes.
+    const dep = buildArtifact({ id: "example:skill:dep", kind: "skill", version: "1.0.0", source: "public" });
+    const appWithDep = buildArtifact({
+      id: "example:application:with-dep", kind: "application", version: "1.0.0", source: "public",
+      inputs: [{
+        type: "package", key: "dep", title: "Dep", required: true,
+        id: "example:skill:dep", versionRange: "^1.0.0", scopes: ["domain"], uses: ["main"], usePoints: ["run"],
+      }],
+    });
+    const pairIndex: MarketIndex = { source: "public", entries: [appWithDep.entry, dep.entry] };
+    const pairFetch = mockFetch(async input => {
+      const url = String(input);
+      if (url.endsWith("/index.json")) return new Response(JSON.stringify(pairIndex), { status: 200 });
+      if (url.endsWith(dep.entry.versions[0]!.artifact.path)) return binaryResponse(dep.bytes);
+      // Remaining budget is strictly less than MARKET_PACKAGE_BYTE_LIMIT; declare a response equal to MARKET_PACKAGE_BYTE_LIMIT.
+      return new Response(new Uint8Array(0), {
+        status: 200, headers: { "Content-Length": String(MARKET_PACKAGE_BYTE_LIMIT) },
+      });
+    });
+    await expect(downloadMarketBundle(readerCreds, {
+      source: "public", id: "example:application:with-dep", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
+    }, { env: makeEnv({ includePrivate: false }), fetch: pairFetch })).rejects.toMatchObject({
+      status: 413, code: "MARKET_BUNDLE_TOO_LARGE", details: { maxBytes: MARKET_PACKAGE_BYTE_LIMIT },
+    });
+  });
+
+  it("requires explicit target platform version when build metadata is invalid and refuses missing explicit versions", async () => {
+    const app = buildArtifact({ id: "example:application:demo", kind: "application", version: "1.0.0", source: "public" });
+    const index: MarketIndex = { source: "public", entries: [app.entry] };
+    const deps = {
+      env: makeEnv({ includePrivate: false }),
+      fetch: mockFetch(async () => new Response(JSON.stringify(index), { status: 200 })),
+    };
+
+    // Invalid build version must not fall back to 5.0.0.
+    writeFileSync(join(tempDir, "build-info.json"), JSON.stringify({ version: "unversioned", sources: [] }));
+    const missingBuildForm = panelFormDescriptionSchema.parse(
+      await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:application:demo" }, {}, deps),
+    );
+    expect(missingBuildForm.values.platformVersion).toBe("");
+    expect(missingBuildForm.errors).toContainEqual(expect.objectContaining({ field: "/platformVersion" }));
+
+    // Providing an explicit target platform version succeeds.
+    const explicitPlatformForm = panelFormDescriptionSchema.parse(
+      await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:application:demo" }, { platformVersion: "5.1.0" }, deps),
+    );
+    expect(explicitPlatformForm.values.platformVersion).toBe("5.1.0");
+    expect(explicitPlatformForm.errors).toEqual([]);
+
+    // Explicit missing version rejects instead of falling back to the default release.
+    writeFileSync(join(tempDir, "build-info.json"), JSON.stringify({ version: "5.0.0", sources: [] }));
+    await expect(readMarketCatalogEntry(readerCreds, { source: "public", id: "example:application:demo", version: "9.9.9" }, deps))
+      .rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
+    await expect(prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:application:demo" }, { version: "9.9.9" }, deps))
+      .rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
+    await expect(prepareMarketSourceForm(caller, { source: "public", id: "example:application:demo", version: "9.9.9" }, {}, deps))
+      .rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
+    await expect(prepareMarketSourceForm(caller, { source: "public", id: "example:application:demo" }, { version: "9.9.9" }, deps))
+      .rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
   });
 
   it("enforces market.read / market.change and owner capability boundaries", async () => {

@@ -4,11 +4,12 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { readRevision } from "../../../../../scripts/build-support.mjs";
 import { runtimeRoot } from "../../content/layout";
-import { planMarketCatalog } from "./catalog-plan";
+import { conflictingMarketPackageIds, planMarketCatalog } from "./catalog-plan";
 import {
-  compareMarketVersions, createMarketPackage, marketCoordinateSchema, marketManifestEntries,
-  MarketPackageError, parseMarketIndex, projectMarketIndexEntry, readMarketArchive, readMarketPackage,
-  type MarketIndex, type MarketIndexChanges, type MarketPackage, type MarketSource,
+  compareMarketVersions, createMarketPackage, MARKET_MANIFEST_NAME, marketCoordinateSchema, marketKindOf,
+  marketManifestEntries, MarketPackageError, parseMarketIndex, projectMarketIndexEntry, readMarketArchive,
+  readMarketPackage,
+  type MarketIndex, type MarketIndexChanges, type MarketKind, type MarketPackage, type MarketSource,
 } from "./manifest";
 import { inspectMarketPublication } from "./publication-owners";
 
@@ -17,20 +18,28 @@ export interface MarketPublication {
   bytes: Buffer;
 }
 
-export interface MarketPublishers {
-  own: readonly string[];
-  public: readonly string[];
-}
+/** Package kinds whose native export archive already carries ontoplato-market.json. */
+const SELF_DECLARING_KINDS = new Set<MarketKind>(["application"]);
 
-export interface ScannedMarketPackage {
-  dir: string;
-  relativeDir: string;
-  id: string;
-  version: string;
-  declaration: Record<string, unknown>;
-  payloadPath: string;
-  payloadIsDirectory: boolean;
-}
+export type ScannedMarketPackage =
+  | {
+    shape: "archive";
+    dir: string;
+    relativeDir: string;
+    id: string;
+    version: string;
+    package: MarketPackage;
+  }
+  | {
+    shape: "declaration";
+    dir: string;
+    relativeDir: string;
+    id: string;
+    version: string;
+    declaration: Record<string, unknown>;
+    payloadPath: string;
+    payloadIsDirectory: boolean;
+  };
 
 export interface StagedMarketArtifact {
   id: string;
@@ -44,7 +53,6 @@ export interface StageMarketOptions {
   source: MarketSource;
   packagesDir: string;
   previous: MarketIndex;
-  publishers: MarketPublishers;
   changes: MarketIndexChanges;
   publicIndex?: MarketIndex;
   platformVersion?: string;
@@ -66,16 +74,54 @@ export async function resolveMarketPlatformVersion(): Promise<string> {
 }
 
 /**
- * Scan a source repository's packages directory. Each package directory contains only
- * market.json and either payload.zip or payload/.
+ * Scan a source repository's packages directory.
+ * Self-declaring kinds (application) contain only package.zip (carrying ontoplato-market.json).
+ * Other kinds contain only market.json and either payload.zip or payload/.
  */
 export async function scanMarketPackages(packagesDir: string): Promise<ScannedMarketPackage[]> {
   const discovered: ScannedMarketPackage[] = [];
   const coordinates = new Map<string, string>();
 
+  function recordCoordinate(id: string, version: string, rel: string): void {
+    const key = `${id}\0${version}`;
+    const existing = coordinates.get(key);
+    if (existing !== undefined) {
+      throw new MarketPackageError(`Duplicate market coordinate ${id}@${version} in ${existing} and ${rel}`);
+    }
+    coordinates.set(key, rel);
+  }
+
   async function visit(directory: string): Promise<void> {
     const entries = (await readdir(directory, { withFileTypes: true })).sort(compareNames);
+    const packageEntry = entries.find(entry => entry.name === "package.zip");
     const manifestEntry = entries.find(entry => entry.name === "market.json");
+
+    if (packageEntry) {
+      const rel = relative(packagesDir, directory) || ".";
+      if (!packageEntry.isFile()) {
+        throw new MarketPackageError(`Expected regular file package.zip in ${rel}`);
+      }
+      if (entries.length !== 1) {
+        throw new MarketPackageError(`Package directory ${rel} must contain only package.zip`);
+      }
+      const pack = readMarketPackage(await readFile(join(directory, "package.zip")));
+      if (!SELF_DECLARING_KINDS.has(pack.manifest.kind)) {
+        throw new MarketPackageError(
+          `Package kind ${pack.manifest.kind} in ${rel} must use market.json with payload.zip or payload/`,
+        );
+      }
+      recordCoordinate(pack.manifest.id, pack.manifest.version, rel);
+      discovered.push({
+        shape: "archive",
+        dir: directory,
+        relativeDir: rel,
+        id: pack.manifest.id,
+        version: pack.manifest.version,
+        package: pack,
+      });
+      return;
+    }
+
     if (manifestEntry) {
       const rel = relative(packagesDir, directory) || ".";
       if (!manifestEntry.isFile()) {
@@ -97,13 +143,15 @@ export async function scanMarketPackages(packagesDir: string): Promise<ScannedMa
       );
       const declaration = z.record(z.unknown()).parse(raw);
       const { id, version } = marketCoordinateSchema.parse({ id: declaration.id, version: declaration.version });
-      const key = `${id}\0${version}`;
-      const existing = coordinates.get(key);
-      if (existing !== undefined) {
-        throw new MarketPackageError(`Duplicate market coordinate ${id}@${version} in ${existing} and ${rel}`);
+      const kind = marketKindOf(id);
+      if (SELF_DECLARING_KINDS.has(kind)) {
+        throw new MarketPackageError(
+          `Package kind ${kind} in ${rel} must be submitted as package.zip without market.json`,
+        );
       }
-      coordinates.set(key, rel);
+      recordCoordinate(id, version, rel);
       discovered.push({
+        shape: "declaration",
         dir: directory,
         relativeDir: rel,
         id,
@@ -134,20 +182,11 @@ export async function scanMarketPackages(packagesDir: string): Promise<ScannedMa
 }
 
 export function buildMarketIndex(
-  previous: MarketIndex, publications: readonly MarketPublication[], publishers: MarketPublishers,
+  previous: MarketIndex, publications: readonly MarketPublication[],
   changes: MarketIndexChanges, publicIndex?: MarketIndex,
 ): MarketIndex {
   const { source } = previous;
   const entries = new Map(previous.entries.map(entry => [entry.id, { ...entry, versions: [...entry.versions] }]));
-  const ownPublishers = new Set(publishers.own);
-  const publicPublishers = new Set(publishers.public);
-  if (source === "private") {
-    for (const publisher of ownPublishers) {
-      if (publicPublishers.has(publisher)) {
-        throw new MarketPackageError(`Publisher ${publisher} is registered in the public publisher list`);
-      }
-    }
-  }
   const publicEntries = new Map(publicIndex?.entries.map(entry => [entry.id, entry.versions]));
   for (const publication of publications) {
     const { manifest } = publication.package;
@@ -156,10 +195,6 @@ export function buildMarketIndex(
     if (existing?.versions.some(item => item.version === version) ||
         publicEntries.get(id)?.some(item => item.version === version)) {
       throw new MarketPackageError(`Market version is already published: ${id}@${version}`);
-    }
-    const [publisher] = id.split(":");
-    if (!ownPublishers.has(publisher)) {
-      throw new MarketPackageError(`Publisher ${publisher} is not registered in the ${source} publisher list`);
     }
     const projected = projectMarketIndexEntry(manifest, source, publication.bytes);
     if (existing) {
@@ -180,7 +215,16 @@ export function buildMarketIndex(
     if (!entry || position === -1) throw new MarketPackageError(`Cannot archive unknown market version: ${id}@${version}`);
     entry.versions[position] = { ...entry.versions[position], archived: true };
   }
-  return parseMarketIndex({ source, entries: [...entries.values()] }, source);
+  const next = parseMarketIndex({ source, entries: [...entries.values()] }, source);
+  if (publicIndex) {
+    const conflicting = conflictingMarketPackageIds([next, publicIndex]);
+    for (const { package: { manifest: { id } } } of publications) {
+      if (conflicting.has(id)) {
+        throw new MarketPackageError(`Market package ${id} has unarchived versions in both market sources`);
+      }
+    }
+  }
+  return next;
 }
 
 async function readDirectory(directory: string, prefix = "", files = new Map<string, Uint8Array>()) {
@@ -196,20 +240,17 @@ async function readDirectory(directory: string, prefix = "", files = new Map<str
 }
 
 async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource): Promise<MarketPublication> {
+  if (pkg.shape === "archive") {
+    const bytes = createMarketPackage(pkg.package.files, pkg.package.manifest, source);
+    return { package: readMarketPackage(bytes), bytes };
+  }
   const files = pkg.payloadIsDirectory
     ? await readDirectory(pkg.payloadPath)
     : readMarketArchive(await readFile(pkg.payloadPath));
-  const manifests = marketManifestEntries(files);
-  if (manifests.length > 1) throw new MarketPackageError("The input contains more than one market manifest");
-  const existing = manifests[0]?.[0];
-  const prefix = existing?.slice(0, existing.lastIndexOf("/") + 1) ?? "";
-  if (existing) files.delete(existing);
-  const payload = new Map<string, Uint8Array>();
-  for (const [name, bytes] of files) {
-    if (!name.startsWith(prefix)) throw new MarketPackageError(`File is outside the package root: ${name}`);
-    payload.set(name.slice(prefix.length), bytes);
+  if (marketManifestEntries(files).length > 0) {
+    throw new MarketPackageError(`Payload in ${pkg.relativeDir} must not contain ${MARKET_MANIFEST_NAME}`);
   }
-  const bytes = createMarketPackage(payload, pkg.declaration, source, prefix);
+  const bytes = createMarketPackage(files, pkg.declaration, source);
   return { package: readMarketPackage(bytes), bytes };
 }
 
@@ -219,7 +260,7 @@ async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource
  * then plan dependencies for every staged package on the complete new index.
  */
 export async function stageMarketSource(options: StageMarketOptions): Promise<StageMarketResult> {
-  const { source, packagesDir, previous, publishers, changes, publicIndex } = options;
+  const { source, packagesDir, previous, changes, publicIndex } = options;
   if (source === "private" && !publicIndex) {
     throw new MarketPackageError("Private market staging requires the public index");
   }
@@ -234,7 +275,7 @@ export async function stageMarketSource(options: StageMarketOptions): Promise<St
     await inspectMarketPublication(publication.package);
     publications.push(publication);
   }
-  const index = buildMarketIndex(previous, publications, publishers, changes, publicIndex);
+  const index = buildMarketIndex(previous, publications, changes, publicIndex);
   const platformVersion = options.platformVersion ?? await resolveMarketPlatformVersion();
   const indexes = publicIndex ? [index, publicIndex] : [index];
   for (const { package: pack } of publications) {

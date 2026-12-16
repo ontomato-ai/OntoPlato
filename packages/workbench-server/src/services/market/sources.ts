@@ -151,13 +151,15 @@ async function fetchWithIsolatedCredentials(
   throw new Error("Too many redirects");
 }
 
-async function readBoundedBody(response: Response, maxBytes: number, tooLargeMessage: string): Promise<Buffer> {
+async function readBoundedBody(
+  response: Response, maxBytes: number, tooLargeMessage: string, reportedMaxBytes = maxBytes,
+): Promise<Buffer> {
   const contentLength = response.headers.get("content-length");
   if (contentLength) {
     const declared = Number(contentLength);
     if (Number.isFinite(declared) && declared > maxBytes) {
       await response.body?.cancel();
-      throw new HttpError(413, tooLargeMessage, "MARKET_BUNDLE_TOO_LARGE", { maxBytes });
+      throw new HttpError(413, tooLargeMessage, "MARKET_BUNDLE_TOO_LARGE", { maxBytes: reportedMaxBytes });
     }
   }
   if (!response.body) return Buffer.alloc(0);
@@ -170,7 +172,7 @@ async function readBoundedBody(response: Response, maxBytes: number, tooLargeMes
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
-      throw new HttpError(413, tooLargeMessage, "MARKET_BUNDLE_TOO_LARGE", { maxBytes });
+      throw new HttpError(413, tooLargeMessage, "MARKET_BUNDLE_TOO_LARGE", { maxBytes: reportedMaxBytes });
     }
     chunks.push(value);
   }
@@ -282,7 +284,7 @@ export async function fetchMarketArtifact(
   try {
     bytes = await readBoundedBody(response, maxBytes, marketText(locale, "bundleTooLarge", {
       limitMiB: String(Math.round(MARKET_PACKAGE_BYTE_LIMIT / (1024 * 1024))),
-    }));
+    }), MARKET_PACKAGE_BYTE_LIMIT);
   } catch (error) {
     if (error instanceof HttpError) throw error;
     const reasonCode: MarketSourceReasonCode = isTimeoutError(error) ? "timeout" : "network_error";

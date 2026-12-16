@@ -132,8 +132,8 @@ function hidden(path: string): PanelFormField {
   return { path, label: path, control: { kind: "hidden" }, required: false, readOnly: false, valueSchema: {} };
 }
 
-function text(path: string, label: string, multiline = false): PanelFormField {
-  return { path, label, control: { kind: "text", multiline }, required: true, readOnly: false, valueSchema: { type: "string" } };
+function text(path: string, label: string, multiline = false, config: Partial<PanelFormField> = {}): PanelFormField {
+  return { path, label, control: { kind: "text", multiline }, required: true, readOnly: false, valueSchema: { type: "string" }, ...config };
 }
 
 function form(operation: string, fields: PanelFormField[], values: RuntimeJsonObject,
@@ -380,12 +380,18 @@ export function describeMarketCatalogPlan({
 export function describeMarketExport(preview: MarketExportPreview, incoming: RuntimeJsonObject | undefined, locale?: string): PanelFormDescription {
   const values: RuntimeJsonObject = { ...(incoming ?? preview.defaults) };
   const word = (key: string) => marketText(locale, key);
-  const fields = [
-    { ...text("/id", word("packageId")), help: word("packageIdHelp") },
-    text("/version", word("version")), text("/platformRange", word("platformRange")),
-    text("/title", word("title")), text("/description", word("description"), true),
-    select("/sourceLevel", word("sourceLevel"), [option("public", word("public")), option("private", word("private"))]),
-    text("/maintainerName", word("maintainer")), text("/maintainerContact", word("maintainerContact")),
+  const fields: PanelFormField[] = [
+    text("/id", word("packageId"), false, { help: word("packageIdHelp") }),
+    text("/version", word("version")),
+    text("/platformRange", word("platformRange")),
+    text("/maintainerName", word("maintainer")),
+    text("/maintainerContact", word("maintainerContact")),
+    text("/title", word("title"), false, { advanced: true }),
+    text("/description", word("description"), true, { advanced: true }),
+    select("/sourceLevel", word("sourceLevel"), [option("public", word("public")), option("private", word("private"))], {
+      advanced: true,
+      help: word("sourceLevelHelp"),
+    }),
   ];
   const sections = preview.slots.map(slot => {
     const section = `input:${slot.key}`;

@@ -98,7 +98,7 @@ export async function previewMarketApplicationExport(owner: AssistantOwner, cred
       id: `${publisher}:application:${appSlug}`,
       version: "1.0.0",
       title: name,
-      description: localizedApplicationText(declaration.descriptions, resolveLocale(credentials.locale)) ?? "",
+      description: localizedApplicationText(declaration.descriptions, resolveLocale(credentials.locale))?.trim() || name,
       sourceLevel: "private",
       maintainerName: identity.userName?.trim() || identity.loginCode || "",
       platformRange: `~${marketPlatformCore(readBuildInfo().version)}`,

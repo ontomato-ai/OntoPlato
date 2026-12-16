@@ -233,6 +233,20 @@ export async function browseMarketCatalog(
   return { canChange: access.canChange, source: query.source, items };
 }
 
+function resolveEntryRelease(
+  entry: MarketIndexEntry,
+  requestedVersion: string | undefined,
+  locale?: string,
+): MarketIndexVersion {
+  const release = requestedVersion
+    ? entry.versions.find(item => item.version === requestedVersion)
+    : (entry.versions.find(item => !item.archived) ?? entry.versions[0]);
+  if (!release) {
+    throw new HttpError(404, marketText(locale, "catalogVersionNotFound"), "MARKET_VERSION_NOT_FOUND");
+  }
+  return release;
+}
+
 export async function readMarketCatalogEntry(
   credentials: AssistantCredentials,
   ref: { source: MarketSource; id: string; version?: string },
@@ -247,12 +261,7 @@ export async function readMarketCatalogEntry(
   if (!entry) {
     throw new HttpError(404, marketText(credentials.locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
   }
-  const release = ref.version
-    ? entry.versions.find(item => item.version === ref.version)
-    : (entry.versions.find(item => !item.archived) ?? entry.versions[0]);
-  if (!release) {
-    throw new HttpError(404, marketText(credentials.locale, "catalogVersionNotFound"), "MARKET_ENTRY_NOT_FOUND");
-  }
+  const release = resolveEntryRelease(entry, ref.version, credentials.locale);
   const unavailableReason = ownerUnavailableReason(entry.kind, credentials.locale);
   return {
     canChange: access.canChange,
@@ -411,7 +420,6 @@ async function downloadVerifiedCoordinates(
   deps: MarketSourceFetchDeps,
 ): Promise<Array<{ coordinate: MarketCatalogCoordinate; package: MarketPackage; bytes: Buffer }>> {
   let remaining = MARKET_PACKAGE_BYTE_LIMIT;
-  let totalBytes = 0;
   const results: Array<{ coordinate: MarketCatalogCoordinate; package: MarketPackage; bytes: Buffer }> = [];
   for (const coordinate of coordinates) {
     const found = releaseOf(indexes, coordinate);
@@ -421,13 +429,7 @@ async function downloadVerifiedCoordinates(
     const fetched = await fetchMarketArtifact(coordinate.source, coordinate.id, found.release, {
       locale, maxBytes: remaining, deps,
     });
-    totalBytes += fetched.bytes.byteLength;
     remaining -= fetched.bytes.byteLength;
-    if (totalBytes > MARKET_PACKAGE_BYTE_LIMIT) {
-      throw new HttpError(413, marketText(locale, "bundleTooLarge", {
-        limitMiB: String(Math.round(MARKET_PACKAGE_BYTE_LIMIT / (1024 * 1024))),
-      }), "MARKET_BUNDLE_TOO_LARGE", { totalBytes, maxBytes: MARKET_PACKAGE_BYTE_LIMIT, count: coordinates.length });
-    }
     results.push({ coordinate, ...fetched });
   }
   return results;
@@ -536,13 +538,13 @@ export async function prepareMarketCatalogPlanForm(
   const { indexes, rootIndex, publicUnavailableReason } = await fetchIndexesForRoot(ref.source, locale, deps);
   const entry = rootIndex.entries.find(item => item.id === ref.id);
   if (!entry) throw new HttpError(404, marketText(locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
-  const defaultRelease = entry.versions.find(item => !item.archived) ?? entry.versions[0]!;
-  const incomingVersion = typeof incoming.version === "string" ? incoming.version : undefined;
-  const selectedRelease = (incomingVersion ? entry.versions.find(item => item.version === incomingVersion) : undefined) ?? defaultRelease;
+  const incomingVersion = typeof incoming.version === "string" && incoming.version.trim()
+    ? incoming.version.trim() : undefined;
+  const selectedRelease = resolveEntryRelease(entry, incomingVersion, locale);
   const showArchived = parseFlag(incoming.showArchived, false) || selectedRelease.archived;
   const includeOptional = parseFlag(incoming.includeOptional, false);
   const buildVersion = readBuildInfo().version;
-  const defaultPlatform = semver.parse(buildVersion) ? marketPlatformCore(buildVersion) : "5.0.0";
+  const defaultPlatform = semver.parse(buildVersion) ? marketPlatformCore(buildVersion) : "";
   const platformVersion = typeof incoming.platformVersion === "string" && incoming.platformVersion.trim()
     ? incoming.platformVersion.trim() : defaultPlatform;
   const scope = marketScopeKindSchema.safeParse(incoming.scope).data ?? access.scope.kind;
@@ -550,14 +552,18 @@ export async function prepareMarketCatalogPlanForm(
 
   let plan: MarketCatalogPlanResult | undefined;
   let problem: string | undefined;
-  try {
-    plan = await runPlanOnIndexes({
-      source: ref.source, id: entry.id, version: selectedRelease.version, platformVersion, scope,
-      ...(Object.keys(pins).length > 0 && { versions: pins }),
-      includeOptional,
-    }, indexes, rootIndex, publicUnavailableReason, locale);
-  } catch (error) {
-    problem = formatMarketPlanProblem(error, locale);
+  if (!platformVersion) {
+    problem = marketText(locale, "targetPlatformVersionRequired");
+  } else {
+    try {
+      plan = await runPlanOnIndexes({
+        source: ref.source, id: entry.id, version: selectedRelease.version, platformVersion, scope,
+        ...(Object.keys(pins).length > 0 && { versions: pins }),
+        includeOptional,
+      }, indexes, rootIndex, publicUnavailableReason, locale);
+    } catch (error) {
+      problem = formatMarketPlanProblem(error, locale);
+    }
   }
   return describeMarketCatalogPlan({
     source: ref.source, entry, indexes, selectedVersion: selectedRelease.version, platformVersion, scope,
@@ -577,9 +583,10 @@ export async function prepareMarketSourceForm(
   const { indexes, rootIndex, publicUnavailableReason } = await fetchIndexesForRoot(target.source, locale, deps);
   const entry = rootIndex.entries.find(item => item.id === target.id);
   if (!entry) throw new HttpError(404, marketText(locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
-  const defaultRelease = entry.versions.find(item => !item.archived) ?? entry.versions[0]!;
-  const requestedVersion = (typeof incoming.version === "string" ? incoming.version : target.version);
-  const selectedRelease = (requestedVersion ? entry.versions.find(item => item.version === requestedVersion) : undefined) ?? defaultRelease;
+  const requestedVersion = typeof incoming.version === "string" && incoming.version.trim()
+    ? incoming.version.trim()
+    : (target.version?.trim() || undefined);
+  const selectedRelease = resolveEntryRelease(entry, requestedVersion, locale);
   const showArchived = parseFlag(incoming.showArchived, false) || selectedRelease.archived;
   const includeOptional = parseFlag(incoming.includeOptional, false);
   const hasOptionalDeps = selectedRelease.inputs.some(input => input.type === "package" && !input.required);

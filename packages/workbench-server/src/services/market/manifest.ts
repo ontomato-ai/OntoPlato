@@ -11,7 +11,6 @@ export const MARKET_PACKAGE_BYTE_LIMIT = 256 * 1024 * 1024;
 
 const slug = "[a-z0-9]+(?:[-_.][a-z0-9]+)*";
 const marketId = marketIdSchema;
-const publisherSchema = z.string().regex(new RegExp(`^${slug}$`, "u"));
 export { marketSourceLevelSchema } from "@ontomato/contracts/market";
 const text = z.string().min(1).refine(value => value.trim() === value && value.length > 0);
 const textList = z.array(text).min(1);
@@ -127,7 +126,6 @@ export const marketIndexSchema = z.object({
   return index;
 });
 
-export const marketPublishersSchema = z.array(publisherSchema);
 export const marketIndexChangesSchema = z.object({
   maintainers: z.array(z.object({ id: marketId, maintainer }).strict()).default([]),
   archive: z.array(marketCoordinateSchema).default([]),
