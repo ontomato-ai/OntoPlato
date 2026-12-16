@@ -115,6 +115,12 @@ public class MarketInstallationStore {
                 + " ORDER BY facts->>'id', instance_id", this::read, domainId);
     }
 
+    /** Lists deployment-level and all domain-level installations for domainless super-admin upgrade preflight. */
+    public List<Installation> listAll() {
+        return db.query("SELECT " + COLUMNS + " FROM market_installation"
+                + " ORDER BY domain_id NULLS FIRST, facts->>'id', instance_id", this::read);
+    }
+
     /** Finds installations that introduced the product, for the owner's lifecycle operations. */
     public List<Installation> findByProduct(String domainId, String kind, String id) {
         return db.query("SELECT " + COLUMNS + " FROM market_installation WHERE " + SCOPE

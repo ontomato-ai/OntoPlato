@@ -1,6 +1,7 @@
 import {
   encodeMarketCatalogRef, type MarketAccess, type MarketInstallation, type MarketIssue, type MarketKind,
-  type MarketSourceState,
+  type MarketPlatformUpgradePreflightResponse, type MarketSourceState, type MarketUpgradeCandidate,
+  type MarketUpgradeUnconfirmedFact, type MarketUpgradeVerdict,
 } from "@ontomato/contracts/market";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { APPLICATION, APPLICATION_PANEL_USE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
@@ -309,6 +310,130 @@ export function marketCatalogVersionRows(data: {
         ...(release.compatible !== null && {
           compatible: marketText(locale, release.compatible ? "compatible" : "incompatible"),
         }),
+      },
+    };
+  });
+}
+
+const verdictLabelKeys: Readonly<Record<MarketUpgradeVerdict, string>> = {
+  compatible: "upgradeVerdictCompatible",
+  platform_incompatible: "upgradeVerdictPlatformIncompatible",
+  dependency_mismatch: "upgradeVerdictDependencyMismatch",
+  input_mapping_required: "upgradeVerdictInputMappingRequired",
+  candidate_unconfirmed: "upgradeVerdictCandidateUnconfirmed",
+  builtin_absorbed: "upgradeVerdictBuiltinAbsorbed",
+};
+
+const verdictTones: Readonly<Record<MarketUpgradeVerdict, PanelFieldTone>> = {
+  compatible: "success",
+  builtin_absorbed: "info",
+  candidate_unconfirmed: "warning",
+  input_mapping_required: "warning",
+  platform_incompatible: "danger",
+  dependency_mismatch: "danger",
+};
+
+const unconfirmedFactLabelKeys: Readonly<Record<MarketUpgradeUnconfirmedFact, string>> = {
+  original_declaration: "upgradeFactOriginalDeclaration",
+  range_only_candidate: "upgradeFactRangeOnlyCandidate",
+  target_sdk: "upgradeFactTargetSdk",
+  owner_sdk: "upgradeFactOwnerSdk",
+  owner_spi: "upgradeFactOwnerSpi",
+  owner_engine: "upgradeFactOwnerEngine",
+  runtime_facts: "upgradeFactRuntimeFacts",
+  source_unavailable: "upgradeFactSourceUnavailable",
+};
+
+function formatUpgradeCandidate(candidate: MarketUpgradeCandidate, locale?: string): string {
+  const sourceLabel = candidate.source === "file"
+    ? marketText(locale, "upgradeCandidateFile")
+    : marketText(locale, candidate.source);
+  const matchLabel = marketText(
+    locale,
+    candidate.matchLevel === "artifact_checked" ? "upgradeCandidateArtifactChecked" : "upgradeCandidateRangeOnly",
+  );
+  const extras: string[] = [matchLabel];
+  if (candidate.requiredDependencies.length > 0) {
+    extras.push(`+${candidate.requiredDependencies.map(dep => `${dep.source}:${dep.id}@${dep.version}`).join(", ")}`);
+  }
+  if (candidate.unmappedInputs.length > 0) {
+    extras.push(`inputs:${candidate.unmappedInputs.join(",")}`);
+  }
+  return `${sourceLabel}: ${candidate.id}@${candidate.version} (${extras.join("; ")})`;
+}
+
+export async function marketUpgradePreflightRows(
+  report: MarketPlatformUpgradePreflightResponse,
+  installations: readonly MarketInstallation[],
+  credentials: AssistantCredentials,
+): Promise<PanelRecord[]> {
+  const locale = resolveLocale(credentials.locale);
+  const installationById = new Map(installations.map(item => [item.instanceId, item]));
+  const openableApps = new Map<string, string>();
+  if (report.callerScope.kind === "domain") {
+    const callerDomainId = report.callerScope.domainId;
+    const applications = applicationCatalogueClient(credentials);
+    const appIds = [...new Set(installations.flatMap(item => {
+      if (item.scope.kind !== "domain" || item.scope.domainId !== callerDomainId) return [];
+      const appId = installedApplicationId(item.products);
+      return appId ? [appId] : [];
+    }))];
+    await Promise.all(appIds.map(async appId => {
+      const record = await applications.record(appId).catch(absentProduct);
+      if (record) openableApps.set(appId, localizedApplicationText(record.names, locale) ?? appId);
+    }));
+  }
+
+  return report.rows.map(row => {
+    const scopeValue = row.scope.kind === "deployment" ? "deployment" : row.scope.domainId;
+    const scopeLabel = row.scope.kind === "deployment"
+      ? marketText(locale, "upgradeScopeDeployment")
+      : marketText(locale, "upgradeScopeDomain", { domainId: row.scope.domainId });
+    const installation = installationById.get(row.instanceId);
+    const appId = installation && row.scope.kind === "domain" && report.callerScope.kind === "domain"
+      && row.scope.domainId === report.callerScope.domainId
+      ? installedApplicationId(installation.products)
+      : undefined;
+    const appLabel = appId ? openableApps.get(appId) : undefined;
+    const formattedCandidates = row.candidates.map(candidate => formatUpgradeCandidate(candidate, locale));
+    const formattedUnconfirmed = row.unconfirmedFacts.map(fact => marketText(locale, unconfirmedFactLabelKeys[fact]));
+    return {
+      primaryKey: row.instanceId,
+      label: `${row.title} · ${row.installedVersion}`,
+      fields: {
+        scope: scopeValue,
+        scopeKind: row.scope.kind,
+        ...(row.scope.kind === "domain" && { domainId: row.scope.domainId }),
+        instanceId: row.instanceId,
+        id: row.id,
+        kind: row.kind,
+        title: row.title,
+        installedVersion: row.installedVersion,
+        platformRange: row.platformRange,
+        currentVersion: report.currentVersion,
+        targetRelease: report.targetRelease,
+        targetVersion: row.targetVersion,
+        verdict: row.verdict,
+        reason: row.reason,
+        candidates: formattedCandidates,
+        ...(formattedUnconfirmed.length > 0 && { unconfirmedFacts: formattedUnconfirmed }),
+        ...(row.unmappedInputs && row.unmappedInputs.length > 0 && { unmappedInputs: [...row.unmappedInputs] }),
+        ...(row.handoff && {
+          builtinId: row.handoff.builtinId,
+          handoffGuidance: row.handoff.guidance,
+          handoffChecklist: [...row.handoff.checklist],
+        }),
+        ...(appId && appLabel && {
+          location: { kind: "reference" as const, className: APPLICATION, primaryKey: appId, label: appLabel },
+        }),
+      },
+      tones: {
+        verdict: verdictTones[row.verdict],
+      },
+      valueLabels: {
+        scope: scopeLabel,
+        kind: marketKindLabel(row.kind, locale),
+        verdict: marketText(locale, verdictLabelKeys[row.verdict]),
       },
     };
   });

@@ -107,6 +107,18 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         requiredParams: ["source", "packageId"], result: sdkResults.panelFormDescription },
       uninstallPreflight: { source: "type", parameterMode: "fixed", params: { instanceId: "uuid" },
         requiredParams: ["instanceId"], result: sdkResults.panelRecordList },
+      platformUpgradePreflight: {
+        source: "type",
+        parameterMode: "fixed",
+        params: {
+          targetRelease: "marketTargetRelease",
+          targetVersion: "marketVersion",
+          targetBuiltins: "marketTargetBuiltins",
+          packages: "stagedFiles",
+        },
+        requiredParams: ["targetRelease", "targetVersion", "targetBuiltins"],
+        result: sdkResults.panelRecordList,
+      },
     },
     operations: Object.values(MARKET_OPERATIONS),
   },

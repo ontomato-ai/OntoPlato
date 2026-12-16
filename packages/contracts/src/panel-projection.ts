@@ -12,7 +12,7 @@ import {
 } from "./product-catalog-query";
 import { z } from "zod";
 import { PANEL_UPLOAD_RECEIPTS, panelFilesInputSchema } from "./panel-upload";
-import { marketIdSchema, marketKindSchema, marketSourceLevelSchema } from "./market";
+import { marketBuiltinsFileSchema, marketIdSchema, marketKindSchema, marketSourceLevelSchema } from "./market";
 import { workspaceCommitSchema, workspacePathSchema } from "./workspaces";
 import { componentReferenceIdSchema } from "./component-reference";
 import { agentSkillTargetSchema } from "./skills";
@@ -338,6 +338,8 @@ export const panelReadParameterSchemas = {
   marketPackageId: marketIdSchema,
   marketVersion: z.string().min(1),
   marketIncludeArchived: z.boolean(),
+  marketTargetRelease: z.string().min(1),
+  marketTargetBuiltins: z.union([marketBuiltinsFileSchema, z.string().min(1)]),
   productScope: productCatalogQuerySchema.shape.scope.removeDefault(),
   productSort: productCatalogQuerySchema.shape.sort.removeDefault(),
   productTemplate: productPanelCatalogQuerySchema.shape.template.unwrap(),
@@ -431,6 +433,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "marketKind":
     case "marketPackageId":
     case "marketVersion":
+    case "marketTargetRelease":
     case "changedField":
     case "keyword":
     case "logSource":
@@ -485,6 +488,8 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "agentKinds":
     case "sessionOrigins":
       return input?.kind === "json" || (input?.kind === "list" && input.items.kind === "scalar" && input.items.type === "string");
+    case "marketTargetBuiltins":
+      return input?.kind === "json" || (input?.kind === "scalar" && input.type === "string");
     case "productTemplate":
     case "productProjectionStandalone":
     case "favoritesOnly":

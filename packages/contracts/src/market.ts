@@ -23,6 +23,7 @@ export const MARKET_ROUTES = {
   exportApplication: "/applications/:appId/export",
   previewApplicationExport: "/applications/:appId/export-preview",
   transferApplication: "/applications/:appId/local-maintenance",
+  platformUpgradePreflight: "/platform-upgrade-preflight",
 } as const;
 
 const name = z.string().min(1);
@@ -92,6 +93,117 @@ export const marketBuiltinEntrySchema = z.object({
 );
 export const marketBuiltinsFileSchema = z.object({
   builtins: z.array(marketBuiltinEntrySchema),
+}).strict();
+
+const FLOATING_RELEASE_CHANNELS = new Set(["dev", "rc", "latest", "develop", "main"]);
+const CANONICAL_SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/u;
+const GIT_COMMIT_RE = /^[a-f0-9]{7,40}$/u;
+const IMAGE_DIGEST_RE = /^(?:(?:[a-zA-Z0-9.-]+(?::\d+)?(?:\/[a-zA-Z0-9._-]+)+|[a-zA-Z0-9._-]+)(?::[a-zA-Z0-9._-]+)?@)?sha256:[a-f0-9]{64}$/u;
+const RELEASE_TAG_RE = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:@([a-f0-9]{7,40}))?$/u;
+const FLOATING_PRERELEASE_RE = /^(?:dev|rc|latest)$/iu;
+
+export function isExactMarketTargetRelease(value: string): boolean {
+  if (!value || value.trim() !== value || /\s/u.test(value)) return false;
+  if (FLOATING_RELEASE_CHANNELS.has(value.toLowerCase())) return false;
+  if (IMAGE_DIGEST_RE.test(value) || GIT_COMMIT_RE.test(value)) return true;
+  const tag = RELEASE_TAG_RE.exec(value);
+  if (!tag) return false;
+  const [, prerelease, commit] = tag;
+  if (prerelease && !commit && FLOATING_PRERELEASE_RE.test(prerelease)) return false;
+  return true;
+}
+
+export const marketTargetReleaseSchema = trimmedText.refine(
+  isExactMarketTargetRelease,
+  "Target release must identify an exact release tag, commit SHA, or image digest (bare dev, rc, and latest are rejected)",
+);
+
+export const marketTargetVersionSchema = trimmedText.refine(
+  value => !FLOATING_RELEASE_CHANNELS.has(value.toLowerCase()) && CANONICAL_SEMVER_RE.test(value),
+  "Target version must be an exact SemVer version (bare dev, rc, and latest are rejected)",
+);
+
+export const marketPlatformUpgradePreflightRequestSchema = z.object({
+  targetRelease: marketTargetReleaseSchema,
+  targetVersion: marketTargetVersionSchema,
+  targetBuiltins: marketBuiltinsFileSchema,
+}).strict().superRefine(({ targetBuiltins }, context) => {
+  const seen = new Set<string>();
+  targetBuiltins.builtins.forEach((entry, index) => {
+    if (seen.has(entry.id)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["targetBuiltins", "builtins", index, "id"],
+        message: `Duplicate built-in market identifier: ${entry.id}`,
+      });
+    }
+    seen.add(entry.id);
+  });
+});
+
+export const marketUpgradeVerdictSchema = z.enum([
+  "compatible",
+  "platform_incompatible",
+  "dependency_mismatch",
+  "input_mapping_required",
+  "candidate_unconfirmed",
+  "builtin_absorbed",
+]);
+
+export const marketUpgradeUnconfirmedFactSchema = z.enum([
+  "original_declaration",
+  "range_only_candidate",
+  "target_sdk",
+  "owner_sdk",
+  "owner_spi",
+  "owner_engine",
+  "runtime_facts",
+  "source_unavailable",
+]);
+
+export const marketUpgradeCandidateSchema = z.object({
+  source: z.union([marketSourceLevelSchema, z.literal("file")]),
+  id: marketIdSchema,
+  version: name,
+  platformRange: name,
+  matchLevel: z.enum(["range_only", "artifact_checked"]),
+  ownerConfirmed: z.boolean(),
+  unconfirmedFacts: z.array(marketUpgradeUnconfirmedFactSchema),
+  unmappedInputs: z.array(name),
+  dependencyIssues: z.array(name),
+  requiredDependencies: z.array(marketCatalogCoordinateSchema),
+}).strict();
+
+export const marketUpgradeBuiltinHandoffSchema = z.object({
+  builtinId: name,
+  guidance: trimmedText,
+  checklist: z.array(name).min(1),
+}).strict();
+
+export const marketUpgradePreflightRowSchema = z.object({
+  scope: marketScopeSchema,
+  instanceId: z.string().uuid(),
+  id: marketIdSchema,
+  kind: marketKindSchema,
+  title: name,
+  installedVersion: name,
+  platformRange: name,
+  targetVersion: name,
+  verdict: marketUpgradeVerdictSchema,
+  reason: name,
+  candidates: z.array(marketUpgradeCandidateSchema),
+  unconfirmedFacts: z.array(marketUpgradeUnconfirmedFactSchema),
+  unmappedInputs: z.array(name).optional(),
+  handoff: marketUpgradeBuiltinHandoffSchema.optional(),
+}).strict();
+
+export const marketPlatformUpgradePreflightResponseSchema = z.object({
+  currentVersion: name,
+  targetRelease: name,
+  targetVersion: name,
+  callerScope: marketScopeSchema,
+  sources: z.array(marketSourceStateSchema),
+  rows: z.array(marketUpgradePreflightRowSchema),
 }).strict();
 
 export function encodeMarketCatalogRef(source: z.infer<typeof marketSourceLevelSchema>, id: string): string {
@@ -183,6 +295,13 @@ export type MarketSourceReasonCode = z.infer<typeof marketSourceReasonCodeSchema
 export type MarketSourceState = z.infer<typeof marketSourceStateSchema>;
 export type MarketBuiltinEntry = z.infer<typeof marketBuiltinEntrySchema>;
 export type MarketBuiltinsFile = z.infer<typeof marketBuiltinsFileSchema>;
+export type MarketPlatformUpgradePreflightRequest = z.infer<typeof marketPlatformUpgradePreflightRequestSchema>;
+export type MarketUpgradeVerdict = z.infer<typeof marketUpgradeVerdictSchema>;
+export type MarketUpgradeUnconfirmedFact = z.infer<typeof marketUpgradeUnconfirmedFactSchema>;
+export type MarketUpgradeCandidate = z.infer<typeof marketUpgradeCandidateSchema>;
+export type MarketUpgradeBuiltinHandoff = z.infer<typeof marketUpgradeBuiltinHandoffSchema>;
+export type MarketUpgradePreflightRow = z.infer<typeof marketUpgradePreflightRowSchema>;
+export type MarketPlatformUpgradePreflightResponse = z.infer<typeof marketPlatformUpgradePreflightResponseSchema>;
 export type MarketScope = z.infer<typeof marketScopeSchema>;
 export type MarketAcquisition = z.infer<typeof marketAcquisitionSchema>;
 export type MarketInputTarget = z.infer<typeof marketInputTargetSchema>;

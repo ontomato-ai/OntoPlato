@@ -62,6 +62,13 @@ public class MarketInstallationController {
     public record Access(String domainId, boolean canRead, boolean canChange,
                          List<MarketInstallationStore.Installation> installations) {}
 
+    /** Usability facts of a deployment-level dependency exposed to domain readers during upgrade preflight. */
+    public record DeploymentDependency(UUID instanceId, String id, String version, String platformRange,
+                                       String checksum, String sourceLevel) {}
+
+    public record UpgradeInventory(String domainId, List<MarketInstallationStore.Installation> installations,
+                                   List<DeploymentDependency> deploymentDependencies) {}
+
     @PostMapping("/access")
     public Access access(HttpServletRequest request) {
         authenticateMarketRequest(request);
@@ -85,6 +92,31 @@ public class MarketInstallationController {
     public Inventory list(HttpServletRequest request) {
         var domainId = requireScope(request, READ);
         return new Inventory(domainId, storage.list(domainId));
+    }
+
+    /**
+     * Read-only inventory for platform upgrade preflight. Scope is derived solely from the caller's credential:
+     * a domain reader with market.read receives only its own domain installations plus minimal deployment dependency
+     * usability facts; a domainless super-admin receives deployment and all domain installations.
+     */
+    @ManagementEndpoint(value = READ, enforced = false)
+    @PostMapping("/upgrade-inventory")
+    public UpgradeInventory upgradeInventory(HttpServletRequest request,
+            @RequestBody(required = false) Map<String, Object> body) {
+        var domainId = requireScope(request, READ);
+        if ((body != null && !body.isEmpty()) || request.getParameter("domainId") != null
+                || request.getParameter("domainIds") != null) {
+            throw new PlatformRefusalException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",
+                    "Upgrade preflight scope is determined solely by the caller credential");
+        }
+        if (domainId == null) {
+            return new UpgradeInventory(null, storage.listAll(), List.of());
+        }
+        var dependencies = storage.list(null).stream()
+                .map(item -> new DeploymentDependency(item.instanceId(), item.facts().id(), item.facts().version(),
+                        item.facts().platformRange(), item.facts().checksum(), item.facts().sourceLevel()))
+                .toList();
+        return new UpgradeInventory(domainId, storage.list(domainId), dependencies);
     }
 
     @ManagementEndpoint(value = READ, enforced = false)

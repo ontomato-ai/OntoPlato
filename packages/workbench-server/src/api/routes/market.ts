@@ -11,6 +11,7 @@ import {
   applyMarket, inspectMarketArchives, marketError, preflightMarket, preflightMarketUninstall,
   readMarketInventory, uninstallFromMarket, type MarketCaller,
 } from "../../services/market/use-cases";
+import { runPlatformUpgradePreflight } from "../../services/market/upgrade-preflight";
 import { MARKET_PACKAGE_BYTE_LIMIT } from "../../services/market/manifest";
 import { HttpError } from "../../utils/errors";
 import { credentialsFromRequest, refuseAgentExecution, type AuthenticatedRequest } from "../../utils/request-identity";
@@ -47,6 +48,28 @@ function changeRequest(request: Request) {
   const input = marketApplyRequestSchema.safeParse(json);
   if (!input.success) throw new HttpError(400, input.error.message, "INVALID_REQUEST");
   return { input: input.data, files: request.files.map(file => file.buffer) };
+}
+
+function optionalUpload(req: Request, res: Response, next: NextFunction) {
+  if (req.is("multipart/form-data")) {
+    decodeUpload(req, res, next);
+    return;
+  }
+  next();
+}
+
+function upgradePreflightInput(req: Request): { input: unknown; files: Buffer[] } {
+  if (req.is("multipart/form-data")) {
+    if (typeof req.body?.request !== "string") {
+      throw new HttpError(400, "Supply a JSON request field for platform upgrade preflight", "INVALID_REQUEST");
+    }
+    let json: unknown;
+    try { json = JSON.parse(req.body.request); }
+    catch { throw new HttpError(400, "Platform upgrade preflight request must be JSON", "INVALID_REQUEST"); }
+    const files = Array.isArray(req.files) ? req.files.map(file => file.buffer) : [];
+    return { input: json, files };
+  }
+  return { input: req.body, files: [] };
 }
 
 function requireInstance(req: Request) {
@@ -93,6 +116,10 @@ export function createMarketRouter() {
   }));
   router.delete(MARKET_ROUTES.uninstall, handle(async (caller, req, res) => {
     res.json(await uninstallFromMarket(caller, requireInstance(req)));
+  }));
+  router.post(MARKET_ROUTES.platformUpgradePreflight, optionalUpload, handle(async ({ credentials }, req, res) => {
+    const { input, files } = upgradePreflightInput(req);
+    res.set("Cache-Control", "no-store").json(await runPlatformUpgradePreflight(credentials, input, files));
   }));
   return router;
 }

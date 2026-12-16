@@ -64,7 +64,7 @@ export function formatMarketPlanProblem(error: unknown, locale?: string): string
   return problem;
 }
 
-function marketArchives(files: readonly Buffer[]) {
+export function marketArchives(files: readonly Buffer[]) {
   if (files.reduce((total, file) => total + file.length, 0) > MARKET_PACKAGE_BYTE_LIMIT)
     throw new HttpError(413, "Market packages exceed the upload limit", "UPLOAD_TOO_LARGE", { maxBytes: MARKET_PACKAGE_BYTE_LIMIT });
   const keys = new Set<string>();

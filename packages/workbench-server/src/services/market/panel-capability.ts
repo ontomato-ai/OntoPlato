@@ -33,10 +33,11 @@ import {
 } from "./panel-forms";
 import {
   canMaintainApplication, marketCatalogEntryRecord, marketCatalogRows, marketCatalogVersionRows, marketInventoryRows,
-  marketSourceStatusRecord, marketUsageRows,
+  marketSourceStatusRecord, marketUpgradePreflightRows, marketUsageRows,
 } from "./panel-rows";
 import { marketSourcesAvailability } from "./sources";
 import { marketText } from "./text";
+import { executePlatformUpgradePreflight, parseTargetBuiltinsParam } from "./upgrade-preflight";
 import {
   applyMarket, hasMarketOwner, marketChangeRefusal, marketError, marketReadRefusal, prepareMarketForm,
   preflightMarketUninstall, transferMarketApplication, uninstallFromMarket,
@@ -241,7 +242,12 @@ async function mapCatalogReadError<T>(action: () => Promise<T>): Promise<T> {
       if (error.code === "MARKET_SOURCE_UNCONFIGURED" || error.code === "MARKET_ENTRY_NOT_FOUND") {
         throw new RegisteredDataReadFailure({ status: "empty" });
       }
-      if (error.code === "MARKET_SOURCE_UNAVAILABLE") {
+      if (error.code === "MARKET_SOURCE_UNAVAILABLE"
+        || error.code === "MARKET_TARGET_RELEASE_INVALID"
+        || error.code === "MARKET_TARGET_VERSION_INVALID"
+        || error.code === "MARKET_TARGET_BUILTINS_INVALID"
+        || error.code === "MARKET_PACKAGE_INVALID"
+        || error.code === "MARKET_PACKAGE_DUPLICATE") {
         throw new RegisteredDataReadFailure({
           status: "error",
           error: createPlatformErrorBody({ code: error.code, message: error.message }),
@@ -336,6 +342,22 @@ export const marketDataReads = [
       const { issues, impacts } = await preflightMarketUninstall({ userId: owner.userId, credentials }, params.instanceId as string);
       return marketUsageRows(issues, impacts);
     },
+  }),
+  localReadRegistration(MARKET, "platformUpgradePreflight", {
+    read: (_owner, _visibility, _facts, credentials, _key, params) => mapCatalogReadError(async () => {
+      const staged = params.packages as { references: PanelFileInput[]; files: PanelUploadedFile[] } | undefined;
+      const targetBuiltins = parseTargetBuiltinsParam(params.targetBuiltins, credentials.locale);
+      const { report, installations } = await executePlatformUpgradePreflight(
+        credentials,
+        {
+          targetRelease: params.targetRelease,
+          targetVersion: params.targetVersion,
+          targetBuiltins,
+        },
+        staged ? staged.files.map(file => file.bytes) : [],
+      );
+      return marketUpgradePreflightRows(report, installations, credentials);
+    }),
   }),
   localReadRegistration(APPLICATION, "marketExport", {
     read: async (owner, _visibility, _facts, credentials, key, params) =>
