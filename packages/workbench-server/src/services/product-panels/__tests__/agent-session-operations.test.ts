@@ -743,6 +743,18 @@ it("collapses the real runtime-connect failure envelope into detail on the send 
   expect(outcome.error).not.toHaveProperty("message");
 });
 
+it("answers a gateway timeout as an unknown send outcome, never as safe to retry", async () => {
+  // A 504 says nothing about whether the run behind the proxy was accepted: the outcome must stay unknown so
+  // the reader is told delivery is uncertain instead of being invited to send a second copy.
+  runtimeRequest.mockRejectedValueOnce(new HttpError(504, "upstream connect error or disconnect/reset before headers", "DEPENDENCY_UNAVAILABLE"));
+  const { intentId } = await prepare("send", { message: "Hi" });
+  const outcome = (await dispatch(intentId)).outcome;
+  expect(outcome).toEqual({
+    kind: "unknown",
+    message: "upstream connect error or disconnect/reset before headers\ncorrelationId: assistant",
+  });
+});
+
 it("keeps a readable upstream refusal as the send outcome's owner message", async () => {
   runtimeRequest.mockRejectedValueOnce(new HttpError(409, "This conversation is busy with another run", "SESSION_BUSY"));
   const { intentId } = await prepare("send", { message: "Hi" });

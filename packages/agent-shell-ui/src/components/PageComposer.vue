@@ -50,11 +50,13 @@ const candidatesState = ref<"loading" | "ready" | "error">("loading");
 const candidatesError = ref<string | null>(null);
 let waiting: PageComposerRequest | null = null;
 let load = 0;
-let newSession = false;
-/** The entry being answered was a direct submit: its parameters belong to the text until a send is accepted. */
-let entrySubmit = false;
-/** The entry being written is a preview's: it goes to a new conversation opened as the preview's. */
-let preview = false;
+/**
+ * The entry this composer is answering, with the send parameters it declared. They belong to its text and its
+ * target alone: a send carries them only while the draft still holds that text and the same agent is aimed at —
+ * a reader who replaces the draft or picks another agent sends an ordinary message, never one dragged into the
+ * entry's execution context.
+ */
+let entryParams: { text: string | null; agentId: string; newSession: boolean; preview: boolean; submit: boolean } | null = null;
 
 watch(
   () => (props.pageSkill ? JSON.stringify(props.pageSkill) : null),
@@ -66,9 +68,7 @@ watch(
     pageDefault.value = null;
     presets.value = undefined;
     waiting = null;
-    newSession = false;
-    entrySubmit = false;
-    preview = false;
+    entryParams = null;
     candidatesError.value = null;
     candidatesState.value = "loading";
     void readPageComposerCandidates(counter, skill)
@@ -136,23 +136,25 @@ async function submit(text: string, includeTray: boolean, entryAutoSubmit = fals
   sendError.value = null;
   asking.value = true;
   try {
-    const entryOptions = entryAutoSubmit || entrySubmit || newSession || preview
+    // The entry's parameters apply to its own send and to a retry of the same text at the same target — nothing
+    // else. The auto-submit itself always binds: its text never sat in the box for the draft to prove it.
+    const entry = entryParams && entryParams.agentId === agentId.value
+      && (entryAutoSubmit || entryParams.text === null || draft.value.includes(entryParams.text))
+      ? entryParams
+      : null;
+    const entryOptions = entryAutoSubmit || entry?.submit || entry?.newSession || entry?.preview
       ? {
         submit: true as const,
-        newSession: newSession || preview,
+        newSession: entry?.newSession === true || entry?.preview === true,
         pageSkill: props.pageSkill,
-        ...(preview && { preview: true as const }),
+        ...(entry?.preview ? { preview: true as const } : {}),
       }
       : undefined;
     const accepted = attachments
       ? await counter.ask(agentId.value, text, props.page, entryOptions, attachments)
       : await counter.ask(agentId.value, text, props.page, entryOptions);
     if (accepted !== false && draft.value === text) draft.value = "";
-    if (accepted !== false) {
-      newSession = false;
-      entrySubmit = false;
-      preview = false;
-    }
+    if (accepted !== false) entryParams = null;
   } catch (reason) {
     sendError.value = sendFailure(reason);
     // An entry's own text never sat in the box: on failure it joins the draft as the draft stands now,
@@ -186,9 +188,13 @@ const expand: PageComposerExpand = async (request) => {
     return;
   }
   const named = resolved.agentId;
-  newSession = request.newSession === true;
-  preview = request.preview === true;
-  entrySubmit = request.submit === true;
+  entryParams = {
+    text: request.prefill?.trim() || null,
+    agentId: named,
+    newSession: request.newSession === true,
+    preview: request.preview === true,
+    submit: request.submit === true,
+  };
   chosen.value = named;
   const text = request.prefill?.trim();
   if (request.submit && text) {

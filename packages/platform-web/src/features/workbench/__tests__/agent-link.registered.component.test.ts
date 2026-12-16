@@ -190,6 +190,18 @@ it("merges a failed linked send into the draft as it stands when the send fails,
   await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe("Draft A edited\n\nLinked text B"));
 });
 
+it("merges a mirrored linked text back beside the reader's replacement edit when its send fails", async () => {
+  const gate = deferred<void>();
+  const member = await mountRegisteredConsumer({ query: { agentId: sales.id, prompt: "Linked text B" }, sendFailure: { wait: gate.promise } });
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  // The composer held nothing of its own, so the link's text was mirrored in. Replacing it mid-flight is the
+  // reader's newer word: the failure must not take the link's text with it nor throw the edit away.
+  await member.input().setValue("New edit");
+  await flushPromises();
+  gate.resolve();
+  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe("New edit\n\nLinked text B"));
+});
+
 it("keeps a mirrored linked text in place without duplication when its send fails", async () => {
   const member = await mountRegisteredConsumer({ query: { agentId: sales.id, prompt: "Linked text B" }, sendFailure: {} });
   await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));

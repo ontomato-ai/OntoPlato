@@ -1131,8 +1131,14 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
             watch(
               effectiveState,
               (current) => {
-                const rawOutputs = current.status === "ready" && current.value && typeof current.value === "object" && !Array.isArray(current.value)
-                  ? (current.value as { outputs?: unknown }).outputs
+                // A transient reload keeps the object's last answer: the read state carries `previous` only for
+                // the target it belongs to (a target change drops it), so the outputs it republishes can never
+                // drift onto another object.
+                const outputValue = current.status === "ready"
+                  ? current.value
+                  : (current.status === "loading" || current.status === "error" ? current.previous?.value : undefined);
+                const rawOutputs = outputValue && typeof outputValue === "object" && !Array.isArray(outputValue)
+                  ? (outputValue as { outputs?: unknown }).outputs
                   : undefined;
                 const map = rawOutputs && typeof rawOutputs === "object" && !Array.isArray(rawOutputs)
                   ? (rawOutputs as Record<string, unknown>)

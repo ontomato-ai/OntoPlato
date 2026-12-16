@@ -235,6 +235,42 @@ test("legacy 503 envelope diagnostics collapse into detail while explicit unifie
   });
 });
 
+test("the formal envelope's unified body keeps owner copy even without optional fields, while diagnostics in prose stay readable", () => {
+  // The formal Workbench envelope declares what it carries: a missing detail or correlation id never turns
+  // legitimate owner copy back into legacy payload text.
+  assert.deepEqual(platformErrorBodyFromPayload({
+    success: false,
+    error: { code: "UPSTREAM_UNAVAILABLE", message: "The assistant service is busy. Try again later." },
+  }, { status: 502, correlationId: "req-env" }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    message: "The assistant service is busy. Try again later.",
+    correlationId: "req-env",
+  });
+
+  // Exception names and connection codes only read as diagnostics when they lead the text or pair with a syscall.
+  assert.deepEqual(platformErrorBodyFromPayload({
+    success: false,
+    error: { code: "CONFLICT", message: "Save failed. If you see ECONNRESET in the logs, contact support." },
+  }, { status: 409 }), {
+    code: "CONFLICT",
+    message: "Save failed. If you see ECONNRESET in the logs, contact support.",
+  });
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: { code: "DEPENDENCY_UNAVAILABLE", message: "read ECONNRESET" }, correlationId: "corr-reset",
+  }, { status: 503 }), {
+    code: "DEPENDENCY_UNAVAILABLE",
+    correlationId: "corr-reset",
+    detail: "read ECONNRESET",
+  });
+  assert.deepEqual(platformErrorBodyFromPayload({
+    success: false,
+    error: { code: "CONFLICT", message: "Edits conflict. A TypeError in the log means the import broke." },
+  }, { status: 409 }), {
+    code: "CONFLICT",
+    message: "Edits conflict. A TypeError in the log means the import broke.",
+  });
+});
+
 test("a correlation id inside the error body wins over the transport header fallback", () => {
   assert.deepEqual(platformErrorBodyFromPayload({
     error: { code: "UPSTREAM_UNAVAILABLE", message: "Service unavailable" },

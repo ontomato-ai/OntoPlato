@@ -15,10 +15,17 @@ vi.mock("../components/AgentPicker.vue", () => ({
     name: "AgentPicker",
     props: ["agents", "agentId", "label"],
     emits: ["select"],
-    setup(props: { agents: readonly AgentHostAgent[]; agentId: string | null }) {
+    setup(props: { agents: readonly AgentHostAgent[]; agentId: string | null }, { emit }: { emit: (event: string, id: string) => void }) {
       return () => {
         seen.push({ agents: props.agents, agentId: props.agentId });
-        return h("span", { class: "picker" }, String(props.agentId));
+        return h("span", { class: "picker" }, [
+          String(props.agentId),
+          ...props.agents.map((one) => h("button", {
+            type: "button",
+            "data-agent-pick": one.id,
+            onClick: () => emit("select", one.id),
+          }, one.id)),
+        ]);
       };
     },
   },
@@ -466,6 +473,48 @@ it("drops the entry's submission parameters once a send is accepted", async () =
   drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await settle();
   expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "My own next message", "/dashboards?dashboardId=board-a", undefined);
+});
+
+it("drops the entry's submission parameters when the reader replaces its text with their own", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Entry text", submit: true });
+  expect(box(drawn.root)?.value).toBe("Entry text");
+
+  // The reader throws the entry's text away and writes their own: nothing of the entry survives in this send.
+  const textarea = box(drawn.root)!;
+  textarea.value = "Unrelated question";
+  textarea.dispatchEvent(new Event("input"));
+  await settle();
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Unrelated question", "/dashboards?dashboardId=board-a", undefined);
+});
+
+it("drops the entry's submission parameters when the reader aims at another agent", async () => {
+  const drawn = draw({
+    pageAgents: async () => ({ agents: [agent("assistant", "Assistant"), agent("analyst", "Analyst")], defaultAgentId: "assistant" }),
+  });
+  await settle();
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "id", id: "assistant" }, prefill: "Entry text", submit: true, newSession: true });
+  expect(drawn.ask).toHaveBeenCalledWith("assistant", "Entry text", "/dashboards?dashboardId=board-a", {
+    submit: true, newSession: true, pageSkill: dashboardSkill,
+  });
+  expect(box(drawn.root)?.value).toBe("Entry text");
+
+  // The reader picks another agent and sends the same text there: it is their message now, not the entry's retry —
+  // above all it must not drag the entry's fresh-session execution onto the other agent.
+  drawn.root.querySelector<HTMLButtonElement>("[data-agent-pick='analyst']")!.click();
+  await settle();
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("analyst", "Entry text", "/dashboards?dashboardId=board-a", undefined);
 });
 
 it("joins the entry's failed text into a handwritten draft instead of losing either", async () => {

@@ -189,6 +189,13 @@ function takeDraft(message: string) {
     if (revision === draftRevision) setDraft(previous);
   };
 }
+/** Text a programmatic send never put in the box joins the draft as it stands now; what the reader typed meanwhile stays ahead of it. */
+function mergeUnsentIntoDraft(text: string) {
+  const current = draftText.value;
+  if (!current) return setDraft(text);
+  if (current === text || current.endsWith(`\n\n${text}`)) return;
+  setDraft(`${current}\n\n${text}`);
+}
 const candidates = computed(() => {
   const answer = candidateData?.value;
   return answer?.status === "ready" ? panelRecordListSchema.safeParse(answer.value) : null;
@@ -514,7 +521,7 @@ if (chat) useMemberOutput("contextSuffix", () => chat.accessDenied.value ? null 
   sessionId: currentSessionId.value, suffix: messageContext.value?.line ?? "",
 });
 
-async function send(text: string, attachments?: AttachmentTray) {
+async function send(text: string, attachments?: AttachmentTray, programmatic = false) {
   entry.value = null;
   if (!text.trim()) return currentSessionId.value;
   const ownsDraft = !draftText.value || draftText.value === text;
@@ -524,8 +531,13 @@ async function send(text: string, attachments?: AttachmentTray) {
     ? (sessionId: string) => attachments.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name))
     : undefined;
   const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, attach);
-  if (!delivery) restore?.();
-  else {
+  if (!delivery) {
+    restore?.();
+    // A programmatic send's text never was the reader's edit: a recorded failure means the composer still shows
+    // the conversation it targeted, so the text joins the draft as it stands now instead of vanishing. A null
+    // delivery without a recorded failure is a context the reader left, where nothing should be written.
+    if (programmatic && chat?.conversation.value?.sendError) mergeUnsentIntoDraft(text);
+  } else {
     attachments?.clear();
     if (context?.line) acceptedContext.value = { messageId: delivery.messageId, target: context.target };
   }
@@ -670,7 +682,7 @@ const expandEntry: PageComposerExpand = async request => {
   if (request.newSession && !await reset()) return;
   if (props.collapsed) emit("expand");
   const text = request.prefill?.trim();
-  if (request.submit && text) await send(text);
+  if (request.submit && text) await send(text, undefined, true);
   else if (request.prefill !== undefined) prefill(request.prefill);
   emit("entryTriggered", {
     slot: request.slot,

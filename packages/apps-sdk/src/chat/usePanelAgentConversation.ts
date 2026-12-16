@@ -88,6 +88,12 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   const olderError = computed(() => reads.olderState.value.status === "error"
     ? memberReadError(reads.olderState.value, options.loadFailed()) : null);
   const sendError = ref<PlatformErrorBody | null>(null);
+  /** The agent and session a recorded failure belongs to: it answers only while that conversation is current. */
+  let sendErrorContext: { agent: string | null; session: string | null } | null = null;
+  function setSendError(body: PlatformErrorBody | null) {
+    sendErrorContext = body ? { agent: agentTargetId.value, session: sessionId.value } : null;
+    sendError.value = body;
+  }
   const sending = ref(false);
   const pendingInput = ref<string | null>(null);
   const submittedRun = ref<string | null>(null);
@@ -128,12 +134,12 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   }
 
   function clearSendError() {
-    sendError.value = null;
+    setSendError(null);
   }
 
   function recordSendFailure(reason: unknown) {
     const failure = errorBodyFromCaught(reason, "SEND_FAILED");
-    sendError.value = failure;
+    setSendError(failure);
     return failure;
   }
 
@@ -288,7 +294,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     pendingCreationAgentId = null;
     sending.value = false;
     pendingInput.value = null;
-    sendError.value = null;
+    setSendError(null);
   }
 
   async function bindSession(id: string | null, publish = false) {
@@ -361,7 +367,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     let stillInContext = () => true;
     const callerOwnsError = deliveryOptions?.errorOwner === "caller";
     sending.value = true;
-    if (!callerOwnsError) sendError.value = null;
+    if (!callerOwnsError) setSendError(null);
     pendingInput.value = text;
     try {
       const display = options.display();
@@ -456,7 +462,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       }
     } catch (reason) {
       if (selection === current.value) {
-        sendError.value = createPlatformErrorBody({ code: "CANCEL_FAILED", message: report(reason) });
+        // The structured composer surface carries this failure; a toast on top of it would say the same thing twice.
+        setSendError(createPlatformErrorBody({ code: "CANCEL_FAILED", message: reason instanceof Error ? reason.message : String(reason) }));
       }
     }
   }
@@ -549,7 +556,10 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       hasOlder: olderCursor.value !== null,
       loadError: loadError.value,
       olderError: olderError.value,
-      sendError: sendError.value,
+      sendError: sendError.value !== null && sendErrorContext !== null
+        && sendErrorContext.agent === agentTargetId.value && sendErrorContext.session === sessionId.value
+        ? sendError.value
+        : null,
       pendingInput: pendingInput.value,
       historyRevision: historyRevision.value,
     })),

@@ -63,7 +63,6 @@ await mountPanel({
     // ---- Panel state bindings ----
     const currentAppRef = computed(() => values.value.app ?? null);
     const currentAppId = computed(() => currentAppRef.value?.primaryKey ?? null);
-    const lastProjectDisplays = ref(new Map());
 
     const activeTab = computed(() => (typeof values.value.tab === "string" && values.value.tab ? values.value.tab : "preview"));
     const paneMode = computed(() => {
@@ -222,34 +221,16 @@ await mountPanel({
     }, { flush: "sync" });
 
     // ---- Project outputs ----
-    // Name and icon identify the selected application object itself. A transient project-read failure may
-    // temporarily withdraw the read's outputs, but it must not degrade the object's display to its internal id.
-    watch(
-      () => [projectOutputs.value.appId, projectOutputs.value.name, projectOutputs.value.icon],
-      ([appId, name, icon]) => {
-        if (typeof appId !== "string" || !appId || typeof name !== "string" || !name) return;
-        const next = new Map(lastProjectDisplays.value);
-        next.set(appId, { name, icon: typeof icon === "string" && icon ? icon : null });
-        lastProjectDisplays.value = next;
-      },
-      { immediate: true },
-    );
-    const rememberedProjectDisplay = computed(() =>
-      currentAppId.value ? lastProjectDisplays.value.get(currentAppId.value) ?? null : null,
-    );
+    // Name and icon identify the selected application object itself and belong to the project read alone: its
+    // outputs hold their last answer through a transient reload failure, so the object's display never degrades
+    // to its internal id, and a rename is owned by the same read the moment it answers again.
     const currentAppName = computed(() => {
       const name = projectOutputs.value.name;
-      if (typeof name === "string" && name) return name;
-      const listed = currentAppRef.value?.label;
-      return rememberedProjectDisplay.value?.name
-        ?? (typeof listed === "string" && listed ? listed : currentAppId.value ?? "");
+      return typeof name === "string" && name ? name : currentAppId.value ?? "";
     });
     const currentAppIcon = computed(() => {
       const icon = projectOutputs.value.icon;
-      if (typeof icon === "string" && icon) return icon;
-      const listed = currentAppRef.value?.fields?.icon;
-      return rememberedProjectDisplay.value?.icon
-        ?? (typeof listed === "string" && listed ? listed : "app-window");
+      return typeof icon === "string" && icon ? icon : "app-window";
     });
     const appIconComponent = computed(() => appIcon(currentAppIcon.value));
     const projectPublished = computed(() => projectOutputs.value.published === true);

@@ -142,9 +142,13 @@ const readingAgents = ref(false);
 const inlineEntry = shallowRef<ComposerEntry | null>(null);
 let pendingExpand: PanelConversationEntry | null = null;
 let loadSeq = 0;
-let newSession = false;
-/** The entry being answered was a direct submit: its parameters belong to the text until a send is accepted. */
-let entrySubmit = false;
+/**
+ * The entry this composer is answering, with the send parameters it declared. They belong to its text and its
+ * target alone: a send carries them only while the draft still holds that text and the same agent is aimed at —
+ * a reader who replaces the draft or picks another agent sends an ordinary message, never one dragged into the
+ * entry's execution context.
+ */
+let entryParams: { text: string | null; agentId: string; newSession: boolean; submit: boolean } | null = null;
 const sendingInline = ref(false);
 const inlineDraftText = ref("");
 let inlineDraftRevision = 0;
@@ -219,15 +223,14 @@ const expandInline: PageComposerExpand = async (request) => {
   }
   failure.value = null;
   const named = resolved.agentId;
-  newSession = request.newSession === true;
-  entrySubmit = request.submit === true;
+  entryParams = { text: request.prefill?.trim() || null, agentId: named, newSession: request.newSession === true, submit: request.submit === true };
   chosen.value = named;
   const text = request.prefill?.trim();
   if (request.submit && text) {
     await sendInline(text, true);
     return;
   }
-  inlineEntry.value = { text: request.prefill ?? (newSession ? "" : null), seq: (inlineEntry.value?.seq ?? 0) + 1 };
+  inlineEntry.value = { text: request.prefill ?? (entryParams.newSession ? "" : null), seq: (inlineEntry.value?.seq ?? 0) + 1 };
 };
 
 watch(
@@ -239,8 +242,7 @@ watch(
     pageDefault.value = null;
     presets.value = undefined;
     pendingExpand = null;
-    newSession = false;
-    entrySubmit = false;
+    entryParams = null;
     readingAgents.value = false;
     if (mode !== "inline" || !counter) return;
     readingAgents.value = true;
@@ -284,30 +286,35 @@ watch(
 );
 onBeforeUnmount(() => withdrawComposer?.());
 
-async function sendInline(text: string, submit = false) {
+async function sendInline(text: string, entryAutoSubmit = false) {
   if (props.disabled || !counter || !activeAgentId.value || sendingInline.value) return;
   const pageAddress = props.attachPage ? panel.instance.pageContext.value.url : undefined;
   const ownsDraft = !inlineDraftText.value || inlineDraftText.value === text;
   const restore = ownsDraft ? takeInlineDraft(text) : undefined;
   sendError.value = null;
   sendingInline.value = true;
+  // The entry's parameters apply to its own send and to a retry of the same text at the same target — nothing
+  // else. The auto-submit itself always binds: its text never sat in the box for the draft to prove it.
+  const entry = entryParams && entryParams.agentId === activeAgentId.value
+    && (entryAutoSubmit || entryParams.text === null || inlineDraftText.value.includes(entryParams.text))
+    ? entryParams
+    : null;
   try {
     // A sent entry carries the page's placement like the foot composer's send: the session opens with this page beside it.
-    const accepted = submit || entrySubmit || newSession
-      ? await counter.ask(activeAgentId.value, text, pageAddress, { submit: true, newSession, pageSkill: panel.instance.pageSkill ?? undefined })
+    const accepted = entryAutoSubmit || entry?.submit || entry?.newSession
+      ? await counter.ask(activeAgentId.value, text, pageAddress, { submit: true, newSession: entry?.newSession === true, pageSkill: panel.instance.pageSkill ?? undefined })
       : await counter.ask(activeAgentId.value, text, pageAddress);
     if (accepted === false) {
       restore?.();
-      if (!ownsDraft) mergeUnsentInline(text);
+      if (entryAutoSubmit) mergeUnsentInline(text);
       return;
     }
-    newSession = false;
-    entrySubmit = false;
+    entryParams = null;
     emit("sent", text);
   } catch (reason) {
     sendError.value = platformErrorBodyFromCaught(reason, "SEND_FAILED");
     restore?.();
-    if (!ownsDraft) mergeUnsentInline(text);
+    if (entryAutoSubmit) mergeUnsentInline(text);
   } finally {
     sendingInline.value = false;
   }

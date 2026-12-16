@@ -89,8 +89,10 @@ const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
   /^\s*[[{][\s\S]*[\]}]\s*$/,
   /^\s*(?:HTTP\s*)?[45]\d{2}\b(?:\s*[:-])/i,
   /\n\s*at\s+\S+\s*\(/,
-  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AbortError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
-  /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
+  // Exception names and connection codes are diagnostic when they lead the text or pair with a syscall the way a
+  // runtime prints them; a sentence that merely mentions one stays the owner's readable copy.
+  /^(?:TypeError|ReferenceError|SyntaxError|RangeError|AbortError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
+  /^(?:Error:\s*)?(?:(?:read|write|connect|accept|socket|getaddrinfo|open|send)\s+)?(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
   /^\s*(?:<!doctype\s+html|<html[\s>]|<\/?(?:head|body|center|title)\b)/i,
   /^upstream connect error\b/i,
   /^disconnect\/reset before headers\b/i,
@@ -203,10 +205,11 @@ function rawDetail(record: Record<string, unknown>): string | undefined {
 
 /**
  * Converts a parsed HTTP error payload into the unified error body. A valid `PlatformErrorBody` keeps the
- * owner-facing message it explicitly carries. A nested envelope only earns that reading when the error object
- * itself carries the marks of normalized production (`detail` or `correlationId`); everything else is legacy
- * payload text, and at 5xx it stays collapsed with raw strings, gateway pages, and technical diagnostics as
- * technical detail.
+ * owner-facing message it explicitly carries — whether it arrives as the payload itself or inside the platform's
+ * formal error envelope `{ success: false, error }`, whose producer already classified it. The legacy agent-host
+ * envelope `{ error: { code, message }, correlationId }` only shape-matches that contract: its text is extracted
+ * as legacy payload text, and at 5xx it stays collapsed with raw strings, gateway pages, and technical diagnostics
+ * as technical detail.
  */
 export function platformErrorBodyFromPayload(input: unknown, options: PlatformErrorBodyFromTextOptions = {}): PlatformErrorBody {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -215,7 +218,8 @@ export function platformErrorBodyFromPayload(input: unknown, options: PlatformEr
   const record = input as Record<string, unknown>;
   const status = options.status ?? (typeof record.status === "number" ? record.status : 500);
   const correlationId = nonEmptyString(record.correlationId) ?? nonEmptyString(nestedError(record)?.correlationId) ?? options.correlationId;
-  const unified = parsePlatformErrorBody(record);
+  const unified = parsePlatformErrorBody(record)
+    ?? (record.success === false ? parsePlatformErrorBody(nestedError(record)) : null);
   if (unified) {
     const demote = Boolean(unified.message)
       && (options.treatAsTechnical === true || isLikelyTechnicalPlatformErrorText(unified.message!));
@@ -227,17 +231,6 @@ export function platformErrorBodyFromPayload(input: unknown, options: PlatformEr
       detail: unified.detail ?? (demote ? unified.message : undefined),
       fieldErrors: unified.fieldErrors,
     });
-  }
-  // A nested envelope is the legacy wire shape: it only earns the unified reading when the error object
-  // itself carries the marks of normalized production (`detail` or `correlationId` inside it). The legacy
-  // envelope never does, so its 5xx text falls through to the legacy extraction and demotes below.
-  const nestedRecord = nestedError(record);
-  const nestedUnified = nestedRecord
-    && (nonEmptyString(nestedRecord.detail) !== undefined || nonEmptyString(nestedRecord.correlationId) !== undefined)
-    ? parsePlatformErrorBody(nestedRecord)
-    : null;
-  if (nestedUnified) {
-    return platformErrorBodyFromPayload(nestedUnified, { ...options, status, correlationId });
   }
 
   const message = rawMessage(record);

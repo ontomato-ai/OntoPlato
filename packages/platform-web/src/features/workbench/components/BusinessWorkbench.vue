@@ -13,6 +13,7 @@ import {
 } from "@ontomato/agent-shell-ui";
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges } from "@ontomato/platform-shell";
 import { type PanelInstanceView } from "@ontomato/panel-runtime";
+import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
 import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
 import "@ontomato/agent-shell-ui/style.css";
 import type { DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
@@ -350,6 +351,9 @@ function reportConversationState(state: Readonly<Record<string, RuntimeJsonValue
   }
 }
 
+watch(conversationPanelMounted, (mounted) => {
+  if (!mounted) conversationPanelState.value = {};
+});
 watch([agentId, conversationId, conversationPanelMounted], ([agent, session, ready], old) => {
   if (!ready) return;
   const patch = {
@@ -404,13 +408,21 @@ function resetPaneSubmission() {
   sendingFromPane.value = false;
 }
 
-async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray) {
+async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray, programmaticUnsent = false) {
   const agent = agentId.value;
   if (!agent || !conversationReady.value || sendingFromPane.value) return false;
   const request = ++paneSubmission;
   let session = conversationId.value;
   if (continuation && !session) return false;
   sendingFromPane.value = true;
+  // A programmatic send's text was never the reader's edit: a failure merges it into the draft as the draft
+  // stands then, but only while the composer still shows the conversation the send targeted — the same agent
+  // and session it started on. After the reader moves away the failure writes nothing anywhere.
+  const preserveUnsent = () => {
+    if (!programmaticUnsent) return;
+    if (unmounted.value || request !== paneSubmission || agentId.value !== agent || conversationId.value !== session) return;
+    mergeUnsentIntoDraft(text);
+  };
   try {
     const context = display.pageContext.value;
     const suffix = conversationPanelState.value.contextSuffix;
@@ -431,9 +443,20 @@ async function sendInConversation(text: string, continuation = false, attachment
     await nextTick();
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
     const sessionId = session;
-    const files = attachments?.items.length
-      ? await attachments.upload((file, name) => client.uploadInput(sessionId, file, name))
-      : undefined;
+    let files: Awaited<ReturnType<AttachmentTray["upload"]>> | undefined;
+    try {
+      files = attachments?.items.length
+        ? await attachments.upload((file, name) => client.uploadInput(sessionId, file, name))
+        : undefined;
+    } catch (error) {
+      // The upload runs before the send operation starts, so no observer can report its failure: it joins the
+      // one shared send error state here, where the next send attempt's state reporting clears it again.
+      if (!unmounted.value && request === paneSubmission && agentId.value === agent && conversationId.value === session) {
+        conversationPanelHost.value?.applyState({ sendError: errorBodyFromCaught(error, "SEND_FAILED") as RuntimeJsonValue });
+      }
+      preserveUnsent();
+      return false;
+    }
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
     const sendInput: Record<string, unknown> = {
       message: line ? `${text}\n\n${line}` : text,
@@ -452,6 +475,7 @@ async function sendInConversation(text: string, continuation = false, attachment
     return receipt !== null;
   } catch (error) {
     if (continuation) throw error;
+    preserveUnsent();
     return false;
   } finally {
     if (request === paneSubmission) sendingFromPane.value = false;
@@ -896,12 +920,10 @@ async function openRequestedAgent() {
     }
     if (stale()) return;
     const existingDraft = typeof conversationPanelState.value.draft === "string" ? conversationPanelState.value.draft : "";
-    const ownsComposerDraft = !existingDraft || existingDraft === prompt;
-    if (ownsComposerDraft) writeConversationDraft(prompt);
-    if (!await sendInConversation(prompt)) {
-      // The failure is read at this moment's draft, not the one the send started with: edits the reader made
-      // while the send was in flight stay, and the unsent text joins whatever the draft holds now.
-      if (!ownsComposerDraft && !stale()) mergeUnsentIntoDraft(prompt);
+    if (!existingDraft || existingDraft === prompt) writeConversationDraft(prompt);
+    // The link's text is a programmatic send: whatever happens to the draft meanwhile, a failure merges it back
+    // inside sendInConversation as long as the composer still shows the conversation it targeted.
+    if (!await sendInConversation(prompt, false, undefined, true)) {
       pendingLink = null;
       return;
     }
