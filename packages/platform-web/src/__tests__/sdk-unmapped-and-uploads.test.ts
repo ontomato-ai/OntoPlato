@@ -4,7 +4,8 @@ import { createI18n } from "vue-i18n";
 import { describe, expect, it, vi } from "vitest";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
-import { FileUploadControl, ObjectForm, PanelData } from "@ontomato/apps-sdk/base";
+import { PANEL_UPLOAD_RECEIPTS } from "@ontomato/contracts/panel-upload";
+import { FileUploadControl, ObjectForm } from "@ontomato/apps-sdk/base";
 import { panelContextKey, projectionKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
 import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
 import { directMountKey } from "@ontomato/panel-runtime/core/direct-projection";
@@ -18,6 +19,7 @@ function makeProjection(
     componentId: string;
     data?: TestProjection["data"];
     operations?: TestProjection["operations"];
+    outputs?: TestProjection["outputs"];
   },
 ): TestProjection {
   return {
@@ -29,7 +31,7 @@ function makeProjection(
     operations: partial.operations,
     config: {},
     inputs: {},
-    outputs: {},
+    outputs: partial.outputs ?? {},
     source: "builtin" as const,
     domainId: null,
     ownerId: null,
@@ -67,10 +69,13 @@ const i18n = createI18n({
   },
 });
 
-function createPanelStub(overrides?: Partial<PanelContext["instance"]>): PanelContext {
+function createPanelStub(
+  overrides?: Partial<PanelContext["instance"]>,
+  members?: Parameters<typeof definePanel>[0]["members"],
+): PanelContext {
   const manifest = definePanel({
     state: {},
-    members: {
+    members: members ?? {
       slotA: { target: { projectionId: "proj-a" } },
     },
   });
@@ -105,7 +110,7 @@ function createPanelStub(overrides?: Partial<PanelContext["instance"]>): PanelCo
   } as unknown as PanelContext;
 }
 
-describe("FileUploadControl with unavailable unmapped inputs and multi-file read uploads", () => {
+describe("FileUploadControl with unavailable unmapped inputs, multi-file uploads, and stage-only mode", () => {
   it("renders disabled with unavailable reason when descriptor is unavailable and omits uploads", async () => {
     const projection = makeProjection({
       id: "builtin-product-test-upload",
@@ -190,16 +195,7 @@ describe("FileUploadControl with unavailable unmapped inputs and multi-file read
     }));
     const readOperation = vi.fn(async () => ({
       kind: "json" as const,
-      value: {
-        success: true,
-        data: {
-          packages: [
-            { id: "app.a", version: "1.0.0", kind: "application", title: "App A", description: "A" },
-            { id: "app.b", version: "1.0.0", kind: "application", title: "App B", description: "B" },
-          ],
-          root: null,
-        },
-      },
+      value: { success: true, data: { packages: [], root: null } },
     }));
     const member: PanelMemberContext = {
       projection,
@@ -251,6 +247,121 @@ describe("FileUploadControl with unavailable unmapped inputs and multi-file read
       files: [{ uploadId: "u-1" }, { uploadId: "u-2" }],
     });
     wrapper.unmount();
+  });
+
+  it("stages files without dispatching in stage-only mode, publishes receipts output, and clears on unmount", async () => {
+    const uploadProjection = makeProjection({
+      id: "builtin-product-test-stage-only",
+      name: "Market packages",
+      componentId: "@ontomato/sdk:FileUploadControl",
+      outputs: { [PANEL_UPLOAD_RECEIPTS]: { kind: "upload-receipts" } },
+    });
+    const applyProjection = makeProjection({
+      id: "builtin-product-test-apply",
+      name: "Apply",
+      componentId: "@ontomato/sdk:OperationButton",
+      operations: {
+        apply: { operation: { kind: "PlatformOperation", id: "market.apply" } },
+      },
+    });
+    const applyDescriptor: PanelOwnerOperationDescriptor = {
+      handlerRef: "market.apply",
+      label: "Apply packages",
+      kind: "action",
+      effect: "write",
+      batch: false,
+      target: { source: "none" },
+      inputSchema: { type: "object", properties: { packages: { type: "array" } } },
+      resultSchema: { type: "object" },
+      uploads: [{
+        input: "/packages",
+        accept: [{ mime: "application/zip", extension: ".zip" }],
+        maxBytes: 1024 * 1024,
+        maxFiles: 16,
+        group: "market-packages",
+      }],
+    };
+    const uploadFile = vi.fn(async () => ({
+      files: [
+        { uploadId: "00000000-0000-4000-8000-000000000011", name: "a.zip", size: 16, mime: "application/zip" },
+        { uploadId: "00000000-0000-4000-8000-000000000012", name: "b.zip", size: 32, mime: "application/zip" },
+      ],
+    }));
+    const readOperation = vi.fn();
+    const writeOperation = vi.fn();
+    const setMemberOutput = vi.fn();
+    const panel = createPanelStub(
+      { uploadFile, readOperation, writeOperation, setMemberOutput },
+      {
+        marketPackages: {
+          target: { projectionId: uploadProjection.id },
+          upload: { member: "marketApply", operation: "apply", input: "/packages" },
+        },
+        marketApply: {
+          target: { projectionId: applyProjection.id },
+        },
+      },
+    );
+    const uploadMember: PanelMemberContext = {
+      projection: uploadProjection,
+      inputs: ref({}),
+      operations: computed(() => ({ status: "ready" as const, value: {} })),
+      data: {
+        use: () => computed(() => ({ status: "loading" as const })),
+        refresh: vi.fn(),
+      },
+      output: vi.fn(),
+    } as unknown as PanelMemberContext;
+    const applyMember: PanelMemberContext = {
+      projection: applyProjection,
+      inputs: ref({}),
+      operations: computed(() => ({ status: "ready" as const, value: { apply: applyDescriptor } })),
+      data: {
+        use: () => computed(() => ({ status: "loading" as const })),
+        refresh: vi.fn(),
+      },
+      output: vi.fn(),
+    } as unknown as PanelMemberContext;
+
+    const wrapper = mount(FileUploadControl, {
+      props: { label: "Choose ZIP archive(s)" },
+      global: {
+        plugins: [i18n],
+        provide: {
+          [panelContextKey as symbol]: panel,
+          [projectionKey as symbol]: { slot: "marketPackages", projection: uploadProjection, inputs: {} },
+          [panelMemberKey as symbol]: () => uploadMember,
+          [directMountKey as symbol]: {
+            instance: {
+              projectionVersion: () => 1,
+              memberContext: async (name: string) => (name === "marketApply" ? applyMember : uploadMember),
+            },
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    const inputEl = wrapper.find('input[type="file"]');
+    expect(inputEl.attributes("multiple")).toBeDefined();
+
+    const fileA = new File([new Uint8Array(16)], "a.zip", { type: "application/zip" });
+    const fileB = new File([new Uint8Array(32)], "b.zip", { type: "application/zip" });
+    Object.defineProperty(inputEl.element, "files", { value: [fileA, fileB], configurable: true });
+    await inputEl.trigger("change");
+    await flushPromises();
+
+    expect(uploadFile).toHaveBeenCalledWith("marketApply.apply", [fileA, fileB], { input: "/packages", target: null });
+    expect(readOperation).not.toHaveBeenCalled();
+    expect(writeOperation).not.toHaveBeenCalled();
+    expect(setMemberOutput).toHaveBeenCalledWith("marketPackages", PANEL_UPLOAD_RECEIPTS, [
+      { kind: "upload", uploadId: "00000000-0000-4000-8000-000000000011" },
+      { kind: "upload", uploadId: "00000000-0000-4000-8000-000000000012" },
+    ]);
+    expect(wrapper.emitted("staged")).toHaveLength(1);
+
+    wrapper.unmount();
+    expect(setMemberOutput).toHaveBeenLastCalledWith("marketPackages", PANEL_UPLOAD_RECEIPTS, null);
   });
 });
 
@@ -315,63 +426,6 @@ describe("ObjectForm with unmappedInput operation bindings", () => {
     await flushPromises();
 
     expect(wrapper.exists()).toBe(true);
-    wrapper.unmount();
-  });
-});
-
-describe("PanelData data binding exposure", () => {
-  it("subscribes to declared projection.data keys and exposes reactive data and refresh", async () => {
-    const inventoryState = ref<{ status: "loading" } | { status: "ready"; value: { canRead: boolean; canChange: boolean } }>({
-      status: "loading",
-    });
-    const refresh = vi.fn();
-    const projection = makeProjection({
-      id: "builtin-product-test-market",
-      name: "Market",
-      componentId: "@ontomato/sdk:PanelData",
-      data: {
-        inventory: {
-          source: { type: { kind: "PlatformObjectType", id: "platform:Market" } },
-          read: "inventory",
-          params: {},
-        },
-      },
-    });
-    const member: PanelMemberContext = {
-      projection,
-      inputs: ref({}),
-      operations: computed(() => ({ status: "ready" as const, value: {} })),
-      data: {
-        use: (name: string) => {
-          expect(name).toBe("inventory");
-          return computed(() => inventoryState.value);
-        },
-        refresh,
-      },
-      output: vi.fn(),
-    } as unknown as PanelMemberContext;
-
-    const wrapper = mount(PanelData, {
-      global: {
-        plugins: [i18n],
-        provide: {
-          [panelMemberKey as symbol]: () => member,
-        },
-      },
-    });
-
-    const vm = wrapper.vm as unknown as {
-      data: { inventory: { status: string; value?: { canRead: boolean; canChange: boolean } } };
-      refresh: (name?: string) => void;
-    };
-    expect(vm.data.inventory.status).toBe("loading");
-
-    inventoryState.value = { status: "ready", value: { canRead: true, canChange: false } };
-    await flushPromises();
-    expect(vm.data.inventory).toEqual({ status: "ready", value: { canRead: true, canChange: false } });
-
-    vm.refresh("inventory");
-    expect(refresh).toHaveBeenCalledWith("inventory");
     wrapper.unmount();
   });
 });

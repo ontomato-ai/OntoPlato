@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelHumanOperationDispatchResponse } from "@ontomato/contracts/panel-agent";
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
 import type { PanelOwnerOperationDescriptor, PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
-import { panelUploadExtensions, panelUploadSize, writePanelUploadInput, type PanelUploadDeclaration, type PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
+import { PANEL_UPLOAD_RECEIPTS, panelUploadExtensions, panelUploadSize, writePanelUploadInput, type PanelUploadDeclaration, type PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
 import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
 import { useMember, useMemberOperations } from "@ontomato/panel-runtime/core/member";
-import { stageOperationUploads } from "@ontomato/panel-runtime/core/operation-uploads";
+import { stageMemberUploads, stageOperationUploads } from "@ontomato/panel-runtime/core/operation-uploads";
+import { usePanelOperation } from "@ontomato/panel-runtime/core/panel-operation";
 import { formatOperationOutcome, isOperationReady, resolveBoundOperationParams, resolveOperationTarget } from "@ontomato/panel-runtime/core/operation-dispatch";
 import { isActionValuesEnvelope, wrapActionOperationInput } from "@ontomato/panel-runtime/core/operation-input-schema";
 import { createPlatformErrorBody, parsePlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
@@ -28,8 +29,11 @@ import UnavailableTooltip from "./UnavailableTooltip.vue";
  */
 const props = withDefaults(
   defineProps<{
-    /** The operation it runs: the projection's local name for it, under `operations`; its owner declares `uploads`. */
-    operation: string;
+    /**
+     * The operation it runs: the projection's local name for it under `operations`; its owner declares `uploads`.
+     * Omit when the placement declares `upload` to stage files and publish opaque `receipts` without dispatching.
+     */
+    operation?: string;
     /** JSON Pointer of the upload input when the operation declares more than one upload slot (e.g. `"/values/doc"`). */
     input?: string;
     /** Further operation input sent beside the file. */
@@ -50,6 +54,7 @@ const props = withDefaults(
     disabled?: boolean;
   }>(),
   {
+    operation: undefined,
     input: undefined,
     params: undefined,
     label: undefined,
@@ -63,6 +68,8 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  /** Emitted with staged file receipts in stage-only mode (when the placement declares `upload` with no operation). */
+  staged: [files: readonly PanelUploadReceipt[]];
   /** Emitted with the host's receipt after the owner accepted the file(s). */
   uploaded: [
     response: PanelHumanOperationDispatchResponse | PanelReadOperationResult,
@@ -103,39 +110,58 @@ const receiptErrorBody = computed<PlatformErrorBody | null>(() => {
   return receipt.value.error ?? createPlatformErrorBody({ code: receipt.value.code ?? "UPLOAD_REFUSED", message: receipt.value.message });
 });
 
-/** The member's operations, as their owners admit them now. */
-const operations = useMemberOperations();
-if (!Object.hasOwn(slot.projection.operations ?? {}, props.operation))
-  throw new Error(`The projection in member '${slot.slot}' names no operation '${props.operation}'`);
+const stagedUpload = panel.manifest.members[slot.slot]?.upload ?? null;
+const isStageOnly = stagedUpload !== null && !props.operation;
+
+/** The member's (or sibling upload anchor's) operations, as their owners admit them now. */
+const anchorOperation = isStageOnly
+  ? usePanelOperation(stagedUpload.member, stagedUpload.operation, { entry: false })
+  : null;
+const operations = anchorOperation ? anchorOperation.state : useMemberOperations();
+const operationName = isStageOnly ? stagedUpload.operation : props.operation ?? "";
+if (!isStageOnly && (!props.operation || !Object.hasOwn(slot.projection.operations ?? {}, props.operation)))
+  throw new Error(`The projection in member '${slot.slot}' names no operation '${props.operation ?? ""}'`);
+if (isStageOnly) {
+  onBeforeUnmount(() => {
+    panel.instance.setMemberOutput(slot.slot, PANEL_UPLOAD_RECEIPTS, null);
+  });
+}
 /** The owner's description of the upload; nothing is sent until the owner admits it. */
 const published = computed<PanelOwnerOperationDescriptor | null>(() =>
-  operations.value.status === "ready" ? operations.value.value[props.operation] ?? null : null);
+  operations.value.status === "ready" ? operations.value.value[operationName] ?? null : null);
 const unavailableReason = computed(() => published.value?.unavailable?.reason || undefined);
 const declared = computed<PanelUploadDeclaration | null>(() => {
   const descriptor = published.value;
   if (!descriptor || descriptor.unavailable) return null;
   const uploads = descriptor.uploads;
-  if (!uploads?.length) throw new Error(`Operation '${props.operation}' takes no file`);
-  if (props.input) {
-    const matched = uploads.find(upload => upload.input === props.input);
-    if (!matched) throw new Error(`Operation '${props.operation}' declares no upload input '${props.input}'`);
+  if (!uploads?.length) throw new Error(`Operation '${operationName}' takes no file`);
+  const pointer = isStageOnly ? stagedUpload.input : props.input;
+  if (pointer) {
+    const matched = uploads.find(upload => upload.input === pointer);
+    if (!matched) throw new Error(`Operation '${operationName}' declares no upload input '${pointer}'`);
     return matched;
   }
   if (uploads.length > 1) {
-    throw new Error(`Operation '${props.operation}' declares multiple uploads; specify the 'input' pointer prop`);
+    throw new Error(`Operation '${operationName}' declares multiple uploads; specify the 'input' pointer prop`);
   }
   return uploads[0]!;
 });
 const allowMultiple = computed(() => (declared.value?.maxFiles ?? 1) > 1);
-const operationId = computed(() => panel.instance.operationIdOf(slot.slot, props.operation));
+const operationId = computed(() =>
+  isStageOnly
+    ? panel.instance.operationIdOf(stagedUpload.member, stagedUpload.operation)
+    : panel.instance.operationIdOf(slot.slot, operationName));
 
 const triggerLabel = computed(() => (props.label ? panel.t(props.label) : published.value?.label ?? ""));
 const hasRulesDialog = computed(() => Boolean(props.intro || props.rules?.length));
 const extensions = computed(() => declared.value ? panelUploadExtensions(declared.value).join(",") || undefined : undefined);
 const targetInfo = computed(() =>
   resolveOperationTarget(panel, slot, member, published.value, panel.instance.state.values.value));
-const isDisabled = computed(() => props.disabled || declared.value === null || targetInfo.value.batch ||
-  !isOperationReady(published.value, targetInfo.value, uploading.value));
+const isDisabled = computed(() => {
+  if (props.disabled || declared.value === null || uploading.value || Boolean(unavailableReason.value)) return true;
+  if (isStageOnly) return false;
+  return targetInfo.value.batch || !isOperationReady(published.value, targetInfo.value, uploading.value);
+});
 const receiptFileSummary = computed(() => {
   const files = receipt.value?.files ?? [];
   return files.map(item => t("platform.uploadFile", { name: item.name, size: panelUploadSize(item.size, locale.value) })).join(", ");
@@ -233,8 +259,21 @@ async function onFileChange(event: Event) {
   failure.value = null;
   receipt.value = null;
   uploading.value = true;
+  if (isStageOnly) {
+    try {
+      const receipts = await stageMemberUploads(panel.instance, slot.slot, upload, picked, t, locale.value);
+      receipt.value = { message: t("platform.operationDone"), ok: true, files: receipts };
+      emit("staged", receipts);
+    } catch (reason) {
+      panel.instance.setMemberOutput(slot.slot, PANEL_UPLOAD_RECEIPTS, null);
+      fail(reason);
+    } finally {
+      uploading.value = false;
+    }
+    return;
+  }
   try {
-    const boundInput = resolveBoundOperationParams(slot, member, props.operation);
+    const boundInput = resolveBoundOperationParams(slot, member, operationName);
     const rawProvided = { ...(props.params ?? {}) };
     let rawInput: Record<string, unknown> = isActionValuesEnvelope(descriptor.inputSchema)
       ? wrapActionOperationInput(descriptor.inputSchema, boundInput, rawProvided)

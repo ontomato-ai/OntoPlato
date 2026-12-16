@@ -469,8 +469,8 @@ test("the built SDK's components.json is the catalogue its contract declares", (
       assert.match(prop?.type ?? "", /boolean/, `ObjectRelations.${propName} is boolean`);
       assert.equal(prop?.default, "false", `ObjectRelations.${propName} defaults to false`);
     }
-    // The upload control runs its operation through the platform's upload contract without baking in domain-specific overwrite flows.
-    assert.equal(declared.get("FileUploadControl").config.find(prop => prop.name === "operation")?.required, true);
+    // The upload control runs its bound operation, or stages files for a sibling upload placement when `operation` is omitted.
+    assert.equal(declared.get("FileUploadControl").config.find(prop => prop.name === "operation")?.required, false);
     assert.equal(declared.get("FileUploadControl").config.find(prop => prop.name === "overwriteOn"), undefined);
     // Configuration is the props a projection sets, kept apart from the running inputs a placement supplies.
     const listLayout = declared.get("ObjectList").config.find(prop => prop.name === "layout");
