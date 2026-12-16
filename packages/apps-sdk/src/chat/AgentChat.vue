@@ -166,7 +166,8 @@ const incomingDraft = computed(() => {
 });
 const draftText = ref(incomingDraft.value);
 let draftRevision = 0;
-let draftScopeRevision = 0;
+const draftScopeRevision = ref(0);
+const draftScope = computed(() => String(draftScopeRevision.value));
 let createdSessionForDraft: string | null = null;
 
 function setDraft(value: string, publish = true) {
@@ -296,7 +297,7 @@ watch([draftAgentId, currentSessionId, incomingDraft], ([agent, session, text], 
   const changedScope = (previousAgent !== null && agent !== previousAgent) || (session !== previousSession && !firstCreation);
   if (changedScope || session !== previousSession) createdSessionForDraft = null;
   if (changedScope) {
-    draftScopeRevision++;
+    draftScopeRevision.value++;
     draftRevision++;
     if (text === previousText) {
       setDraft("");
@@ -483,7 +484,7 @@ async function reset() {
   if (!chat) return false;
   try {
     if (!await chat.bindSession(null, true)) return false;
-    draftScopeRevision++;
+    draftScopeRevision.value++;
     draftRevision++;
     createdSessionForDraft = null;
     if (currentArtifact.value !== null) handleArtifactUpdate(null);
@@ -595,10 +596,10 @@ function failedInvocation(value: unknown, kind: "send" | "cancel" = "send"): Err
 if (hasReads && panel && member && !member.scoped) {
   const instance = panel.instance;
   const removeCreateObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "createSession"), () => {
-    const scope = draftScopeRevision;
+    const scope = draftScopeRevision.value;
     chat?.clearSendError();
     return result => {
-      if (scope !== draftScopeRevision || currentSessionId.value !== null) return;
+      if (scope !== draftScopeRevision.value || currentSessionId.value !== null) return;
       if (result.kind === "threw") {
         chat?.recordSendFailure(result.reason);
         return;
@@ -614,7 +615,7 @@ if (hasReads && panel && member && !member.scoped) {
   });
   const removeSendObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "send"), input => {
     if (typeof input.message !== "string") return;
-    const scope = draftScopeRevision;
+    const scope = draftScopeRevision.value;
     chat?.clearSendError();
     const sessionId = currentSessionId.value;
     const prompts = contextPrompts();
@@ -623,7 +624,7 @@ if (hasReads && panel && member && !member.scoped) {
     const text = draftText.value;
     const restore = text && (message === text || writtenText(message, prompts) === text) ? takeDraft(text) : undefined;
     return result => {
-      if (scope !== draftScopeRevision || sessionId !== currentSessionId.value) return;
+      if (scope !== draftScopeRevision.value || sessionId !== currentSessionId.value) return;
       if (result.kind === "threw") chat?.recordSendFailure(result.reason);
       else {
         const failure = failedInvocation(result.value);
@@ -642,11 +643,11 @@ if (hasReads && panel && member && !member.scoped) {
     };
   });
   const removeAnswerObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "answer"), () => {
-    const scope = draftScopeRevision;
+    const scope = draftScopeRevision.value;
     const sessionId = currentSessionId.value;
     chat?.clearSendError();
     return result => {
-      if (scope !== draftScopeRevision || !sessionId || sessionId !== currentSessionId.value) return;
+      if (scope !== draftScopeRevision.value || !sessionId || sessionId !== currentSessionId.value) return;
       if (result.kind === "threw") chat?.recordSendFailure(result.reason);
       else {
         const failure = failedInvocation(result.value);
@@ -658,11 +659,11 @@ if (hasReads && panel && member && !member.scoped) {
     };
   });
   const removeCancelObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "cancel"), () => {
-    const scope = draftScopeRevision;
+    const scope = draftScopeRevision.value;
     const sessionId = currentSessionId.value;
     chat?.clearSendError();
     return result => {
-      if (scope !== draftScopeRevision || !sessionId || sessionId !== currentSessionId.value) return;
+      if (scope !== draftScopeRevision.value || !sessionId || sessionId !== currentSessionId.value) return;
       if (result.kind === "threw") chat?.recordSendFailure(result.reason, "CANCEL_FAILED");
       else {
         const failure = failedInvocation(result.value, "cancel");
@@ -671,7 +672,7 @@ if (hasReads && panel && member && !member.scoped) {
     };
   });
   onBeforeUnmount(() => {
-    draftScopeRevision++;
+    draftScopeRevision.value++;
     draftRevision++;
     removeCreateObserver();
     removeSendObserver();
@@ -800,6 +801,8 @@ defineExpose({
           :description="description"
           :entry="entry"
           :overlay-root="panel?.overlayRoot ?? null"
+          :overlay-open="panel?.overlayShown?.value ?? true"
+          :draft-scope="draftScope"
           :feedback="activeFeedback"
           :panel-operations="chatHost?.panelOperations"
           :custom-input="customInput"

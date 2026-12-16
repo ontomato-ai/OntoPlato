@@ -105,12 +105,16 @@ function mountChat(options: {
   conversation?: Partial<RegisteredConversation>;
   draft?: string;
   overlayRoot?: HTMLElement;
+  overlayOpen?: boolean;
+  draftScope?: string;
 } = {}) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const state = reactive({
     conversation: makeConversation(options.conversation),
     draft: options.draft ?? "",
+    overlayOpen: options.overlayOpen ?? true,
+    draftScope: options.draftScope ?? "test-draft-scope",
   });
   const send = vi.fn(async (_text: string) => "session-1");
   const actions: RegisteredConversationActions = {
@@ -134,16 +138,29 @@ function mountChat(options: {
       agent: makeAgent(),
       labels: LABELS,
       overlayRoot: options.overlayRoot ?? null,
+      overlayOpen: state.overlayOpen,
+      draftScope: state.draftScope,
       draft: state.draft,
       "onUpdate:draft": (value: string | undefined) => { state.draft = value ?? ""; },
     }),
   );
   app.mount(host);
-  mounted.push(() => {
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
     app.unmount();
     host.remove();
-  });
-  return { host, state, send };
+  };
+  mounted.push(dispose);
+  return { host, state, send, unmount: dispose };
+}
+
+function controlledConfirmation() {
+  let resolveConfirm: (value: boolean) => void = () => undefined;
+  const promise = new Promise<boolean>((resolve) => { resolveConfirm = resolve; });
+  const cancel = vi.fn(() => resolveConfirm(false));
+  return { confirmation: Object.assign(promise, { cancel }), resolveConfirm, cancel };
 }
 
 function promptButton(host: HTMLElement, label: string): HTMLButtonElement {
@@ -224,11 +241,11 @@ describe("question copy and refill actions", () => {
 
   it("does not offer question actions for a pending answer to an agent question", async () => {
     const { host } = mountChat({
-      conversation: { pendingInput: "2024", pendingInputAnswer: true, sending: true },
+      conversation: { pendingInput: "2024\n\nState: California", pendingInputAnswer: true, sending: true },
     });
     await nextTick();
 
-    expect(host.querySelector(".user-bubble.pending")?.textContent).toBe("2024");
+    expect(host.querySelector(".user-bubble.pending")?.textContent).toBe("2024\n\nState: California");
     expect(host.querySelector(".prompt-action")).toBeNull();
   });
 
@@ -281,7 +298,7 @@ describe("question copy and refill actions", () => {
             kind: "agent-answer",
             source: { kind: "user" },
             replyTo: "question-1",
-            content: "2024",
+            content: "2024\n\nState: California",
             timestamp: 1,
           },
         }],
@@ -290,6 +307,7 @@ describe("question copy and refill actions", () => {
     await nextTick();
 
     expect(host.querySelector(".user-bubble")?.textContent).toContain("2024");
+    expect(host.querySelector(".user-bubble")?.textContent).toContain("State: California");
     expect(host.querySelector(".prompt-action")).toBeNull();
   });
 
@@ -364,7 +382,7 @@ Current page: Sales (/sales)`;
             kind: "input",
             runId: "run-1",
             messageId: "answer-input-1",
-            text: "2024",
+            text: "2024\n\nState: California",
             replyTo: "question-1",
             order: 1,
           }],
@@ -374,12 +392,13 @@ Current page: Sales (/sales)`;
     await nextTick();
 
     expect(host.querySelector(".process-bubble")?.textContent).toContain("2024");
+    expect(host.querySelector(".process-bubble")?.textContent).toContain("State: California");
     expect(host.querySelector(".prompt-action")).toBeNull();
   });
 
   it("keeps a confirmed refill when the first session is created while the confirmation is open", async () => {
-    let resolveConfirm: (value: boolean) => void = () => undefined;
-    confirmDangerMock.mockImplementation(() => new Promise<boolean>((resolve) => { resolveConfirm = resolve; }));
+    const pending = controlledConfirmation();
+    confirmDangerMock.mockImplementation(() => pending.confirmation);
     const { host, state } = mountChat({
       conversation: { sessionId: null, pendingInput: "First question", sending: true },
       draft: "Unsent draft",
@@ -390,11 +409,70 @@ Current page: Sales (/sales)`;
     await settle();
     state.conversation = makeConversation({ sessionId: "session-1", pendingInput: "First question", sending: true });
     await nextTick();
-    resolveConfirm(true);
+    pending.resolveConfirm(true);
     await settle();
 
     expect(state.draft).toBe("First question");
     expect(host.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("First question");
+  });
+
+
+  it("does not refill a different draft scope even when its draft text is identical", async () => {
+    const pending = controlledConfirmation();
+    confirmDangerMock.mockImplementation(() => pending.confirmation);
+    const { host, state } = mountChat({
+      conversation: { messages: [userMessage("message-1", "Original question")] },
+      draft: "Same draft",
+      draftScope: "first-draft-scope",
+    });
+    await nextTick();
+
+    promptButton(host, "Edit question").click();
+    await settle();
+    state.draftScope = "another-draft-scope";
+    await nextTick();
+    pending.resolveConfirm(true);
+    await settle();
+
+    expect(state.draft).toBe("Same draft");
+    expect(host.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("Same draft");
+  });
+
+  it("cancels a pending overwrite confirmation when its host overlay closes", async () => {
+    const pending = controlledConfirmation();
+    confirmDangerMock.mockImplementation(() => pending.confirmation);
+    const { host, state } = mountChat({
+      conversation: { messages: [userMessage("message-1", "Original question")] },
+      draft: "Unsent draft",
+    });
+    await nextTick();
+
+    promptButton(host, "Edit question").click();
+    await settle();
+    state.overlayOpen = false;
+    await settle();
+
+    expect(pending.cancel).toHaveBeenCalledTimes(1);
+    expect(state.draft).toBe("Unsent draft");
+    expect(host.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("Unsent draft");
+  });
+
+  it("cancels a pending overwrite confirmation when the conversation unmounts", async () => {
+    const pending = controlledConfirmation();
+    confirmDangerMock.mockImplementation(() => pending.confirmation);
+    const { host, state, unmount } = mountChat({
+      conversation: { messages: [userMessage("message-1", "Original question")] },
+      draft: "Unsent draft",
+    });
+    await nextTick();
+
+    promptButton(host, "Edit question").click();
+    await settle();
+    unmount();
+    await settle();
+
+    expect(pending.cancel).toHaveBeenCalledTimes(1);
+    expect(state.draft).toBe("Unsent draft");
   });
 
   it("passes a connected host overlay root to the overwrite confirmation", async () => {

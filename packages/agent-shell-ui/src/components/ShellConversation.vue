@@ -39,6 +39,8 @@ const props = defineProps<{
   /** A panel's conversation entry for the composer here; see ShellComposer. */
   entry?: ComposerEntry | null;
   overlayRoot?: HTMLElement | null;
+  overlayOpen?: boolean;
+  draftScope: string;
   /** A message is on its way: the composer holds the next one until it has arrived. */
   sending: boolean;
   feedback?: ShellFeedbackPort;
@@ -82,6 +84,9 @@ const stick = ref(true);
 const pinned = ref(false);
 /** The message on its way starts a new turn: it was sent while nothing ran, so it is not an input to a running reply. */
 const pendingTurn = ref(false);
+const pendingDisplayText = computed(() => props.pendingInput === null
+  ? ""
+  : props.pendingInputAnswer ? props.pendingInput : written(props.pendingInput));
 let observer: ResizeObserver | null = null;
 let lastScrollTop = 0;
 /** The gap left above the pinned question, the thread's own top padding. */
@@ -104,22 +109,37 @@ function pickStarterPrompt(prompt: string) {
   void nextTick(() => emptyComposer.value?.focus());
 }
 
+const overwriteConfirmations = new Set<ReturnType<typeof confirmDanger>>();
+const cancelledOverwriteConfirmations = new WeakSet<ReturnType<typeof confirmDanger>>();
+function cancelOverwriteConfirmations() {
+  for (const confirmation of [...overwriteConfirmations]) {
+    overwriteConfirmations.delete(confirmation);
+    cancelledOverwriteConfirmations.add(confirmation);
+    confirmation.cancel?.();
+  }
+}
+
 async function refillPrompt(text: string) {
   const current = composer.value?.currentText() ?? draft.value ?? "";
   if (current.trim() !== "" && current !== text) {
-    const confirmed = await confirmDanger(labels.value.overwriteDraftMessage, labels.value.overwriteDraftTitle, {
+    const confirmedScope = props.draftScope;
+    const confirmation = confirmDanger(labels.value.overwriteDraftMessage, labels.value.overwriteDraftTitle, {
       confirmButtonText: labels.value.overwriteDraftConfirm,
       cancelButtonText: labels.value.cancel,
       ...(props.overlayRoot?.isConnected ? { appendTo: props.overlayRoot } : {}),
     });
-    if (!confirmed) return;
+    overwriteConfirmations.add(confirmation);
+    const confirmed = await confirmation.finally(() => overwriteConfirmations.delete(confirmation));
+    if (!confirmed || cancelledOverwriteConfirmations.has(confirmation)) return;
     const now = composer.value?.currentText() ?? draft.value ?? "";
-    if (now !== current) return;
+    if (now !== current || props.draftScope !== confirmedScope) return;
   }
   if (composer.value) composer.value.replaceText(text);
   else draft.value = text;
 }
 provide(promptRefillKey, refillPrompt);
+
+watch(() => props.overlayOpen, open => { if (open === false) cancelOverwriteConfirmations(); });
 
 const lastItem = computed(() => props.items.at(-1));
 /** A run is admitted but has produced no assistant message yet. */
@@ -204,7 +224,10 @@ onMounted(() => {
   if (content.value) observer.observe(content.value);
   if (scroller.value) observer.observe(scroller.value);
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  cancelOverwriteConfirmations();
+});
 
 // The empty/conversation branch can replace these elements after the component has mounted.
 watch([content, scroller], ([el, outer], [previous, previousOuter]) => {
@@ -329,7 +352,7 @@ async function send(text: string) {
             <div v-if="item.kind === 'user'" class="user-turn" :class="{ queued: item.queued }" :data-pin="item.key === pinTarget || undefined">
               <MessageAttachments v-if="item.attachments" :files="item.attachments" />
               <div v-if="item.answer" class="user-bubble">
-                <QuestionAnswer :text="written(item.text)" :question="item.question" />
+                <QuestionAnswer :text="item.text" :question="item.question" />
               </div>
               <slot v-else-if="customInput?.(written(item.text))" name="input" :input-id="item.key" :text="written(item.text)" :queued="Boolean(item.queued)" />
               <div v-else class="user-bubble">{{ written(item.text) }}</div>
@@ -343,9 +366,9 @@ async function send(text: string) {
             <ShellResponse v-else :item="item" :session-id="sessionId" :feedback="feedback" />
           </template>
           <div v-if="pendingInput !== null" class="user-turn" :data-pin="pinTarget === PENDING || undefined">
-            <slot v-if="customInput?.(written(pendingInput))" name="input" :input-id="null" :text="written(pendingInput)" :queued="false" />
-            <div v-else class="user-bubble pending">{{ written(pendingInput) }}</div>
-            <UserPromptActions v-if="!pendingInputAnswer" :text="written(pendingInput)" @refill="refillPrompt" />
+            <slot v-if="customInput?.(pendingDisplayText)" name="input" :input-id="null" :text="pendingDisplayText" :queued="false" />
+            <div v-else class="user-bubble pending">{{ pendingDisplayText }}</div>
+            <UserPromptActions v-if="!pendingInputAnswer" :text="pendingDisplayText" @refill="refillPrompt" />
           </div>
           <div v-if="waiting" class="waiting" aria-live="polite" :aria-label="labels.working">
             <span class="dot" /><span class="dot" /><span class="dot" />

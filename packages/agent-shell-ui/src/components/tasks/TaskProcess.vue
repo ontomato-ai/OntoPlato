@@ -3,7 +3,6 @@ import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import type { AgentSessionTaskProcessSnapshot } from "@ontomato/contracts/agent-session-read-values";
 import { shellContextKey } from "../../context";
 import { registeredTaskResponse } from "../../view";
-import { writtenUserText } from "../../page-context";
 import ProcessDetail from "../ProcessDetail.vue";
 import ProcessInput from "../ProcessInput.vue";
 import ShellProcess from "../ShellProcess.vue";
@@ -16,7 +15,6 @@ const observe = shell.observeTaskProcess;
 const snapshot = shallowRef<AgentSessionTaskProcessSnapshot | null>(null);
 const error = ref<string | null>(null);
 const response = computed(() => snapshot.value ? registeredTaskResponse(snapshot.value) : null);
-const written = (text: string) => writtenUserText(text, shell.labels.value);
 
 if (observe) {
   let release: (() => void) | undefined;
@@ -40,7 +38,7 @@ if (observe) {
   <div v-else-if="response" class="task-process">
     <template v-for="block in response.process" :key="block.key">
       <ShellProcess v-if="block.kind === 'steps'" :steps="block.steps" :active="block.active" />
-      <ProcessInput v-else-if="block.kind === 'input'" :text="written(block.text)" :answer="block.replyTo !== undefined" :question="block.question" :attachments="block.attachments" />
+      <ProcessInput v-else-if="block.kind === 'input'" :text="block.text" :answer="block.replyTo !== undefined" :question="block.question" :attachments="block.attachments" />
       <ProcessDetail v-else-if="block.kind === 'detail'" :detail="block.detail" :running="response.running" />
       <div v-else-if="block.kind === 'note'" class="task-note">
         <TaskMarkdown :content="block.text" :final="block.final" />

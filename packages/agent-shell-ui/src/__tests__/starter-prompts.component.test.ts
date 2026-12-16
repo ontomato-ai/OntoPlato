@@ -115,6 +115,7 @@ function mountChat(options: {
       artifacts,
       agent: state.agent,
       labels: LABELS,
+      draftScope: "test",
       showStarterPrompts: state.showStarterPrompts,
       collapsed: state.collapsed,
       draft: state.draft,

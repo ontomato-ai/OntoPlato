@@ -41,6 +41,8 @@ const props = withDefaults(
     feedback?: ShellFeedbackPort;
     panelOperations?: ShellPanelOperationsPort;
     overlayRoot?: HTMLElement | null;
+    overlayOpen?: boolean;
+    draftScope: string;
     customInput?: (text: string) => boolean;
     artifactRenderers?: readonly ArtifactRendererOverride[];
     inlineArtifactAlreadyShown?: ShellContext["inlineArtifactAlreadyShown"];
@@ -182,6 +184,8 @@ provide(shellContextKey, {
       :description="description"
       :entry="entry"
       :overlay-root="overlayRoot"
+      :overlay-open="overlayOpen"
+      :draft-scope="draftScope"
       :question-dock="display()?.questionDock.value"
       @expand="emit('expand')"
       @send="actions.send"

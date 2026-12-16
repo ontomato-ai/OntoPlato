@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { inject } from "vue";
+import { computed, inject } from "vue";
 import type { SentAttachment } from "../view";
-import { promptRefillKey } from "../context";
+import { promptRefillKey, shellContextKey } from "../context";
 import MessageAttachments from "./MessageAttachments.vue";
 import QuestionAnswer from "./QuestionAnswer.vue";
 import UserPromptActions from "./UserPromptActions.vue";
+import { writtenUserText } from "../page-context";
 
 /**
  * A message the reader sent while the reply was running, in the process where the run took it in: on the right like the
@@ -12,16 +13,18 @@ import UserPromptActions from "./UserPromptActions.vue";
  */
 const props = defineProps<{ text: string; answer: boolean; question?: string; attachments?: SentAttachment[] }>();
 const refill = inject(promptRefillKey, null);
+const shell = inject(shellContextKey, null);
+const displayText = computed(() => props.answer || !shell ? props.text : writtenUserText(props.text, shell.labels.value));
 </script>
 
 <template>
-  <div class="process-input">
+  <div class="process-input" :class="{ 'with-actions': refill && !props.answer }">
     <MessageAttachments v-if="props.attachments" :files="props.attachments" />
     <div class="process-bubble">
-      <QuestionAnswer v-if="props.answer" :text="props.text" :question="props.question" />
-      <template v-else>{{ props.text }}</template>
+      <QuestionAnswer v-if="props.answer" :text="displayText" :question="props.question" />
+      <template v-else>{{ displayText }}</template>
     </div>
-    <UserPromptActions v-if="refill && !props.answer" :text="props.text" @refill="refill" />
+    <UserPromptActions v-if="refill && !props.answer" :text="displayText" @refill="refill" />
   </div>
 </template>
 
@@ -32,9 +35,12 @@ const refill = inject(promptRefillKey, null);
   flex-direction: column;
   align-items: flex-end;
 }
+.process-input.with-actions {
+  padding-bottom: 30px;
+}
 .process-input .prompt-actions {
   position: absolute;
-  top: calc(100% - 2px);
+  bottom: 0;
   inset-inline-end: 0;
   z-index: 2;
   display: flex;
@@ -51,12 +57,7 @@ const refill = inject(promptRefillKey, null);
   pointer-events: auto;
 }
 @media (hover: none) {
-  .process-input {
-    padding-bottom: 28px;
-  }
   .process-input .prompt-actions {
-    top: auto;
-    bottom: 0;
     opacity: 1;
     pointer-events: auto;
   }

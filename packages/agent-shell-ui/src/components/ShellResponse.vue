@@ -13,7 +13,6 @@ import ShellProcess from "./ShellProcess.vue";
 import ProcessDetail from "./ProcessDetail.vue";
 import ProcessInput from "./ProcessInput.vue";
 import { useAutoFold } from "../useAutoFold";
-import { writtenUserText } from "../page-context";
 
 const props = defineProps<{
   item: ResponseItem;
@@ -22,7 +21,6 @@ const props = defineProps<{
 }>();
 const shell = inject(shellContextKey)!;
 const labels = computed(() => shell.labels.value);
-const written = (text: string) => writtenUserText(text, labels.value);
 
 const copied = ref(false);
 const copyFailed = ref(false);
@@ -227,7 +225,7 @@ async function submit(value: ShellFeedbackValue) {
         <template v-for="block in item.process" :key="block.key">
           <ShellProcess v-if="block.kind === 'steps'" :steps="block.steps" :active="block.active" />
           <TaskCard v-else-if="block.kind === 'task'" :task="block.task" :session-id="sessionId ?? ''" />
-          <ProcessInput v-else-if="block.kind === 'input'" :text="written(block.text)" :answer="block.replyTo !== undefined" :question="block.question" :attachments="block.attachments" />
+          <ProcessInput v-else-if="block.kind === 'input'" :text="block.text" :answer="block.replyTo !== undefined" :question="block.question" :attachments="block.attachments" />
           <ProcessDetail v-else-if="block.kind === 'detail'" :detail="block.detail" :running="item.running" />
           <div v-else class="process-note">
             <ShellMarkdown :content="block.text" :final="block.final" :run-id="block.runId" />
