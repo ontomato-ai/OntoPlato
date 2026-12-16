@@ -10,6 +10,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.annotation.DependsOn;
@@ -95,6 +96,34 @@ public class MarketInstallationStore {
             throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_INSTALLATION_MANAGED",
                     GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()).get("market.installation.managed"));
         }
+    }
+
+    public static boolean declaresUnmappedInputs(JsonNode definition) {
+        if (definition.has("marketInputNames")) return true;
+        for (var binding : definition.path("operations")) {
+            if (binding.has("unmappedInput")) return true;
+        }
+        return false;
+    }
+
+    /** Ordinary writers may keep an installed binding verbatim, but may not author market input state. */
+    public void requireInputDeclarationWrite(JsonNode definition, JsonNode previous, boolean writingMarketPackage) {
+        if (writingMarketPackage) return;
+        for (var item : definition.path("operations").properties()) {
+            if (item.getValue().has("unmappedInput") && (previous == null
+                    || !item.getValue().equals(previous.path("operations").path(item.getKey())))) {
+                throw inputDeclarationWriteForbidden();
+            }
+        }
+        if (definition.has("marketInputNames") && (previous == null
+                || !Objects.equals(definition.get("marketInputNames"), previous.get("marketInputNames")))) {
+            throw inputDeclarationWriteForbidden();
+        }
+    }
+
+    private static PlatformRefusalException inputDeclarationWriteForbidden() {
+        return new PlatformRefusalException(HttpStatus.FORBIDDEN, "MARKET_INPUT_OWNER_REQUIRED",
+                "Only the application market installer can write an unmapped input binding.");
     }
 
     private Installation read(ResultSet row, int index) throws SQLException {

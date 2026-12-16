@@ -1509,6 +1509,7 @@ export const it = {
   "panels.favorite.sessionLimit": "È stato raggiunto il limite di 20 conversazioni fissate.",
   "panels.appBuilder.packageNoDependencies": "Nessuna",
   "platformOntology.types.market": "Mercato",
+  "panels.market.unmappedInput": "Associa l’input «{name}» per attivare questa operazione.",
   "panels.market.missingInputs": "Input mancanti: {names}",
   "panels.market.inspect": "Esamina i pacchetti",
   "panels.market.preflight": "Verifica l’installazione",

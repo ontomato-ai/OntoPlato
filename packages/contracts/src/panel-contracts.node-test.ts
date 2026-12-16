@@ -904,7 +904,9 @@ test("model reads and operations use their owner's fixed signatures", async () =
       ...base, componentId: "@ontomato/sdk:OperationButton",
       data: {}, operations: { perform: { operation: platformOperation(operation) } },
     });
-    assert.equal(projection.operations?.perform.operation.id, operation);
+    const binding = projection.operations?.perform;
+    assert.ok(binding && "operation" in binding);
+    assert.equal(binding.operation.id, operation);
   }
 });
 
@@ -2328,6 +2330,15 @@ test("a panel download validates the same basename and media type for the file a
   assert.equal(panelDownloadFileSchema.safeParse(pdf).success, true);
   assert.equal(panelDownloadFileSchema.safeParse({ ...pdf, suggestedName: "销售报告.md" }).success, false);
   assert.equal(panelReadOperationResultSchema.safeParse({ kind: "file", name: pdf.suggestedName, mime: pdf.mime }).success, true);
+});
+
+test("a projection operation binding has exactly one operation or unmapped input", async () => {
+  const { projectionOperationBindingSchema } = await import("./panel-projection");
+  const operation = { kind: "Action", id: "local-action" };
+  assert.deepEqual(projectionOperationBindingSchema.parse({ operation }), { operation });
+  assert.deepEqual(projectionOperationBindingSchema.parse({ unmappedInput: "customer" }), { unmappedInput: "customer" });
+  assert.equal(projectionOperationBindingSchema.safeParse({ operation, unmappedInput: "customer" }).success, false);
+  assert.equal(projectionOperationBindingSchema.safeParse({}).success, false);
 });
 
 test("an upload declaration names JSON Pointer file inputs whose values are staged uploads, and the confirmation names the files", async () => {

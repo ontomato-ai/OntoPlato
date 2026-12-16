@@ -93,6 +93,7 @@ export const marketApplicationExportRequestSchema = z.object({
   inputs: z.record(name, z.object({
     required: z.boolean(),
     title: name.optional(),
+    names: z.record(name, name).optional(),
     disableWhenMissing: z.array(name).optional(),
   }).strict()).optional(),
 }).strict();

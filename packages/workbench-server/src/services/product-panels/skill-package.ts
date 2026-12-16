@@ -116,7 +116,7 @@ export async function generatePanelPageDescription(
   });
   const locale = reader.locale ? resolveLocale(reader.locale) : getLocale();
   const hasActions = entries.some(([, projection]) =>
-    Object.values(projection.operations ?? {}).some(({ operation }) => operation.kind === "Action"));
+    Object.values(projection.operations ?? {}).some(binding => "operation" in binding && binding.operation.kind === "Action"));
   const actions = hasActions
     ? await readObjectActions(reader).then(({ actions: list }) =>
       new Map(list.map(({ declaration, name }) => [declaration.id, { name, declaration }])))
@@ -203,8 +203,9 @@ function customerFormSaveModes(
     if (type?.kind !== "ObjectType") continue;
     const creating = mode === "create";
     const name = declaredCustomerFormSaveName(projection.operations, creating);
-    if (!name) continue;
-    const action = actions.get(projection.operations![name]!.operation.id)?.declaration;
+    const binding = name ? projection.operations?.[name] : undefined;
+    if (!name || !binding || !("operation" in binding)) continue;
+    const action = actions.get(binding.operation.id)?.declaration;
     if (action?.effect === "write" && (action.target.source === "none") === creating) {
       forms.set(name, { objectType: type.id, mode });
     }

@@ -245,20 +245,33 @@ export const projectionOperationParamSchema = z.union([
   z.object({ formFields: projectionOperationFormFieldsSchema }).strict(),
 ]);
 export type ProjectionOperationParam = z.infer<typeof projectionOperationParamSchema>;
-export const projectionOperationBindingSchema = z.object({
-  operation: operationRef,
+const operationBindingDetails = {
   target: projectionOperationTargetSchema.optional(),
-  /** Author-bound operation input parameters resolved from projection inputs, form fields, row values, or fixed literals. */
+  /** Author-bound input parameters resolved from projection inputs, form fields, row values, or fixed literals. */
   params: z.record(readKey, projectionOperationParamSchema).optional(),
+};
+export const mappedProjectionOperationBindingSchema = z.object({
+  operation: operationRef,
+  ...operationBindingDetails,
 }).strict();
+export const unmappedProjectionOperationBindingSchema = z.object({
+  unmappedInput: z.string().min(1),
+  ...operationBindingDetails,
+}).strict();
+export const projectionOperationBindingSchema = z.union([
+  mappedProjectionOperationBindingSchema,
+  unmappedProjectionOperationBindingSchema,
+]);
+export type MappedProjectionOperationBinding = z.infer<typeof mappedProjectionOperationBindingSchema>;
 export type ProjectionOperationBinding = z.infer<typeof projectionOperationBindingSchema>;
+
 
 /** Whether a projection declares a platform `form.save` operation, regardless of the current viewer's permissions. */
 export function hasDeclaredPlatformFormSave(
   operations: Readonly<Record<string, ProjectionOperationBinding>> | undefined,
 ): boolean {
   return Object.values(operations ?? {}).some(
-    binding => binding.operation.kind === "PlatformOperation" && isPlatformFormSaveOperation(binding.operation.id),
+    binding => "operation" in binding && binding.operation.kind === "PlatformOperation" && isPlatformFormSaveOperation(binding.operation.id),
   );
 }
 
@@ -268,7 +281,7 @@ export function declaredCustomerFormSaveName(
   creating: boolean,
 ): string | undefined {
   if (hasDeclaredPlatformFormSave(operations)) return undefined;
-  const actions = Object.entries(operations ?? {}).filter(([, binding]) => binding.operation.kind === "Action");
+  const actions = Object.entries(operations ?? {}).filter(([, binding]) => "operation" in binding && binding.operation.kind === "Action");
   const matchesTarget = (binding: ProjectionOperationBinding) => creating === (binding.target === undefined);
   if (actions.length === 1) return actions.find(([, binding]) => matchesTarget(binding))?.[0];
   const names = creating ? ["create", "save"] : ["save"];
@@ -287,6 +300,11 @@ export const directProjectionPortsSchema = z.object({
   outputs: z.record(readKey, directPanelPortTypeSchema),
   data: z.record(readKey, directProjectionDataSchema).default({}),
   operations: z.record(panelLocalOperationNameSchema, projectionOperationBindingSchema).optional(),
+  /** Input names from the installing application's published manifest, independent of the reader's locale. */
+  marketInputNames: z.record(z.string().min(1), z.object({
+    title: z.string().min(1).max(200),
+    names: z.record(z.string().min(1), z.string().min(1).max(200)).optional(),
+  }).strict()).optional(),
   config: runtimeJsonObjectSchema,
   conversationEntry: panelConversationEntrySchema.optional(),
 }).strict();
@@ -494,7 +512,9 @@ export function projectionReadReferences(projection: ProjectionReadFacts): reado
     const ref = projectionReadReference(projection, source);
     if (ref) references.set(bindingKey(ref), ref);
   }
-  for (const { operation } of Object.values(projection.operations ?? {})) references.set(bindingKey(operation), operation);
+  for (const binding of Object.values(projection.operations ?? {})) {
+    if ("operation" in binding) references.set(bindingKey(binding.operation), binding.operation);
+  }
   if (projection.metricId !== undefined) {
     const metric = { kind: "MetricView", id: projection.metricId } as const;
     references.set(bindingKey(metric), metric);
@@ -646,7 +666,13 @@ export function validateDirectProjection(projection: DirectProjectionPorts, ctx:
       }
     }
   }
-  for (const [name, { target, params }] of Object.entries(projection.operations ?? {})) {
+  for (const [name, binding] of Object.entries(projection.operations ?? {})) {
+    if ("unmappedInput" in binding) {
+      if (!Object.hasOwn(projection.marketInputNames ?? {}, binding.unmappedInput))
+        issue(["operations", name, "unmappedInput"], "The missing input needs a published declaration");
+      continue;
+    }
+    const { target, params } = binding;
     if (target && "input" in target) {
       const port = projection.inputs[target.input];
       if (port?.kind !== "object" && port?.kind !== "object-union" && port?.kind !== "list")

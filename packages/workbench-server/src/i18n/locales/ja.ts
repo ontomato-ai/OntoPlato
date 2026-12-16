@@ -1423,6 +1423,7 @@ export const ja = {
   "panels.favorite.sessionLimit": "ピン留めしたセッション数が上限（20 件）に達しました。",
   "panels.appBuilder.packageNoDependencies": "なし",
   "platformOntology.types.market": "マーケット",
+  "panels.market.unmappedInput": "この操作を実行するには、入力「{name}」を対応付けてください。",
   "panels.market.missingInputs": "不足している入力：{names}",
   "panels.market.inspect": "パッケージの概要を確認",
   "panels.market.preflight": "インストール前に確認",

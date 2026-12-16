@@ -1505,6 +1505,7 @@ export const de = {
   "panels.favorite.sessionLimit": "Die Höchstzahl von 20 angehefteten Unterhaltungen ist erreicht.",
   "panels.appBuilder.packageNoDependencies": "Keine",
   "platformOntology.types.market": "Marktplatz",
+  "panels.market.unmappedInput": "Ordnen Sie die Eingabe „{name}“ zu, um diesen Vorgang auszuführen.",
   "panels.market.missingInputs": "Fehlende Eingaben: {names}",
   "panels.market.inspect": "Pakete prüfen",
   "panels.market.preflight": "Installation vorab prüfen",

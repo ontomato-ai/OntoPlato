@@ -138,8 +138,8 @@ export class MarketInstaller {
     const root = packages.find(({ manifest }) => manifest.id === request.artifact.id && manifest.version === request.artifact.version);
     if (!root) throw new HttpError(400, "The requested market artifact must be supplied", "MARKET_PACKAGE_MISSING");
     const previous = request.operation === "upgrade" ? await this.storage.get(actor.credentials, request.instanceId) : undefined;
-    if (previous && (previous.id !== root.manifest.id || previous.version === root.manifest.version)) {
-      throw new HttpError(409, "Upgrade requires another version of the installed artifact", "MARKET_UPGRADE_MISMATCH");
+    if (previous && (previous.id !== root.manifest.id || (previous.version === root.manifest.version && previous.checksum !== root.manifest.checksum))) {
+      throw new HttpError(409, "Select the installed artifact or a different version of it; a version cannot change its payload", "MARKET_UPGRADE_MISMATCH");
     }
     const available = packages.map(item => item.manifest);
     const drafts = new Map<MarketPackage, PlannedPackage>();

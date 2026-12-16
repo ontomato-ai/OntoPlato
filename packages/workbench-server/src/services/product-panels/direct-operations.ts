@@ -29,7 +29,7 @@ import {
   bindingRefusal, placedObject, planAvailability, readDirect, resolvePinnedBoundParams, rowParamBinding,
   rowTargetBinding, type AvailabilityCall,
 } from "./operation-availability";
-import { allowsOperationDraft, boundProjectionOperations, isCreateFormRead, type BoundProjectionOperation } from "./operation-bindings";
+import { allowsOperationDraft, boundProjectionOperations, isCreateFormRead, unmappedInputRefusal, type BoundProjectionOperation } from "./operation-bindings";
 import { operationHost } from "./operation-host";
 import type { RegisteredDataReadItem } from "./registered-data-read";
 import {
@@ -51,6 +51,19 @@ export interface DeclaredDirectOperationOptions {
   mode?: "describe" | "prepare" | "dispatch" | "read";
   framePanelId?: string;
   isFrameRoot?: boolean;
+}
+
+function unmappedOperation(projection: ProductProjection, name: string, slot: string,
+  locale?: string): PanelOwnerOperationDescriptor | undefined {
+  const binding = projection.operations?.[name];
+  if (!binding || !("unmappedInput" in binding)) return;
+  return {
+    handlerRef: panelOperationId(slot, name),
+    label: name,
+    kind: "action", effect: "write", batch: false,
+    target: { source: "none" }, inputSchema: {}, resultSchema: {},
+    unavailable: unmappedInputRefusal(projection, binding.unmappedInput, locale),
+  };
 }
 
 function unavailable(id: string): never {
@@ -386,7 +399,7 @@ type OperationDescription = ActionDescription | {
   calls: AvailabilityCall[] | undefined;
   /** Operation is not executable without a selected target; surface only a management refusal. */
   managementRefusalOnly?: true;
-};
+} | { kind: "unmapped"; name: string; descriptor: PanelOwnerOperationDescriptor };
 
 function prepareActionDescription(
   placement: Placement, bound: BoundProjectionOperation, selection: Selection,
@@ -405,7 +418,11 @@ function prepareActionDescription(
 export function prepareOperationDescriptions(placement: Placement, inputs: Record<string, unknown>, locale?: string) {
   const pinnedInputs = literalOperationInputs(placement);
   const selection = operationReadSelection(inputs);
-  return boundProjectionOperations(placement.projection).flatMap<OperationDescription>(bound => {
+  const unmapped = Object.keys(placement.projection.operations ?? {}).flatMap<OperationDescription>(name => {
+    const descriptor = unmappedOperation(placement.projection, name, placement.slot, locale);
+    return descriptor ? [{ kind: "unmapped", name, descriptor }] : [];
+  });
+  return [...unmapped, ...boundProjectionOperations(placement.projection).flatMap<OperationDescription>(bound => {
     if (bound.binding.operation.kind === "Action")
       return prepareActionDescription(placement, bound, selection, pinnedInputs, locale);
     let admitted;
@@ -432,7 +449,7 @@ export function prepareOperationDescriptions(placement: Placement, inputs: Recor
       calls: undefined,
       managementRefusalOnly: true,
     }];
-  });
+  })];
 }
 
 export async function declaredDirectOperation(
@@ -460,7 +477,9 @@ export async function declaredDirectOperation(
   } else {
     placement = { ...await requireDirectPanelMember(owner, credentials, panel, slot), panel, slot };
   }
-  return resolvePlacedOperation({ owner, credentials }, placement, { id, name, target, use, trail, isFrameRoot: options.isFrameRoot });
+  return resolvePlacedOperation({ owner, credentials }, placement, {
+    id, name, target, use, trail, isFrameRoot: options.isFrameRoot, describe: options.mode === "describe",
+  });
 }
 
 async function resolveCandidatePlacement(
@@ -486,7 +505,7 @@ async function resolveCandidatePlacement(
 }
 
 export async function declaredCandidateOperation(
-  actor: PanelOperationActor, ref: PanelCandidateOperationRef, target?: PanelOperationTarget | null,
+  actor: PanelOperationActor, ref: PanelCandidateOperationRef, target?: PanelOperationTarget | null, describe = false,
 ) {
   const { placement, source, workspaceId, rootPanelId } = await resolveCandidatePlacement(actor, ref);
   const { memberPath, operationId: name } = ref;
@@ -498,14 +517,14 @@ export async function declaredCandidateOperation(
     id: panelOperationId(memberPath.map(segment => segment.member), name), name, target, trail,
     use: (placement as { entry?: ApplicationPanelUse }).entry,
     isFrameRoot: (placement as { frameRoot?: boolean }).frameRoot,
-    candidate: true,
+    candidate: true, describe,
   });
   return { ...current, rootPanelId, source, workspaceId };
 }
 
 async function resolvePlacedOperation(
   { owner, credentials }: PanelOperationActor, placement: Placement,
-  { id, name, target, use, trail, isFrameRoot, candidate }: {
+  { id, name, target, use, trail, isFrameRoot, candidate, describe: describeOnly }: {
     id: string;
     name: string;
     target?: PanelOperationTarget | null;
@@ -513,8 +532,14 @@ async function resolvePlacedOperation(
     trail: readonly ResolvedPanelPathStep[];
     isFrameRoot?: boolean;
     candidate?: true;
+    describe?: boolean;
   },
 ) {
+  const descriptor = unmappedOperation(placement.projection, name, placement.slot, credentials.locale);
+  if (descriptor?.unavailable) {
+    if (describeOnly) return { effect: "unavailable" as const, descriptor };
+    throw new HttpError(422, descriptor.unavailable.reason, descriptor.unavailable.code, undefined, { localized: true });
+  }
   const bound = boundProjectionOperations(placement.projection).find(entry => entry.name === name);
   if (!bound) return unavailable(id);
   if (candidate && (bound.owner?.handler.effect !== "write" || bound.owner.handler.candidatePreview !== true))
@@ -529,22 +554,22 @@ async function resolvePlacedOperation(
   const formReads = inputFormReads(form, target ?? current.selected);
   const reader = factsContext({ owner, credentials });
   const formResults = formReads.length ? (await readDirect(reader, [{ reads: formReads }]))[0]! : undefined;
-  const descriptor = await describe(
+  const resolvedDescriptor = await describe(
     form && formResults ? form.schema(formResults, reader) : undefined,
     form && formResults ? form.uploads?.(formResults) : undefined,
   );
-  if (current.effect === "read") return { ...current, descriptor, boundParams };
+  if (current.effect === "read") return { ...current, descriptor: resolvedDescriptor, boundParams };
   const operation = panelWriteOperationSnapshotSchema.parse({
-    ...descriptor, ...placement.nested, id, slot: placement.slot, ...(action && { action }),
+    ...resolvedDescriptor, ...placement.nested, id, slot: placement.slot, ...(action && { action }),
   });
-  const creating = descriptor.target.source === "none";
+  const creating = resolvedDescriptor.target.source === "none";
   const formDatum = creating ? "createForm" : "form";
   const isCustomerFormSave = current.handler.kind === "action"
     && placement.projection.data[formDatum]?.read === formDatum
     && declaredCustomerFormSaveName(placement.projection.operations, creating) === name;
   return {
     ...current,
-    descriptor,
+    descriptor: resolvedDescriptor,
     operation,
     isFormSave: current.handler.kind === "form.save" || isCustomerFormSave,
     acceptsDraftSecretFields: current.handler.kind === "form.save" ||

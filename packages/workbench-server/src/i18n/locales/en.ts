@@ -6,6 +6,7 @@ export const en = {
   ...sandboxEgressMessages.en,
   "panels.appBuilder.packageNoDependencies": "None",
   "platformOntology.types.market": "Market",
+  "panels.market.unmappedInput": "Connect the input “{name}” to enable this operation.",
   "panels.market.missingInputs": "Missing inputs: {names}",
   "panels.market.inspect": "Inspect packages",
   "panels.market.preflight": "Check installation",

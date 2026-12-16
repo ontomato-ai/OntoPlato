@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
 import java.util.List;
@@ -23,5 +24,21 @@ class MarketInstallationStoreTest {
                 () -> store.requireProductWrite("domain", "PANEL", "p1", null)).code());
         assertThrows(PlatformRefusalException.class, () -> store.requireProductWrite("domain", "PANEL", "p1", other));
         assertDoesNotThrow(() -> store.requireProductWrite("domain", "PANEL", "p1", own));
+    }
+
+    @Test
+    void onlyAnInstallationCanAuthorUnmappedInputs() throws Exception {
+        var store = mock(MarketInstallationStore.class, CALLS_REAL_METHODS);
+        var json = new ObjectMapper();
+        var disabled = json.readTree("""
+                {
+                  "operations": {"save": {"unmappedInput": "customer"}},
+                  "marketInputNames": {"customer": {"title": "Customer"}}
+                }
+                """);
+        assertEquals("MARKET_INPUT_OWNER_REQUIRED", assertThrows(PlatformRefusalException.class,
+                () -> store.requireInputDeclarationWrite(disabled, null, false)).code());
+        assertDoesNotThrow(() -> store.requireInputDeclarationWrite(disabled, null, true));
+        assertDoesNotThrow(() -> store.requireInputDeclarationWrite(disabled, disabled, false));
     }
 }

@@ -17,7 +17,7 @@ import {
   panelObjectRefSchema, panelThemeOverridesSchema,
 } from "./panel-manifest";
 import {
-  directProjectionPortsSchema, directReadDeclaration, panelReadParameterId, validateDirectProjection,
+  directProjectionPortsSchema, directReadDeclaration, mappedProjectionOperationBindingSchema, panelLocalOperationNameSchema, panelReadParameterId, validateDirectProjection,
   type DirectProjectionPorts,
 } from "./panel-projection";
 import { METRIC_VIEW, platformObjectTypes, platformOperationOwners } from "./platform-object-types";
@@ -150,6 +150,10 @@ function validateBuiltinProjection(projection: DirectProjectionPorts, ctx: z.Ref
     }
   }
   for (const [name, binding] of Object.entries(projection.operations ?? {})) {
+    if ("unmappedInput" in binding) {
+      reject(["operations", name, "unmappedInput"]);
+      continue;
+    }
     if (binding.operation.kind === "Action") reject(["operations", name, "operation", "id"]);
     if (binding.target && "literal" in binding.target) reject(["operations", name, "target", "literal"]);
     for (const [param, value] of Object.entries(binding.params ?? {})) {
@@ -164,6 +168,8 @@ function validateBuiltinProjection(projection: DirectProjectionPorts, ctx: z.Ref
 
 const builtinProjectionDefinition = projectionDefinition.extend({
   visibility: builtinVisibility,
+  operations: z.record(panelLocalOperationNameSchema, mappedProjectionOperationBindingSchema).optional(),
+  marketInputNames: z.never().optional(),
   componentId: projectionDefinition.shape.componentId.refine(
     componentId => !isDomainOwnedComponent(componentId), domainProjectionBinding("componentId"),
   ),

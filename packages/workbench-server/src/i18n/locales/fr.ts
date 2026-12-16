@@ -1513,6 +1513,7 @@ export const fr = {
   "panels.favorite.sessionLimit": "Le nombre maximal de 20 conversations épinglées est atteint.",
   "panels.appBuilder.packageNoDependencies": "Aucune",
   "platformOntology.types.market": "Marché",
+  "panels.market.unmappedInput": "Associez l’entrée « {name} » pour activer cette opération.",
   "panels.market.missingInputs": "Entrées manquantes : {names}",
   "panels.market.inspect": "Examiner les paquets",
   "panels.market.preflight": "Vérifier l’installation",

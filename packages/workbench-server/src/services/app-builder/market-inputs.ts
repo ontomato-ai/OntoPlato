@@ -246,15 +246,26 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
     }
   }
 
-  const disabledProjectionMessages = new Map<string, { key: string; titles: string[] }>();
-  const titles = new Map(declarations.map(item => [item.key, item.title]));
-  const removedOperations = new Map<string, Set<string>>();
+  const disabledProjectionMessages = new Map<string, { key: string; inputs: ReadonlySet<string> }>();
+  const inputNames = new Map(declarations.map(({ key, title, names }) => [key, { title, ...(names && { names }) }]));
+  function preserveUnavailableBindings(source: Row, names: ReadonlyMap<string, string>) {
+    const operations = object(source.operations) ?? {};
+    const declarations = { ...object(source.marketInputNames) };
+    for (const [operation, inputId] of names) {
+      const { operation: _original, ...binding } = object(operations[operation])!;
+      operations[operation] = { ...binding, unmappedInput: inputId };
+      declarations[inputId] = inputNames.get(inputId)!;
+    }
+    return { ...(names.size > 0 && { operations, marketInputNames: declarations }) };
+  }
   for (const [file, missing] of disabled) {
     const original = rows.get(file)!;
     const id = file.slice("projections/".length, -".json".length);
     const key = inputKey("MESSAGE", id);
-    disabledProjectionMessages.set(id, { key, titles: [...missing].map(input => titles.get(input)!) });
-    rows.set(file, unavailableProjection(original, key));
+    disabledProjectionMessages.set(id, { key, inputs: missing });
+    const [unmappedInput] = missing;
+    const unavailable = new Map(Object.keys(object(original.operations) ?? {}).map(name => [name, unmappedInput]));
+    rows.set(file, { ...unavailableProjection(original, key), ...preserveUnavailableBindings(original, unavailable) });
   }
   for (const [use, missing] of disabledPlacements) {
     const [file, pointer] = use.split("#");
@@ -263,20 +274,17 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
     const id = inputKey("PLACEMENT", use);
     member.target = { projectionId: id };
     const key = inputKey("MESSAGE", id);
-    disabledProjectionMessages.set(id, { key, titles: [...missing].map(input => titles.get(input)!) });
+    disabledProjectionMessages.set(id, { key, inputs: missing });
     const projectionPath = `projections/${id}.json`;
     if (rows.has(projectionPath)) throw invalidInput(`Application already uses the reserved projection identifier: ${id}`);
     rows.set(projectionPath, unavailableProjection({ name: "Unavailable", description: "", visibility: "private" }, key));
   }
-  for (const [use] of disabledOperations) {
+  for (const [use, missing] of disabledOperations) {
     const [file, operation] = use.split("#");
     if (disabled.has(file)) continue;
-    const id = file.slice("projections/".length, -".json".length);
-    const removed = removedOperations.get(id) ?? new Set<string>();
-    removed.add(operation);
-    removedOperations.set(id, removed);
     const source = rows.get(file)!;
-    delete location(source, ["operations"])[operation];
+    const [unmappedInput] = missing;
+    Object.assign(source, preserveUnavailableBindings(source, new Map([[operation, unmappedInput]])));
   }
 
   for (const [file, source] of rows) {
@@ -292,7 +300,11 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
         const originalMessages = object(content.messages);
         const messages = { ...originalMessages };
         for (const locale of supportedLocales()) {
-          const names = new Intl.ListFormat(locale).format(disabledMessage.titles);
+          const titles = [...disabledMessage.inputs].map(id => {
+            const input = inputNames.get(id)!;
+            return input.names?.[locale] ?? input.title;
+          });
+          const names = new Intl.ListFormat(locale).format(titles);
           messages[locale] = { ...object(originalMessages?.[locale]),
             [disabledMessage.key]: tForLocale(locale, "panels.market.missingInputs", { names }) };
         }
@@ -301,13 +313,6 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
         delete placement.outputs;
         delete placement.readOperationInputs;
         delete placement.operationDrafts;
-      } else {
-        for (const operation of removedOperations.get(id) ?? []) {
-          for (const collection of ["readOperationInputs", "operationDrafts"]) {
-            const operations = object(placement[collection]);
-            if (operations) delete operations[operation];
-          }
-        }
       }
     }
   }

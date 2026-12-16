@@ -123,7 +123,7 @@ class MarketApplicationService {
                 batch.add(new UpsertInput(domain, input.kind(), input.id(), subject.identity().userId(),
                         input.name(), input.status(), input.expectedRevision(), input.definition(), input.references(), null, true));
             }
-            var actual = products.batchUpsert(new BatchInput(domain, batch, true), subject, writing);
+            var actual = products.batchUpsertForMarket(new BatchInput(domain, batch, true), subject, writing);
             var owned = new ArrayList<Product>();
             owned.add(new Product(APPLICATION, appId, artifact.version(), "installed", null));
             actual.records().forEach(record -> owned.add(new Product(record.kind().name(), record.id(),

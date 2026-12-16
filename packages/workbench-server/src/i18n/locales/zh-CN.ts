@@ -4,6 +4,7 @@ export const zhCN = {
   ...sandboxEgressMessages["zh-CN"],
   "panels.appBuilder.packageNoDependencies": "无",
   "platformOntology.types.market": "市场",
+  "panels.market.unmappedInput": "请对应输入「{name}」后再执行此操作。",
   "panels.market.missingInputs": "缺少输入：{names}",
   "panels.market.inspect": "读取包摘要",
   "panels.market.preflight": "预检安装",

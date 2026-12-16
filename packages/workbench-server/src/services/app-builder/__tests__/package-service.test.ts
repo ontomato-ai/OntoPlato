@@ -69,7 +69,7 @@ it("extracts external input slots without implicitly matching identifiers in the
   expect(source.panels[0].id).toBe("portable");
 });
 
-it("publishes a missing-input notice without retaining the displayed projection's operations", () => {
+it("publishes a missing-input notice and retains the operation as an unmapped binding", () => {
   const source = parseApplicationSource(files) as PackageSource;
   const file = {
     path: "projections/optional.json", encoding: "utf8" as const,
@@ -98,7 +98,16 @@ it("publishes a missing-input notice without retaining the displayed projection'
   expect(projected.panels[0].input.content.messages?.en[key]).toContain(inputs[0].title);
   expect(projected.panels[0].input.content.messages?.["zh-CN"][key]).toContain("缺少输入");
   expect(projected.panels[0].input.content.messages?.en[key]).not.toContain(inputs[0].key);
-  expect(notice.input.operations).toBeUndefined();
+  expect(notice.input.operations?.run).toEqual({ unmappedInput: expect.any(String) });
+  const keyOfInput = inputs.find(input => input.inputType === "ACTION")!.key;
+  const repaired = bindApplicationInputs(inspected, inputs.map(input => ({ ...input, required: true })),
+    Object.fromEntries(inputs.map(input => [input.key, {
+      id: input.key === keyOfInput ? "target-action" : String(input.constraints.sourceId),
+      scope: { kind: "domain", domainId: owner.domainId },
+    }])), new Map());
+  const live = parseApplicationSource(repaired) as PackageSource;
+  expect(live.projections[0].input.operations?.run).toEqual({ operation: { kind: "Action", id: "target-action" } });
+  expect(live.projections[0].input.marketInputNames).toBeUndefined();
 });
 
 

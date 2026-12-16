@@ -41,7 +41,7 @@ class MarketApplicationServiceTest {
         when(subject.withJavaUserId("owner")).thenReturn(subject);
         when(subject.identity()).thenReturn(identity);
         when(catalog.require("app-test")).thenReturn(JSONObject.of("id", "app-test", "entry", JSONObject.of("renderer", "panels"), "panelUses", List.of()));
-        when(products.batchUpsert(any(), eq(subject), isNull())).thenReturn(new BatchResult(List.of()));
+        when(products.batchUpsertForMarket(any(), eq(subject), isNull())).thenReturn(new BatchResult(List.of()));
         when(records.create(any())).thenThrow(new IllegalStateException("Storage refused"));
 
         var service = new MarketApplicationService(new TransactionTemplate(txManager), catalog, records, products,
@@ -55,7 +55,7 @@ class MarketApplicationServiceTest {
         assertThrows(IllegalStateException.class, () -> service.publish("app-test", request, user));
         var writes = inOrder(txManager, products, catalog, records);
         writes.verify(txManager).getTransaction(any());
-        writes.verify(products).batchUpsert(any(), eq(subject), isNull());
+        writes.verify(products).batchUpsertForMarket(any(), eq(subject), isNull());
         writes.verify(catalog).publishMarketPanelSource(eq("app-test"), isNull(), eq(user), eq(true), isNull(), isNull(), any());
         writes.verify(records).create(any());
         writes.verify(txManager).rollback(tx);

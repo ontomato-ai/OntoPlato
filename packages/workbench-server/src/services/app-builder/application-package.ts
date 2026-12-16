@@ -268,6 +268,11 @@ export function inspectApplicationPayload(payload: ReadonlyMap<string, Uint8Arra
     return { path: file.path, encoding: "base64", content: content.toString("base64") };
   });
   const source = sourceOf(files, locale);
+  if (source.projections.some(({ input }) => input.marketInputNames ||
+      Object.values(input.operations ?? {}).some(binding => "unmappedInput" in binding))) {
+    throw new HttpError(409, "Reconnect the application inputs from its source package before exporting this definition",
+      "MARKET_INPUT_UNMAPPED");
+  }
   const dependencies = packageDependencies(source);
   if (JSON.stringify(manifest.dependencies) !== JSON.stringify(dependencies)) {
     packageRefusal(locale, "APPLICATION_PACKAGE_DEPENDENCIES_MISMATCH", "packageDependenciesMismatch");

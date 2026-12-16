@@ -229,14 +229,14 @@ function materializeWriteInvocation(
   };
 }
 
-function writeOperation<Current extends { effect: "read" | "write" }>(current: Current): Extract<Current, { effect: "write" }> {
+function writeOperation<Current extends { effect: "read" | "write" | "unavailable" }>(current: Current): Extract<Current, { effect: "write" }> {
   if (current.effect !== "write") throw new HttpError(422, "This operation must use the read route", "OPERATION_WRITE_REQUIRED");
   return current as Extract<Current, { effect: "write" }>;
 }
 
 export async function readPanelOperationDescriptor(owner: AssistantOwner, credentials: AssistantCredentials, ref: PanelOperationRef) {
   const current = "source" in ref
-    ? await declaredCandidateOperation({ owner, credentials }, ref)
+    ? await declaredCandidateOperation({ owner, credentials }, ref, undefined, true)
     : await operationForUse(owner, credentials, ref, undefined, { mode: "describe" });
   return current.descriptor;
 }

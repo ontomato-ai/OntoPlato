@@ -208,30 +208,38 @@ public class GovernedProductStorageService {
     public UpsertResult upsert(UpsertInput input, SubjectContext subject) {
         return transactions.execute(tx -> {
             store.lockDomain(input.domainId());
-            return write(input.domainId(), input, input.enforceUserAuthorization(), subject, null);
+            return write(input.domainId(), input, input.enforceUserAuthorization(), subject, null, false);
         });
     }
 
     public BatchResult batchUpsert(BatchInput input, SubjectContext subject) {
-        return batchUpsert(input, subject, null);
+        return batchUpsert(input, subject, null, false);
     }
 
-    /** Only Java owners pass an installation ID here, resolved from their own scoped installation. */
-    public BatchResult batchUpsert(BatchInput input, SubjectContext subject, UUID writingInstallationId) {
+    /** The Java installer resolves the prior installation itself. A new installation has no prior write authority. */
+    public BatchResult batchUpsertForMarket(BatchInput input, SubjectContext subject, UUID priorInstallationId) {
+        return batchUpsert(input, subject, priorInstallationId, true);
+    }
+
+    private BatchResult batchUpsert(BatchInput input, SubjectContext subject, UUID writingInstallationId,
+            boolean writingMarketPackage) {
         return transactions.execute(tx -> {
             store.lockDomain(input.domainId());
             return new BatchResult(input.items().stream().map(item -> write(input.domainId(), item,
-                    input.enforceUserAuthorization() || item.enforceUserAuthorization(), subject, writingInstallationId).record()).toList());
+                    input.enforceUserAuthorization() || item.enforceUserAuthorization(), subject, writingInstallationId, writingMarketPackage).record()).toList());
         });
     }
 
     private UpsertResult write(String domain, UpsertInput input, boolean enforce, SubjectContext subject,
-            UUID writingInstallationId) {
+            UUID writingInstallationId, boolean writingMarketPackage) {
         var key = new Key(domain, input.kind(), input.id());
         requireCustomId(key);
         marketInstallations.requireProductWrite(domain, key.kind().name(), key.id(), writingInstallationId);
         requireStandaloneComponentWrite(key, input.definition());
-        var existing = store.find(key, false, false);
+        boolean restricted = key.kind() == Kind.PROJECTION && MarketInstallationStore.declaresUnmappedInputs(input.definition());
+        var existing = store.find(key, restricted && !writingMarketPackage, false);
+        if (restricted) marketInstallations.requireInputDeclarationWrite(input.definition(),
+                existing == null ? null : existing.definition(), writingMarketPackage);
         var revision = input.expectedRevision();
         if (revision != null && revision > 0 && (existing == null || existing.revision() != revision))
             throw revisionConflict(key);

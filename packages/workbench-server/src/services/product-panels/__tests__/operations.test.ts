@@ -2745,3 +2745,28 @@ it("reuses a multiselect for the declared operation group without accepting it i
   await expect(panelUploadStore.read(owner, { ...applyRef, useId: "other" }, receipts[0]!.uploadId,
     "en", upload.input, upload.group)).rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
 });
+
+
+it("resolves an unmapped input to a localized unavailable description and refuses execution", async () => {
+  const member = { target: { projectionId: "run" } };
+  const panel = { id: "P", manifest: { state: {}, members: { run: member } } };
+  const projection = {
+    id: "run", componentId: "run",
+    binding: { kind: "Action", id: "source-domain-action" },
+    inputs: {}, outputs: {}, data: {}, config: {},
+    operations: { execute: { unmappedInput: "customer" } },
+    marketInputNames: { customer: { title: "Customer", names: { fr: "Client" } } },
+  };
+  const french = { ...credentials, locale: "fr" };
+  mocks.panel.mockResolvedValue(panel);
+  mocks.projection.mockResolvedValue(projection);
+  const { execute } = await readRegisteredProjectionOperations(
+    { owner, credentials: french }, { panel, projection, member, slot: "run" } as never, {});
+  const reason = "Associez l’entrée « Client » pour activer cette opération.";
+  expect(execute?.unavailable).toEqual({ code: "MARKET_INPUT_UNMAPPED", reason });
+  const ref = { applicationId: "A", useId: use.id, operationId: "run.execute" };
+  await expect(readPanelOperationDescriptor(owner, french, ref)).resolves.toMatchObject({ unavailable: execute!.unavailable });
+  await expect(prepareHumanPanelOperation(owner, french, { ...ref, call: { target: null, input: {} } }))
+    .rejects.toMatchObject({ status: 422, code: "MARKET_INPUT_UNMAPPED", message: reason });
+  expect(intents.size).toBe(0);
+});

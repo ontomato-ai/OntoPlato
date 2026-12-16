@@ -72,7 +72,7 @@ class GovernedProductStorageServiceTest {
         var instanceId = java.util.UUID.randomUUID();
         when(store.find(key, false, false)).thenReturn(row(Kind.PANEL, "panel", 7));
         when(store.find(key, true, true)).thenReturn(row(Kind.PANEL, "panel", 8));
-        var updated = storage.batchUpsert(new BatchInput(DOMAIN, List.of(input), false), null, instanceId);
+        var updated = storage.batchUpsertForMarket(new BatchInput(DOMAIN, List.of(input), false), null, instanceId);
         assertEquals(8, updated.records().getFirst().revision());
         verify(marketInstallations).requireProductWrite(DOMAIN, "PANEL", "panel", instanceId);
     }

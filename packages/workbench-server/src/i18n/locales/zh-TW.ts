@@ -4,6 +4,7 @@ export const zhTW = {
   ...sandboxEgressMessages["zh-TW"],
   "panels.appBuilder.packageNoDependencies": "無",
   "platformOntology.types.market": "市場",
+  "panels.market.unmappedInput": "請對應輸入「{name}」後再執行此操作。",
   "panels.market.missingInputs": "缺少輸入：{names}",
   "panels.market.inspect": "讀取套件摘要",
   "panels.market.preflight": "預檢安裝",

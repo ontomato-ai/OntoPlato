@@ -1424,6 +1424,7 @@ export const ar = {
   "panels.favorite.sessionLimit": "تم بلوغ الحد الأقصى لعدد المحادثات المثبتة (20).",
   "panels.appBuilder.packageNoDependencies": "لا يوجد",
   "platformOntology.types.market": "السوق",
+  "panels.market.unmappedInput": "اربط المدخل «{name}» لتفعيل هذه العملية.",
   "panels.market.missingInputs": "المدخلات الناقصة: {names}",
   "panels.market.inspect": "افحص الحزم",
   "panels.market.preflight": "تحقق قبل التثبيت",

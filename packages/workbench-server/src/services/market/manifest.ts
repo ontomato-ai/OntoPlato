@@ -25,7 +25,8 @@ const checksum = z.string().regex(/^sha256:[a-f0-9]{64}$/u);
 
 const input = z.object({
   key: text,
-  title: text,
+  title: text.refine(value => value.length <= 200, "Input title must contain at most 200 characters"),
+  names: z.record(text, z.string().trim().min(1).max(200)).optional(),
   required: z.boolean(),
   usePoints: textList,
   disableWhenMissing: textList.optional(),
