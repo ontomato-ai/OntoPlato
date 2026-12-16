@@ -488,7 +488,18 @@ function dropped(event: DragEvent) {
   addFiles(event.dataTransfer?.files);
 }
 
-defineExpose({ focus: () => input.value?.focus() });
+function replaceText(value: string) {
+  pendingDraft = undefined;
+  setText(value);
+  void nextTick(() => {
+    const element = input.value;
+    if (!element) return;
+    element.focus();
+    element.setSelectionRange(element.value.length, element.value.length);
+  });
+}
+
+defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value, replaceText });
 </script>
 
 <template>
