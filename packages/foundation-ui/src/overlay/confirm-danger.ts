@@ -30,7 +30,8 @@ export function confirmDanger(
   const instanceClass = `${CANCEL_CLASS}-${++confirmationSequence}`;
   const host = confirmationHost(options.appendTo);
   const confirmButtonClass = ["el-button--danger", options.confirmButtonClass].filter(Boolean).join(" ");
-  const cancelButtonClass = [CANCEL_CLASS, instanceClass, options.cancelButtonClass].filter(Boolean).join(" ");
+  const cancelButtonClass = [CANCEL_CLASS, options.cancelButtonClass].filter(Boolean).join(" ");
+  const customClass = [instanceClass, options.customClass].filter(Boolean).join(" ");
   const result = ElMessageBox.confirm(message, title, {
     type: "warning",
     // Hash-router browser Back fires `hashchange` right after `popstate`; Element Plus's default `closeOnHashChange`
@@ -39,6 +40,7 @@ export function confirmDanger(
     ...options,
     confirmButtonClass,
     cancelButtonClass,
+    customClass,
     autofocus: false,
   }).then(
     () => {
@@ -63,7 +65,7 @@ export function confirmDanger(
   let cancelAttempts = 0;
   const clickCancel = () => {
     if (settled) return;
-    const button = host?.querySelector<HTMLButtonElement>(`.${instanceClass}`);
+    const button = host?.querySelector<HTMLButtonElement>(`.${instanceClass} .${CANCEL_CLASS}`);
     if (!button) {
       if (++cancelAttempts < 4) void nextTick().then(clickCancel);
       return;
