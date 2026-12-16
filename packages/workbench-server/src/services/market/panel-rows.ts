@@ -109,6 +109,7 @@ export function inventoryRow(installation: MarketInstallation, canChange: boolea
     appName && appName !== title ? appName : undefined,
     scopeLabel,
     inputsSummary || undefined,
+    id,
   ].filter(Boolean).join(" · ") || undefined;
   return {
     primaryKey: instanceId,
@@ -120,6 +121,7 @@ export function inventoryRow(installation: MarketInstallation, canChange: boolea
       kind: marketKindOf(id),
       products: products.map(product => formatProductLabel(product, names, locale)),
       canChange, canMaintain,
+      ...(subtitle && { subtitle }),
       ...(appId && { appId }),
       ...(appName && { appName }),
       ...(inputsSummary && { inputsSummary }),

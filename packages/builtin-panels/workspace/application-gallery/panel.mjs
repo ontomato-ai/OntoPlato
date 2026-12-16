@@ -167,7 +167,12 @@ await mountPanel({
     }
 
     function onCatalogVersionSelected(selection) {
-      instance.state.set("selectedCatalogVersion", selection?.primaryKey ?? null);
+      const next = selection?.primaryKey ?? null;
+      if (next !== (values.value.selectedCatalogVersion ?? null)) {
+        instance.forms.discard("sourceInstallForm");
+        instance.forms.discard("offlinePlanForm");
+      }
+      instance.state.set("selectedCatalogVersion", next);
     }
 
     function toggleCatalogAction(next) {
@@ -296,6 +301,8 @@ await mountPanel({
       if (outcome?.kind !== "success") return;
       closeFileDialog();
       refreshMarket();
+      applicationsRef.value?.refresh?.();
+      maintainableRef.value?.refresh?.();
     }
 
     // ---- Export flow: one maintainable application's package metadata, downloaded as a ZIP archive ----

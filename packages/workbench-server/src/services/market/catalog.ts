@@ -570,9 +570,8 @@ export async function prepareMarketCatalogPlanForm(
   const entry = rootIndex.entries.find(item => item.id === ref.id);
   if (!entry) throw new HttpError(404, marketText(locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
   const buildVersion = readBuildInfo().version;
-  const requestedVersion = (typeof incoming.version === "string" && incoming.version.trim()
-    ? incoming.version.trim()
-    : ref.version?.trim()) || undefined;
+  // Version is selected at the catalog detail level; ignore any stale hidden draft value.
+  const requestedVersion = ref.version?.trim() || undefined;
   const selectedRelease = resolveRequestedRelease(entry, requestedVersion, buildVersion, locale);
   const defaultPlatform = semver.parse(buildVersion) ? marketPlatformCore(buildVersion) : "";
   const platformVersion = typeof incoming.platformVersion === "string"
@@ -612,9 +611,8 @@ export async function prepareMarketSourceForm(
   const entry = rootIndex.entries.find(item => item.id === target.id);
   if (!entry) throw new HttpError(404, marketText(locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
   const buildVersion = readBuildInfo().version;
-  const requestedVersion = (typeof incoming.version === "string" && incoming.version.trim()
-    ? incoming.version.trim()
-    : target.version?.trim()) || undefined;
+  // Version is selected at the catalog detail level; ignore any stale hidden draft value.
+  const requestedVersion = target.version?.trim() || undefined;
   const selectedRelease = resolveRequestedRelease(entry, requestedVersion, buildVersion, locale);
 
   let plan: MarketPreflightResponse = [];

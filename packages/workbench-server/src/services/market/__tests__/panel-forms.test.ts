@@ -171,9 +171,10 @@ it("distinguishes installed instances by app name, scope, and input summary, and
   expect(panelRecordListSchema.parse([row])[0]).toMatchObject({
     primaryKey: installation.instanceId,
     label: "示例套件 · 1.0.0",
-    subtitle: "示例应用 · 域 · record: Invoice, amount: Invoice.total",
+    subtitle: "示例应用 · 域 · record: Invoice, amount: Invoice.total · example:application:sample",
     fields: {
       title: "示例套件",
+      subtitle: "示例应用 · 域 · record: Invoice, amount: Invoice.total · example:application:sample",
       appName: "示例应用",
       scope: "domain",
       inputsSummary: "record: Invoice, amount: Invoice.total",

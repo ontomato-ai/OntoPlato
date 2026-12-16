@@ -311,7 +311,7 @@
             {
               "key": "title",
               "labelKey": "market.colTitle",
-              "subtitleKey": "id",
+              "subtitleKey": "subtitle",
               "minWidth": 160
             },
             {

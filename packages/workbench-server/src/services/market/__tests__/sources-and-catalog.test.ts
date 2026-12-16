@@ -387,10 +387,10 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     // Missing explicit version fails directly instead of falling back to default version.
     await expect(prepareMarketCatalogPlanForm(readerCreds, {
       source: "public", id: "example:application:demo", version: "9.9.9",
-    }, {}, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
+    }, { version: "1.0.0" }, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
     await expect(prepareMarketSourceForm(caller, {
       source: "public", id: "example:application:demo", version: "9.9.9",
-    }, {}, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
+    }, { version: "1.0.0" }, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
 
     // Offline plan form omits showArchived, includeOptional, scope dropdown, pins, and duplicate visible version picker.
     const validPlanForm = panelFormDescriptionSchema.parse(
