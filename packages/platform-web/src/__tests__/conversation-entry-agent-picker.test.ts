@@ -327,13 +327,21 @@ describe("the inline conversation entry sharing the page's agent judgment", () =
     });
     expect(wrapper.get("textarea").element.value).toBe("Preview this workspace");
 
-    // Replacing the text drops the entry binding and performs a plain send.
-    await wrapper.get("textarea").setValue("My own question");
-    ask.mockResolvedValueOnce(true);
+    // Editing the restored text (even while keeping the entry text as a substring) drops the entry binding
+    // permanently — even if the edited send fails and the user later re-enters the original text.
+    await wrapper.get("textarea").setValue("Do not Preview this workspace");
+    ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(ask).toHaveBeenCalledTimes(3);
-    expect(ask).toHaveBeenLastCalledWith(regular.id, "My own question", undefined, undefined);
+    expect(ask).toHaveBeenLastCalledWith(regular.id, "Do not Preview this workspace", undefined);
+
+    await wrapper.get("textarea").setValue("Preview this workspace");
+    ask.mockResolvedValueOnce(true);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(ask).toHaveBeenCalledTimes(4);
+    expect(ask).toHaveBeenLastCalledWith(regular.id, "Preview this workspace", undefined);
     wrapper.unmount();
   });
 
@@ -370,7 +378,7 @@ describe("the inline conversation entry sharing the page's agent judgment", () =
     await wrapper.get("textarea").setValue("Governor question");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(ask).toHaveBeenLastCalledWith(governor.id, "Governor question", undefined, undefined);
+    expect(ask).toHaveBeenLastCalledWith(governor.id, "Governor question", undefined);
     wrapper.unmount();
   });
 });

@@ -300,3 +300,23 @@ test("a correlation id inside the error body wins over the transport header fall
     detail: "Service unavailable",
   });
 });
+
+test("platformErrorBodyFromCaught always demotes HTTP 504 messages to GATEWAY_TIMEOUT detail while preserving fallbackCode for other 5xx", () => {
+  assert.deepEqual(platformErrorBodyFromCaught({
+    status: 504,
+    problem: {
+      code: "UPSTREAM_UNAVAILABLE",
+      message: "The message was not sent. Try sending it again.",
+      correlationId: "req-504-msg",
+    },
+  }, "SEND_FAILED"), {
+    code: "GATEWAY_TIMEOUT",
+    detail: "The message was not sent. Try sending it again.",
+    correlationId: "req-504-msg",
+  });
+
+  assert.deepEqual(platformErrorBodyFromCaught(Object.assign(new Error("upstream reset"), { status: 503 }), "ENTRY_RESOLUTION_FAILED"), {
+    code: "ENTRY_RESOLUTION_FAILED",
+    detail: "upstream reset",
+  });
+});

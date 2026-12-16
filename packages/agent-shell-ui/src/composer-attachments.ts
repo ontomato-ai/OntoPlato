@@ -124,6 +124,8 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
   const refusals = shallowRef<AttachmentRefusal[]>([]);
   /** Files admitted but still being prepared: they count against the limit already. */
   let preparing = 0;
+  let uploadGeneration = 0;
+  const itemAttempt = new WeakMap<PendingAttachment, number>();
 
   async function prepare(file: File, images: boolean): Promise<PendingAttachment | AttachmentRefusal> {
     const image = isUserAttachmentImage(file.type);
@@ -152,6 +154,7 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
   }
 
   function release(item: PendingAttachment) {
+    itemAttempt.delete(item);
     if (item.preview) URL.revokeObjectURL(item.preview);
   }
 
@@ -176,26 +179,36 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
       refusals.value = [];
     },
     async upload(put, scope) {
-      await Promise.all(
-        items
-          .filter((item) => !item.uploaded || (scope !== undefined && item.uploadedScope !== scope))
-          .map(async (item) => {
-            item.uploaded = null;
-            item.uploadedScope = undefined;
-            item.status = "uploading";
-            try {
-              item.uploaded = await put(item.file, item.name);
+      const generation = ++uploadGeneration;
+      const batch = [...items];
+      return Promise.all(
+        batch.map(async (item) => {
+          if (item.uploaded && (scope === undefined || item.uploadedScope === scope)) {
+            return item.uploaded;
+          }
+          itemAttempt.set(item, generation);
+          item.uploaded = null;
+          item.uploadedScope = undefined;
+          item.status = "uploading";
+          try {
+            const uploaded = await put(item.file, item.name);
+            if (itemAttempt.get(item) === generation) {
+              item.uploaded = uploaded;
               item.uploadedScope = scope;
               item.status = "ready";
-            } catch (error) {
-              item.status = "failed";
-              throw error;
             }
-          }),
+            return uploaded;
+          } catch (error) {
+            if (itemAttempt.get(item) === generation) {
+              item.status = "failed";
+            }
+            throw error;
+          }
+        }),
       );
-      return items.map((item) => item.uploaded!);
     },
     clear() {
+      uploadGeneration++;
       items.forEach(release);
       items.splice(0);
       refusals.value = [];

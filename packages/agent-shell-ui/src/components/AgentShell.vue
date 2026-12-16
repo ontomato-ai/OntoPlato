@@ -293,6 +293,7 @@ let waitingEntry: PageComposerRequest | null = null;
  */
 let pendingPreviewEntry: {
   readonly text: string;
+  readonly draftText: string;
   readonly targetAgentId: string;
   readonly page: string | undefined;
   readonly pageSkill: PageSkillContext | undefined;
@@ -323,6 +324,7 @@ async function submitPreviewEntry(
   },
   submittedText: string,
   entryAutoSubmit: boolean,
+  attachments?: AttachmentTray,
 ): Promise<boolean> {
   if (!pageCounter) return false;
   const seq = ++previewSeq;
@@ -333,17 +335,17 @@ async function submitPreviewEntry(
   localPreviewSendError.value = null;
   emit("previewSendError", null);
   try {
-    const accepted = await pageCounter.ask(
-      target.targetAgentId,
-      submittedText,
-      target.page,
-      { submit: true, newSession: true, preview: true, pageSkill: target.pageSkill },
-    );
+    const tray = attachments?.items.length ? attachments : undefined;
+    const previewOptions = { submit: true as const, newSession: true as const, preview: true as const, pageSkill: target.pageSkill };
+    const accepted = tray
+      ? await pageCounter.ask(target.targetAgentId, submittedText, target.page, previewOptions, tray)
+      : await pageCounter.ask(target.targetAgentId, submittedText, target.page, previewOptions);
     if (!stillCurrent()) return false;
     if (accepted === false) {
-      pendingPreviewEntry = { ...target, scopeAgentId, scopeSessionId };
+      const merged = entryAutoSubmit ? mergeUnsentDraft(draft.value ?? "", submittedText) : submittedText;
+      pendingPreviewEntry = { ...target, draftText: merged, scopeAgentId, scopeSessionId };
       if (entryAutoSubmit) {
-        draft.value = mergeUnsentDraft(draft.value ?? "", submittedText);
+        draft.value = merged;
         showEntry(null);
       }
       return false;
@@ -356,9 +358,10 @@ async function submitPreviewEntry(
       const problem = platformErrorBodyFromCaught(reason, "SEND_FAILED");
       localPreviewSendError.value = problem;
       emit("previewSendError", problem);
-      pendingPreviewEntry = { ...target, scopeAgentId, scopeSessionId };
+      const merged = entryAutoSubmit ? mergeUnsentDraft(draft.value ?? "", submittedText) : submittedText;
+      pendingPreviewEntry = { ...target, draftText: merged, scopeAgentId, scopeSessionId };
       if (entryAutoSubmit) {
-        draft.value = mergeUnsentDraft(draft.value ?? "", submittedText);
+        draft.value = merged;
         showEntry(null);
       }
     }
@@ -368,15 +371,15 @@ async function submitPreviewEntry(
   }
 }
 
-async function retryPreviewSend(text: string): Promise<"handled" | "pass"> {
+async function retryPreviewSend(text: string, attachments?: AttachmentTray): Promise<"handled" | "pass"> {
   const bound = pendingPreviewEntry;
   if (
     bound
     && bound.scopeAgentId === agentId.value
     && bound.scopeSessionId === sessionId.value
-    && text.includes(bound.text)
+    && (text === bound.text || text === bound.draftText)
   ) {
-    await submitPreviewEntry(bound, text, false);
+    await submitPreviewEntry(bound, text, false, attachments);
     return "handled";
   }
   pendingPreviewEntry = null;
@@ -440,9 +443,7 @@ watch(agentId, () => pageTray.clear());
 watch(sessionId, (_, previous) => { if (previous !== null) pageTray.clear(); });
 
 async function sendFromPage(text: string, attachments: AttachmentTray) {
-  if (!attachments.items.length && (await retryPreviewSend(text)) === "handled") return;
-  pendingPreviewEntry = null;
-  localPreviewSendError.value = null;
+  if ((await retryPreviewSend(text, attachments)) === "handled") return;
   emit("send", text, attachments);
 }
 

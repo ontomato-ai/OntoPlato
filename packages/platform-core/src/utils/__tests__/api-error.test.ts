@@ -158,6 +158,13 @@ describe("web API errors", () => {
       }), {
         status: 504,
         headers: { "Content-Type": "application/json", "X-Request-ID": "req-504-json" },
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        success: false,
+        error: { code: "UPSTREAM_UNAVAILABLE", message: "The message was not sent. Try sending it again." },
+      }), {
+        status: 504,
+        headers: { "Content-Type": "application/json", "X-Request-ID": "req-504-envelope" },
       })));
 
     await expect(nodeApiPost("/assistant/sessions/s1/runs", {})).rejects.toMatchObject({
@@ -167,6 +174,13 @@ describe("web API errors", () => {
     await expect(nodeApiPost("/assistant/sessions/s1/runs", {})).rejects.toMatchObject({
       status: 504,
       problem: { code: "GATEWAY_TIMEOUT", correlationId: "req-504-json", detail: "504 Gateway Timeout" },
+    });
+    const envelopeError = await nodeApiPost("/assistant/sessions/s1/runs", {}).catch((reason) => reason);
+    expect(envelopeError.status).toBe(504);
+    expect(envelopeError.problem).toEqual({
+      code: "GATEWAY_TIMEOUT",
+      correlationId: "req-504-envelope",
+      detail: "The message was not sent. Try sending it again.",
     });
   });
 

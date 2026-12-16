@@ -113,9 +113,11 @@ describe("ReportArtifactActions", () => {
     );
   });
 
-  it("delegates continuation network failures to the conversation composer without toasting or rendering a duplicate toolbar error", async () => {
+  it("surfaces pre-send working rejections and localizes standalone network rejections without rendering a duplicate toolbar error", async () => {
     const notify = vi.fn();
-    const createPpt = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    const createPpt = vi.fn()
+      .mockRejectedValueOnce(new Error("Working"))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const report = mount(ReportArtifactActions, {
       props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", createPpt },
       global: {
@@ -124,10 +126,13 @@ describe("ReportArtifactActions", () => {
       },
     });
 
-    await report.findAll("button").at(-1)!.trigger("click");
-    await vi.waitFor(() => expect(createPpt).toHaveBeenCalledTimes(1));
+    const pptButton = report.findAll("button").at(-1)!;
+    await pptButton.trigger("click");
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ kind: "error", text: "Working" }));
 
-    expect(notify).not.toHaveBeenCalled();
+    await pptButton.trigger("click");
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ kind: "error", text: en.assistant.sendNetworkUnreachable }));
+
     expect(report.findAll("[data-error-display]")).toHaveLength(0);
     expect(report.text()).not.toContain("Failed to fetch");
   });

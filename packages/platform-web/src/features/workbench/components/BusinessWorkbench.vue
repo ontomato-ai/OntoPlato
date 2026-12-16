@@ -341,8 +341,8 @@ const conversationServices: Pick<
       if (sendErrorOwner === owner) sendErrorOwner = null;
     };
   },
-  interceptSend(text) {
-    return shell.value?.retryPreviewSend(text) ?? Promise.resolve("pass");
+  interceptSend(text, attachments) {
+    return shell.value?.retryPreviewSend(text, attachments) ?? Promise.resolve("pass");
   },
 };
 

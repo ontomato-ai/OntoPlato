@@ -3,8 +3,10 @@ import { computed, inject, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElMessage } from "element-plus/es/components/message/index";
+import { conversationSendErrorHeadline } from "@ontomato/agent-shell-ui";
 import { isReportArtifactPath } from "@ontomato/contracts/agent-artifact-markdown";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import { platformErrorBodyFromCaught } from "@ontomato/contracts/error-body";
 import { appIcon } from "@ontomato/foundation-ui/icons";
 import OperationButton from "../base/OperationButton.vue";
 import type { OperationOutcome } from "@ontomato/panel-runtime/core/operation-dispatch";
@@ -127,8 +129,16 @@ async function handleCreatePpt() {
   creatingPpt.value = true;
   try {
     await props.createPpt(t("conversationResults.pptRequest", { source: props.artifact.path }));
-  } catch {
-    // Continuation sends are owned by the conversation composer, which presents the failure inline.
+  } catch (error) {
+    // Dispatched send failures are owned by the conversation composer and resolved by the host;
+    // pre-send guards (such as a busy session) or standalone callback rejections report one readable notice here.
+    const body = platformErrorBodyFromCaught(error, "SEND_FAILED");
+    const message = conversationSendErrorHeadline(body, {
+      sendFailed: t("assistant.sendFailed"),
+      sendOutcomeUnknown: t("assistant.sendOutcomeUnknown"),
+      sendNetworkUnreachable: t("assistant.sendNetworkUnreachable"),
+    });
+    notify("error", message);
   } finally {
     creatingPpt.value = false;
   }

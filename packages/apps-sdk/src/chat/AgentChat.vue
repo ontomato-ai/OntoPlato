@@ -536,10 +536,10 @@ if (chat) useMemberOutput("contextSuffix", () => chat.accessDenied.value ? null 
 async function send(text: string, attachments?: AttachmentTray, programmatic = false) {
   entry.value = null;
   if (!text.trim()) return currentSessionId.value;
-  if (!attachments?.items.length && chatHost?.interceptSend) {
+  if (!programmatic && chatHost?.interceptSend) {
     interceptingSend.value = true;
     try {
-      if ((await chatHost.interceptSend(text)) === "handled") return currentSessionId.value;
+      if ((await chatHost.interceptSend(text, attachments)) === "handled") return currentSessionId.value;
     } finally {
       interceptingSend.value = false;
     }
@@ -700,6 +700,7 @@ async function requestArtifactAction(message: string) {
   const delivery = await chat.deliver(message);
   if (delivery?.delivery !== "run") {
     const failure = chat.conversation.value?.sendError;
+    if (!delivery && failure) mergeUnsentIntoDraft(message);
     throw new Error(failure?.message ?? effectiveLabels.value.sendFailed ?? effectiveLabels.value.working);
   }
 }
@@ -737,6 +738,7 @@ defineExpose({
   cancel: () => chat?.cancel(),
   requestArtifactAction,
   busy: innerBusy,
+  sendError: computed(() => model.value?.sendError ?? null),
   session: currentSession,
   hasInitialInstruction,
   initialInstruction: readInitialInstruction,

@@ -308,8 +308,13 @@ export function platformErrorBodyFromCaught(reason: unknown, fallbackCode = "REA
   } : undefined;
   const attached = object ? parsePlatformErrorBody(object.problem) ?? parsePlatformErrorBody(object.payload?.error) : null;
   if (attached) {
-    if (object?.status === 504 && !attached.message && attached.code !== "ACTION_OUTCOME_UNKNOWN" && attached.code !== "GATEWAY_TIMEOUT") {
-      return createPlatformErrorBody({ ...attached, code: "GATEWAY_TIMEOUT" });
+    if (object?.status === 504 && attached.code !== "ACTION_OUTCOME_UNKNOWN") {
+      return createPlatformErrorBody({
+        ...attached,
+        code: "GATEWAY_TIMEOUT",
+        message: undefined,
+        detail: attached.detail ?? attached.message,
+      });
     }
     return attached;
   }
@@ -328,9 +333,7 @@ export function platformErrorBodyFromCaught(reason: unknown, fallbackCode = "REA
       ? object.code.trim()
       : status === 409
         ? "GRAPH_VERSION_CHANGED"
-        : status !== undefined && status >= 500
-          ? defaultPlatformErrorCodeForStatus(status)
-          : fallbackCode;
+        : fallbackCode;
   const text = reason instanceof Error ? reason.message : String(reason);
   if (status !== undefined && status >= 500) {
     return createPlatformErrorBody({ code, detail: text });

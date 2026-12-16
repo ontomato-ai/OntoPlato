@@ -473,7 +473,7 @@ it("drops the entry's submission parameters once a send is accepted", async () =
   drawn.ask.mockResolvedValueOnce(true);
   drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await settle();
-  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "My own next message", "/dashboards?dashboardId=board-a", undefined);
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "My own next message", "/dashboards?dashboardId=board-a");
 });
 
 it("drops the entry's submission parameters when the reader replaces its text with their own", async () => {
@@ -492,7 +492,7 @@ it("drops the entry's submission parameters when the reader replaces its text wi
   drawn.ask.mockResolvedValueOnce(true);
   drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await settle();
-  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Unrelated question", "/dashboards?dashboardId=board-a", undefined);
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Unrelated question", "/dashboards?dashboardId=board-a");
 });
 
 it("drops the entry's submission parameters when the reader aims at another agent", async () => {
@@ -515,7 +515,7 @@ it("drops the entry's submission parameters when the reader aims at another agen
   drawn.ask.mockResolvedValueOnce(true);
   drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await settle();
-  expect(drawn.ask).toHaveBeenLastCalledWith("analyst", "Entry text", "/dashboards?dashboardId=board-a", undefined);
+  expect(drawn.ask).toHaveBeenLastCalledWith("analyst", "Entry text", "/dashboards?dashboardId=board-a");
 });
 
 it("joins the entry's failed text into a handwritten draft instead of losing either", async () => {
@@ -627,7 +627,7 @@ it("does not write an in-flight failed entry's error or draft into another agent
   drawn.ask.mockResolvedValueOnce(true);
   drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await settle();
-  expect(drawn.ask).toHaveBeenLastCalledWith("analyst", "Analyst question", "/dashboards?dashboardId=board-a", undefined);
+  expect(drawn.ask).toHaveBeenLastCalledWith("analyst", "Analyst question", "/dashboards?dashboardId=board-a");
 });
 
 it("shows the unknown-outcome headline rather than safe-to-resend copy on a direct 504 gateway timeout", async () => {

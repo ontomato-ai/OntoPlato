@@ -1014,14 +1014,15 @@ it("returns a refused continuation to the report action and keeps the source vis
   suite.page.refusal = true;
   confirm().click();
   await vi.waitFor(() => expect(suite.dispatches("chat.send")).toHaveLength(1));
-  await vi.waitFor(() => expect(dialog()?.textContent).toContain("Workspace busy"));
-  expect(dialog()?.querySelectorAll("[data-error-display]")).toHaveLength(1);
-  expect(suite.center().find("[data-error-display]").exists()).toBe(false);
+  await vi.waitFor(() => expect(suite.center().find("[data-error-display]").exists()).toBe(true));
+  expect(suite.center().find(".fui-error-display-headline").text()).toBe("Workspace busy");
   expect(document.body.querySelectorAll("[data-error-display]")).toHaveLength(1);
+  expect(suite.input().element.value).toContain(`For the data file "Sales" (${path}), change the query scope: Use last quarter`);
   expect(suite.display().target.value).toMatchObject({ kind: "artifact", open: { key: "sales-file" } });
   suite.page.refusal = false;
-  confirm().click();
+  await suite.center().get('button[type="submit"]').trigger("click");
   await vi.waitFor(() => expect(suite.dispatches("chat.send")).toHaveLength(2));
+  await vi.waitFor(() => expect(suite.center().find("[data-error-display]").exists()).toBe(false));
   for (const action of suite.actions().filter(entry => entry.descriptor.operationId === "chat.send")) {
     expect(action.target).toBe(known);
     expect(action.input.message).toContain(`For the data file "Sales" (${path}), change the query scope: Use last quarter`);
@@ -1029,7 +1030,7 @@ it("returns a refused continuation to the report action and keeps the source vis
   expect(suite.dispatches("chat.createSession")).toEqual([]);
 });
 
-it("presents a Create PPT continuation network failure once at the report action and retries visibly", async () => {
+it("presents a Create PPT continuation network failure once below the conversation composer and retries visibly", async () => {
   const suite = await mountConsumer({ sessionId: known }, undefined, { reportSkill: true });
   await vi.waitFor(() => expect(suite.input().element.disabled).toBe(false));
   await suite.app.get(".session-open").trigger("click");
@@ -1047,14 +1048,14 @@ it("presents a Create PPT continuation network failure once at the report action
 
   suite.page.network = true;
   await ppt.trigger("click");
-  await vi.waitFor(() => expect(suite.app.find('[data-error-code="NETWORK_UNREACHABLE"]').exists()).toBe(true));
-  expect(suite.center().find("[data-error-display]").exists()).toBe(false);
+  await vi.waitFor(() => expect(suite.center().find('[data-error-code="NETWORK_UNREACHABLE"]').exists()).toBe(true));
   expect(document.body.querySelectorAll("[data-error-display]")).toHaveLength(1);
-  expect(suite.app.find(".fui-error-display-headline").text()).toBe("Could not connect to the service. Try again later.");
+  expect(suite.center().find(".fui-error-display-headline").text()).toBe("Could not connect to the service. Try again later.");
   expect(suite.app.text()).not.toContain("Failed to fetch");
-  expect(suite.app.find("[data-error-detail-body]").exists()).toBe(false);
-  await suite.app.get("[data-error-details-toggle]").trigger("click");
-  expect(suite.app.get("[data-error-detail-body]").text()).toContain("Failed to fetch");
+  expect(suite.center().find("[data-error-detail-body]").exists()).toBe(false);
+  await suite.center().get("[data-error-details-toggle]").trigger("click");
+  expect(suite.center().get("[data-error-detail-body]").text()).toContain("Failed to fetch");
+  expect(suite.input().element.value).toContain(path);
   expect(suite.display().target.value).toMatchObject({ kind: "artifact", open: { key: "q4-report" } });
 
   suite.page.network = false;

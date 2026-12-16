@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, ref, type App } from "vue";
 import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
+import { createAttachmentTray } from "../composer-attachments";
 import { createAgentHostClient } from "../host";
 import AgentShell from "../components/AgentShell.vue";
 import { pageCounterKey } from "../page-counter";
@@ -151,20 +152,29 @@ it("keeps a failed preview entry's text in the draft, reports a structured error
   expect(draft.value).toBe("Existing live note\n\nWhich orders are late?");
   expect(previewErrors.at(-1)).toMatchObject({ code: "NETWORK_UNREACHABLE", detail: "Failed to fetch" });
 
-  // Retrying the preserved draft still routes through the preview counter instead of leaking into the live session.
+  // Retrying the preserved draft (even after adding an attachment) still routes through the preview counter
+  // instead of leaking into the open live session.
+  const tray = createAttachmentTray(() => ({ files: true, images: false }));
+  await tray.add([new File(["a,b"], "orders.csv", { type: "text/csv" })]);
   ask.mockResolvedValueOnce(undefined);
-  await expect(shellRef.value!.retryPreviewSend(draft.value)).resolves.toBe("handled");
+  await expect(shellRef.value!.retryPreviewSend(draft.value, tray)).resolves.toBe("handled");
   expect(ask).toHaveBeenCalledTimes(2);
   expect(ask).toHaveBeenLastCalledWith(agentId, "Existing live note\n\nWhich orders are late?", undefined, {
     submit: true, newSession: true, preview: true, pageSkill: undefined,
-  });
+  }, tray);
   expect(draft.value).toBe("");
   expect(previewErrors.at(-1)).toBeNull();
   expect(send).not.toHaveBeenCalled();
   expect(sessionId.value).toBe(openSessionId);
 
-  // After a successful retry (or editing away), plain sends pass through to the live session.
-  await expect(shellRef.value!.retryPreviewSend("Unrelated live question")).resolves.toBe("pass");
+  // Editing the restored preview text away (even if it still contains the original substring) drops the preview binding.
+  ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await served.at(-1)!({
+    target: { kind: "id", id: agentId }, prefill: "Which orders are late?", submit: true, preview: true,
+  });
+  await settle();
+  await expect(shellRef.value!.retryPreviewSend("Do not Which orders are late?")).resolves.toBe("pass");
+  await expect(shellRef.value!.retryPreviewSend("Which orders are late?")).resolves.toBe("pass");
 });
 
 it("marks the request that opens a preview's conversation, and only that one", async () => {

@@ -131,10 +131,15 @@ async function createApiRequestError(res: Response, _path: string): Promise<ApiR
           status: res.status,
           correlationId,
         });
-        // A gateway timeout never proves a write did not arrive behind the proxy: keep its machine code
-        // distinct from 502/503 even when an upstream proxy body reuses a generic unavailable code.
-        const problem = res.status === 504 && !parsedProblem.message && parsedProblem.code !== "ACTION_OUTCOME_UNKNOWN"
-          ? createPlatformErrorBody({ ...parsedProblem, code: "GATEWAY_TIMEOUT" })
+        // A gateway timeout never proves a write did not arrive behind the proxy: always classify it as
+        // GATEWAY_TIMEOUT and move any body message into collapsed detail so callers never advise safe resend.
+        const problem = res.status === 504 && parsedProblem.code !== "ACTION_OUTCOME_UNKNOWN"
+          ? createPlatformErrorBody({
+              ...parsedProblem,
+              code: "GATEWAY_TIMEOUT",
+              message: undefined,
+              detail: parsedProblem.detail ?? parsedProblem.message,
+            })
           : parsedProblem;
         const payload = parsedBody as ApiErrorPayload;
         const message = problem.message ?? t("platform.errorGenericFallback");

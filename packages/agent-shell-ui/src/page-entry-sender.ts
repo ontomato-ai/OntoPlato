@@ -11,6 +11,7 @@ import type { PageCounter } from "./page-counter";
  */
 export interface BoundEntryParams {
   readonly text: string | null;
+  readonly draftText?: string;
   readonly agentId: string;
   readonly newSession: boolean;
   readonly preview: boolean;
@@ -55,7 +56,12 @@ export function resolveEntryAskOptions(
 ): PageCounterEntryOptions | undefined {
   const matched = bound
     && bound.agentId === params.agentId
-    && (params.entryAutoSubmit || bound.text === null || params.submittedText.includes(bound.text))
+    && (
+      params.entryAutoSubmit
+      || bound.text === null
+      || params.submittedText === bound.text
+      || (bound.draftText !== undefined && params.submittedText === bound.draftText)
+    )
     ? bound
     : null;
   if (!params.entryAutoSubmit && !matched?.submit && !matched?.newSession && !matched?.preview) {
@@ -133,13 +139,24 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
         entryAutoSubmit,
         pageSkill: options.pageSkill(),
       });
+      // Any submission that no longer matches the bound entry consumes and clears it so a failed
+      // replacement send can never later resurrect the discarded entry parameters.
+      if (!entryOptions && entryParams) {
+        entryParams = null;
+      }
       const page = options.page();
       const accepted = attachments
         ? await counter.ask(targetAgent, text, page, entryOptions, attachments)
-        : await counter.ask(targetAgent, text, page, entryOptions);
+        : entryOptions
+          ? await counter.ask(targetAgent, text, page, entryOptions)
+          : await counter.ask(targetAgent, text, page);
       if (!stillCurrent()) return false;
       if (accepted === false) {
-        if (entryAutoSubmit) draft.value = mergeUnsentDraft(draft.value, text);
+        if (entryAutoSubmit) {
+          const merged = mergeUnsentDraft(draft.value, text);
+          draft.value = merged;
+          if (entryParams) entryParams = { ...entryParams, draftText: merged };
+        }
         return false;
       }
       if (!entryAutoSubmit && draft.value === text) draft.value = "";
@@ -148,7 +165,11 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
     } catch (reason) {
       if (stillCurrent()) {
         sendError.value = platformErrorBodyFromCaught(reason, "SEND_FAILED");
-        if (entryAutoSubmit) draft.value = mergeUnsentDraft(draft.value, text);
+        if (entryAutoSubmit) {
+          const merged = mergeUnsentDraft(draft.value, text);
+          draft.value = merged;
+          if (entryParams) entryParams = { ...entryParams, draftText: merged };
+        }
       }
       return false;
     } finally {

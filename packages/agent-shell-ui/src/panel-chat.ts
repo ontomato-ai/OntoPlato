@@ -1,3 +1,4 @@
+import type { AttachmentTray } from "./composer-attachments";
 import type { ShellContext } from "./context";
 import type { ConversationDisplay } from "./conversation-display";
 import { inject, type Component, type InjectionKey } from "vue";
@@ -41,7 +42,7 @@ export interface PanelChatHost {
    * Optional host hook that intercepts a composer submission when the draft still carries a failed preview entry,
    * ensuring the retry goes through the preview counter instead of sending into the live session.
    */
-  interceptSend?: (text: string) => Promise<"handled" | "pass">;
+  interceptSend?: (text: string, attachments?: AttachmentTray) => Promise<"handled" | "pass">;
 }
 
 export const panelChatHostKey: InjectionKey<PanelChatHost> = Symbol("panel-chat-host");

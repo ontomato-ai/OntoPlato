@@ -321,6 +321,41 @@ describe("what goes up with the message", () => {
     expect(put).toHaveBeenCalledTimes(2);
   });
 
+  it("ignores a late upload settlement from a previous session so a retry never sends stale file references", async () => {
+    const tray = createAttachmentTray(() => ({ files: true, images: false }));
+    await tray.add([
+      new File(["1"], "first.txt", { type: "text/plain" }),
+      new File(["2"], "second.txt", { type: "text/plain" }),
+    ]);
+
+    let resolveLateSessionASecond!: (value: UserAttachment) => void;
+    let resolveSessionBFirst!: (value: UserAttachment) => void;
+    const refA2: UserAttachment = { path: "inputs/session-a-second.txt", name: "second.txt", size: 1, mediaType: "text/plain" };
+    const refB1: UserAttachment = { path: "inputs/session-b-first.txt", name: "first.txt", size: 1, mediaType: "text/plain" };
+    const refB2: UserAttachment = { path: "inputs/session-b-second.txt", name: "second.txt", size: 1, mediaType: "text/plain" };
+
+    // Session A: first file fails fast while second stays pending.
+    await expect(tray.upload(async (_file, name) => {
+      if (name === "first.txt") throw new Error("502 on session A");
+      return new Promise<UserAttachment>((resolve) => { resolveLateSessionASecond = resolve; });
+    }, "session-a")).rejects.toThrow("502 on session A");
+
+    // Session B retry: second finishes first, then session A's late second settles while B's first is still uploading.
+    const retryPromise = tray.upload(async (_file, name) => {
+      if (name === "second.txt") return refB2;
+      return new Promise<UserAttachment>((resolve) => { resolveSessionBFirst = resolve; });
+    }, "session-b");
+    await Promise.resolve();
+    resolveLateSessionASecond(refA2);
+    await Promise.resolve();
+    resolveSessionBFirst(refB1);
+
+    const uploaded = await retryPromise;
+    expect(uploaded).toEqual([refB1, refB2]);
+    expect(tray.items.map((item) => item.uploaded)).toEqual([refB1, refB2]);
+    expect(tray.items.map((item) => item.uploadedScope)).toEqual(["session-b", "session-b"]);
+  });
+
   it("puts a file into the conversation's inputs as raw bytes, its name in a header", async () => {
     const attachment: UserAttachment = { path: "inputs/报表.xlsx", name: "报表.xlsx", size: 3, mediaType: "application/vnd.ms-excel" };
     const request = vi.fn(async () => new Response(JSON.stringify(attachment)));

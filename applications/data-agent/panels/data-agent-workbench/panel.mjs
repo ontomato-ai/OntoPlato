@@ -23,7 +23,20 @@ await mountPanel({
     const chat = ref(null);
     const previewValues = computed(() => (
       hasReportSkill.value === true && artifact.value?.sessionId === chatSessionId.value
-        ? { createPpt: message => chat.value?.component?.requestArtifactAction(message) }
+        ? {
+            async createPpt(message) {
+              const component = chat.value?.component;
+              if (!component) return;
+              const previousError = component.sendError;
+              try {
+                await component.requestArtifactAction(message);
+              } catch (error) {
+                // A dispatched send failure is already displayed below the conversation composer.
+                if (component.sendError && component.sendError !== previousError) return;
+                throw error;
+              }
+            },
+          }
         : {}
     ));
     const returnToSchedule = computed(() => Boolean(values.value.resultTaskId && values.value.sessionId));
