@@ -96,7 +96,8 @@ class SchemaImportAuthorizationTest {
         SchemaImportAuthorization authorization = service.prepareImport(user("u"));
         service.grantImport(authorization, List.of(classDef()));
 
-        assertEquals(List.of("post-regular"), grantedPosts(permissions));
+        // When the first selected policy is already full-data, skip per-class grants so the next regular policy is not widened.
+        assertEquals(List.of(), grantedPosts(permissions));
     }
 
     private static SchemaPermissionServiceImpl service(

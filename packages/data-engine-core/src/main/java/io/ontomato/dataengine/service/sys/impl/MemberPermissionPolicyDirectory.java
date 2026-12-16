@@ -26,7 +26,7 @@ public class MemberPermissionPolicyDirectory {
         FROM sys_data_permission permission
         JOIN sys_post post ON post.id=permission.post_id
         %s
-        WHERE post.domain_id=? AND post.post_type=? AND COALESCE(post.full_data, 0) <> 1 AND permission.class_name ~ '[^[:space:]]'
+        WHERE post.domain_id=? AND post.post_type=? AND post.full_data IS DISTINCT FROM ? AND permission.class_name ~ '[^[:space:]]'
         """;
     private static final String DATA_PERMISSION_ORDER = " ORDER BY permission.post_id, permission.class_name";
 
@@ -81,7 +81,8 @@ public class MemberPermissionPolicyDirectory {
     public List<PolicyDataPermission> listPolicyDataPermissions(String domainId) {
         return db.query("SELECT DISTINCT permission.post_id, permission.class_name\n"
             + DATA_PERMISSIONS.formatted("") + DATA_PERMISSION_ORDER,
-            (row, index) -> new PolicyDataPermission(row.getString("post_id"), row.getString("class_name")), domainId, PolicyTypes.BUSINESS_DATA);
+            (row, index) -> new PolicyDataPermission(row.getString("post_id"), row.getString("class_name")),
+            domainId, PolicyTypes.BUSINESS_DATA, PolicyTypes.FULL_DATA_FLAG);
     }
 
     public List<PolicyDataNeighbor> policyDataNeighbors(String domainId, String centerId, boolean outgoing) {
@@ -91,6 +92,6 @@ public class MemberPermissionPolicyDirectory {
             + DATA_PERMISSIONS.formatted("CROSS JOIN LATERAL (SELECT btrim(permission.class_name, ?) AS type_id) scoped")
             + scope + DATA_PERMISSION_ORDER,
             (row, index) -> new PolicyDataNeighbor(row.getString("post_id"), row.getString("type_id"), row.getString("post_name")),
-            ID_PADDING, domainId, PolicyTypes.BUSINESS_DATA, centerId);
+            ID_PADDING, domainId, PolicyTypes.BUSINESS_DATA, PolicyTypes.FULL_DATA_FLAG, centerId);
     }
 }

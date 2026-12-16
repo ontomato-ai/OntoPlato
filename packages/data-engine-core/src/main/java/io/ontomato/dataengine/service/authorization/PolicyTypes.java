@@ -18,8 +18,11 @@ public final class PolicyTypes {
     /** Entries and the objects an entry brings out: panels, projections, components, agents, actions, metrics. */
     public static final int OBJECT = 3;
 
+    /** Stored {@code sys_post.full_data} value marking unrestricted business data access. */
+    public static final int FULL_DATA_FLAG = 1;
+
     /** Whether a policy grants unrestricted access to all business data classes, rows, and columns. */
     public static boolean isFullData(Integer postType, Integer fullData) {
-        return Objects.equals(BUSINESS_DATA, postType) && Objects.equals(1, fullData);
+        return Objects.equals(BUSINESS_DATA, postType) && Objects.equals(FULL_DATA_FLAG, fullData);
     }
 }

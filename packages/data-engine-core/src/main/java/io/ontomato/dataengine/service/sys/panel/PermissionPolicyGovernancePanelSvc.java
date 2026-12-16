@@ -805,8 +805,13 @@ public class PermissionPolicyGovernancePanelSvc {
     }
 
     private String optionDescription(SysPost post, GovernancePanelCopy copy) {
-        String label = typeLabel(post.getPostType(), copy);
-        return PolicyTypes.isFullData(policyType(post), post.getFullData())
+        return policyOptionDescription(policyType(post), post.getFullData(), copy);
+    }
+
+    static String policyOptionDescription(Integer postType, Integer fullData, GovernancePanelCopy copy) {
+        int resolvedType = PolicyTypeLabels.type(postType);
+        String label = PolicyTypeLabels.label(resolvedType, copy);
+        return PolicyTypes.isFullData(resolvedType, fullData)
                 ? label + " · " + copy.get("policy.fullData.summary")
                 : label;
     }

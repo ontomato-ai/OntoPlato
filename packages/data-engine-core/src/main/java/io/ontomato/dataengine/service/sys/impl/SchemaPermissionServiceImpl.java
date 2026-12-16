@@ -41,10 +41,17 @@ public class SchemaPermissionServiceImpl {
 
 	public SchemaImportAuthorization prepareImport(User user) {
 		List<String> dataPostIds = getDataPostIdsByUser(user);
-		if (!dataPostIds.isEmpty()) {
-		    dataPermissionDao.deleteByCdt(CSysDataPermission.builder().postIds(dataPostIds).build());
+		java.util.Set<String> fullDataIds = fullDataPostIds(dataPostIds);
+		List<String> editablePostIds = dataPostIds.stream()
+				.filter(id -> !fullDataIds.contains(id))
+				.toList();
+		if (!editablePostIds.isEmpty()) {
+		    dataPermissionDao.deleteByCdt(CSysDataPermission.builder().postIds(editablePostIds).build());
 		}
-		return new SchemaImportAuthorization(dataPostIds);
+		List<String> grantTargets = !dataPostIds.isEmpty() && fullDataIds.contains(dataPostIds.getFirst())
+				? List.of()
+				: editablePostIds;
+		return new SchemaImportAuthorization(grantTargets);
 	}
 
 	public void grantImport(SchemaImportAuthorization authorization, List<Map<String, Object>> classDefs) {
@@ -86,19 +93,20 @@ public class SchemaPermissionServiceImpl {
 	                .map(SysRoleUserRlt::getRoleId).filter(Objects::nonNull).distinct().toList();
 	        if (!roleIds.isEmpty()) {
 	            List<SysRolePostRlt> rolePostRlts = rolePostRltDao.queryList(CSysRolePostRlt.builder().postType(PolicyTypes.BUSINESS_DATA).roleIds(roleIds).build());
-	            List<String> candidatePostIds = rolePostRlts.stream()
+	            dataPostIds = rolePostRlts.stream()
 	                    .map(SysRolePostRlt::getPostId).filter(Objects::nonNull).distinct().toList();
-	            if (!candidatePostIds.isEmpty()) {
-	                java.util.Set<String> fullDataIds = postDao.getByIds(candidatePostIds).stream()
-	                        .filter(post -> PolicyTypes.isFullData(post.getPostType(), post.getFullData()))
-	                        .map(SysPost::getId)
-	                        .collect(java.util.stream.Collectors.toSet());
-	                dataPostIds = candidatePostIds.stream()
-	                        .filter(id -> !fullDataIds.contains(id))
-	                        .toList();
-	            }
 	        }
 	    }
 	    return dataPostIds;
+	}
+
+	private java.util.Set<String> fullDataPostIds(List<String> postIds) {
+		if (postIds.isEmpty()) {
+			return java.util.Set.of();
+		}
+		return postDao.getByIds(postIds).stream()
+				.filter(post -> PolicyTypes.isFullData(post.getPostType(), post.getFullData()))
+				.map(SysPost::getId)
+				.collect(java.util.stream.Collectors.toSet());
 	}
 }
