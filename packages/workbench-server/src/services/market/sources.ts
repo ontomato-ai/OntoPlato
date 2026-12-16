@@ -57,24 +57,12 @@ function normalizeBaseUrl(url: URL): URL {
   return normalized;
 }
 
-export function marketSourcesAvailability(env: NodeJS.ProcessEnv = process.env): {
-  publicConfigured: boolean;
-  privateConfigured: boolean;
-} {
-  const publicIndex = env.ONTOPLATO_MARKET_PUBLIC_INDEX_URL === undefined
-    ? DEFAULT_PUBLIC_INDEX_URL : env.ONTOPLATO_MARKET_PUBLIC_INDEX_URL.trim();
-  const publicArtifact = env.ONTOPLATO_MARKET_PUBLIC_ARTIFACT_BASE_URL === undefined
-    ? DEFAULT_PUBLIC_ARTIFACT_BASE_URL : env.ONTOPLATO_MARKET_PUBLIC_ARTIFACT_BASE_URL.trim();
-  const privateIndex = env.ONTOPLATO_MARKET_PRIVATE_INDEX_URL?.trim() ?? "";
-  const privateArtifact = env.ONTOPLATO_MARKET_PRIVATE_ARTIFACT_BASE_URL?.trim() ?? "";
-  const privateTokenFile = env.ONTOPLATO_MARKET_PRIVATE_TOKEN_FILE?.trim() ?? "";
-  return {
-    publicConfigured: Boolean(publicIndex || publicArtifact),
-    privateConfigured: Boolean(privateIndex || privateArtifact || privateTokenFile),
-  };
-}
-
-function readSourceConfig(source: MarketSource, env: NodeJS.ProcessEnv = process.env): ResolvedSourceConfig {
+function readSourceConfig(
+  source: MarketSource,
+  env: NodeJS.ProcessEnv = process.env,
+  options: { readToken?: boolean } = {},
+): ResolvedSourceConfig {
+  const { readToken = true } = options;
   if (source === "public") {
     const rawIndex = env.ONTOPLATO_MARKET_PUBLIC_INDEX_URL === undefined
       ? DEFAULT_PUBLIC_INDEX_URL : env.ONTOPLATO_MARKET_PUBLIC_INDEX_URL.trim();
@@ -96,6 +84,10 @@ function readSourceConfig(source: MarketSource, env: NodeJS.ProcessEnv = process
   if (!indexUrl || !artifactUrl || !tokenFile || indexUrl.origin !== artifactUrl.origin) {
     return { configured: true, valid: false, reasonCode: "invalid_config" };
   }
+  const artifactBaseUrl = normalizeBaseUrl(artifactUrl);
+  if (!readToken) {
+    return { configured: true, valid: true, source, indexUrl, artifactBaseUrl, tokenOrigin: artifactBaseUrl.origin };
+  }
   let token: string;
   try {
     token = readFileSync(tokenFile, "utf8").trim();
@@ -103,8 +95,17 @@ function readSourceConfig(source: MarketSource, env: NodeJS.ProcessEnv = process
     return { configured: true, valid: false, reasonCode: "invalid_config" };
   }
   if (!token) return { configured: true, valid: false, reasonCode: "invalid_config" };
-  const artifactBaseUrl = normalizeBaseUrl(artifactUrl);
   return { configured: true, valid: true, source, indexUrl, artifactBaseUrl, token, tokenOrigin: artifactBaseUrl.origin };
+}
+
+export function marketSourcesAvailability(env: NodeJS.ProcessEnv = process.env): {
+  publicConfigured: boolean;
+  privateConfigured: boolean;
+} {
+  return {
+    publicConfigured: readSourceConfig("public", env, { readToken: false }).configured,
+    privateConfigured: readSourceConfig("private", env, { readToken: false }).configured,
+  };
 }
 
 function sourceReasonText(locale: string | undefined, reasonCode: MarketSourceReasonCode, status?: number): string {

@@ -15,7 +15,7 @@ import { zhCN } from "../../../i18n/locales/zh-CN";
 import { zhTW } from "../../../i18n/locales/zh-TW";
 import {
   applyMarketFromSource, browseMarketCatalog, computeMarketCatalogPlan, downloadMarketBundle,
-  prepareMarketCatalogPlanForm, readMarketCatalogEntry, readMarketCatalogVersions, readMarketSources,
+  prepareMarketCatalogPlanForm, readMarketCatalogEntry, readMarketCatalogVersions, readMarketSourceState,
 } from "../catalog";
 import {
   createMarketPackage, MARKET_PACKAGE_BYTE_LIMIT,
@@ -127,10 +127,14 @@ describe("market source configuration, token isolation, and status differentiati
     const publicOnlyFetch = mockFetch(async () =>
       new Response(JSON.stringify({ source: "public", entries: [] }), { status: 200 }),
     );
-    const publicOnlySources = await readMarketSources(readerCreds, { env: makeEnv({ includePrivate: false }), fetch: publicOnlyFetch });
-    expect(publicOnlySources).toEqual([{ source: "public", configured: true, status: "empty", entryCount: 0 }]);
+    const publicOnlyEnv = makeEnv({ includePrivate: false });
+    expect(await readMarketSourceState(readerCreds, "public", { env: publicOnlyEnv, fetch: publicOnlyFetch }))
+      .toEqual({ source: "public", configured: true, status: "empty", entryCount: 0 });
+    expect(await readMarketSourceState(readerCreds, "private", { env: publicOnlyEnv, fetch: publicOnlyFetch }))
+      .toEqual({ source: "private", configured: false, status: "unavailable", entryCount: 0 });
 
     const app = buildArtifact({ id: "corp:application:private-app", kind: "application", version: "1.0.0", source: "private" });
+    const artifactPath = app.entry.versions[0]!.artifact.path;
     const privateIndex: MarketIndex = { source: "private", entries: [app.entry] };
     const seenHeaders: Array<{ url: string; token: string | null }> = [];
     const fetchMock = mockFetch(async (input, init) => {
@@ -150,21 +154,48 @@ describe("market source configuration, token isolation, and status differentiati
     });
 
     const env = makeEnv({ includePrivate: true, tokenFile, publicDisabled: true });
+    const privateDeps = { env, fetch: fetchMock };
     const bundle = await downloadMarketBundle(readerCreds, {
       source: "private", id: "corp:application:private-app", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
-    }, { env, fetch: fetchMock });
+    }, privateDeps);
 
     expect(seenHeaders).toEqual([
       { url: `${PRIVATE_ORIGIN}/api/v4/projects/1/packages/generic/market-index/1.0.0/index.json`, token: SECRET_TOKEN },
-      { url: `${PRIVATE_ORIGIN}/api/v4/projects/1/packages/generic/${app.entry.versions[0]!.artifact.path}`, token: SECRET_TOKEN },
+      { url: `${PRIVATE_ORIGIN}/api/v4/projects/1/packages/generic/${artifactPath}`, token: SECRET_TOKEN },
       { url: `${CDN_ORIGIN}/signed/package.zip`, token: null },
     ]);
     const outerZip = new AdmZip(bundle.bytes);
     const names = outerZip.getEntries().map(entry => entry.entryName);
     expect(names).toEqual(["01-corp-application-private-app-1.0.0.zip"]);
-    expect(bundle.bytes.toString("latin1")).not.toContain(SECRET_TOKEN);
-    expect(bundle.bytes.toString("latin1")).not.toContain(PRIVATE_ORIGIN);
-    expect(bundle.bytes.toString("latin1")).not.toContain(CDN_ORIGIN);
+
+    // None of the service outputs, panel payloads, or outer ZIP may expose upstream URLs, artifact paths, or tokens.
+    const statusState = await readMarketSourceState(readerCreds, "private", privateDeps);
+    const browse = await browseMarketCatalog(readerCreds, { source: "private" }, privateDeps);
+    const entryDetail = await readMarketCatalogEntry(readerCreds, { source: "private", id: "corp:application:private-app" }, privateDeps);
+    const versions = await readMarketCatalogVersions(readerCreds, { source: "private", id: "corp:application:private-app" }, privateDeps);
+    const plan = await computeMarketCatalogPlan(readerCreds, {
+      source: "private", id: "corp:application:private-app", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
+    }, privateDeps);
+    const planForm = await prepareMarketCatalogPlanForm(readerCreds, { source: "private", id: "corp:application:private-app" }, {}, privateDeps);
+    const serializedPayloads = [
+      JSON.stringify(statusState),
+      JSON.stringify(marketSourceStatusRecord(statusState, "en")),
+      JSON.stringify(browse),
+      JSON.stringify(marketCatalogRows(browse.items, browse.canChange, "en")),
+      JSON.stringify(entryDetail),
+      JSON.stringify(marketCatalogEntryRecord(entryDetail, "en")),
+      JSON.stringify(versions),
+      JSON.stringify(marketCatalogVersionRows(versions, "en")),
+      JSON.stringify(plan),
+      JSON.stringify(planForm),
+      bundle.bytes.toString("latin1"),
+    ];
+    for (const payload of serializedPayloads) {
+      expect(payload).not.toContain(SECRET_TOKEN);
+      expect(payload).not.toContain(PRIVATE_ORIGIN);
+      expect(payload).not.toContain(CDN_ORIGIN);
+      expect(payload).not.toContain(artifactPath);
+    }
   });
 
   it("distinguishes available, valid empty catalog, timeout, auth rejection, invalid format, and invalid config without leaking URLs or tokens", async () => {

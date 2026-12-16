@@ -13,9 +13,9 @@ import { installedApplicationId } from "../app-builder/market-owner";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import { readCurrentPanel, readCurrentProjectionRecords } from "../product-panels/current";
 import { resolveObjectTypeLabel } from "../product-panels/asset-graph";
-import type { MarketCatalogItemSummary } from "./catalog";
+import type { MarketCatalogEntryHeader, MarketCatalogItemSummary, MarketCatalogReleaseSummary } from "./catalog";
 import { marketText } from "./text";
-import { marketKindOf, type MarketIndexEntry, type MarketIndexVersion, type MarketSource } from "./manifest";
+import { marketKindOf, type MarketSource } from "./manifest";
 
 export const marketReadRefusal = { reason: "Market inventory requires market.read" };
 
@@ -206,8 +206,8 @@ export function marketCatalogRows(
 
 export function marketCatalogEntryRecord(detail: {
   source: MarketSource;
-  entry: MarketIndexEntry;
-  release: MarketIndexVersion;
+  entry: MarketCatalogEntryHeader;
+  release: MarketCatalogReleaseSummary;
   hasArchivedVersions: boolean;
   compatible: boolean | null;
   installSupported: boolean;
@@ -218,10 +218,10 @@ export function marketCatalogEntryRecord(detail: {
   const statusValue = release.archived ? "archived" : installSupported ? "active" : "bundleOnly";
   const statusTone: PanelFieldTone = release.archived ? "warning" : installSupported ? "success" : "info";
   const dependencies = release.inputs
-    .filter((input): input is Extract<MarketIndexVersion["inputs"][number], { type: "package" }> => input.type === "package")
+    .filter((input): input is Extract<MarketCatalogReleaseSummary["inputs"][number], { type: "package" }> => input.type === "package")
     .map(input => `${input.id} (${input.versionRange}, ${marketText(locale, input.required ? "required" : "optional")})`);
   const siteInputs = release.inputs
-    .filter((input): input is Extract<MarketIndexVersion["inputs"][number], { type: "site" }> => input.type === "site")
+    .filter((input): input is Extract<MarketCatalogReleaseSummary["inputs"][number], { type: "site" }> => input.type === "site")
     .map(input => `${input.title} (${input.inputType}, ${marketText(locale, input.required ? "required" : "optional")})`);
   return {
     primaryKey: encodeMarketCatalogRef(source, entry.id),
@@ -276,9 +276,9 @@ export function marketCatalogEntryRecord(detail: {
 
 export function marketCatalogVersionRows(data: {
   source: MarketSource;
-  entry: MarketIndexEntry;
+  entry: MarketCatalogEntryHeader;
   installSupported: boolean;
-  versions: ReadonlyArray<MarketIndexVersion & { compatible: boolean | null }>;
+  versions: ReadonlyArray<MarketCatalogReleaseSummary & { compatible: boolean | null }>;
 }, locale?: string): PanelRecord[] {
   return data.versions.map(release => {
     const statusValue = release.archived ? "archived" : "active";

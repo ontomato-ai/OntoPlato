@@ -53,6 +53,9 @@ export interface MarketCatalogItemSummary {
   installUnavailableReason?: string;
 }
 
+export type MarketCatalogReleaseSummary = Omit<MarketIndexVersion, "artifact">;
+export type MarketCatalogEntryHeader = Pick<MarketIndexEntry, "id" | "kind" | "maintainer">;
+
 export interface MarketCatalogPlanStepSummary {
   source: MarketSource;
   id: string;
@@ -65,9 +68,16 @@ export interface MarketCatalogPlanStepSummary {
   crossScope: boolean;
   installSupported: boolean;
   installUnavailableReason?: string;
-  artifact: MarketIndexVersion["artifact"];
   requires: Awaited<ReturnType<typeof planMarketCatalog>>[number]["requires"];
   siteInputs: Awaited<ReturnType<typeof planMarketCatalog>>[number]["siteInputs"];
+}
+
+function publicRelease({ artifact: _artifact, ...release }: MarketIndexVersion): MarketCatalogReleaseSummary {
+  return release;
+}
+
+function publicEntryHeader({ id, kind, maintainer }: MarketIndexEntry): MarketCatalogEntryHeader {
+  return { id, kind, maintainer };
 }
 
 export interface MarketCatalogPlanResult {
@@ -175,19 +185,6 @@ export async function readMarketSourceState(
   };
 }
 
-export async function readMarketSources(
-  credentials: AssistantCredentials,
-  deps: MarketSourceFetchDeps = {},
-): Promise<MarketSourceState[]> {
-  await marketReaderAccess(credentials);
-  const { publicConfigured, privateConfigured } = marketSourcesAvailability(deps.env);
-  const sources: MarketSource[] = [
-    ...(publicConfigured ? ["public" as const] : []),
-    ...(privateConfigured ? ["private" as const] : []),
-  ];
-  return Promise.all(sources.map(source => readMarketSourceState(credentials, source, deps)));
-}
-
 export async function browseMarketCatalog(
   credentials: AssistantCredentials,
   query: MarketCatalogBrowseQuery,
@@ -261,8 +258,8 @@ export async function readMarketCatalogEntry(
     canChange: access.canChange,
     scope: access.scope,
     source: ref.source,
-    entry,
-    release,
+    entry: publicEntryHeader(entry),
+    release: publicRelease(release),
     hasArchivedVersions: entry.versions.some(item => item.archived),
     compatible: currentPlatformCompatibility(release.platformRange),
     installSupported: unavailableReason === undefined,
@@ -275,15 +272,23 @@ export async function readMarketCatalogVersions(
   ref: { source: MarketSource; id: string; includeArchived?: boolean },
   deps: MarketSourceFetchDeps = {},
 ) {
-  const detail = await readMarketCatalogEntry(credentials, { source: ref.source, id: ref.id }, deps);
+  await marketReaderAccess(credentials);
+  if (marketBuiltinMap().has(ref.id)) {
+    throw new HttpError(404, marketText(credentials.locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
+  }
+  const index = requireFetchedIndex(await fetchMarketIndex(ref.source, credentials.locale, deps), credentials.locale);
+  const entry = index.entries.find(item => item.id === ref.id);
+  if (!entry) {
+    throw new HttpError(404, marketText(credentials.locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
+  }
   const buildVersion = readBuildInfo().version;
-  const versions = ref.includeArchived ? detail.entry.versions : detail.entry.versions.filter(item => !item.archived);
+  const versions = ref.includeArchived ? entry.versions : entry.versions.filter(item => !item.archived);
   return {
-    source: detail.source,
-    entry: detail.entry,
-    installSupported: detail.installSupported,
+    source: ref.source,
+    entry: publicEntryHeader(entry),
+    installSupported: ownerUnavailableReason(entry.kind, credentials.locale) === undefined,
     versions: versions.map(release => ({
-      ...release,
+      ...publicRelease(release),
       compatible: currentPlatformCompatibility(release.platformRange, buildVersion),
     })),
   };
@@ -340,7 +345,6 @@ async function runPlanOnIndexes(
       crossScope: step.scope !== request.scope,
       installSupported: unavailableReason === undefined,
       ...(unavailableReason && { installUnavailableReason: unavailableReason }),
-      artifact: step.artifact,
       requires: step.requires,
       siteInputs: step.siteInputs,
     };
@@ -516,15 +520,6 @@ async function resolveAndFetchForSourceInstall(
     ? { operation: "upgrade", instanceId: request.instanceId, artifact: request.artifact, choices: request.choices }
     : { operation: "install", artifact: request.artifact, choices: request.choices };
   return { actor, applyRequest, packages: downloaded.map(item => item.package) };
-}
-
-export async function preflightMarketFromSource(
-  caller: MarketCaller,
-  request: MarketApplySourceRequest,
-  deps: MarketSourceFetchDeps = {},
-): Promise<MarketPreflightResponse> {
-  const { actor, applyRequest, packages } = await resolveAndFetchForSourceInstall(caller, request, deps);
-  return marketInstaller.preflight(actor, applyRequest, packages);
 }
 
 export async function prepareMarketCatalogPlanForm(

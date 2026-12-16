@@ -15,13 +15,6 @@ export const MARKET_OPERATIONS = {
 export const MARKET_PATH = "/api/market";
 export const MARKET_ROUTES = {
   installations: "/installations",
-  sources: "/sources",
-  catalog: "/catalog",
-  catalogEntry: "/catalog/:source/:id",
-  catalogPlan: "/catalog/plan",
-  catalogDownload: "/catalog/download",
-  catalogPreflight: "/catalog/preflight",
-  catalogApply: "/catalog/apply",
   inspect: "/inspect",
   preflight: "/preflight",
   apply: "/apply",
@@ -132,14 +125,6 @@ export const marketApplyRequestSchema = z.discriminatedUnion("operation", [
   operation.extend({ operation: z.literal("install") }).strict(),
   operation.extend({ operation: z.literal("upgrade"), instanceId: z.string().uuid() }).strict(),
 ]);
-const sourceOperation = operation.extend({
-  source: marketSourceLevelSchema,
-  coordinates: z.array(marketCatalogCoordinateSchema).min(1),
-});
-export const marketApplySourceRequestSchema = z.discriminatedUnion("operation", [
-  sourceOperation.extend({ operation: z.literal("install") }).strict(),
-  sourceOperation.extend({ operation: z.literal("upgrade"), instanceId: z.string().uuid() }).strict(),
-]);
 
 const marketProductSchema = z.object({
   kind: name,
@@ -187,7 +172,10 @@ export const marketApplicationExportRequestSchema = z.object({
 }).strict();
 
 export type MarketApplyRequest = z.infer<typeof marketApplyRequestSchema>;
-export type MarketApplySourceRequest = z.infer<typeof marketApplySourceRequestSchema>;
+export type MarketApplySourceRequest = MarketApplyRequest & {
+  source: z.infer<typeof marketSourceLevelSchema>;
+  coordinates: MarketCatalogCoordinate[];
+};
 export type MarketCatalogCoordinate = z.infer<typeof marketCatalogCoordinateSchema>;
 export type MarketCatalogPlanRequestBody = z.infer<typeof marketCatalogPlanRequestSchema>;
 export type MarketSourceStatus = z.infer<typeof marketSourceStatusSchema>;
