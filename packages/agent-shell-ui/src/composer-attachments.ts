@@ -114,9 +114,13 @@ export interface AttachmentTray {
    * a retry in a new session never references a file missing from its workspace. A failed upload marks its card
    * and rejects; the cards stay for the next send.
    */
-  upload(put: (file: Blob, name: string) => Promise<UserAttachment>, scope?: string): Promise<UserAttachment[]>;
-  /** The message went: the composer starts empty again. */
-  clear(): void;
+  upload(
+    put: (file: Blob, name: string) => Promise<UserAttachment>,
+    scope?: string,
+    onlyIds?: ReadonlySet<string>,
+  ): Promise<UserAttachment[]>;
+  /** Clears every item, or only the snapshotted `onlyIds` that belonged to the accepted submission. */
+  clear(onlyIds?: ReadonlySet<string>): void;
 }
 
 export function createAttachmentTray(support: () => AgentAttachmentSupport | null): AttachmentTray {
@@ -178,9 +182,9 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
       items.splice(index, 1);
       refusals.value = [];
     },
-    async upload(put, scope) {
+    async upload(put, scope, onlyIds) {
       const generation = ++uploadGeneration;
-      const batch = [...items];
+      const batch = onlyIds ? items.filter((item) => onlyIds.has(item.id)) : [...items];
       return Promise.all(
         batch.map(async (item) => {
           if (item.uploaded && (scope === undefined || item.uploadedScope === scope)) {
@@ -207,11 +211,21 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
         }),
       );
     },
-    clear() {
-      uploadGeneration++;
-      items.forEach(release);
-      items.splice(0);
-      refusals.value = [];
+    clear(onlyIds) {
+      if (!onlyIds) {
+        uploadGeneration++;
+        items.forEach(release);
+        items.splice(0);
+        refusals.value = [];
+        return;
+      }
+      for (let index = items.length - 1; index >= 0; index--) {
+        const item = items[index]!;
+        if (!onlyIds.has(item.id)) continue;
+        release(item);
+        items.splice(index, 1);
+      }
+      if (items.length === 0) refusals.value = [];
     },
   };
 }

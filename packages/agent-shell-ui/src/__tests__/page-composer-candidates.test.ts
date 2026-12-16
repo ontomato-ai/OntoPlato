@@ -656,3 +656,21 @@ it("shows the unknown-outcome headline rather than safe-to-resend copy on a dire
   expect(drawn.root.textContent).not.toContain("req-page-504");
   expect(box(drawn.root)!.value).toBe("Create the monthly report");
 });
+
+it("keeps newSession and preview options when submitting an unchanged prefill with surrounding whitespace", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  await drawn.served.at(-1)!({
+    target: { kind: "page-default" }, prefill: " Review this ", newSession: true, preview: true,
+  });
+  await settle();
+  expect(box(drawn.root)?.value).toBe(" Review this ");
+
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", " Review this ", "/dashboards?dashboardId=board-a", {
+    submit: true, newSession: true, preview: true, pageSkill: dashboardSkill,
+  });
+});

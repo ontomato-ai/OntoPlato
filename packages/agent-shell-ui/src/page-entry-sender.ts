@@ -54,13 +54,14 @@ export function resolveEntryAskOptions(
     pageSkill?: PageSkillContext;
   },
 ): PageCounterEntryOptions | undefined {
+  const submitted = params.submittedText.trim();
   const matched = bound
     && bound.agentId === params.agentId
     && (
       params.entryAutoSubmit
       || bound.text === null
-      || params.submittedText === bound.text
-      || (bound.draftText !== undefined && params.submittedText === bound.draftText)
+      || submitted === bound.text
+      || (bound.draftText !== undefined && submitted === bound.draftText)
     )
     ? bound
     : null;
@@ -155,7 +156,7 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
         if (entryAutoSubmit) {
           const merged = mergeUnsentDraft(draft.value, text);
           draft.value = merged;
-          if (entryParams) entryParams = { ...entryParams, draftText: merged };
+          if (entryParams) entryParams = { ...entryParams, draftText: merged.trim() };
         }
         return false;
       }
@@ -168,7 +169,7 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
         if (entryAutoSubmit) {
           const merged = mergeUnsentDraft(draft.value, text);
           draft.value = merged;
-          if (entryParams) entryParams = { ...entryParams, draftText: merged };
+          if (entryParams) entryParams = { ...entryParams, draftText: merged.trim() };
         }
       }
       return false;

@@ -165,6 +165,17 @@ describe("web API errors", () => {
       }), {
         status: 504,
         headers: { "Content-Type": "application/json", "X-Request-ID": "req-504-envelope" },
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        success: false,
+        error: {
+          code: "ACTION_OUTCOME_UNKNOWN",
+          message: "The message was not sent. Try sending it again.",
+          detail: "upstream gateway timeout",
+        },
+      }), {
+        status: 504,
+        headers: { "Content-Type": "application/json", "X-Request-ID": "req-504-unknown" },
       })));
 
     await expect(nodeApiPost("/assistant/sessions/s1/runs", {})).rejects.toMatchObject({
@@ -181,6 +192,13 @@ describe("web API errors", () => {
       code: "GATEWAY_TIMEOUT",
       correlationId: "req-504-envelope",
       detail: "The message was not sent. Try sending it again.",
+    });
+    const unknownCodeError = await nodeApiPost("/assistant/sessions/s1/runs", {}).catch((reason) => reason);
+    expect(unknownCodeError.status).toBe(504);
+    expect(unknownCodeError.problem).toEqual({
+      code: "GATEWAY_TIMEOUT",
+      correlationId: "req-504-unknown",
+      detail: "The message was not sent. Try sending it again.\nupstream gateway timeout",
     });
   });
 

@@ -343,7 +343,7 @@ async function submitPreviewEntry(
     if (!stillCurrent()) return false;
     if (accepted === false) {
       const merged = entryAutoSubmit ? mergeUnsentDraft(draft.value ?? "", submittedText) : submittedText;
-      pendingPreviewEntry = { ...target, draftText: merged, scopeAgentId, scopeSessionId };
+      pendingPreviewEntry = { ...target, draftText: merged.trim(), scopeAgentId, scopeSessionId };
       if (entryAutoSubmit) {
         draft.value = merged;
         showEntry(null);
@@ -359,7 +359,7 @@ async function submitPreviewEntry(
       localPreviewSendError.value = problem;
       emit("previewSendError", problem);
       const merged = entryAutoSubmit ? mergeUnsentDraft(draft.value ?? "", submittedText) : submittedText;
-      pendingPreviewEntry = { ...target, draftText: merged, scopeAgentId, scopeSessionId };
+      pendingPreviewEntry = { ...target, draftText: merged.trim(), scopeAgentId, scopeSessionId };
       if (entryAutoSubmit) {
         draft.value = merged;
         showEntry(null);
@@ -373,11 +373,12 @@ async function submitPreviewEntry(
 
 async function retryPreviewSend(text: string, attachments?: AttachmentTray): Promise<"handled" | "pass"> {
   const bound = pendingPreviewEntry;
+  const submitted = text.trim();
   if (
     bound
     && bound.scopeAgentId === agentId.value
     && bound.scopeSessionId === sessionId.value
-    && (text === bound.text || text === bound.draftText)
+    && (submitted === bound.text || submitted === bound.draftText)
   ) {
     await submitPreviewEntry(bound, text, false, attachments);
     return "handled";

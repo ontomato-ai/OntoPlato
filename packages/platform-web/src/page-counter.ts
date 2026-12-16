@@ -25,7 +25,8 @@ export function providePlatformPageCounter(router: Router) {
     preferredAgentId: ref(readRememberedAgent()),
     async ask(agentId, text, page, requested, attachments) {
       // Files cannot travel in the address: a message carrying them is sent from here, in a new conversation.
-      const entry = requested ?? (attachments ? { submit: true as const, newSession: true } : undefined);
+      const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
+      const entry = requested ?? (submittedIds ? { submit: true as const, newSession: true } : undefined);
       if (entry?.submit) {
         // A preview's entry opens a conversation of its own, as the preview's, so every run in it runs as the preview.
         const client = entry.preview ? createPreviewAssistantClient() : createAssistantClient();
@@ -33,11 +34,13 @@ export function providePlatformPageCounter(router: Router) {
         const sessionId = held && await client.listSessions(agentId, null).then(result => result.sessions.some(session => session.id === held))
           ? held
           : (await client.createSession(agentId)).id;
-        const files = attachments && await attachments.upload((file, name) => client.uploadInput(sessionId, file, name), sessionId);
+        const files = submittedIds
+          ? await attachments!.upload((file, name) => client.uploadInput(sessionId, file, name), sessionId, submittedIds)
+          : undefined;
         await client.send(sessionId, {
           message: text, ...(files && { attachments: files }), ...(entry.pageSkill ? { pageSkillContext: entry.pageSkill } : {}),
         });
-        attachments?.clear();
+        if (submittedIds) attachments!.clear(submittedIds);
         // Once the conversation accepted the message, navigation no longer decides whether the input may clear.
         await router.push({ path: platformRoutes.chat.path, query: { agentId, sessionId, ...(page ? { page } : {}) } }).catch(() => undefined);
         return true;

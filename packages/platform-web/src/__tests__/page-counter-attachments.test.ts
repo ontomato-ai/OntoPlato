@@ -77,3 +77,34 @@ it("re-uploads attachments to the new session when retrying after a failed page 
   expect(tray.items).toEqual([]);
   app.unmount();
 });
+
+it("sends and clears only the attachments that were in the tray when ask() was submitted", async () => {
+  client.createSession.mockReset();
+  client.uploadInput.mockReset();
+  client.send.mockReset();
+  const push = vi.fn(async () => undefined);
+  let counter: PageCounter | undefined;
+  const Child = defineComponent({ setup() { counter = inject(pageCounterKey); return () => null; } });
+  const app = createApp({ setup() { providePlatformPageCounter({ push } as unknown as Router); return () => h(Child); } });
+  app.mount(document.createElement("div"));
+
+  const tray = createAttachmentTray(() => ({ files: true, images: false }));
+  await tray.add([new File(["a"], "a.csv", { type: "text/csv" })]);
+  let resolveSession!: (value: { id: string }) => void;
+  client.createSession.mockImplementationOnce(() => new Promise((resolve) => { resolveSession = resolve; }));
+  const storedA: UserAttachment = { path: "inputs/a.csv", name: "a.csv", size: 1, mediaType: "text/csv" };
+  client.uploadInput.mockResolvedValue(storedA);
+  client.send.mockResolvedValue({});
+
+  const pending = counter!.ask("agent-1", "Check a", "/reports", { submit: true, newSession: true, preview: true }, tray);
+  // Adding b.csv while session creation is still pending must neither ride along nor be cleared by the accepted send.
+  await tray.add([new File(["b"], "b.csv", { type: "text/csv" })]);
+  resolveSession({ id: "preview-1" });
+  await expect(pending).resolves.toBe(true);
+
+  expect(client.uploadInput).toHaveBeenCalledTimes(1);
+  expect(client.uploadInput).toHaveBeenCalledWith("preview-1", expect.any(Blob), "a.csv");
+  expect(client.send).toHaveBeenCalledWith("preview-1", { message: "Check a", attachments: [storedA] });
+  expect(tray.items.map((item) => item.name)).toEqual(["b.csv"]);
+  app.unmount();
+});

@@ -315,6 +315,20 @@ test("platformErrorBodyFromCaught always demotes HTTP 504 messages to GATEWAY_TI
     correlationId: "req-504-msg",
   });
 
+  assert.deepEqual(platformErrorBodyFromCaught({
+    status: 504,
+    problem: {
+      code: "ACTION_OUTCOME_UNKNOWN",
+      message: "The message was not sent. Try sending it again.",
+      detail: "upstream timed out at proxy",
+      correlationId: "req-504-unknown",
+    },
+  }, "SEND_FAILED"), {
+    code: "GATEWAY_TIMEOUT",
+    detail: "The message was not sent. Try sending it again.\nupstream timed out at proxy",
+    correlationId: "req-504-unknown",
+  });
+
   assert.deepEqual(platformErrorBodyFromCaught(Object.assign(new Error("upstream reset"), { status: 503 }), "ENTRY_RESOLUTION_FAILED"), {
     code: "ENTRY_RESOLUTION_FAILED",
     detail: "upstream reset",

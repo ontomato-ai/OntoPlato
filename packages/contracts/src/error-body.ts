@@ -294,6 +294,26 @@ export function parsePlatformErrorBody(value: unknown): PlatformErrorBody | null
 }
 
 /**
+ * Normalizes any HTTP 504 error body at the HTTP boundary: a gateway timeout never proves the upstream
+ * did not accept the request, so any untrusted body message is demoted into collapsed detail and the code
+ * is always `GATEWAY_TIMEOUT`.
+ */
+export function normalizeGatewayTimeoutErrorBody(problem: PlatformErrorBody): PlatformErrorBody {
+  const details = [problem.message, problem.detail].filter(
+    (part): part is string => typeof part === "string" && Boolean(part.trim()),
+  );
+  const detail = details.length === 2 && details[0] === details[1]
+    ? details[0]
+    : details.join("\n") || undefined;
+  return createPlatformErrorBody({
+    ...problem,
+    code: "GATEWAY_TIMEOUT",
+    message: undefined,
+    detail,
+  });
+}
+
+/**
  * Converts a caught client/transport failure into the unified error-body contract without depending on a host's
  * concrete HTTP error class. Attached or payload-carried unified bodies win; technical 5xx exception text stays in
  * collapsed detail.
@@ -308,15 +328,7 @@ export function platformErrorBodyFromCaught(reason: unknown, fallbackCode = "REA
   } : undefined;
   const attached = object ? parsePlatformErrorBody(object.problem) ?? parsePlatformErrorBody(object.payload?.error) : null;
   if (attached) {
-    if (object?.status === 504 && attached.code !== "ACTION_OUTCOME_UNKNOWN") {
-      return createPlatformErrorBody({
-        ...attached,
-        code: "GATEWAY_TIMEOUT",
-        message: undefined,
-        detail: attached.detail ?? attached.message,
-      });
-    }
-    return attached;
+    return object?.status === 504 ? normalizeGatewayTimeoutErrorBody(attached) : attached;
   }
   const parsed = parsePlatformErrorBody(reason);
   if (parsed) return parsed;

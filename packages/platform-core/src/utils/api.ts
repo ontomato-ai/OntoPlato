@@ -1,4 +1,4 @@
-import { createPlatformErrorBody, parsePlatformErrorBody, platformErrorBodyFromPayload, platformErrorBodyFromText, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { normalizeGatewayTimeoutErrorBody, parsePlatformErrorBody, platformErrorBodyFromPayload, platformErrorBodyFromText, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { HttpErrorResponse } from "@ontomato/contracts/http";
 import { workbenchI18n } from "../i18n";
 import { workbenchAuth } from "./auth";
@@ -133,14 +133,7 @@ async function createApiRequestError(res: Response, _path: string): Promise<ApiR
         });
         // A gateway timeout never proves a write did not arrive behind the proxy: always classify it as
         // GATEWAY_TIMEOUT and move any body message into collapsed detail so callers never advise safe resend.
-        const problem = res.status === 504 && parsedProblem.code !== "ACTION_OUTCOME_UNKNOWN"
-          ? createPlatformErrorBody({
-              ...parsedProblem,
-              code: "GATEWAY_TIMEOUT",
-              message: undefined,
-              detail: parsedProblem.detail ?? parsedProblem.message,
-            })
-          : parsedProblem;
+        const problem = res.status === 504 ? normalizeGatewayTimeoutErrorBody(parsedProblem) : parsedProblem;
         const payload = parsedBody as ApiErrorPayload;
         const message = problem.message ?? t("platform.errorGenericFallback");
         const fieldSummary = formatFieldErrors(problem.fieldErrors);

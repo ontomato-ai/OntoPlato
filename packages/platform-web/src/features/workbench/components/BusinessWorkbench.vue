@@ -463,10 +463,11 @@ async function sendInConversation(text: string, continuation = false, attachment
     await nextTick();
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
     const sessionId = session;
+    const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
     let files: Awaited<ReturnType<AttachmentTray["upload"]>> | undefined;
     try {
-      files = attachments?.items.length
-        ? await attachments.upload((file, name) => client.uploadInput(sessionId, file, name), sessionId)
+      files = submittedIds
+        ? await attachments!.upload((file, name) => client.uploadInput(sessionId, file, name), sessionId, submittedIds)
         : undefined;
     } catch (error) {
       // Upload runs before the send operation starts, so report it directly through the conversation's single
@@ -485,8 +486,8 @@ async function sendInConversation(text: string, continuation = false, attachment
       ...(binding ? { presentationBinding: { ...binding, ...(initialPage ? { initialPage } : {}) } } : {}),
     };
     const receipt = await invokeChatOperation("send", sendInput);
-    if (receipt !== null) {
-      attachments?.clear();
+    if (receipt !== null && submittedIds) {
+      attachments!.clear(submittedIds);
     }
     if (receipt !== null && conversationId.value === session && display.view.value === "full") {
       await display.setView("side");

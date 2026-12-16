@@ -547,8 +547,9 @@ async function send(text: string, attachments?: AttachmentTray, programmatic = f
   const ownsDraft = !draftText.value || draftText.value === text;
   const restore = ownsDraft ? takeDraft(text) : undefined;
   const context = messageContext.value;
-  const attach = attachments?.items.length
-    ? (sessionId: string) => attachments.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name), sessionId)
+  const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
+  const attach = submittedIds
+    ? (sessionId: string) => attachments!.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name), sessionId, submittedIds)
     : undefined;
   const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, attach);
   if (!delivery) {
@@ -558,7 +559,7 @@ async function send(text: string, attachments?: AttachmentTray, programmatic = f
     // delivery without a recorded failure is a context the reader left, where nothing should be written.
     if (programmatic && chat?.conversation.value?.sendError) mergeUnsentIntoDraft(text);
   } else {
-    attachments?.clear();
+    if (submittedIds) attachments!.clear(submittedIds);
     if (context?.line) acceptedContext.value = { messageId: delivery.messageId, target: context.target };
   }
   return currentSessionId.value;

@@ -27,11 +27,14 @@ await mountPanel({
             async createPpt(message) {
               const component = chat.value?.component;
               if (!component) return;
+              const startSession = chatSessionId.value;
               const previousError = component.sendError;
               try {
                 await component.requestArtifactAction(message);
               } catch (error) {
-                // A dispatched send failure is already displayed below the conversation composer.
+                // Dispatched send failures already appear below the composer; leaving the session
+                // before settlement also supersedes this action without showing a stale toast.
+                if (chatSessionId.value !== startSession) return;
                 if (component.sendError && component.sendError !== previousError) return;
                 throw error;
               }
