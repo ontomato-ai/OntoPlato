@@ -190,6 +190,13 @@ export class AgentRuntime {
     this.mcp = new RuntimeMcpServices(this.store);
     this.models = new RuntimeModelSettings(this.store, options.modelRuntimeToken, options.modelSeed);
     this.gateway = options.gateway;
+    this.worker = {
+      ...(options.worker ?? {
+        development: process.env.NODE_ENV === "test",
+        python: process.env.AGENT_RUNTIME_PYTHON || "python3",
+      }),
+      uidStatePath: path.join(options.root, "worker-next-uid"),
+    };
     const deploymentEgress = options.egressPolicy ?? DEFAULT_DEPLOYMENT_EGRESS_POLICY;
     this.egressCa = new EgressCertificateAuthority();
     this.egressCaBundlePath = path.join(options.root, "egress-ca-bundle.pem");
@@ -203,7 +210,10 @@ export class AgentRuntime {
       this.egressCa,
       this.egress,
       this.egressApprovals,
-      options.egressProxyOptions,
+      {
+        forceLinuxInterfaceSubnets: !this.worker.development,
+        ...options.egressProxyOptions,
+      },
     );
     this.sessionEngines = new SessionEngines(
       this.store, options.root, this.gateway, options.engineRegistry,
@@ -217,13 +227,6 @@ export class AgentRuntime {
           this.egressProxy.bindLoopback(() => this.resolveSessionEgressContext(scope, sessionId)),
       }),
     );
-    this.worker = {
-      ...(options.worker ?? {
-        development: process.env.NODE_ENV === "test",
-        python: process.env.AGENT_RUNTIME_PYTHON || "python3",
-      }),
-      uidStatePath: path.join(options.root, "worker-next-uid"),
-    };
     this.workspaces = new Workspaces(this.store, options.root, this.worker);
     this.registry = new SkillRegistry(
       this.store,

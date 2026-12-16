@@ -20,8 +20,11 @@ import {
   EgressCertificateAuthority,
   SandboxEgressProxy,
   classifyIpAddress,
+  detectDeploymentContainerSubnets,
   egressCaEnvironment,
+  egressDenialMessage,
   egressProxyEnvironment,
+  extractInterfaceSubnets,
   validateAndResolveEgressTarget,
   type EgressApprovalChannelBridge,
   type EgressRequestContext,
@@ -382,6 +385,161 @@ describe("sandbox egress network guard & ephemeral CA", () => {
       async () => [{ address: privateIp, family: 4 }],
     );
     expect(privateAllowed.ok).toBe(true);
+  });
+
+  it("extracts deployment container subnets from non-loopback interfaces and detects container environments", () => {
+    const ip4 = (...octets: [number, number, number, number]) => octets.join(".");
+    const interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = {
+      lo: [
+        { address: "127.0.0.1", netmask: "255.0.0.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: true, cidr: "127.0.0.1/8" },
+        { address: "::1", netmask: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", family: "IPv6", mac: "00:00:00:00:00:00", internal: true, cidr: "::1/128", scopeid: 0 },
+      ],
+      eth0: [
+        { address: ip4(172, 18, 0, 4), netmask: "255.255.0.0", family: "IPv4", mac: "02:42:ac:12:00:04", internal: false, cidr: `${ip4(172, 18, 0, 4)}/16` },
+        { address: "fe80::42:acff:fe12:4", netmask: "ffff:ffff:ffff:ffff::", family: "IPv6", mac: "02:42:ac:12:00:04", internal: false, cidr: "fe80::42:acff:fe12:4/64", scopeid: 2 },
+        { address: "fd00:1234::4", netmask: "ffff:ffff:ffff:ffff::", family: "IPv6", mac: "02:42:ac:12:00:04", internal: false, cidr: "fd00:1234::4/64", scopeid: 0 },
+      ],
+      eth1: [
+        // Missing cidr field falls back to computing prefix length from netmask.
+        { address: ip4(10, 89, 0, 5), netmask: "255.255.255.0", family: "IPv4", mac: "02:42:0a:59:00:05", internal: false, cidr: null },
+        // Degenerate /0 interface must never be treated as a protected subnet.
+        { address: ip4(10, 99, 0, 1), netmask: "0.0.0.0", family: "IPv4", mac: "02:42:0a:63:00:01", internal: false, cidr: `${ip4(10, 99, 0, 1)}/0` },
+      ],
+    };
+
+    expect(extractInterfaceSubnets(interfaces)).toEqual([
+      `${ip4(10, 89, 0, 0)}/24`,
+      `${ip4(172, 18, 0, 0)}/16`,
+      "fd00:1234::/64",
+    ]);
+
+    // Non-Linux hosts never treat host LAN interfaces as container subnets.
+    expect(
+      detectDeploymentContainerSubnets({
+        platform: "darwin",
+        existsSync: () => true,
+        networkInterfaces: () => interfaces,
+      }),
+    ).toEqual([]);
+
+    // Non-container Linux host (development) returns empty when forceOnLinux is false.
+    expect(
+      detectDeploymentContainerSubnets({
+        platform: "linux",
+        env: {},
+        existsSync: () => false,
+        readFileSync: () => "0::/\n",
+        networkInterfaces: () => interfaces,
+      }),
+    ).toEqual([]);
+
+    // Production Linux mode (forceOnLinux) and Docker/Podman/K8s/cgroup containers all extract subnets.
+    const expected = [`${ip4(10, 89, 0, 0)}/24`, `${ip4(172, 18, 0, 0)}/16`, "fd00:1234::/64"];
+    expect(
+      detectDeploymentContainerSubnets({
+        platform: "linux",
+        env: {},
+        existsSync: (p) => p === "/.dockerenv",
+        readFileSync: () => "0::/\n",
+        networkInterfaces: () => interfaces,
+      }),
+    ).toEqual(expected);
+    expect(
+      detectDeploymentContainerSubnets({
+        platform: "linux",
+        env: {},
+        existsSync: (p) => p === "/run/.containerenv",
+        readFileSync: () => "0::/\n",
+        networkInterfaces: () => interfaces,
+      }),
+    ).toEqual(expected);
+    expect(
+      detectDeploymentContainerSubnets({
+        platform: "linux",
+        env: { KUBERNETES_SERVICE_HOST: "10.96.0.1" },
+        existsSync: () => false,
+        readFileSync: () => "0::/\n",
+        networkInterfaces: () => interfaces,
+      }),
+    ).toEqual(expected);
+    expect(
+      detectDeploymentContainerSubnets({
+        platform: "linux",
+        env: {},
+        existsSync: () => false,
+        readFileSync: () => "12:memory:/docker/abcdef123456\n",
+        networkInterfaces: () => interfaces,
+      }),
+    ).toEqual(expected);
+    expect(
+      detectDeploymentContainerSubnets({
+        platform: "linux",
+        env: {},
+        existsSync: () => false,
+        readFileSync: () => "0::/\n",
+        networkInterfaces: () => interfaces,
+        forceOnLinux: true,
+      }),
+    ).toEqual(expected);
+  });
+
+  it("permanently blocks deployment container subnets regardless of allowPrivateNetworks while allowing sibling private IPs", async () => {
+    const ip4 = (...octets: [number, number, number, number]) => octets.join(".");
+    const protectedSubnets = [`${ip4(172, 18, 0, 0)}/16`, "fd00:1234::/64"];
+
+    // Direct IPv4/IPv6 literals inside container subnets are permanently blocked even when allowPrivateNetworks=true.
+    for (const target of [ip4(172, 18, 0, 1), ip4(172, 18, 0, 2), ip4(172, 18, 0, 5), "fd00:1234::2"]) {
+      const result = await validateAndResolveEgressTarget(target, 5432, true, undefined, false, 443, protectedSubnets);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.reason).toBe("private_network_blocked");
+        expect(result.permanentlyBlocked).toBe(true);
+      }
+    }
+
+    // DNS answers resolving into the container subnet (single, multi-record, IPv4-mapped IPv6, or IPv6) are blocked.
+    for (const answers of [
+      [{ address: ip4(172, 18, 0, 3), family: 4 as const }],
+      [
+        { address: "198.51.100.10", family: 4 as const },
+        { address: ip4(172, 18, 0, 3), family: 4 as const },
+      ],
+      [{ address: `::ffff:${ip4(172, 18, 0, 2)}`, family: 6 as const }],
+      [{ address: "fd00:1234::3", family: 6 as const }],
+    ]) {
+      const result = await validateAndResolveEgressTarget(
+        "db.internal.example.com",
+        5432,
+        true,
+        async () => answers,
+        false,
+        443,
+        protectedSubnets,
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.reason).toBe("private_network_blocked");
+        expect(result.permanentlyBlocked).toBe(true);
+      }
+    }
+
+    // Ordinary private IPs in the same RFC1918 / ULA class but outside the container subnet still work when enabled.
+    for (const sibling of [ip4(172, 19, 0, 5), ip4(172, 16, 5, 10), ip4(10, 20, 30, 40), "fd00:5678::2"]) {
+      const allowed = await validateAndResolveEgressTarget(sibling, 8443, true, undefined, false, 443, protectedSubnets);
+      expect(allowed.ok).toBe(true);
+      const blocked = await validateAndResolveEgressTarget(sibling, 8443, false, undefined, false, 443, protectedSubnets);
+      expect(blocked.ok).toBe(false);
+      if (!blocked.ok) {
+        expect(blocked.reason).toBe("private_network_blocked");
+        expect(blocked.permanentlyBlocked).toBe(false);
+      }
+    }
+
+    // Permanent denial message never tells users to enable allowPrivateNetworks to reach protected targets.
+    const permanentZh = egressDenialMessage("zh-CN", "private_network_blocked", { method: "GET", host: ip4(172, 18, 0, 2), path: "/" }, { permanentlyBlocked: true });
+    expect(permanentZh).toContain("永久禁止");
+    const permanentEn = egressDenialMessage("en", "private_network_blocked", { method: "GET", host: ip4(172, 18, 0, 2), path: "/" }, { permanentlyBlocked: true });
+    expect(permanentEn).toContain("permanently protected");
   });
 
   it("signs valid per-host leaf certificates with DNS SAN for domains and IP SAN for IPv4/IPv6 literals", async () => {
@@ -886,6 +1044,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
       fakeAllowed.store,
       new EgressApprovalCoordinator(fakeAllowed.store, bridge, 30),
       {
+        protectedSubnets: [],
         ipDialOverrideForTests: (ip) => (ip === privateIp ? { address: "127.0.0.1", family: 4 } : null),
       },
     );
@@ -941,6 +1100,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
       fakeBlocked.store,
       new EgressApprovalCoordinator(fakeBlocked.store, bridge, 30),
       {
+        protectedSubnets: [],
         ipDialOverrideForTests: (ip) => (ip === privateIp ? { address: "127.0.0.1", family: 4 } : null),
       },
     );
@@ -1002,6 +1162,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
       fake.store,
       new EgressApprovalCoordinator(fake.store, bridge, 30),
       {
+        protectedSubnets: [],
         upstreamCaForTests: httpsUpstream.caPem,
         ipDialOverrideForTests: (ip) =>
           ip === httpIp || ip === httpsIp ? { address: "127.0.0.1", family: 4 } : null,
@@ -1042,7 +1203,10 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
       proxyCa,
       fakeHttpBlocked.store,
       new EgressApprovalCoordinator(fakeHttpBlocked.store, bridge, 30),
-      { ipDialOverrideForTests: (ip) => (ip === httpIp ? { address: "127.0.0.1", family: 4 } : null) },
+      {
+        protectedSubnets: [],
+        ipDialOverrideForTests: (ip) => (ip === httpIp ? { address: "127.0.0.1", family: 4 } : null),
+      },
     );
     const boundHttpBlocked = await proxyHttpBlocked.bindLoopback(() => ({
       domainId: "domain-1",
@@ -1456,5 +1620,182 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
 
     expect(responseBody).toContain("200 OK");
     expect(responseBody).toContain('"/pipelined"');
+  });
+
+  it("permanently denies deployment container subnets across HTTP, CONNECT, DNS, and interactive flows while allowing non-container private IPs", async () => {
+    const ip4 = (...octets: [number, number, number, number]) => octets.join(".");
+    const containerSubnet = `${ip4(172, 18, 0, 0)}/16`;
+    const containerDbIp = ip4(172, 18, 0, 2);
+    const containerApiIp = ip4(172, 18, 0, 3);
+    const siblingPrivateIp = ip4(172, 19, 0, 5);
+
+    const httpUpstream = await startHttpUpstream();
+    const httpsUpstream = await startHttpsUpstream(siblingPrivateIp);
+    const proxyCa = new EgressCertificateAuthority();
+    const { bridge, publishedQuestions } = createFakeBridge();
+
+    // Even with allowPrivateNetworks=true AND explicit allow rules covering the container subnet,
+    // exact container IP, method-restricted container IP, and DNS domain, container targets are denied.
+    const fake = createFakeStore(
+      {
+        ...DEFAULT_DEPLOYMENT_EGRESS_POLICY,
+        allowPrivateNetworks: true,
+        rules: [
+          { domain: `${ip4(172, 16, 0, 0)}/12`, action: "allow" },
+          { domain: containerSubnet, action: "allow" },
+          { domain: containerDbIp, action: "allow" },
+          { domain: "internal-db.example.com", action: "allow" },
+        ],
+      },
+      {
+        version: 1,
+        defaultAction: "ask",
+        rules: [
+          { domain: `${ip4(172, 16, 0, 0)}/12`, action: "allow" },
+          { domain: containerApiIp, methods: ["GET"], action: "allow" },
+          { domain: "internal-db.example.com", action: "allow" },
+        ],
+      },
+    );
+
+    const proxy = new SandboxEgressProxy(
+      proxyCa,
+      fake.store,
+      new EgressApprovalCoordinator(fake.store, bridge, 30),
+      {
+        protectedSubnets: [containerSubnet, "fd00:1234::/64"],
+        hostResolver: async (host) => {
+          if (host === "internal-db.example.com") {
+            return [{ address: containerDbIp, family: 4 }];
+          }
+          if (host === "mapped-db.example.com") {
+            return [{ address: `::ffff:${containerDbIp}`, family: 6 }];
+          }
+          return [{ address: siblingPrivateIp, family: 4 }];
+        },
+        ipDialOverrideForTests: (ip) =>
+          ip === siblingPrivateIp || ip === containerDbIp || ip === containerApiIp
+            ? { address: "127.0.0.1", family: 4 }
+            : null,
+      },
+    );
+
+    const deniedMessages: string[] = [];
+    const scope = { hostId: "workbench", domainId: "domain-1" };
+    const sessionId = "00000000-0000-4000-8000-000000000901";
+    const runId = "00000000-0000-4000-8000-000000000902";
+    const sessionRef = { providerId: "workbench", sessionId };
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "workbench",
+      sourceKind: "agent_session",
+      sessionId,
+      runId,
+      actorUserId: "alice",
+      callerKind: "agent",
+      callerId: "agent-1",
+      callerName: "analyst",
+      language: "zh-CN",
+      interactive: {
+        sourceScope: scope,
+        sourceSession: sessionRef,
+        sourceRunId: runId,
+        rootRunId: runId,
+        recipient: { session: sessionRef, actor: { id: "00000000-0000-4000-8000-000000000903", domainId: "domain-1" } },
+        recipientScope: scope,
+        initiatorUserId: "alice",
+      },
+      onDenied: (msg) => deniedMessages.push(msg),
+    }));
+    closers.push(bound.close);
+
+    // 1) Plain HTTP to literal container IP -> 403, audited, never reaches upstream.
+    const httpContainer = await proxyHttpRequest(bound.url, "GET", `http://${containerDbIp}:${httpUpstream.port}/health`);
+    expect(httpContainer.status).toBe(403);
+    expect(httpContainer.body).toContain("永久禁止");
+
+    // 2) HTTPS CONNECT (passthrough) to literal container IP -> 403, audited.
+    const connectContainer = await proxyHttpsRequest(bound.url, httpsUpstream.caPem, "GET", containerDbIp, httpsUpstream.port, "/");
+    expect(connectContainer.connectStatus).toBe(403);
+    expect(connectContainer.body).toContain("永久禁止");
+
+    // 3) HTTPS CONNECT (even with method-restricted allow rule) to container IP -> 403 at CONNECT before TLS MITM.
+    const connectMitmContainer = await proxyHttpsRequest(bound.url, proxyCa.caCertPem, "GET", containerApiIp, httpsUpstream.port, "/internal");
+    expect(connectMitmContainer.connectStatus).toBe(403);
+
+    // 4) Plain HTTP & CONNECT to DNS hostnames resolving into container subnet (IPv4 and IPv4-mapped IPv6) -> 403.
+    const dnsHttpContainer = await proxyHttpRequest(bound.url, "GET", `http://internal-db.example.com:${httpUpstream.port}/query`);
+    expect(dnsHttpContainer.status).toBe(403);
+    const dnsMappedConnect = await proxyHttpsRequest(bound.url, httpsUpstream.caPem, "GET", "mapped-db.example.com", httpsUpstream.port, "/");
+    expect(dnsMappedConnect.connectStatus).toBe(403);
+
+    // 5) Container IP under interactive ask-only policy (no allow rules) must still be denied immediately without prompting.
+    const fakeAsk = createFakeStore(
+      { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: true, defaultAction: "ask", rules: [] },
+      { version: 1, defaultAction: "ask", rules: [] },
+    );
+    const proxyAsk = new SandboxEgressProxy(
+      proxyCa,
+      fakeAsk.store,
+      new EgressApprovalCoordinator(fakeAsk.store, bridge, 30),
+      { protectedSubnets: [containerSubnet] },
+    );
+    const boundAsk = await proxyAsk.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "workbench",
+      sourceKind: "agent_session",
+      sessionId,
+      runId,
+      actorUserId: "alice",
+      callerKind: "agent",
+      callerId: "agent-1",
+      callerName: "analyst",
+      language: "en",
+      interactive: {
+        sourceScope: scope,
+        sourceSession: sessionRef,
+        sourceRunId: runId,
+        rootRunId: runId,
+        recipient: { session: sessionRef, actor: { id: "00000000-0000-4000-8000-000000000903", domainId: "domain-1" } },
+        recipientScope: scope,
+        initiatorUserId: "alice",
+      },
+    }));
+    closers.push(boundAsk.close);
+    const askBlocked = await proxyHttpRequest(boundAsk.url, "GET", `http://${containerDbIp}:${httpUpstream.port}/ask`);
+    expect(askBlocked.status).toBe(403);
+    expect(askBlocked.body).toContain("permanently protected");
+    expect(publishedQuestions).toHaveLength(0);
+    expect(fakeAsk.records).toHaveLength(1);
+    expect(fakeAsk.records[0]).toMatchObject({
+      host: containerDbIp,
+      decision: "deny",
+      decisionSource: "private_network_blocked",
+      errorCode: "PROTECTED_NETWORK_BLOCKED",
+    });
+
+    // None of the container-subnet requests reached either upstream server.
+    expect(httpUpstream.seen).toHaveLength(0);
+    expect(httpsUpstream.seen).toHaveLength(0);
+    expect(deniedMessages).toHaveLength(5);
+    expect(fake.records).toHaveLength(5);
+    for (const record of fake.records) {
+      expect(record).toMatchObject({
+        decision: "deny",
+        decisionSource: "private_network_blocked",
+        errorCode: "PROTECTED_NETWORK_BLOCKED",
+        statusCode: 403,
+      });
+    }
+
+    // 6) Non-container private IP in the same 172.16.0.0/12 private block still succeeds over both HTTP and CONNECT.
+    const siblingHttp = await proxyHttpRequest(bound.url, "GET", `http://${siblingPrivateIp}:${httpUpstream.port}/ok`);
+    expect(siblingHttp.status).toBe(200);
+    const siblingHttps = await proxyHttpsRequest(bound.url, httpsUpstream.caPem, "GET", siblingPrivateIp, httpsUpstream.port, "/ok");
+    expect(siblingHttps.connectStatus).toBe(200);
+    expect(siblingHttps.status).toBe(200);
+    expect(fake.records).toHaveLength(7);
+    expect(fake.records[5]).toMatchObject({ host: siblingPrivateIp, decision: "allow", method: "GET", statusCode: 200 });
+    expect(fake.records[6]).toMatchObject({ host: siblingPrivateIp, decision: "allow", method: "CONNECT", statusCode: null });
   });
 });

@@ -6,8 +6,10 @@ import {
   deploymentEgressPolicySchema,
   domainEgressPolicySchema,
   evaluateEgressPolicy,
+  isIpInCidr,
   normalizeEgressDomainPattern,
   normalizeEgressHost,
+  normalizeIpCidr,
   parseDeploymentEgressPolicy,
   requiresEgressHttpMethodInspection,
 } from "./sandbox-egress";
@@ -318,4 +320,31 @@ test("requiresEgressHttpMethodInspection terminates TLS only when effective poli
   assert.equal(requiresEgressHttpMethodInspection(dep, dom, "api.corp.example.com"), true);
   // Disabled deployment never terminates TLS.
   assert.equal(requiresEgressHttpMethodInspection({ ...dep, enabled: false }, dom, "api.corp.example.com"), false);
+});
+
+test("normalizeIpCidr and isIpInCidr handle IPv4, IPv6, zone suffixes, and IPv4-mapped IPv6 consistently", () => {
+  assert.equal(normalizeIpCidr("172.18.0.4/16"), "172.18.0.0/16");
+  assert.equal(normalizeIpCidr("10.20.30.40/24"), "10.20.30.0/24");
+  assert.equal(normalizeIpCidr("10.20.30.40"), "10.20.30.40/32");
+  assert.equal(normalizeIpCidr("10.20.30.40/32"), "10.20.30.40/32");
+  assert.equal(normalizeIpCidr("FD00:0001::0004/64"), "fd00:1::/64");
+  assert.equal(normalizeIpCidr("fd00:1::4"), "fd00:1::4/128");
+  assert.equal(normalizeIpCidr("0.0.0.0/0"), null);
+  assert.equal(normalizeIpCidr("::/0"), null);
+  assert.equal(normalizeIpCidr("172.18.0.0/0"), null);
+  assert.equal(normalizeIpCidr("172.18.0.0/33"), null);
+  assert.equal(normalizeIpCidr("172.18.0.0/08"), null);
+  assert.equal(normalizeIpCidr("::ffff:172.18.0.4/112"), null);
+  assert.equal(normalizeIpCidr("not-a-cidr"), null);
+
+  assert.equal(isIpInCidr("172.18.0.1", "172.18.0.0/16"), true);
+  assert.equal(isIpInCidr("172.18.255.254", "172.18.0.4/16"), true);
+  assert.equal(isIpInCidr("172.19.0.2", "172.18.0.0/16"), false);
+  assert.equal(isIpInCidr("::ffff:172.18.0.2", "172.18.0.0/16"), true);
+  assert.equal(isIpInCidr("::ffff:172.19.0.2", "172.18.0.0/16"), false);
+  assert.equal(isIpInCidr("fd00:1::2", "fd00:1::/64"), true);
+  assert.equal(isIpInCidr("fd00:1::2%eth0", "fd00:1::/64"), true);
+  assert.equal(isIpInCidr("fd00:2::2", "fd00:1::/64"), false);
+  assert.equal(isIpInCidr("172.18.0.2", "fd00:1::/64"), false);
+  assert.equal(isIpInCidr("fd00:1::2", "172.18.0.0/16"), false);
 });
