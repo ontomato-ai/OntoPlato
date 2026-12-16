@@ -1,4 +1,4 @@
-import { provide, ref } from "vue";
+import { onScopeDispose, provide, ref } from "vue";
 import type { Router } from "vue-router";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import { pageCounterKey, type PageCounter } from "@ontomato/agent-shell-ui";
@@ -15,6 +15,42 @@ export function providePlatformPageCounter(router: Router) {
   /** Read when a page shows its composer, once per page load: the platform's own pages do not read agents at startup. */
   let counterAgents: Promise<readonly AgentHostAgent[]> | null = null;
   let handoffEpoch = 0;
+  let stopPendingNavigation: (() => void) | null = null;
+  onScopeDispose(() => {
+    stopPendingNavigation?.();
+    stopPendingNavigation = null;
+  });
+
+  /**
+   * Pushes the chat route only while `epoch` remains the latest handoff, including right before commit
+   * (after async route admission guards pass) via `router.beforeResolve`.
+   */
+  async function pushIfCurrent(
+    epoch: number,
+    query: Record<string, string>,
+    matches: (to: { path: string; query: Record<string, unknown> }) => boolean,
+  ): Promise<{ aborted: boolean; failure: unknown }> {
+    if (epoch !== handoffEpoch) return { aborted: true, failure: undefined };
+    stopPendingNavigation?.();
+    let aborted = false;
+    const stop = typeof router.beforeResolve === "function"
+      ? router.beforeResolve((to) => {
+        if (epoch !== handoffEpoch && matches(to)) {
+          aborted = true;
+          return false;
+        }
+      })
+      : null;
+    stopPendingNavigation = stop;
+    try {
+      const failure = await router.push({ path: platformRoutes.chat.path, query });
+      return { aborted: aborted || epoch !== handoffEpoch, failure };
+    } finally {
+      stop?.();
+      if (stopPendingNavigation === stop) stopPendingNavigation = null;
+    }
+  }
+
   provide(pageCounterKey, {
     agents: () =>
       (counterAgents ??= createAssistantClient()
@@ -54,16 +90,21 @@ export function providePlatformPageCounter(router: Router) {
           message: text, ...(files && { attachments: files }), ...(entry.pageSkill ? { pageSkillContext: entry.pageSkill } : {}),
         });
         if (submittedIds) attachments!.clear(submittedIds);
-        if (epoch !== handoffEpoch) return false;
-        // Once the conversation accepted the message, navigation no longer decides whether the input may clear.
-        await router.push({ path: platformRoutes.chat.path, query: { agentId, sessionId, ...(page ? { page } : {}) } }).catch(() => undefined);
-        return true;
+        // Once the conversation accepted the message, navigation failure no longer decides whether the input may clear,
+        // unless a newer entry superseded this handoff before navigation committed.
+        const { aborted } = await pushIfCurrent(
+          epoch,
+          { agentId, sessionId, ...(page ? { page } : {}) },
+          (to) => to.path === platformRoutes.chat.path && to.query.sessionId === sessionId,
+        ).catch(() => ({ aborted: epoch !== handoffEpoch }));
+        return !aborted;
       }
-      const failure = await router.push({
-        path: platformRoutes.chat.path,
-        query: page ? { agentId, prompt: text, page } : { agentId, prompt: text },
-      });
-      if (failure) return false;
+      const { aborted, failure } = await pushIfCurrent(
+        epoch,
+        page ? { agentId, prompt: text, page } : { agentId, prompt: text },
+        (to) => to.path === platformRoutes.chat.path && to.query.prompt === text,
+      );
+      if (aborted || failure) return false;
       const current = router.currentRoute.value;
       const single = (value: unknown) => Array.isArray(value) ? value[0] : value;
       return current.path === platformRoutes.chat.path

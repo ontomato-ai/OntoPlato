@@ -52,4 +52,24 @@ it("keeps a page handoff unsent when the real router cancels or redirects it and
   await expect(counter!.ask("agent-1", "Check this page", "/dashboards")).resolves.toBe(true);
   expect(router.currentRoute.value.path).toBe(platformRoutes.chat.path);
   expect(router.currentRoute.value.query).toMatchObject({ agentId: "agent-1", prompt: "Check this page", page: "/dashboards" });
+
+  // Rule 3: superseding a pending handoff while an async admission guard is running aborts navigation before commit.
+  await router.push("/dashboards");
+  let releaseGuard!: () => void;
+  let markGuardEntered!: () => void;
+  const guardEntered = new Promise<void>((resolve) => { markGuardEntered = resolve; });
+  const stopGuard = router.beforeEach(async (to) => {
+    if (to.path === platformRoutes.chat.path) {
+      markGuardEntered();
+      await new Promise<void>((resolve) => { releaseGuard = resolve; });
+    }
+    return true;
+  });
+  const pending = counter!.ask("agent-1", "Superseded question", "/dashboards");
+  await guardEntered;
+  counter!.supersede!();
+  releaseGuard();
+  await expect(pending).resolves.toBe(false);
+  expect(router.currentRoute.value.path).toBe("/dashboards");
+  stopGuard();
 });

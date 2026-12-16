@@ -705,3 +705,47 @@ it("does not merge a late failed preview auto-submit into a newer live entry ope
   await settle();
   expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Live question", "/dashboards?dashboardId=board-a");
 });
+
+it("keeps user-written draft matching a failed preview prompt and sends it as a normal live message after switching to a live entry", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  // Rule 1: user-written text identical to a failed preview prompt stays intact across entry switches.
+  const textarea = box(drawn.root)!;
+  textarea.value = "Same prompt";
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({
+    target: { kind: "page-default" }, prefill: "Same prompt", submit: true, preview: true,
+  });
+  await settle();
+  await drawn.served.at(-1)!({ target: { kind: "page-default" } });
+  await settle();
+  expect(box(drawn.root)?.value).toBe("Same prompt");
+
+  // Rule 2: switching to a live entry drops the hidden preview flag, so submitting sends a plain live message.
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Same prompt", "/dashboards?dashboardId=board-a");
+
+  // Also covers manual submission of a preview prefill that fails before switching to a live entry without prefill.
+  await drawn.served.at(-1)!({
+    target: { kind: "page-default" }, prefill: "Preview prefill", preview: true,
+  });
+  await settle();
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(box(drawn.root)?.value).toBe("Preview prefill");
+
+  await drawn.served.at(-1)!({ target: { kind: "page-default" } });
+  await settle();
+  expect(box(drawn.root)?.value).toBe("Preview prefill");
+
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Preview prefill", "/dashboards?dashboardId=board-a");
+});

@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, inject } from "vue";
-import type { Router } from "vue-router";
+import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { createAttachmentTray, pageCounterKey, type PageCounter } from "@ontomato/agent-shell-ui";
+import { platformRoutes } from "@ontomato/platform-shell/routes";
 import type { UserAttachment } from "@ontomato/contracts/user-attachments";
 
 const client = vi.hoisted(() => ({
@@ -135,5 +136,48 @@ it("does not navigate away when an in-flight ask() is superseded before completi
 
   await expect(pending).resolves.toBe(false);
   expect(push).not.toHaveBeenCalled();
+  app.unmount();
+});
+
+it("aborts a superseded submit navigation right before commit even after router.push enters an async admission guard", async () => {
+  client.createSession.mockReset();
+  client.uploadInput.mockReset();
+  client.send.mockReset();
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/dashboards", component: defineComponent({ render: () => h("div", "Dashboard") }) },
+      { path: platformRoutes.chat.path, component: defineComponent({ render: () => h("div", "Chat") }) },
+    ],
+  });
+  await router.push("/dashboards");
+
+  let releaseGuard!: () => void;
+  let markGuardEntered!: () => void;
+  const guardEntered = new Promise<void>((resolve) => { markGuardEntered = resolve; });
+  router.beforeEach(async (to) => {
+    if (to.path === platformRoutes.chat.path) {
+      markGuardEntered();
+      await new Promise<void>((resolve) => { releaseGuard = resolve; });
+    }
+    return true;
+  });
+
+  let counter: PageCounter | undefined;
+  const Child = defineComponent({ setup() { counter = inject(pageCounterKey); return () => null; } });
+  const app = createApp({ setup() { providePlatformPageCounter(router); return () => h(Child); } });
+  app.use(router);
+  app.mount(document.createElement("div"));
+
+  client.createSession.mockResolvedValueOnce({ id: "preview-3" });
+  client.send.mockResolvedValueOnce({});
+
+  const pending = counter!.ask("agent-1", "Preview question", "/dashboards", { submit: true, newSession: true, preview: true });
+  await guardEntered;
+  counter!.supersede!();
+  releaseGuard();
+
+  await expect(pending).resolves.toBe(false);
+  expect(router.currentRoute.value.path).toBe("/dashboards");
   app.unmount();
 });

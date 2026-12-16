@@ -7,7 +7,7 @@ import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/c
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { displayPlacementKey, shellContextKey, shellQuestions, type ShellContext } from "../context";
 import { entryAgent, servePageComposerKey, type ComposerEntry, type PageComposerExpand, type PageComposerRequest } from "../page-composer-entry";
-import { mergeUnsentDraft, stripUnsentDraft } from "../page-entry-sender";
+import { mergeUnsentDraft } from "../page-entry-sender";
 import { displayLink, type ConversationDisplay, type DisplayPage } from "../conversation-display";
 import type { AgentHostClient } from "../host";
 import { usePageCounter } from "../page-counter";
@@ -331,6 +331,7 @@ async function submitPreviewEntry(
   const seq = ++previewSeq;
   const scopeAgentId = agentId.value;
   const scopeSessionId = sessionId.value;
+  const draftBeforeSend = draft.value ?? "";
   const stillCurrent = () => seq === previewSeq && agentId.value === scopeAgentId && sessionId.value === scopeSessionId;
   previewSending.value = true;
   localPreviewSendError.value = null;
@@ -343,12 +344,10 @@ async function submitPreviewEntry(
       : await pageCounter.ask(target.targetAgentId, submittedText, target.page, previewOptions);
     if (!stillCurrent()) return false;
     if (accepted === false) {
-      const merged = entryAutoSubmit ? mergeUnsentDraft(draft.value ?? "", submittedText) : submittedText;
-      pendingPreviewEntry = { ...target, draftText: merged.trim(), scopeAgentId, scopeSessionId };
-      if (entryAutoSubmit) {
-        draft.value = merged;
-        showEntry(null);
-      }
+      const nextDraft = entryAutoSubmit ? mergeUnsentDraft(draftBeforeSend, submittedText) : (draftBeforeSend || submittedText);
+      pendingPreviewEntry = { ...target, draftText: nextDraft.trim(), scopeAgentId, scopeSessionId };
+      draft.value = nextDraft;
+      if (entryAutoSubmit) showEntry(null);
       return false;
     }
     pendingPreviewEntry = null;
@@ -359,12 +358,10 @@ async function submitPreviewEntry(
       const problem = platformErrorBodyFromCaught(reason, "SEND_FAILED");
       localPreviewSendError.value = problem;
       emit("previewSendError", problem);
-      const merged = entryAutoSubmit ? mergeUnsentDraft(draft.value ?? "", submittedText) : submittedText;
-      pendingPreviewEntry = { ...target, draftText: merged.trim(), scopeAgentId, scopeSessionId };
-      if (entryAutoSubmit) {
-        draft.value = merged;
-        showEntry(null);
-      }
+      const nextDraft = entryAutoSubmit ? mergeUnsentDraft(draftBeforeSend, submittedText) : (draftBeforeSend || submittedText);
+      pendingPreviewEntry = { ...target, draftText: nextDraft.trim(), scopeAgentId, scopeSessionId };
+      draft.value = nextDraft;
+      if (entryAutoSubmit) showEntry(null);
     }
     return false;
   } finally {
@@ -411,17 +408,12 @@ const expandEntry: PageComposerExpand = async (request) => {
     }
     return;
   }
-  // A live entry supersedes any in-flight or failed preview entry so its late settlement cannot merge into the live
-  // draft, and any unedited failed preview draft is stripped so it can never be sent to the live conversation.
-  const supersededPreview = pendingPreviewEntry;
+  // A live entry supersedes any in-flight or failed preview entry and drops the hidden preview binding
+  // without altering text already in the composer, so any remaining draft sends normally to the live entry.
   if (previewSending.value) pageCounter?.supersede?.();
   previewSeq++;
   previewSending.value = false;
   pendingPreviewEntry = null;
-  if (supersededPreview) {
-    const stripped = stripUnsentDraft(draft.value ?? "", supersededPreview.text, supersededPreview.draftText);
-    if (stripped !== (draft.value ?? "")) draft.value = stripped;
-  }
   if (localPreviewSendError.value !== null) {
     localPreviewSendError.value = null;
     emit("previewSendError", null);

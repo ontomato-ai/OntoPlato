@@ -30,15 +30,6 @@ export function mergeUnsentDraft(current: string, text: string): string {
   return `${current}\n\n${text}`;
 }
 
-/** Removes previously merged unsent text when the draft has not been edited since that failure. */
-export function stripUnsentDraft(current: string, text: string | null, draftText?: string): string {
-  if (!text || !draftText || current.trim() !== draftText) return current;
-  if (current.trim() === text) return "";
-  const trimmedEnd = current.trimEnd();
-  const suffix = `\n\n${text}`;
-  return trimmedEnd.endsWith(suffix) ? trimmedEnd.slice(0, -suffix.length) : current;
-}
-
 /** Builds a bound entry record from an admitted `PageComposerRequest` and its resolved target agent. */
 export function bindEntryParams(request: PageComposerRequest, agentId: string): BoundEntryParams {
   return {
@@ -130,16 +121,12 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
   }
 
   function bindEntry(request: PageComposerRequest, agentId: string) {
-    // Opening a new entry supersedes any in-flight send so its late failure or navigation cannot clobber
-    // the new entry's draft, and strips an unedited failed preview draft when switching to a live entry.
-    const previous = entryParams;
+    // Opening a new entry supersedes any in-flight send and drops any previous entry's hidden flags
+    // (such as preview) without touching text already in the composer.
     if (asking.value) options.counter()?.supersede?.();
     sendSeq++;
     asking.value = false;
     sendError.value = null;
-    if (previous?.preview && !request.preview) {
-      draft.value = stripUnsentDraft(draft.value, previous.text, previous.draftText);
-    }
     entryParams = bindEntryParams(request, agentId);
   }
 
@@ -154,6 +141,7 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
     const attachments = submitOptions.tray?.items.length ? submitOptions.tray : undefined;
     const seq = ++sendSeq;
     const stillCurrent = () => seq === sendSeq && options.agentId.value === targetAgent;
+    const draftBeforeSend = draft.value;
 
     if (!entryAutoSubmit && !draft.value) draft.value = text;
     sendError.value = null;
@@ -179,9 +167,11 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
       if (!stillCurrent()) return false;
       if (accepted === false) {
         if (entryAutoSubmit) {
-          const merged = mergeUnsentDraft(draft.value, text);
+          const merged = mergeUnsentDraft(draftBeforeSend, text);
           draft.value = merged;
           if (entryParams) entryParams = { ...entryParams, draftText: merged.trim() };
+        } else {
+          draft.value = draftBeforeSend || text;
         }
         return false;
       }
@@ -192,9 +182,11 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
       if (stillCurrent()) {
         sendError.value = platformErrorBodyFromCaught(reason, "SEND_FAILED");
         if (entryAutoSubmit) {
-          const merged = mergeUnsentDraft(draft.value, text);
+          const merged = mergeUnsentDraft(draftBeforeSend, text);
           draft.value = merged;
           if (entryParams) entryParams = { ...entryParams, draftText: merged.trim() };
+        } else {
+          draft.value = draftBeforeSend || text;
         }
       }
       return false;

@@ -176,9 +176,23 @@ it("keeps a failed preview entry's text in the draft, reports a structured error
   await expect(shellRef.value!.retryPreviewSend("Do not Which orders are late?")).resolves.toBe("pass");
   await expect(shellRef.value!.retryPreviewSend("Which orders are late?")).resolves.toBe("pass");
 
-  // Opening a same-agent live entry with no prefill after a failed preview auto-submit strips the unedited
-  // preview text from the draft and clears the preview error so it can never be sent to the open live session.
+  // Rule 1: user-written text matching a failed preview prompt is never deleted when switching to a live entry.
+  draft.value = "Which orders are late?";
+  await nextTick();
+  ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await served.at(-1)!({
+    target: { kind: "id", id: agentId }, prefill: "Which orders are late?", submit: true, preview: true,
+  });
+  await settle();
+  await served.at(-1)!({ target: { kind: "id", id: agentId } });
+  await settle();
+  expect(draft.value).toBe("Which orders are late?");
+  expect(previewErrors.at(-1)).toBeNull();
+
+  // Rule 2: after a failed preview auto-submit, switching to a same-agent live entry without prefill drops the
+  // hidden preview binding while keeping the text in the box, so sending delivers it as a normal live message.
   draft.value = "";
+  await nextTick();
   ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
   await served.at(-1)!({
     target: { kind: "id", id: agentId }, prefill: "Preview only question", submit: true, preview: true,
@@ -188,9 +202,9 @@ it("keeps a failed preview entry's text in the draft, reports a structured error
 
   await served.at(-1)!({ target: { kind: "id", id: agentId } });
   await settle();
-  expect(draft.value).toBe("");
+  expect(draft.value).toBe("Preview only question");
   expect(previewErrors.at(-1)).toBeNull();
-  expect(send).not.toHaveBeenCalled();
+  await expect(shellRef.value!.retryPreviewSend(draft.value)).resolves.toBe("pass");
 });
 
 it("marks the request that opens a preview's conversation, and only that one", async () => {
