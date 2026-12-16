@@ -116,3 +116,15 @@ it("localizes export fields and upgrade prompts and preserves user-edited values
   const edited = { id: "example:application:edited", sourceLevel: "public" };
   expect(describeMarketExport({ defaults, slots: [] }, edited, "en").values).toEqual(edited);
 });
+
+it("requires confirmation with localized irreversible warnings before transferring to local maintenance", async () => {
+  const { marketPanelOperations } = await import("../panel-capability");
+  const { marketText } = await import("../text");
+  const transferOp = marketPanelOperations.find(op => op.handlerRef === "market.localMaintenance");
+  expect(transferOp).toBeDefined();
+  expect(transferOp!.effect).toBe("write");
+  expect("inspectImpact" in transferOp! && transferOp.inspectImpact?.handlerRef).toBe("market.localMaintenance.inspect-impact");
+  const summaries = new Set(supportedLocales().map(locale => marketText(locale, "localMaintenanceConfirm")));
+  expect(summaries.size).toBe(8);
+  expect(marketText("zh-CN", "localMaintenanceConfirm")).toContain("不再随市场升级");
+});

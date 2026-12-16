@@ -54,6 +54,7 @@ export const zhCN = {
   "panels.market.uninstall": "卸载包",
   "panels.market.exportApplication": "导出应用包",
   "panels.market.localMaintenance": "转为本地维护",
+  "panels.market.localMaintenanceConfirm": "转为本地维护后，这个应用由本域自己维护，不再随市场升级；这一步不能撤回。",
   "panels.appBuilder.exportPackage": "导出应用包",
   "panels.appBuilder.importPackage": "导入应用包",
   "panels.appBuilder.packageImported": "已导入为独立草稿，请核对依赖并预览后发布。",

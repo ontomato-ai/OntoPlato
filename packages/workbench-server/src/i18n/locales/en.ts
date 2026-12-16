@@ -55,6 +55,7 @@ export const en = {
   "panels.market.uninstall": "Uninstall package",
   "panels.market.exportApplication": "Export application package",
   "panels.market.localMaintenance": "Transfer to local maintenance",
+  "panels.market.localMaintenanceConfirm": "After transferring to local maintenance, this domain maintains the application locally and it will no longer receive market upgrades. This action cannot be undone.",
   "panels.appBuilder.exportPackage": "Export application package",
   "panels.appBuilder.importPackage": "Import application package",
   "panels.appBuilder.packageImported": "Application imported as a private draft. Review dependencies and preview before publishing.",

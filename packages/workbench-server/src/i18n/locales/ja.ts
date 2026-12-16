@@ -1479,6 +1479,7 @@ export const ja = {
   "panels.market.uninstall": "パッケージをアンインストール",
   "panels.market.exportApplication": "アプリパッケージをエクスポート",
   "panels.market.localMaintenance": "ローカル管理に切り替え",
+  "panels.market.localMaintenanceConfirm": "ローカル管理に切り替えると、このアプリはこのドメインで独自に管理され、マーケットからのアップグレードは受けられなくなります。この操作は元に戻せません。",
   "panels.appBuilder.exportPackage": "アプリパッケージをエクスポート",
   "panels.appBuilder.importPackage": "アプリパッケージをインポート",
   "panels.appBuilder.packageImported": "アプリを非公開の下書きとしてインポートしました。公開前に依存関係の確認とプレビューを行ってください。",

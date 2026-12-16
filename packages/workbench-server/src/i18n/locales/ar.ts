@@ -1480,6 +1480,7 @@ export const ar = {
   "panels.market.uninstall": "ألغِ تثبيت الحزمة",
   "panels.market.exportApplication": "صدّر حزمة التطبيق",
   "panels.market.localMaintenance": "انقل إلى الصيانة المحلية",
+  "panels.market.localMaintenanceConfirm": "بعد النقل إلى الصيانة المحلية، يتولى هذا النطاق صيانة التطبيق محلياً ولن يتلقى ترقيات السوق بعد ذلك. لا يمكن التراجع عن هذا الإجراء.",
   "panels.appBuilder.exportPackage": "تصدير حزمة التطبيق",
   "panels.appBuilder.importPackage": "استيراد حزمة التطبيق",
   "panels.appBuilder.packageImported": "تم استيراد التطبيق كمسودة خاصة. راجع التبعيات وعاين التطبيق قبل النشر.",

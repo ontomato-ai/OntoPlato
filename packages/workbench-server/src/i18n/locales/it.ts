@@ -1565,6 +1565,7 @@ export const it = {
   "panels.market.uninstall": "Disinstalla il pacchetto",
   "panels.market.exportApplication": "Esporta il pacchetto applicativo",
   "panels.market.localMaintenance": "Passa alla manutenzione locale",
+  "panels.market.localMaintenanceConfirm": "Dopo il passaggio alla manutenzione locale, questa applicazione viene gestita dal dominio e non riceverà più aggiornamenti dal mercato. Questa operazione non può essere annullata.",
   "panels.appBuilder.exportPackage": "Esporta pacchetto applicazione",
   "panels.appBuilder.importPackage": "Importa pacchetto applicazione",
   "panels.appBuilder.packageImported": "Applicazione importata come bozza privata. Verifica le dipendenze e l’anteprima prima di pubblicare.",

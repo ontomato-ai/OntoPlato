@@ -54,6 +54,7 @@ export const zhTW = {
   "panels.market.uninstall": "解除安裝套件",
   "panels.market.exportApplication": "匯出應用程式套件",
   "panels.market.localMaintenance": "轉為本機維護",
+  "panels.market.localMaintenanceConfirm": "轉為本機維護後，此應用程式由本域自行維護，不再隨市場升級；此操作無法復原。",
   "panels.appBuilder.exportPackage": "匯出應用程式套件",
   "panels.appBuilder.importPackage": "匯入應用程式套件",
   "panels.appBuilder.packageImported": "已匯入為獨立草稿，請核對相依項目並預覽後發布。",

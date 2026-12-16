@@ -2,6 +2,7 @@ import { z } from "zod";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { hostedAppIdSchema } from "@ontomato/contracts/workspaces";
 import { MARKET, MARKET_OPERATIONS } from "@ontomato/contracts/market";
+import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
@@ -9,15 +10,18 @@ import { PANEL_UPLOAD_MAX_FILES, type PanelFileInput, type PanelUploadDeclaratio
 import { installedApplicationId } from "../app-builder/market-owner";
 import { exportMarketApplication, previewMarketApplicationExport } from "../app-builder/market-export";
 import { selectedTargetSchema } from "../product-panels/local-operations";
+import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import { localReadRegistration, formParams } from "../product-panels/registered-data-read";
 import type { PanelOperationActor, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelServerOperation } from "../product-panels/server-operations";
 import type { PanelUploadedFile } from "../product-panels/upload-store";
 import { javaMarketInstallations, readMarketAccess } from "./installation-store";
+import { resolveLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import { MARKET_PACKAGE_BYTE_LIMIT } from "./manifest";
 import { describeMarketExport, marketApplyDraftSchema, marketDraftRequest, marketExportRequest } from "./panel-forms";
 import { canMaintainApplication, marketInventoryRows, marketUsageRows } from "./panel-rows";
+import { marketText } from "./text";
 import {
   applyMarket, marketChangeRefusal, marketError, prepareMarketForm, preflightMarketUninstall, transferMarketApplication, uninstallFromMarket,
 } from "./use-cases";
@@ -55,6 +59,18 @@ const unsupportedMaintenance = { reason: "Only managed applications can be trans
 async function maintenanceApplication(target: PanelRecordTarget, credentials: AssistantCredentials) {
   return target.objectType === APPLICATION ? target.primaryKey
     : installedApplicationId((await javaMarketInstallations.get(credentials, target.primaryKey)).products);
+}
+
+async function maintenanceApplicationLabel(host: PanelOperationHost, target: PanelRecordTarget): Promise<string> {
+  const credentials = host.initiator.credentials;
+  const locale = resolveLocale(host.locale ?? credentials.locale);
+  const appId = await maintenanceApplication(target, credentials);
+  if (!appId) return target.primaryKey;
+  const record = await applicationCatalogueClient(credentials).record(appId).catch(error => {
+    if (error instanceof HttpError && (error.status === 403 || error.status === 404)) return undefined;
+    throw error;
+  });
+  return (record && localizedApplicationText(record.names, locale)) || appId;
 }
 
 const localMaintenance: PanelOperationAvailability<undefined, MarketChangeFacts> = {
@@ -119,7 +135,22 @@ export const marketPanelOperations: readonly PanelServerOperation[] = [
   { ...operation("localMaintenance"), effect: "write", targetTypes: { platformTypes: [MARKET, APPLICATION] },
     targetInput: "target", targetSchema: maintenanceTarget,
     inputSchema: z.object({}).strict(), availability: localMaintenance, resultSchema: panelOwnerReceiptSchema,
-    targetLabel: async (_host, target) => target.primaryKey,
+    targetLabel: maintenanceApplicationLabel,
+    inspectImpact: {
+      handlerRef: `${MARKET_OPERATIONS.localMaintenance}.inspect-impact`,
+      async inspect(host, calls) {
+        const [call] = calls;
+        if (!call) return null;
+        const target = call.target as PanelRecordTarget;
+        const locale = host.locale ?? host.initiator.credentials.locale;
+        const label = await maintenanceApplicationLabel(host, target);
+        return {
+          summary: marketText(locale, "localMaintenanceConfirm"),
+          total: 1,
+          objects: [{ target: { objectType: target.objectType, primaryKey: target.primaryKey }, label }],
+        };
+      },
+    },
     execute: ({ executor }: PanelOperationHost, target: PanelRecordTarget) => write(async () => {
       const appId = await maintenanceApplication(target, executor.credentials);
       if (!appId) throw new HttpError(422, unsupportedMaintenance.reason, "MARKET_OWNER_UNAVAILABLE");

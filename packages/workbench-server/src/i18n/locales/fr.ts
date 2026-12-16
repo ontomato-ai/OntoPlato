@@ -1569,6 +1569,7 @@ export const fr = {
   "panels.market.uninstall": "Désinstaller le paquet",
   "panels.market.exportApplication": "Exporter le paquet d’application",
   "panels.market.localMaintenance": "Passer en maintenance locale",
+  "panels.market.localMaintenanceConfirm": "Après le passage en maintenance locale, cette application est maintenue par ce domaine et ne recevra plus les mises à niveau du marché. Cette action est irréversible.",
   "panels.appBuilder.exportPackage": "Exporter le package d’application",
   "panels.appBuilder.importPackage": "Importer un package d’application",
   "panels.appBuilder.packageImported": "L’application a été importée en tant que brouillon privé. Vérifiez les dépendances et l’aperçu avant de publier.",

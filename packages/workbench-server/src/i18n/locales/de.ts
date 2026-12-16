@@ -1561,6 +1561,7 @@ export const de = {
   "panels.market.uninstall": "Paket deinstallieren",
   "panels.market.exportApplication": "Anwendungspaket exportieren",
   "panels.market.localMaintenance": "Zur lokalen Verwaltung wechseln",
+  "panels.market.localMaintenanceConfirm": "Nach der Übernahme in die lokale Verwaltung wird diese Anwendung von dieser Domäne selbst gepflegt und erhält keine Markt-Upgrades mehr. Dieser Vorgang kann nicht rückgängig gemacht werden.",
   "panels.appBuilder.exportPackage": "Anwendungspaket exportieren",
   "panels.appBuilder.importPackage": "Anwendungspaket importieren",
   "panels.appBuilder.packageImported": "Die Anwendung wurde als privater Entwurf importiert. Prüfen Sie die Abhängigkeiten und die Vorschau vor der Veröffentlichung.",
