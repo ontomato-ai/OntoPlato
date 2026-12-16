@@ -29,6 +29,7 @@ await mountPanel({
     const applicationsRef = ref(null);
     const marketCatalogRef = ref(null);
     const marketInventoryRef = ref(null);
+    const maintainableRef = ref(null);
 
     // ---- Gallery filters (preserved) ----
     const category = computed(() => {
@@ -54,6 +55,14 @@ await mountPanel({
       instance.state.set("category", "all");
       instance.state.set("search", null);
     }
+
+    // ---- Maintained-application filter: switches the gallery list to the maintainable query ----
+    const maintainedValue = computed({
+      get: () => values.value.maintained === true,
+      set: (value) => {
+        instance.state.set("maintained", value === true ? true : null);
+      },
+    });
 
     // ---- Permission & readiness outputs from official components ----
     const canMarketReadOutput = usePanelOutput("marketAccess", "canRead");
@@ -189,13 +198,86 @@ await mountPanel({
       }
     }
 
-    // ---- File install flow: stage archives, then confirm in the owner prepare form ----
+    // ---- Instance flows: upgrade (source or file) and uninstall, all keyed by activeInstanceId ----
+    const upgradeDialogOpen = ref(false);
+    const uninstallDialogOpen = ref(false);
+
+    const activeInstanceIdValue = computed(() =>
+      typeof values.value.activeInstanceId === "string" && values.value.activeInstanceId
+        ? values.value.activeInstanceId
+        : null,
+    );
+
+    function openUpgradeDialog(installationRef) {
+      if (!installationRef?.primaryKey) return;
+      instance.state.set("activeInstanceId", installationRef.primaryKey);
+      upgradeDialogOpen.value = true;
+    }
+
+    function closeUpgradeDialog() {
+      upgradeDialogOpen.value = false;
+      instance.forms.discard("upgradeForm");
+      instance.state.set("activeInstanceId", null);
+    }
+
+    function onUpgradeDialogClosed() {
+      instance.forms.discard("upgradeForm");
+      instance.state.set("activeInstanceId", null);
+    }
+
+    function onUpgradeApplied(outcome) {
+      if (outcome?.kind !== "success") return;
+      closeUpgradeDialog();
+      refreshMarket();
+    }
+
+    function openUninstallDialog(installationRef) {
+      if (!installationRef?.primaryKey) return;
+      instance.state.set("activeInstanceId", installationRef.primaryKey);
+      uninstallDialogOpen.value = true;
+    }
+
+    function closeUninstallDialog() {
+      uninstallDialogOpen.value = false;
+      instance.state.set("activeInstanceId", null);
+    }
+
+    function onUninstallDialogClosed() {
+      instance.state.set("activeInstanceId", null);
+    }
+
+    function onUninstallDone(outcome) {
+      if (outcome?.kind !== "success") return;
+      closeUninstallDialog();
+      refreshMarket();
+    }
+
+    function onMarketMutationDone() {
+      refreshMarket();
+      maintainableRef.value?.refresh?.();
+    }
+
+    function onInventoryRowAction({ id, ref: rowRef }) {
+      if (id === "upgrade") openUpgradeDialog(rowRef);
+      else if (id === "upgradeFile") openFileUpgrade(rowRef);
+      else if (id === "uninstall") openUninstallDialog(rowRef);
+    }
+
+    // ---- File install/upgrade flow: stage archives, then confirm in the owner prepare form ----
     const fileDialogOpen = ref(false);
     const stagedReceipts = usePanelOutput("marketPackages", "receipts");
     const hasStagedPackages = computed(() => Array.isArray(stagedReceipts.value) && stagedReceipts.value.length > 0);
+    const fileUpgradeActive = computed(() => activeInstanceIdValue.value !== null);
+    const fileDialogTitle = computed(() => fileUpgradeActive.value ? t("market.upgradeFile") : t("market.fileInstallTitle"));
 
     function openFileInstall() {
       instance.state.set("activeInstanceId", null);
+      fileDialogOpen.value = true;
+    }
+
+    function openFileUpgrade(installationRef) {
+      if (!installationRef?.primaryKey) return;
+      instance.state.set("activeInstanceId", installationRef.primaryKey);
       fileDialogOpen.value = true;
     }
 
@@ -216,18 +298,62 @@ await mountPanel({
       refreshMarket();
     }
 
+    // ---- Export flow: one maintainable application's package metadata, downloaded as a ZIP archive ----
+    const exportDialogOpen = ref(false);
+
+    function openExportDialog(appRef) {
+      if (!appRef?.primaryKey) return;
+      const target = { className: "platform:Application", primaryKey: appRef.primaryKey };
+      instance.state.setState({
+        exportApp: target,
+        exportAppId: appRef.primaryKey,
+      });
+      exportDialogOpen.value = true;
+    }
+
+    function closeExportDialog() {
+      exportDialogOpen.value = false;
+      instance.forms.discard("exportForm");
+      instance.state.setState({
+        exportApp: null,
+        exportAppId: null,
+      });
+    }
+
+    function onExportDialogClosed() {
+      instance.forms.discard("exportForm");
+      instance.state.setState({
+        exportApp: null,
+        exportAppId: null,
+      });
+    }
+
+    function onMaintainableRowAction({ id, ref: rowRef }) {
+      if (id === "export") openExportDialog(rowRef);
+    }
+
+    function onExportDownloaded(result) {
+      if (result?.kind === "file") {
+        // Clear dirty state once the archive download has succeeded so closing does not prompt.
+        instance.forms.discard("exportForm");
+        closeExportDialog();
+      }
+    }
+
     return {
       t,
       appIcon,
       applicationsRef,
       marketCatalogRef,
       marketInventoryRef,
+      maintainableRef,
       categories: CATEGORIES,
       category,
       searchText,
       filtered,
       selectCategory,
       clearFilters,
+      maintainedValue,
       canMarketChange,
       availableViews,
       showViewSwitch,
@@ -253,11 +379,25 @@ await mountPanel({
       closeCatalogDetail,
       onSourceInstallApplied,
       onBundleDownloaded,
+      upgradeDialogOpen,
+      uninstallDialogOpen,
+      onInventoryRowAction,
+      onUpgradeDialogClosed,
+      onUpgradeApplied,
+      onUninstallDialogClosed,
+      onUninstallDone,
+      onMarketMutationDone,
       fileDialogOpen,
       hasStagedPackages,
+      fileUpgradeActive,
+      fileDialogTitle,
       openFileInstall,
       onFileDialogClosed,
       onInstallApplied,
+      exportDialogOpen,
+      onMaintainableRowAction,
+      onExportDialogClosed,
+      onExportDownloaded,
     };
   },
 });

@@ -3052,6 +3052,16 @@
       "references": [
         {
           "targetKind": "PROJECTION",
+          "targetId": "builtin-product-0f3f44f5-feff-4e62-bee6-d50b515aa6f7",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-614a3576-61a1-414f-a4d3-49e24a5e708f",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
           "targetId": "builtin-product-6c1b4d8e-52f9-4a13-8c7b-39e6d04f1a21",
           "usage": "member.projection"
         },
@@ -3078,6 +3088,31 @@
         {
           "targetKind": "PROJECTION",
           "targetId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0105",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0106",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0107",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0108",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0109",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0110",
           "usage": "member.projection"
         },
         {
@@ -3119,12 +3154,17 @@
           "targetKind": "PROJECTION",
           "targetId": "builtin-product-a73efccf-958a-4c24-b75c-eb664a518550",
           "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-fdf37e26-f8d6-4f5b-8eeb-d110ec0a7bdb",
+          "usage": "member.projection"
         }
       ],
       "definition": {
         "content": {
-          "html": "<style>\n  [v-cloak] { display: none; }\n  .gallery-page {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    height: 100%;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n    container: gallery-page / inline-size;\n  }\n  .gallery-body {\n    flex: 1 1 auto;\n    min-width: 0;\n    min-height: 0;\n    overflow: auto;\n    padding: var(--page-content-gap, 24px) var(--page-gutter, 24px) var(--spacing-xl, 32px);\n    box-sizing: border-box;\n  }\n  .gallery-content {\n    display: flex;\n    flex-direction: column;\n    gap: var(--page-content-gap, 24px);\n    width: min(100%, 1200px);\n    margin-inline: auto;\n  }\n  .gallery-view-bar {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-md);\n    flex-wrap: wrap;\n    border-bottom: 1px solid var(--sdk-border-color-lighter);\n    padding-bottom: var(--spacing-sm);\n  }\n  .gallery-toolbar {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-md);\n    flex-wrap: wrap;\n  }\n  .gallery-segments {\n    display: flex;\n    align-items: center;\n    flex-wrap: wrap;\n    gap: var(--spacing-xs);\n    box-sizing: border-box;\n    max-inline-size: 100%;\n    padding: var(--spacing-xs);\n    border-radius: var(--radius-md);\n    background: var(--sdk-fill-color-light);\n  }\n  .gallery-segment {\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    gap: var(--spacing-xs);\n    min-height: var(--control-height-sm, 28px);\n    padding: var(--spacing-xs) var(--spacing-md);\n    border: 0;\n    border-radius: var(--radius-sm);\n    background: transparent;\n    color: var(--sdk-text-color-secondary);\n    font: inherit;\n    font-size: var(--text-sm);\n    font-weight: var(--font-medium);\n    cursor: pointer;\n    transition: background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);\n  }\n  .gallery-segment:hover {\n    color: var(--sdk-text-color-primary);\n  }\n  .gallery-segment.is-active {\n    background: var(--sdk-bg-color);\n    color: var(--sdk-text-color-primary);\n    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n  }\n  .gallery-segment:focus-visible {\n    outline: 2px solid var(--sdk-color-primary);\n    outline-offset: -2px;\n  }\n  .gallery-search {\n    width: 280px;\n    max-width: 100%;\n  }\n  .gallery-search-icon {\n    color: var(--sdk-text-color-secondary);\n    flex-shrink: 0;\n  }\n  .gallery-list {\n    height: auto;\n  }\n  .gallery-app-icon {\n    display: inline-flex;\n    align-items: center;\n    color: var(--sdk-color-primary);\n    margin-top: 3px;\n  }\n  .gallery-list .sdk-object-list-diagnostics {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-xs);\n    margin: 0 0 var(--spacing-md);\n    padding: var(--spacing-sm) var(--spacing-md);\n    border: 1px solid color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 70%);\n    border-radius: var(--radius-md);\n    background: color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 90%);\n    color: var(--sdk-color-warning);\n    font-size: var(--text-sm);\n    line-height: 1.5;\n  }\n  .gallery-empty {\n    display: grid;\n    justify-items: center;\n    gap: var(--spacing-sm);\n    padding: var(--spacing-3xl) var(--spacing-lg);\n    text-align: center;\n    color: var(--sdk-text-color-secondary);\n  }\n  .gallery-empty-icon {\n    color: var(--sdk-text-color-secondary);\n    opacity: 0.75;\n  }\n  .gallery-empty p {\n    margin: 0;\n    font-size: var(--text-sm);\n  }\n  .market-section {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-lg);\n  }\n  .market-action-row {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-sm);\n    flex-wrap: wrap;\n  }\n  .catalog-kind-select {\n    width: 220px;\n    max-width: 100%;\n  }\n  .catalog-source-select {\n    width: 180px;\n    max-width: 100%;\n  }\n  .file-flow {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-lg);\n  }\n  .catalog-versions {\n    border: 1px solid var(--sdk-border-color-lighter);\n    border-radius: var(--radius-md);\n    padding: var(--spacing-sm) var(--spacing-md);\n  }\n  .catalog-versions-summary {\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    font-weight: var(--font-medium);\n    cursor: pointer;\n    user-select: none;\n  }\n  .catalog-versions[open] .catalog-versions-summary {\n    margin-bottom: var(--spacing-sm);\n    color: var(--sdk-text-color-primary);\n  }\n  @container gallery-page (max-width: 34rem) {\n    .gallery-body {\n      padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);\n    }\n    .gallery-search {\n      width: 100%;\n    }\n  }\n</style>\n<div id=\"app\" v-cloak>\n  <section class=\"gallery-page\">\n    <page-header :title=\"t('panel.title')\" :description=\"t('panel.description')\">\n      <template #actions>\n        <sdk-button\n          v-if=\"canMarketChange\"\n          type=\"primary\"\n          data-action=\"market-install-from-file\"\n          @click=\"openFileInstall\"\n        >\n          {{ t(\"market.installFromFile\") }}\n        </sdk-button>\n      </template>\n    </page-header>\n\n    <div class=\"gallery-body\">\n      <div class=\"gallery-content\">\n        <!-- Reads market access outputs (canRead, canChange, source configuration); hidden when empty -->\n        <projection slot=\"marketAccess\"></projection>\n\n        <div v-if=\"showViewSwitch\" class=\"gallery-view-bar\">\n          <nav class=\"gallery-segments\" :aria-label=\"t('view.navLabel')\">\n            <button\n              v-for=\"item in availableViews\"\n              :key=\"item\"\n              type=\"button\"\n              class=\"gallery-segment\"\n              :class=\"{ 'is-active': view === item }\"\n              :aria-pressed=\"view === item\"\n              :data-view=\"item\"\n              @click=\"selectView(item)\"\n            >\n              {{ t(`view.${item}`) }}\n            </button>\n          </nav>\n        </div>\n\n        <!-- Gallery view: application & agent browsing, search and favorites (unchanged) -->\n        <div v-if=\"view === 'gallery'\" class=\"market-section\" data-section=\"gallery\">\n          <div class=\"gallery-toolbar\">\n            <nav class=\"gallery-segments\" :aria-label=\"t('panel.categoriesLabel')\">\n              <button\n                v-for=\"item in categories\"\n                :key=\"item\"\n                type=\"button\"\n                class=\"gallery-segment\"\n                :class=\"{ 'is-active': category === item }\"\n                :aria-pressed=\"category === item\"\n                @click=\"selectCategory(item)\"\n              >\n                {{ t(`panel.category.${item}`) }}\n              </button>\n            </nav>\n            <sdk-input\n              v-model=\"searchText\"\n              class=\"gallery-search\"\n              clearable\n              :placeholder=\"t('panel.searchPlaceholder')\"\n              :aria-label=\"t('panel.searchPlaceholder')\"\n            >\n              <template #prefix>\n                <svg class=\"gallery-search-icon\" viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <circle cx=\"11\" cy=\"11\" r=\"8\"></circle>\n                  <path d=\"m21 21-4.3-4.3\"></path>\n                </svg>\n              </template>\n            </sdk-input>\n          </div>\n\n          <projection\n            ref=\"applicationsRef\"\n            slot=\"applications\"\n            class=\"gallery-list\"\n            @clear-filters=\"clearFilters\"\n          >\n            <template #item-leading=\"{ ref, icon }\">\n              <agent-avatar v-if=\"ref.className === 'platform:AgentDefinition'\" :icon=\"icon\" :size=\"22\"></agent-avatar>\n              <span v-else class=\"gallery-app-icon\">\n                <component :is=\"appIcon(icon ?? 'app-window')\" :size=\"16\"></component>\n              </span>\n            </template>\n            <template #empty>\n              <div class=\"gallery-empty\">\n                <svg v-if=\"filtered\" class=\"gallery-empty-icon\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <circle cx=\"11\" cy=\"11\" r=\"8\"></circle>\n                  <path d=\"m21 21-4.3-4.3\"></path>\n                </svg>\n                <svg v-else class=\"gallery-empty-icon\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"></rect>\n                  <path d=\"M10 4v4\"></path>\n                  <path d=\"M2 8h20\"></path>\n                  <path d=\"M6 4v4\"></path>\n                </svg>\n                <p role=\"status\">{{ t(\"panel.empty\") }}</p>\n                <sdk-button v-if=\"filtered\" text @click=\"clearFilters\">{{ t(\"panel.clear\") }}</sdk-button>\n              </div>\n            </template>\n          </projection>\n        </div>\n\n        <!-- Market view: installable catalog and installed inventory behind one switch -->\n        <div v-if=\"view === 'market'\" class=\"market-section\" data-section=\"market\">\n          <div class=\"gallery-toolbar\">\n            <nav class=\"gallery-segments\" :aria-label=\"t('view.market')\">\n              <button\n                v-for=\"item in marketTabs\"\n                :key=\"item\"\n                type=\"button\"\n                class=\"gallery-segment\"\n                :class=\"{ 'is-active': marketTab === item }\"\n                :aria-pressed=\"marketTab === item\"\n                :data-market-tab=\"item\"\n                @click=\"selectMarketTab(item)\"\n              >\n                {{ t(`market.${item}`) }}\n              </button>\n            </nav>\n            <sdk-button text data-action=\"market-refresh\" @click=\"refreshMarket\">{{ t(\"common.refresh\") }}</sdk-button>\n          </div>\n\n          <template v-if=\"marketTab === 'installable'\">\n            <!-- Catalog entry detail: header, summary, the single version picker and on-demand action forms -->\n            <template v-if=\"catalogEntrySelected\">\n              <div class=\"gallery-toolbar\">\n                <sdk-button data-action=\"catalog-back\" @click=\"closeCatalogDetail\">{{ t(\"common.back\") }}</sdk-button>\n              </div>\n\n              <projection slot=\"catalogHeader\"></projection>\n              <projection slot=\"catalogSummary\"></projection>\n\n              <details v-if=\"hasOtherVersions\" class=\"catalog-versions\" @toggle=\"onVersionsToggle\">\n                <summary class=\"catalog-versions-summary\">{{ t(\"catalog.otherVersions\") }}</summary>\n                <projection\n                  v-if=\"versionsOpened\"\n                  slot=\"catalogVersions\"\n                  class=\"gallery-list\"\n                  @update:selected=\"onCatalogVersionSelected\"\n                ></projection>\n              </details>\n\n              <div class=\"market-action-row\">\n                <sdk-button\n                  v-if=\"canMarketChange\"\n                  type=\"primary\"\n                  data-action=\"catalog-install\"\n                  @click=\"toggleCatalogAction('install')\"\n                >\n                  {{ t(\"catalog.install\") }}\n                </sdk-button>\n                <sdk-button data-action=\"catalog-download\" @click=\"toggleCatalogAction('offline')\">\n                  {{ t(\"catalog.downloadBundle\") }}\n                </sdk-button>\n              </div>\n\n              <section-group v-if=\"catalogAction === 'install'\" :title=\"t('catalog.install')\">\n                <projection slot=\"sourceInstallForm\"></projection>\n                <div class=\"market-action-row\">\n                  <projection slot=\"sourceInstallBtn\" @done=\"onSourceInstallApplied\"></projection>\n                </div>\n              </section-group>\n\n              <section-group v-if=\"catalogAction === 'offline'\" :title=\"t('catalog.downloadBundle')\">\n                <projection slot=\"offlinePlanForm\"></projection>\n                <div class=\"market-action-row\">\n                  <projection slot=\"downloadBundleBtn\" @read=\"onBundleDownloaded\"></projection>\n                </div>\n              </section-group>\n            </template>\n\n            <!-- Catalog browsing: shared search, kind filter and source filter above the merged list -->\n            <template v-else>\n              <div class=\"gallery-toolbar\">\n                <sdk-input\n                  v-model=\"catalogSearchText\"\n                  class=\"gallery-search\"\n                  clearable\n                  :placeholder=\"t('catalog.searchPlaceholder')\"\n                  :aria-label=\"t('catalog.searchPlaceholder')\"\n                />\n                <sdk-select\n                  v-model=\"catalogKindValue\"\n                  class=\"catalog-kind-select\"\n                  :aria-label=\"t('catalog.kindLabel')\"\n                >\n                  <sdk-option\n                    v-for=\"kind in catalogKinds\"\n                    :key=\"kind\"\n                    :value=\"kind\"\n                    :label=\"t(`catalog.kind.${kind}`)\"\n                  ></sdk-option>\n                </sdk-select>\n                <sdk-select\n                  v-if=\"privateSourceConfigured\"\n                  v-model=\"catalogSourceValue\"\n                  class=\"catalog-source-select\"\n                  :aria-label=\"t('catalog.sourceLabel')\"\n                >\n                  <sdk-option\n                    v-for=\"source in catalogSources\"\n                    :key=\"source\"\n                    :value=\"source\"\n                    :label=\"t(`catalog.source.${source}`)\"\n                  ></sdk-option>\n                </sdk-select>\n              </div>\n              <projection\n                ref=\"marketCatalogRef\"\n                slot=\"marketCatalog\"\n                class=\"gallery-list\"\n              ></projection>\n            </template>\n          </template>\n\n          <projection\n            v-else\n            ref=\"marketInventoryRef\"\n            slot=\"marketInventory\"\n            class=\"gallery-list\"\n          ></projection>\n        </div>\n      </div>\n    </div>\n\n    <!-- File install flow: pick archives, then confirm in the same owner form structure as catalog installs -->\n    <sdk-dialog\n      v-model=\"fileDialogOpen\"\n      :title=\"t('market.fileInstallTitle')\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onFileDialogClosed\"\n    >\n      <div v-if=\"fileDialogOpen\" class=\"file-flow\">\n        <section-group\n          :title=\"t('market.stepUploadTitle')\"\n          :description=\"t('market.stepUploadDescription')\"\n        >\n          <projection slot=\"marketPackages\"></projection>\n        </section-group>\n\n        <section-group\n          v-if=\"hasStagedPackages\"\n          :title=\"t('market.stepConfigureTitle')\"\n          :description=\"t('market.stepConfigureDescription')\"\n        >\n          <projection slot=\"installForm\"></projection>\n          <div class=\"market-action-row\">\n            <projection slot=\"marketApply\" @done=\"onInstallApplied\"></projection>\n          </div>\n        </section-group>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
-          "module": "import { computed, ref, watch } from \"vue\";\nimport {\n  appIcon,\n  mountPanel,\n  usePanelContext,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\n/*\n * Built-in application gallery & market panel (rulings 1371 & 1372), simplified to two views:\n * - Gallery: available applications and enabled agents via `platform:Application.available`, unchanged.\n * - Market: one merged installable catalog (`platform:Market.catalog`, `panelRecordQuery` with owner\n *   diagnostics) behind the \"installable\" switch, and the domain installation inventory behind \"installed\".\n * Everything is assembled from official SDK components (`InfoBanner`, `ObjectList`, `FileUploadControl`,\n * `ObjectForm`, `OperationButton`, `SectionGroup`, `PageHeader`); no business data is drawn in the template.\n */\n\nconst CATEGORIES = [\"all\", \"business\", \"agents\", \"build\", \"admin\"];\nconst VIEWS = [\"gallery\", \"market\"];\nconst MARKET_TABS = [\"installable\", \"installed\"];\nconst CATALOG_KINDS = [\"all\", \"application\", \"component-package\", \"skill\", \"identity-plugin\", \"data-adapter\", \"execution-engine-adapter\"];\nconst CATALOG_SOURCES = [\"all\", \"public\", \"private\"];\n\nawait mountPanel({\n  setup() {\n    const { instance, t } = usePanelContext();\n    const values = instance.state.values;\n\n    const applicationsRef = ref(null);\n    const marketCatalogRef = ref(null);\n    const marketInventoryRef = ref(null);\n\n    // ---- Gallery filters (preserved) ----\n    const category = computed(() => {\n      const value = values.value.category;\n      return typeof value === \"string\" && CATEGORIES.includes(value) ? value : \"all\";\n    });\n\n    const searchText = computed({\n      get: () => (typeof values.value.search === \"string\" ? values.value.search : \"\"),\n      set: (value) => {\n        const next = typeof value === \"string\" ? value : \"\";\n        instance.state.set(\"search\", next === \"\" ? null : next);\n      },\n    });\n\n    const filtered = computed(() => category.value !== \"all\" || searchText.value.trim() !== \"\");\n\n    function selectCategory(next) {\n      instance.state.set(\"category\", next);\n    }\n\n    function clearFilters() {\n      instance.state.set(\"category\", \"all\");\n      instance.state.set(\"search\", null);\n    }\n\n    // ---- Permission & readiness outputs from official components ----\n    const canMarketReadOutput = usePanelOutput(\"marketAccess\", \"canRead\");\n    const canMarketChangeOutput = usePanelOutput(\"marketAccess\", \"canChange\");\n    const privateConfiguredOutput = usePanelOutput(\"marketAccess\", \"privateConfigured\");\n    const canMarketRead = computed(() => canMarketReadOutput.value === true);\n    const canMarketChange = computed(() => canMarketChangeOutput.value === true);\n    const canSeeMarket = computed(() => canMarketRead.value || canMarketChange.value);\n    const privateSourceConfigured = computed(() => privateConfiguredOutput.value === true);\n\n    // ---- Top-level view state ----\n    const availableViews = computed(() => {\n      const list = [\"gallery\"];\n      if (canSeeMarket.value) list.push(\"market\");\n      return list;\n    });\n    const showViewSwitch = computed(() => availableViews.value.length > 1);\n\n    const view = computed(() => {\n      const raw = typeof values.value.view === \"string\" && VIEWS.includes(values.value.view) ? values.value.view : \"gallery\";\n      if (raw === \"market\" && canMarketReadOutput.value !== null && canMarketChangeOutput.value !== null && !canSeeMarket.value) {\n        return \"gallery\";\n      }\n      return raw;\n    });\n\n    function selectView(next) {\n      instance.state.set(\"view\", next);\n    }\n\n    // ---- Market tab switch (installable catalog vs installed inventory) ----\n    const marketTab = computed(() => {\n      const raw = values.value.marketTab;\n      return typeof raw === \"string\" && MARKET_TABS.includes(raw) ? raw : \"installable\";\n    });\n\n    function selectMarketTab(next) {\n      instance.state.set(\"marketTab\", next);\n    }\n\n    function refreshMarket() {\n      marketCatalogRef.value?.refresh?.();\n      marketInventoryRef.value?.refresh?.();\n    }\n\n    // ---- Catalog browsing state (public panel state, mirrored by toolbar controls) ----\n    const catalogSearchText = computed({\n      get: () => (typeof values.value.catalogSearch === \"string\" ? values.value.catalogSearch : \"\"),\n      set: (value) => {\n        const next = typeof value === \"string\" ? value : \"\";\n        instance.state.set(\"catalogSearch\", next === \"\" ? null : next);\n      },\n    });\n\n    const catalogKindValue = computed({\n      get: () => {\n        const raw = values.value.catalogKind;\n        return typeof raw === \"string\" && CATALOG_KINDS.includes(raw) ? raw : \"all\";\n      },\n      set: (value) => {\n        instance.state.set(\"catalogKind\", CATALOG_KINDS.includes(value) ? value : \"all\");\n      },\n    });\n\n    const catalogSourceValue = computed({\n      get: () => {\n        const raw = values.value.catalogSource;\n        return typeof raw === \"string\" && CATALOG_SOURCES.includes(raw) ? raw : \"all\";\n      },\n      set: (value) => {\n        instance.state.set(\"catalogSource\", CATALOG_SOURCES.includes(value) ? value : \"all\");\n      },\n    });\n\n    // ---- Catalog entry detail: version picking and on-demand install/offline action sections ----\n    const selectedCatalogEntryKey = computed(() => {\n      const entry = values.value.selectedCatalogEntry;\n      return entry && typeof entry === \"object\" && typeof entry.primaryKey === \"string\" ? entry.primaryKey : null;\n    });\n    const catalogEntrySelected = computed(() => selectedCatalogEntryKey.value !== null);\n\n    const hasOtherVersionsOutput = usePanelOutput(\"catalogHeader\", \"hasOtherVersions\");\n    const hasOtherVersions = computed(() => hasOtherVersionsOutput.value === true);\n\n    const versionsOpened = ref(false);\n    const catalogAction = ref(null); // null | \"install\" | \"offline\"\n\n    // A different entry makes a previously picked version meaningless and the entry-specific form drafts stale.\n    watch(selectedCatalogEntryKey, (next, previous) => {\n      if (next === previous) return;\n      catalogAction.value = null;\n      versionsOpened.value = false;\n      if (values.value.selectedCatalogVersion !== null) {\n        instance.state.set(\"selectedCatalogVersion\", null);\n      }\n      instance.forms.discard(\"sourceInstallForm\");\n      instance.forms.discard(\"offlinePlanForm\");\n    });\n\n    function onVersionsToggle(event) {\n      if (event.target?.open) versionsOpened.value = true;\n    }\n\n    function onCatalogVersionSelected(selection) {\n      instance.state.set(\"selectedCatalogVersion\", selection?.primaryKey ?? null);\n    }\n\n    function toggleCatalogAction(next) {\n      catalogAction.value = catalogAction.value === next ? null : next;\n    }\n\n    function closeCatalogDetail() {\n      catalogAction.value = null;\n      versionsOpened.value = false;\n      instance.forms.discard(\"sourceInstallForm\");\n      instance.forms.discard(\"offlinePlanForm\");\n      instance.state.setState({\n        selectedCatalogEntry: null,\n        selectedCatalogVersion: null,\n      });\n    }\n\n    function onSourceInstallApplied(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      closeCatalogDetail();\n      refreshMarket();\n    }\n\n    function onBundleDownloaded(result) {\n      if (result?.kind === \"file\") {\n        // Clear dirty state once the archive download has succeeded so leaving the detail does not prompt.\n        instance.forms.discard(\"offlinePlanForm\");\n      }\n    }\n\n    // ---- File install flow: stage archives, then confirm in the owner prepare form ----\n    const fileDialogOpen = ref(false);\n    const stagedReceipts = usePanelOutput(\"marketPackages\", \"receipts\");\n    const hasStagedPackages = computed(() => Array.isArray(stagedReceipts.value) && stagedReceipts.value.length > 0);\n\n    function openFileInstall() {\n      instance.state.set(\"activeInstanceId\", null);\n      fileDialogOpen.value = true;\n    }\n\n    function closeFileDialog() {\n      fileDialogOpen.value = false;\n      instance.forms.discard(\"installForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onFileDialogClosed() {\n      instance.forms.discard(\"installForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onInstallApplied(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      closeFileDialog();\n      refreshMarket();\n    }\n\n    return {\n      t,\n      appIcon,\n      applicationsRef,\n      marketCatalogRef,\n      marketInventoryRef,\n      categories: CATEGORIES,\n      category,\n      searchText,\n      filtered,\n      selectCategory,\n      clearFilters,\n      canMarketChange,\n      availableViews,\n      showViewSwitch,\n      view,\n      selectView,\n      marketTabs: MARKET_TABS,\n      marketTab,\n      selectMarketTab,\n      refreshMarket,\n      catalogKinds: CATALOG_KINDS,\n      catalogSources: CATALOG_SOURCES,\n      catalogSearchText,\n      catalogKindValue,\n      catalogSourceValue,\n      privateSourceConfigured,\n      catalogEntrySelected,\n      hasOtherVersions,\n      versionsOpened,\n      catalogAction,\n      onVersionsToggle,\n      onCatalogVersionSelected,\n      toggleCatalogAction,\n      closeCatalogDetail,\n      onSourceInstallApplied,\n      onBundleDownloaded,\n      fileDialogOpen,\n      hasStagedPackages,\n      openFileInstall,\n      onFileDialogClosed,\n      onInstallApplied,\n    };\n  },\n});\n",
+          "html": "<style>\n  [v-cloak] { display: none; }\n  .gallery-page {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    height: 100%;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n    container: gallery-page / inline-size;\n  }\n  .gallery-body {\n    flex: 1 1 auto;\n    min-width: 0;\n    min-height: 0;\n    overflow: auto;\n    padding: var(--page-content-gap, 24px) var(--page-gutter, 24px) var(--spacing-xl, 32px);\n    box-sizing: border-box;\n  }\n  .gallery-content {\n    display: flex;\n    flex-direction: column;\n    gap: var(--page-content-gap, 24px);\n    width: min(100%, 1200px);\n    margin-inline: auto;\n  }\n  .gallery-view-bar {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-md);\n    flex-wrap: wrap;\n    border-bottom: 1px solid var(--sdk-border-color-lighter);\n    padding-bottom: var(--spacing-sm);\n  }\n  .gallery-toolbar {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-md);\n    flex-wrap: wrap;\n  }\n  .gallery-segments {\n    display: flex;\n    align-items: center;\n    flex-wrap: wrap;\n    gap: var(--spacing-xs);\n    box-sizing: border-box;\n    max-inline-size: 100%;\n    padding: var(--spacing-xs);\n    border-radius: var(--radius-md);\n    background: var(--sdk-fill-color-light);\n  }\n  .gallery-segment {\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    gap: var(--spacing-xs);\n    min-height: var(--control-height-sm, 28px);\n    padding: var(--spacing-xs) var(--spacing-md);\n    border: 0;\n    border-radius: var(--radius-sm);\n    background: transparent;\n    color: var(--sdk-text-color-secondary);\n    font: inherit;\n    font-size: var(--text-sm);\n    font-weight: var(--font-medium);\n    cursor: pointer;\n    transition: background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);\n  }\n  .gallery-segment:hover {\n    color: var(--sdk-text-color-primary);\n  }\n  .gallery-segment.is-active {\n    background: var(--sdk-bg-color);\n    color: var(--sdk-text-color-primary);\n    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n  }\n  .gallery-segment:focus-visible {\n    outline: 2px solid var(--sdk-color-primary);\n    outline-offset: -2px;\n  }\n  .gallery-search {\n    width: 280px;\n    max-width: 100%;\n  }\n  .gallery-search-icon {\n    color: var(--sdk-text-color-secondary);\n    flex-shrink: 0;\n  }\n  .gallery-list {\n    height: auto;\n  }\n  .gallery-app-icon {\n    display: inline-flex;\n    align-items: center;\n    color: var(--sdk-color-primary);\n    margin-top: 3px;\n  }\n  .gallery-list .sdk-object-list-diagnostics {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-xs);\n    margin: 0 0 var(--spacing-md);\n    padding: var(--spacing-sm) var(--spacing-md);\n    border: 1px solid color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 70%);\n    border-radius: var(--radius-md);\n    background: color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 90%);\n    color: var(--sdk-color-warning);\n    font-size: var(--text-sm);\n    line-height: 1.5;\n  }\n  .gallery-empty {\n    display: grid;\n    justify-items: center;\n    gap: var(--spacing-sm);\n    padding: var(--spacing-3xl) var(--spacing-lg);\n    text-align: center;\n    color: var(--sdk-text-color-secondary);\n  }\n  .gallery-empty-icon {\n    color: var(--sdk-text-color-secondary);\n    opacity: 0.75;\n  }\n  .gallery-empty p {\n    margin: 0;\n    font-size: var(--text-sm);\n  }\n  .market-section {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-lg);\n  }\n  .market-action-row {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-sm);\n    flex-wrap: wrap;\n  }\n  .catalog-kind-select {\n    width: 220px;\n    max-width: 100%;\n  }\n  .catalog-source-select {\n    width: 180px;\n    max-width: 100%;\n  }\n  .file-flow {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-lg);\n  }\n  .catalog-versions {\n    border: 1px solid var(--sdk-border-color-lighter);\n    border-radius: var(--radius-md);\n    padding: var(--spacing-sm) var(--spacing-md);\n  }\n  .catalog-versions-summary {\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    font-weight: var(--font-medium);\n    cursor: pointer;\n    user-select: none;\n  }\n  .catalog-versions[open] .catalog-versions-summary {\n    margin-bottom: var(--spacing-sm);\n    color: var(--sdk-text-color-primary);\n  }\n  .gallery-maintained-toggle {\n    display: inline-flex;\n    align-items: center;\n    gap: var(--spacing-xs);\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    cursor: pointer;\n    white-space: nowrap;\n  }\n  .uninstall-description {\n    margin: 0;\n    color: var(--sdk-text-color-regular);\n    font-size: var(--text-sm);\n    line-height: 1.6;\n  }\n  @container gallery-page (max-width: 34rem) {\n    .gallery-body {\n      padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);\n    }\n    .gallery-search {\n      width: 100%;\n    }\n  }\n</style>\n<div id=\"app\" v-cloak>\n  <section class=\"gallery-page\">\n    <page-header :title=\"t('panel.title')\" :description=\"t('panel.description')\">\n      <template #actions>\n        <sdk-button\n          v-if=\"canMarketChange\"\n          type=\"primary\"\n          data-action=\"market-install-from-file\"\n          @click=\"openFileInstall\"\n        >\n          {{ t(\"market.installFromFile\") }}\n        </sdk-button>\n      </template>\n    </page-header>\n\n    <div class=\"gallery-body\">\n      <div class=\"gallery-content\">\n        <!-- Reads market access outputs (canRead, canChange, source configuration); hidden when empty -->\n        <projection slot=\"marketAccess\"></projection>\n\n        <div v-if=\"showViewSwitch\" class=\"gallery-view-bar\">\n          <nav class=\"gallery-segments\" :aria-label=\"t('view.navLabel')\">\n            <button\n              v-for=\"item in availableViews\"\n              :key=\"item\"\n              type=\"button\"\n              class=\"gallery-segment\"\n              :class=\"{ 'is-active': view === item }\"\n              :aria-pressed=\"view === item\"\n              :data-view=\"item\"\n              @click=\"selectView(item)\"\n            >\n              {{ t(`view.${item}`) }}\n            </button>\n          </nav>\n        </div>\n\n        <!-- Gallery view: application & agent browsing, search, favorites, and the maintained-application filter -->\n        <div v-if=\"view === 'gallery'\" class=\"market-section\" data-section=\"gallery\">\n          <div class=\"gallery-toolbar\">\n            <nav v-if=\"!maintainedValue\" class=\"gallery-segments\" :aria-label=\"t('panel.categoriesLabel')\">\n              <button\n                v-for=\"item in categories\"\n                :key=\"item\"\n                type=\"button\"\n                class=\"gallery-segment\"\n                :class=\"{ 'is-active': category === item }\"\n                :aria-pressed=\"category === item\"\n                @click=\"selectCategory(item)\"\n              >\n                {{ t(`panel.category.${item}`) }}\n              </button>\n            </nav>\n            <span v-else></span>\n            <div class=\"market-action-row\">\n              <label class=\"gallery-maintained-toggle\">\n                <sdk-switch v-model=\"maintainedValue\" />\n                <span>{{ t(\"panel.maintainedOnly\") }}</span>\n              </label>\n              <sdk-input\n                v-model=\"searchText\"\n                class=\"gallery-search\"\n                clearable\n                :placeholder=\"t('panel.searchPlaceholder')\"\n                :aria-label=\"t('panel.searchPlaceholder')\"\n              >\n                <template #prefix>\n                  <svg class=\"gallery-search-icon\" viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                    <circle cx=\"11\" cy=\"11\" r=\"8\"></circle>\n                    <path d=\"m21 21-4.3-4.3\"></path>\n                  </svg>\n                </template>\n              </sdk-input>\n            </div>\n          </div>\n\n          <projection\n            v-if=\"!maintainedValue\"\n            ref=\"applicationsRef\"\n            slot=\"applications\"\n            class=\"gallery-list\"\n            @clear-filters=\"clearFilters\"\n          >\n            <template #item-leading=\"{ ref, icon }\">\n              <agent-avatar v-if=\"ref.className === 'platform:AgentDefinition'\" :icon=\"icon\" :size=\"22\"></agent-avatar>\n              <span v-else class=\"gallery-app-icon\">\n                <component :is=\"appIcon(icon ?? 'app-window')\" :size=\"16\"></component>\n              </span>\n            </template>\n            <template #empty>\n              <div class=\"gallery-empty\">\n                <svg v-if=\"filtered\" class=\"gallery-empty-icon\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <circle cx=\"11\" cy=\"11\" r=\"8\"></circle>\n                  <path d=\"m21 21-4.3-4.3\"></path>\n                </svg>\n                <svg v-else class=\"gallery-empty-icon\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"></rect>\n                  <path d=\"M10 4v4\"></path>\n                  <path d=\"M2 8h20\"></path>\n                  <path d=\"M6 4v4\"></path>\n                </svg>\n                <p role=\"status\">{{ t(\"panel.empty\") }}</p>\n                <sdk-button v-if=\"filtered\" text @click=\"clearFilters\">{{ t(\"panel.clear\") }}</sdk-button>\n              </div>\n            </template>\n          </projection>\n\n          <!-- Maintainable applications (maintenance permission, not runtime admission): export row menu -->\n          <projection\n            v-else\n            ref=\"maintainableRef\"\n            slot=\"maintainableApps\"\n            class=\"gallery-list\"\n            @row-action=\"onMaintainableRowAction\"\n            @operation-done=\"onMarketMutationDone\"\n          ></projection>\n        </div>\n\n        <!-- Market view: installable catalog and installed inventory behind one switch -->\n        <div v-if=\"view === 'market'\" class=\"market-section\" data-section=\"market\">\n          <div class=\"gallery-toolbar\">\n            <nav class=\"gallery-segments\" :aria-label=\"t('view.market')\">\n              <button\n                v-for=\"item in marketTabs\"\n                :key=\"item\"\n                type=\"button\"\n                class=\"gallery-segment\"\n                :class=\"{ 'is-active': marketTab === item }\"\n                :aria-pressed=\"marketTab === item\"\n                :data-market-tab=\"item\"\n                @click=\"selectMarketTab(item)\"\n              >\n                {{ t(`market.${item}`) }}\n              </button>\n            </nav>\n            <sdk-button text data-action=\"market-refresh\" @click=\"refreshMarket\">{{ t(\"common.refresh\") }}</sdk-button>\n          </div>\n\n          <template v-if=\"marketTab === 'installable'\">\n            <!-- Catalog entry detail: header, summary, the single version picker and on-demand action forms -->\n            <template v-if=\"catalogEntrySelected\">\n              <div class=\"gallery-toolbar\">\n                <sdk-button data-action=\"catalog-back\" @click=\"closeCatalogDetail\">{{ t(\"common.back\") }}</sdk-button>\n              </div>\n\n              <projection slot=\"catalogHeader\"></projection>\n              <projection slot=\"catalogSummary\"></projection>\n\n              <details v-if=\"hasOtherVersions\" class=\"catalog-versions\" @toggle=\"onVersionsToggle\">\n                <summary class=\"catalog-versions-summary\">{{ t(\"catalog.otherVersions\") }}</summary>\n                <projection\n                  v-if=\"versionsOpened\"\n                  slot=\"catalogVersions\"\n                  class=\"gallery-list\"\n                  @update:selected=\"onCatalogVersionSelected\"\n                ></projection>\n              </details>\n\n              <div class=\"market-action-row\">\n                <sdk-button\n                  v-if=\"canMarketChange\"\n                  type=\"primary\"\n                  data-action=\"catalog-install\"\n                  @click=\"toggleCatalogAction('install')\"\n                >\n                  {{ t(\"catalog.install\") }}\n                </sdk-button>\n                <sdk-button data-action=\"catalog-download\" @click=\"toggleCatalogAction('offline')\">\n                  {{ t(\"catalog.downloadBundle\") }}\n                </sdk-button>\n              </div>\n\n              <section-group v-if=\"catalogAction === 'install'\" :title=\"t('catalog.install')\">\n                <projection slot=\"sourceInstallForm\"></projection>\n                <div class=\"market-action-row\">\n                  <projection slot=\"sourceInstallBtn\" @done=\"onSourceInstallApplied\"></projection>\n                </div>\n              </section-group>\n\n              <section-group v-if=\"catalogAction === 'offline'\" :title=\"t('catalog.downloadBundle')\">\n                <projection slot=\"offlinePlanForm\"></projection>\n                <div class=\"market-action-row\">\n                  <projection slot=\"downloadBundleBtn\" @read=\"onBundleDownloaded\"></projection>\n                </div>\n              </section-group>\n            </template>\n\n            <!-- Catalog browsing: shared search, kind filter and source filter above the merged list -->\n            <template v-else>\n              <div class=\"gallery-toolbar\">\n                <sdk-input\n                  v-model=\"catalogSearchText\"\n                  class=\"gallery-search\"\n                  clearable\n                  :placeholder=\"t('catalog.searchPlaceholder')\"\n                  :aria-label=\"t('catalog.searchPlaceholder')\"\n                />\n                <sdk-select\n                  v-model=\"catalogKindValue\"\n                  class=\"catalog-kind-select\"\n                  :aria-label=\"t('catalog.kindLabel')\"\n                >\n                  <sdk-option\n                    v-for=\"kind in catalogKinds\"\n                    :key=\"kind\"\n                    :value=\"kind\"\n                    :label=\"t(`catalog.kind.${kind}`)\"\n                  ></sdk-option>\n                </sdk-select>\n                <sdk-select\n                  v-if=\"privateSourceConfigured\"\n                  v-model=\"catalogSourceValue\"\n                  class=\"catalog-source-select\"\n                  :aria-label=\"t('catalog.sourceLabel')\"\n                >\n                  <sdk-option\n                    v-for=\"source in catalogSources\"\n                    :key=\"source\"\n                    :value=\"source\"\n                    :label=\"t(`catalog.source.${source}`)\"\n                  ></sdk-option>\n                </sdk-select>\n              </div>\n              <projection\n                ref=\"marketCatalogRef\"\n                slot=\"marketCatalog\"\n                class=\"gallery-list\"\n              ></projection>\n            </template>\n          </template>\n\n          <projection\n            v-else\n            ref=\"marketInventoryRef\"\n            slot=\"marketInventory\"\n            class=\"gallery-list\"\n            @row-action=\"onInventoryRowAction\"\n            @operation-done=\"onMarketMutationDone\"\n          ></projection>\n        </div>\n      </div>\n    </div>\n\n    <!-- File install/upgrade flow: pick archives, then confirm in the same owner form structure as catalog installs -->\n    <sdk-dialog\n      v-model=\"fileDialogOpen\"\n      :title=\"fileDialogTitle\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onFileDialogClosed\"\n    >\n      <div v-if=\"fileDialogOpen\" class=\"file-flow\">\n        <section-group\n          :title=\"t('market.stepUploadTitle')\"\n          :description=\"t('market.stepUploadDescription')\"\n        >\n          <projection slot=\"marketPackages\"></projection>\n        </section-group>\n\n        <section-group\n          v-if=\"hasStagedPackages\"\n          :title=\"t('market.stepConfigureTitle')\"\n          :description=\"t('market.stepConfigureDescription')\"\n        >\n          <projection slot=\"installForm\"></projection>\n          <div class=\"market-action-row\">\n            <projection v-if=\"fileUpgradeActive\" slot=\"marketUpgradeApply\" @done=\"onInstallApplied\"></projection>\n            <projection v-else slot=\"marketApply\" @done=\"onInstallApplied\"></projection>\n          </div>\n        </section-group>\n      </div>\n    </sdk-dialog>\n\n    <!-- Instance upgrade flow: the owner prepareUpgrade form, submitted through market.applySource -->\n    <sdk-dialog\n      v-model=\"upgradeDialogOpen\"\n      :title=\"t('market.upgrade')\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onUpgradeDialogClosed\"\n    >\n      <div v-if=\"upgradeDialogOpen\" class=\"file-flow\">\n        <projection slot=\"upgradeForm\"></projection>\n        <div class=\"market-action-row\">\n          <projection slot=\"upgradeApplyBtn\" @done=\"onUpgradeApplied\"></projection>\n        </div>\n      </div>\n    </sdk-dialog>\n\n    <!-- Uninstall confirmation: what will be removed, blocking references with resolution entries -->\n    <sdk-dialog\n      v-model=\"uninstallDialogOpen\"\n      :title=\"t('market.uninstall')\"\n      width=\"860px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onUninstallDialogClosed\"\n    >\n      <div v-if=\"uninstallDialogOpen\" class=\"file-flow\">\n        <p class=\"uninstall-description\">{{ t(\"market.uninstallDescription\") }}</p>\n        <projection slot=\"uninstallPreflight\" class=\"gallery-list\"></projection>\n        <div class=\"market-action-row\">\n          <projection slot=\"marketUninstall\" @done=\"onUninstallDone\"></projection>\n        </div>\n      </div>\n    </sdk-dialog>\n\n    <!-- Export flow: package metadata and input declarations for one maintainable application -->\n    <sdk-dialog\n      v-model=\"exportDialogOpen\"\n      :title=\"t('market.export')\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onExportDialogClosed\"\n    >\n      <div v-if=\"exportDialogOpen\" class=\"file-flow\">\n        <section-group\n          :title=\"t('export.sectionTitle')\"\n          :description=\"t('export.sectionDescription')\"\n        >\n          <projection slot=\"exportForm\"></projection>\n          <div class=\"market-action-row\">\n            <projection slot=\"marketExport\" @read=\"onExportDownloaded\"></projection>\n          </div>\n        </section-group>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
+          "module": "import { computed, ref, watch } from \"vue\";\nimport {\n  appIcon,\n  mountPanel,\n  usePanelContext,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\n/*\n * Built-in application gallery & market panel (rulings 1371 & 1372), simplified to two views:\n * - Gallery: available applications and enabled agents via `platform:Application.available`, unchanged.\n * - Market: one merged installable catalog (`platform:Market.catalog`, `panelRecordQuery` with owner\n *   diagnostics) behind the \"installable\" switch, and the domain installation inventory behind \"installed\".\n * Everything is assembled from official SDK components (`InfoBanner`, `ObjectList`, `FileUploadControl`,\n * `ObjectForm`, `OperationButton`, `SectionGroup`, `PageHeader`); no business data is drawn in the template.\n */\n\nconst CATEGORIES = [\"all\", \"business\", \"agents\", \"build\", \"admin\"];\nconst VIEWS = [\"gallery\", \"market\"];\nconst MARKET_TABS = [\"installable\", \"installed\"];\nconst CATALOG_KINDS = [\"all\", \"application\", \"component-package\", \"skill\", \"identity-plugin\", \"data-adapter\", \"execution-engine-adapter\"];\nconst CATALOG_SOURCES = [\"all\", \"public\", \"private\"];\n\nawait mountPanel({\n  setup() {\n    const { instance, t } = usePanelContext();\n    const values = instance.state.values;\n\n    const applicationsRef = ref(null);\n    const marketCatalogRef = ref(null);\n    const marketInventoryRef = ref(null);\n    const maintainableRef = ref(null);\n\n    // ---- Gallery filters (preserved) ----\n    const category = computed(() => {\n      const value = values.value.category;\n      return typeof value === \"string\" && CATEGORIES.includes(value) ? value : \"all\";\n    });\n\n    const searchText = computed({\n      get: () => (typeof values.value.search === \"string\" ? values.value.search : \"\"),\n      set: (value) => {\n        const next = typeof value === \"string\" ? value : \"\";\n        instance.state.set(\"search\", next === \"\" ? null : next);\n      },\n    });\n\n    const filtered = computed(() => category.value !== \"all\" || searchText.value.trim() !== \"\");\n\n    function selectCategory(next) {\n      instance.state.set(\"category\", next);\n    }\n\n    function clearFilters() {\n      instance.state.set(\"category\", \"all\");\n      instance.state.set(\"search\", null);\n    }\n\n    // ---- Maintained-application filter: switches the gallery list to the maintainable query ----\n    const maintainedValue = computed({\n      get: () => values.value.maintained === true,\n      set: (value) => {\n        instance.state.set(\"maintained\", value === true ? true : null);\n      },\n    });\n\n    // ---- Permission & readiness outputs from official components ----\n    const canMarketReadOutput = usePanelOutput(\"marketAccess\", \"canRead\");\n    const canMarketChangeOutput = usePanelOutput(\"marketAccess\", \"canChange\");\n    const privateConfiguredOutput = usePanelOutput(\"marketAccess\", \"privateConfigured\");\n    const canMarketRead = computed(() => canMarketReadOutput.value === true);\n    const canMarketChange = computed(() => canMarketChangeOutput.value === true);\n    const canSeeMarket = computed(() => canMarketRead.value || canMarketChange.value);\n    const privateSourceConfigured = computed(() => privateConfiguredOutput.value === true);\n\n    // ---- Top-level view state ----\n    const availableViews = computed(() => {\n      const list = [\"gallery\"];\n      if (canSeeMarket.value) list.push(\"market\");\n      return list;\n    });\n    const showViewSwitch = computed(() => availableViews.value.length > 1);\n\n    const view = computed(() => {\n      const raw = typeof values.value.view === \"string\" && VIEWS.includes(values.value.view) ? values.value.view : \"gallery\";\n      if (raw === \"market\" && canMarketReadOutput.value !== null && canMarketChangeOutput.value !== null && !canSeeMarket.value) {\n        return \"gallery\";\n      }\n      return raw;\n    });\n\n    function selectView(next) {\n      instance.state.set(\"view\", next);\n    }\n\n    // ---- Market tab switch (installable catalog vs installed inventory) ----\n    const marketTab = computed(() => {\n      const raw = values.value.marketTab;\n      return typeof raw === \"string\" && MARKET_TABS.includes(raw) ? raw : \"installable\";\n    });\n\n    function selectMarketTab(next) {\n      instance.state.set(\"marketTab\", next);\n    }\n\n    function refreshMarket() {\n      marketCatalogRef.value?.refresh?.();\n      marketInventoryRef.value?.refresh?.();\n    }\n\n    // ---- Catalog browsing state (public panel state, mirrored by toolbar controls) ----\n    const catalogSearchText = computed({\n      get: () => (typeof values.value.catalogSearch === \"string\" ? values.value.catalogSearch : \"\"),\n      set: (value) => {\n        const next = typeof value === \"string\" ? value : \"\";\n        instance.state.set(\"catalogSearch\", next === \"\" ? null : next);\n      },\n    });\n\n    const catalogKindValue = computed({\n      get: () => {\n        const raw = values.value.catalogKind;\n        return typeof raw === \"string\" && CATALOG_KINDS.includes(raw) ? raw : \"all\";\n      },\n      set: (value) => {\n        instance.state.set(\"catalogKind\", CATALOG_KINDS.includes(value) ? value : \"all\");\n      },\n    });\n\n    const catalogSourceValue = computed({\n      get: () => {\n        const raw = values.value.catalogSource;\n        return typeof raw === \"string\" && CATALOG_SOURCES.includes(raw) ? raw : \"all\";\n      },\n      set: (value) => {\n        instance.state.set(\"catalogSource\", CATALOG_SOURCES.includes(value) ? value : \"all\");\n      },\n    });\n\n    // ---- Catalog entry detail: version picking and on-demand install/offline action sections ----\n    const selectedCatalogEntryKey = computed(() => {\n      const entry = values.value.selectedCatalogEntry;\n      return entry && typeof entry === \"object\" && typeof entry.primaryKey === \"string\" ? entry.primaryKey : null;\n    });\n    const catalogEntrySelected = computed(() => selectedCatalogEntryKey.value !== null);\n\n    const hasOtherVersionsOutput = usePanelOutput(\"catalogHeader\", \"hasOtherVersions\");\n    const hasOtherVersions = computed(() => hasOtherVersionsOutput.value === true);\n\n    const versionsOpened = ref(false);\n    const catalogAction = ref(null); // null | \"install\" | \"offline\"\n\n    // A different entry makes a previously picked version meaningless and the entry-specific form drafts stale.\n    watch(selectedCatalogEntryKey, (next, previous) => {\n      if (next === previous) return;\n      catalogAction.value = null;\n      versionsOpened.value = false;\n      if (values.value.selectedCatalogVersion !== null) {\n        instance.state.set(\"selectedCatalogVersion\", null);\n      }\n      instance.forms.discard(\"sourceInstallForm\");\n      instance.forms.discard(\"offlinePlanForm\");\n    });\n\n    function onVersionsToggle(event) {\n      if (event.target?.open) versionsOpened.value = true;\n    }\n\n    function onCatalogVersionSelected(selection) {\n      instance.state.set(\"selectedCatalogVersion\", selection?.primaryKey ?? null);\n    }\n\n    function toggleCatalogAction(next) {\n      catalogAction.value = catalogAction.value === next ? null : next;\n    }\n\n    function closeCatalogDetail() {\n      catalogAction.value = null;\n      versionsOpened.value = false;\n      instance.forms.discard(\"sourceInstallForm\");\n      instance.forms.discard(\"offlinePlanForm\");\n      instance.state.setState({\n        selectedCatalogEntry: null,\n        selectedCatalogVersion: null,\n      });\n    }\n\n    function onSourceInstallApplied(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      closeCatalogDetail();\n      refreshMarket();\n    }\n\n    function onBundleDownloaded(result) {\n      if (result?.kind === \"file\") {\n        // Clear dirty state once the archive download has succeeded so leaving the detail does not prompt.\n        instance.forms.discard(\"offlinePlanForm\");\n      }\n    }\n\n    // ---- Instance flows: upgrade (source or file) and uninstall, all keyed by activeInstanceId ----\n    const upgradeDialogOpen = ref(false);\n    const uninstallDialogOpen = ref(false);\n\n    const activeInstanceIdValue = computed(() =>\n      typeof values.value.activeInstanceId === \"string\" && values.value.activeInstanceId\n        ? values.value.activeInstanceId\n        : null,\n    );\n\n    function openUpgradeDialog(installationRef) {\n      if (!installationRef?.primaryKey) return;\n      instance.state.set(\"activeInstanceId\", installationRef.primaryKey);\n      upgradeDialogOpen.value = true;\n    }\n\n    function closeUpgradeDialog() {\n      upgradeDialogOpen.value = false;\n      instance.forms.discard(\"upgradeForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUpgradeDialogClosed() {\n      instance.forms.discard(\"upgradeForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUpgradeApplied(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      closeUpgradeDialog();\n      refreshMarket();\n    }\n\n    function openUninstallDialog(installationRef) {\n      if (!installationRef?.primaryKey) return;\n      instance.state.set(\"activeInstanceId\", installationRef.primaryKey);\n      uninstallDialogOpen.value = true;\n    }\n\n    function closeUninstallDialog() {\n      uninstallDialogOpen.value = false;\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUninstallDialogClosed() {\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUninstallDone(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      closeUninstallDialog();\n      refreshMarket();\n    }\n\n    function onMarketMutationDone() {\n      refreshMarket();\n      maintainableRef.value?.refresh?.();\n    }\n\n    function onInventoryRowAction({ id, ref: rowRef }) {\n      if (id === \"upgrade\") openUpgradeDialog(rowRef);\n      else if (id === \"upgradeFile\") openFileUpgrade(rowRef);\n      else if (id === \"uninstall\") openUninstallDialog(rowRef);\n    }\n\n    // ---- File install/upgrade flow: stage archives, then confirm in the owner prepare form ----\n    const fileDialogOpen = ref(false);\n    const stagedReceipts = usePanelOutput(\"marketPackages\", \"receipts\");\n    const hasStagedPackages = computed(() => Array.isArray(stagedReceipts.value) && stagedReceipts.value.length > 0);\n    const fileUpgradeActive = computed(() => activeInstanceIdValue.value !== null);\n    const fileDialogTitle = computed(() => fileUpgradeActive.value ? t(\"market.upgradeFile\") : t(\"market.fileInstallTitle\"));\n\n    function openFileInstall() {\n      instance.state.set(\"activeInstanceId\", null);\n      fileDialogOpen.value = true;\n    }\n\n    function openFileUpgrade(installationRef) {\n      if (!installationRef?.primaryKey) return;\n      instance.state.set(\"activeInstanceId\", installationRef.primaryKey);\n      fileDialogOpen.value = true;\n    }\n\n    function closeFileDialog() {\n      fileDialogOpen.value = false;\n      instance.forms.discard(\"installForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onFileDialogClosed() {\n      instance.forms.discard(\"installForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onInstallApplied(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      closeFileDialog();\n      refreshMarket();\n    }\n\n    // ---- Export flow: one maintainable application's package metadata, downloaded as a ZIP archive ----\n    const exportDialogOpen = ref(false);\n\n    function openExportDialog(appRef) {\n      if (!appRef?.primaryKey) return;\n      const target = { className: \"platform:Application\", primaryKey: appRef.primaryKey };\n      instance.state.setState({\n        exportApp: target,\n        exportAppId: appRef.primaryKey,\n      });\n      exportDialogOpen.value = true;\n    }\n\n    function closeExportDialog() {\n      exportDialogOpen.value = false;\n      instance.forms.discard(\"exportForm\");\n      instance.state.setState({\n        exportApp: null,\n        exportAppId: null,\n      });\n    }\n\n    function onExportDialogClosed() {\n      instance.forms.discard(\"exportForm\");\n      instance.state.setState({\n        exportApp: null,\n        exportAppId: null,\n      });\n    }\n\n    function onMaintainableRowAction({ id, ref: rowRef }) {\n      if (id === \"export\") openExportDialog(rowRef);\n    }\n\n    function onExportDownloaded(result) {\n      if (result?.kind === \"file\") {\n        // Clear dirty state once the archive download has succeeded so closing does not prompt.\n        instance.forms.discard(\"exportForm\");\n        closeExportDialog();\n      }\n    }\n\n    return {\n      t,\n      appIcon,\n      applicationsRef,\n      marketCatalogRef,\n      marketInventoryRef,\n      maintainableRef,\n      categories: CATEGORIES,\n      category,\n      searchText,\n      filtered,\n      selectCategory,\n      clearFilters,\n      maintainedValue,\n      canMarketChange,\n      availableViews,\n      showViewSwitch,\n      view,\n      selectView,\n      marketTabs: MARKET_TABS,\n      marketTab,\n      selectMarketTab,\n      refreshMarket,\n      catalogKinds: CATALOG_KINDS,\n      catalogSources: CATALOG_SOURCES,\n      catalogSearchText,\n      catalogKindValue,\n      catalogSourceValue,\n      privateSourceConfigured,\n      catalogEntrySelected,\n      hasOtherVersions,\n      versionsOpened,\n      catalogAction,\n      onVersionsToggle,\n      onCatalogVersionSelected,\n      toggleCatalogAction,\n      closeCatalogDetail,\n      onSourceInstallApplied,\n      onBundleDownloaded,\n      upgradeDialogOpen,\n      uninstallDialogOpen,\n      onInventoryRowAction,\n      onUpgradeDialogClosed,\n      onUpgradeApplied,\n      onUninstallDialogClosed,\n      onUninstallDone,\n      onMarketMutationDone,\n      fileDialogOpen,\n      hasStagedPackages,\n      fileUpgradeActive,\n      fileDialogTitle,\n      openFileInstall,\n      onFileDialogClosed,\n      onInstallApplied,\n      exportDialogOpen,\n      onMaintainableRowAction,\n      onExportDialogClosed,\n      onExportDownloaded,\n    };\n  },\n});\n",
           "recipes": "# Application Gallery & Market Panel Recipes\n\nThis panel combines the workspace Application Gallery with the simplified Market experience in exactly two views — \"gallery\" and \"market\" — assembled strictly from official SDK components (rulings 1371 & 1372).\n\n## Members\n\n- `applications` (`ObjectList`, `platform:Application.available`): Preserved default gallery showing available applications and enabled agents with category filtering (`all`, `business`, `agents`, `build`, `admin`), search, favorites, and app-owned agents.\n- `marketAccess` (`InfoBanner`, `platform:Market.access`, `hideWhenEmpty: true`): Reads `canRead`, `canChange`, `publicConfigured` and `privateConfigured` outputs without drawing a banner when empty; surfaces read failures in place. The private source filter only renders when `privateConfigured` is true.\n- `marketCatalog` (`ObjectList`, `platform:Market.catalog`): The merged installable catalog of every configured source (read param `source` from `catalogSource` state: `all` / `public` / `private`, `search` from `catalogSearch`, `kind` from `catalogKind`). Per-source failures render as the list's built-in `panelRecordQuery` diagnostics line. Rows carry owner `valueLabels`/`tones` for `kind`, `source`, `compatible`, `status` and the `installedSummary` installation fact.\n- `marketInventory` (`ObjectList`, `platform:Market.inventory`): Lists domain installations with `id`, `version`, `sourceLevel`, `acquisition`, `platformRange`, and `products`; owner `subtitle` distinguishes multiple instances of one package.\n- `marketPackages` (`FileUploadControl`, stage-only `upload` anchored on `marketApply.apply` at `/packages`): Stages 1–16 ZIP archives (up to 256 MiB total, offline bundle archives accepted directly) and publishes opaque `receipts` output (`upload-receipts`). Placed inside the file install dialog.\n- `installForm` (`ObjectForm`, `createForm` bound to `platform:Market.prepare`): Mounted only when `marketPackages.receipts` is non-empty, separated by `SectionGroup` inside the dialog. Accepts `packages` from `marketPackages.receipts` and optional `instanceId` from `activeInstanceId` (null for plain installs); re-reads automatically on `refreshOnChange` fields.\n- `marketApply` (`OperationButton`, `market.apply`, `draft: \"installForm\"`): Submits the prepared form draft (\"install and publish\"); owner refusals render on `installForm`.\n",
           "messages": {
             "zh-CN": {
@@ -3151,7 +3191,6 @@
               "market.installed": "已安装",
               "market.installFromFile": "从文件安装",
               "market.fileInstallTitle": "从文件安装",
-              "market.fileUpgradeTitle": "使用文件升级：{label}",
               "market.stepUploadTitle": "1. 选择安装包文件",
               "market.stepUploadDescription": "一次可选择 1 至 16 个市场 ZIP 包（合计不超过 256 MiB）；可直接选择离线组合包，含依赖包时一并上传。",
               "market.choosePackages": "选择 ZIP 包",
@@ -3173,8 +3212,6 @@
               "market.export": "导出",
               "market.managedTag": "市场托管",
               "market.localTag": "本地维护",
-              "market.upgradeTitle": "升级：{label}",
-              "market.uninstallTitle": "卸载：{label}",
               "market.uninstallDescription": "卸载将移除下列内容；列出的阻断项须先在对应位置解除。",
               "market.uninstallConfirm": "确认卸载",
               "market.uninstallEmpty": "未发现需要列出的引用或移除项",
@@ -3211,7 +3248,6 @@
               "maintain.colName": "应用名称",
               "maintain.colSource": "来源",
               "maintain.colManaged": "维护方式",
-              "export.heading": "导出：{label}",
               "export.sectionTitle": "填写安装包元数据与输入声明",
               "export.sectionDescription": "确认包标识、版本及每个输入是必需还是可选（可选输入将在缺失时停用对应能力）。",
               "export.submit": "导出安装包"
@@ -3240,7 +3276,6 @@
               "market.installed": "Installed",
               "market.installFromFile": "Install from file",
               "market.fileInstallTitle": "Install from file",
-              "market.fileUpgradeTitle": "Upgrade from file: {label}",
               "market.stepUploadTitle": "1. Choose package archive(s)",
               "market.stepUploadDescription": "Select 1 to 16 market ZIP archives (up to 256 MiB total); offline bundle archives are accepted directly, include dependency packages together.",
               "market.choosePackages": "Choose ZIP archive(s)",
@@ -3262,8 +3297,6 @@
               "market.export": "Export",
               "market.managedTag": "Managed by market",
               "market.localTag": "Local maintenance",
-              "market.upgradeTitle": "Upgrade: {label}",
-              "market.uninstallTitle": "Uninstall: {label}",
               "market.uninstallDescription": "Uninstalling removes the items listed below; blocking references must be resolved where they are used first.",
               "market.uninstallConfirm": "Confirm uninstall",
               "market.uninstallEmpty": "No references or removals to list",
@@ -3300,7 +3333,6 @@
               "maintain.colName": "Application",
               "maintain.colSource": "Source",
               "maintain.colManaged": "Maintenance",
-              "export.heading": "Export: {label}",
               "export.sectionTitle": "Package metadata and input declarations",
               "export.sectionDescription": "Confirm package identity, version, and whether each input is required or optional.",
               "export.submit": "Export package"
@@ -3329,7 +3361,6 @@
               "market.installed": "已安裝",
               "market.installFromFile": "從檔案安裝",
               "market.fileInstallTitle": "從檔案安裝",
-              "market.fileUpgradeTitle": "使用檔案升級：{label}",
               "market.stepUploadTitle": "1. 選擇安裝包檔案",
               "market.stepUploadDescription": "一次可選擇 1 至 16 個市場 ZIP 包（合計不超過 256 MiB）；可直接選擇離線組合包，含依賴包時一併上傳。",
               "market.choosePackages": "選擇 ZIP 包",
@@ -3351,8 +3382,6 @@
               "market.export": "匯出",
               "market.managedTag": "市場託管",
               "market.localTag": "本地維護",
-              "market.upgradeTitle": "升級：{label}",
-              "market.uninstallTitle": "解除安裝：{label}",
               "market.uninstallDescription": "解除安裝將移除下列內容；列出的阻斷項須先在對應位置解除。",
               "market.uninstallConfirm": "確認解除安裝",
               "market.uninstallEmpty": "未發現需要列出的引用或移除項",
@@ -3389,7 +3418,6 @@
               "maintain.colName": "應用名稱",
               "maintain.colSource": "來源",
               "maintain.colManaged": "維護方式",
-              "export.heading": "匯出：{label}",
               "export.sectionTitle": "填寫安裝包元資料與輸入聲明",
               "export.sectionDescription": "確認包標識、版本及每個輸入是必需還是可選（可選輸入將在缺失時停用對應能力）。",
               "export.submit": "匯出安裝包"
@@ -3418,7 +3446,6 @@
               "market.installed": "インストール済み",
               "market.installFromFile": "ファイルからインストール",
               "market.fileInstallTitle": "ファイルからインストール",
-              "market.fileUpgradeTitle": "ファイルでアップグレード：{label}",
               "market.stepUploadTitle": "1. パッケージファイルを選択",
               "market.stepUploadDescription": "マーケット ZIP パッケージを 1〜16 個選択できます（合計 256 MiB まで）。オフライン bundle を直接選択でき、依存パッケージは一緒にアップロードしてください。",
               "market.choosePackages": "ZIP パッケージを選択",
@@ -3440,8 +3467,6 @@
               "market.export": "エクスポート",
               "market.managedTag": "マーケット管理",
               "market.localTag": "ローカルメンテナンス",
-              "market.upgradeTitle": "アップグレード：{label}",
-              "market.uninstallTitle": "アンインストール：{label}",
               "market.uninstallDescription": "アンインストールすると以下の内容が削除されます。ブロック中の参照は先に使用箇所で解除してください。",
               "market.uninstallConfirm": "アンインストールを確定",
               "market.uninstallEmpty": "表示する参照や削除対象はありません",
@@ -3478,7 +3503,6 @@
               "maintain.colName": "アプリケーション名",
               "maintain.colSource": "ソース",
               "maintain.colManaged": "メンテナンス",
-              "export.heading": "エクスポート：{label}",
               "export.sectionTitle": "パッケージメタデータと入力宣言",
               "export.sectionDescription": "パッケージ識別子、バージョン、各入力が必須か任意かを確認してください。",
               "export.submit": "パッケージをエクスポート"
@@ -3507,7 +3531,6 @@
               "market.installed": "Installiert",
               "market.installFromFile": "Aus Datei installieren",
               "market.fileInstallTitle": "Aus Datei installieren",
-              "market.fileUpgradeTitle": "Aus Datei aktualisieren: {label}",
               "market.stepUploadTitle": "1. Paketdateien auswählen",
               "market.stepUploadDescription": "Wählen Sie 1 bis 16 Markt-ZIP-Pakete (insgesamt bis zu 256 MiB); Offline-Bundle-Archive werden direkt akzeptiert, Abhängigkeitspakete gemeinsam hochladen.",
               "market.choosePackages": "ZIP-Pakete auswählen",
@@ -3529,8 +3552,6 @@
               "market.export": "Exportieren",
               "market.managedTag": "Marktverwaltet",
               "market.localTag": "Lokale Wartung",
-              "market.upgradeTitle": "Aktualisieren: {label}",
-              "market.uninstallTitle": "Deinstallieren: {label}",
               "market.uninstallDescription": "Die Deinstallation entfernt die unten aufgeführten Inhalte; blockierende Verweise müssen zuerst an ihrem Verwendungsort gelöst werden.",
               "market.uninstallConfirm": "Deinstallation bestätigen",
               "market.uninstallEmpty": "Keine Verweise oder Entfernungen aufzulisten",
@@ -3567,7 +3588,6 @@
               "maintain.colName": "Anwendung",
               "maintain.colSource": "Quelle",
               "maintain.colManaged": "Wartung",
-              "export.heading": "Exportieren: {label}",
               "export.sectionTitle": "Paketmetadaten und Eingabedeklarationen",
               "export.sectionDescription": "Paketkennung, Version und ob jede Eingabe erforderlich oder optional ist, bestätigen.",
               "export.submit": "Paket exportieren"
@@ -3596,7 +3616,6 @@
               "market.installed": "Installés",
               "market.installFromFile": "Installer depuis un fichier",
               "market.fileInstallTitle": "Installer depuis un fichier",
-              "market.fileUpgradeTitle": "Mettre à niveau depuis un fichier : {label}",
               "market.stepUploadTitle": "1. Choisir les fichiers de paquet",
               "market.stepUploadDescription": "Sélectionnez 1 à 16 archives ZIP de marché (256 Mio au total maximum) ; les archives de bundle hors ligne sont acceptées directement, incluez les dépendances ensemble.",
               "market.choosePackages": "Choisir des archives ZIP",
@@ -3618,8 +3637,6 @@
               "market.export": "Exporter",
               "market.managedTag": "Géré par le marché",
               "market.localTag": "Maintenance locale",
-              "market.upgradeTitle": "Mettre à niveau : {label}",
-              "market.uninstallTitle": "Désinstaller : {label}",
               "market.uninstallDescription": "La désinstallation supprime les éléments listés ci-dessous ; les références bloquantes doivent d'abord être résolues là où elles sont utilisées.",
               "market.uninstallConfirm": "Confirmer la désinstallation",
               "market.uninstallEmpty": "Aucune référence ni suppression à lister",
@@ -3656,7 +3673,6 @@
               "maintain.colName": "Application",
               "maintain.colSource": "Source",
               "maintain.colManaged": "Maintenance",
-              "export.heading": "Exporter : {label}",
               "export.sectionTitle": "Métadonnées du paquet et déclarations d'entrées",
               "export.sectionDescription": "Confirmez l'identifiant du paquet, la version et le caractère requis ou facultatif de chaque entrée.",
               "export.submit": "Exporter le paquet"
@@ -3685,7 +3701,6 @@
               "market.installed": "Installati",
               "market.installFromFile": "Installa da file",
               "market.fileInstallTitle": "Installa da file",
-              "market.fileUpgradeTitle": "Aggiorna da file: {label}",
               "market.stepUploadTitle": "1. Scegli i file del pacchetto",
               "market.stepUploadDescription": "Seleziona da 1 a 16 archivi ZIP di mercato (fino a 256 MiB totali); gli archivi bundle offline sono accettati direttamente, carica insieme i pacchetti dipendenti.",
               "market.choosePackages": "Scegli archivi ZIP",
@@ -3707,8 +3722,6 @@
               "market.export": "Esporta",
               "market.managedTag": "Gestito dal mercato",
               "market.localTag": "Manutenzione locale",
-              "market.upgradeTitle": "Aggiorna: {label}",
-              "market.uninstallTitle": "Disinstalla: {label}",
               "market.uninstallDescription": "La disinstallazione rimuove gli elementi elencati di seguito; i riferimenti bloccanti devono prima essere risolti dove sono utilizzati.",
               "market.uninstallConfirm": "Conferma disinstallazione",
               "market.uninstallEmpty": "Nessun riferimento o rimozione da elencare",
@@ -3745,7 +3758,6 @@
               "maintain.colName": "Applicazione",
               "maintain.colSource": "Origine",
               "maintain.colManaged": "Manutenzione",
-              "export.heading": "Esporta: {label}",
               "export.sectionTitle": "Metadati del pacchetto e dichiarazioni degli input",
               "export.sectionDescription": "Conferma ID del pacchetto, versione e se ogni input è obbligatorio o facoltativo.",
               "export.submit": "Esporta pacchetto"
@@ -3774,7 +3786,6 @@
               "market.installed": "مثبَّت",
               "market.installFromFile": "التثبيت من ملف",
               "market.fileInstallTitle": "التثبيت من ملف",
-              "market.fileUpgradeTitle": "الترقية من ملف: {label}",
               "market.stepUploadTitle": "1. اختيار ملفات الحزمة",
               "market.stepUploadDescription": "اختر من 1 إلى 16 ملف ZIP للسوق (بإجمالي لا يتجاوز 256 MiB)؛ تُقبل حزم الأرشيف دون اتصال مباشرة، وأدرج حزم التبعيات معاً.",
               "market.choosePackages": "اختيار ملفات ZIP",
@@ -3796,8 +3807,6 @@
               "market.export": "تصدير",
               "market.managedTag": "مُدار عبر السوق",
               "market.localTag": "صيانة محلية",
-              "market.upgradeTitle": "ترقية: {label}",
-              "market.uninstallTitle": "إزالة التثبيت: {label}",
               "market.uninstallDescription": "إزالة التثبيت ستحذف العناصر المدرجة أدناه؛ يجب أولاً معالجة المراجع المانعة في مواضع استخدامها.",
               "market.uninstallConfirm": "تأكيد إزالة التثبيت",
               "market.uninstallEmpty": "لا توجد مراجع أو عناصر إزالة لعرضها",
@@ -3834,7 +3843,6 @@
               "maintain.colName": "التطبيق",
               "maintain.colSource": "المصدر",
               "maintain.colManaged": "الصيانة",
-              "export.heading": "تصدير: {label}",
               "export.sectionTitle": "بيانات الحزمة وإعلان المدخلات",
               "export.sectionDescription": "أكّد معرّف الحزمة والإصدار وما إذا كان كل مدخل مطلوباً أم اختيارياً.",
               "export.submit": "تصدير الحزمة"
@@ -3936,6 +3944,33 @@
               },
               "personal": false,
               "deepLink": true,
+              "external": false
+            },
+            "maintained": {
+              "type": {
+                "kind": "scalar",
+                "type": "boolean"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "exportApp": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:Application"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "exportAppId": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": false,
               "external": false
             }
           },
@@ -4117,6 +4152,95 @@
                   },
                   "parameters": {
                     "fields": {}
+                  }
+                }
+              }
+            },
+            "upgradeForm": {
+              "target": {
+                "projectionId": "builtin-product-0f3f44f5-feff-4e62-bee6-d50b515aa6f7"
+              },
+              "inputs": {
+                "instanceId": {
+                  "state": "activeInstanceId"
+                }
+              }
+            },
+            "upgradeApplyBtn": {
+              "target": {
+                "projectionId": "builtin-product-fdf37e26-f8d6-4f5b-8eeb-d110ec0a7bdb"
+              },
+              "operationDrafts": {
+                "applySource": {
+                  "slot": "upgradeForm"
+                }
+              }
+            },
+            "marketUpgradeApply": {
+              "target": {
+                "projectionId": "builtin-product-614a3576-61a1-414f-a4d3-49e24a5e708f"
+              },
+              "operationDrafts": {
+                "apply": {
+                  "slot": "installForm"
+                }
+              }
+            },
+            "uninstallPreflight": {
+              "target": {
+                "projectionId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0106"
+              },
+              "inputs": {
+                "instanceId": {
+                  "state": "activeInstanceId"
+                }
+              }
+            },
+            "marketUninstall": {
+              "target": {
+                "projectionId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0107"
+              },
+              "inputs": {
+                "instanceId": {
+                  "state": "activeInstanceId"
+                }
+              }
+            },
+            "maintainableApps": {
+              "target": {
+                "projectionId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0108"
+              },
+              "inputs": {
+                "search": {
+                  "state": "search"
+                }
+              }
+            },
+            "exportForm": {
+              "target": {
+                "projectionId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0109"
+              },
+              "inputs": {
+                "target": {
+                  "state": "exportApp"
+                }
+              }
+            },
+            "marketExport": {
+              "target": {
+                "projectionId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0110"
+              },
+              "readOperationInputs": {
+                "exportApplication": {
+                  "draft": {
+                    "slot": "exportForm"
+                  },
+                  "parameters": {
+                    "fields": {
+                      "appId": {
+                        "state": "exportAppId"
+                      }
+                    }
                   }
                 }
               }
@@ -35471,6 +35595,56 @@
     },
     {
       "kind": "PROJECTION",
+      "id": "builtin-product-0f3f44f5-feff-4e62-bee6-d50b515aa6f7",
+      "name": "Upgrade installation form",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Market",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {
+          "instanceId": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "createForm": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Market"
+              }
+            },
+            "read": "prepareUpgrade",
+            "params": {
+              "instanceId": {
+                "input": "instanceId"
+              }
+            }
+          }
+        },
+        "config": {
+          "mode": "create",
+          "actions": "none"
+        },
+        "name": "Upgrade installation form",
+        "description": "Owner-declared form for upgrading one installed instance to a newer source release, keeping valid inputs and grants.",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
       "id": "builtin-product-10dcbc3b-8d8f-4281-9637-59e97f7378cb",
       "name": "attributes",
       "references": [
@@ -40335,6 +40509,44 @@
         },
         "name": "form",
         "description": "form",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-614a3576-61a1-414f-a4d3-49e24a5e708f",
+      "name": "Apply file upgrade",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Market",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:OperationButton",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "apply": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "market.apply"
+            }
+          }
+        },
+        "config": {
+          "type": "primary",
+          "labelKey": "market.upgradeConfirm"
+        },
+        "name": "Apply file upgrade",
+        "description": "Submits the prepared file upgrade form draft to market.apply.",
         "visibility": "platform"
       }
     },
@@ -48127,6 +48339,17 @@
             "params": {}
           }
         },
+        "operations": {
+          "localMaintenance": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "market.localMaintenance"
+            },
+            "target": {
+              "row": true
+            }
+          }
+        },
         "config": {
           "searchable": true,
           "searchFields": [
@@ -48140,6 +48363,39 @@
           "showFooter": false,
           "actionErrorPlacement": "top",
           "emptyText": "market.emptyInstallations",
+          "rowActions": {
+            "width": 260,
+            "fixed": "right",
+            "align": "right",
+            "maxVisible": 2,
+            "items": [
+              {
+                "kind": "local",
+                "id": "upgrade",
+                "labelKey": "market.upgrade",
+                "availabilityOperation": "upgradeApplyBtn.applySource"
+              },
+              {
+                "kind": "local",
+                "id": "upgradeFile",
+                "labelKey": "market.upgradeFile",
+                "availabilityOperation": "marketUpgradeApply.apply"
+              },
+              {
+                "kind": "operation",
+                "operation": "localMaintenance",
+                "labelKey": "market.transferLocal",
+                "tone": "warning"
+              },
+              {
+                "kind": "local",
+                "id": "uninstall",
+                "labelKey": "market.uninstall",
+                "tone": "danger",
+                "availabilityOperation": "marketUninstall.uninstall"
+              }
+            ]
+          },
           "columns": [
             {
               "key": "title",
@@ -48305,6 +48561,344 @@
         },
         "name": "Apply market packages",
         "description": "Submits the prepared install form draft to market.apply.",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0106",
+      "name": "Uninstall preflight",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Market",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {
+          "instanceId": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Market"
+              }
+            },
+            "read": "uninstallPreflight",
+            "params": {
+              "instanceId": {
+                "input": "instanceId"
+              }
+            }
+          }
+        },
+        "config": {
+          "searchable": false,
+          "showFooter": false,
+          "emptyText": "market.uninstallEmpty",
+          "columns": [
+            {
+              "key": "category",
+              "labelKey": "market.colCategory",
+              "kind": "tag",
+              "width": 110
+            },
+            {
+              "key": "usePoint",
+              "labelKey": "market.colUsePoint",
+              "minWidth": 160,
+              "wrap": true
+            },
+            {
+              "key": "problem",
+              "labelKey": "market.colProblem",
+              "minWidth": 200,
+              "wrap": true
+            },
+            {
+              "key": "location",
+              "labelKey": "market.colLocation",
+              "kind": "reference",
+              "minWidth": 160
+            },
+            {
+              "key": "resolution",
+              "labelKey": "market.colResolution",
+              "minWidth": 200,
+              "wrap": true
+            }
+          ]
+        },
+        "name": "Uninstall preflight",
+        "description": "Lists removals, blocking references with resolutions and clickable locations, and non-blocking impacts inside the uninstall confirmation dialog.",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0107",
+      "name": "Confirm uninstall",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Market",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:OperationButton",
+        "inputs": {
+          "instanceId": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "uninstall": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "market.uninstall"
+            },
+            "params": {
+              "instanceId": {
+                "input": "instanceId"
+              }
+            }
+          }
+        },
+        "config": {
+          "type": "danger",
+          "labelKey": "market.uninstallConfirm"
+        },
+        "name": "Confirm uninstall",
+        "description": "Removes the selected market installation after preflight review.",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0108",
+      "name": "Maintainable applications",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Application",
+          "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Market",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {
+          "search": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Application"
+              }
+            },
+            "read": "query",
+            "params": {
+              "scope": {
+                "literal": "maintainable"
+              },
+              "search": {
+                "input": "search"
+              }
+            }
+          }
+        },
+        "operations": {
+          "localMaintenance": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "market.localMaintenance"
+            },
+            "target": {
+              "row": true
+            }
+          }
+        },
+        "config": {
+          "searchable": false,
+          "fallbackToFirst": false,
+          "showFooter": true,
+          "actionErrorPlacement": "top",
+          "emptyText": "maintain.empty",
+          "rowActions": {
+            "width": 200,
+            "fixed": "right",
+            "align": "right",
+            "maxVisible": 2,
+            "items": [
+              {
+                "kind": "local",
+                "id": "export",
+                "labelKey": "market.export"
+              },
+              {
+                "kind": "operation",
+                "operation": "localMaintenance",
+                "labelKey": "market.transferLocal",
+                "tone": "warning",
+                "when": {
+                  "field": "managed",
+                  "equals": true
+                }
+              }
+            ]
+          },
+          "columns": [
+            {
+              "key": "label",
+              "labelKey": "maintain.colName",
+              "subtitleKey": "id",
+              "iconKey": "icon",
+              "minWidth": 220
+            },
+            {
+              "key": "source",
+              "labelKey": "maintain.colSource",
+              "kind": "tag",
+              "width": 110
+            },
+            {
+              "key": "managed",
+              "labelKey": "maintain.colManaged",
+              "kind": "tag",
+              "width": 140,
+              "valueMap": {
+                "true": {
+                  "labelKey": "market.managedTag"
+                },
+                "false": {
+                  "labelKey": "market.localTag"
+                }
+              }
+            }
+          ]
+        },
+        "name": "Maintainable applications",
+        "description": "Lists applications the current reader may maintain, filtered by the gallery-maintained switch, with export and local maintenance row actions.",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0109",
+      "name": "Export application package form",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Application",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:Application"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "form": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "marketExport",
+            "params": {}
+          }
+        },
+        "config": {
+          "mode": "edit",
+          "actions": "none"
+        },
+        "name": "Export application package form",
+        "description": "Owner-declared form for market package metadata and required or optional input declarations.",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0110",
+      "name": "Download market package",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Market",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:OperationButton",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "exportApplication": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "market.exportApplication"
+            }
+          }
+        },
+        "config": {
+          "type": "primary",
+          "labelKey": "export.submit"
+        },
+        "name": "Download market package",
+        "description": "Submits the export form draft and downloads a publishable ZIP archive.",
         "visibility": "platform"
       }
     },
@@ -61865,6 +62459,44 @@
         "config": {},
         "name": "指标视图权限",
         "description": "集中查看与管理选中指标视图的本域全员状态与关联对象策略。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-fdf37e26-f8d6-4f5b-8eeb-d110ec0a7bdb",
+      "name": "Apply installation upgrade",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Market",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:OperationButton",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "applySource": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "market.applySource"
+            }
+          }
+        },
+        "config": {
+          "type": "primary",
+          "labelKey": "market.upgradeConfirm"
+        },
+        "name": "Apply installation upgrade",
+        "description": "Submits the prepared upgrade form draft to market.applySource.",
         "visibility": "platform"
       }
     },

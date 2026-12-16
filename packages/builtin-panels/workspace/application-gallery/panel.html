@@ -167,6 +167,21 @@
     margin-bottom: var(--spacing-sm);
     color: var(--sdk-text-color-primary);
   }
+  .gallery-maintained-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .uninstall-description {
+    margin: 0;
+    color: var(--sdk-text-color-regular);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
   @container gallery-page (max-width: 34rem) {
     .gallery-body {
       padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);
@@ -213,10 +228,10 @@
           </nav>
         </div>
 
-        <!-- Gallery view: application & agent browsing, search and favorites (unchanged) -->
+        <!-- Gallery view: application & agent browsing, search, favorites, and the maintained-application filter -->
         <div v-if="view === 'gallery'" class="market-section" data-section="gallery">
           <div class="gallery-toolbar">
-            <nav class="gallery-segments" :aria-label="t('panel.categoriesLabel')">
+            <nav v-if="!maintainedValue" class="gallery-segments" :aria-label="t('panel.categoriesLabel')">
               <button
                 v-for="item in categories"
                 :key="item"
@@ -229,23 +244,31 @@
                 {{ t(`panel.category.${item}`) }}
               </button>
             </nav>
-            <sdk-input
-              v-model="searchText"
-              class="gallery-search"
-              clearable
-              :placeholder="t('panel.searchPlaceholder')"
-              :aria-label="t('panel.searchPlaceholder')"
-            >
-              <template #prefix>
-                <svg class="gallery-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="11" cy="11" r="8"></circle>
-                  <path d="m21 21-4.3-4.3"></path>
-                </svg>
-              </template>
-            </sdk-input>
+            <span v-else></span>
+            <div class="market-action-row">
+              <label class="gallery-maintained-toggle">
+                <sdk-switch v-model="maintainedValue" />
+                <span>{{ t("panel.maintainedOnly") }}</span>
+              </label>
+              <sdk-input
+                v-model="searchText"
+                class="gallery-search"
+                clearable
+                :placeholder="t('panel.searchPlaceholder')"
+                :aria-label="t('panel.searchPlaceholder')"
+              >
+                <template #prefix>
+                  <svg class="gallery-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                  </svg>
+                </template>
+              </sdk-input>
+            </div>
           </div>
 
           <projection
+            v-if="!maintainedValue"
             ref="applicationsRef"
             slot="applications"
             class="gallery-list"
@@ -274,6 +297,16 @@
               </div>
             </template>
           </projection>
+
+          <!-- Maintainable applications (maintenance permission, not runtime admission): export row menu -->
+          <projection
+            v-else
+            ref="maintainableRef"
+            slot="maintainableApps"
+            class="gallery-list"
+            @row-action="onMaintainableRowAction"
+            @operation-done="onMarketMutationDone"
+          ></projection>
         </div>
 
         <!-- Market view: installable catalog and installed inventory behind one switch -->
@@ -394,15 +427,17 @@
             ref="marketInventoryRef"
             slot="marketInventory"
             class="gallery-list"
+            @row-action="onInventoryRowAction"
+            @operation-done="onMarketMutationDone"
           ></projection>
         </div>
       </div>
     </div>
 
-    <!-- File install flow: pick archives, then confirm in the same owner form structure as catalog installs -->
+    <!-- File install/upgrade flow: pick archives, then confirm in the same owner form structure as catalog installs -->
     <sdk-dialog
       v-model="fileDialogOpen"
-      :title="t('market.fileInstallTitle')"
+      :title="fileDialogTitle"
       width="720px"
       :close-on-click-modal="false"
       append-to-body
@@ -424,7 +459,68 @@
         >
           <projection slot="installForm"></projection>
           <div class="market-action-row">
-            <projection slot="marketApply" @done="onInstallApplied"></projection>
+            <projection v-if="fileUpgradeActive" slot="marketUpgradeApply" @done="onInstallApplied"></projection>
+            <projection v-else slot="marketApply" @done="onInstallApplied"></projection>
+          </div>
+        </section-group>
+      </div>
+    </sdk-dialog>
+
+    <!-- Instance upgrade flow: the owner prepareUpgrade form, submitted through market.applySource -->
+    <sdk-dialog
+      v-model="upgradeDialogOpen"
+      :title="t('market.upgrade')"
+      width="720px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onUpgradeDialogClosed"
+    >
+      <div v-if="upgradeDialogOpen" class="file-flow">
+        <projection slot="upgradeForm"></projection>
+        <div class="market-action-row">
+          <projection slot="upgradeApplyBtn" @done="onUpgradeApplied"></projection>
+        </div>
+      </div>
+    </sdk-dialog>
+
+    <!-- Uninstall confirmation: what will be removed, blocking references with resolution entries -->
+    <sdk-dialog
+      v-model="uninstallDialogOpen"
+      :title="t('market.uninstall')"
+      width="860px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onUninstallDialogClosed"
+    >
+      <div v-if="uninstallDialogOpen" class="file-flow">
+        <p class="uninstall-description">{{ t("market.uninstallDescription") }}</p>
+        <projection slot="uninstallPreflight" class="gallery-list"></projection>
+        <div class="market-action-row">
+          <projection slot="marketUninstall" @done="onUninstallDone"></projection>
+        </div>
+      </div>
+    </sdk-dialog>
+
+    <!-- Export flow: package metadata and input declarations for one maintainable application -->
+    <sdk-dialog
+      v-model="exportDialogOpen"
+      :title="t('market.export')"
+      width="720px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onExportDialogClosed"
+    >
+      <div v-if="exportDialogOpen" class="file-flow">
+        <section-group
+          :title="t('export.sectionTitle')"
+          :description="t('export.sectionDescription')"
+        >
+          <projection slot="exportForm"></projection>
+          <div class="market-action-row">
+            <projection slot="marketExport" @read="onExportDownloaded"></projection>
           </div>
         </section-group>
       </div>
