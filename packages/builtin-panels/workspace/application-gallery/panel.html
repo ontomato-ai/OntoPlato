@@ -132,19 +132,6 @@
     flex-direction: column;
     gap: var(--spacing-lg);
   }
-  .market-flow-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    flex-wrap: wrap;
-  }
-  .market-flow-heading {
-    margin: 0;
-    font-size: var(--text-base);
-    font-weight: var(--font-semibold);
-    color: var(--sdk-text-color-primary);
-  }
   .market-action-row {
     display: flex;
     align-items: center;
@@ -155,41 +142,14 @@
     width: 220px;
     max-width: 100%;
   }
-  .catalog-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--spacing-xs);
-    color: var(--sdk-text-color-secondary);
-    font-size: var(--text-sm);
-    cursor: pointer;
+  .catalog-source-select {
+    width: 180px;
+    max-width: 100%;
   }
-  .catalog-upgrade-bar {
-    justify-content: space-between;
-    padding: var(--spacing-sm) var(--spacing-md);
-    border: 1px solid color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 70%);
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 90%);
-  }
-  .catalog-upgrade-note {
-    color: var(--sdk-text-color-primary);
-    font-size: var(--text-sm);
-    line-height: 1.5;
-  }
-  .platform-upgrade-form {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(220px, 1fr));
-    gap: var(--spacing-md);
-  }
-  .platform-upgrade-field {
+  .file-flow {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-xs);
-    min-width: 0;
-    color: var(--sdk-text-color-regular);
-    font-size: var(--text-sm);
-  }
-  .platform-upgrade-builtins {
-    grid-column: 1 / -1;
+    gap: var(--spacing-lg);
   }
   @container gallery-page (max-width: 34rem) {
     .gallery-body {
@@ -197,9 +157,6 @@
     }
     .gallery-search {
       width: 100%;
-    }
-    .platform-upgrade-form {
-      grid-template-columns: 1fr;
     }
   }
 </style>
@@ -211,7 +168,7 @@
           v-if="canMarketChange"
           type="primary"
           data-action="market-install-from-file"
-          @click="openInstallFlow"
+          @click="openFileInstall"
         >
           {{ t("market.installFromFile") }}
         </sdk-button>
@@ -220,7 +177,7 @@
 
     <div class="gallery-body">
       <div class="gallery-content">
-        <!-- Reads market access outputs (canRead, canChange); stays hidden when empty, renders standard error on failure -->
+        <!-- Reads market access outputs (canRead, canChange, source configuration); hidden when empty -->
         <projection slot="marketAccess"></projection>
 
         <div v-if="showViewSwitch" class="gallery-view-bar">
@@ -240,8 +197,8 @@
           </nav>
         </div>
 
-        <!-- View 1: Original Application & Agent gallery (kept unchanged) -->
-        <div v-show="view === 'gallery'" class="market-section">
+        <!-- Gallery view: application & agent browsing, search and favorites (unchanged) -->
+        <div v-if="view === 'gallery'" class="market-section" data-section="gallery">
           <div class="gallery-toolbar">
             <nav class="gallery-segments" :aria-label="t('panel.categoriesLabel')">
               <button
@@ -303,191 +260,27 @@
           </projection>
         </div>
 
-        <!-- View 2: Market management (assembled solely from official SDK components) -->
-        <div v-if="view === 'market'" class="market-section" data-section="market-management">
-          <!-- Install or Upgrade flow -->
-          <template v-if="marketFlow === 'install' || marketFlow === 'upgrade'">
-            <div class="market-flow-bar">
-              <h2 class="market-flow-heading">{{ installFlowHeading }}</h2>
-              <sdk-button @click="clearMarketFlow">{{ t("common.back") }}</sdk-button>
-            </div>
-
-            <section-group
-              :title="t('market.stepUploadTitle')"
-              :description="t('market.stepUploadDescription')"
-            >
-              <projection slot="marketPackages"></projection>
-              <div v-if="marketFlow === 'upgrade'" class="market-action-row">
-                <sdk-button data-action="catalog-upgrade-from-catalog" @click="openCatalogUpgrade">
-                  {{ t("catalog.upgradeFromCatalog") }}
-                </sdk-button>
-              </div>
-            </section-group>
-
-            <section-group
-              v-if="hasStagedPackages"
-              :title="t('market.stepConfigureTitle')"
-              :description="t('market.stepConfigureDescription')"
-            >
-              <projection slot="installForm" @saved="onInstallApplied"></projection>
-              <div class="market-action-row">
-                <projection slot="marketApply"></projection>
-              </div>
-            </section-group>
-          </template>
-
-          <!-- Uninstall flow -->
-          <template v-else-if="marketFlow === 'uninstall' && uninstallInstanceId">
-            <div class="market-flow-bar">
-              <h2 class="market-flow-heading">{{ uninstallFlowHeading }}</h2>
-              <sdk-button @click="clearMarketFlow">{{ t("common.back") }}</sdk-button>
-            </div>
-
-            <section-group
-              :title="t('market.uninstallUsageTitle')"
-              :description="t('market.uninstallUsageDescription')"
-            >
-              <projection slot="uninstallPreflight" class="gallery-list"></projection>
-            </section-group>
-
-            <section-group
-              :title="t('market.uninstallConfirmTitle')"
-              :description="t('market.uninstallConfirmDescription')"
-            >
-              <div class="market-action-row">
-                <projection slot="marketUninstall" @done="onUninstallDone"></projection>
-              </div>
-            </section-group>
-          </template>
-
-          <!-- Domain installation inventory (kept mounted via v-show so ObjectList.selectedLabel stays reactive for sub-flow titles) -->
-          <section-group
-            v-show="!marketFlow"
-            :title="t('market.installationsTitle')"
-            :description="t('market.installationsDescription')"
-          >
-            <div class="market-action-row">
-              <sdk-button @click="refreshAll">{{ t("common.refresh") }}</sdk-button>
-            </div>
-            <projection
-              ref="marketInventoryRef"
-              slot="marketInventory"
-              class="gallery-list"
-              @row-action="onInventoryRowAction"
-              @operation-done="onMarketMutationDone"
-            ></projection>
-          </section-group>
-
-          <section-group
-            v-show="!marketFlow"
-            :title="t('platformUpgrade.title')"
-            :description="t('platformUpgrade.description')"
-          >
-            <div class="platform-upgrade-form">
-              <label class="platform-upgrade-field">
-                <span>{{ t("platformUpgrade.targetReleaseLabel") }}</span>
-                <sdk-input
-                  v-model="platformUpgradeTargetReleaseDraft"
-                  :placeholder="t('platformUpgrade.targetReleasePlaceholder')"
-                  :aria-label="t('platformUpgrade.targetReleaseLabel')"
-                ></sdk-input>
-              </label>
-              <label class="platform-upgrade-field">
-                <span>{{ t("platformUpgrade.targetVersionLabel") }}</span>
-                <sdk-input
-                  v-model="platformUpgradeTargetVersionDraft"
-                  :placeholder="t('platformUpgrade.targetVersionPlaceholder')"
-                  :aria-label="t('platformUpgrade.targetVersionLabel')"
-                ></sdk-input>
-              </label>
-              <label class="platform-upgrade-field platform-upgrade-builtins">
-                <span>{{ t("platformUpgrade.targetBuiltinsLabel") }}</span>
-                <sdk-input
-                  v-model="platformUpgradeTargetBuiltinsDraft"
-                  type="textarea"
-                  :rows="6"
-                  resize="vertical"
-                  :aria-label="t('platformUpgrade.targetBuiltinsLabel')"
-                ></sdk-input>
-              </label>
-            </div>
-            <div class="market-action-row">
-              <sdk-button
-                type="primary"
-                data-action="platform-upgrade-preflight"
-                @click="runPlatformUpgradePreflight"
+        <!-- Market view: installable catalog and installed inventory behind one switch -->
+        <div v-if="view === 'market'" class="market-section" data-section="market">
+          <div class="gallery-toolbar">
+            <nav class="gallery-segments" :aria-label="t('view.market')">
+              <button
+                v-for="item in marketTabs"
+                :key="item"
+                type="button"
+                class="gallery-segment"
+                :class="{ 'is-active': marketTab === item }"
+                :aria-pressed="marketTab === item"
+                :data-market-tab="item"
+                @click="selectMarketTab(item)"
               >
-                {{ t("platformUpgrade.check") }}
-              </sdk-button>
-            </div>
-            <projection
-              v-if="platformUpgradePreflightConfirmed"
-              ref="platformUpgradePreflightRef"
-              slot="platformUpgradePreflight"
-              class="gallery-list"
-            ></projection>
-          </section-group>
-        </div>
+                {{ t(`market.${item}`) }}
+              </button>
+            </nav>
+            <sdk-button text data-action="market-refresh" @click="refreshMarket">{{ t("common.refresh") }}</sdk-button>
+          </div>
 
-        <!-- View 3: Market catalog (assembled solely from official SDK components) -->
-        <div v-if="view === 'catalog'" class="market-section" data-section="market-catalog">
-          <!-- Catalog entry detail: header, summary, version selection and the install or upgrade form -->
-          <template v-if="catalogEntrySelected">
-            <div class="market-flow-bar">
-              <h2 class="market-flow-heading">{{ t("catalog.detailHeading") }}</h2>
-              <sdk-button @click="closeCatalogDetail">{{ t("common.back") }}</sdk-button>
-            </div>
-
-            <div v-if="catalogUpgradeActive" class="market-action-row catalog-upgrade-bar">
-              <span class="catalog-upgrade-note">{{ t("catalog.upgradeActive") }}</span>
-              <sdk-button text data-action="catalog-cancel-upgrade" @click="cancelCatalogUpgrade">
-                {{ t("catalog.cancelUpgrade") }}
-              </sdk-button>
-            </div>
-
-            <projection slot="catalogHeader"></projection>
-            <projection slot="catalogSummary"></projection>
-
-            <section-group
-              :title="t('catalog.versionsTitle')"
-              :description="t('catalog.versionsDescription')"
-            >
-              <div class="gallery-toolbar">
-                <label class="catalog-toggle">
-                  <sdk-switch v-model="showArchivedVersionsValue" />
-                  <span>{{ t("catalog.showArchivedVersions") }}</span>
-                </label>
-              </div>
-              <projection
-                slot="catalogVersions"
-                class="gallery-list"
-                @update:selected="onCatalogVersionSelected"
-              ></projection>
-            </section-group>
-
-            <section-group
-              :title="catalogUpgradeActive ? t('catalog.installUpgradeTitle') : t('catalog.installTitle')"
-              :description="t('catalog.installDescription')"
-            >
-              <projection slot="sourceInstallForm" @saved="onSourceInstallApplied"></projection>
-              <div class="market-action-row">
-                <projection slot="sourceInstallBtn"></projection>
-              </div>
-            </section-group>
-
-            <section-group
-              :title="t('catalog.offlineTitle')"
-              :description="t('catalog.offlineDescription')"
-            >
-              <projection slot="offlinePlanForm"></projection>
-              <div class="market-action-row">
-                <projection slot="downloadBundleBtn" @read="onBundleDownloaded"></projection>
-              </div>
-            </section-group>
-          </template>
-
-          <!-- Catalog browsing: shared search, kind filter and archived toggle above one section per configured source -->
-          <template v-else>
+          <template v-if="marketTab === 'installable'">
             <div class="gallery-toolbar">
               <sdk-input
                 v-model="catalogSearchText"
@@ -508,77 +301,66 @@
                   :label="t(`catalog.kind.${kind}`)"
                 ></sdk-option>
               </sdk-select>
-              <label class="catalog-toggle">
-                <sdk-switch v-model="showArchivedCatalogValue" />
-                <span>{{ t("catalog.showArchived") }}</span>
-              </label>
-            </div>
-
-            <section-group
-              v-if="publicSourceConfigured"
-              :title="t('catalog.publicTitle')"
-              :description="t('catalog.publicDescription')"
-            >
-              <projection slot="publicStatus"></projection>
-              <projection slot="publicCatalog" class="gallery-list"></projection>
-            </section-group>
-
-            <section-group
-              v-if="privateSourceConfigured"
-              :title="t('catalog.privateTitle')"
-              :description="t('catalog.privateDescription')"
-            >
-              <projection slot="privateStatus"></projection>
-              <projection slot="privateCatalog" class="gallery-list"></projection>
-            </section-group>
-          </template>
-        </div>
-
-        <!-- View 4: Maintainable applications (export & local maintenance transfer) -->
-        <div v-show="view === 'maintain'" class="market-section" data-section="market-maintain">
-          <!-- Export flow -->
-          <template v-if="exportApp">
-            <div class="market-flow-bar">
-              <h2 class="market-flow-heading">{{ exportFlowHeading }}</h2>
-              <sdk-button @click="clearExportFlow">{{ t("common.back") }}</sdk-button>
-            </div>
-
-            <section-group
-              :title="t('export.sectionTitle')"
-              :description="t('export.sectionDescription')"
-            >
-              <projection slot="exportForm"></projection>
-              <div class="market-action-row">
-                <projection slot="marketExport" @read="onExportDownloaded"></projection>
-              </div>
-            </section-group>
-          </template>
-
-          <!-- Maintainable applications list (kept mounted via v-show so ObjectList.selectedLabel stays reactive for export title) -->
-          <section-group
-            v-show="!exportApp"
-            :title="t('maintain.title')"
-            :description="t('maintain.description')"
-          >
-            <div class="gallery-toolbar">
-              <sdk-input
-                v-model="maintainSearchText"
-                class="gallery-search"
-                clearable
-                :placeholder="t('maintain.searchPlaceholder')"
-                :aria-label="t('maintain.searchPlaceholder')"
-              />
+              <sdk-select
+                v-if="privateSourceConfigured"
+                v-model="catalogSourceValue"
+                class="catalog-source-select"
+                :aria-label="t('catalog.sourceLabel')"
+              >
+                <sdk-option
+                  v-for="source in catalogSources"
+                  :key="source"
+                  :value="source"
+                  :label="t(`catalog.source.${source}`)"
+                ></sdk-option>
+              </sdk-select>
             </div>
             <projection
-              ref="maintainableRef"
-              slot="maintainableApps"
+              ref="marketCatalogRef"
+              slot="marketCatalog"
               class="gallery-list"
-              @row-action="onMaintainableRowAction"
-              @operation-done="onMarketMutationDone"
             ></projection>
-          </section-group>
+          </template>
+
+          <projection
+            v-else
+            ref="marketInventoryRef"
+            slot="marketInventory"
+            class="gallery-list"
+          ></projection>
         </div>
       </div>
     </div>
+
+    <!-- File install flow: pick archives, then confirm in the same owner form structure as catalog installs -->
+    <sdk-dialog
+      v-model="fileDialogOpen"
+      :title="t('market.fileInstallTitle')"
+      width="720px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onFileDialogClosed"
+    >
+      <div v-if="fileDialogOpen" class="file-flow">
+        <section-group
+          :title="t('market.stepUploadTitle')"
+          :description="t('market.stepUploadDescription')"
+        >
+          <projection slot="marketPackages"></projection>
+        </section-group>
+
+        <section-group
+          v-if="hasStagedPackages"
+          :title="t('market.stepConfigureTitle')"
+          :description="t('market.stepConfigureDescription')"
+        >
+          <projection slot="installForm"></projection>
+          <div class="market-action-row">
+            <projection slot="marketApply" @done="onInstallApplied"></projection>
+          </div>
+        </section-group>
+      </div>
+    </sdk-dialog>
   </section>
 </div>
