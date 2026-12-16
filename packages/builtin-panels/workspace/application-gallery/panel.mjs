@@ -190,10 +190,11 @@ await mountPanel({
       });
     }
 
-    function onSourceInstallApplied(outcome) {
-      if (outcome?.kind !== "success") return;
+    function onSourceInstallApplied() {
       closeCatalogDetail();
       refreshMarket();
+      applicationsRef.value?.refresh?.();
+      maintainableRef.value?.refresh?.();
     }
 
     function onBundleDownloaded(result) {
@@ -230,10 +231,11 @@ await mountPanel({
       instance.state.set("activeInstanceId", null);
     }
 
-    function onUpgradeApplied(outcome) {
-      if (outcome?.kind !== "success") return;
+    function onUpgradeApplied() {
       closeUpgradeDialog();
       refreshMarket();
+      applicationsRef.value?.refresh?.();
+      maintainableRef.value?.refresh?.();
     }
 
     function openUninstallDialog(installationRef) {
@@ -297,8 +299,7 @@ await mountPanel({
       instance.state.set("activeInstanceId", null);
     }
 
-    function onInstallApplied(outcome) {
-      if (outcome?.kind !== "success") return;
+    function onInstallApplied() {
       closeFileDialog();
       refreshMarket();
       applicationsRef.value?.refresh?.();

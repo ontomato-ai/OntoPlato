@@ -56,7 +56,7 @@ export class MarketInstaller {
     acquisition: MarketAcquisition): Promise<MarketApplyResponse> {
     const plan = await this.plan(actor, request, packages);
     if (plan.some(item => item.step.issues.length)) {
-      throw new HttpError(409, "Resolve market preflight issues before applying the packages", "MARKET_PREFLIGHT_BLOCKED",
+      throw new HttpError(409, marketText(actor.credentials.locale, "applyPreflightBlocked"), "MARKET_PREFLIGHT_BLOCKED",
         { plan: plan.map(item => item.step) });
     }
     const completed: MarketInstallReceipt[] = [];
@@ -109,7 +109,7 @@ export class MarketInstaller {
     const { owner, context } = await this.uninstallContext(actor, instanceId);
     const check = await owner.preflightUninstall(context);
     if (check.issues.length) {
-      throw new HttpError(409, "Resolve market uninstall preflight issues before removing the package",
+      throw new HttpError(409, marketText(actor.credentials.locale, "uninstallPreflightBlocked"),
         "MARKET_PREFLIGHT_BLOCKED", { installation: context.installation, ...check });
     }
     const { restartRequired } = await owner.uninstall(context);

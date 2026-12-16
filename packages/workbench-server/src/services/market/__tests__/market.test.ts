@@ -288,4 +288,53 @@ describe("offline bundle direct upload and root package resolution", () => {
       preflightSpy.mockRestore();
     }
   });
+
+  it("localizes preflight-blocked apply and uninstall refusal messages", async () => {
+    const scope = { kind: "domain" as const, domainId: "domain-a" };
+    const existing = {
+      instanceId: "00000000-0000-4000-8000-000000000042",
+      id: "example:application:base",
+      title: "Base",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      checksum: "sha256:" + "0".repeat(64),
+      sourceLevel: "public" as const,
+      acquisition: "file" as const,
+      scope,
+      inputs: {},
+      products: [],
+      grants: [],
+    };
+    const storage: MarketInstallationStore = {
+      list: async () => ({ scope, installations: [existing] }),
+      get: async () => existing,
+      save: async () => existing,
+      delete: async () => undefined,
+    };
+    const owner: MarketOwner = {
+      recording: "after-owner",
+      preflight: async () => ({ candidates: new Map(), issues: [{ code: "BLOCKED", message: "missing dep" }], impacts: [] }),
+      installOrReplace: async () => { throw new Error("should not install"); },
+      preflightUninstall: async () => ({ issues: [{ code: "IN_USE", message: "in use" }], impacts: [] }),
+      uninstall: async () => { throw new Error("should not uninstall"); },
+    };
+    const installer = new MarketInstaller(new Map([["application", owner]]), storage, () => "5.1.0");
+    const zhActor = { userId: "admin", credentials: { token: "tok", locale: "zh-CN" }, scope };
+    const pkg = readMarketPackage(packageZip("example:application:base", "application", "1.0.0"));
+
+    await expect(installer.apply(zhActor, {
+      operation: "install",
+      artifact: { id: "example:application:base", version: "1.0.0" },
+    }, [pkg], "file")).rejects.toMatchObject({
+      status: 409,
+      code: "MARKET_PREFLIGHT_BLOCKED",
+      message: "请先处理预检中指出的问题，再安装或升级包。",
+    });
+
+    await expect(installer.uninstall(zhActor, existing.instanceId)).rejects.toMatchObject({
+      status: 409,
+      code: "MARKET_PREFLIGHT_BLOCKED",
+      message: "请先解除卸载预检中的阻断引用，再卸载此包。",
+    });
+  });
 });

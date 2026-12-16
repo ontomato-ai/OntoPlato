@@ -9,7 +9,10 @@ import {
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
-import { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
+import {
+  panelOwnerReceiptSchema,
+  type SinglePanelOperationOutcome,
+} from "@ontomato/contracts/panel-agent";
 import { PANEL_UPLOAD_MAX_FILES, type PanelFileInput, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
 import { installedApplicationId } from "../app-builder/market-owner";
 import { exportMarketApplication, previewMarketApplicationExport } from "../app-builder/market-export";
@@ -159,9 +162,22 @@ function caller(executor: PanelOperationActor) {
   return { userId: executor.owner.userId, credentials: executor.credentials };
 }
 
-async function write(action: () => Promise<unknown>) {
+type MarketSuccessMeta = Pick<Extract<SinglePanelOperationOutcome, { kind: "success" }>, "created" | "affected">;
+
+async function write<T>(
+  action: () => Promise<T>,
+  annotate?: (result: T) => MarketSuccessMeta,
+): Promise<SinglePanelOperationOutcome> {
   try {
-    return panelOwnerReceiptSchema.parse({ kind: "success", data: runtimeJsonObjectSchema.parse(await action()) });
+    const result = await action();
+    const receipt = panelOwnerReceiptSchema.parse({ kind: "success", data: runtimeJsonObjectSchema.parse(result) });
+    if (receipt.kind !== "success") return receipt;
+    const meta = annotate?.(result);
+    return {
+      ...receipt,
+      ...(meta?.created && { created: meta.created }),
+      ...(meta?.affected && { affected: meta.affected }),
+    };
   } catch (error) {
     const { status, body } = marketError(error);
     return panelOwnerReceiptSchema.parse({
@@ -172,16 +188,29 @@ async function write(action: () => Promise<unknown>) {
   }
 }
 
+function marketMutationMeta(result: { completed: readonly { installation: { instanceId: string } }[] }): MarketSuccessMeta {
+  const objects = result.completed.map(item => ({ objectType: MARKET, primaryKey: item.installation.instanceId }));
+  const root = objects.at(-1);
+  return {
+    ...(root && { created: root }),
+    affected: { objects, objectTypes: [MARKET, APPLICATION] },
+  };
+}
+
 export const marketPanelOperations: readonly PanelServerOperation[] = [
   { ...operation("apply"), effect: "write", uploads: [packages], inputSchema: marketApplyDraftSchema,
     availability: change, resultSchema: panelOwnerReceiptSchema,
-    execute: ({ executor }: PanelOperationHost, _target: null, { packages, root, instanceId, ...values }: Record<string, unknown>) => write(() =>
-      applyMarket(caller(executor), marketDraftRequest(values as RuntimeJsonObject, root as { id: string; version: string },
-        instanceId as string | undefined), (packages as PanelUploadedFile[]).map(file => file.bytes))) },
+    execute: ({ executor }: PanelOperationHost, _target: null, { packages, root, instanceId, ...values }: Record<string, unknown>) => write(
+      () => applyMarket(caller(executor), marketDraftRequest(values as RuntimeJsonObject, root as { id: string; version: string },
+        instanceId as string | undefined), (packages as PanelUploadedFile[]).map(file => file.bytes)),
+      marketMutationMeta,
+    ) },
   { ...operation("applySource"), effect: "write", inputSchema: marketApplySourceDraftSchema,
     availability: sourceInstallAvailability, resultSchema: panelOwnerReceiptSchema,
-    execute: ({ executor }: PanelOperationHost, _target: null, input: Record<string, unknown>) => write(() =>
-      applyMarketFromSource(caller(executor), marketSourceDraftRequest(input as RuntimeJsonObject))) },
+    execute: ({ executor }: PanelOperationHost, _target: null, input: Record<string, unknown>) => write(
+      () => applyMarketFromSource(caller(executor), marketSourceDraftRequest(input as RuntimeJsonObject)),
+      marketMutationMeta,
+    ) },
   { ...operation("downloadBundle"), effect: "read", target: { source: "draft" }, targetSchema: z.undefined(),
     inputSchema: bundleDownloadInput, availability: readOnlyAccess, resultSchema: panelDownloadReceiptSchema,
     execute: async ({ executor }, { input }) => {

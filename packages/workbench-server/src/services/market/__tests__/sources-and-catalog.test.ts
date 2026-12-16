@@ -714,6 +714,92 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     }
   });
 
+  it("populates localized fieldLabels on catalogEntry records for catalogSummary", async () => {
+    const app = buildArtifact({ id: "example:application:crm", kind: "application", version: "1.0.0", source: "public" });
+    const index: MarketIndex = { source: "public", entries: [app.entry] };
+    const fetchMock = mockFetch(async () => new Response(JSON.stringify(index), { status: 200 }));
+    vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
+      canRead: true, canChange: true, scope: domainScope, installations: [],
+    });
+    const detail = await readMarketCatalogEntry(
+      { ...readerCreds, locale: "zh-CN" },
+      { source: "public", id: "example:application:crm" },
+      { env: makeEnv({ includePrivate: false }), fetch: fetchMock },
+    );
+    const zhRecord = panelRecordSchema.parse(marketCatalogEntryRecord(detail, "zh-CN"));
+    expect(zhRecord.fieldLabels).toEqual({
+      source: "来源",
+      kind: "类型",
+      version: "版本",
+      platformRange: "适用平台",
+      compatible: "兼容性",
+      installedSummary: "安装状态",
+      maintainer: "维护方",
+    });
+    const enRecord = panelRecordSchema.parse(marketCatalogEntryRecord(detail, "en"));
+    expect(enRecord.fieldLabels).toEqual({
+      source: "Source",
+      kind: "Kind",
+      version: "Version",
+      platformRange: "Platform range",
+      compatible: "Compatibility",
+      installedSummary: "Installation",
+      maintainer: "Maintainer",
+    });
+  });
+
+  it("returns created identity and affected types on market.apply so ObjectForm skips rereading consumed uploads", async () => {
+    const { MARKET } = await import("@ontomato/contracts/market");
+    const { APPLICATION } = await import("@ontomato/contracts/platform-object-types");
+    const { marketPanelOperations } = await import("../panel-capability");
+    const useCases = await import("../use-cases");
+    const applyOp = marketPanelOperations.find(op => op.handlerRef === "market.apply")!;
+    expect(applyOp.effect).toBe("write");
+    const rootInstanceId = "11111111-1111-4111-8111-111111111111";
+    const depInstanceId = "22222222-2222-4222-8222-222222222222";
+    const applySpy = vi.spyOn(useCases, "applyMarket").mockResolvedValue({
+      completed: [
+        {
+          installation: {
+            instanceId: depInstanceId, id: "example:application:base", title: "Base", version: "1.0.0",
+            platformRange: "^5.0.0", checksum: "sha256:" + "0".repeat(64), sourceLevel: "public", acquisition: "file",
+            scope: domainScope, inputs: {}, products: [], grants: [],
+          },
+          restartRequired: false,
+        },
+        {
+          installation: {
+            instanceId: rootInstanceId, id: "example:application:sample", title: "Sample", version: "1.0.0",
+            platformRange: "^5.0.0", checksum: "sha256:" + "1".repeat(64), sourceLevel: "public", acquisition: "file",
+            scope: domainScope, inputs: {}, products: [], grants: [],
+          },
+          restartRequired: false,
+        },
+      ],
+    });
+    try {
+      if (applyOp.effect !== "write" || applyOp.kind !== "action" || applyOp.targetInput !== undefined) {
+        throw new Error("Expected untargeted write action");
+      }
+      const outcome = await applyOp.execute(
+        { executor: { owner: { domainId: "tenant-a", userId: "admin-1" }, credentials: readerCreds } } as never,
+        null,
+        {
+          packages: [{ bytes: Buffer.from("zip"), uploadId: "u1", filename: "a.zip", mime: "application/zip", size: 3 }],
+          root: { id: "example:application:sample", version: "1.0.0" },
+        },
+        "intent-1",
+      );
+      expect(outcome).toMatchObject({
+        kind: "success",
+        created: { objectType: MARKET, primaryKey: rootInstanceId },
+        affected: { objectTypes: [MARKET, APPLICATION] },
+      });
+    } finally {
+      applySpy.mockRestore();
+    }
+  });
+
   it("keeps every panels.market.* locale key in sync across all 8 locales", () => {
     const marketEntries = (messages: Record<string, unknown>) => Object.entries(messages)
       .filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[0].startsWith("panels.market."));

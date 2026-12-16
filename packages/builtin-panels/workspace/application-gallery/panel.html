@@ -364,9 +364,9 @@
               </div>
 
               <section-group v-if="catalogAction === 'install'" :title="t('catalog.install')">
-                <projection slot="sourceInstallForm"></projection>
+                <projection slot="sourceInstallForm" @saved="onSourceInstallApplied"></projection>
                 <div class="market-action-row">
-                  <projection slot="sourceInstallBtn" @done="onSourceInstallApplied"></projection>
+                  <projection slot="sourceInstallBtn"></projection>
                 </div>
               </section-group>
 
@@ -457,10 +457,10 @@
           :title="t('market.stepConfigureTitle')"
           :description="t('market.stepConfigureDescription')"
         >
-          <projection slot="installForm"></projection>
+          <projection slot="installForm" @saved="onInstallApplied"></projection>
           <div class="market-action-row">
-            <projection v-if="fileUpgradeActive" slot="marketUpgradeApply" @done="onInstallApplied"></projection>
-            <projection v-else slot="marketApply" @done="onInstallApplied"></projection>
+            <projection v-if="fileUpgradeActive" slot="marketUpgradeApply"></projection>
+            <projection v-else slot="marketApply"></projection>
           </div>
         </section-group>
       </div>
@@ -477,9 +477,9 @@
       @closed="onUpgradeDialogClosed"
     >
       <div v-if="upgradeDialogOpen" class="file-flow">
-        <projection slot="upgradeForm"></projection>
+        <projection slot="upgradeForm" @saved="onUpgradeApplied"></projection>
         <div class="market-action-row">
-          <projection slot="upgradeApplyBtn" @done="onUpgradeApplied"></projection>
+          <projection slot="upgradeApplyBtn"></projection>
         </div>
       </div>
     </sdk-dialog>

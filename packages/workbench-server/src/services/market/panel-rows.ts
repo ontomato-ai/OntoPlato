@@ -363,6 +363,15 @@ export function marketCatalogEntryRecord(detail: {
       ...(installUnavailableReason && { installUnavailableReason }),
       canChange,
     },
+    fieldLabels: {
+      source: marketText(locale, "fieldSource"),
+      kind: marketText(locale, "fieldKind"),
+      version: marketText(locale, "fieldVersion"),
+      platformRange: marketText(locale, "fieldPlatformRange"),
+      compatible: marketText(locale, "fieldCompatible"),
+      installedSummary: marketText(locale, "fieldInstalledSummary"),
+      maintainer: marketText(locale, "fieldMaintainer"),
+    },
     tones: {
       source: source === "private" ? "warning" : "info",
       status: statusTone,
