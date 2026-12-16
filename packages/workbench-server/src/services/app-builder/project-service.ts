@@ -156,10 +156,15 @@ export interface BuilderPublishEntryChoice {
   path: string;
 }
 
-export interface BuilderPublishEntryChoices {
-  entries: BuilderPublishEntryChoice[];
-  initialOpenEntryIds?: string[];
-}
+export type BuilderPublishEntryChoices =
+  | {
+      kind: "entries";
+      commit: string;
+      entries: BuilderPublishEntryChoice[];
+      initialOpenEntryIds?: string[];
+    }
+  | { kind: "missing" }
+  | { kind: "invalid"; reason: string };
 
 /** Why the publish form cannot submit. Publishing reads committed history and is not blocked by active runs. */
 export function builderPublishBlock(detail: BuilderProjectDetail) {
@@ -389,8 +394,13 @@ function previewEntriesFromManifest(manifest: ApplicationSourceManifest, locale?
 }
 
 /** Reads application identity and workspace status without traversing source files or live definitions. */
-export async function getBuilderProjectStatus(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
-  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+export async function getBuilderProjectStatus(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+  options: { localWrite?: boolean } = {},
+) {
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true, ...options });
   return readBuilderProjectStatus(ctx, credentials.locale);
 }
 
@@ -727,21 +737,32 @@ export async function readBuilderCommitEntryChoices(
   ctx: AuthorizedProjectContext,
   commit: string | null,
   locale?: string,
-): Promise<BuilderPublishEntryChoices | null> {
-  if (!ctx.project || !commit) return null;
-  let bytes: Buffer;
+): Promise<BuilderPublishEntryChoices> {
+  if (!ctx.project || !commit) return { kind: "missing" };
+  const tree = (await ctx.runtime.request(
+    `/v1/workspaces/${ctx.project.workspaceId}/tree?${new URLSearchParams({ commit })}`,
+  )) as WorkspaceTree;
+  if (!tree.files.some(file => file.path === APPLICATION_SOURCE_FILE)) {
+    return { kind: "missing" };
+  }
+  const params = new URLSearchParams({ path: APPLICATION_SOURCE_FILE, commit });
+  const bytes = await ctx.runtime.bytes(`/v1/workspaces/${ctx.project.workspaceId}/files/content?${params}`);
+  let raw: unknown;
   try {
-    const params = new URLSearchParams({ path: APPLICATION_SOURCE_FILE, commit });
-    bytes = await ctx.runtime.bytes(`/v1/workspaces/${ctx.project.workspaceId}/files/content?${params}`);
+    raw = JSON.parse(bytes.toString("utf8"));
   } catch (error) {
-    if (error instanceof HttpError && error.status === 404) return null;
+    if (error instanceof SyntaxError) {
+      return { kind: "invalid", reason: tForLocale(locale, "panels.appBuilder.sourceInvalidJson", { path: APPLICATION_SOURCE_FILE }) };
+    }
     throw error;
   }
   let parsed: ApplicationSourceManifest;
   try {
-    parsed = readStoredApplicationSource(JSON.parse(bytes.toString("utf8")));
+    parsed = readStoredApplicationSource(raw);
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof z.ZodError) return null;
+    if (error instanceof z.ZodError) {
+      return { kind: "invalid", reason: tForLocale(locale, "panels.appBuilder.sourceInvalidSchema") };
+    }
     throw error;
   }
   const resolvedLocale = resolveLocale(locale);
@@ -751,6 +772,8 @@ export async function readBuilderCommitEntryChoices(
     path: use.path,
   }));
   return {
+    kind: "entries",
+    commit,
     entries,
     ...(parsed.initialOpenEntryIds !== undefined && { initialOpenEntryIds: parsed.initialOpenEntryIds }),
   };

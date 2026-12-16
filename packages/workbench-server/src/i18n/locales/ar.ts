@@ -1466,7 +1466,6 @@ export const ar = {
   "panels.appBuilder.entryOpeningRequired": "يرجى تحديد المداخل المطلوب فتحها للنطاق في initialOpenEntryIds قبل النشر.",
   "panels.appBuilder.openEntries": "المداخل المفتوحة لجميع أعضاء النطاق",
   "panels.appBuilder.openEntriesHelp": "تُفتح المداخل المحددة لجميع أعضاء النطاق عند أول نشر. يمكن للمؤلفين والمؤلفين المشاركين الدخول دائمًا إلى جميع المداخل، ويمكن تعديل الوصول لاحقًا من سياسات الصلاحيات.",
-  "panels.appBuilder.managedBlocking": "يدير السوق هذا التطبيق أو المنتج. لتحريره، انقله إلى الصيانة المحلية في معرض التطبيقات.",
   "panels.appBuilder.chartSourceImmutable": "لا يمكن لإسقاط المخطط «{id}» تغيير المكوّن أو المقياس أو المصدر أثناء النشر.",
   "panels.appBuilder.assetReferenceInvalid": "مرجع الأصل الثابت «{reference}» غير صالح في «{file}».",
   "panels.appBuilder.assetMissing": "الأصل الثابت «{assetPath}» المشار إليه في «{file}» غير موجود ضمن مجلد assets/ لهذا التطبيق.",

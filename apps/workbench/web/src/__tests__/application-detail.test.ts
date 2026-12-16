@@ -47,7 +47,7 @@ const objectTypes = Object.fromEntries(
     platformTypeTableEntrySchema.parse({
       ...entry,
       operations: entry.operations?.map((id) => {
-        const form = id.endsWith(".save") || id.endsWith(".create");
+        const form = id.endsWith(".save") || id.endsWith(".create") || id === "applications.publishBuilderSource";
         const untargeted = id === "permissionPolicies.changeObjectPermission";
         return {
           id,

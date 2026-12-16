@@ -40,7 +40,6 @@ export const zhTW = {
   "panels.appBuilder.entryOpeningRequired": "發布前請在 initialOpenEntryIds 中指定要對本資料域開放的入口。",
   "panels.appBuilder.openEntries": "對本域全員開放的入口",
   "panels.appBuilder.openEntriesHelp": "所選入口會在首次發布時對本域全員開放。作者與共同作者始終可進入全部入口；發布後請在權限策略中調整入口准入。",
-  "panels.appBuilder.managedBlocking": "此應用程式或產品由市場管理。請先在應用廣場將它轉為本機維護，再進行編輯。",
   "panels.appBuilder.chartSourceImmutable": "圖表投影「{id}」於發布時不可修改其元件、指標或來源。",
   "panels.appBuilder.assetReferenceInvalid": "檔案「{file}」中的靜態資源參照「{reference}」無效。",
   "panels.appBuilder.assetMissing": "檔案「{file}」參照的靜態資源「{assetPath}」未在目前應用程式的 assets/ 目錄中找到。",

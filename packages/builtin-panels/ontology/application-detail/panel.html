@@ -418,6 +418,7 @@
       <div class="apps-dialog-form">
         <projection
           v-if="publishDialogOpen && selectedKey"
+          :key="selectedKey"
           slot="publishForm"
           @saved="onPublished"
           @discarded="closePublishDialog"

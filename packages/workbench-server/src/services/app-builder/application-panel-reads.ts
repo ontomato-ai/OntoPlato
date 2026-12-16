@@ -74,8 +74,9 @@ function formDescription(
   operation: string,
   requestPath: string,
   bodySchema: PanelFormDescription["save"]["bodySchema"],
+  errors: PanelFormDescription["errors"] = [],
 ): PanelFormDescription {
-  return { fields, values, errors: [], save: { operation, path: requestPath, method: "POST", bodySchema } };
+  return { fields, values, errors, save: { operation, path: requestPath, method: "POST", bodySchema } };
 }
 
 export class ApplicationBuilderReadAdapter {
@@ -414,11 +415,12 @@ export class ApplicationBuilderReadAdapter {
     });
     const block = builderPublishBlock(detail);
     const blocked = detail.managed
-      ? detail.managedReason ?? this.text("managedBlocking")
+      ? detail.managedReason
       : block && builderOperationText(this.credentials.locale, `panels.appBuilder.${block}`);
 
-    const openEntryOptions = !detail.published && entryChoices && entryChoices.entries.length > 0
-      ? entryChoices.entries.map(entry => ({
+    const parsedEntryChoices = !detail.published && entryChoices?.kind === "entries" ? entryChoices : null;
+    const openEntryOptions = parsedEntryChoices && parsedEntryChoices.entries.length > 0
+      ? parsedEntryChoices.entries.map(entry => ({
           value: entry.id,
           label: entry.label,
           description: entry.path,
@@ -490,18 +492,30 @@ export class ApplicationBuilderReadAdapter {
     if (!options.some(opt => opt.value === draftValues.commit && !opt.disabled)) delete draftValues.commit;
 
     let initialOpenEntryIds: string[] | undefined;
-    if (openEntryOptions) {
-      const validIds = new Set(openEntryOptions.map(opt => opt.value));
-      const supplied = changedField === "/commit" ? undefined : draftValues.initialOpenEntryIds;
-      if (Array.isArray(supplied)) {
-        initialOpenEntryIds = supplied.filter((id): id is string => typeof id === "string" && validIds.has(id));
+    let pinnedCommit: string | undefined;
+    if (parsedEntryChoices) {
+      if (draftValues.commit === undefined && options.some(opt => opt.value === parsedEntryChoices.commit && !opt.disabled)) {
+        pinnedCommit = parsedEntryChoices.commit;
+      }
+      if (openEntryOptions) {
+        const validIds = new Set(openEntryOptions.map(opt => opt.value));
+        const supplied = changedField === "/commit" ? undefined : draftValues.initialOpenEntryIds;
+        if (Array.isArray(supplied)) {
+          initialOpenEntryIds = supplied.filter((id): id is string => typeof id === "string" && validIds.has(id));
+        } else {
+          initialOpenEntryIds = (parsedEntryChoices.initialOpenEntryIds ?? []).filter(id => validIds.has(id));
+        }
       } else {
-        initialOpenEntryIds = (entryChoices?.initialOpenEntryIds ?? []).filter(id => validIds.has(id));
+        initialOpenEntryIds = [];
       }
       delete draftValues.initialOpenEntryIds;
     } else {
       delete draftValues.initialOpenEntryIds;
     }
+
+    const errors: PanelFormDescription["errors"] = !detail.published && entryChoices?.kind === "invalid"
+      ? [{ field: "/commit", code: "invalid_format", message: entryChoices.reason }]
+      : [];
 
     return formDescription(
       blocked ? fields.map(field => ({ ...field, readOnly: true, readOnlyReason: blocked })) : fields,
@@ -509,12 +523,14 @@ export class ApplicationBuilderReadAdapter {
         appId: detail.appId,
         ...(!detail.published && { name: detail.name }),
         icon: detail.icon,
+        ...(pinnedCommit !== undefined && { commit: pinnedCommit }),
         ...(initialOpenEntryIds !== undefined && { initialOpenEntryIds }),
         ...draftValues,
       },
       APPLICATION_PUBLISH_BUILDER_SOURCE,
       `/api/app-builder/projects/${encodeURIComponent(detail.appId)}/publish`,
       jsonSchema(builderPublishFieldsSchema),
+      errors,
     );
   }
 }

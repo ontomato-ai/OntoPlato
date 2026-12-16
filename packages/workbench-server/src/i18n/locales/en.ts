@@ -41,7 +41,6 @@ export const en = {
   "panels.appBuilder.entryOpeningRequired": "Choose the entries to open to the domain in initialOpenEntryIds before publishing.",
   "panels.appBuilder.openEntries": "Entries open to everyone in domain",
   "panels.appBuilder.openEntriesHelp": "Selected entries open to everyone in this domain on first publish. Authors and coauthors can always enter all entries; manage access later in permission policies.",
-  "panels.appBuilder.managedBlocking": "This application or product is managed by the market. To edit it, transfer it to local maintenance in Application Gallery.",
   "panels.appBuilder.chartSourceImmutable": "Chart projection “{id}” cannot change its component, metric, or source during publish.",
   "panels.appBuilder.assetReferenceInvalid": "Invalid asset reference “{reference}” in “{file}”.",
   "panels.appBuilder.assetMissing": "Referenced asset “{assetPath}” in “{file}” was not found in this application’s assets/.",

@@ -10,6 +10,7 @@ import type { BuilderProjectDetail } from "../project-service";
 
 const mocks = vi.hoisted(() => ({
   publishApplicationBuilderSource: vi.fn(),
+  getBuilderProjectStatus: vi.fn(),
   assertAppBuilderAccess: vi.fn(),
 }));
 
@@ -24,6 +25,7 @@ vi.mock("../sdk", () => ({
 vi.mock("../project-service", async original => ({
   ...await original<typeof import("../project-service")>(),
   publishApplicationBuilderSource: mocks.publishApplicationBuilderSource,
+  getBuilderProjectStatus: mocks.getBuilderProjectStatus,
 }));
 
 const { ApplicationBuilderReadAdapter } = await import("../application-panel-reads");
@@ -423,6 +425,8 @@ describe("app-builder publish create form", () => {
       { id: commitA, parentIds: [], message: "Initial scaffold", createdAt: "2026-12-03T00:00:00Z" },
     ];
     const entryChoices = {
+      kind: "entries" as const,
+      commit: commitB,
       entries: [
         { id: "main", label: "主页面", path: "/applications/app-demo/main" },
         { id: "detail", label: "详情", path: "/applications/app-demo/detail" },
@@ -451,7 +455,27 @@ describe("app-builder publish create form", () => {
         ],
       },
     });
+    expect(form.values.commit).toBe(commitB);
     expect(form.values.initialOpenEntryIds).toEqual(["main"]);
+
+    const zeroEntryForm = adapter.presentBuilderPublishForm(detail, commits, undefined, {
+      kind: "entries",
+      commit: commitB,
+      entries: [],
+    });
+    expect(zeroEntryForm.fields.some(f => f.path === "/initialOpenEntryIds")).toBe(false);
+    expect(zeroEntryForm.values.commit).toBe(commitB);
+    expect(zeroEntryForm.values.initialOpenEntryIds).toEqual([]);
+
+    const invalidForm = adapter.presentBuilderPublishForm(detail, commits, undefined, {
+      kind: "invalid",
+      reason: "应用源码定义不完整或不符合格式要求。",
+    });
+    expect(invalidForm.errors).toEqual([{
+      field: "/commit",
+      code: "invalid_format",
+      message: "应用源码定义不完整或不符合格式要求。",
+    }]);
 
     const afterCommitSwitch = adapter.presentBuilderPublishForm(
       detail,
@@ -469,12 +493,13 @@ describe("app-builder publish create form", () => {
       commit: commitB,
     });
     const outcome = await publishOperation().execute(host as never, { kind: "draft" }, {
-      values: { appId: "app-demo", name: "Demo App", icon: "box", initialOpenEntryIds: ["main", "detail"] },
+      values: { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB, initialOpenEntryIds: ["main", "detail"] },
       submittedFields: [],
     }, "test-intent");
     expect(mocks.publishApplicationBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", {
       name: "Demo App",
       icon: "box",
+      commit: commitB,
       initialOpenEntryIds: ["main", "detail"],
     });
     expect(outcome).toMatchObject({ kind: "success", data: { appId: "app-demo", releaseId, commit: commitB } });
@@ -487,5 +512,22 @@ describe("app-builder publish create form", () => {
     );
     expect(publishedForm.fields.some(f => f.path === "/initialOpenEntryIds")).toBe(false);
     expect(publishedForm.values).not.toHaveProperty("initialOpenEntryIds");
+  });
+
+  it("enforces localWrite in prepareCall before checking materialization so managed apps refuse with MARKET_INSTALLATION_MANAGED", async () => {
+    const managedReason = "此应用或产品由市场管理。请先在应用广场中将它转为本地维护，再进行编辑。";
+    mocks.getBuilderProjectStatus.mockRejectedValueOnce(
+      new HttpError(409, managedReason, "MARKET_INSTALLATION_MANAGED"),
+    );
+    const op = publishOperation();
+    await expect(op.prepareCall!(host as never, {
+      target: { kind: "draft" },
+      input: { values: { appId: "app-managed", icon: "box" }, submittedFields: [] },
+    }, { agentRun: { runId: "run-1", sessionId: "session-1", toolCallId: "tc-1" } })).rejects.toMatchObject({
+      status: 409,
+      code: "MARKET_INSTALLATION_MANAGED",
+      message: managedReason,
+    });
+    expect(mocks.getBuilderProjectStatus).toHaveBeenCalledWith(owner, credentials, "app-managed", { localWrite: true });
   });
 });

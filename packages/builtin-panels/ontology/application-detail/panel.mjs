@@ -240,7 +240,6 @@ const ApplicationDetailPanel = {
 
     function onPublished() {
       instance.state.set("publishDialog", false);
-      instance.refreshObjects();
     }
 
     function openCopyDialog() {

@@ -40,7 +40,6 @@ export const zhCN = {
   "panels.appBuilder.entryOpeningRequired": "发布前请在 initialOpenEntryIds 中指定需要向本域开放的入口。",
   "panels.appBuilder.openEntries": "向本域全员开放的入口",
   "panels.appBuilder.openEntriesHelp": "所选入口会在首次发布时向本域全员开放。作者与共同作者始终可进入全部入口；发布后请在权限策略中调整入口准入。",
-  "panels.appBuilder.managedBlocking": "此应用或产品由市场管理。请先在应用广场中将它转为本地维护，再进行编辑。",
   "panels.appBuilder.chartSourceImmutable": "图表投影“{id}”在发布时不能修改其组件、指标或来源。",
   "panels.appBuilder.assetReferenceInvalid": "文件“{file}”中的静态资源引用“{reference}”无效。",
   "panels.appBuilder.assetMissing": "文件“{file}”引用的静态资源“{assetPath}”未在当前应用的 assets/ 目录中找到。",

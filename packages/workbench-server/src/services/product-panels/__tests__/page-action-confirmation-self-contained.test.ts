@@ -467,7 +467,7 @@ describe("self-contained agent page action confirmations", () => {
       owner, credentials, publishRequest("app-demo", { name: "Preview app", icon: "box" }, "tc-preview-publish"),
     );
     expect(prepared).toMatchObject({ autoMode: false, questionId: expect.any(String) });
-    expect(mocks.getBuilderProjectStatus).toHaveBeenCalledWith(owner, { ...credentials, executionKind: "preview" }, "app-demo");
+    expect(mocks.getBuilderProjectStatus).toHaveBeenCalledWith(owner, { ...credentials, executionKind: "preview" }, "app-demo", { localWrite: true });
     expect(mocks.publishBuilderSource).not.toHaveBeenCalled();
     expect(intents.get(prepared.intentId)).toMatchObject({
       source: { executionKind: "preview" },

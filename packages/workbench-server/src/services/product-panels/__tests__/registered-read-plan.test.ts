@@ -6249,7 +6249,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
   const claim = vi.spyOn(appBuilderProjectStore, "claimUnclaimedResources").mockRejectedValue(new Error("Unexpected resource claim"));
   const create = vi.spyOn(appBuilderProjectStore, "insertProject").mockRejectedValue(new Error("Unexpected materialization"));
   const workspace = vi.spyOn(RuntimeClient.prototype, "request").mockImplementation(async path => {
-    if (path.endsWith("/tree")) return { files: [] };
+    if (path.includes("/tree")) return { files: [] };
     if (path.includes("/commits?")) return { items: [{ id: headCommit, parentIds: ["b".repeat(40)], message: "Saved source" }] };
     expect(path).toBe("/v1/workspaces/" + workspaceId);
     return { id: workspaceId, name: "Workspace", headCommit, activeRunCount: 0, createdAt: when, updatedAt: when };

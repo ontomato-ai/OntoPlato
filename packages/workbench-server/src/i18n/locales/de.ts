@@ -1547,7 +1547,6 @@ export const de = {
   "panels.appBuilder.entryOpeningRequired": "Wählen Sie vor der Veröffentlichung in initialOpenEntryIds die für die Domäne freizugebenden Einträge aus.",
   "panels.appBuilder.openEntries": "Für alle in der Domäne freigegebene Einstiege",
   "panels.appBuilder.openEntriesHelp": "Ausgewählte Einstiege werden bei der Erstveröffentlichung für alle Mitglieder der Domäne geöffnet. Autorinnen, Autoren und Mitwirkende haben stets Zugriff auf alle Einstiege; später wird der Zugriff in den Berechtigungsrichtlinien verwaltet.",
-  "panels.appBuilder.managedBlocking": "Diese Anwendung oder dieses Produkt wird vom Marktplatz verwaltet. Wechseln Sie vor der Bearbeitung in der Anwendungsgalerie zur lokalen Verwaltung.",
   "panels.appBuilder.chartSourceImmutable": "Die Diagrammprojektion „{id}“ darf bei der Veröffentlichung Komponente, Kennzahl und Quelle nicht ändern.",
   "panels.appBuilder.assetReferenceInvalid": "Ungültige Asset-Referenz „{reference}“ in „{file}“.",
   "panels.appBuilder.assetMissing": "Das in „{file}“ referenzierte Asset „{assetPath}“ wurde nicht im Verzeichnis assets/ dieser Anwendung gefunden.",

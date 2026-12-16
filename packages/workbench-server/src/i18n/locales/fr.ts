@@ -1555,7 +1555,6 @@ export const fr = {
   "panels.appBuilder.entryOpeningRequired": "Choisissez dans initialOpenEntryIds les entrées à ouvrir au domaine avant de publier.",
   "panels.appBuilder.openEntries": "Entrées ouvertes à tout le domaine",
   "panels.appBuilder.openEntriesHelp": "Les entrées sélectionnées sont ouvertes à tous les membres du domaine lors de la première publication. Les auteurs et coauteurs accèdent toujours à toutes les entrées ; gérez ensuite l'accès dans les stratégies d'autorisation.",
-  "panels.appBuilder.managedBlocking": "Cette application ou ce produit est géré par le marché. Pour le modifier, passez en maintenance locale dans la galerie des applications.",
   "panels.appBuilder.chartSourceImmutable": "La projection graphique « {id} » ne peut pas modifier son composant, sa métrique ni sa source lors de la publication.",
   "panels.appBuilder.assetReferenceInvalid": "Référence de ressource statique invalide « {reference} » dans « {file} ».",
   "panels.appBuilder.assetMissing": "La ressource statique « {assetPath} » référencée dans « {file} » est introuvable dans le dossier assets/ de cette application.",
