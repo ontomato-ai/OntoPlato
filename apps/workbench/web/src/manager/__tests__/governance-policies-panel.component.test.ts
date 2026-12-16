@@ -607,7 +607,7 @@ function makeEditFormDescription(
       postName: policy.postName,
       postType: policy.postType,
       postDesc: policy.postDesc,
-      ...(policy.postType === 2 ? { fullData: policy.fullData === true } : {}),
+      ...(policy.postType === 2 ? { fullData: false } : {}),
       ...(policy.entryIds ? { entryIds: [...policy.entryIds] } : {}),
       dataPermissions: Object.fromEntries(
         Object.entries(policy.dataPermissions)
