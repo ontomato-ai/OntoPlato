@@ -5,6 +5,8 @@ import { firstPublicationAccessSchema, firstPublicationOptionsSchema } from "./o
 export const MARKET = "platform:Market";
 export const MARKET_OPERATIONS = {
   apply: "market.apply",
+  applySource: "market.applySource",
+  downloadBundle: "market.downloadBundle",
   uninstall: "market.uninstall",
   exportApplication: "market.exportApplication",
   localMaintenance: "market.localMaintenance",
@@ -13,6 +15,13 @@ export const MARKET_OPERATIONS = {
 export const MARKET_PATH = "/api/market";
 export const MARKET_ROUTES = {
   installations: "/installations",
+  sources: "/sources",
+  catalog: "/catalog",
+  catalogEntry: "/catalog/:source/:id",
+  catalogPlan: "/catalog/plan",
+  catalogDownload: "/catalog/download",
+  catalogPreflight: "/catalog/preflight",
+  catalogApply: "/catalog/apply",
   inspect: "/inspect",
   preflight: "/preflight",
   apply: "/apply",
@@ -24,6 +33,15 @@ export const MARKET_ROUTES = {
 } as const;
 
 const name = z.string().min(1);
+export const marketKindSchema = z.enum([
+  "component-package", "application", "identity-plugin", "data-adapter", "execution-engine-adapter", "skill",
+]);
+export type MarketKind = z.infer<typeof marketKindSchema>;
+const slug = "[a-z0-9]+(?:[-_.][a-z0-9]+)*";
+export const marketIdSchema = z.string().regex(
+  new RegExp(`^${slug}:(${marketKindSchema.options.join("|")}):${slug}$`, "u"),
+  "Expected a market identifier in publisher:kind:name format",
+);
 export const marketScopeKindSchema = z.enum(["deployment", "domain"]);
 export const marketScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("deployment") }).strict(),
@@ -31,6 +49,70 @@ export const marketScopeSchema = z.discriminatedUnion("kind", [
 ]);
 export const marketSourceLevelSchema = z.enum(["public", "private"]);
 export const marketAcquisitionSchema = z.enum(["file", "source"]);
+export const marketSourceStatusSchema = z.enum(["loading", "available", "empty", "unavailable"]);
+export const marketSourceReasonCodeSchema = z.enum([
+  "timeout", "auth_rejected", "network_error", "http_error", "invalid_format", "invalid_config",
+]);
+
+export const marketCatalogCoordinateSchema = z.object({
+  source: marketSourceLevelSchema,
+  id: marketIdSchema,
+  version: name,
+}).strict();
+
+export const marketSourceStateSchema = z.object({
+  source: marketSourceLevelSchema,
+  configured: z.boolean(),
+  status: marketSourceStatusSchema,
+  entryCount: z.number().int().nonnegative(),
+  reasonCode: marketSourceReasonCodeSchema.optional(),
+  reason: name.optional(),
+}).strict();
+
+export const marketCatalogPlanRequestSchema = z.object({
+  source: marketSourceLevelSchema,
+  id: marketIdSchema,
+  version: name,
+  platformVersion: name,
+  scope: marketScopeKindSchema,
+  versions: z.record(marketIdSchema, name).optional(),
+  includeOptional: z.boolean().optional(),
+}).strict();
+
+const trimmedText = z.string().min(1).refine(value => value.trim() === value && value.length > 0);
+export const marketBuiltinDeclarationSchema = z.object({
+  id: marketIdSchema,
+  handoff: trimmedText,
+}).strict();
+export const marketApplicationBuiltinSchema = marketBuiltinDeclarationSchema.refine(
+  value => value.id.split(":")[1] === "application",
+  { path: ["id"], message: "Application builtin market identifier must have kind 'application'" },
+);
+export const marketBuiltinEntrySchema = z.object({
+  id: marketIdSchema,
+  kind: marketKindSchema,
+  builtinId: name,
+  handoff: trimmedText,
+}).strict().refine(
+  value => value.id.split(":")[1] === value.kind,
+  { path: ["kind"], message: "Builtin kind must match its market identifier" },
+);
+export const marketBuiltinsFileSchema = z.object({
+  builtins: z.array(marketBuiltinEntrySchema),
+}).strict();
+
+export function encodeMarketCatalogRef(source: z.infer<typeof marketSourceLevelSchema>, id: string): string {
+  return `${source}/${id}`;
+}
+
+export function parseMarketCatalogRef(ref: string): { source: z.infer<typeof marketSourceLevelSchema>; id: string } | null {
+  const slash = ref.indexOf("/");
+  if (slash <= 0) return null;
+  const source = marketSourceLevelSchema.safeParse(ref.slice(0, slash));
+  const id = marketIdSchema.safeParse(ref.slice(slash + 1));
+  if (!source.success || !id.success) return null;
+  return { source: source.data, id: id.data };
+}
 
 export const marketArtifactSchema = z.object({ id: name, version: name }).strict();
 export const marketInputTargetSchema = z.object({
@@ -49,6 +131,14 @@ const operation = z.object({
 export const marketApplyRequestSchema = z.discriminatedUnion("operation", [
   operation.extend({ operation: z.literal("install") }).strict(),
   operation.extend({ operation: z.literal("upgrade"), instanceId: z.string().uuid() }).strict(),
+]);
+const sourceOperation = operation.extend({
+  source: marketSourceLevelSchema,
+  coordinates: z.array(marketCatalogCoordinateSchema).min(1),
+});
+export const marketApplySourceRequestSchema = z.discriminatedUnion("operation", [
+  sourceOperation.extend({ operation: z.literal("install") }).strict(),
+  sourceOperation.extend({ operation: z.literal("upgrade"), instanceId: z.string().uuid() }).strict(),
 ]);
 
 const marketProductSchema = z.object({
@@ -97,6 +187,14 @@ export const marketApplicationExportRequestSchema = z.object({
 }).strict();
 
 export type MarketApplyRequest = z.infer<typeof marketApplyRequestSchema>;
+export type MarketApplySourceRequest = z.infer<typeof marketApplySourceRequestSchema>;
+export type MarketCatalogCoordinate = z.infer<typeof marketCatalogCoordinateSchema>;
+export type MarketCatalogPlanRequestBody = z.infer<typeof marketCatalogPlanRequestSchema>;
+export type MarketSourceStatus = z.infer<typeof marketSourceStatusSchema>;
+export type MarketSourceReasonCode = z.infer<typeof marketSourceReasonCodeSchema>;
+export type MarketSourceState = z.infer<typeof marketSourceStateSchema>;
+export type MarketBuiltinEntry = z.infer<typeof marketBuiltinEntrySchema>;
+export type MarketBuiltinsFile = z.infer<typeof marketBuiltinsFileSchema>;
 export type MarketScope = z.infer<typeof marketScopeSchema>;
 export type MarketAcquisition = z.infer<typeof marketAcquisitionSchema>;
 export type MarketInputTarget = z.infer<typeof marketInputTargetSchema>;

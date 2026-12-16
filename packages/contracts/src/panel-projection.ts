@@ -12,6 +12,7 @@ import {
 } from "./product-catalog-query";
 import { z } from "zod";
 import { PANEL_UPLOAD_RECEIPTS, panelFilesInputSchema } from "./panel-upload";
+import { marketIdSchema, marketKindSchema, marketSourceLevelSchema } from "./market";
 import { workspaceCommitSchema, workspacePathSchema } from "./workspaces";
 import { componentReferenceIdSchema } from "./component-reference";
 import { agentSkillTargetSchema } from "./skills";
@@ -332,6 +333,11 @@ export const recordSortSchema = z.object({ field: z.string().min(1), order: z.en
 export const panelReadParameterSchemas = {
   stagedFiles: panelFilesInputSchema,
   uuid: z.string().uuid(),
+  marketSource: marketSourceLevelSchema,
+  marketKind: z.union([z.literal("all"), marketKindSchema]),
+  marketPackageId: marketIdSchema,
+  marketVersion: z.string().min(1),
+  marketIncludeArchived: z.boolean(),
   productScope: productCatalogQuerySchema.shape.scope.removeDefault(),
   productSort: productCatalogQuerySchema.shape.sort.removeDefault(),
   productTemplate: productPanelCatalogQuerySchema.shape.template.unwrap(),
@@ -421,6 +427,10 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     return parameter === "stagedFiles" && input?.kind === "upload-receipts";
   switch (parameter) {
     case "uuid":
+    case "marketSource":
+    case "marketKind":
+    case "marketPackageId":
+    case "marketVersion":
     case "changedField":
     case "keyword":
     case "logSource":
@@ -478,6 +488,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "productTemplate":
     case "productProjectionStandalone":
     case "favoritesOnly":
+    case "marketIncludeArchived":
       return input?.kind === "scalar" && input.type === "boolean";
     case "size":
     case "offset":

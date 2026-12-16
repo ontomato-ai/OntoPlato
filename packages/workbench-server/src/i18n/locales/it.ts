@@ -1,7 +1,9 @@
 import { sandboxEgressMessages } from "./sandbox-egress";
+import { marketCatalogMessages } from "./market-catalog";
 
 export const it = {
   ...sandboxEgressMessages.it,
+  ...marketCatalogMessages.it,
   "dashboard.createDataForbidden": "Non hai il permesso di creare gli oggetti dati necessari per questa dashboard. Contatta un amministratore.",
   "dashboard.datasetSourceUnavailable": "Il dataset di origine del grafico non è disponibile o verificabile. Chiedi all’agente di recuperare nuovamente i dati prima di aggiungerlo alla dashboard.",
   "panels.objectDetail.panelId": "ID del pannello",

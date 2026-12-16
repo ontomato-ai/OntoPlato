@@ -15,6 +15,7 @@ import {
   stagingDirectory,
 } from "../build-support.mjs";
 import { collectMetadataContext, copyWorkspaceWithInstallMetadata } from "../pnpm-workspace-context.mjs";
+import { writeMarketBuiltins } from "./market-builtins.mjs";
 import { copyOwnerOperationCatalogs } from "./stage-app.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -100,6 +101,7 @@ export async function buildWorkbenchImage(app, args) {
     version: stamp,
     sources: [{ id: "ontoplato", revision: source.revision }],
   })}\n`);
+  writeMarketBuiltins(app.repoRoot, join(context, "market-builtins.json"));
   copyWorkspaceWithInstallMetadata(app.repoRoot, context, record);
   const assembly = join(context, "assembly");
   cpSync(resolveSkillsRoot(app.repoRoot), join(assembly, "skills"), { recursive: true });

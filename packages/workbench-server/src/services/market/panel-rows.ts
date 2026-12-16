@@ -1,17 +1,21 @@
-import type { MarketAccess, MarketInstallation, MarketIssue } from "@ontomato/contracts/market";
+import {
+  encodeMarketCatalogRef, type MarketAccess, type MarketInstallation, type MarketIssue, type MarketKind,
+  type MarketSourceState,
+} from "@ontomato/contracts/market";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { APPLICATION, APPLICATION_PANEL_USE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import { resolveLocale } from "../../i18n";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import type { PanelRecord } from "@ontomato/contracts/panel-projection";
+import type { PanelFieldTone, PanelRecord } from "@ontomato/contracts/panel-projection";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import { installedApplicationId } from "../app-builder/market-owner";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import { readCurrentPanel, readCurrentProjectionRecords } from "../product-panels/current";
 import { resolveObjectTypeLabel } from "../product-panels/asset-graph";
+import type { MarketCatalogItemSummary } from "./catalog";
 import { marketText } from "./text";
-import { marketKindOf } from "./manifest";
+import { marketKindOf, type MarketIndexEntry, type MarketIndexVersion, type MarketSource } from "./manifest";
 
 export const marketReadRefusal = { reason: "Market inventory requires market.read" };
 
@@ -95,4 +99,217 @@ export function marketUsageRows(issues: readonly MarketIssue[], impacts: readonl
       ...(entry && { location: { kind: "reference", ...entry, label: reference ?? entry.primaryKey } }),
     },
   }));
+}
+
+const kindLabelKeys: Readonly<Record<MarketKind, string>> = {
+  application: "kindApplication",
+  "component-package": "kindComponentPackage",
+  skill: "kindSkill",
+  "identity-plugin": "kindIdentityPlugin",
+  "data-adapter": "kindDataAdapter",
+  "execution-engine-adapter": "kindExecutionEngineAdapter",
+};
+
+export function marketKindLabel(kind: MarketKind, locale?: string): string {
+  return marketText(locale, kindLabelKeys[kind]);
+}
+
+function sourceStatusLabel(status: MarketSourceState["status"], locale?: string): string {
+  if (status === "available") return marketText(locale, "sourceAvailable");
+  if (status === "empty") return marketText(locale, "sourceEmpty");
+  return marketText(locale, "sourceUnavailable");
+}
+
+export function marketSourceStatusRecord(state: MarketSourceState, locale?: string): PanelRecord {
+  const sourceLabel = marketText(locale, state.source === "public" ? "publicSource" : "privateSource");
+  const statusTone: PanelFieldTone = state.status === "available" ? "success"
+    : state.status === "empty" ? "info" : "danger";
+  const message = state.status === "unavailable"
+    ? state.reason
+    : state.status === "empty" ? marketText(locale, "sourceEmptyMessage") : undefined;
+  return {
+    primaryKey: state.source,
+    label: sourceLabel,
+    fields: {
+      source: state.source,
+      status: state.status,
+      entryCount: state.entryCount,
+      tone: statusTone,
+      ...(state.reasonCode && { reasonCode: state.reasonCode }),
+      ...(state.reason && { reason: state.reason }),
+      ...(message && { message }),
+    },
+    tones: {
+      status: statusTone,
+      ...(message && { message: statusTone }),
+    },
+    valueLabels: {
+      source: marketText(locale, state.source),
+      status: sourceStatusLabel(state.status, locale),
+    },
+    outputs: {
+      configured: state.configured,
+      status: state.status,
+      entryCount: state.entryCount,
+    },
+  };
+}
+
+export function marketCatalogRows(
+  items: readonly MarketCatalogItemSummary[],
+  canChange: boolean,
+  locale?: string,
+): PanelRecord[] {
+  return items.map(item => {
+    const compatibilityTone: PanelFieldTone | undefined = item.compatible === null ? undefined
+      : item.compatible ? "success" : "warning";
+    const statusValue = item.archived ? "archived" : "active";
+    return {
+      primaryKey: encodeMarketCatalogRef(item.source, item.id),
+      label: item.title,
+      fields: {
+        source: item.source,
+        id: item.id,
+        kind: item.kind,
+        title: item.title,
+        description: item.description,
+        version: item.version,
+        platformRange: item.platformRange,
+        maintainer: item.maintainer.name,
+        maintainerContact: item.maintainer.contact,
+        provides: [...item.provides],
+        archived: item.archived,
+        hasArchivedVersions: item.hasArchivedVersions,
+        versionCount: item.versionCount,
+        status: statusValue,
+        ...(item.compatible !== null && { compatible: item.compatible }),
+        installSupported: item.installSupported,
+        ...(item.installUnavailableReason && { installUnavailableReason: item.installUnavailableReason }),
+        canChange,
+      },
+      tones: {
+        source: item.source === "private" ? "warning" : "info",
+        status: item.archived ? "warning" : "success",
+        ...(compatibilityTone && { compatible: compatibilityTone }),
+      },
+      valueLabels: {
+        source: marketText(locale, item.source),
+        kind: marketKindLabel(item.kind, locale),
+        status: marketText(locale, statusValue),
+        ...(item.compatible !== null && {
+          compatible: marketText(locale, item.compatible ? "compatible" : "incompatible"),
+        }),
+      },
+    };
+  });
+}
+
+export function marketCatalogEntryRecord(detail: {
+  source: MarketSource;
+  entry: MarketIndexEntry;
+  release: MarketIndexVersion;
+  hasArchivedVersions: boolean;
+  compatible: boolean | null;
+  installSupported: boolean;
+  installUnavailableReason?: string;
+  canChange: boolean;
+}, locale?: string): PanelRecord {
+  const { source, entry, release, hasArchivedVersions, compatible, installSupported, installUnavailableReason, canChange } = detail;
+  const statusValue = release.archived ? "archived" : installSupported ? "active" : "bundleOnly";
+  const statusTone: PanelFieldTone = release.archived ? "warning" : installSupported ? "success" : "info";
+  const dependencies = release.inputs
+    .filter((input): input is Extract<MarketIndexVersion["inputs"][number], { type: "package" }> => input.type === "package")
+    .map(input => `${input.id} (${input.versionRange}, ${marketText(locale, input.required ? "required" : "optional")})`);
+  const siteInputs = release.inputs
+    .filter((input): input is Extract<MarketIndexVersion["inputs"][number], { type: "site" }> => input.type === "site")
+    .map(input => `${input.title} (${input.inputType}, ${marketText(locale, input.required ? "required" : "optional")})`);
+  return {
+    primaryKey: encodeMarketCatalogRef(source, entry.id),
+    label: `${release.title} · ${release.version}`,
+    fields: {
+      source,
+      id: entry.id,
+      kind: entry.kind,
+      title: release.title,
+      description: release.description,
+      version: release.version,
+      platformRange: release.platformRange,
+      maintainer: entry.maintainer.name,
+      maintainerContact: entry.maintainer.contact,
+      provides: [...release.provides],
+      dependencies,
+      siteInputs,
+      archived: release.archived,
+      hasArchivedVersions,
+      status: statusValue,
+      ...(compatible !== null && { compatible }),
+      installSupported,
+      ...(installUnavailableReason && { installUnavailableReason }),
+      canChange,
+    },
+    tones: {
+      source: source === "private" ? "warning" : "info",
+      status: statusTone,
+      ...(compatible !== null && { compatible: compatible ? "success" : "warning" }),
+    },
+    valueLabels: {
+      source: marketText(locale, source),
+      kind: marketKindLabel(entry.kind, locale),
+      status: marketText(locale, statusValue),
+      ...(compatible !== null && {
+        compatible: marketText(locale, compatible ? "compatible" : "incompatible"),
+      }),
+    },
+    outputs: {
+      source,
+      packageId: entry.id,
+      kind: entry.kind,
+      version: release.version,
+      installSupported,
+      ...(installUnavailableReason && { installUnavailableReason }),
+      canChange,
+      hasArchivedVersions,
+      archived: release.archived,
+    },
+  };
+}
+
+export function marketCatalogVersionRows(data: {
+  source: MarketSource;
+  entry: MarketIndexEntry;
+  installSupported: boolean;
+  versions: ReadonlyArray<MarketIndexVersion & { compatible: boolean | null }>;
+}, locale?: string): PanelRecord[] {
+  return data.versions.map(release => {
+    const statusValue = release.archived ? "archived" : "active";
+    return {
+      primaryKey: release.version,
+      label: release.version,
+      fields: {
+        source: data.source,
+        id: data.entry.id,
+        kind: data.entry.kind,
+        version: release.version,
+        title: release.title,
+        description: release.description,
+        platformRange: release.platformRange,
+        provides: [...release.provides],
+        archived: release.archived,
+        status: statusValue,
+        ...(release.compatible !== null && { compatible: release.compatible }),
+        installSupported: data.installSupported,
+      },
+      tones: {
+        status: release.archived ? "warning" : "success",
+        ...(release.compatible !== null && { compatible: release.compatible ? "success" : "warning" }),
+      },
+      valueLabels: {
+        source: marketText(locale, data.source),
+        status: marketText(locale, statusValue),
+        ...(release.compatible !== null && {
+          compatible: marketText(locale, release.compatible ? "compatible" : "incompatible"),
+        }),
+      },
+    };
+  });
 }

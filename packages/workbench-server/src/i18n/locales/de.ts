@@ -1,7 +1,9 @@
 import { sandboxEgressMessages } from "./sandbox-egress";
+import { marketCatalogMessages } from "./market-catalog";
 
 export const de = {
   ...sandboxEgressMessages.de,
+  ...marketCatalogMessages.de,
   "dashboard.createDataForbidden": "Sie dürfen die für dieses Dashboard erforderlichen Datenobjekte nicht erstellen. Wenden Sie sich an Ihre Administration.",
   "dashboard.datasetSourceUnavailable": "Der Quelldatensatz dieses Diagramms ist nicht verfügbar oder konnte nicht verifiziert werden. Bitte den Agenten vor dem Hinzufügen zum Dashboard erneut abfragen lassen.",
   "panels.objectDetail.panelId": "Panel-ID",

@@ -1,7 +1,9 @@
 import { sandboxEgressMessages } from "./sandbox-egress";
+import { marketCatalogMessages } from "./market-catalog";
 
 export const zhCN = {
   ...sandboxEgressMessages["zh-CN"],
+  ...marketCatalogMessages["zh-CN"],
   "panels.appBuilder.packageNoDependencies": "无",
   "platformOntology.types.market": "市场",
   "panels.market.packageId": "包标识",

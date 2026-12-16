@@ -4,17 +4,13 @@ import AdmZip from "adm-zip";
 import semver from "semver";
 import { z } from "zod";
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
-import { marketScopeKindSchema, marketSourceLevelSchema } from "@ontomato/contracts/market";
+import { marketIdSchema, marketKindSchema, marketScopeKindSchema, marketSourceLevelSchema } from "@ontomato/contracts/market";
 
 export const MARKET_MANIFEST_NAME = "ontoplato-market.json";
 export const MARKET_PACKAGE_BYTE_LIMIT = 256 * 1024 * 1024;
 
-const marketKindSchema = z.enum([
-  "component-package", "application", "identity-plugin", "data-adapter", "execution-engine-adapter", "skill",
-]);
 const slug = "[a-z0-9]+(?:[-_.][a-z0-9]+)*";
-const idPattern = new RegExp(`^${slug}:(${marketKindSchema.options.join("|")}):${slug}$`, "u");
-const marketId = z.string().regex(idPattern);
+const marketId = marketIdSchema;
 const publisherSchema = z.string().regex(new RegExp(`^${slug}$`, "u"));
 export { marketSourceLevelSchema } from "@ontomato/contracts/market";
 const text = z.string().min(1).refine(value => value.trim() === value && value.length > 0);

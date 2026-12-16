@@ -1,9 +1,11 @@
 import { scheduledTaskPanelMessages, scheduledTaskPanelTextEn } from "@ontomato/contracts/platform-schedule-text";
 import { platformOntologyEn } from "./platform-ontology-en";
 import { sandboxEgressMessages } from "./sandbox-egress";
+import { marketCatalogMessages } from "./market-catalog";
 
 export const en = {
   ...sandboxEgressMessages.en,
+  ...marketCatalogMessages.en,
   "panels.appBuilder.packageNoDependencies": "None",
   "panels.market.packageId": "Package ID",
   "panels.market.packageIdHelp": "Use publisher:application:name. The publisher and name may contain lowercase letters, digits, and the separators `-_.`.",

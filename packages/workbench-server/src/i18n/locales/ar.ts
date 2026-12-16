@@ -1,7 +1,9 @@
 import { sandboxEgressMessages } from "./sandbox-egress";
+import { marketCatalogMessages } from "./market-catalog";
 
 export const ar = {
   ...sandboxEgressMessages.ar,
+  ...marketCatalogMessages.ar,
   "dashboard.createDataForbidden": "ليس لديك إذن لإنشاء كائنات البيانات المطلوبة للوحة المعلومات هذه. تواصل مع المسؤول.",
   "dashboard.datasetSourceUnavailable": "مجموعة البيانات الأصلية لهذا المخطط غير متاحة أو يتعذر التحقق منها. اطلب من الوكيل جلب البيانات مجددًا قبل إضافتها إلى لوحة المعلومات.",
   "panels.objectDetail.panelId": "معرّف اللوحة",

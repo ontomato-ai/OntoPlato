@@ -1,7 +1,9 @@
 import { sandboxEgressMessages } from "./sandbox-egress";
+import { marketCatalogMessages } from "./market-catalog";
 
 export const zhTW = {
   ...sandboxEgressMessages["zh-TW"],
+  ...marketCatalogMessages["zh-TW"],
   "panels.appBuilder.packageNoDependencies": "無",
   "platformOntology.types.market": "市場",
   "panels.market.packageId": "套件識別碼",
