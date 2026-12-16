@@ -318,6 +318,7 @@ await mountPanel({
         instance.state.set("selectedCatalogVersion", null);
       }
       instance.forms.discard("sourceInstallForm");
+      instance.forms.discard("offlinePlanForm");
     });
 
     function onCatalogVersionSelected(selection) {
@@ -326,6 +327,7 @@ await mountPanel({
 
     function discardCatalogDetail() {
       instance.forms.discard("sourceInstallForm");
+      instance.forms.discard("offlinePlanForm");
       instance.state.setState({
         selectedCatalogEntry: null,
         selectedCatalogVersion: null,
@@ -363,6 +365,13 @@ await mountPanel({
         upgradeInstanceId: null,
       });
       refreshAll();
+    }
+
+    function onBundleDownloaded(result) {
+      if (result?.kind === "file") {
+        // Clear dirty state once the archive download has succeeded so leaving the detail does not prompt.
+        instance.forms.discard("offlinePlanForm");
+      }
     }
 
     return {
@@ -414,6 +423,7 @@ await mountPanel({
       openCatalogUpgrade,
       cancelCatalogUpgrade,
       onSourceInstallApplied,
+      onBundleDownloaded,
     };
   },
 });

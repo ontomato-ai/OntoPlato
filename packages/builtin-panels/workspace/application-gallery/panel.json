@@ -843,6 +843,33 @@
         "name": "Apply catalog install or upgrade",
         "description": "Submits the prepared catalog install or upgrade form draft to market.applySource.",
         "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0119"
+      },
+      "offlinePlanForm": {
+        "component": "ObjectForm",
+        "type": "platform:Market",
+        "target": "selectedCatalogEntry",
+        "data": {
+          "form": "catalogPlan"
+        },
+        "config": {
+          "mode": "edit",
+          "actions": "none"
+        },
+        "name": "Offline bundle plan form",
+        "description": "Owner-declared form collecting target platform version, scope and release pins for one offline bundle plan.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c011a"
+      },
+      "downloadBundleBtn": {
+        "component": "OperationButton",
+        "type": "platform:Market",
+        "operation": "market.downloadBundle",
+        "draft": "offlinePlanForm",
+        "parameters": {
+          "fields": {}
+        },
+        "name": "Download offline bundle",
+        "description": "Submits the offline plan form draft and downloads the outer ZIP archive of verified artifacts.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c011b"
       }
     }
   },
@@ -948,7 +975,9 @@
         "catalog.installDescription": "根据预检结果补全必需与可选输入，确认后提交。",
         "catalog.upgradeFromCatalog": "从目录选版升级",
         "catalog.upgradeActive": "正在升级已安装的实例：从目录选择的包将应用到该实例。",
-        "catalog.cancelUpgrade": "取消升级"
+        "catalog.cancelUpgrade": "取消升级",
+        "catalog.offlineTitle": "离线备件",
+        "catalog.offlineDescription": "为目标平台版本和范围制定离线计划，下载核验过的离线包，再到目标环境从文件安装。"
       },
       "en": {
         "panel.title": "Application gallery",
@@ -1050,7 +1079,9 @@
         "catalog.installDescription": "Complete required and optional inputs per the preflight, then submit.",
         "catalog.upgradeFromCatalog": "Upgrade from catalog instead",
         "catalog.upgradeActive": "Upgrading an installed instance: the package chosen from the catalog applies to that instance.",
-        "catalog.cancelUpgrade": "Cancel upgrade"
+        "catalog.cancelUpgrade": "Cancel upgrade",
+        "catalog.offlineTitle": "Offline bundle",
+        "catalog.offlineDescription": "Plan an offline bundle for a target platform version and scope, download the verified archive, then install from file on the target environment."
       },
       "zh-TW": {
         "panel.title": "應用廣場",
@@ -1152,7 +1183,9 @@
         "catalog.installDescription": "根據預檢結果補齊必要與選用輸入，確認後送出。",
         "catalog.upgradeFromCatalog": "從目錄選版升級",
         "catalog.upgradeActive": "正在升級已安裝的執行個體：從目錄選擇的套件將套用至該執行個體。",
-        "catalog.cancelUpgrade": "取消升級"
+        "catalog.cancelUpgrade": "取消升級",
+        "catalog.offlineTitle": "離線備件",
+        "catalog.offlineDescription": "為目標平台版本與範圍制定離線計畫，下載核驗過的離線包，再到目標環境從檔案安裝。"
       },
       "ja": {
         "panel.title": "アプリギャラリー",
@@ -1254,7 +1287,9 @@
         "catalog.installDescription": "事前チェックに従って必須と任意の入力を整え、送信します。",
         "catalog.upgradeFromCatalog": "カタログから版を選んでアップグレード",
         "catalog.upgradeActive": "インストール済みのインスタンスをアップグレード中：カタログで選んだパッケージがそのインスタンスに適用されます。",
-        "catalog.cancelUpgrade": "アップグレードをキャンセル"
+        "catalog.cancelUpgrade": "アップグレードをキャンセル",
+        "catalog.offlineTitle": "オフラインバンドル",
+        "catalog.offlineDescription": "対象プラットフォームバージョンとスコープのオフラインプランを作成し、検証済みアーカイブをダウンロードして、対象環境でファイルからインストールします。"
       },
       "de": {
         "panel.title": "Anwendungsgalerie",
@@ -1356,7 +1391,9 @@
         "catalog.installDescription": "Erforderliche und optionale Eingaben gemäß Preflight ergänzen und übermitteln.",
         "catalog.upgradeFromCatalog": "Stattdessen aus dem Katalog aktualisieren",
         "catalog.upgradeActive": "Eine installierte Instanz wird aktualisiert: Das im Katalog gewählte Paket wird auf diese Instanz angewendet.",
-        "catalog.cancelUpgrade": "Aktualisierung abbrechen"
+        "catalog.cancelUpgrade": "Aktualisierung abbrechen",
+        "catalog.offlineTitle": "Offline-Paket",
+        "catalog.offlineDescription": "Erstellen Sie einen Offline-Plan für Zielplattformversion und -bereich, laden Sie das geprüfte Archiv herunter und installieren Sie es auf der Zielumgebung aus Dateien."
       },
       "fr": {
         "panel.title": "Galerie d’applications",
@@ -1458,7 +1495,9 @@
         "catalog.installDescription": "Complétez les entrées requises et optionnelles selon la pré-vérification, puis soumettez.",
         "catalog.upgradeFromCatalog": "Mettre à niveau depuis le catalogue",
         "catalog.upgradeActive": "Mise à niveau d’une instance installée : le paquet choisi dans le catalogue s’applique à cette instance.",
-        "catalog.cancelUpgrade": "Annuler la mise à niveau"
+        "catalog.cancelUpgrade": "Annuler la mise à niveau",
+        "catalog.offlineTitle": "Paquet hors ligne",
+        "catalog.offlineDescription": "Établissez un plan hors ligne pour une version et une portée de plateforme cibles, téléchargez l’archive vérifiée, puis installez depuis un fichier sur l’environnement cible."
       },
       "it": {
         "panel.title": "Galleria delle applicazioni",
@@ -1560,7 +1599,9 @@
         "catalog.installDescription": "Completa gli input obbligatori e facoltativi secondo il preflight, poi invia.",
         "catalog.upgradeFromCatalog": "Aggiorna dal catalogo",
         "catalog.upgradeActive": "Aggiornamento di un'istanza installata: il pacchetto scelto dal catalogo si applica a quell'istanza.",
-        "catalog.cancelUpgrade": "Annulla aggiornamento"
+        "catalog.cancelUpgrade": "Annulla aggiornamento",
+        "catalog.offlineTitle": "Pacchetto offline",
+        "catalog.offlineDescription": "Pianifica un bundle offline per versione e ambito della piattaforma di destinazione, scarica l'archivio verificato e installa da file sull'ambiente di destinazione."
       },
       "ar": {
         "panel.title": "معرض التطبيقات",
@@ -1662,7 +1703,9 @@
         "catalog.installDescription": "أكمل المدخلات المطلوبة والاختيارية وفق الفحص المسبق ثم أرسل.",
         "catalog.upgradeFromCatalog": "الترقية من الكتالوج بدلاً من ذلك",
         "catalog.upgradeActive": "جارٍ ترقية نسخة مثبتة: ستُطبق الحزمة المختارة من الكتالوج على تلك النسخة.",
-        "catalog.cancelUpgrade": "إلغاء الترقية"
+        "catalog.cancelUpgrade": "إلغاء الترقية",
+        "catalog.offlineTitle": "الحزمة دون اتصال",
+        "catalog.offlineDescription": "ضع خطة دون اتصال لإصدار المنصة المستهدف ونطاقه، ونزّل الأرشيف الموثّق، ثم ثبّت من ملف على البيئة المستهدفة."
       }
     }
   }

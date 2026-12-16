@@ -219,6 +219,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 折叠分组 | Collapse groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Collapse source document groups. |
 | 展开分组 | Expand groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Expand source document groups. |
 | 市场管理 | Market management | `builtin-panels/workspace/application-gallery/panel.json` | Manage market package installations, upgrades, and uninstallation in the current domain. |
+| 市场目录 | Catalog | `builtin-panels/workspace/application-gallery/panel.json` | Browse market source catalogs, review entry details and versions, install or upgrade from the catalog, and download offline bundles. |
 | 导出与维护 | Export & maintenance | `builtin-panels/workspace/application-gallery/panel.json` | Export maintainable applications as market packages or transfer managed applications to local maintenance. |
 | 导出安装包 | Export package | `builtin-panels/workspace/application-gallery/panel.json` | Export a maintainable application as a market package ZIP archive. |
 | 市场包 | Market package | `builtin-panels/workspace/application-gallery/panel.json` | Portable ZIP archive distributed for market installation and upgrade. |

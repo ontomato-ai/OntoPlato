@@ -405,6 +405,16 @@
                 <projection slot="sourceInstallBtn"></projection>
               </div>
             </section-group>
+
+            <section-group
+              :title="t('catalog.offlineTitle')"
+              :description="t('catalog.offlineDescription')"
+            >
+              <projection slot="offlinePlanForm"></projection>
+              <div class="market-action-row">
+                <projection slot="downloadBundleBtn" @read="onBundleDownloaded"></projection>
+              </div>
+            </section-group>
           </template>
 
           <!-- Catalog browsing: shared search, kind filter and archived toggle above one section per configured source -->
