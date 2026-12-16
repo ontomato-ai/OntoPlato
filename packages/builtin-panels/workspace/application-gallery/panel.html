@@ -151,6 +151,22 @@
     flex-direction: column;
     gap: var(--spacing-lg);
   }
+  .catalog-versions {
+    border: 1px solid var(--sdk-border-color-lighter);
+    border-radius: var(--radius-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+  }
+  .catalog-versions-summary {
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    cursor: pointer;
+    user-select: none;
+  }
+  .catalog-versions[open] .catalog-versions-summary {
+    margin-bottom: var(--spacing-sm);
+    color: var(--sdk-text-color-primary);
+  }
   @container gallery-page (max-width: 34rem) {
     .gallery-body {
       padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);
@@ -281,45 +297,96 @@
           </div>
 
           <template v-if="marketTab === 'installable'">
-            <div class="gallery-toolbar">
-              <sdk-input
-                v-model="catalogSearchText"
-                class="gallery-search"
-                clearable
-                :placeholder="t('catalog.searchPlaceholder')"
-                :aria-label="t('catalog.searchPlaceholder')"
-              />
-              <sdk-select
-                v-model="catalogKindValue"
-                class="catalog-kind-select"
-                :aria-label="t('catalog.kindLabel')"
-              >
-                <sdk-option
-                  v-for="kind in catalogKinds"
-                  :key="kind"
-                  :value="kind"
-                  :label="t(`catalog.kind.${kind}`)"
-                ></sdk-option>
-              </sdk-select>
-              <sdk-select
-                v-if="privateSourceConfigured"
-                v-model="catalogSourceValue"
-                class="catalog-source-select"
-                :aria-label="t('catalog.sourceLabel')"
-              >
-                <sdk-option
-                  v-for="source in catalogSources"
-                  :key="source"
-                  :value="source"
-                  :label="t(`catalog.source.${source}`)"
-                ></sdk-option>
-              </sdk-select>
-            </div>
-            <projection
-              ref="marketCatalogRef"
-              slot="marketCatalog"
-              class="gallery-list"
-            ></projection>
+            <!-- Catalog entry detail: header, summary, the single version picker and on-demand action forms -->
+            <template v-if="catalogEntrySelected">
+              <div class="gallery-toolbar">
+                <sdk-button data-action="catalog-back" @click="closeCatalogDetail">{{ t("common.back") }}</sdk-button>
+              </div>
+
+              <projection slot="catalogHeader"></projection>
+              <projection slot="catalogSummary"></projection>
+
+              <details v-if="hasOtherVersions" class="catalog-versions" @toggle="onVersionsToggle">
+                <summary class="catalog-versions-summary">{{ t("catalog.otherVersions") }}</summary>
+                <projection
+                  v-if="versionsOpened"
+                  slot="catalogVersions"
+                  class="gallery-list"
+                  @update:selected="onCatalogVersionSelected"
+                ></projection>
+              </details>
+
+              <div class="market-action-row">
+                <sdk-button
+                  v-if="canMarketChange"
+                  type="primary"
+                  data-action="catalog-install"
+                  @click="toggleCatalogAction('install')"
+                >
+                  {{ t("catalog.install") }}
+                </sdk-button>
+                <sdk-button data-action="catalog-download" @click="toggleCatalogAction('offline')">
+                  {{ t("catalog.downloadBundle") }}
+                </sdk-button>
+              </div>
+
+              <section-group v-if="catalogAction === 'install'" :title="t('catalog.install')">
+                <projection slot="sourceInstallForm"></projection>
+                <div class="market-action-row">
+                  <projection slot="sourceInstallBtn" @done="onSourceInstallApplied"></projection>
+                </div>
+              </section-group>
+
+              <section-group v-if="catalogAction === 'offline'" :title="t('catalog.downloadBundle')">
+                <projection slot="offlinePlanForm"></projection>
+                <div class="market-action-row">
+                  <projection slot="downloadBundleBtn" @read="onBundleDownloaded"></projection>
+                </div>
+              </section-group>
+            </template>
+
+            <!-- Catalog browsing: shared search, kind filter and source filter above the merged list -->
+            <template v-else>
+              <div class="gallery-toolbar">
+                <sdk-input
+                  v-model="catalogSearchText"
+                  class="gallery-search"
+                  clearable
+                  :placeholder="t('catalog.searchPlaceholder')"
+                  :aria-label="t('catalog.searchPlaceholder')"
+                />
+                <sdk-select
+                  v-model="catalogKindValue"
+                  class="catalog-kind-select"
+                  :aria-label="t('catalog.kindLabel')"
+                >
+                  <sdk-option
+                    v-for="kind in catalogKinds"
+                    :key="kind"
+                    :value="kind"
+                    :label="t(`catalog.kind.${kind}`)"
+                  ></sdk-option>
+                </sdk-select>
+                <sdk-select
+                  v-if="privateSourceConfigured"
+                  v-model="catalogSourceValue"
+                  class="catalog-source-select"
+                  :aria-label="t('catalog.sourceLabel')"
+                >
+                  <sdk-option
+                    v-for="source in catalogSources"
+                    :key="source"
+                    :value="source"
+                    :label="t(`catalog.source.${source}`)"
+                  ></sdk-option>
+                </sdk-select>
+              </div>
+              <projection
+                ref="marketCatalogRef"
+                slot="marketCatalog"
+                class="gallery-list"
+              ></projection>
+            </template>
           </template>
 
           <projection

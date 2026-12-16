@@ -60,6 +60,20 @@
           "kind": "scalar",
           "type": "string"
         }
+      },
+      "selectedCatalogEntry": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Market"
+        },
+        "deepLink": true
+      },
+      "selectedCatalogVersion": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
       }
     },
     "members": {
@@ -160,6 +174,9 @@
               }
             }
           }
+        },
+        "state": {
+          "selected": "selectedCatalogEntry"
         },
         "config": {
           "searchable": false,
@@ -328,6 +345,179 @@
         "name": "Apply market packages",
         "description": "Submits the prepared install form draft to market.apply.",
         "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0105"
+      },
+      "catalogHeader": {
+        "component": "ObjectHeader",
+        "type": "platform:Market",
+        "target": "selectedCatalogEntry",
+        "data": {
+          "record": {
+            "read": "catalogEntry",
+            "params": {
+              "version": {
+                "state": "selectedCatalogVersion"
+              }
+            }
+          }
+        },
+        "config": {
+          "subtitleField": "id",
+          "subtitleStyle": "identifier",
+          "statusField": "status"
+        },
+        "name": "Catalog entry header",
+        "description": "Shows the selected catalog entry title, package id and release status; publishes the owner record outputs.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0115"
+      },
+      "catalogSummary": {
+        "component": "ObjectSummary",
+        "type": "platform:Market",
+        "target": "selectedCatalogEntry",
+        "data": {
+          "record": {
+            "read": "catalogEntry",
+            "params": {
+              "version": {
+                "state": "selectedCatalogVersion"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "article",
+          "showTitle": false,
+          "tagsField": "provides",
+          "bodyField": "description",
+          "fields": ["source", "kind", "version", "platformRange", "compatible", "installedSummary", "maintainer"]
+        },
+        "name": "Catalog entry summary",
+        "description": "Shows the selected release description, source, compatibility, installation facts and provided product tags as reading prose.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0116"
+      },
+      "catalogVersions": {
+        "component": "ObjectList",
+        "type": "platform:Market",
+        "target": "selectedCatalogEntry",
+        "data": {
+          "rows": "catalogVersions"
+        },
+        "config": {
+          "searchable": false,
+          "fallbackToFirst": false,
+          "showFooter": false,
+          "emptyText": "catalog.emptyVersions",
+          "columns": [
+            {
+              "key": "version",
+              "labelKey": "market.colVersion",
+              "minWidth": 120
+            },
+            {
+              "key": "status",
+              "labelKey": "catalog.colStatus",
+              "kind": "tag",
+              "width": 110
+            },
+            {
+              "key": "platformRange",
+              "labelKey": "market.colPlatformRange",
+              "width": 108
+            },
+            {
+              "key": "compatible",
+              "labelKey": "catalog.colCompatible",
+              "kind": "tag",
+              "width": 100
+            }
+          ]
+        },
+        "name": "Catalog entry versions",
+        "description": "Lists every version of the selected entry inside the collapsed other-versions area; picking one writes the scalar selectedCatalogVersion state.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0117"
+      },
+      "sourceInstallForm": {
+        "component": "ObjectForm",
+        "type": "platform:Market",
+        "data": {
+          "createForm": {
+            "read": "prepareSource",
+            "params": {
+              "source": {
+                "output": {
+                  "member": "catalogHeader",
+                  "name": "source"
+                }
+              },
+              "packageId": {
+                "output": {
+                  "member": "catalogHeader",
+                  "name": "packageId"
+                }
+              },
+              "version": {
+                "state": "selectedCatalogVersion"
+              }
+            }
+          }
+        },
+        "config": {
+          "mode": "create",
+          "actions": "none"
+        },
+        "name": "Install from catalog form",
+        "description": "Owner-declared preflight form for installing the selected catalog release, mounted only when the reader opens the install action.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0118"
+      },
+      "sourceInstallBtn": {
+        "component": "OperationButton",
+        "type": "platform:Market",
+        "operation": "market.applySource",
+        "draft": "sourceInstallForm",
+        "config": {
+          "type": "primary",
+          "labelKey": "market.installPublish"
+        },
+        "name": "Apply catalog install",
+        "description": "Submits the prepared catalog install form draft to market.applySource.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0119"
+      },
+      "offlinePlanForm": {
+        "component": "ObjectForm",
+        "type": "platform:Market",
+        "target": "selectedCatalogEntry",
+        "data": {
+          "form": {
+            "read": "catalogPlan",
+            "params": {
+              "version": {
+                "state": "selectedCatalogVersion"
+              }
+            }
+          }
+        },
+        "config": {
+          "mode": "edit",
+          "actions": "none"
+        },
+        "name": "Offline bundle plan form",
+        "description": "Owner-declared form collecting the target platform version for one offline bundle plan, mounted only when the reader opens the download action.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c011a"
+      },
+      "downloadBundleBtn": {
+        "component": "OperationButton",
+        "type": "platform:Market",
+        "operation": "market.downloadBundle",
+        "draft": "offlinePlanForm",
+        "parameters": {
+          "fields": {}
+        },
+        "config": {
+          "type": "primary",
+          "labelKey": "catalog.downloadBundle"
+        },
+        "name": "Download offline bundle",
+        "description": "Submits the offline plan form draft and downloads the outer ZIP archive of verified artifacts.",
+        "id": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c011b"
       }
     }
   },

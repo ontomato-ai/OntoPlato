@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   appIcon,
   mountPanel,
@@ -128,6 +128,67 @@ await mountPanel({
       },
     });
 
+    // ---- Catalog entry detail: version picking and on-demand install/offline action sections ----
+    const selectedCatalogEntryKey = computed(() => {
+      const entry = values.value.selectedCatalogEntry;
+      return entry && typeof entry === "object" && typeof entry.primaryKey === "string" ? entry.primaryKey : null;
+    });
+    const catalogEntrySelected = computed(() => selectedCatalogEntryKey.value !== null);
+
+    const hasOtherVersionsOutput = usePanelOutput("catalogHeader", "hasOtherVersions");
+    const hasOtherVersions = computed(() => hasOtherVersionsOutput.value === true);
+
+    const versionsOpened = ref(false);
+    const catalogAction = ref(null); // null | "install" | "offline"
+
+    // A different entry makes a previously picked version meaningless and the entry-specific form drafts stale.
+    watch(selectedCatalogEntryKey, (next, previous) => {
+      if (next === previous) return;
+      catalogAction.value = null;
+      versionsOpened.value = false;
+      if (values.value.selectedCatalogVersion !== null) {
+        instance.state.set("selectedCatalogVersion", null);
+      }
+      instance.forms.discard("sourceInstallForm");
+      instance.forms.discard("offlinePlanForm");
+    });
+
+    function onVersionsToggle(event) {
+      if (event.target?.open) versionsOpened.value = true;
+    }
+
+    function onCatalogVersionSelected(selection) {
+      instance.state.set("selectedCatalogVersion", selection?.primaryKey ?? null);
+    }
+
+    function toggleCatalogAction(next) {
+      catalogAction.value = catalogAction.value === next ? null : next;
+    }
+
+    function closeCatalogDetail() {
+      catalogAction.value = null;
+      versionsOpened.value = false;
+      instance.forms.discard("sourceInstallForm");
+      instance.forms.discard("offlinePlanForm");
+      instance.state.setState({
+        selectedCatalogEntry: null,
+        selectedCatalogVersion: null,
+      });
+    }
+
+    function onSourceInstallApplied(outcome) {
+      if (outcome?.kind !== "success") return;
+      closeCatalogDetail();
+      refreshMarket();
+    }
+
+    function onBundleDownloaded(result) {
+      if (result?.kind === "file") {
+        // Clear dirty state once the archive download has succeeded so leaving the detail does not prompt.
+        instance.forms.discard("offlinePlanForm");
+      }
+    }
+
     // ---- File install flow: stage archives, then confirm in the owner prepare form ----
     const fileDialogOpen = ref(false);
     const stagedReceipts = usePanelOutput("marketPackages", "receipts");
@@ -182,6 +243,16 @@ await mountPanel({
       catalogKindValue,
       catalogSourceValue,
       privateSourceConfigured,
+      catalogEntrySelected,
+      hasOtherVersions,
+      versionsOpened,
+      catalogAction,
+      onVersionsToggle,
+      onCatalogVersionSelected,
+      toggleCatalogAction,
+      closeCatalogDetail,
+      onSourceInstallApplied,
+      onBundleDownloaded,
       fileDialogOpen,
       hasStagedPackages,
       openFileInstall,
