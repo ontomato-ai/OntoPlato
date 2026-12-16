@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   COMPONENT_PACKAGE_INCOMPATIBLE, componentPackageNameSchema,
   componentPackageResponseSchema, componentPackageUpgradeErrorSchema,
-  type ComponentPackageResponse, type ComponentPackageUpgradeError,
+  type ComponentPackageResponse, type ComponentPackageUpgradeError, type DomainPackageRelease,
 } from "@ontomato/contracts/component-packages";
 import { runtimeDataDir } from "../../content/layout";
 import type { RequestIdentity } from "@ontomato/contracts/identity";
@@ -12,9 +12,9 @@ import { HttpError } from "../../utils/errors";
 
 export type ComponentPackageUpgradeChange = ComponentPackageUpgradeError["details"]["changes"][number];
 export type CheckComponentPackageUpgrade = (
-  previous: ComponentPackageResponse,
-  candidate: ComponentPackageResponse,
-  caller: RequestIdentity & { credentials: AssistantCredentials; diagnosticsScope?: "deployment" },
+  previous: DomainPackageRelease,
+  candidate: DomainPackageRelease | null,
+  caller: RequestIdentity & { credentials: AssistantCredentials; diagnosticsScope?: "deployment" | "domain" },
 ) => Promise<readonly ComponentPackageUpgradeChange[]>;
 
 function packageRoot(name: string) {
@@ -82,14 +82,17 @@ async function activateRelease(release: ComponentPackageResponse, files: Readonl
 }
 
 export async function requireCompatibleComponentPackage(
-  previous: ComponentPackageResponse | null, release: ComponentPackageResponse,
+  previous: DomainPackageRelease | null, release: DomainPackageRelease | null,
   caller: Parameters<CheckComponentPackageUpgrade>[2], checkUpgrade?: CheckComponentPackageUpgrade,
 ) {
-  if (!previous || previous.digest === release.digest) return;
+  if (!previous || previous.digest === release?.digest) return;
   if (!checkUpgrade)
     throw new HttpError(503, "Component package upgrade requires current usage of the installed declarations", "COMPONENT_PACKAGE_USAGE_UNAVAILABLE");
   const changes = await checkUpgrade(previous, release, caller);
   if (!changes.length) return;
+  if (!release) throw new HttpError(409, "The package is still referenced", "OBJECT_IN_USE", {
+    package: previous.name, scope: caller.diagnosticsScope ?? "domain", changes,
+  });
   const rejected = componentPackageUpgradeErrorSchema.parse({
     success: false,
     error: {
@@ -98,9 +101,24 @@ export async function requireCompatibleComponentPackage(
         ? `Package '${release.name}' is incompatible with existing uses. This deployment-level check lists all affected projections and panels.`
         : `Package '${release.name}' is incompatible with existing uses`,
     },
-    details: { package: release.name, scope: caller.diagnosticsScope ?? "domain", changes },
+    details: { package: previous.name, scope: caller.diagnosticsScope ?? "domain", changes },
   });
   throw new HttpError(409, rejected.error.message ?? rejected.error.code, rejected.error.code, rejected.details);
+}
+
+async function changeInstalledPackage<T>(name: string, change: () => Promise<T>) {
+  const previousActivation = activations.get(name) ?? Promise.resolve();
+  let finish!: () => void;
+  const done = new Promise<void>(resolve => { finish = resolve; });
+  const tail = previousActivation.then(() => done);
+  activations.set(name, tail);
+  await previousActivation;
+  try {
+    return await change();
+  } finally {
+    finish();
+    if (activations.get(name) === tail) activations.delete(name);
+  }
 }
 
 /** Check the installed version that this activation actually replaces. */
@@ -108,20 +126,22 @@ export async function installComponentPackage(
   release: ComponentPackageResponse, files: ReadonlyMap<string, Uint8Array>,
   caller: Parameters<CheckComponentPackageUpgrade>[2], checkUpgrade?: CheckComponentPackageUpgrade,
 ) {
-  const previousActivation = activations.get(release.name) ?? Promise.resolve();
-  let finish!: () => void;
-  const done = new Promise<void>(resolve => { finish = resolve; });
-  const tail = previousActivation.then(() => done);
-  activations.set(release.name, tail);
-  await previousActivation;
-  try {
+  return changeInstalledPackage(release.name, async () => {
     const previous = await readComponentPackage(release.name);
     if (previous?.digest === release.digest) return previous;
     await requireCompatibleComponentPackage(previous, release, caller, checkUpgrade);
     await activateRelease(release, files);
     return release;
-  } finally {
-    finish();
-    if (activations.get(release.name) === tail) activations.delete(release.name);
-  }
+  });
+}
+
+export async function uninstallComponentPackage(
+  name: string, caller: Parameters<CheckComponentPackageUpgrade>[2], checkUpgrade?: CheckComponentPackageUpgrade,
+) {
+  return changeInstalledPackage(name, async () => {
+    const previous = await readComponentPackage(name);
+    if (!previous) throw new HttpError(404, "Component package is not installed", "COMPONENT_PACKAGE_NOT_FOUND");
+    await requireCompatibleComponentPackage(previous, null, caller, checkUpgrade);
+    await rm(packageRoot(name), { recursive: true });
+  });
 }

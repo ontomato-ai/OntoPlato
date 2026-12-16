@@ -29,24 +29,33 @@ node <this-skill>/scripts/ontomato.mjs panel type --all > /dev/null
 | `sdk read docs/components/ui-primitives.md`, `docs/components/theme-tokens.md` | `<sdk-*>` UI primitives, `v-sdk-*` directives, and `--sdk-*` theme tokens |
 | `sdk read components.json` | Machine-readable catalog of components, UI primitives, and theme tokens |
 | `sdk icons`, `sdk package <name>` | List available icons, or inspect a component package (read-only) |
-| `component list` / `component read <id>` | List or read registered custom domain components and their current revision |
-| `component register <dir> [--revision <n>]` | Register or update a domain component from `component.json`, `component.html`, and optional `component.mjs` (`publicationAccess` defaults to `{"kind":"self"}` on create) |
+| `component list [--search <text>] [--offset <n>] [--limit <n>]` | Query the unified component catalogue authorized for the current user (SDK, platform packages, domain packages, and domain components; returns full `componentId`, source, group, meaning, and port declarations) |
+| `component read <id>` | Read a registered individual domain component and its current revision |
+| `component register <dir> [--revision <n>]` | Register or update an individual domain component from `component.json`, `component.html`, and optional `component.mjs` (`publicationAccess` defaults to `{"kind":"self"}` on create) |
 | `panel type <type-id> [--read <name>]` | Inspect object-type reads, parameters, `resultSchema`, and operations; `panel type --all` exports the full type table for offline checks |
 | `panel projections [--q <text>] [--component <id>] [--object-type <typeId>] [--scope all\|mine\|shared] [--sort updated\|name] [--limit <n>] [--cursor <token>]` | Search authorized projections (filters across all matching records before paginating) |
 | `panel projection <id>`, `panel get <id>` | Read an authorized projection or panel definition (including its current revision) |
 | `panel delete panel <id>` | Delete a panel through its owner (delete applications via `ontoplato-app-builder`) |
 | `panel scaffold <type> <dir> [--id <app-id>] [--operation <id>] [--batch <id>]` | Scaffold a catalog + detail pair from the type table (`initialOpenEntryIds` includes both entries); generates create/edit forms only for platform types with `form.save`, and read-only pages for customer classes |
-| `panel check <dir> [--sdk-dir <release-dir>] [--type-table <file>]` | Validate panel source and bindings; `--sdk-dir` checks offline and reports unresolved references under `unchecked`; use `--builtin --sdk-dir <release-dir>` for built-in panels |
+| `panel check <dir> [--sdk-dir <release-dir>] [--component-package <dir>]... [--domain-component-package <dir>]... [--type-table <file>]` | Validate panel source and bindings; `--sdk-dir` checks offline and reports unprovided dependencies under `unchecked` (never treated as valid); use `--builtin --sdk-dir <release-dir>` for built-in panels |
 
 To bind an Action into a panel, its execute right must be granted to the roles using the panel: `panel type` lists only Actions the caller is authorized to execute, and unlisted Actions fail `panel check` with `not declared in the type table`.
 
-## Custom domain components
+## Component sources and custom domain components
 
-Only when official components, CSS overrides, `config`, and slots cannot meet the need, register a single domain component with `node <this-skill>/scripts/ontomato.mjs component register <directory>` (writes `domain-component:<uuid>` automatically), declare it in `panel.json` `manifest.components`, and place it in an official component slot (see [List slots and row operations](references/panel-authoring/recipes/list-slots-and-row-operations.md) for a full example). On first registration, `component.json` may set `publicationAccess` (defaults to `{"kind":"self"}`; optional `{"kind":"domain"}` or, with `authorization.policies.change`, `{"kind":"policy","policyId":"..."}`); omit it when updating with `--revision <n>`. Third-party component package uploads are not open to authors (`sdk package <name>` is read-only).
+Available components come from four unified sources—query them with `component list` and copy the returned full `componentId` verbatim (never hand-write source prefixes, domain IDs, versions, or digests):
+- **Platform SDK** (`source: "sdk"`): `@ontomato/sdk:<Name>`;
+- **Platform component package** (`source: "platform-package"`): `<pkg>:<Member>` (for example `charts:Pie`);
+- **Domain component package** (`source: "domain-package"`): `domain-package:<pkg>:<Member>` (for example `domain-package:charts:Pie`); same-named platform and domain packages can coexist on the same page;
+- **Individual domain component** (`source: "domain-component"`): `domain-component:<uuid>`.
+
+Components that declare `data` must be bound in `projections/<id>.json` (`componentId`) and placed with `<projection slot="…">`. Presentation-only members without `data` (individual domain components or pure presentation members from installed platform/domain packages, such as `charts:StatusPill` or `domain-package:charts:StatusPill`) may be declared under `panel.json` `manifest.components` and used directly in slots, without bypassing projections to read or write business data. When referencing platform or domain packages, list their `packageRef` entries in `application.json` `delivery.packages` (for example `["charts", "domain-package:charts"]`).
+
+Only when official components, installed packages, CSS overrides, `config`, and slots cannot meet the need, register an individual domain component with `node <this-skill>/scripts/ontomato.mjs component register <directory>` (writes `domain-component:<uuid>` automatically), declare it in `panel.json` `manifest.components`, and place it in an official component slot (see [List slots and row operations](references/panel-authoring/recipes/list-slots-and-row-operations.md) for a full example). On first registration, `component.json` may set `publicationAccess` (defaults to `{"kind":"self"}`; optional `{"kind":"domain"}` or, with `authorization.policies.change`, `{"kind":"policy","policyId":"..."}`); omit it when updating with `--revision <n>`. Components installed via a package can only be updated by replacing the entire package—never edited individually.
 
 Core `component.json` contract (no top-level `description`, no `declaration.visibility`):
 - Top level has `name`, optional `publicationAccess` (create only, defaults to `{"kind":"self"}`), and `declaration`; HTML/JS are read from sibling `component.html` and optional `component.mjs`.
-- `declaration` requires `role` (`"presentation" | "input" | "action"`), `meaning`, and `ports` (`{ "props": [], "events": [], "slots": [] }`); `componentId` is assigned on create and required on update.
+- `declaration` requires `role` (`"presentation" | "input" | "action"`), `meaning`, and `ports` (`{ "props": [], "events": [], "slots": [] }`), with optional `group` (one of the nine built-in groups or a custom group label); `componentId` is assigned on create and required on update.
 - `config`, `operations`, and optional `bindsElement` are arrays (`[]` when empty); `data`, `inputs`, `outputs`, and optional `readOnlyOutputs` are objects (slot-only components omit `data`; standalone projection components keep `data` at least `{}`).
 - `data.<key>.results` must use real result IDs returned by `panel type` (such as `"panelRecord"`, `"panelRecordList"`, `"panelRecordQuery"`, `"panelRecordForm"`, `"panelGroupCounts"`, `"panelMetrics"`).
 
@@ -84,8 +93,8 @@ Positional arguments (names, IDs, paths) are strings; unbracketed arguments are 
 | Command group | Arguments and defaults |
 | --- | --- |
 | `sdk current/icons/package/read` | `read` requires a path relative to the current SDK release directory; `package` requires a package name. |
-| `component list/read/register` | `read` requires `domain-component:<uuid>`; `register` requires a directory and `--revision <n>` on update. |
+| `component list/read/register` | `list` accepts `--search`/`--offset`/`--limit`; `read` requires `domain-component:<uuid>`; `register` requires a directory and `--revision <n>` on update. |
 | `panel type` | Requires `<type-id>` or `--all`. |
-| `panel check` | Requires a directory; `--material` for legacy single-panel mode; `--sdk-dir` (plus optional `--type-table` / `--component-package`) for offline checks. |
+| `panel check` | Requires a directory; `--material` for legacy single-panel mode; `--sdk-dir` (plus optional `--type-table` / `--component-package` / `--domain-component-package`) for offline checks. |
 | `panel scaffold` | Requires `<type>` and `<new-dir>`. |
 | `panel delete panel <id>` | Requires a panel ID. |

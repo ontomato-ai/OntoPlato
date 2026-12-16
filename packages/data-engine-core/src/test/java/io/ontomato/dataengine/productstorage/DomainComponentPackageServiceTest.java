@@ -1,0 +1,228 @@
+package io.ontomato.dataengine.productstorage;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.dao.AuditLogDao;
+import io.ontomato.dataengine.productstorage.DomainComponentPackageService.*;
+import io.ontomato.dataengine.productstorage.DomainComponentPackageStore.MemberRecord;
+import io.ontomato.dataengine.productstorage.DomainComponentPackageStore.PackageRecord;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
+import io.ontomato.dataengine.service.authorization.ObjectSave;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+class DomainComponentPackageServiceTest {
+    private static final String DOMAIN = "dom-a";
+    private static final String DIGEST_1 = "1".repeat(64);
+    private static final String DIGEST_2 = "2".repeat(64);
+    private final ObjectMapper json = new ObjectMapper();
+    private final DomainComponentPackageStore packages = mock(DomainComponentPackageStore.class);
+    private final GovernedProductStore products = mock(GovernedProductStore.class);
+    private final GovernedProductStorageService storage = mock(GovernedProductStorageService.class);
+    private final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+    private final SimpleTransactionStatus txStatus = new SimpleTransactionStatus();
+    private final AuthorizationService authorization = mock(AuthorizationService.class);
+    private final AuthorizationPolicies policies = mock(AuthorizationPolicies.class);
+    private final AuditLogDao audit = mock(AuditLogDao.class);
+    private final DomainComponentPackageService service = new DomainComponentPackageService(
+            packages, products, storage, new TransactionTemplate(txManager), authorization, policies, audit, json);
+    private final SubjectContext subject = new SubjectContext(
+            new VerifiedIdentity(DOMAIN, "editor", CredentialLimit.UNRESTRICTED),
+            null, Map.of(), Set.of(), Set.of());
+
+    DomainComponentPackageServiceTest() {
+        when(txManager.getTransaction(any())).thenReturn(txStatus);
+    }
+
+    @Test
+    void prepareRequiresSaveAndAllMemberEditAndReturnsNotFoundForMissingDelete() throws Exception {
+        // Install when missing -> requires components.save, returns current: null
+        when(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.COMPONENT)))
+                .thenReturn(new Decision(false, "MANAGEMENT_FORBIDDEN", "No save permission"));
+        var deniedSave = assertThrows(Failure.class,
+                () -> service.prepare(new PrepareInput(DOMAIN, "charts", "install", null), subject));
+        assertEquals(HttpStatus.FORBIDDEN, deniedSave.status);
+        assertEquals("MANAGEMENT_FORBIDDEN", deniedSave.code);
+
+        when(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.COMPONENT)))
+                .thenReturn(new Decision(true, null, null));
+        assertNull(service.prepare(new PrepareInput(DOMAIN, "charts", "install", null), subject).current());
+
+        // Delete when missing -> 404 COMPONENT_PACKAGE_NOT_FOUND
+        var missing = assertThrows(Failure.class,
+                () -> service.prepare(new PrepareInput(DOMAIN, "charts", "delete", null), subject));
+        assertEquals(HttpStatus.NOT_FOUND, missing.status);
+        assertEquals("COMPONENT_PACKAGE_NOT_FOUND", missing.code);
+
+        // Existing package with 2 members; user only has EDIT on first member -> 403 OBJECT_FORBIDDEN
+        var existing = new PackageRecord(DOMAIN, "charts", "1.0.0", DIGEST_1, sampleRelease(DIGEST_1));
+        var m1 = new MemberRecord(DOMAIN, "charts", "domain-package:charts:Pie", "charts:Pie", "owner1", 1, List.of("dist/pie.js"));
+        var m2 = new MemberRecord(DOMAIN, "charts", "domain-package:charts:Bar", "charts:Bar", "owner2", 1, List.of("dist/bar.js"));
+        when(packages.findPackage(DOMAIN, "charts")).thenReturn(existing);
+        when(packages.findMembersByPackage(DOMAIN, "charts")).thenReturn(List.of(m1, m2));
+        when(authorization.decide(eq(subject), argThat(req -> req instanceof ObjectAccess oa
+                && oa.target().id().equals("domain-package:charts:Pie") && oa.verb() == AuthorizationTypes.Verb.EDIT)))
+                .thenReturn(new Decision(true, null, null));
+        when(authorization.decide(eq(subject), argThat(req -> req instanceof ObjectAccess oa
+                && oa.target().id().equals("domain-package:charts:Bar") && oa.verb() == AuthorizationTypes.Verb.EDIT)))
+                .thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "No edit on Bar"));
+
+        var partialInstall = assertThrows(Failure.class,
+                () -> service.prepare(new PrepareInput(DOMAIN, "charts", "install", null), subject));
+        assertEquals(HttpStatus.FORBIDDEN, partialInstall.status);
+        assertEquals("OBJECT_FORBIDDEN", partialInstall.code);
+
+        var partialDelete = assertThrows(Failure.class,
+                () -> service.prepare(new PrepareInput(DOMAIN, "charts", "delete", null), subject));
+        assertEquals(HttpStatus.FORBIDDEN, partialDelete.status);
+        assertEquals("OBJECT_FORBIDDEN", partialDelete.code);
+    }
+
+    @Test
+    void saveValidatesMetadataAndRollsBackEntireTransactionWhenPolicyFails() throws Exception {
+        var release = sampleRelease(DIGEST_1);
+        var files = Map.of(
+                "dist/pie.js", "export const Pie = {};".getBytes(StandardCharsets.UTF_8),
+                "dist/bar.js", "export const Bar = {};".getBytes(StandardCharsets.UTF_8),
+                "dist/style.css", ".pie{}".getBytes(StandardCharsets.UTF_8));
+
+        // memberFiles missing one declared member -> 400 COMPONENT_PACKAGE_INVALID
+        var badMembers = assertThrows(Failure.class, () -> service.save(
+                new SaveMetadata(DOMAIN, null, release,
+                        Map.of("domain-package:charts:Pie", List.of("dist/pie.js")), null),
+                files, subject));
+        assertEquals(HttpStatus.BAD_REQUEST, badMembers.status);
+        assertEquals("COMPONENT_PACKAGE_INVALID", badMembers.code);
+
+        // memberFiles referencing file not in upload -> 400 COMPONENT_PACKAGE_INVALID
+        var missingFile = assertThrows(Failure.class, () -> service.save(
+                new SaveMetadata(DOMAIN, null, release,
+                        Map.of("domain-package:charts:Pie", List.of("dist/missing.js"),
+                                "domain-package:charts:Bar", List.of("dist/bar.js")), null),
+                files, subject));
+        assertEquals("COMPONENT_PACKAGE_INVALID", missingFile.code);
+
+        // Unauthorized policy publication rolls back transaction
+        when(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.COMPONENT)))
+                .thenReturn(new Decision(true, null, null));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Missing authorization.policies.change"))
+                .when(policies).validateFirstPublication(eq(subject), any());
+
+        var policyDenied = assertThrows(Failure.class, () -> service.save(
+                new SaveMetadata(DOMAIN, null, release,
+                        Map.of("domain-package:charts:Pie", List.of("dist/pie.js", "dist/style.css"),
+                                "domain-package:charts:Bar", List.of("dist/bar.js", "dist/style.css")),
+                        new PublicationAccess("policy", "pol-1")),
+                files, subject));
+        assertEquals(HttpStatus.FORBIDDEN, policyDenied.status);
+        assertEquals("MANAGEMENT_FORBIDDEN", policyDenied.code);
+        verify(txManager).rollback(txStatus);
+        verify(packages, never()).upsertPackage(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void resolveFiltersToApprovedRequestedMembersAndTheirEntriesWithoutLeakingSiblings() throws Exception {
+        var release = json.readTree("""
+                {
+                  "name":"charts","version":"2.0.0","author":"Author","digest":"%s",
+                  "entries":{"charts/pie":"dist/pie.js","charts/shared":"dist/shared.js","charts/bar":"dist/bar.js"},
+                  "styles":["dist/style.css","dist/bar-only.css"],
+                  "components":[
+                    {"componentId":"charts:Pie","module":"charts/pie","exportName":"Pie","meaning":"Pie","group":"Geo"},
+                    {"componentId":"charts:Bar","module":"charts/bar","exportName":"Bar","meaning":"Bar"}
+                  ]
+                }
+                """.formatted(DIGEST_2));
+        var pie = new MemberRecord(DOMAIN, "charts", "domain-package:charts:Pie", "charts:Pie", "owner1", 1,
+                List.of("dist/pie.js", "dist/shared.js", "dist/style.css"));
+        when(packages.findMembersByIds(DOMAIN, List.of("domain-package:charts:Pie"))).thenReturn(List.of(pie));
+        when(authorization.decide(eq(subject), argThat(req -> req instanceof ObjectAccess oa
+                && oa.target().id().equals("domain-package:charts:Pie") && oa.verb() == AuthorizationTypes.Verb.USE)))
+                .thenReturn(new Decision(true, null, null));
+        when(packages.findPackagesByNames(DOMAIN, List.of("charts")))
+                .thenReturn(List.of(new PackageRecord(DOMAIN, "charts", "2.0.0", DIGEST_2, release)));
+
+        var result = service.resolve(new ResolveInput(DOMAIN, List.of("domain-package:charts:Pie")), subject);
+        assertEquals(1, result.packages().size());
+        var resolved = result.packages().getFirst();
+        assertEquals("charts", resolved.name());
+        assertEquals("2.0.0", resolved.version());
+        assertEquals(DIGEST_2, resolved.digest());
+        // Keeps Pie's module entry AND transitively imported shared entry, excludes sibling bar entry.
+        assertEquals(Map.of("charts/pie", "dist/pie.js", "charts/shared", "dist/shared.js"), resolved.entries());
+        assertEquals(List.of("dist/style.css"), resolved.styles());
+        assertEquals(1, resolved.components().size());
+        assertEquals("charts:Pie", resolved.components().getFirst().get("componentId").asText());
+        assertEquals("Geo", resolved.components().getFirst().get("group").asText());
+        // Author is excluded from ResolvedDomainPackage wire shape.
+        var wire = json.valueToTree(resolved);
+        assertFalse(wire.has("author"));
+    }
+
+    @Test
+    void assetEnforcesUsePermissionDigestMatchAndMemberFileAllowlist() throws Exception {
+        var pie = new MemberRecord(DOMAIN, "charts", "domain-package:charts:Pie", "charts:Pie", "owner1", 1,
+                List.of("dist/pie.js"));
+        var pkg = new PackageRecord(DOMAIN, "charts", "1.0.0", DIGEST_1, sampleRelease(DIGEST_1));
+        when(packages.findMember(DOMAIN, "domain-package:charts:Pie")).thenReturn(pie);
+        when(packages.findPackage(DOMAIN, "charts")).thenReturn(pkg);
+
+        // Unauthorized -> 403 (even before digest/path checks)
+        when(authorization.decide(eq(subject), any(ObjectAccess.class)))
+                .thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "No use"));
+        var denied = assertThrows(Failure.class, () -> service.asset(
+                new AssetInput(DOMAIN, "domain-package:charts:Pie", DIGEST_2, "dist/bar.js"), subject));
+        assertEquals(HttpStatus.FORBIDDEN, denied.status);
+
+        // Authorized -> stale digest returns 409 REVISION_CONFLICT
+        when(authorization.decide(eq(subject), any(ObjectAccess.class)))
+                .thenReturn(new Decision(true, null, null));
+        var stale = assertThrows(Failure.class, () -> service.asset(
+                new AssetInput(DOMAIN, "domain-package:charts:Pie", DIGEST_2, "dist/pie.js"), subject));
+        assertEquals(HttpStatus.CONFLICT, stale.status);
+        assertEquals("REVISION_CONFLICT", stale.code);
+
+        // Sibling file not in Pie's memberFiles -> 404 COMPONENT_UNAVAILABLE
+        var sibling = assertThrows(Failure.class, () -> service.asset(
+                new AssetInput(DOMAIN, "domain-package:charts:Pie", DIGEST_1, "dist/bar.js"), subject));
+        assertEquals(HttpStatus.NOT_FOUND, sibling.status);
+        assertEquals("COMPONENT_UNAVAILABLE", sibling.code);
+
+        // Approved file -> 200 bytes + content type
+        when(packages.findFileBytes(DOMAIN, "charts", "dist/pie.js"))
+                .thenReturn("export const Pie = 1;".getBytes(StandardCharsets.UTF_8));
+        var asset = service.asset(new AssetInput(DOMAIN, "domain-package:charts:Pie", DIGEST_1, "dist/pie.js"), subject);
+        assertEquals("export const Pie = 1;", new String(asset.bytes(), StandardCharsets.UTF_8));
+        assertEquals("text/javascript;charset=UTF-8", asset.contentType().toString());
+    }
+
+    private JsonNode sampleRelease(String digest) throws Exception {
+        return json.readTree("""
+                {
+                  "name":"charts","version":"1.0.0","author":"Team","digest":"%s",
+                  "entries":{"charts/pie":"dist/pie.js","charts/bar":"dist/bar.js"},
+                  "styles":["dist/style.css"],
+                  "components":[
+                    {"componentId":"charts:Pie","module":"charts/pie","exportName":"Pie","meaning":"Pie chart"},
+                    {"componentId":"charts:Bar","module":"charts/bar","exportName":"Bar","meaning":"Bar chart"}
+                  ]
+                }
+                """.formatted(digest));
+    }
+}

@@ -3,7 +3,12 @@
     "id": "builtin-product-7040c92e-9a3b-49ad-87a4-5ef4582abf2a",
     "input": {
       "componentId": "@ontomato/sdk:ObjectCount",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {},
       "data": {
         "rows": {
@@ -14,7 +19,11 @@
             }
           },
           "read": "count",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -29,7 +38,12 @@
     "id": "builtin-product-7040c92e-9a3b-49ad-87a4-5ef4582abf2b",
     "input": {
       "componentId": "@ontomato/sdk:ObjectCount",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {},
       "data": {
         "rows": {
@@ -40,7 +54,11 @@
             }
           },
           "read": "count",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -55,7 +73,12 @@
     "id": "builtin-product-cd13e0f3-ab1f-497f-87bd-be1733fadb2a",
     "input": {
       "componentId": "@ontomato/sdk:ObjectCount",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {},
       "data": {
         "rows": {
@@ -66,7 +89,11 @@
             }
           },
           "read": "count",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -81,7 +108,12 @@
     "id": "builtin-product-26d935eb-01ee-44ba-a389-b5c4f9277740",
     "input": {
       "componentId": "@ontomato/sdk:ObjectList",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -101,7 +133,11 @@
             }
           },
           "read": "list",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -129,7 +165,12 @@
     "id": "builtin-product-9dc2abcb-1a64-4e1a-b919-0b8f69a02b65",
     "input": {
       "componentId": "@ontomato/sdk:ObjectList",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -149,7 +190,11 @@
             }
           },
           "read": "list",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -176,7 +221,12 @@
     "id": "builtin-product-og-business-relation-edges",
     "input": {
       "componentId": "@ontomato/sdk:ObjectList",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {},
       "data": {
         "rows": {
@@ -187,7 +237,11 @@
             }
           },
           "read": "list",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -226,6 +280,10 @@
         "pathTo": {
           "kind": "object",
           "objectType": "platform:ObjectType"
+        },
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
         }
       },
       "outputs": {
@@ -250,7 +308,11 @@
             }
           },
           "read": "list",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         },
         "edges": {
           "source": {
@@ -260,7 +322,11 @@
             }
           },
           "read": "list",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -279,7 +345,12 @@
     "id": "builtin-product-2e8cd535-4d3c-4851-88a4-840db0692aef",
     "input": {
       "componentId": "@ontomato/sdk:ReferencePicker",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -295,7 +366,11 @@
             }
           },
           "read": "list",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -312,7 +387,12 @@
     "id": "builtin-product-bcac70a2-e318-41b5-8d33-63014541076e",
     "input": {
       "componentId": "@ontomato/sdk:ReferencePicker",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -328,7 +408,11 @@
             }
           },
           "read": "list",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -461,6 +545,10 @@
         "className": {
           "kind": "scalar",
           "type": "string"
+        },
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
         }
       },
       "outputs": {
@@ -481,6 +569,9 @@
           "params": {
             "className": {
               "input": "className"
+            },
+            "modelLayer": {
+              "input": "modelLayer"
             }
           }
         }
@@ -672,7 +763,12 @@
     "id": "builtin-product-og-capability-type-count",
     "input": {
       "componentId": "@ontomato/sdk:ObjectCount",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {},
       "data": {
         "rows": {
@@ -698,7 +794,12 @@
     "id": "builtin-product-og-capability-relation-count",
     "input": {
       "componentId": "@ontomato/sdk:ObjectCount",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {},
       "data": {
         "rows": {
@@ -724,7 +825,12 @@
     "id": "builtin-product-og-capability-type-list",
     "input": {
       "componentId": "@ontomato/sdk:ObjectList",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -783,7 +889,12 @@
     "id": "builtin-product-og-capability-relation-list",
     "input": {
       "componentId": "@ontomato/sdk:ObjectList",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -830,7 +941,12 @@
     "id": "builtin-product-og-capability-relation-edges",
     "input": {
       "componentId": "@ontomato/sdk:ObjectList",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {},
       "data": {
         "rows": {
@@ -880,6 +996,10 @@
         "pathTo": {
           "kind": "object",
           "objectType": "platform:OntologyType"
+        },
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
         }
       },
       "outputs": {
@@ -947,7 +1067,12 @@
     "id": "builtin-product-og-capability-path-from",
     "input": {
       "componentId": "@ontomato/sdk:ReferencePicker",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -981,7 +1106,12 @@
     "id": "builtin-product-og-capability-path-to",
     "input": {
       "componentId": "@ontomato/sdk:ReferencePicker",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -1174,6 +1304,10 @@
       "componentId": "@ontomato/sdk:ObjectList",
       "inputs": {
         "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "modelLayer": {
           "kind": "scalar",
           "type": "string"
         }

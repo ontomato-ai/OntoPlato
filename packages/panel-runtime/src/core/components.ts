@@ -28,8 +28,8 @@ export interface ComponentMetadata {
   readonly module: string;
   readonly exportName: string;
   readonly role: ComponentRole;
-  /** Purpose group for the component catalogue overview (list, detail, form, action, chart, graph, content, conversation, layout). */
-  readonly group: ComponentGroup;
+  /** Catalogue group key or a custom label. Omit to leave the component ungrouped. */
+  readonly group?: ComponentGroup;
   /**
    * What the component means in one sentence, as its readers and an agent need it: what it draws or does, and what it
    * does not. The catalogue's description is this text; a second copy is not kept.

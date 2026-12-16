@@ -30,6 +30,9 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 智能体构建 | Agent Builder | `platform-core` (`base/en.ts`: `agentBuilder`) | Sidebar entry for configuring agents. |
 | 应用构建 | App builder | `workbench-server` (`builtins.ts`), `platform-core` (`base/en.ts`: `appBuilder.title`) | Sentence case in UI. |
 | 本体管理器 | Ontology manager | `applications/ontology.json`, `platform-core` (`base/en.ts`) | Four-layer semantic & governance console. |
+| 模型分层 | Model layer | `builtin-panels` (`ontology/ontology-graph/panel.json`) | Model browsing scope; independent of permissions. |
+| 业务模型 | Business model | `builtin-panels` (`ontology/ontology-graph/panel.json`) | Model browsing scope; independent of permissions. |
+| 知识模型 | Knowledge model | `builtin-panels` (`ontology/ontology-graph/panel.json`) | Model browsing scope; independent of permissions. |
 | 质量诊断 | Quality diagnosis | `workbench-server` (`builtins.ts`), `platform-core` (`base/en.ts`) | Built-in diagnostics app (`/ops`). |
 | 权限管理 | Permissions | `applications/permissions.json` | Domain identity, roles, policies, and organization. |
 | 系统设置 | System settings | `applications/settings.json`, `platform-core` (`base/en.ts`) | Domain models, connections, general settings, logs. |

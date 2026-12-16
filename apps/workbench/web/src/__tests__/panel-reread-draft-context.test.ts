@@ -140,7 +140,10 @@ describe("Gap 1: platform auto-reread scheduling (rereadAfterMs)", () => {
       expandPageComposer: () => {},
       navigate: async () => {},
       nested: async () => { throw new Error("unused"); },
-      readComponentPackage: async () => { throw new Error("unused"); },
+      readComponentPackage: {
+        resolve: async () => { throw new Error("unused"); },
+        asset: async () => { throw new Error("unused"); },
+      },
     });
 
     const placing = await instance.placing("runs");
@@ -213,7 +216,10 @@ describe("Gap 1: platform auto-reread scheduling (rereadAfterMs)", () => {
       expandPageComposer: () => {},
       navigate: async () => {},
       nested: async () => { throw new Error("unused"); },
-      readComponentPackage: async () => { throw new Error("unused"); },
+      readComponentPackage: {
+        resolve: async () => { throw new Error("unused"); },
+        asset: async () => { throw new Error("unused"); },
+      },
     });
 
     const placing = await instance.placing("runs");
@@ -287,7 +293,10 @@ describe("Gap 2 & Gap 4: local drafts helpers, PanelContext.hasLocalDraft, and c
       expandPageComposer: () => {},
       navigate: async () => {},
       nested: async () => { throw new Error("unused"); },
-      readComponentPackage: async () => { throw new Error("unused"); },
+      readComponentPackage: {
+        resolve: async () => { throw new Error("unused"); },
+        asset: async () => { throw new Error("unused"); },
+      },
       localDrafts: store,
       currentUser: () => (userName.value ? { displayName: userName.value } : null),
     });

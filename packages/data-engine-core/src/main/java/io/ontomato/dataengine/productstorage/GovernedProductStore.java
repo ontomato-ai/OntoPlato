@@ -74,6 +74,13 @@ class GovernedProductStore {
                 """, Boolean.class, key.domainId(), key.id());
     }
 
+    boolean isDomainComponentPackageMember(String domain, String componentId) {
+        return Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM domain_component_package_member
+                WHERE domain_id = ? AND component_id = ?)
+                """, Boolean.class, domain, componentId));
+    }
+
     StoredRecord find(Key key, boolean definition, boolean references) {
         return DataAccessUtils.singleResult(sql.query(select(definition, references) + "WHERE " + KEY,
                 params(key), mapper(definition, references)));
@@ -153,6 +160,16 @@ class GovernedProductStore {
                 WHERE (r.domain_id, r.source_kind, r.source_id) = (o.domain_id, o.kind, o.id)
                 AND r.target_kind = :kind AND r.target_id = :id
                 """ + domain + ") ORDER BY o.domain_id, o.kind, o.id", values, mapper(false, false));
+    }
+
+    List<StoredRecord> referringAny(String domain, TargetKind targetKind, List<String> targetIds) {
+        if (targetIds.isEmpty()) return List.of();
+        return sql.query(select(false, false) + """
+                WHERE EXISTS (SELECT 1 FROM governed_product_reference r
+                WHERE (r.domain_id, r.source_kind, r.source_id) = (o.domain_id, o.kind, o.id)
+                AND r.domain_id = :domain AND r.target_kind = :kind AND r.target_id IN (:ids))
+                ORDER BY o.domain_id, o.kind, o.id
+                """, Map.of("domain", domain, "kind", targetKind.name(), "ids", targetIds), mapper(false, false));
     }
 
     List<String> domainIds() {

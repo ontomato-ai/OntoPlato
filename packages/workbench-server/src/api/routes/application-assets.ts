@@ -1,3 +1,4 @@
+import { sendAssetBytes } from "../utils/asset-bytes";
 import { Router } from "express";
 import { z } from "zod";
 import {
@@ -52,14 +53,6 @@ async function requireAdmittedApplicationEntry(
     throw new HttpError(404, decision.reason ?? "Application entry not found", decision.code ?? "NOT_FOUND");
   }
   throw new HttpError(502, decision.reason ?? "Failed to admit application entry", decision.code ?? "PANEL_READ_OWNER_ERROR");
-}
-
-function sendAssetBytes(res: Parameters<Parameters<typeof wrap>[0]>[1], asset: { bytes: Buffer; mime: string }) {
-  res.set({
-    "Content-Type": asset.mime,
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store",
-  }).send(asset.bytes);
 }
 
 export const applicationAssetsRouter = Router();

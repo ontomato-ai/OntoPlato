@@ -11,7 +11,7 @@ import {
   type PanelManifest, type PanelObjectIdentity, type PanelStateField,
 } from "./panel-manifest";
 import { platformObjectTypes } from "./platform-object-types";
-import { domainComponentIdSchema, domainComponentRuntimeSchema } from "./domain-component-runtime";
+import { domainComponentRuntimeSchema, panelTemplateComponentsSchema } from "./domain-component-runtime";
 import { panelOwnerOperationDescriptorSchema } from "./panel-operations";
 import { panelLocalOperationNameSchema } from "./panel-projection";
 import {
@@ -44,7 +44,7 @@ export const candidatePanelSourceSchema = z.object({
   workspace: z.object({ id: workspaceIdSchema, ref: workspaceDiffSchema.shape.to }).strict(),
   panel: panelDefinitionContentSchema,
   /** Author-registered components declared in `panel.manifest.components`, bundled for preview rendering. */
-  domainComponents: z.record(domainComponentIdSchema, domainComponentRuntimeSchema).optional(),
+  domainComponents: panelTemplateComponentsSchema.optional(),
   applicationAssets: applicationAssetManifestSchema.optional(),
   previewContext: z.object({ kind: z.literal("preview") }).strict(),
 }).strict();
@@ -69,7 +69,7 @@ export const appCandidatePanelSourceSchema = z.object({
   panel: panelDefinitionContentSchema,
   /** Application-owned projections supplied by the candidate itself, keyed by projection ID. */
   projections: z.record(domainProductIdSchema, candidateProjectionDefinitionSchema).optional(),
-  domainComponents: z.record(domainComponentIdSchema, domainComponentRuntimeSchema).optional(),
+  domainComponents: panelTemplateComponentsSchema.optional(),
   applicationAssets: applicationAssetManifestSchema.optional(),
   previewContext: z.object({ kind: z.literal("preview") }).strict(),
 }).strict();
@@ -183,7 +183,7 @@ export const productPanelNestedReadResponseSchema = z.object({
   }),
   projections: productPanelResponseSchema.shape.projections,
   /** Author-registered components declared in the nested panel's `manifest.components`. */
-  domainComponents: z.record(domainComponentIdSchema, domainComponentRuntimeSchema).optional(),
+  domainComponents: panelTemplateComponentsSchema.optional(),
 }).strict();
 export type ProductPanelNestedReadResponse = z.infer<typeof productPanelNestedReadResponseSchema>;
 

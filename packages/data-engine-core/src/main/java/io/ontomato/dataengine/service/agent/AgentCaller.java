@@ -66,11 +66,7 @@ public class AgentCaller {
     var actor=restore(ref,domain,!readOnly);
     return JSONObject.of("userId",identities.hostOwner(actor.user().getId()),"domainId",domain);
   }
-  public void requireQuery(Actor actor) { requireQueryUser(actor.user()); }
-  public void requireQueryUser(io.ontomato.dataengine.core.bean.User user) {identity.requireQueryAccess(user.getId(),user.getDomainId());}
-  public OntologyAgentAccess.Context query(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root) { return query(ref,domain,language,authority,requestedBy,root,null); }
   public OntologyAgentAccess.Context generation(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root) { return generation(ref,domain,language,authority,requestedBy,root,null); }
-  public OntologyAgentAccess.Context query(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.QUERY,false); }
   public OntologyAgentAccess.Context generation(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.GENERATION,false); }
   /** Retrieval admission handles the parent class ceiling and the executor's permissions together. */
   public OntologyAgentAccess.Context retrieval(JSONObject ref,String domain,String language,JSONObject authority,
@@ -83,7 +79,7 @@ public class AgentCaller {
     return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.RETRIEVAL,skipUseCheck);
   }
 
-  private enum Purpose { QUERY, GENERATION, RETRIEVAL }
+  private enum Purpose { GENERATION, RETRIEVAL }
 
   public io.ontomato.dataengine.core.bean.User executionUser(Actor actor,JSONObject executionActor) {
     if(executionActor==null) return actor.user();
@@ -93,9 +89,8 @@ public class AgentCaller {
   private OntologyAgentAccess.Context execution(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor,Purpose purpose,boolean skipUseCheck) {
     var actor=restore(ref,domain);
     var executor=executionUser(actor,executionActor);
-    boolean query = purpose != Purpose.GENERATION;
-    if (purpose == Purpose.QUERY) requireQueryUser(executor);
-    if (purpose == Purpose.RETRIEVAL) {
+    boolean retrieval = purpose == Purpose.RETRIEVAL;
+    if (retrieval) {
       if (skipUseCheck) {
         var parentSession = requestedBy == null ? null : requestedBy.getJSONObject("session");
         LOG.info("Delegated retrieval admitted via target-list grant: domain={}, initiator={}, executor={}, parentProvider={}, parentSession={}, parentRun={}, target={}",
@@ -110,12 +105,11 @@ public class AgentCaller {
     }
     var permission=identities.dataPermission(domain,executor.getId());
     var classes=authority.getList("classNames",String.class);
-    if(purpose == Purpose.QUERY) classes=io.ontomato.dataengine.service.QueryAccessService.classScope(permission,classes);
     var target=io.ontomato.dataengine.service.ExecutionTarget.LIVE;
     Long expires=actor.expiresAt();
     var access=new io.ontomato.dataengine.service.QueryAccessService.Access(executor,permission,null,null,expires,classes,target,executionActor==null?null:executor.getId(),actor.owner().userId());
     String scope=null;
-    for (String candidate:query?new LinkedHashSet<>(requestedBy==null?List.of(root.getString("runId")):List.of(root.getString("runId"),requestedBy.getString("runId"))):List.<String>of()) {
+    for (String candidate:retrieval?new LinkedHashSet<>(requestedBy==null?List.of(root.getString("runId")):List.of(root.getString("runId"),requestedBy.getString("runId"))):List.<String>of()) {
       var rows=jdbc.queryForList("SELECT id FROM ontology_retrieval_callers WHERE id=? AND user_id=? AND domain_id=? AND input_hash<>''",UUID.fromString(AgentJson.id(candidate)),actor.user().getId(),domain);
       if (!rows.isEmpty()) { scope=candidate; break; }
     }

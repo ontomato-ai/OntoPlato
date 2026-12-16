@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createApp, defineComponent, h, nextTick, provide, ref } from "vue";
+import { createApp, defineComponent, h, nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
 import publicEn from "@ontomato/platform-core/locales/en";
@@ -445,8 +445,9 @@ it("renders ObjectForm with a scrollable body and sibling pinned actions bar", a
     navigate: noOperations.navigate,
     nested: noOperations.nested,
     readProjection: async () => formProj,
-    readComponentPackage: async () => {
-      throw new Error("Unused in test");
+    readComponentPackage: {
+      resolve: async () => { throw new Error("Unused in test"); },
+      asset: async () => { throw new Error("Unused in test"); },
     },
     read: async (req) => {
       if (req.operations) {

@@ -15,7 +15,7 @@ import {
   SDK_COMPONENT, TRIGGER, USER, WORKFLOW,
 } from "@ontomato/contracts/platform-object-types";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
-import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { isDomainOwnedComponent } from "@ontomato/contracts/component-reference";
 import { config } from "../../config/application";
 import { backendPost } from "../../utils/backend-client";
 import { findDomainComponent } from "../domain-components/store";
@@ -71,7 +71,7 @@ async function resolveWorkbenchTargetForDomain(
     };
   }
   if (kind === "COMPONENT") {
-    if (!isDomainComponentId(primaryKey)) {
+    if (!isDomainOwnedComponent(primaryKey)) {
       return {
         kind,
         id: primaryKey,

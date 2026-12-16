@@ -22,13 +22,19 @@ node <this-skill>/scripts/ontomato.mjs panel type --all > ./type-table.json
 
 ### Run offline checks (with vs. without a type table)
 
-- **Full offline check (recommended — verifies reads, operations, and Actions against `type-table.json`):**
+- **Full offline check (recommended — verifies reads, operations, Actions, and platform/domain component packages against `type-table.json`):**
 
 ```sh
-node <this-skill>/scripts/ontomato.mjs panel check ./my-app --sdk-dir "$SDK_RELEASE" --type-table ./type-table.json
+node <this-skill>/scripts/ontomato.mjs panel check ./my-app \
+  --sdk-dir "$SDK_RELEASE" \
+  --type-table ./type-table.json \
+  --component-package ./shared/charts \
+  --domain-component-package ./local/charts
 # or directly via the standalone script (requires --type-table):
 node <this-skill>/scripts/panel-check.mjs ./my-app --sdk-dir "$SDK_RELEASE" --type-table ./type-table.json
 ```
+
+Pass platform component packages with `--component-package <dir>` and domain component packages with `--domain-component-package <dir>` (both repeatable; same-named platform and domain packages coexist and are checked by the same rules). Any platform package, domain package, or domain component not provided offline is listed under `unchecked` with `status: "unchecked"` and **is never treated as passed**.
 
 - **Structure-only offline check (when `--type-table` is omitted):**
 

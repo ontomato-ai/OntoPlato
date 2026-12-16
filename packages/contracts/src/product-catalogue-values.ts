@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { componentPackageRefSchema } from "./component-reference";
 import { defaultAgentSchema } from "./default-agent";
 import { runtimeSkillRefSchema } from "./agent-runtime-skills";
 import { panelThemeOverridesSchema } from "./panel-member-values";
@@ -129,7 +130,7 @@ export type ApplicationEntryMenu = z.infer<typeof applicationEntryMenuSchema>;
 export const applicationDeliverySchema = z.object({
   panels: z.array(id),
   projections: z.array(id),
-  packages: z.array(id),
+  packages: z.array(componentPackageRefSchema),
   agents: z.array(id),
   skills: z.array(runtimeSkillRefSchema),
 }).strict();

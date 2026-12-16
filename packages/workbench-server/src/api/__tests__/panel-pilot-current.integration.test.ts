@@ -1765,31 +1765,21 @@ it("describes the function delete with the owner's reason it is unavailable, in 
   expect(free.value.remove).not.toHaveProperty("unavailable");
 });
 
-/** Reads a MetricView result through a registered projection whose SDK component this fixture declares as its consumer. */
+/** Reads a MetricView result through a registered MetricTable projection. */
 async function withMetricProjection(
   family: string, projection: { inputs: object; params: object },
   check: (read: (inputs: object) => Promise<ReturnType<typeof productPanelReadResponseSchema.parse>>) => Promise<void>,
 ) {
-  const installed = await readFile(cataloguePath, "utf8");
-  const catalogue = appsSdkComponentCatalogSchema.parse(JSON.parse(installed));
-  await writeFile(cataloguePath, JSON.stringify({
-    ...catalogue, components: catalogue.components.map(component => component.componentId === "MetricViewData"
-      ? { ...component, data: { result: { results: ["platform:MetricView/Output"], required: true } } } : component),
-  }));
-  try {
-    const read = await ownerReadPanel(family, {
-      metric: {
-        componentId: "@ontomato/sdk:MetricViewData", inputs: projection.inputs,
-        data: { result: {
-          source: { object: { literal: { className: "platform:MetricView", primaryKey: "metric-pilot" } } },
-          read: "result", params: projection.params,
-        } },
-      },
-    });
-    await check(inputs => read("metric", "result", inputs));
-  } finally {
-    await writeFile(cataloguePath, installed);
-  }
+  const read = await ownerReadPanel(family, {
+    metric: {
+      componentId: "@ontomato/sdk:MetricTable", inputs: projection.inputs,
+      data: { result: {
+        source: { object: { literal: { className: "platform:MetricView", primaryKey: "metric-pilot" } } },
+        read: "result", params: projection.params,
+      } },
+    },
+  });
+  await check(inputs => read("metric", "result", inputs));
 }
 
 it("passes named metric parameters to the owner and reports untruncated zero rows as empty", async () => {

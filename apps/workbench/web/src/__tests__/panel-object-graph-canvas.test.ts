@@ -432,7 +432,10 @@ it("keeps readable nodes and explains what is hidden when edges are forbidden, w
   expect(notice?.textContent?.trim()).toBe(publicEn.platform.graphEdgesForbidden);
 
   const blocked = mount(false, {}, {}, { nodes: { status: "forbidden" } });
-  await vi.waitFor(() => expect(blocked.element.querySelector('[role="alert"]')?.textContent?.trim()).toBe(publicEn.platform.dataForbidden));
+  await vi.waitFor(() =>
+    expect(blocked.element.querySelector('[data-graph-state="forbidden"]')?.textContent?.trim()).toBe(publicEn.platform.dataForbidden),
+  );
+  expect(blocked.element.querySelector('[role="alert"]')).toBeNull();
 });
 
 it("finds the shortest directed path from pathFrom to pathTo, highlights it with path tone, shows trail and hops, and reports path details in pageContext", async () => {

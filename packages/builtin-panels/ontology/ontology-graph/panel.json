@@ -250,6 +250,13 @@
           "kind": "object",
           "objectType": "platform:OntologyType"
         }
+      },
+      "modelLayer": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
       }
     },
     "members": {
@@ -262,6 +269,11 @@
               "builtin-product-og-capability-type-count"
             ]
           }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
+          }
         }
       },
       "attributeStats": {
@@ -271,6 +283,11 @@
             "projectionIds": [
               "builtin-product-7040c92e-9a3b-49ad-87a4-5ef4582abf2b"
             ]
+          }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
           }
         }
       },
@@ -282,6 +299,11 @@
               "builtin-product-cd13e0f3-ab1f-497f-87bd-be1733fadb2a",
               "builtin-product-og-capability-relation-count"
             ]
+          }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
           }
         }
       },
@@ -302,6 +324,11 @@
           "search": {
             "state": "search"
           }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
+          }
         }
       },
       "relationList": {
@@ -321,6 +348,11 @@
           "search": {
             "state": "search"
           }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
+          }
         }
       },
       "relationEdges": {
@@ -331,6 +363,11 @@
               "builtin-product-og-business-relation-edges",
               "builtin-product-og-capability-relation-edges"
             ]
+          }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
           }
         }
       },
@@ -356,6 +393,9 @@
           },
           "pathTo": {
             "state": "pathTo"
+          },
+          "modelLayer": {
+            "state": "modelLayer"
           }
         },
         "outputs": {
@@ -389,6 +429,11 @@
           "selected": {
             "state": "draftPathFrom"
           }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
+          }
         }
       },
       "pathToPicker": {
@@ -404,6 +449,11 @@
         "outputs": {
           "selected": {
             "state": "draftPathTo"
+          }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
           }
         }
       },
@@ -493,6 +543,9 @@
           "type": {
             "state": "platformObjectType",
             "field": "primaryKey"
+          },
+          "modelLayer": {
+            "state": "modelLayer"
           }
         },
         "outputs": {
@@ -643,6 +696,8 @@
         "ontologyGraph.objectForbiddenTitle": "无权限查看该对象类型",
         "ontologyGraph.relationForbiddenTitle": "无权限查看该关系类型",
         "ontologyGraph.forbiddenDesc": "当前账号缺少读取该元素的权限。",
+        "ontologyGraph.graphForbiddenTitle": "没有权限查看本体图谱",
+        "ontologyGraph.graphForbiddenDesc": "当前账号没有查看本体模型的权限，请联系管理员授权。",
         "ontologyGraph.graphReadFailedTitle": "读取本体图谱失败",
         "ontologyGraph.graphReadFailedDesc": "暂时无法读取本体图谱数据，请稍后重试。",
         "ontologyGraph.objectReadFailedTitle": "读取对象类型失败",
@@ -652,7 +707,12 @@
         "ontologyGraph.retry": "重试",
         "ontologyGraph.clearSelection": "清除选择",
         "ontologyGraph.productRelationGraph": "产品关系图谱",
-        "ontologyGraph.productGraphTitle": "产品资产关系图谱"
+        "ontologyGraph.productGraphTitle": "产品资产关系图谱",
+        "modelLayer.label": "模型分层",
+        "modelLayer.business": "业务模型",
+        "modelLayer.knowledge": "知识模型",
+        "modelLayer.businessHint": "业务对象及其关联关系",
+        "modelLayer.knowledgeHint": "文档、段落与知识处理过程"
       },
       "en": {
         "panel.name": "Ontology graph",
@@ -696,6 +756,8 @@
         "ontologyGraph.objectForbiddenTitle": "No permission to view this object type",
         "ontologyGraph.relationForbiddenTitle": "No permission to view this relation type",
         "ontologyGraph.forbiddenDesc": "Your account does not have permission to read this element.",
+        "ontologyGraph.graphForbiddenTitle": "No permission to view ontology graph",
+        "ontologyGraph.graphForbiddenDesc": "Your account does not have permission to read the ontology model. Contact an administrator to request access.",
         "ontologyGraph.graphReadFailedTitle": "Failed to load ontology graph",
         "ontologyGraph.graphReadFailedDesc": "Unable to read the ontology graph right now. Please try again.",
         "ontologyGraph.objectReadFailedTitle": "Failed to load object type",
@@ -705,7 +767,12 @@
         "ontologyGraph.retry": "Retry",
         "ontologyGraph.clearSelection": "Clear selection",
         "ontologyGraph.productRelationGraph": "Product relation graph",
-        "ontologyGraph.productGraphTitle": "Product asset relationship graph"
+        "ontologyGraph.productGraphTitle": "Product asset relationship graph",
+        "modelLayer.label": "Model layer",
+        "modelLayer.business": "Business model",
+        "modelLayer.knowledge": "Knowledge model",
+        "modelLayer.businessHint": "Business objects and their relationships",
+        "modelLayer.knowledgeHint": "Documents, passages and knowledge processing"
       },
       "zh-TW": {
         "panel.name": "本體圖譜",
@@ -749,6 +816,8 @@
         "ontologyGraph.objectForbiddenTitle": "無權檢視該物件類型",
         "ontologyGraph.relationForbiddenTitle": "無權檢視該關係類型",
         "ontologyGraph.forbiddenDesc": "目前帳號缺少讀取該元素的權限。",
+        "ontologyGraph.graphForbiddenTitle": "沒有權限檢視本體圖譜",
+        "ontologyGraph.graphForbiddenDesc": "目前帳號沒有檢視本體模型的權限，請聯絡管理員授權。",
         "ontologyGraph.graphReadFailedTitle": "讀取本體圖譜失敗",
         "ontologyGraph.graphReadFailedDesc": "暫時無法讀取本體圖譜資料，請稍後重試。",
         "ontologyGraph.objectReadFailedTitle": "讀取物件類型失敗",
@@ -758,7 +827,12 @@
         "ontologyGraph.retry": "重試",
         "ontologyGraph.clearSelection": "清除選取",
         "ontologyGraph.productRelationGraph": "產品關係圖譜",
-        "ontologyGraph.productGraphTitle": "產品資產關係圖譜"
+        "ontologyGraph.productGraphTitle": "產品資產關係圖譜",
+        "modelLayer.label": "模型分層",
+        "modelLayer.business": "業務模型",
+        "modelLayer.knowledge": "知識模型",
+        "modelLayer.businessHint": "業務物件及其關聯關係",
+        "modelLayer.knowledgeHint": "文件、段落與知識處理過程"
       },
       "ja": {
         "panel.name": "オントロジーグラフ",
@@ -802,6 +876,8 @@
         "ontologyGraph.objectForbiddenTitle": "このオブジェクトタイプを表示する権限がありません",
         "ontologyGraph.relationForbiddenTitle": "この関係タイプを表示する権限がありません",
         "ontologyGraph.forbiddenDesc": "このアカウントにはこの要素を読み取る権限がありません。",
+        "ontologyGraph.graphForbiddenTitle": "オントロジーグラフを表示する権限がありません",
+        "ontologyGraph.graphForbiddenDesc": "このアカウントにはオントロジーモデルを読み取る権限がありません。管理者に権限付与を依頼してください。",
         "ontologyGraph.graphReadFailedTitle": "オントロジーグラフの読み込みに失敗しました",
         "ontologyGraph.graphReadFailedDesc": "現在オントロジーグラフのデータを読み取れません。しばらくしてから再試行してください。",
         "ontologyGraph.objectReadFailedTitle": "オブジェクトタイプの読み込みに失敗しました",
@@ -811,7 +887,12 @@
         "ontologyGraph.retry": "再試行",
         "ontologyGraph.clearSelection": "選択を解除",
         "ontologyGraph.productRelationGraph": "プロダクト関係グラフ",
-        "ontologyGraph.productGraphTitle": "プロダクトアセット関係グラフ"
+        "ontologyGraph.productGraphTitle": "プロダクトアセット関係グラフ",
+        "modelLayer.label": "モデル階層",
+        "modelLayer.business": "業務モデル",
+        "modelLayer.knowledge": "知識モデル",
+        "modelLayer.businessHint": "業務オブジェクトと関連",
+        "modelLayer.knowledgeHint": "文書、段落と知識処理"
       },
       "ar": {
         "panel.name": "مخطط الأنطولوجيا",
@@ -855,6 +936,8 @@
         "ontologyGraph.objectForbiddenTitle": "لا توجد صلاحية لعرض نوع الكائن هذا",
         "ontologyGraph.relationForbiddenTitle": "لا توجد صلاحية لعرض نوع العلاقة هذا",
         "ontologyGraph.forbiddenDesc": "لا يملك حسابك صلاحية قراءة هذا العنصر.",
+        "ontologyGraph.graphForbiddenTitle": "لا توجد صلاحية لعرض مخطط الأنطولوجيا",
+        "ontologyGraph.graphForbiddenDesc": "لا يملك حسابك صلاحية قراءة نموذج الأنطولوجيا. يُرجى التواصل مع المسؤول لطلب الصلاحية.",
         "ontologyGraph.graphReadFailedTitle": "تعذر تحميل مخطط الأنطولوجيا",
         "ontologyGraph.graphReadFailedDesc": "تعذرت قراءة بيانات مخطط الأنطولوجيا حاليًا. يرجى المحاولة لاحقًا.",
         "ontologyGraph.objectReadFailedTitle": "تعذر تحميل نوع الكائن",
@@ -864,7 +947,12 @@
         "ontologyGraph.retry": "إعادة المحاولة",
         "ontologyGraph.clearSelection": "مسح التحديد",
         "ontologyGraph.productRelationGraph": "مخطط علاقات المنتج",
-        "ontologyGraph.productGraphTitle": "مخطط علاقات أصول المنتج"
+        "ontologyGraph.productGraphTitle": "مخطط علاقات أصول المنتج",
+        "modelLayer.label": "طبقة النموذج",
+        "modelLayer.business": "نموذج الأعمال",
+        "modelLayer.knowledge": "نموذج المعرفة",
+        "modelLayer.businessHint": "كائنات الأعمال وعلاقاتها",
+        "modelLayer.knowledgeHint": "المستندات والمقاطع ومعالجة المعرفة"
       },
       "fr": {
         "panel.name": "Graphe d'ontologie",
@@ -908,6 +996,8 @@
         "ontologyGraph.objectForbiddenTitle": "Aucune autorisation pour consulter ce type d'objet",
         "ontologyGraph.relationForbiddenTitle": "Aucune autorisation pour consulter ce type de relation",
         "ontologyGraph.forbiddenDesc": "Votre compte n'a pas l'autorisation de lire cet élément.",
+        "ontologyGraph.graphForbiddenTitle": "Aucune autorisation pour consulter le graphe d'ontologie",
+        "ontologyGraph.graphForbiddenDesc": "Votre compte n'a pas l'autorisation de lire le modèle d'ontologie. Contactez un administrateur pour demander l'accès.",
         "ontologyGraph.graphReadFailedTitle": "Échec du chargement du graphe d'ontologie",
         "ontologyGraph.graphReadFailedDesc": "Impossible de lire le graphe d'ontologie pour le moment. Veuillez réessayer.",
         "ontologyGraph.objectReadFailedTitle": "Échec du chargement du type d'objet",
@@ -917,7 +1007,12 @@
         "ontologyGraph.retry": "Réessayer",
         "ontologyGraph.clearSelection": "Effacer la sélection",
         "ontologyGraph.productRelationGraph": "Graphe des relations produit",
-        "ontologyGraph.productGraphTitle": "Graphe des relations des actifs produit"
+        "ontologyGraph.productGraphTitle": "Graphe des relations des actifs produit",
+        "modelLayer.label": "Couche du modèle",
+        "modelLayer.business": "Modèle métier",
+        "modelLayer.knowledge": "Modèle de connaissances",
+        "modelLayer.businessHint": "Objets métier et relations",
+        "modelLayer.knowledgeHint": "Documents, passages et traitement des connaissances"
       },
       "de": {
         "panel.name": "Ontologie-Graph",
@@ -961,6 +1056,8 @@
         "ontologyGraph.objectForbiddenTitle": "Keine Berechtigung zum Anzeigen dieses Objekttyps",
         "ontologyGraph.relationForbiddenTitle": "Keine Berechtigung zum Anzeigen dieses Beziehungstyps",
         "ontologyGraph.forbiddenDesc": "Ihr Konto hat keine Berechtigung zum Lesen dieses Elements.",
+        "ontologyGraph.graphForbiddenTitle": "Keine Berechtigung zum Anzeigen des Ontologie-Graphs",
+        "ontologyGraph.graphForbiddenDesc": "Ihr Konto hat keine Berechtigung zum Lesen des Ontologiemodells. Wenden Sie sich für den Zugriff an einen Administrator.",
         "ontologyGraph.graphReadFailedTitle": "Ontologie-Graph konnte nicht geladen werden",
         "ontologyGraph.graphReadFailedDesc": "Der Ontologie-Graph kann derzeit nicht gelesen werden. Bitte versuchen Sie es erneut.",
         "ontologyGraph.objectReadFailedTitle": "Objekttyp konnte nicht geladen werden",
@@ -970,7 +1067,12 @@
         "ontologyGraph.retry": "Erneut versuchen",
         "ontologyGraph.clearSelection": "Auswahl aufheben",
         "ontologyGraph.productRelationGraph": "Produkt-Beziehungsgraph",
-        "ontologyGraph.productGraphTitle": "Beziehungsgraph der Produkt-Assets"
+        "ontologyGraph.productGraphTitle": "Beziehungsgraph der Produkt-Assets",
+        "modelLayer.label": "Modellebene",
+        "modelLayer.business": "Geschäftsmodell",
+        "modelLayer.knowledge": "Wissensmodell",
+        "modelLayer.businessHint": "Geschäftsobjekte und Beziehungen",
+        "modelLayer.knowledgeHint": "Dokumente, Abschnitte und Wissensverarbeitung"
       },
       "it": {
         "panel.name": "Grafo dell'ontologia",
@@ -1014,6 +1116,8 @@
         "ontologyGraph.objectForbiddenTitle": "Nessuna autorizzazione per visualizzare questo tipo di oggetto",
         "ontologyGraph.relationForbiddenTitle": "Nessuna autorizzazione per visualizzare questo tipo di relazione",
         "ontologyGraph.forbiddenDesc": "Il tuo account non dispone dell'autorizzazione per leggere questo elemento.",
+        "ontologyGraph.graphForbiddenTitle": "Nessuna autorizzazione per visualizzare il grafo dell'ontologia",
+        "ontologyGraph.graphForbiddenDesc": "Il tuo account non dispone dell'autorizzazione per leggere il modello ontologico. Contatta un amministratore per richiedere l'accesso.",
         "ontologyGraph.graphReadFailedTitle": "Impossibile caricare il grafo dell'ontologia",
         "ontologyGraph.graphReadFailedDesc": "Impossibile leggere il grafo dell'ontologia in questo momento. Riprova.",
         "ontologyGraph.objectReadFailedTitle": "Impossibile caricare il tipo di oggetto",
@@ -1023,7 +1127,12 @@
         "ontologyGraph.retry": "Riprova",
         "ontologyGraph.clearSelection": "Cancella selezione",
         "ontologyGraph.productRelationGraph": "Grafo delle relazioni di prodotto",
-        "ontologyGraph.productGraphTitle": "Grafo delle relazioni degli asset di prodotto"
+        "ontologyGraph.productGraphTitle": "Grafo delle relazioni degli asset di prodotto",
+        "modelLayer.label": "Livello del modello",
+        "modelLayer.business": "Modello aziendale",
+        "modelLayer.knowledge": "Modello di conoscenza",
+        "modelLayer.businessHint": "Oggetti aziendali e relazioni",
+        "modelLayer.knowledgeHint": "Documenti, passaggi ed elaborazione della conoscenza"
       }
     }
   }

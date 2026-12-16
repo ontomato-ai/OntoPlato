@@ -137,7 +137,16 @@ describe("application static assets codec & validation", () => {
       path.resolve(repoRoot, "skills/en/ontoplato-panel-builder/scripts/panel-check.mjs")
     );
     const catalogue = { version: "1.0.0", components: [] };
-    const options = { checks: panelCheck, catalogue, version: "1.0.0" };
+    const options = {
+      checks: panelCheck,
+      catalogue,
+      version: "1.0.0",
+      lookup: async (kind: string, id: string) => (
+        kind === "panel" && id === sampleApplication.framePanelId
+          ? { manifest: { components: {}, state: {}, members: {} } }
+          : null
+      ),
+    };
 
     const dir = await mkdtemp(path.join(os.tmpdir(), "app-assets-check-"));
     try {

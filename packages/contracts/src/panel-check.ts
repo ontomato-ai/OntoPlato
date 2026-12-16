@@ -51,9 +51,17 @@ export {
   builtinApplicationPanelUseSchema, builtinNativeEntrySchema, frameConversationEntrySchema, builtinProductPanelInputSchema, builtinProductProjectionInputSchema,
 } from "./product-panels";
 export {
+  componentPackageRef, componentPackageRefSchema, componentReferenceIdSchema,
+  packageComponentId, parseComponentPackageRef, parseComponentReference,
+} from "./component-reference";
+export {
   COMPONENT_PACKAGES_PATH, componentPackageNameSchema, componentPackageManifestSchema,
-  componentPackageComponentsSchema, componentPackageDeclarationSchema, componentPackageResponseSchema,
+  componentPackageComponentsSchema, componentPackageDeclarationSchema, componentPackageResponseSchema, resolvedDomainPackageSchema,
 } from "./component-packages";
+export { COMPONENT_CATALOGUE_PATH, componentCatalogueResponseSchema } from "./component-catalogue";
+export {
+  DOMAIN_COMPONENT_PACKAGE_PATHS, domainPackageResolveRequestSchema, domainPackageResolveResponseSchema,
+} from "./domain-component-packages";
 export {
   APPLICATION_ASSET_ALLOWED_EXTENSIONS, APPLICATION_ASSET_HTML_ATTRIBUTES, APPLICATION_ASSET_MAX_FILE_BYTES,
   APPLICATION_ASSET_MAX_TOTAL_BYTES, APPLICATION_ASSET_PREFIX, APPLICATION_ASSET_ROOT, APPLICATION_ASSET_SCHEME,

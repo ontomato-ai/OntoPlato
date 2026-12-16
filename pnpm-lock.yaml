@@ -365,6 +365,15 @@ importers:
       '@vitejs/plugin-vue':
         specifier: 5.2.4
         version: 5.2.4(vite@5.4.21(@types/node@22.19.15))(vue@3.5.30(typescript@5.9.3))
+      '@vue/compiler-dom':
+        specifier: 3.5.30
+        version: 3.5.30
+      acorn:
+        specifier: 8.18.0
+        version: 8.18.0
+      acorn-walk:
+        specifier: 8.3.5
+        version: 8.3.5
       tsx:
         specifier: 4.21.0
         version: 4.21.0

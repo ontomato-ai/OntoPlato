@@ -143,6 +143,7 @@ const ONTOLOGY_MODEL_STYLE: GraphCanvasStyleOverrides = {
       :node-size="62"
       :label-size="13"
       layout="force"
+      fit-whole-graph
       :highlight-banner="false"
       :show-focus-button="false"
       :hint="hint"

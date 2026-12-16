@@ -6,6 +6,7 @@ import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.AuditLog;
 import io.ontomato.dataengine.dao.AuditLogDao;
+import io.ontomato.dataengine.service.ComponentReferences;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
@@ -97,6 +98,7 @@ public class GovernedProductStorageService {
     private UpsertResult write(String domain, UpsertInput input, boolean enforce, SubjectContext subject) {
         var key = new Key(domain, input.kind(), input.id());
         requireCustomId(key);
+        requireStandaloneComponentWrite(key, input.definition());
         var existing = store.find(key, false, false);
         var revision = input.expectedRevision();
         if (revision != null && revision > 0 && (existing == null || existing.revision() != revision))
@@ -143,6 +145,7 @@ public class GovernedProductStorageService {
             var key = new Key(input.domainId(), input.kind(), input.id());
             store.lockDomain(key.domainId());
             requireCustomId(key);
+            requireStandaloneComponentWrite(key, null);
             var row = store.find(key, false, input.cascadeExclusiveProjections() && key.kind() == Kind.PANEL);
             if (row == null)
                 throw new Conflict(HttpStatus.NOT_FOUND, "OBJECT_NOT_FOUND", "Product does not exist: " + key.id(), null);
@@ -219,6 +222,19 @@ public class GovernedProductStorageService {
                 .filter(source -> !isSelfReference(lookup, source))
                 .toList();
         return usedBy(lookup, inbound, builtins.findReferencing(lookup.targetKind(), lookup.targetId()), subject);
+    }
+
+    /** Returns viewer-filtered references to any of the given domain component IDs, or {@code null} when unused. */
+    UsedBy componentReferences(String domainId, List<String> componentIds, SubjectContext subject) {
+        if (componentIds.isEmpty()) return null;
+        var inbound = store.referringAny(domainId, TargetKind.COMPONENT, componentIds);
+        var fixed = componentIds.stream()
+                .flatMap(id -> builtins.findReferencing(TargetKind.COMPONENT, id).stream())
+                .distinct()
+                .toList();
+        if (inbound.isEmpty() && fixed.isEmpty()) return null;
+        return usedBy(new UsedByInput(domainId, TargetKind.COMPONENT, componentIds.getFirst(), false),
+                inbound, fixed, subject);
     }
 
     static ObjectVisibilityRange useRange(AuthorizationService authorization, SubjectContext subject,
@@ -358,6 +374,24 @@ public class GovernedProductStorageService {
 
     private static void requireCustomId(Key key) {
         if (key.kind().sharedIdSpace() && key.id().startsWith(BUILTIN_PREFIX)) throw idConflict(key);
+        if (key.kind().sharedIdSpace() && key.kind() != Kind.COMPONENT
+                && ComponentReferences.isDomainPackageComponentId(key.id())) {
+            throw idConflict(key);
+        }
+        if (key.kind() == Kind.COMPONENT && ComponentReferences.isPlatformComponent(key.id())) {
+            throw idConflict(key);
+        }
+    }
+
+    private void requireStandaloneComponentWrite(Key key, com.fasterxml.jackson.databind.JsonNode definition) {
+        if (key.kind() != Kind.COMPONENT) return;
+        boolean packageDefinition = definition != null && "domain-package".equals(definition.path("delivery").asText());
+        if (ComponentReferences.isDomainPackageComponentId(key.id())
+                || packageDefinition
+                || store.isDomainComponentPackageMember(key.domainId(), key.id())) {
+            throw new Conflict(HttpStatus.CONFLICT, "COMPONENT_PACKAGE_MANAGED",
+                    "Domain package component must be updated or deleted as a whole package: " + key.id(), null);
+        }
     }
 
     private static Conflict idConflict(Key key) {

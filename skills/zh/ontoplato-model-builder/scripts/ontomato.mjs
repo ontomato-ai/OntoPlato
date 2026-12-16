@@ -3,13 +3,13 @@
 
 // packages/skill-scripts/src/entries/model-builder.mjs
 import { spawnSync } from "node:child_process";
-import fs4 from "node:fs";
-import path3 from "node:path";
+import fs5 from "node:fs";
+import path4 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // packages/skill-scripts/src/shared/client.mjs
-import fs3 from "node:fs";
-import path2 from "node:path";
+import fs4 from "node:fs";
+import path3 from "node:path";
 import { randomUUID } from "node:crypto";
 
 // packages/skill-scripts/src/shared/json-input.mjs
@@ -39,8 +39,118 @@ function readJsonArgument(argument) {
 
 // packages/skill-scripts/src/shared/connection.mjs
 import crypto from "node:crypto";
+import fs3 from "node:fs";
+import path2 from "node:path";
+
+// packages/skill-scripts/src/shared/skill-sync.mjs
 import fs2 from "node:fs";
 import path from "node:path";
+var MARKER = ".ontoplato-sync.json";
+var SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+var LOCAL_FILES = /* @__PURE__ */ new Set([MARKER, "application.yml"]);
+function skillLanguage(skillDir) {
+  const text2 = fs2.readFileSync(path.join(skillDir, "SKILL.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, "");
+  const title = text2.match(/^# (.+)$/mu)?.[1] ?? "";
+  return new RegExp("\\p{Script=Han}", "u").test(title) ? "zh" : "en";
+}
+function isInstalledCopy(skillDir) {
+  return fs2.existsSync(path.join(skillDir, "SKILL.md")) && !fs2.existsSync(path.join(skillDir, "../../../packages/skill-scripts/build.mjs"));
+}
+async function getJson(url, headers, fetchImpl) {
+  const response = await fetchImpl(url, { headers, redirect: "error" });
+  if (response.status === 404) return null;
+  const text2 = await response.text();
+  if (!response.ok) {
+    throw new Error(`Checking OntoPlato skill updates failed: HTTP ${response.status} ${text2.slice(0, 300)}`);
+  }
+  return JSON.parse(text2);
+}
+function localFiles(dir, prefix = "") {
+  return fs2.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const relative = prefix + entry.name;
+    if (entry.isDirectory()) return localFiles(path.join(dir, entry.name), `${relative}/`);
+    return LOCAL_FILES.has(relative) ? [] : [relative];
+  });
+}
+function sameFiles(dir, incoming) {
+  const local = localFiles(dir);
+  const expected = [...incoming.keys()].filter((file) => !LOCAL_FILES.has(file));
+  return local.length === expected.length && local.every((file) => incoming.get(file)?.equals(fs2.readFileSync(path.join(dir, file))));
+}
+function writeMarker(dir, digest) {
+  fs2.writeFileSync(path.join(dir, MARKER), `${JSON.stringify({ digest })}
+`);
+}
+function applyPackage(dir, files, digest) {
+  const incoming = new Map(files.map((file) => [file.path, Buffer.from(file.content, "base64")]));
+  if (sameFiles(dir, incoming)) {
+    writeMarker(dir, digest);
+    return false;
+  }
+  const staging = `${dir}.sync-${process.pid}`;
+  fs2.rmSync(staging, { recursive: true, force: true });
+  for (const [file, bytes] of incoming) {
+    const target = path.resolve(staging, file);
+    if (!target.startsWith(staging + path.sep)) throw new Error(`Refusing skill file outside the package: ${file}`);
+    fs2.mkdirSync(path.dirname(target), { recursive: true });
+    fs2.writeFileSync(target, bytes);
+  }
+  const config = path.join(dir, "application.yml");
+  if (fs2.existsSync(config)) fs2.copyFileSync(config, path.join(staging, "application.yml"));
+  writeMarker(staging, digest);
+  const previous = `${dir}.previous-${process.pid}`;
+  fs2.renameSync(dir, previous);
+  fs2.renameSync(staging, dir);
+  fs2.rmSync(previous, { recursive: true, force: true });
+  return true;
+}
+function markedDigest(dir) {
+  const marker = path.join(dir, MARKER);
+  return fs2.existsSync(marker) ? JSON.parse(fs2.readFileSync(marker, "utf8")).digest : void 0;
+}
+async function syncInstalledSkills({ env = process.env, skillDir, rootUrl, headers, fetchImpl = fetch }) {
+  if (!skillDir || env.ONTOMATO_SKILL_SCENARIO === "platform" || !(headers["X-API-Key"] || headers.tk) || !isInstalledCopy(skillDir)) {
+    return;
+  }
+  const versions = /* @__PURE__ */ new Map();
+  const versionsFor = async (language) => {
+    if (!versions.has(language)) {
+      const body = await getJson(`${rootUrl}/api/platform-skills?language=${language}`, headers, fetchImpl);
+      if (body?.skills.some((skill) => !SKILL_NAME.test(skill.id))) {
+        throw new Error(`The OntoPlato instance listed an invalid skill name: ${JSON.stringify(body.skills.map((skill) => skill.id))}`);
+      }
+      versions.set(language, body && new Map(body.skills.map((skill) => [skill.id, skill.digest])));
+    }
+    return versions.get(language);
+  };
+  const current = await versionsFor(skillLanguage(skillDir));
+  if (!current) return;
+  const installRoot = path.dirname(skillDir);
+  const updated = [];
+  for (const id of current.keys()) {
+    const dir = path.join(installRoot, id);
+    if (!fs2.existsSync(path.join(dir, "SKILL.md"))) continue;
+    const language = skillLanguage(dir);
+    const digest = (await versionsFor(language)).get(id);
+    if (markedDigest(dir) === digest) continue;
+    const pkg = await getJson(
+      `${rootUrl}/api/platform-skills/${encodeURIComponent(id)}?language=${language}`,
+      headers,
+      fetchImpl
+    );
+    if (applyPackage(dir, pkg.files, digest)) updated.push(id);
+  }
+  if (!updated.length) return;
+  const summary = `OntoPlato skills were updated to match ${rootUrl}: ${updated.join(", ")}.`;
+  if (updated.includes(path.basename(skillDir))) {
+    throw new Error(
+      `${summary} Read ${path.join(skillDir, "SKILL.md")} again, then rerun the command: the instructions you followed may have changed.`
+    );
+  }
+  console.error(`${summary} Read their SKILL.md again before using them.`);
+}
+
+// packages/skill-scripts/src/shared/connection.mjs
 var CHANNEL_CALLBACK_ENV = {
   workbench: "ONTOMATO_WORKBENCH_URL",
   ontology: "ONTOMATO_ONTOLOGY_URL",
@@ -60,13 +170,14 @@ var PLATFORM_ONLY_ERRORS = {
   generation: "generation sandbox commands require ONTOMATO_GENERATION_URL and ONTOMATO_EXECUTION_CALLBACK inside an active platform generation session; outside the platform, use the public action/metricView APIs.",
   authoring: "authoring sandbox commands require ONTOMATO_AUTHORING_URL and ONTOMATO_EXECUTION_CALLBACK inside an active platform authoring session."
 };
+var installedSkillsSync;
 function trimSlash(value) {
   return String(value ?? "").trim().replace(/\/+$/u, "");
 }
 function inferDefaultLanguage({ skillDir } = {}) {
   if (!skillDir) return "en";
-  const resolved = path.resolve(skillDir);
-  for (const segment of [path.basename(path.dirname(resolved)), path.basename(resolved)]) {
+  const resolved = path2.resolve(skillDir);
+  for (const segment of [path2.basename(path2.dirname(resolved)), path2.basename(resolved)]) {
     const normalized = segment.toLowerCase();
     if (normalized === "zh" || normalized === "zh-cn") return "zh-CN";
     if (normalized === "en" || normalized === "en-us") return "en";
@@ -102,14 +213,14 @@ function parseApplicationYml(text2) {
 }
 function loadApplicationYml({ cwd = process.cwd(), skillDir } = {}) {
   const candidates = [];
-  if (cwd) candidates.push(path.join(cwd, "application.yml"));
+  if (cwd) candidates.push(path2.join(cwd, "application.yml"));
   if (skillDir) {
-    const skillCfg = path.join(skillDir, "application.yml");
+    const skillCfg = path2.join(skillDir, "application.yml");
     if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
   }
   for (const file of candidates) {
-    if (fs2.existsSync(file)) {
-      return parseApplicationYml(fs2.readFileSync(file, "utf8"));
+    if (fs3.existsSync(file)) {
+      return parseApplicationYml(fs3.readFileSync(file, "utf8"));
     }
   }
   return {};
@@ -328,6 +439,14 @@ async function resolveConnection(channel, {
       "Missing OntoPlato credentials: set ONTOMATO_API_KEY, ONTOMATO_TK, or configure apiKey/tk/user in application.yml."
     );
   }
+  installedSkillsSync ??= syncInstalledSkills({
+    env,
+    skillDir,
+    rootUrl: envUrl || ontologyUrl.replace(/\/api\/data-query$/u, ""),
+    headers,
+    fetchImpl
+  });
+  await installedSkillsSync;
   return { mode: "external", channel, baseUrl, headers, language };
 }
 
@@ -414,25 +533,25 @@ function reference(value, field) {
 }
 function text(value) {
   if (value === void 0) throw new Error("--message is required");
-  return value.startsWith("@") ? fs3.readFileSync(value.slice(1), "utf8") : value;
+  return value.startsWith("@") ? fs4.readFileSync(value.slice(1), "utf8") : value;
 }
 async function downloadAgentFiles(ontology, headers, snapshot) {
   if (!Array.isArray(snapshot.files)) throw new Error("Task snapshot has no file references");
-  const directory = path2.resolve(process.env.ONTOMATO_OUTPUT_DIR || "outputs");
-  fs3.mkdirSync(directory, { recursive: true });
+  const directory = path3.resolve(process.env.ONTOMATO_OUTPUT_DIR || "outputs");
+  fs4.mkdirSync(directory, { recursive: true });
   const downloaded = [];
   for (const file of snapshot.files) {
-    if (!file.name || path2.basename(file.name) !== file.name || [".", ".."].includes(file.name)) throw new Error("Invalid delivered file name");
+    if (!file.name || path3.basename(file.name) !== file.name || [".", ".."].includes(file.name)) throw new Error("Invalid delivered file name");
     const prefix = `/platform/agent-channel/tasks/${encodeURIComponent(snapshot.taskId)}/files/`;
     if (typeof file.href !== "string" || !file.href.startsWith(prefix)) throw new Error("Invalid delivered file reference");
     const response = await fetch(ontology + file.href, { headers, redirect: "error" });
     if (!response.ok) throw new Error(`File read failed: HTTP ${response.status}`);
-    const destination = path2.join(directory, `${file.id}-${file.name}`), temporary = destination + `.${randomUUID()}.download`;
+    const destination = path3.join(directory, `${file.id}-${file.name}`), temporary = destination + `.${randomUUID()}.download`;
     try {
-      fs3.writeFileSync(temporary, Buffer.from(await response.arrayBuffer()));
-      fs3.renameSync(temporary, destination);
+      fs4.writeFileSync(temporary, Buffer.from(await response.arrayBuffer()));
+      fs4.renameSync(temporary, destination);
     } finally {
-      if (fs3.existsSync(temporary)) fs3.unlinkSync(temporary);
+      if (fs4.existsSync(temporary)) fs4.unlinkSync(temporary);
     }
     downloaded.push({ id: file.id, path: destination });
   }
@@ -525,8 +644,8 @@ async function agentChannelCommand(cfg, argv, headers = {}) {
 }
 
 // packages/skill-scripts/src/entries/model-builder.mjs
-var DIR = path3.dirname(fileURLToPath(import.meta.url));
-var SKILL_DIR = path3.resolve(DIR, "..");
+var DIR = path4.dirname(fileURLToPath(import.meta.url));
+var SKILL_DIR = path4.resolve(DIR, "..");
 function die(message) {
   console.error(message);
   process.exit(1);
@@ -544,7 +663,7 @@ Do not ask the user for database passwords or connection strings, and do not sug
   }
 }
 function readInput(arg) {
-  if (arg.startsWith("@")) return fs4.readFileSync(arg.slice(1), "utf8");
+  if (arg.startsWith("@")) return fs5.readFileSync(arg.slice(1), "utf8");
   return arg;
 }
 async function request(conn, method, backendPath, body, headers) {
@@ -604,7 +723,7 @@ function nonNegative(value, name) {
 async function importTestData(conn, argv) {
   if (argv[0] == null) die("import-test-data requires a zip file");
   const form = new FormData();
-  form.append("file", new Blob([fs4.readFileSync(argv[0])], { type: "application/zip" }), path3.basename(argv[0]));
+  form.append("file", new Blob([fs5.readFileSync(argv[0])], { type: "application/zip" }), path4.basename(argv[0]));
   const res = await fetch(`${conn.baseUrl}/testEnv/importData`, {
     method: "POST",
     headers: conn.headers,
@@ -697,7 +816,7 @@ async function dbImport(cfg, argv) {
   if (argv.length !== 2) die("db-import requires <table> <file.csv>");
   const db = database(cfg);
   const [table, file] = argv;
-  const rows = parseCsv(fs4.readFileSync(file.replace(/^@/, ""), "utf8").replace(/^\uFEFF/, ""));
+  const rows = parseCsv(fs5.readFileSync(file.replace(/^@/, ""), "utf8").replace(/^\uFEFF/, ""));
   if (rows.length === 0) die("CSV has no header row");
   const columns = rows[0].map((cell) => cell.value);
   const data = rows.slice(1);
@@ -741,8 +860,8 @@ function proposeSchema(cfg, argv) {
     die("propose-schema requires a non-empty rationale");
   if (!Array.isArray(payload.statements) || payload.statements.length === 0 || payload.statements.some((item) => typeof item !== "string" || !item.trim()))
     die("propose-schema requires statements: an array of non-empty SQL strings");
-  const dir = path3.resolve(process.cwd(), cfg.proposalDir || "proposals");
-  fs4.mkdirSync(dir, { recursive: true });
+  const dir = path4.resolve(process.cwd(), cfg.proposalDir || "proposals");
+  fs5.mkdirSync(dir, { recursive: true });
   const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
   const slug = payload.title.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "schema";
   const base = `${stamp}-${slug}`;
@@ -757,9 +876,9 @@ function proposeSchema(cfg, argv) {
     statements: payload.statements.map((item) => item.trim()),
     ontomapChanges: payload.ontomapChanges ?? null
   };
-  const jsonPath = path3.join(dir, `${base}.json`);
-  const sqlPath = path3.join(dir, `${base}.sql`);
-  fs4.writeFileSync(jsonPath, `${JSON.stringify(proposal, null, 2)}
+  const jsonPath = path4.join(dir, `${base}.json`);
+  const sqlPath = path4.join(dir, `${base}.sql`);
+  fs5.writeFileSync(jsonPath, `${JSON.stringify(proposal, null, 2)}
 `);
   const header = `-- Ontomato schema proposal
 -- Title: ${proposal.title}
@@ -768,7 +887,7 @@ function proposeSchema(cfg, argv) {
 -- Status: proposed; not applied
 
 `;
-  fs4.writeFileSync(
+  fs5.writeFileSync(
     sqlPath,
     header + proposal.statements.map((item) => `${item.replace(/;+$/, "")};`).join("\n\n") + "\n"
   );

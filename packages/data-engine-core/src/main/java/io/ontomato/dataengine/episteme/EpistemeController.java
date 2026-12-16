@@ -259,6 +259,11 @@ public class EpistemeController {
         return Map.of("passages", passages, "documentClaims", assertions, "propertyReferences", properties);
     }
 
+    @PostMapping("/episteme/index/status")
+    public Object indexStatus(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return reads.indexStatus(queryAccess.access(request), JSONObject.from(input).getString("space_id"));
+    }
+
     @PostMapping("/episteme/index/rebuild")
     @ManagementEndpoint("episteme.install")
     public Object rebuild(@RequestBody Map<String, Object> input, HttpServletRequest request) {

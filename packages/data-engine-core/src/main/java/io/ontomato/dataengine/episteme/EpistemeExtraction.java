@@ -22,6 +22,22 @@ public class EpistemeExtraction {
         this.reads = reads; this.authority = authority; this.ontology = ontology; this.runtime = runtime;
     }
 
+    private static boolean identifierCharacter(char value) {
+        return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
+            || value >= '0' && value <= '9' || "_:-./".indexOf(value) >= 0;
+    }
+
+    static int mentionOffset(String content, String alias, int from) {
+        if (alias == null || alias.isEmpty()) return -1;
+        for (int start = content.indexOf(alias, from); start >= 0; start = content.indexOf(alias, start + alias.length())) {
+            int end = start + alias.length();
+            if (identifierCharacter(alias.charAt(0)) && start > 0 && identifierCharacter(content.charAt(start - 1))) continue;
+            if (identifierCharacter(alias.charAt(alias.length() - 1)) && end < content.length() && identifierCharacter(content.charAt(end))) continue;
+            return start;
+        }
+        return -1;
+    }
+
     public JSONObject extract(User user, JSONObject input) {
         var access = authority.access(user);
         String documentId = input.getString("document_id"), versionId = input.getString("version_id");
@@ -31,12 +47,13 @@ public class EpistemeExtraction {
         reads.requireEgress(document);
         var passages = reads.query(access, "passage", EpistemeReadService.and(EpistemeReadService.eq("version_id", versionId),
             EpistemeReadService.eq("parse_revision", version.get("parse_revision"))), 10000);
+        passages.removeIf(value -> "parent".equals(JSONObject.from(value).getString("kind")));
         String text = String.join("\n", passages.stream().map(JSONObject::from).map(row -> row.getString("text")).toList());
         var candidates = new LinkedHashMap<String, JSONObject>();
         var terms = reads.query(access, "term", EpistemeReadService.eq("space_id", document.get("space_id")), 10000);
         for (Object value : terms) {
             var term = JSONObject.from(value);
-            if (!"object".equals(term.getString("target_kind")) || !text.contains(term.getString("text"))) continue;
+            if (!"object".equals(term.getString("target_kind")) || mentionOffset(text, term.getString("text"), 0) < 0) continue;
             try { authority.require(user, term.getString("target_class"), term.getString("target_id")); }
             catch (org.springframework.web.server.ResponseStatusException denied) { continue; }
             candidates.put(term.getString("text") + ":" + term.getString("target_class") + ":" + term.getString("target_id"), term);
@@ -57,10 +74,10 @@ public class EpistemeExtraction {
         for (Object value : passages) {
             var passage = JSONObject.from(value); String content = passage.getString("text");
             if (unchanged.contains(passage.getString("id"))) continue;
-            var local = candidates.values().stream().filter(term -> content.contains(term.getString("text"))).toList();
+            var local = candidates.values().stream().filter(term -> mentionOffset(content, term.getString("text"), 0) >= 0).toList();
             for (var term : local) {
                 String alias = term.getString("text");
-                for (int start = content.indexOf(alias); start >= 0; start = content.indexOf(alias, start + alias.length())) {
+                for (int start = mentionOffset(content, alias, 0); start >= 0; start = mentionOffset(content, alias, start + alias.length())) {
                     long matches = local.stream().filter(other -> alias.equals(other.getString("text"))).count();
                     mentions.add(JSONObject.of("id", UUID.randomUUID().toString(), "passage_id", passage.get("id"), "document_id", documentId,
                         "target_domain", user.getDomainId(), "target_class", term.get("target_class"), "target_id", term.get("target_id"),

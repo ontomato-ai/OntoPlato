@@ -190,7 +190,6 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		classDef.put("classDesc", body.classDesc());
 		classDef.put("classToCard", false);
 		classDef.put("instanceToCard", false);
-		classDef.put("inStarChart", false);
 		classDef.put("attrs", attrs);
 		classDefs(rule).add(classDef);
 		classList(rule).add(body.className());

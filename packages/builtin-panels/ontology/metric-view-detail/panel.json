@@ -260,6 +260,12 @@
         "metricViews.testJsonPlaceholder": "Click \"Test and return JSON\" to inspect the JSON result.",
         "metricViews.testJsonPublishedOnly": "Only published metric views can run JSON execution tests.",
         "metricViews.testInvalidValue": "Invalid JSON value for parameter {name}",
+        "metricViews.testInvalidString": "Parameter {name} must be a string",
+        "metricViews.testInvalidNumber": "Parameter {name} must be a number",
+        "metricViews.testInvalidStringArray": "Parameter {name} must be an array of strings",
+        "metricViews.testInvalidNumberArray": "Parameter {name} must be an array of numbers",
+        "metricViews.testInvalidObject": "Parameter {name} must be a JSON object",
+        "metricViews.testInvalidObjectArray": "Parameter {name} must be a JSON array of objects",
         "metricViews.testNoDraft": "Open a metric first: the test runs the definition this page is editing."
       },
       "zh-CN": {
@@ -308,6 +314,12 @@
         "metricViews.testJsonPlaceholder": "点击「测试并返回 JSON」后在此查看 JSON 结果。",
         "metricViews.testJsonPublishedOnly": "只有已发布的指标视图才能执行 JSON 测试。",
         "metricViews.testInvalidValue": "参数 {name} 不是有效的 JSON 值",
+        "metricViews.testInvalidString": "参数 {name} 必须为字符串",
+        "metricViews.testInvalidNumber": "参数 {name} 必须为数字",
+        "metricViews.testInvalidStringArray": "参数 {name} 必须为字符串数组",
+        "metricViews.testInvalidNumberArray": "参数 {name} 必须为数字数组",
+        "metricViews.testInvalidObject": "参数 {name} 必须为 JSON 对象",
+        "metricViews.testInvalidObjectArray": "参数 {name} 必须为对象 JSON 数组",
         "metricViews.testNoDraft": "先打开一个指标：测试使用的是这一页正在编辑的定义。"
       },
       "zh-TW": {
@@ -356,6 +368,12 @@
         "metricViews.testJsonPlaceholder": "點擊「測試並回傳 JSON」後在此檢視 JSON 結果。",
         "metricViews.testJsonPublishedOnly": "只有已發布的指標檢視才能執行 JSON 測試。",
         "metricViews.testInvalidValue": "參數 {name} 不是有效的 JSON 值",
+        "metricViews.testInvalidString": "參數 {name} 必須為字串",
+        "metricViews.testInvalidNumber": "參數 {name} 必須為數字",
+        "metricViews.testInvalidStringArray": "參數 {name} 必須為字串陣列",
+        "metricViews.testInvalidNumberArray": "參數 {name} 必須為數字陣列",
+        "metricViews.testInvalidObject": "參數 {name} 必須為 JSON 物件",
+        "metricViews.testInvalidObjectArray": "參數 {name} 必須為物件 JSON 陣列",
         "metricViews.testNoDraft": "先開啟一個指標：測試使用的是這一頁正在編輯的定義。"
       },
       "ja": {
@@ -404,6 +422,12 @@
         "metricViews.testJsonPlaceholder": "「テストして JSON を返す」をクリックして JSON 結果を確認してください。",
         "metricViews.testJsonPublishedOnly": "JSON 実行テストは公開済みの指標ビューでのみ実行できます。",
         "metricViews.testInvalidValue": "パラメータ {name} の JSON 値が無効です",
+        "metricViews.testInvalidString": "パラメータ {name} は文字列である必要があります",
+        "metricViews.testInvalidNumber": "パラメータ {name} は数値である必要があります",
+        "metricViews.testInvalidStringArray": "パラメータ {name} は文字列配列である必要があります",
+        "metricViews.testInvalidNumberArray": "パラメータ {name} は数値配列である必要があります",
+        "metricViews.testInvalidObject": "パラメータ {name} は JSON オブジェクトである必要があります",
+        "metricViews.testInvalidObjectArray": "パラメータ {name} はオブジェクトの JSON 配列である必要があります",
         "metricViews.testNoDraft": "先に指標を開いてください。テストはこのページで編集中の定義を実行します。"
       },
       "ar": {
@@ -452,6 +476,12 @@
         "metricViews.testJsonPlaceholder": "انقر على «اختبار وإرجاع JSON» لفحص نتيجة JSON.",
         "metricViews.testJsonPublishedOnly": "يمكن لعروض المقاييس المنشورة فقط تشغيل اختبارات تنفيذ JSON.",
         "metricViews.testInvalidValue": "قيمة JSON غير صالحة للمعامل {name}",
+        "metricViews.testInvalidString": "يجب أن يكون المعامل {name} نصًا",
+        "metricViews.testInvalidNumber": "يجب أن يكون المعامل {name} رقمًا",
+        "metricViews.testInvalidStringArray": "يجب أن يكون المعامل {name} مصفوفة نصوص",
+        "metricViews.testInvalidNumberArray": "يجب أن يكون المعامل {name} مصفوفة أرقام",
+        "metricViews.testInvalidObject": "يجب أن يكون المعامل {name} كائن JSON",
+        "metricViews.testInvalidObjectArray": "يجب أن يكون المعامل {name} مصفوفة JSON من الكائنات",
         "metricViews.testNoDraft": "افتح مقياسًا أولًا: يشغّل الاختبار التعريف الذي تعدّله هذه الصفحة."
       },
       "fr": {
@@ -500,6 +530,12 @@
         "metricViews.testJsonPlaceholder": "Cliquez sur « Tester et retourner du JSON » pour inspecter le résultat JSON.",
         "metricViews.testJsonPublishedOnly": "Seules les vues d'indicateurs publiées peuvent exécuter des tests JSON.",
         "metricViews.testInvalidValue": "Valeur JSON invalide pour le paramètre {name}",
+        "metricViews.testInvalidString": "Le paramètre {name} doit être une chaîne",
+        "metricViews.testInvalidNumber": "Le paramètre {name} doit être un nombre",
+        "metricViews.testInvalidStringArray": "Le paramètre {name} doit être un tableau de chaînes",
+        "metricViews.testInvalidNumberArray": "Le paramètre {name} doit être un tableau de nombres",
+        "metricViews.testInvalidObject": "Le paramètre {name} doit être un objet JSON",
+        "metricViews.testInvalidObjectArray": "Le paramètre {name} doit être un tableau JSON d'objets",
         "metricViews.testNoDraft": "Ouvrez d'abord un indicateur : le test exécute la définition en cours d'édition sur cette page."
       },
       "de": {
@@ -548,6 +584,12 @@
         "metricViews.testJsonPlaceholder": "Klicken Sie auf „Testen und JSON zurückgeben“, um das JSON-Ergebnis zu prüfen.",
         "metricViews.testJsonPublishedOnly": "Nur veröffentlichte Kennzahlansichten können JSON-Ausführungstests durchführen.",
         "metricViews.testInvalidValue": "Ungültiger JSON-Wert für Parameter {name}",
+        "metricViews.testInvalidString": "Parameter {name} muss eine Zeichenkette sein",
+        "metricViews.testInvalidNumber": "Parameter {name} muss eine Zahl sein",
+        "metricViews.testInvalidStringArray": "Parameter {name} muss ein Zeichenketten-Array sein",
+        "metricViews.testInvalidNumberArray": "Parameter {name} muss ein Zahlen-Array sein",
+        "metricViews.testInvalidObject": "Parameter {name} muss ein JSON-Objekt sein",
+        "metricViews.testInvalidObjectArray": "Parameter {name} muss ein JSON-Array aus Objekten sein",
         "metricViews.testNoDraft": "Öffnen Sie zuerst eine Kennzahl: Der Test führt die auf dieser Seite bearbeitete Definition aus."
       },
       "it": {
@@ -596,6 +638,12 @@
         "metricViews.testJsonPlaceholder": "Fai clic su \"Testa e restituisci JSON\" per esaminare il risultato JSON.",
         "metricViews.testJsonPublishedOnly": "Solo le viste metriche pubblicate possono eseguire test JSON.",
         "metricViews.testInvalidValue": "Valore JSON non valido per il parametro {name}",
+        "metricViews.testInvalidString": "Il parametro {name} deve essere una stringa",
+        "metricViews.testInvalidNumber": "Il parametro {name} deve essere un numero",
+        "metricViews.testInvalidStringArray": "Il parametro {name} deve essere un array di stringhe",
+        "metricViews.testInvalidNumberArray": "Il parametro {name} deve essere un array di numeri",
+        "metricViews.testInvalidObject": "Il parametro {name} deve essere un oggetto JSON",
+        "metricViews.testInvalidObjectArray": "Il parametro {name} deve essere un array JSON di oggetti",
         "metricViews.testNoDraft": "Apri prima una metrica: il test esegue la definizione in modifica in questa pagina."
       }
     }

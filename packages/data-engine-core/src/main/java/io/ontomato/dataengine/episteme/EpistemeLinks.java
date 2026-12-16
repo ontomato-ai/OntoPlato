@@ -93,11 +93,12 @@ public class EpistemeLinks {
     /** Return incidence data rather than a quadratic expansion of document pairs. */
     public JSONObject documentGraph(QueryAccessService.Access access, JSONObject input) {
         String space = required(input, "space_id");
-        reads.one(access, "space", space);
+        var scope = reads.one(access, "space", space);
+        boolean scenario = scope != null && "scenario".equals(scope.getString("scope_type"));
         var documents = new LinkedHashMap<String, JSONObject>();
         for (var value : reads.query(access, "document", eq("space_id", space), 10000)) {
             var doc = JSONObject.from(value);
-            if (space.equals(doc.getString("space_id"))) documents.put(doc.getString("id"), doc);
+            if (scenario || space.equals(doc.getString("space_id"))) documents.put(doc.getString("id"), doc);
         }
         var passages = new LinkedHashMap<String, JSONObject>();
         for (var passage : reads.filteredPassages(access, JSONObject.of("space_id", space))) {

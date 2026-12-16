@@ -45,7 +45,7 @@ import { configuredAssistantSkills } from "../assistant/skill-selection";
 import { skillsDeclareCallback } from "../assistant/skills";
 import { resolveDefaultAgent } from "../assistant/default-agents";
 import { collectReferences, findPanelUsers, validateCurrentProductReferences } from "./references";
-import { validateProjectionComponent } from "./component-catalogue";
+import { requireProjectionComponentUse, validateProjectionComponent } from "./component-catalogue";
 import { panelDefinition, projectionDefinition } from "./render-definitions";
 import { declaredProjectionAgents } from "./projection-conversation-targets";
 import { storedPanelAuthoringDefinition } from "./stored-panel-definition";
@@ -208,7 +208,9 @@ export async function requireDirectPanelMember(owner: ProductOwner, credentials:
   if (!("projectionId" in member.target))
     throw new HttpError(422, "The member does not reference a fixed projection", "PANEL_MEMBER_TARGET_UNSUPPORTED");
   const row = await requireCurrentProduct(owner, credentials, "projection", member.target.projectionId, "use");
-  return { member, projection: productProjectionSchema.parse(currentProductRecord(row, false)) };
+  const projection = productProjectionSchema.parse(currentProductRecord(row, false));
+  await requireProjectionComponentUse(owner, credentials, projection);
+  return { member, projection };
 }
 
 async function currentForSave(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, revision: number) {

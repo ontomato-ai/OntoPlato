@@ -64,12 +64,13 @@ def ocr(path, page=1, kind="image"):
             continue
         key = (row["block_num"], row["par_num"])
         x, y, w, h = (int(row[name]) for name in ["left", "top", "width", "height"])
-        group = groups.setdefault(key, {"words": [], "x": x, "y": y, "right": x+w, "bottom": y+h})
+        group = groups.setdefault(key, {"words": [], "x": x, "y": y, "right": x+w, "bottom": y+h, "confidence": []})
         group["words"].append(row["text"])
+        group["confidence"].append(max(0, float(row.get("conf", 0))))
         group["x"], group["y"] = min(group["x"], x), min(group["y"], y)
         group["right"], group["bottom"] = max(group["right"], x+w), max(group["bottom"], y+h)
     return [block(re.sub(r"(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff])", "", " ".join(group["words"])), {"kind": kind, "page": page,
-        "bbox": [group["x"], group["y"], group["right"], group["bottom"]], "unit": "pixel", "ocr": True})
+        "bbox": [group["x"], group["y"], group["right"], group["bottom"]], "unit": "pixel", "ocr": True, "ocrConfidence": sum(group["confidence"]) / max(1, len(group["confidence"]))})
         for group in groups.values()]
 
 

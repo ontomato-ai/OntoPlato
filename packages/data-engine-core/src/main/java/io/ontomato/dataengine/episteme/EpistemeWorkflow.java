@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class EpistemeWorkflow {
     static final String V2_SCHEMA = "ontomato.workflow.v2";
-    static final List<String> INGESTION_OPERATIONS = List.of("submit-parsed", "submit-extracted", "index", "publish");
+    static final List<String> INGESTION_OPERATIONS = List.of("submit-parsed", "index", "publish", "submit-extracted");
     static final List<String> APPROVAL_OPERATIONS = List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal");
 
     /** Outcome of reconciling Episteme workflows for one domain. */

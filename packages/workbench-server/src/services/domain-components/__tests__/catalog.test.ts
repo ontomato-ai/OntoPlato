@@ -7,7 +7,7 @@ import { HttpError } from "../../../utils/errors";
 import {
   checkDomainComponentSource, deleteDomainComponent, domainComponentUsedBy, registerDomainComponent, updateDomainComponent,
 } from "../catalog";
-import { domainComponentRecord, listVisibleDomainComponents } from "../store";
+import { domainComponentRecord, listDomainComponentsInRange } from "../store";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -239,33 +239,14 @@ describe("domain component authorization", () => {
     expect(mocks.upsertStoredProduct.mock.calls[1]![0].firstPublication).toBeUndefined();
   });
 
-  it("uses USE to filter the list and preserves a missing author on legacy records", async () => {
+  it("delegates catalogue filtering to the component use range and preserves missing authors", async () => {
     const missingAuthor = { ...row, ownerId: null, definition: { ...definition, visibility: "private" } };
-    const deniedId = "domain-component:00000000-0000-0000-0000-000000000002";
-    const nowIso = row.createdAt.toISOString();
-    mocks.listStoredProducts.mockResolvedValue({
-      items: [
-        {
-          domainId: owner.domainId, kind: "COMPONENT", id, ownerId: "", name: definition.name, status: "ACTIVE",
-          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso,
-          definition: { ...definition, visibility: "private" },
-        },
-        {
-          domainId: owner.domainId, kind: "COMPONENT", id: deniedId, ownerId: owner.userId, name: definition.name, status: "ACTIVE",
-          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso,
-          definition: { ...definition, declaration: { ...definition.declaration, componentId: deniedId }, visibility: "domain" },
-        },
-      ],
-      total: 2,
-    });
-    mocks.decideObjects.mockResolvedValue([
-      { allowed: true }, { allowed: false }, { allowed: true }, { allowed: true },
-    ]);
     expect(domainComponentRecord(missingAuthor, false)).toMatchObject({ ownerId: null });
-    const list = await listVisibleDomainComponents(owner.domainId, credentials);
-    expect(list.map(item => item.declaration.componentId)).toEqual([id]);
-    expect(list[0]).toMatchObject({ editable: true });
-    expect(list[0]).not.toHaveProperty("source");
+    mocks.listStoredProducts.mockResolvedValue({ items: [], total: 0 });
+    await listDomainComponentsInRange(owner.domainId, { all: false, authorId: null, objectIds: [id] });
+    expect(mocks.listStoredProducts).toHaveBeenCalledWith(expect.objectContaining({
+      domainId: owner.domainId, kind: "COMPONENT", ids: [id],
+    }));
   });
 
   it("reads viewer-filtered component usage directly from Java including hiddenCounts", async () => {

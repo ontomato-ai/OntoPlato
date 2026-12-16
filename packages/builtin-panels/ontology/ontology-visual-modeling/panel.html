@@ -1,4 +1,6 @@
 <style>
+  .model-layer-control { width: 148px; flex-shrink: 0; }
+
   .visual-modeling {
     display: flex;
     flex-direction: column;
@@ -8,6 +10,9 @@
     min-height: 0;
     overflow: hidden;
     container: visual-modeling / inline-size;
+  }
+  .visual-modeling > .sdk-page-header {
+    border-bottom-color: var(--sdk-border-color-light, var(--ui-divider));
   }
   /* Visually hidden probe container mounting official catalog/header projections without affecting layout. */
   .vm-probe {
@@ -36,7 +41,7 @@
   .vm-notice {
     flex: 0 0 auto;
     padding: var(--spacing-sm) var(--page-gutter);
-    border-top: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-bottom: 1px solid var(--sdk-border-color-light, var(--ui-divider));
     background: var(--sdk-bg-color);
   }
   .vm-notice-actions {
@@ -52,7 +57,6 @@
     min-height: 0;
     align-items: stretch;
     overflow: hidden;
-    border-top: 1px solid var(--sdk-border-color, var(--ui-border));
   }
   .vm-canvas {
     flex: 1 1 auto;
@@ -297,6 +301,9 @@
     @back="backToGraph"
   >
     <template #actions>
+      <sdk-select class="model-layer-control" :model-value="modelLayer" :aria-label="t('modelLayer.label')" :title="modelLayerHint" @update:model-value="setModelLayer">
+            <sdk-option v-for="option in modelLayerOptions" :key="option.value" :label="option.label" :value="option.value"></sdk-option>
+          </sdk-select>
       <sdk-button icon="link" @click="openRelationDialog">{{ t("visualModeling.addRelation") }}</sdk-button>
       <sdk-button type="primary" icon="plus" @click="openClassDialog">{{ t("visualModeling.addObjectType") }}</sdk-button>
     </template>

@@ -41,6 +41,13 @@
             "type": "string"
           }
         }
+      },
+      "modelLayer": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
       }
     },
     "members": {
@@ -48,8 +55,22 @@
         "component": "ReferencePicker",
         "type": "platform:ObjectType",
         "data": {
-          "options": "options",
-          "selected": "resolve"
+          "options": {
+            "read": "options",
+            "params": {
+              "modelLayer": {
+                "state": "modelLayer"
+              }
+            }
+          },
+          "selected": {
+            "read": "resolve",
+            "params": {
+              "modelLayer": {
+                "state": "modelLayer"
+              }
+            }
+          }
         },
         "state": {
           "selected": "ownerFilter"
@@ -70,6 +91,9 @@
             "params": {
               "className": {
                 "state": "className"
+              },
+              "modelLayer": {
+                "state": "modelLayer"
               }
             }
           }
@@ -170,6 +194,15 @@
           "actions": "create-only"
         },
         "id": "builtin-product-296cb589-24bc-4ea4-b615-6e0e6b111092"
+      },
+      "ownerHeader": {
+        "component": "ObjectHeader",
+        "target": "ownerFilter",
+        "data": {
+          "record": "record"
+        },
+        "id": "builtin-product-ontology-attribute-owner-layer",
+        "config": {}
       }
     }
   },
@@ -194,7 +227,12 @@
         "attr.save": "保存",
         "attr.discard": "放弃更改",
         "attr.unsaved": "有 {count} 项未保存更改",
-        "attr.command.create": "新建属性"
+        "attr.command.create": "新建属性",
+        "modelLayer.label": "模型分层",
+        "modelLayer.business": "业务模型",
+        "modelLayer.knowledge": "知识模型",
+        "modelLayer.businessHint": "业务对象及其关联关系",
+        "modelLayer.knowledgeHint": "文档、段落与知识处理过程"
       },
       "en": {
         "panel.name": "Attributes",
@@ -215,7 +253,12 @@
         "attr.save": "Save",
         "attr.discard": "Discard",
         "attr.unsaved": "Unsaved changes ({count})",
-        "attr.command.create": "New attribute"
+        "attr.command.create": "New attribute",
+        "modelLayer.label": "Model layer",
+        "modelLayer.business": "Business model",
+        "modelLayer.knowledge": "Knowledge model",
+        "modelLayer.businessHint": "Business objects and their relationships",
+        "modelLayer.knowledgeHint": "Documents, passages and knowledge processing"
       },
       "zh-TW": {
         "panel.name": "屬性",
@@ -236,7 +279,12 @@
         "attr.save": "儲存",
         "attr.discard": "放棄修改",
         "attr.unsaved": "有 {count} 項未儲存的變更",
-        "attr.command.create": "新建屬性"
+        "attr.command.create": "新建屬性",
+        "modelLayer.label": "模型分層",
+        "modelLayer.business": "業務模型",
+        "modelLayer.knowledge": "知識模型",
+        "modelLayer.businessHint": "業務物件及其關聯關係",
+        "modelLayer.knowledgeHint": "文件、段落與知識處理過程"
       },
       "ja": {
         "panel.name": "属性",
@@ -257,7 +305,12 @@
         "attr.save": "保存",
         "attr.discard": "変更を破棄",
         "attr.unsaved": "未保存の変更（{count} 件）",
-        "attr.command.create": "新しい属性"
+        "attr.command.create": "新しい属性",
+        "modelLayer.label": "モデル階層",
+        "modelLayer.business": "業務モデル",
+        "modelLayer.knowledge": "知識モデル",
+        "modelLayer.businessHint": "業務オブジェクトと関連",
+        "modelLayer.knowledgeHint": "文書、段落と知識処理"
       },
       "ar": {
         "panel.name": "السمات",
@@ -278,7 +331,12 @@
         "attr.save": "حفظ",
         "attr.discard": "تجاهل التغييرات",
         "attr.unsaved": "تغييرات غير محفوظة ({count})",
-        "attr.command.create": "سمة جديدة"
+        "attr.command.create": "سمة جديدة",
+        "modelLayer.label": "طبقة النموذج",
+        "modelLayer.business": "نموذج الأعمال",
+        "modelLayer.knowledge": "نموذج المعرفة",
+        "modelLayer.businessHint": "كائنات الأعمال وعلاقاتها",
+        "modelLayer.knowledgeHint": "المستندات والمقاطع ومعالجة المعرفة"
       },
       "fr": {
         "panel.name": "Attributs",
@@ -299,7 +357,12 @@
         "attr.save": "Enregistrer",
         "attr.discard": "Abandonner les modifications",
         "attr.unsaved": "Modifications non enregistrées ({count})",
-        "attr.command.create": "Nouvel attribut"
+        "attr.command.create": "Nouvel attribut",
+        "modelLayer.label": "Couche du modèle",
+        "modelLayer.business": "Modèle métier",
+        "modelLayer.knowledge": "Modèle de connaissances",
+        "modelLayer.businessHint": "Objets métier et relations",
+        "modelLayer.knowledgeHint": "Documents, passages et traitement des connaissances"
       },
       "de": {
         "panel.name": "Attribute",
@@ -320,7 +383,12 @@
         "attr.save": "Speichern",
         "attr.discard": "Änderungen verwerfen",
         "attr.unsaved": "Ungespeicherte Änderungen ({count})",
-        "attr.command.create": "Neues Attribut"
+        "attr.command.create": "Neues Attribut",
+        "modelLayer.label": "Modellebene",
+        "modelLayer.business": "Geschäftsmodell",
+        "modelLayer.knowledge": "Wissensmodell",
+        "modelLayer.businessHint": "Geschäftsobjekte und Beziehungen",
+        "modelLayer.knowledgeHint": "Dokumente, Abschnitte und Wissensverarbeitung"
       },
       "it": {
         "panel.name": "Attributi",
@@ -341,7 +409,12 @@
         "attr.save": "Salva",
         "attr.discard": "Scarta modifiche",
         "attr.unsaved": "Modifiche non salvate ({count})",
-        "attr.command.create": "Nuovo attributo"
+        "attr.command.create": "Nuovo attributo",
+        "modelLayer.label": "Livello del modello",
+        "modelLayer.business": "Modello aziendale",
+        "modelLayer.knowledge": "Modello di conoscenza",
+        "modelLayer.businessHint": "Oggetti aziendali e relazioni",
+        "modelLayer.knowledgeHint": "Documenti, passaggi ed elaborazione della conoscenza"
       }
     }
   }

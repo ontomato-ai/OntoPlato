@@ -1,4 +1,6 @@
 <style>
+  .model-layer-control { width: 148px; flex-shrink: 0; }
+
   .relations {
     min-width: 0;
     container: relations-page / inline-size;
@@ -83,6 +85,9 @@
     </page-header>
     <div class="relations-catalog sdk-table-page-body">
       <div class="relations-toolbar">
+          <sdk-select class="model-layer-control" :model-value="modelLayer" :aria-label="t('modelLayer.label')" :title="modelLayerHint" @update:model-value="setModelLayer">
+            <sdk-option v-for="option in modelLayerOptions" :key="option.value" :label="option.label" :value="option.value"></sdk-option>
+          </sdk-select>
         <sdk-input class="relations-search" v-model="search" :placeholder="t('rel.search')" :aria-label="t('rel.search')" clearable>
           <template #prefix>
             <svg class="relations-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>

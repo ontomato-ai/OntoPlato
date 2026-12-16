@@ -91,4 +91,17 @@ class ApplicationRelocationTest {
         assertFalse(json.contains("\"domainId\":null"), "SkillNamespace must omit null domainId for strict contracts");
         assertTrue(json.contains("\"provider\":\"platform\""));
     }
+
+    @Test
+    void stripsSourceApplicationNamespacePrefixForSiblingEntryPaths() {
+        var uses = List.of(
+                new ApplicationPanelUse("catalog", "old-catalog", "p1", "/applications/app-old/catalog", null, Map.of("en", "Catalog")),
+                new ApplicationPanelUse("detail", "old-detail", "p2", "/applications/app-old/detail", null, Map.of("en", "Detail")));
+
+        var plan = ApplicationRelocation.relocate(
+                "app-new", "/applications/app-old/catalog", uses, null, null, List.of("p1", "p2"), List.of());
+
+        assertEquals("/applications/app-new", plan.panelUses().get(0).path());
+        assertEquals("/applications/app-new/detail", plan.panelUses().get(1).path());
+    }
 }

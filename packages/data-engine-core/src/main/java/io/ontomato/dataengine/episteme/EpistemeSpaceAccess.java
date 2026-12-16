@@ -89,6 +89,15 @@ public class EpistemeSpaceAccess {
         return row;
     }
 
+    /** Source authorization is checked separately; a scenario may only reference its selected documents. */
+    public void requireEvidenceScope(User user, String scopeId, String documentId, String sourceSpaceId) {
+        var scope = require(user, scopeId, 1);
+        if (scopeId.equals(sourceSpaceId)) return;
+        if (!"scenario".equals(scope.getString("scope_type"))
+                || !array(scope, "document_ids").contains(documentId))
+            throw new IllegalArgumentException("Evidence belongs to another space");
+    }
+
     public void requireDocumentWrite(User user, String document) {
         var rows = jdbc.queryForList("SELECT space_id FROM " + table(user.getDomainId(), "document") + " WHERE id=?", document);
         if (rows.size() != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Knowledge document unavailable");

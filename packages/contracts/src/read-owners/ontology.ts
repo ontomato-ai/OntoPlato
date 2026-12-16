@@ -36,7 +36,10 @@ const customerQueryParams = { search: "keyword", page: "page", size: "size", fil
 
 const customerQuery = { source: "type", parameterMode: "fixed", params: customerQueryParams, result: sdkResults.panelRecordQuery } as const;
 
-const modelListByClass = { source: "type", parameterMode: "fixed", params: { className: "className" }, result: sdkResults.panelRecordList } as const;
+const modelLayerParams = { modelLayer: "modelLayer" } as const;
+const modelList = { ...metadataList.list, params: modelLayerParams } as const;
+const modelCount = { ...countRead, params: modelLayerParams } as const;
+const modelListByClass = { source: "type", parameterMode: "fixed", params: { className: "className", ...modelLayerParams }, result: sdkResults.panelRecordList } as const;
 
 const ontologyGraphCountsShape = {
   id: "platform:OntologyGraph/Counts", schema: platformOntologyCountsResponseSchema, replaces: ["panelGraphCounts"],
@@ -72,7 +75,9 @@ export const ontologyModelTypes: Readonly<Record<string, OwnerObjectDeclaration>
   [OBJECT_TYPE]: {
     ...describeType("objectType", "fact"),
     reads: {
-      ...modelReads, ...metadataList, ...referenceReads, count: countRead,
+      ...modelReads, ...referenceReads, list: modelList, count: modelCount,
+      options: { ...referenceReads.options, params: modelLayerParams },
+      resolve: { ...referenceReads.resolve, params: { ...referenceReads.resolve.params, ...modelLayerParams } },
       browsable: metadataList.list,
       instances: {
         ...customerQuery, params: { className: "className", ...customerQueryParams }, requiredParams: ["className"],
@@ -122,6 +127,7 @@ export const ontologyModelTypes: Readonly<Record<string, OwnerObjectDeclaration>
         ...modelReads.record,
         outputs: {
           modelingPath: modelingPathOutput,
+          modelLayer: { kind: "scalar", type: "string" },
           className: { kind: "scalar", type: "string" },
           primaryKeyStatus: { kind: "scalar", type: "string" },
           primaryKeyName: { kind: "scalar", type: "string" },
@@ -138,7 +144,7 @@ export const ontologyModelTypes: Readonly<Record<string, OwnerObjectDeclaration>
   [ATTRIBUTE]: {
     ...describeType("attribute", "fact"),
     reads: {
-      ...modelReads, list: modelListByClass, count: countRead,
+      ...modelReads, list: modelListByClass, count: modelCount,
       browsable: { ...modelListByClass, requiredParams: ["className"] },
       inlineForm: modelReads.form,
       record: {
@@ -154,8 +160,8 @@ export const ontologyModelTypes: Readonly<Record<string, OwnerObjectDeclaration>
   [RELATIONSHIP]: {
     ...describeType("relationship", "fact"),
     reads: {
-      ...modelReads, list: modelListByClass, count: countRead,
-      record: { ...modelReads.record, outputs: { modelingPath: modelingPathOutput } },
+      ...modelReads, list: modelListByClass, count: modelCount,
+      record: { ...modelReads.record, outputs: { modelingPath: modelingPathOutput, modelLayer: { kind: "scalar", type: "string" } } },
     },
     operations: [`${RELATIONSHIP}.save`, DELETE_RELATIONSHIP],
   },

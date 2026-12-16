@@ -1482,12 +1482,19 @@ test("direct panel read replies retain the owner's localized field and operation
   assert.equal(panelReadResultSchemas.panelRecord.safeParse({ ...row, fieldLabels: { state: 1 } }).success, false);
 });
 
-test("a dispatched success carries the owner's message alongside the result data", () => {
+test("a dispatched success carries the owner's message and optional tone alongside the result data", () => {
   const reply = {
     kind: "dispatched", intentId: "eeb5fc31-8ecf-46a9-882f-728ce4ba3fff",
     outcome: { kind: "success", message: "已开始运行", data: { status: "running" } },
   };
   assert.deepEqual(panelHumanOperationDispatchResponseSchema.parse(reply), reply);
+  for (const tone of ["success", "info", "warning"] as const) {
+    const toned = { ...reply, outcome: { ...reply.outcome, tone } };
+    assert.deepEqual(panelHumanOperationDispatchResponseSchema.parse(toned), toned);
+  }
+  for (const invalidTone of ["error", "danger", "", null]) {
+    assert.equal(panelOperationOutcomeSchema.safeParse({ ...reply.outcome, tone: invalidTone }).success, false);
+  }
   assert.deepEqual(panelOperationOutcomeSchema.parse({ kind: "success", data: {} }), { kind: "success", data: {} });
   assert.equal(panelOperationOutcomeSchema.safeParse({ ...reply.outcome, message: { key: "started" } }).success, false);
   const refusalWithError = {
@@ -4709,5 +4716,17 @@ test("external panel state patches normalize flat object forms atomically and de
   assert.equal(prototypeKey.ok, false);
   if (!prototypeKey.ok) {
     assert.match(prototypeKey.message, /no declared public field 'constructor'/);
+  }
+});
+
+test("package asset offsets cover the literal URL expression, including a static template string", async () => {
+  const { readModuleFacts, staticModuleAsset } = await import("./panel-module");
+  for (const expression of ['new URL(`./icon.svg`, import.meta.url)', 'new URL("./icon.svg", import.meta.url,)']) {
+    const source = "const image = " + expression + '.href\nconsole.debug("module", import.meta.url)';
+    const { imports } = await readModuleFacts(source);
+    const [asset, debug] = imports.map(({ start, end }) => staticModuleAsset(source, start, end));
+    assert.equal(asset!.path, "./icon.svg");
+    assert.equal(source.slice(asset!.start, asset!.end), expression);
+    assert.equal(debug, undefined);
   }
 });

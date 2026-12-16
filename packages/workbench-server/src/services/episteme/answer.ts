@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { knowledgeAnswerRequestSchema, type KnowledgeAnswer, type KnowledgeCitation } from "@ontomato/contracts/episteme";
+import { knowledgeAnswerRequestSchema, knowledgeRetrievalSchema, type KnowledgeAnswer, type KnowledgeCitation } from "@ontomato/contracts/episteme";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { config } from "../../config/application";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
@@ -38,14 +38,26 @@ export async function completeKnowledgeJson(caller: EpistemeCaller, systemPrompt
   catch { throw new HttpError(502, "The knowledge model returned invalid JSON", "KNOWLEDGE_MODEL_INVALID"); }
 }
 
-async function documentEvidence(caller: EpistemeCaller, input: Input, destination: Destination) {
+async function documentEvidence(caller: EpistemeCaller, input: Input, destination: Destination, signal?: AbortSignal) {
+  const retrieval = input.retrieval ?? knowledgeRetrievalSchema.parse({});
+  let mode = retrieval.mode;
   const scope = {
     space_id: input.space_id, version_scope: input.version_scope,
     ...(input.object ? { object_type: input.object.class_name, object_ids: [input.object.object_id] } : {}),
   };
-  const hits = await searchKnowledgeService(caller, { query: input.query, mode: "keyword", limit: 16, ...scope });
+  let hits;
+  try {
+    hits = await searchKnowledgeService(caller, { ...scope, query: input.query, mode, limit: retrieval.topK,
+      candidate_limit: retrieval.candidateLimit, rerank: retrieval.rerank, min_relevance: retrieval.minRelevance }, signal);
+  } catch (error) {
+    if (mode !== "hybrid" || signal?.aborted || !(error instanceof HttpError)
+        || !([429, 502, 503, 504].includes(error.status) || ["MODEL_NOT_CONFIGURED", "RERANK_INVALID", "EPISTEME_VECTOR_UNAVAILABLE"].includes(error.code ?? ""))) throw error;
+    mode = "keyword";
+    hits = await searchKnowledgeService(caller, { ...scope, query: input.query, mode, limit: retrieval.topK }, signal);
+  }
+  const retrievedIds = hits.map(row => String(row.id));
   const ids = [...new Set(hits.map(row => String(row.document_id)))];
-  if (!ids.length) return { evidence: [] as Evidence[], scope };
+  if (!ids.length) return { evidence: [] as Evidence[], scope, retrievedIds, mode };
   const documents = await queryKnowledge(caller, "document", { field: "id", operator: "in", value: ids });
   const eligible = new Map<string, string>();
   for (const doc of documents) {
@@ -58,13 +70,36 @@ async function documentEvidence(caller: EpistemeCaller, input: Input, destinatio
       if (!(error instanceof HttpError) || ![403, 404].includes(error.status)) throw error;
     }
   }
-  const evidence: Evidence[] = hits.filter(row => eligible.has(String(row.document_id))).map(row => {
+  const parentIds = [...new Set(hits.filter(row => eligible.has(String(row.document_id)) && row.parent_id).map(row => String(row.parent_id)))];
+  const parents: Map<string, Record<string, unknown>> = retrieval.parentContext && parentIds.length
+    ? new Map((await epistemePost(caller, "revalidate", { ...scope, passage_ids: parentIds }) as Record<string, unknown>[]).map(row => [String(row.id), row]))
+    : new Map();
+  const usedParents = new Set<string>();
+  const evidence: Evidence[] = hits.filter(row => eligible.has(String(row.document_id))).flatMap(row => {
     const id = String(row.id), documentId = String(row.document_id);
     const query = new URLSearchParams({ documentId, passageId: id });
-    return { citation: { kind: "passage", id, documentId, versionId: String(row.version_id),
-      title: eligible.get(documentId)!, href: "#/episteme?" + query, location: row.location }, content: String(row.text).slice(0, 2400) };
+    const parentId = String(row.parent_id ?? "");
+    const parent = parents.get(parentId);
+    const admissibleParent = parent?.kind === "parent" && parent.document_id === row.document_id
+      && parent.version_id === row.version_id && parent.parse_revision === row.parse_revision && !usedParents.has(parentId);
+    if (admissibleParent) usedParents.add(parentId);
+    const parentQuery = new URLSearchParams({ documentId, passageId: parentId });
+    const citation = { kind: "passage" as const, id, documentId, versionId: String(row.version_id),
+      title: eligible.get(documentId)!, href: "#/episteme?" + query, location: row.location };
+    const transcription = row.retrieval_text && row.retrieval_text !== row.text ? String(row.retrieval_text).slice(0, 2400) : undefined;
+    const content = transcription ? { source: String(row.text).slice(0, 2400), reviewedTranscription: transcription } : String(row.text).slice(0, 2400);
+    const child: Evidence = { citation, content };
+    if (!admissibleParent) return [child];
+    let rawChunk: { chunkStart?: number } | undefined;
+    try { rawChunk = typeof row.location === "string" ? JSON.parse(row.location) : row.location as typeof rawChunk; }
+    catch { return [child]; }
+    const offset = Number(rawChunk?.chunkStart) || 0;
+    const text = String(parent.text);
+    const start = Math.max(0, Math.min(offset - 1200, text.length - 4000));
+    return [child, { citation: { ...citation, id: parentId, href: "#/episteme?" + parentQuery, location: parent.location },
+      content: text.slice(start, start + 4000) }];
   });
-  return { evidence, scope };
+  return { evidence, scope, retrievedIds, mode };
 }
 
 export async function readKnowledgeDataset(caller: EpistemeCaller, retrievalId: string, datasetId: string, signal?: AbortSignal) {
@@ -126,7 +161,7 @@ export function checkedSentences(output: unknown, evidence: Evidence[]) {
   });
 }
 
-export async function answerKnowledge(caller: EpistemeCaller, input: Input, destination: Destination, signal?: AbortSignal, persist = true): Promise<KnowledgeAnswer & { contextPassageIds?: string[] }> {
+export async function answerKnowledge(caller: EpistemeCaller, input: Input, destination: Destination, signal?: AbortSignal, persist = true): Promise<KnowledgeAnswer & { contextPassageIds?: string[]; retrievedPassageIds?: string[]; effectiveRetrievalMode?: string }> {
   await epistemePost(caller, "space-egress", { space_id: input.space_id, destination: "model" });
   if (destination === "external") await epistemePost(caller, "space-egress", { space_id: input.space_id, destination });
   if (input.route !== "auto" && input.route !== "narrative" && (destination === "external" || caller.credentials.executionKind)) {
@@ -140,7 +175,7 @@ export async function answerKnowledge(caller: EpistemeCaller, input: Input, dest
   const plan = routing?.success ? routing.data : undefined;
   const route = input.route === "auto" ? plan?.route ?? "narrative" : input.route;
   const [documents, facts] = await Promise.all([
-    route === "fact" ? undefined : documentEvidence(caller, { ...input, query: plan?.documentQuestion ?? input.query }, destination),
+    route === "fact" ? undefined : documentEvidence(caller, { ...input, query: plan?.documentQuestion ?? input.query }, destination, signal),
     route === "narrative" ? [] : factEvidence(caller, { ...input, query: plan?.factQuestion ?? input.query }, signal),
   ]);
   const evidence = documents?.evidence ?? [];
@@ -193,5 +228,6 @@ export async function answerKnowledge(caller: EpistemeCaller, input: Input, dest
       result.recordId = String(record.id);
     }
   }
-  return persist ? result : { ...result, contextPassageIds: sentences.length ? evidence.map(row => row.citation.id) : [] };
+  return persist ? result : { ...result, contextPassageIds: sentences.length ? evidence.map(row => row.citation.id) : [],
+    retrievedPassageIds: documents?.retrievedIds ?? [], effectiveRetrievalMode: documents?.mode };
 }

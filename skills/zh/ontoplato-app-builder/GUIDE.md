@@ -59,7 +59,8 @@ assets/
 
 其中 `panels/` 与 `projections/` 的文件契约及编写方法见 `ontoplato-panel-builder`。应用定义与入口由 `application.json` 管理：
 
-- `application.json` 存放完整应用定义：`declaration` 含多语言 `names`/`descriptions`、`icon`（从 `sdk icons` 选取，如 `"app-window"`；`"chat"` 与 `"settings"` 仅限平台内置）与 `groups`；`entry` 仅含 `path` 与 `renderer: "panels"`（**严禁写 `entry.home` 或 `entryKey`**，由平台派生）；保留 `panelUses` 及存在的 `allowStandalone`、`framePanelId`、`theme`、`delivery`。
+- `application.json` 存放完整应用定义：`declaration` 含多语言 `names`/`descriptions`、`icon`（从 `sdk icons` 选取，如 `"app-window"`；`"chat"` 与 `"settings"` 仅限平台内置）与 `groups`；`entry` 仅含 `path` 与 `renderer: "panels"`（**严禁写 `entry.home` 或 `entryKey`**，由平台派生）；保留 `panelUses` 及存在的 `allowStandalone`、`framePanelId`、`theme`、`delivery`。其中 `delivery.packages` 为字符串数组，记录目录返回的包引用（平台共享包如 `"charts"`，本域组件包如 `"domain-package:charts"`）。
+- 跨域导入的应用包草稿会把域内相对组件与域包引用保留为未绑定占位符 `unconfirmed:<原引用>`（即使目标域存在同名且接线相同的条目也不会自动绑定），`IMPORT.md` 列出使用位置、来源、目标域候选与操作提示。**删除 `IMPORT.md` 不会跳过确认**；需在目标域通过 `ontoplato-panel-builder` 的 `component list` 选定实际条目并替换草稿中的 `unconfirmed:` 引用后，预览与发布服务端复核才会放行。
 - 每个入口（`panelUse`）含稳定 `id`、域内唯一 `pageKey`、`panelId`、`path` 与多语言 `names`（必填，菜单、页面目录和权限策略都用它显示）；可按需配 `inputs`（给面板 `external: true` 状态接线，含跳往同级入口的地址）与 `defaultAgent`（覆盖默认智能助手，写 `{"kind":"id","id":"<agentId>"}` 或 `{"kind":"preset","agentKind":"<kind>"}`）。
 - **进不进菜单和谁能进是两回事。** `inMenu: false` 只让入口不出现在应用菜单，用于详情页这类要带对象、从别的页面跳进来的入口；它照常按地址打开、照常判准入。作者和共同作者总能进自己应用的全部入口；对其他人，谁能进只看权限策略里对该入口的授权，进菜单或域管理员都不会因此放行。
 - **`initialOpenEntryIds` 只在首次发布（创建应用）时生效，且只决定作者和共同作者以外的人**：所列入口向本域全体成员开放；登记人无权授予的依赖对象不会授予，回执写明实际给了什么与没给什么，之后由管理员在权限策略「入口」页签查看缺口并补上。其他用户要能进的入口都要列入，包括 `inMenu: false` 的详情页；空数组表示仅作者与共同作者可进、不对他人开放。应用创建后再发布会忽略该字段，之后新增的入口由管理员在权限策略里授权。

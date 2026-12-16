@@ -69,4 +69,29 @@ class BuiltinProductCatalogTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(1, source.items())));
     }
+
+    @Test
+    void rejectsBuiltinDefinitionsBindingDomainPrivateComponents() throws Exception {
+        var json = new ObjectMapper();
+        for (String domainId : List.of("domain-component:1", "domain-package:charts:Pie", "domain-package:@acme/charts:Pie")) {
+            var builtinComponent = new BuiltinProductCatalog.Catalog(2, List.of(
+                    new BuiltinProductCatalog.Item(Kind.COMPONENT, domainId, "Bad", null, List.of(), null)));
+            assertThrows(IllegalArgumentException.class, () -> new BuiltinProductCatalog(builtinComponent));
+
+            var builtinProjectionByDef = new BuiltinProductCatalog.Catalog(2, List.of(
+                    new BuiltinProductCatalog.Item(Kind.PROJECTION, "builtin-product-proj", "Proj", null, List.of(),
+                            json.readTree("{\"componentId\":\"" + domainId + "\"}"))));
+            assertThrows(IllegalArgumentException.class, () -> new BuiltinProductCatalog(builtinProjectionByDef));
+
+            var builtinProjectionByRef = new BuiltinProductCatalog.Catalog(2, List.of(
+                    new BuiltinProductCatalog.Item(Kind.PROJECTION, "builtin-product-proj", "Proj", null,
+                            List.of(new Reference(TargetKind.COMPONENT, domainId, "projection.component")), null)));
+            assertThrows(IllegalArgumentException.class, () -> new BuiltinProductCatalog(builtinProjectionByRef));
+
+            var builtinPanelBySlot = new BuiltinProductCatalog.Catalog(2, List.of(
+                    new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-panel", "Panel", false, List.of(),
+                            json.readTree("{\"manifest\":{\"components\":{\"pill\":\"" + domainId + "\"}}}"))));
+            assertThrows(IllegalArgumentException.class, () -> new BuiltinProductCatalog(builtinPanelBySlot));
+        }
+    }
 }

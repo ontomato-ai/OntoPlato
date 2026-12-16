@@ -71,8 +71,8 @@ public class EpistemeSchema {
         result.put("episteme_space", fields("title", "owner_id", "labels", "state", "scope_type", "organization_id", "include_descendants", "access_json", "document_ids", "revision:int"));
         result.put("episteme_document", fields("space_id", "title", "document_type", "owner_id", "labels", "state", "current_version_id", "current_parse_revision:int", "effective_from", "effective_to", "review_at", "revision:int", "updated_at"));
         result.put("episteme_document_relation", fields("space_id", "document_id", "target_document_id", "kind", "note", "labels", "state", "created_by", "created_at"));
-        result.put("episteme_version", fields("document_id", "filename", "mime", "file_hash", "media_ref", "version_no:int", "parse_revision:int", "parser_version", "chunking_json", "model_snapshot", "processing_state", "processing_error_code", "state", "run_ref", "created_by", "created_at"));
-        result.put("episteme_passage", fields("space_id", "document_id", "version_id", "parse_revision:int", "ordinal:int", "text", "content_hash", "heading_path", "location", "lineage_id", "kind", "structure_json", "image_ref", "image_mime", "description_state", "labels"));
+        result.put("episteme_version", fields("document_id", "filename", "mime", "file_hash", "media_ref", "version_no:int", "parse_revision:int", "parser_version", "chunking_json", "model_snapshot", "processing_state", "processing_error_code", "enhancement_state", "quality_json", "state", "run_ref", "created_by", "created_at"));
+        result.put("episteme_passage", fields("space_id", "document_id", "version_id", "parse_revision:int", "ordinal:int", "text", "content_hash", "heading_path", "location", "lineage_id", "kind", "structure_json", "image_ref", "image_mime", "description_state", "parent_id", "retrieval_text", "retrieval_enabled", "labels"));
         result.put("episteme_mention", fields("document_id", "passage_id", "target_domain", "target_class", "target_id", "property_name", "start_offset:int", "end_offset:int", "confidence:double", "state", "confirmed_by", "labels"));
         result.put("episteme_assertion", fields("document_id", "passage_id", "subject_class", "subject_id", "predicate", "value_json", "object_class", "object_id", "confidence:double", "state", "confirmed_by", "run_ref", "origin_assertion_id", "applied_action_ref", "evidence_state", "labels"));
         result.put("episteme_extraction", fields("document_id", "version_id", "passage_id", "run_ref", "input_json", "output_json", "labels"));
@@ -161,7 +161,10 @@ public class EpistemeSchema {
 
         boolean jsonRuleDrift = hasJsonRuleDrift(domain, existingColumnsByTable);
         boolean storageDrift = hasStorageDrift(domain);
-        boolean needsInstall = !missingTables.isEmpty()
+        boolean versionIndexDrift = !Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT to_regclass(?) IS NOT NULL AND to_regclass(?) IS NULL", Boolean.class,
+            schema(domain) + ".episteme_version_chunking_hash", schema(domain) + ".episteme_version_hash"));
+        boolean needsInstall = versionIndexDrift || !missingTables.isEmpty()
                 || !newlyAddedColumnsByTable.isEmpty()
                 || jsonRuleDrift
                 || storageDrift;
@@ -317,7 +320,10 @@ public class EpistemeSchema {
         }
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_media") + " (id text PRIMARY KEY, bytes bytea NOT NULL)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_receipt") + " (id text PRIMARY KEY, request_hash text NOT NULL, result text NOT NULL)");
-        jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS episteme_version_hash ON " + table(domain, "episteme_version") + " (document_id,file_hash)");
+        // Index the settings hash so large transcription corrections do not exceed PostgreSQL's btree key limit.
+        jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS episteme_version_chunking_hash ON " + table(domain, "episteme_version")
+            + " (document_id,file_hash,md5(COALESCE(chunking_json, '{\"maxLength\":1600,\"overlap\":0}')))");
+        jdbc.execute("DROP INDEX IF EXISTS \"" + schema(domain) + "\".episteme_version_hash");
         jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS episteme_passage_ordinal ON " + table(domain, "episteme_passage") + " (version_id,parse_revision,ordinal)");
         jdbc.update("UPDATE " + table(domain, "episteme_feedback") + " f SET document_id=p.document_id,labels=p.labels FROM "
             + table(domain, "episteme_passage") + " p WHERE f.passage_id=p.id");

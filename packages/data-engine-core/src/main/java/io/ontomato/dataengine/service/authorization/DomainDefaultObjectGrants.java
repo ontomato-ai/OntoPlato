@@ -14,16 +14,28 @@ import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 
 /** Single source of truth for default object grants issued to a domain across creation and upgrade. */
-final class DomainDefaultObjectGrants {
+public final class DomainDefaultObjectGrants {
     enum Audience { DOMAIN, USER, ADMIN }
 
-    record EntryRule(Audience audience, Set<String> keys) {
+    record EntryRule(Audience audience, Set<String> keys, Set<String> managementOperations) {
         EntryRule {
             Objects.requireNonNull(audience, "entry rule audience must not be null");
             if (keys == null || keys.isEmpty()) {
                 throw new IllegalStateException("Entry rule keys must not be empty");
             }
             keys = Collections.unmodifiableSet(new LinkedHashSet<>(keys));
+            if (managementOperations == null || managementOperations.isEmpty()) {
+                managementOperations = Set.of();
+            } else {
+                var ops = new LinkedHashSet<String>();
+                for (String op : managementOperations) {
+                    if (op == null || op.isBlank()) {
+                        throw new IllegalStateException("Entry rule management operation must not be blank");
+                    }
+                    ops.add(op);
+                }
+                managementOperations = Collections.unmodifiableSet(ops);
+            }
         }
     }
 
@@ -34,6 +46,7 @@ final class DomainDefaultObjectGrants {
     private static final Set<String> ALL_BUILTIN_ENTRIES;
     private static final Set<String> MEMBER_ENTRIES;
     private static final Set<String> USER_ENTRIES;
+    private static final Set<String> USER_MANAGEMENT_OPERATIONS;
     private static final Set<String> ADMINISTRATOR_ROLE_ENTRIES;
 
     static {
@@ -49,6 +62,11 @@ final class DomainDefaultObjectGrants {
                 .collect(Collectors.toUnmodifiableSet());
         MEMBER_ENTRIES = entriesFor(Audience.DOMAIN);
         USER_ENTRIES = entriesFor(Audience.USER);
+        var userOps = new LinkedHashSet<String>();
+        ENTRIES.values().stream()
+                .filter(rule -> rule.audience() == Audience.USER)
+                .forEach(rule -> userOps.addAll(rule.managementOperations()));
+        USER_MANAGEMENT_OPERATIONS = Collections.unmodifiableSet(userOps);
         ADMINISTRATOR_ROLE_ENTRIES = ENTRIES.values().stream()
                 .filter(rule -> rule.audience() != Audience.DOMAIN)
                 .flatMap(rule -> rule.keys().stream())
@@ -91,6 +109,24 @@ final class DomainDefaultObjectGrants {
 
     static Set<String> userEntries() {
         return USER_ENTRIES;
+    }
+
+    public static Set<String> userManagementOperations() {
+        return USER_MANAGEMENT_OPERATIONS;
+    }
+
+    /** Returns the read-only management operations required by the USER entry groups present in {@code grantedEntryKeys}. */
+    public static Set<String> userManagementOperationsForEntries(Set<String> grantedEntryKeys) {
+        if (grantedEntryKeys == null || grantedEntryKeys.isEmpty()) return Set.of();
+        var required = new LinkedHashSet<String>();
+        for (var rule : ENTRIES.values()) {
+            if (rule.audience() != Audience.USER || rule.managementOperations().isEmpty()) continue;
+            boolean holdsAnyEntry = rule.keys().stream().anyMatch(grantedEntryKeys::contains);
+            if (holdsAnyEntry) {
+                required.addAll(rule.managementOperations());
+            }
+        }
+        return Collections.unmodifiableSet(required);
     }
 
     static Set<String> administratorRoleEntries() {

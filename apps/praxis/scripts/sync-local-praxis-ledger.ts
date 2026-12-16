@@ -62,7 +62,6 @@ function classDef(
     desc,
     classToCard: false,
     instanceToCard: false,
-    inStarChart: true,
     attrs: fields,
   };
 }

@@ -52,6 +52,13 @@
           "kind": "scalar",
           "type": "string"
         }
+      },
+      "modelLayer": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
       }
     },
     "members": {
@@ -60,11 +67,21 @@
         "type": "platform:ObjectType",
         "data": {
           "nodes": {
-            "read": "list"
+            "read": "list",
+            "params": {
+              "modelLayer": {
+                "state": "modelLayer"
+              }
+            }
           },
           "edges": {
             "read": "list",
-            "type": "platform:Relationship"
+            "type": "platform:Relationship",
+            "params": {
+              "modelLayer": {
+                "state": "modelLayer"
+              }
+            }
           }
         },
         "config": {
@@ -89,7 +106,14 @@
         "description": "Lists available object types for relation creation defaults and missing-focus checks.",
         "type": "platform:ObjectType",
         "data": {
-          "rows": "list"
+          "rows": {
+            "read": "list",
+            "params": {
+              "modelLayer": {
+                "state": "modelLayer"
+              }
+            }
+          }
         },
         "config": {
           "layout": "list",
@@ -104,7 +128,14 @@
         "description": "Lists available relationships for missing-focus checks.",
         "type": "platform:Relationship",
         "data": {
-          "rows": "list"
+          "rows": {
+            "read": "list",
+            "params": {
+              "modelLayer": {
+                "state": "modelLayer"
+              }
+            }
+          }
         },
         "config": {
           "layout": "list",
@@ -355,7 +386,12 @@
         "visualModeling.edgeForbiddenText": "当前账号缺少读取关系类型「{name}」的权限。",
         "visualModeling.nodeReadFailedTitle": "读取对象类型失败",
         "visualModeling.edgeReadFailedTitle": "读取关系类型失败",
-        "visualModeling.readFailedFallback": "暂时无法读取最新内容，请重试。"
+        "visualModeling.readFailedFallback": "暂时无法读取最新内容，请重试。",
+        "modelLayer.label": "模型分层",
+        "modelLayer.business": "业务模型",
+        "modelLayer.knowledge": "知识模型",
+        "modelLayer.businessHint": "业务对象及其关联关系",
+        "modelLayer.knowledgeHint": "文档、段落与知识处理过程"
       },
       "en": {
         "panel.name": "Visual modeling",
@@ -407,7 +443,12 @@
         "visualModeling.edgeForbiddenText": "Your account does not have permission to read relation type \"{name}\".",
         "visualModeling.nodeReadFailedTitle": "Failed to load object type",
         "visualModeling.edgeReadFailedTitle": "Failed to load relation type",
-        "visualModeling.readFailedFallback": "Unable to load the latest details. Please retry."
+        "visualModeling.readFailedFallback": "Unable to load the latest details. Please retry.",
+        "modelLayer.label": "Model layer",
+        "modelLayer.business": "Business model",
+        "modelLayer.knowledge": "Knowledge model",
+        "modelLayer.businessHint": "Business objects and their relationships",
+        "modelLayer.knowledgeHint": "Documents, passages and knowledge processing"
       },
       "zh-TW": {
         "panel.name": "視覺化建模",
@@ -459,7 +500,12 @@
         "visualModeling.edgeForbiddenText": "目前帳號缺少讀取關係類型「{name}」的權限。",
         "visualModeling.nodeReadFailedTitle": "讀取物件類型失敗",
         "visualModeling.edgeReadFailedTitle": "讀取關係類型失敗",
-        "visualModeling.readFailedFallback": "暫時無法讀取最新內容，請重試。"
+        "visualModeling.readFailedFallback": "暫時無法讀取最新內容，請重試。",
+        "modelLayer.label": "模型分層",
+        "modelLayer.business": "業務模型",
+        "modelLayer.knowledge": "知識模型",
+        "modelLayer.businessHint": "業務物件及其關聯關係",
+        "modelLayer.knowledgeHint": "文件、段落與知識處理過程"
       },
       "ja": {
         "panel.name": "ビジュアルモデリング",
@@ -511,7 +557,12 @@
         "visualModeling.edgeForbiddenText": "現在のアカウントには、関係タイプ「{name}」を読み取る権限がありません。",
         "visualModeling.nodeReadFailedTitle": "オブジェクトタイプの読み込みに失敗しました",
         "visualModeling.edgeReadFailedTitle": "関係タイプの読み込みに失敗しました",
-        "visualModeling.readFailedFallback": "最新の内容を読み込めませんでした。もう一度お試しください。"
+        "visualModeling.readFailedFallback": "最新の内容を読み込めませんでした。もう一度お試しください。",
+        "modelLayer.label": "モデル階層",
+        "modelLayer.business": "業務モデル",
+        "modelLayer.knowledge": "知識モデル",
+        "modelLayer.businessHint": "業務オブジェクトと関連",
+        "modelLayer.knowledgeHint": "文書、段落と知識処理"
       },
       "ar": {
         "panel.name": "النمذجة المرئية",
@@ -563,7 +614,12 @@
         "visualModeling.edgeForbiddenText": "لا يملك حسابك صلاحية قراءة نوع العلاقة «{name}».",
         "visualModeling.nodeReadFailedTitle": "تعذر تحميل نوع الكائن",
         "visualModeling.edgeReadFailedTitle": "تعذر تحميل نوع العلاقة",
-        "visualModeling.readFailedFallback": "تعذر تحميل أحدث التفاصيل. يرجى إعادة المحاولة."
+        "visualModeling.readFailedFallback": "تعذر تحميل أحدث التفاصيل. يرجى إعادة المحاولة.",
+        "modelLayer.label": "طبقة النموذج",
+        "modelLayer.business": "نموذج الأعمال",
+        "modelLayer.knowledge": "نموذج المعرفة",
+        "modelLayer.businessHint": "كائنات الأعمال وعلاقاتها",
+        "modelLayer.knowledgeHint": "المستندات والمقاطع ومعالجة المعرفة"
       },
       "fr": {
         "panel.name": "Modélisation visuelle",
@@ -615,7 +671,12 @@
         "visualModeling.edgeForbiddenText": "Votre compte n'a pas l'autorisation de lire le type de relation « {name} ».",
         "visualModeling.nodeReadFailedTitle": "Échec du chargement du type d'objet",
         "visualModeling.edgeReadFailedTitle": "Échec du chargement du type de relation",
-        "visualModeling.readFailedFallback": "Impossible de charger les derniers détails. Veuillez réessayer."
+        "visualModeling.readFailedFallback": "Impossible de charger les derniers détails. Veuillez réessayer.",
+        "modelLayer.label": "Couche du modèle",
+        "modelLayer.business": "Modèle métier",
+        "modelLayer.knowledge": "Modèle de connaissances",
+        "modelLayer.businessHint": "Objets métier et relations",
+        "modelLayer.knowledgeHint": "Documents, passages et traitement des connaissances"
       },
       "de": {
         "panel.name": "Visuelle Modellierung",
@@ -667,7 +728,12 @@
         "visualModeling.edgeForbiddenText": "Ihr Konto hat keine Berechtigung, den Beziehungstyp „{name}“ zu lesen.",
         "visualModeling.nodeReadFailedTitle": "Objekttyp konnte nicht geladen werden",
         "visualModeling.edgeReadFailedTitle": "Beziehungstyp konnte nicht geladen werden",
-        "visualModeling.readFailedFallback": "Die neuesten Details konnten nicht geladen werden. Bitte erneut versuchen."
+        "visualModeling.readFailedFallback": "Die neuesten Details konnten nicht geladen werden. Bitte erneut versuchen.",
+        "modelLayer.label": "Modellebene",
+        "modelLayer.business": "Geschäftsmodell",
+        "modelLayer.knowledge": "Wissensmodell",
+        "modelLayer.businessHint": "Geschäftsobjekte und Beziehungen",
+        "modelLayer.knowledgeHint": "Dokumente, Abschnitte und Wissensverarbeitung"
       },
       "it": {
         "panel.name": "Modellazione visiva",
@@ -719,7 +785,12 @@
         "visualModeling.edgeForbiddenText": "Il tuo account non ha l'autorizzazione per leggere il tipo di relazione «{name}».",
         "visualModeling.nodeReadFailedTitle": "Impossibile caricare il tipo di oggetto",
         "visualModeling.edgeReadFailedTitle": "Impossibile caricare il tipo di relazione",
-        "visualModeling.readFailedFallback": "Impossibile caricare i dettagli più recenti. Riprova."
+        "visualModeling.readFailedFallback": "Impossibile caricare i dettagli più recenti. Riprova.",
+        "modelLayer.label": "Livello del modello",
+        "modelLayer.business": "Modello aziendale",
+        "modelLayer.knowledge": "Modello di conoscenza",
+        "modelLayer.businessHint": "Oggetti aziendali e relazioni",
+        "modelLayer.knowledgeHint": "Documenti, passaggi ed elaborazione della conoscenza"
       }
     }
   }

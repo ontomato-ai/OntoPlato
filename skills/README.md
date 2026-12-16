@@ -23,6 +23,10 @@ Inside a running OntoPlato deployment, open **Ontology Manager → Skills** (`/o
 
 > Note: `ontoplato-report` ships its Markdown report workflow in git; its heavy PPTX rendering binaries (`scripts/render.cjs`, `vendor/`, `licenses/`) are built into the container image and included automatically when exported from Ontology Manager.
 
+### Staying in Step with Your Instance
+
+Installed skills follow the OntoPlato instance they connect to, so updating the server is enough. Each time a skill script connects with credentials (`ONTOMATO_API_KEY`, `ONTOMATO_TK`, or `application.yml`), it compares every built-in skill installed beside it with the instance's copy (`GET /api/platform-skills`) and replaces each one that differs as a whole package, keeping that skill's own `application.yml`. Skills that are not installed are not added. When the skill running the command was replaced, the command stops and asks the Agent to read its `SKILL.md` again and rerun. Platform-hosted runs, skills inside a source checkout of this repository, and instances without that endpoint are left alone. Keep each skill in a directory named after its ID (for example `ontoplato-query`) so it can be matched.
+
 ## Skill Catalog (22 Official Skills)
 
 | Skill ID | Chinese Title | English Title | Layer / Purpose | Host Callbacks / Scope (`ontoplato.json`) |

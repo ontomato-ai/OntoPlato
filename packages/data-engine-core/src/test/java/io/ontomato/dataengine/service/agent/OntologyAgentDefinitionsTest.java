@@ -108,13 +108,9 @@ class OntologyAgentDefinitionsTest {
     assertEquals(
         List.of("ontoplato-query", "ontoplato-capability-builder"),
         names(definitions.publishMetricView("zh")));
-    assertEquals(
-        List.of("ontoplato-query", "ontoplato-capability-builder"),
-        names(definitions.publishActionCreation("zh-CN")));
 
     verify(code).registerSkill("ontoplato-query", "en");
     verify(code).registerSkill("ontoplato-query", "zh");
-    verify(code).registerSkill("ontoplato-query", "zh-CN");
     assertEquals(
         List.of("SKILL.md", "references/function-package.md", "scripts/generation.mjs"),
         publishedFiles.get(0).stream().map(file -> file.get("path")).toList());

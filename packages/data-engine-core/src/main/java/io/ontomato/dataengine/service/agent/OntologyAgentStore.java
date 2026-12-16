@@ -22,8 +22,7 @@ public class OntologyAgentStore {
   }
 
   public static boolean isKnownAgent(String agent) {
-    return RETRIEVER.equals(agent) || ActionCreationService.AGENT.equals(agent)
-        || OntologyGenerationService.kindForAgent(agent)!=null;
+    return RETRIEVER.equals(agent) || OntologyGenerationService.kindForAgent(agent)!=null;
   }
 
   public record Owner(String userId, String domainId) {}
@@ -91,8 +90,9 @@ CREATE INDEX IF NOT EXISTS ontology_knowledge_submissions_knowledge ON ontology_
     jdbc.execute("ALTER TABLE ontology_generation_tests ADD COLUMN IF NOT EXISTS kind text, ADD COLUMN IF NOT EXISTS evidence_scope text, ADD COLUMN IF NOT EXISTS target_context text");
     jdbc.execute("ALTER TABLE ontology_generations ADD COLUMN IF NOT EXISTS explanation jsonb");
     jdbc.execute("CREATE INDEX IF NOT EXISTS ontology_agent_runs_quality ON ontology_agent_runs(qc_id)");
-    // The parallel binding branch is retired; only development databases ever held its rows.
+    // The parallel binding branch and conversational action-creation service are retired; only development databases ever held their rows.
     jdbc.execute("DROP TABLE IF EXISTS ontology_binding_outputs, ontology_binding_runs");
+    jdbc.execute("DROP TABLE IF EXISTS ontology_action_creation_sessions, action_drafts");
     jdbc.execute("DELETE FROM ontology_retrieval_deliveries WHERE source='binding'");
     // The reply that adopted this round's outputs and which ones: the quality check's subject.
     jdbc.execute("ALTER TABLE ontology_agent_runs ADD COLUMN IF NOT EXISTS quality_adoption jsonb");

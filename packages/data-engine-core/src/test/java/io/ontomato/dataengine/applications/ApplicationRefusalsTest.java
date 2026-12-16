@@ -64,6 +64,7 @@ class ApplicationRefusalsTest {
         assertFalse(conflict.getReason().contains("Panel use page keys must be unique"));
 
         var advice = new BaseControllerAdvice();
+        var appErrors = new ApplicationErrors();
         try (var ignored = ServiceLogContext.open(Map.of("correlationId", "corr-app-1"))) {
             var response = advice.platformRefusal(conflict);
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
@@ -72,6 +73,16 @@ class ApplicationRefusalsTest {
             assertEquals(conflict.getReason(), response.getBody().get("message"));
             assertEquals(Map.of("pageKey", "main"), response.getBody().get("params"));
             assertEquals("corr-app-1", response.getBody().get("correlationId"));
+
+            var appErrorResponse = appErrors.error(conflict);
+            assertEquals(HttpStatus.BAD_REQUEST, appErrorResponse.getStatusCode());
+            assertInstanceOf(Map.class, appErrorResponse.getBody());
+            @SuppressWarnings("unchecked")
+            var body = (Map<String, Object>) appErrorResponse.getBody();
+            assertEquals("APPLICATION_PAGE_KEY_CONFLICT", body.get("code"));
+            assertEquals(conflict.getReason(), body.get("message"));
+            assertEquals(Map.of("pageKey", "main"), body.get("params"));
+            assertEquals("corr-app-1", body.get("correlationId"));
         }
 
         LocaleContextHolder.setLocale(Locale.ENGLISH);

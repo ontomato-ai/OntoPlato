@@ -48,7 +48,7 @@ OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效
 ## 连接方式与前置条件
 
 - 运行环境需具备 Node.js 24+（脚本只使用 Node 内置模块），且目标 OntoPlato 服务已部署、持有**域管理员**账号。
-- **对象创建前置授权**：新建 Action 与 Workflow 要求当前账号角色持有 `ACTION` 与 `WORKFLOW` 的 `CREATE` 对象授权（如遇 `403 CREATE_FORBIDDEN`，请先按 `ontoplato-permission` 在治理页 `/permissions/policies` 的 `postType=3` 策略页面操作中为角色补齐 `CREATE` 授权，平台内可配合 `ontoplato-page-operator` 填表交用户确认）。
+- **新建与编辑权限**：按 `ontoplato-permission` 的接口权限策略核对动作或流程的保存操作。修改已有定义还需要对应对象的编辑权。
 - **业务库类型与类名格式前提**：对象类名须符合当前域所配业务库适配器的命名规范（例如域的业务库配置为 `m3` 时，类名须符合其 `/...` 路径格式；使用常规 SQL 风格类名须先确认域业务库已配置为关系型数据源）。
 - **多数据源生效边界**：通过 `praxis-multisource-save` / `datasource-multi` 保存 `multiSource` 后，下一条查询会读取最新配置，不需要重启数据引擎。内置 Praxis 账本使用 `ledger.builtin=true`，由数据引擎服务端在保存时通过内部通道解析并加密保存 `ontopraxis_reader_<domainId>` 连接（读出时打码）；自定义账本仍由调用方提供连接。
 - 下文 `<this-skill>` 表示本技能 `SKILL.md` 所在目录；JSON 参数支持内联 JSON（`{...}`）、文件路径（`file.json`）或 `@file.json`；所有写命令均支持 `--dry-run`（纯本地打印请求，不登录、不访问服务端、不落库）。
@@ -355,7 +355,7 @@ node <this-skill>/scripts/client.mjs domain-praxis-check <domainId>
 ## 8. 关键约束与安全红线
 
 - **不要把真实密码、token 或 API Key 写进技能文件、日志或对话**；一律通过环境变量注入。`datasource-multi` / `praxis-multisource-save` 的 dry-run 会遮蔽常见密码字段，生产回执仍按敏感信息处理。
-- 组织、角色、授权与流程均为**真实域数据**：删除、失效或临时赋权验收前须确认，验收后及时恢复。
+- 组织、角色、授权与流程均为**真实域数据**。只按用户明确要求删除、停用或临时赋权，验收后及时恢复临时改动。
 - `Action` 发布后代码冻结；`Workflow` 保存为草稿不授权，激活后生效；生效中流程须先 `wf-deactivate` 才能删除。
 - 建域时须在 `domain-create` 中显式传入 `adminPassword`（脚本拉取实例公钥加密传输），平台不再设置固定默认密码。
 - `caseScoped` 节点与 Case 专属 Action 绝不通过补角色级直接授权“放行”；只能由当前承办人对当前 WorkItem 通过 `decide-item` 执行。

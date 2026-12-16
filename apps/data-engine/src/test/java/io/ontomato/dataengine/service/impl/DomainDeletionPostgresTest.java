@@ -146,13 +146,11 @@ class DomainDeletionPostgresTest {
         agentStore.initialize();
         new OntologyAgentModelSettings(jdbc, null).initialize();
 
-        // Action drafts, data_sandboxes, query_jobs, reexplain_jobs, governance & action creation tables
+        // data_sandboxes, query_jobs, reexplain_jobs, and governance tables
         jdbc.execute("""
-                CREATE TABLE IF NOT EXISTS action_drafts (id uuid PRIMARY KEY, domain_id text NOT NULL);
                 CREATE TABLE IF NOT EXISTS data_sandboxes (id text PRIMARY KEY, domain_id text NOT NULL);
                 CREATE TABLE IF NOT EXISTS ontology_query_jobs (id uuid NOT NULL, domain_id text NOT NULL, user_id text NOT NULL, kind text NOT NULL, fingerprint text NOT NULL, state jsonb NOT NULL, owner_node text NOT NULL, PRIMARY KEY(domain_id,user_id,id));
                 CREATE TABLE IF NOT EXISTS function_reexplain_jobs (job_id uuid PRIMARY KEY, domain_id text NOT NULL, user_id text NOT NULL, owner_node text NOT NULL, state jsonb NOT NULL);
-                CREATE TABLE IF NOT EXISTS ontology_action_creation_sessions (id uuid PRIMARY KEY REFERENCES ontology_agent_sessions(id), latest_run_id uuid, revision bigint NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS ontology_governance_records (id uuid PRIMARY KEY, owner_id text NOT NULL, domain_id text NOT NULL, latest_run_id uuid, revision bigint NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS ontology_governance_windows (run_id uuid PRIMARY KEY, record_id uuid NOT NULL REFERENCES ontology_governance_records(id), external boolean NOT NULL, runtime_host_id text, session_id uuid, expires_at timestamptz NOT NULL, closed boolean NOT NULL DEFAULT false, input_message text);
                 CREATE TABLE IF NOT EXISTS ontology_governance_work (run_id uuid PRIMARY KEY, work jsonb NOT NULL, revision bigint NOT NULL DEFAULT 0);
@@ -248,7 +246,6 @@ class DomainDeletionPostgresTest {
         assertEquals(0, count("SELECT count(*) FROM workflow_step_grant WHERE domain_id = ?", victim));
         assertEquals(0, count("SELECT count(*) FROM ontology_agent_sessions WHERE domain_id = ?", victim));
         assertEquals(0, count("SELECT count(*) FROM ontology_agent_runs WHERE session_id = ?::uuid", sessionUuid(victim)));
-        assertEquals(0, count("SELECT count(*) FROM ontology_action_creation_sessions WHERE id = ?::uuid", sessionUuid(victim)));
         assertEquals(0, count("SELECT count(*) FROM ontology_governance_records WHERE domain_id = ?", victim));
         assertEquals(0, count("SELECT count(*) FROM ontology_governance_windows WHERE record_id = ?::uuid", sessionUuid(victim)));
         assertEquals(0, count("SELECT count(*) FROM ontology_governance_work WHERE run_id = ?::uuid", runUuid(victim)));
@@ -358,7 +355,6 @@ class DomainDeletionPostgresTest {
         jdbc.update("INSERT INTO trigger_def(id, domain_id, creator_id, executor_id, status, target_kind, target_id, title, content, summary, frequency, time_zone, enabled, pause_code, pause_message, next_run_at, locale) VALUES (?, ?, 'u1', 'u1', 'PUBLISHED', 'action', ?, 't-paused', '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, 'UTC', true, 'AUTH', 'paused', NULL, 'en')", "tr-paused-" + d, d, "act-" + d);
         jdbc.update("INSERT INTO trigger_run(id, task_id, definition_snapshot, trigger) VALUES (?::uuid, ?, '{}'::jsonb, 'schedule')", rId, "tr-" + d);
         jdbc.update("INSERT INTO platform_task_credential(domain_id, creator_id, valid) VALUES (?, 'u1', true)", d);
-        jdbc.update("INSERT INTO action_drafts(id, domain_id) VALUES (?::uuid, ?)", rId, d);
         jdbc.update("INSERT INTO action_trials(id, domain_id, digest, status) VALUES (?, ?, 'h', 'PASSED')", "at-" + d, d);
         jdbc.update("INSERT INTO data_sandboxes(id, domain_id) VALUES (?, ?)", "sb-" + d, d);
         jdbc.update("INSERT INTO data_sandbox_probes(domain_id, connection_fingerprint, status, can_create_and_drop, checked_at, details) VALUES (?, 'fp', 'OK', true, now(), '{}'::jsonb)", d);
@@ -371,7 +367,6 @@ class DomainDeletionPostgresTest {
         jdbc.update("INSERT INTO ontology_agent_sessions(id, user_id, domain_id, agent_id) VALUES (?::uuid, 'u1', ?, ?::uuid)", sId, d, sId);
         jdbc.update("INSERT INTO ontology_retrieval_callers(id, user_id, domain_id, input_hash, input, closed, deadline) VALUES (?::uuid, 'u1', ?, 'h', '{}'::jsonb, false, now())", sId, d);
         jdbc.update("INSERT INTO ontology_agent_runs(id, session_id, input_hash, request, open, deadline, caller_id, external, decision_revision) VALUES (?::uuid, ?::uuid, 'h', '{}'::jsonb, true, now(), ?::uuid, false, 0)", rId, sId, sId);
-        jdbc.update("INSERT INTO ontology_action_creation_sessions(id, latest_run_id) VALUES (?::uuid, ?::uuid)", sId, rId);
         jdbc.update("INSERT INTO ontology_retrievals(id, input, current_run_id) VALUES (?::uuid, '{}'::jsonb, ?::uuid)", sId, rId);
         jdbc.update("INSERT INTO ontology_retrieval_outputs(id, run_id, input_hash, request) VALUES (?::uuid, ?::uuid, 'h', '{}'::jsonb)", oId, rId);
         jdbc.update("INSERT INTO ontology_retrieval_artifacts(artifact_id, output_id, run_id, path) VALUES (?::uuid, ?::uuid, ?::uuid, 'a.csv')", oId, oId, rId);

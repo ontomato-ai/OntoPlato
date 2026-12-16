@@ -353,7 +353,7 @@ Host conversation sends return `{delivery,input,pendingQuestions,replayed}`. `de
 `messageId/sessionRef/runId`, `delivery: "steer" | "run"` and `status: "starting" | "running"`.
 The actual run ID can differ from the input request ID; a preparing intent has no run snapshot.
 Web user sends steer by default and answers use replyTo with an authenticated user source.
-All host shell clients expose send, including governance, Action creation and diagnosis.
+All host shell clients expose send, including governance and diagnosis.
 Session/history/run snapshots include the session-level pendingQuestions, independently of
 the loaded history window; pending_questions_changed carries its complete current projection.
 Questions have optional options with label, description and exactly one isDefault.
@@ -371,7 +371,7 @@ mismatched run headers fail with 401; targets no longer in `active` fail with 40
 mismatched credentials on an active run fail with 401; sealed, aborted or stopped active runs fail
 with 409 `RUN_CLOSED`. Valid active requests run `channel.execute(active.scope, active.run, command)`
 with the real `RuntimeRun` so `requestedBy`, `root`, `actor`, `authority`, `userRecipient` and
-execution identity match a native tool call. Retrieval, Action creation and ontology model generation all enter through provider prepare. `start` creates a child session; `send` is
+execution identity match a native tool call. Retrieval and ontology model generation enter through provider prepare. `start` creates a child session; `send` is
 restricted to the creator and created children. Inputs have one stable message ID and sequence
 assigned on receipt, with a null runId until consumed. Notifications retain their role through
 history and UI; only the model boundary presents them as explicitly attributed context.
@@ -425,7 +425,7 @@ result notification. A check of the data a reply cited runs under that reply's r
 candidate model calls inherit the reply's credential chain by run reference, and the reply's
 provider read stays unsettled until they finish. Generic cancel covers the execution and its
 delegated descendants. Natural parent completion does not cancel children.
-Action creation and generation prepare retain their existing write and sandbox admission.
+Generation prepare retains its existing write and sandbox admission.
 
 Provider prepare also receives inputId, the stable receipt ID used to bound host user quotes.
 A genuine user answer retains source.kind=user; agent and external answers are confirmed

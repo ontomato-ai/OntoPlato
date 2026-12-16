@@ -6,6 +6,7 @@ import { ElSkeleton } from "element-plus/es/components/skeleton/index";
 import type { PageHighlight } from "@ontomato/contracts/page-context";
 import { directReadRowType } from "@ontomato/contracts/panel-projection";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import {
   G6GraphCanvas,
   graphCategorySlot,
@@ -22,6 +23,7 @@ import {
   type LayoutRoom,
 } from "@ontomato/foundation-ui/graph/g6";
 import { usePanelContext } from "@ontomato/panel-runtime/core/context";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { useMember, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
 import type { PanelFieldValue } from "@ontomato/panel-runtime/core/state";
 import { savePanelFile } from "@ontomato/panel-runtime/core/save-file";
@@ -43,8 +45,8 @@ import type { ObjectListRef } from "@ontomato/panel-runtime/core/object-list-typ
  * state), drawn again from there; a node never placed is placed by its relations, the most connected first, and nothing
  * is written for it. What the panel highlights (`pathFrom`/`pathTo` or `highlightedNodes`/`highlightedEdges`) stands
  * out and the rest fades, without being chosen; when neither is active, choosing a node or edge keeps its direct
- * neighbourhood crisp while dimming unrelated elements without showing a highlight bar. The view opens on the chosen
- * node, else the most connected, never smaller than names can be read at: a graph too large for that is panned. On an
+ * neighbourhood crisp while dimming unrelated elements without showing a highlight bar. Model overviews fit every
+ * component; other views open around the chosen or most connected node while keeping names readable. On an
  * editable graph a line drawn with Shift from one node to another hands the panel its two ends (`connectFrom`,
  * `connectTo`) for the owner's new edge — the canvas draws no edge of its own and writes nothing to the owner.
  *
@@ -71,6 +73,8 @@ const props = withDefaults(defineProps<{
   styleOverrides?: GraphCanvasStyleOverrides;
   /** Internal toolbar layout supplied by dedicated platform graph components (never exposed on `RecordGraph`). */
   toolbarPlacement?: "floating" | "top-four";
+  /** Internal overview policy for model canvases: keep the entire topology in view instead of a readable local area. */
+  fitWholeGraph?: boolean;
   /** Internal hover connection-port overlay enabled only by `ModelingGraphEditor`. */
   connectPorts?: boolean;
   /** Internal uncommitted visual pending edge preview enabled only by `ModelingGraphEditor`. */
@@ -88,6 +92,7 @@ const props = withDefaults(defineProps<{
   exportFilename: undefined,
   styleOverrides: undefined,
   toolbarPlacement: "floating",
+  fitWholeGraph: false,
   connectPorts: false,
   showPendingEdge: false,
   pendingEdge: null,
@@ -101,6 +106,7 @@ const emit = defineEmits<{
 const previewMarkerId = `sdk-graph-connect-arrow-${useId().replace(/:/g, "")}`;
 
 const { t, te } = useI18n();
+const dataStateLabels = useDataStateLabels();
 const panel = usePanelContext();
 const { instance } = panel;
 const member = useMember();
@@ -243,7 +249,7 @@ const searchHighlighted = computed(() => ({
   edges: keysOf(highlightedEdges.value.value, edgeType),
 }));
 const pathResult = computed(() =>
-  resolved.value.loading || resolved.value.error
+  resolved.value.loading || resolved.value.forbidden || resolved.value.error
     ? { status: "idle" as const }
     : findDirectedGraphPath(
         resolved.value.nodes,
@@ -387,10 +393,15 @@ const searchBannerTitle = computed(() => {
     items: items.map((item) => item.label).join(", "),
   });
 });
-const showGraph = computed(() => !resolved.value.loading && !resolved.value.error && resolved.value.nodes.length > 0 && room.value !== null);
+const showGraph = computed(() => !resolved.value.loading && !resolved.value.forbidden && !resolved.value.error && resolved.value.nodes.length > 0 && room.value !== null);
+const forbiddenDataState = computed<DataStateResult<never>>(() =>
+  resolved.value.forbiddenReason
+    ? { status: "forbidden", reason: resolved.value.forbiddenReason }
+    : { status: "forbidden" },
+);
 
 const reportedHighlight = computed<PageHighlight | null>(() => {
-  if (resolved.value.loading || resolved.value.error) return null;
+  if (resolved.value.loading || resolved.value.forbidden || resolved.value.error) return null;
   const partialNotices = [resolved.value.edgesNotice, resolved.value.coverageNotice].filter(
     (item): item is string => Boolean(item),
   );
@@ -425,13 +436,16 @@ onBeforeUnmount(stopReportingHighlight);
 useMemberOutput("status", () =>
   resolved.value.loading
     ? "loading"
-    : resolved.value.error
-      ? "error"
-      : resolved.value.nodes.length > 0
-        ? "ready"
-        : "empty",
+    : resolved.value.forbidden
+      ? "forbidden"
+      : resolved.value.error
+        ? "error"
+        : resolved.value.nodes.length > 0
+          ? "ready"
+          : "empty",
 );
 useMemberOutput("error", () => resolved.value.error ?? null);
+useMemberOutput("forbiddenReason", () => resolved.value.forbiddenReason ?? null);
 useMemberOutput("pathStatus", () => pathResult.value.status);
 useMemberOutput("pathMessage", () => pathBannerText.value || null);
 useMemberOutput("pathHops", () =>
@@ -753,12 +767,16 @@ const portPreviewPath = computed(() => {
 });
 
 const canvas = ref<InstanceType<typeof G6GraphCanvas> | null>(null);
-/** The whole graph, or — where it would be too small to read — the part around the chosen node, else the most connected. */
+/** Model overviews fit every component; other graphs retain a readable view around their chosen node. */
 function fit() {
   if (!canvas.value) return;
   const chosen = drawnChosen.value;
   const maxZoom = layoutMode.value === "force" ? 1 : 1.15;
-  void canvas.value.fit({ maxZoom, keepNames: true, padding: FIT_PADDING, around: chosen ?? computedLayout.value.root })
+  void canvas.value.fit({
+    maxZoom,
+    padding: FIT_PADDING,
+    ...(!props.fitWholeGraph && { keepNames: true as const, around: chosen ?? computedLayout.value.root }),
+  })
     .then((whole) => {
       partial.value = !whole;
       moved.value = false;
@@ -772,8 +790,14 @@ function fit() {
 const partial = ref(false);
 const moved = ref(false);
 let fitted = false;
-// The view a reader opens the graph on.
-watch(canvas, (drawn) => drawn && fit(), { flush: "post" });
+// A topology replacement (such as changing model layers) needs a new overview; moving nodes does not.
+const overviewTopology = computed(() => props.fitWholeGraph ? JSON.stringify([
+  view.value.nodes.map(node => node.id).sort(),
+  view.value.links.map(edge => [edge.id, edge.source, edge.target]).sort(),
+]) : "");
+watch([canvas, overviewTopology], ([drawn]) => {
+  if (drawn) void nextTick(fit);
+}, { flush: "post" });
 /** The part a reader chose, in the middle of the view. */
 function focusChosen() {
   void canvas.value!.focus(drawnChosen.value!);
@@ -907,6 +931,7 @@ async function download() {
     </div>
     <div ref="element" class="sdk-object-graph-canvas-stage">
       <el-skeleton v-if="resolved.loading" :rows="4" animated></el-skeleton>
+      <DataState v-else-if="resolved.forbidden" :result="forbiddenDataState" :labels="dataStateLabels" fill data-graph-state="forbidden" />
       <p v-else-if="resolved.error" class="sdk-object-graph-canvas-error" role="alert">{{ resolved.error }}</p>
       <el-empty v-else-if="!resolved.nodes.length" :description="t('platform.graphEmpty')" :image-size="48"></el-empty>
       <template v-else-if="room">
@@ -1102,7 +1127,7 @@ async function download() {
   background-image: radial-gradient(var(--el-border-color) 1px, transparent 1px);
   background-size: 20px 20px;
 }
-.sdk-object-graph-canvas-stage > :is(.el-empty, .el-skeleton, .sdk-object-graph-canvas-error) {
+.sdk-object-graph-canvas-stage > :is(.el-empty, .el-skeleton, .sdk-object-graph-canvas-error, .fui-data-state) {
   display: flex;
   flex-direction: column;
   align-items: center;

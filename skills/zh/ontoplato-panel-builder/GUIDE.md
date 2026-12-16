@@ -29,24 +29,33 @@ node <this-skill>/scripts/ontomato.mjs panel type --all > /dev/null
 | `sdk read docs/components/ui-primitives.md`、`docs/components/theme-tokens.md` | `<sdk-*>` 界面件、`v-sdk-*` 指令与 `--sdk-*` 主题变量 |
 | `sdk read components.json` | 当前 SDK 的机器可读组件、界面件与主题变量目录 |
 | `sdk icons`、`sdk package <name>` | 列出可用图标，或只读查看组件包信息 |
-| `component list` / `component read <id>` | 列出或读取当前域已登记的自定义组件及其当前修订号 |
-| `component register <dir> [--revision <n>]` | 从 `component.json`、`component.html` 与可选 `component.mjs` 登记或更新域组件（首次登记可设 `publicationAccess`，默认 `{"kind":"self"}`） |
+| `component list [--search <text>] [--offset <n>] [--limit <n>]` | 查询当前域有权使用的统一组件目录（覆盖官方 SDK、平台共享包、本域组件包与本域单件，返回完整 `componentId`、来源、分组、含义与端口声明） |
+| `component read <id>` | 读取当前域已登记的单个自定义组件及其当前修订号 |
+| `component register <dir> [--revision <n>]` | 从 `component.json`、`component.html` 与可选 `component.mjs` 登记或更新域单件组件（首次登记可设 `publicationAccess`，默认 `{"kind":"self"}`） |
 | `panel type <type-id> [--read <name>]` | 查看对象类型读法、参数、`resultSchema` 与操作；`panel type --all` 导出完整类型表供离线校验 |
 | `panel projections [--q <text>] [--component <id>] [--object-type <typeId>] [--scope all\|mine\|shared] [--sort updated\|name] [--limit <n>] [--cursor <token>]` | 先全量过滤再分页检索已授权投影 |
 | `panel projection <id>`、`panel get <id>` | 读取已授权投影或面板定义（含当前修订号） |
 | `panel delete panel <id>` | 通过属主删除面板（删除应用用 `ontoplato-app-builder`） |
 | `panel scaffold <type> <dir> [--id <app-id>] [--operation <id>] [--batch <id>]` | 按类型表生成目录页 + 详情页脚手架（`initialOpenEntryIds` 已列入两个入口）；只为带 `form.save` 的平台类型生成编辑/新建表单，客户类只生成只读页 |
-| `panel check <dir> [--sdk-dir <release-dir>] [--type-table <file>]` | 校验面板与绑定；带 `--sdk-dir` 时离线校验并列出未解析引用；内置面板用 `--builtin --sdk-dir <release-dir>` |
+| `panel check <dir> [--sdk-dir <release-dir>] [--component-package <dir>]... [--domain-component-package <dir>]... [--type-table <file>]` | 校验面板与绑定；带 `--sdk-dir` 时离线校验并把未提供的依赖列为 `unchecked`（不视作通过）；内置面板用 `--builtin --sdk-dir <release-dir>` |
 
 动作要绑定进面板，执行权须授给使用该面板的角色：`panel type` 只列出调用者有执行权的动作，未列出的动作在 `panel check` 报 `not declared in the type table`。
 
-## 自定义域组件
+## 组件来源与自定义域组件
 
-仅在官方组件、样式复写、`config` 与插槽均无法满足时，通过 `node <this-skill>/scripts/ontomato.mjs component register <directory>` 登记单个域组件（自动写入 `domain-component:<uuid>`），在 `panel.json` 的 `manifest.components` 声明并放入官方组件插槽（完整示例见[列表插槽与行操作](references/panel-authoring/recipes/list-slots-and-row-operations.md)）。首次登记可在 `component.json` 设置 `publicationAccess`（默认 `{"kind":"self"}`，可选 `{"kind":"domain"}`，具备「权限与策略管理·更改」时另可选 `{"kind":"policy","policyId":"..."}`），带 `--revision <n>` 更新时省略。第三方组件包上传目前不对作者开放（`sdk package <name>` 为只读查看）。
+可用组件来自四个统一来源，全部通过 `component list` 查询并原样复制返回的完整 `componentId`（不手写来源前缀、域号、版本或摘要）：
+- **平台 SDK**（`source: "sdk"`）：`@ontomato/sdk:<Name>`；
+- **平台共享组件包**（`source: "platform-package"`）：`<pkg>:<Member>`（如 `charts:Pie`）；
+- **本域组件包**（`source: "domain-package"`）：`domain-package:<pkg>:<Member>`（如 `domain-package:charts:Pie`），同名平台包与本域包可同页并存；
+- **本域单件组件**（`source: "domain-component"`）：`domain-component:<uuid>`。
+
+带 `data` 声明的组件一律通过 `projections/<id>.json` 的 `componentId` 建投影并经 `<projection slot="…">` 放置；无 `data` 的纯展示成员（本域单件组件或已安装平台包/本域包的纯展示成员，如 `charts:StatusPill`、`domain-package:charts:StatusPill`）可在 `panel.json` 的 `manifest.components` 中声明局部标签名并在插槽中直接使用，但不得借此绕过投影读写业务数据。使用平台包或本域包时，在 `application.json` 的 `delivery.packages` 列出对应 `packageRef`（如 `["charts", "domain-package:charts"]`）。
+
+仅在官方组件、已安装包、样式复写、`config` 与插槽均无法满足时，通过 `node <this-skill>/scripts/ontomato.mjs component register <directory>` 登记单个域组件（自动写入 `domain-component:<uuid>`），在 `panel.json` 的 `manifest.components` 声明并放入官方组件插槽（完整示例见[列表插槽与行操作](references/panel-authoring/recipes/list-slots-and-row-operations.md)）。首次登记可在 `component.json` 设置 `publicationAccess`（默认 `{"kind":"self"}`，可选 `{"kind":"domain"}`，具备「权限与策略管理·更改」时另可选 `{"kind":"policy","policyId":"..."}`），带 `--revision <n>` 更新时省略。整包安装的组件只能整包覆盖更新，不支持拆包单件修改。
 
 `component.json` 核心契约（无顶层 `description`，无 `declaration.visibility`）：
 - 顶层含 `name`、可选 `publicationAccess`（仅创建生效，默认 `{"kind":"self"}`）与 `declaration`；HTML/JS 由同目录 `component.html` 与可选 `component.mjs` 读取。
-- `declaration` 必填 `role`（`"presentation" | "input" | "action"`）、`meaning` 与 `ports`（`{ "props": [], "events": [], "slots": [] }`）；创建时分配 `componentId`，更新时必填。
+- `declaration` 必填 `role`（`"presentation" | "input" | "action"`）、`meaning` 与 `ports`（`{ "props": [], "events": [], "slots": [] }`），可选 `group`（用途分组：内置九组或自定义组名原文）；创建时分配 `componentId`，更新时必填。
 - `config`、`operations` 与可选 `bindsElement` 为数组（空时填 `[]`）；`data`、`inputs`、`outputs` 与可选 `readOnlyOutputs` 为对象（插槽专用组件省略 `data`，独立投影组件保留 `data` 至少为 `{}`）。
 - `data.<key>.results` 必须使用 `panel type` 返回的真实结果 ID（如 `"panelRecord"`、`"panelRecordList"`、`"panelRecordQuery"`、`"panelRecordForm"`、`"panelGroupCounts"`、`"panelMetrics"`）。
 
@@ -84,8 +93,8 @@ node <this-skill>/scripts/ontomato.mjs panel type --all > /dev/null
 | 命令组 | 参数与默认值规则 |
 | --- | --- |
 | `sdk current/icons/package/read` | `read` 必填相对于当前 SDK 发行目录的文件路径；`package` 必填包名。 |
-| `component list/read/register` | `read` 必填 `domain-component:<uuid>`；`register` 必填目录，更新带 `--revision <n>`。 |
+| `component list/read/register` | `list` 支持 `--search`/`--offset`/`--limit`；`read` 必填 `domain-component:<uuid>`；`register` 必填目录，更新带 `--revision <n>`。 |
 | `panel type` | 必填 `<type-id>` 或 `--all`。 |
-| `panel check` | 必填目录；旧单面板模式配 `--material`；离线校验配 `--sdk-dir`（及可选 `--type-table` / `--component-package`）。 |
+| `panel check` | 必填目录；旧单面板模式配 `--material`；离线校验配 `--sdk-dir`（及可选 `--type-table` / `--component-package` / `--domain-component-package`）。 |
 | `panel scaffold` | 必填 `<type>` 与 `<new-dir>`。 |
 | `panel delete panel <id>` | 必填面板 ID。 |

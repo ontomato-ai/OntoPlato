@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const appsSdkComponentGroupSchema = z.string().trim().min(1);
+export type AppsSdkComponentGroup = z.infer<typeof appsSdkComponentGroupSchema>;
+
 const name = z.string().min(1);
 export const componentPortSchema = z.object({
   name,
@@ -39,6 +42,8 @@ export const componentDeclarationBase = <Data extends z.ZodTypeAny, Input extend
 ) => z.object({
   componentId: name,
   role: z.enum(["presentation", "control"]),
+  /** Known group keys use platform translations. Custom labels are displayed as written. */
+  group: appsSdkComponentGroupSchema.optional(),
   meaning: name,
   effects: z.string().optional(),
   /** Applicable object types (bind through a projection's declared reads or operations), as `Kind:id` or `Kind:*`. */
@@ -60,7 +65,7 @@ export const componentDeclarationBase = <Data extends z.ZodTypeAny, Input extend
   }).strict(),
 }).strict();
 
-export const appsSdkComponentGroupSchema = z.enum([
+export const APPS_SDK_COMPONENT_GROUPS = [
   "list",
   "detail",
   "form",
@@ -70,8 +75,6 @@ export const appsSdkComponentGroupSchema = z.enum([
   "content",
   "conversation",
   "layout",
-]);
-export const APPS_SDK_COMPONENT_GROUPS = appsSdkComponentGroupSchema.options;
-export type AppsSdkComponentGroup = z.infer<typeof appsSdkComponentGroupSchema>;
+] as const;
 
 export type { ComponentDeclaration } from "./apps-sdk";

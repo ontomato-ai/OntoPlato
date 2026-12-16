@@ -8,8 +8,8 @@
 
 ## 准备技能包与访问凭据
 
-1. **找部署或实施人员确认三件事**：带部署路径前缀的网关访问地址、要访问的目标域（域里需已配好本体和数据源），以及当前 OntoPlato 的版本标签或提交号。如果还没有实例，先按[安装 OntoPlato](deployment/install.md)部署一套。
-2. **获取配对版本的 `ontoplato-query` 技能包**：推荐直接在运行实例的 **本体管理器 → 能力层 → 技能** 导出 `ontoplato-query` 完整技能 ZIP，或按第 1 步确认的实例版本标签/提交从本仓检出对应的 `skills/zh/ontoplato-query/` 完整目录（不要只拷单个脚本）。仅当确认目标实例版本与仓库 `main` 分支当前提交一致时，才可直接通过 `npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/zh --skill ontoplato-query` 安装中文版（英文版用 `.../skills/en`）。把技能目录的绝对路径设为环境变量 `ONTOPLATO_QUERY_SKILL_DIR`。本机需要 **Node.js 24 或更高版本**，下面的命令都在 Agent 的工作区根目录执行。
+1. **找部署或实施人员确认两件事**：带部署路径前缀的网关访问地址，以及要访问的目标域（域里需已配好本体和数据源）。如果还没有实例，先按[安装 OntoPlato](deployment/install.md)部署一套。
+2. **安装 `ontoplato-query` 技能**：通过 `npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/zh --skill ontoplato-query` 安装中文版（英文版用 `.../skills/en`），也可以在运行实例的 **本体管理器 → 能力层 → 技能** 导出 `ontoplato-query` 完整技能 ZIP，解压到名为 `ontoplato-query` 的目录（不要只拷单个脚本）。技能版本不必事先和实例对齐：脚本每次连接实例时，会把本机已装、与实例上版本不一致的 OntoPlato 内置技能整包换成实例上的版本，技能目录里自己填写的 `application.yml` 保留不动；当前命令所用的技能被换掉时，命令会停下并提示重读该技能的 `SKILL.md` 后重新执行。把技能目录的绝对路径设为环境变量 `ONTOPLATO_QUERY_SKILL_DIR`。本机需要 **Node.js 24 或更高版本**，下面的命令都在 Agent 的工作区根目录执行。
 3. **准备目标域凭据和网关地址**：用一个对目标类和字段有读取权限的成员账号登录目标域，点左下角头像打开账号菜单，选 **API Key → 新建 API Key**，填写用途名称后创建（明文只在创建时显示一次），把密钥存入 Agent 环境的 `ONTOMATO_API_KEY`。该成员无法自己登录时，可请目标域的**域管理员**在 **权限管理 → 成员** 勾选该成员，用 **批量生成并导出 API Key** 为他签发。如果手里已经有这个域的有效登录令牌，也可以改用 `ONTOMATO_TK`。接着把含部署路径前缀的完整网关地址设为 `ONTOMATO_URL`（须包含完整协议、端口以及 `.env` 中的 `PUBLIC_BASE_PATH` 部署前缀，例如 `http://<服务器地址>:3000`，脚本会自动推导 `<ONTOMATO_URL>/api/data-query`）。需要单独指定本体服务地址（`ONTOMATO_ONTOLOGY_URL`）时，见本仓 `skills/zh/ontoplato-query/SKILL.md`。
 
 <a name="discover-a-class-and-read-a-value"></a>

@@ -36,6 +36,8 @@ To make personal material part of a department or company-shared base, choose th
 
 An empty scope selection uses the executing user's existing readable bases. A configured selection takes the union of its scopes and intersects it with the executing user's source access. Scenarios reference documents without copying files or granting source access. Revoking source access, leaving an organization, or losing access to a scope makes the affected content unavailable. Unreadable or empty scenarios never fall back to searching every base.
 
+Answers, articles, and passage feedback in a scenario can reference its selected source documents. They preserve the original document, version, and passage identifiers and inherit source labels. Saving still checks source access: unselected documents and documents whose access has been revoked cannot supply new evidence.
+
 ## Existing environments and verification
 
 Existing bases preserve their previous data-policy behavior so upgrades do not silently change sharing. A manager can explicitly select a new type to enable inherited access; newly created bases default to personal. After updating, compile and start the backend, allow schema synchronization to complete, then verify signed-in pages and APIs.

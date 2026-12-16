@@ -46,14 +46,14 @@ function checkObjectFormOperations(file, members) {
 }
 
 async function checkPanelAuthoringSources({
-  directory, files, descriptorFile, theme, html, module, members, checks,
+  directory, files, descriptorFile, theme, html, module, members, components, checks,
 }) {
   const violations = [];
   if (theme && checks.checkAuthoringTheme) {
     violations.push(...checks.checkAuthoringTheme(theme, descriptorFile));
   }
   if (html !== undefined && checks.checkAuthoringTemplate) {
-    violations.push(...checks.checkAuthoringTemplate(html, resolve(directory, "panel.html")));
+    violations.push(...checks.checkAuthoringTemplate(html, resolve(directory, "panel.html"), { components, module }));
   }
   if (checks.checkProjectionConfigSources) {
     violations.push(...checks.checkProjectionConfigSources(members ?? {}, html, descriptorFile));
@@ -144,6 +144,7 @@ export async function checkBuiltinPanelSource(
     html: sourceTexts["panel.html"],
     module: sourceTexts["panel.mjs"],
     members: parsed.data.members,
+    components: parsed.data.components,
     checks,
   });
 
@@ -164,15 +165,141 @@ export async function checkBuiltinPanelSource(
   return { panelId, assigned: Object.fromEntries(assigned) };
 }
 
-function domainComponentId(componentId) {
-  return componentId.startsWith("domain-component:");
+const UNCONFIRMED_IMPORT_PREFIX = "unconfirmed:";
+
+function assertConfirmedReference(location, value, kind, checks) {
+  if (typeof value !== "string" || !value.startsWith(UNCONFIRMED_IMPORT_PREFIX)) return;
+  const original = value.slice(UNCONFIRMED_IMPORT_PREFIX.length);
+  const isDomainRef = kind === "package"
+    ? checks.componentPackageRefSchema.safeParse(original).success
+      && checks.parseComponentPackageRef(original).scope === "domain"
+    : checks.componentReferenceIdSchema.safeParse(original).success
+      && ["domain-package", "domain-component"].includes(checks.parseComponentReference(original).source);
+  if (isDomainRef) {
+    throw new Error(`${location}: unconfirmed imported reference '${value}'. Run 'component list' to choose a target-domain entry and replace it before checking.`);
+  }
 }
 
-function componentPackageName(componentId) {
-  if (domainComponentId(componentId)) return undefined;
-  const separator = componentId.indexOf(":");
-  const name = separator > 0 ? componentId.slice(0, separator) : undefined;
-  return name === "@ontomato/sdk" ? undefined : name;
+function assertScopedReferenceChecks(checks) {
+  if (
+    typeof checks?.parseComponentReference !== "function"
+    || typeof checks?.parseComponentPackageRef !== "function"
+    || typeof checks?.packageComponentId !== "function"
+    || !checks?.componentReferenceIdSchema
+    || !checks?.componentPackageRefSchema
+  ) {
+    throw new Error("Use an SDK release that exports scoped component reference parsers");
+  }
+}
+
+function pushUnchecked(unchecked, item) {
+  if (!unchecked.some(existing => existing.kind === item.kind && existing.id === item.id && existing.member === item.member && existing.location === item.location)) {
+    unchecked.push(item);
+  }
+}
+
+async function resolveCheckedComponent(componentId, location, {
+  checks,
+  sdkComponents,
+  loadPackage,
+  loadDomainPackage,
+  loadDomainPackageComponents,
+  loadDomainComponent,
+  resolvedDomainMembers,
+  unchecked,
+}) {
+  const ref = checks.parseComponentReference(componentId);
+  if (ref.source === "sdk") {
+    const component = sdkComponents.get(componentId);
+    if (!component) {
+      throw new Error(`${location}: uses unavailable component ${componentId}`);
+    }
+    return { status: "resolved", source: "sdk", component };
+  }
+  if (ref.source === "platform-package") {
+    if (!loadPackage) {
+      pushUnchecked(unchecked, {
+        kind: "component-package",
+        id: ref.packageRef,
+        source: "platform-package",
+        location,
+        reason: `Supply --component-package <dir> to verify platform component package '${ref.packageName}' offline`,
+      });
+      return { status: "unchecked", source: "platform-package" };
+    }
+    const release = await loadPackage(ref.packageName);
+    if (release === undefined) {
+      pushUnchecked(unchecked, {
+        kind: "component-package",
+        id: ref.packageRef,
+        source: "platform-package",
+        location,
+        reason: `Supply --component-package <dir> to verify platform component package '${ref.packageName}' offline`,
+      });
+      return { status: "unchecked", source: "platform-package" };
+    }
+    const component = release?.components?.find(entry => entry.componentId === ref.declarationId);
+    if (!component) {
+      throw new Error(`${location}: uses unavailable component ${componentId}`);
+    }
+    return { status: "resolved", source: "platform-package", component };
+  }
+  if (ref.source === "domain-package") {
+    // Domain packages never fall back to platform packages.
+    if (loadDomainPackageComponents) {
+      if (!resolvedDomainMembers.has(componentId)) {
+        const fetched = await loadDomainPackageComponents([componentId]);
+        for (const [id, decl] of fetched) resolvedDomainMembers.set(id, decl);
+      }
+      const component = resolvedDomainMembers.get(componentId);
+      if (!component) {
+        throw new Error(`${location}: uses unavailable domain package component ${componentId}`);
+      }
+      return { status: "resolved", source: "domain-package", component };
+    }
+    if (!loadDomainPackage) {
+      pushUnchecked(unchecked, {
+        kind: "component-package",
+        id: ref.packageRef,
+        source: "domain-package",
+        location,
+        reason: `Supply --domain-component-package <dir> to verify domain component package '${ref.packageName}' offline`,
+      });
+      return { status: "unchecked", source: "domain-package" };
+    }
+    const release = await loadDomainPackage(ref.packageName);
+    if (release === undefined) {
+      pushUnchecked(unchecked, {
+        kind: "component-package",
+        id: ref.packageRef,
+        source: "domain-package",
+        location,
+        reason: `Supply --domain-component-package <dir> to verify domain component package '${ref.packageName}' offline`,
+      });
+      return { status: "unchecked", source: "domain-package" };
+    }
+    const component = release?.components?.find(entry => entry.componentId === ref.declarationId);
+    if (!component) {
+      throw new Error(`${location}: uses unavailable domain package component ${componentId}`);
+    }
+    return { status: "resolved", source: "domain-package", component };
+  }
+  // domain-component
+  if (!loadDomainComponent) {
+    pushUnchecked(unchecked, {
+      kind: "component",
+      id: componentId,
+      source: "domain-component",
+      location,
+      reason: "Domain components require online verification",
+    });
+    return { status: "unchecked", source: "domain-component" };
+  }
+  const component = await loadDomainComponent(componentId);
+  if (!component) {
+    throw new Error(`${location}: uses unavailable component ${componentId}`);
+  }
+  return { status: "resolved", source: "domain-component", component };
 }
 
 function formatManifestIssues(descriptorFile, manifest, error) {
@@ -196,10 +323,14 @@ function formatManifestIssues(descriptorFile, manifest, error) {
   return lines.join("\n");
 }
 
-export async function expandInlineProjections(descriptorFile, manifest, panel, checks, loadAuthoring, loadPackage, loadDomainComponent) {
+export async function expandInlineProjections(
+  descriptorFile, manifest, panel, checks, loadAuthoring, loadPackage, loadDomainComponent,
+  loadDomainPackage, loadDomainPackageComponents,
+) {
   const declared = Object.entries(manifest?.members ?? {}).filter(([, member]) => member?.component !== undefined);
   if (!declared.length) return { manifest, inline: [], charts: new Map() };
   for (const [member, item] of declared) {
+    assertConfirmedReference(`${descriptorFile}: manifest.members.${member}.component`, item.component, "component", checks);
     if (item.id !== undefined) requireDomainProductId(`Member ${member} id ${item.id}`, item.id, checks);
   }
   const [[first]] = declared;
@@ -213,13 +344,45 @@ export async function expandInlineProjections(descriptorFile, manifest, panel, c
   const { state, members, ...definition } = parsedManifest.data;
   checkObjectFormOperations(descriptorFile, members);
   const { catalogue, typeTable } = await loadAuthoring();
-  const packages = new Set(declared.map(([, member]) => componentPackageName(member.component)).filter(Boolean));
-  const installed = await Promise.all([...packages].map(name => loadPackage?.(name)));
+
+  const platformPackages = new Set();
+  const domainPackages = new Set();
+  const domainPackageIds = new Set();
+  const domainComponentIds = new Set();
+  for (const [, member] of declared) {
+    if (!member.component.includes(":")) continue;
+    const ref = checks.parseComponentReference(member.component);
+    if (ref.source === "platform-package") platformPackages.add(ref.packageName);
+    else if (ref.source === "domain-package") {
+      domainPackages.add(ref.packageName);
+      domainPackageIds.add(ref.componentId);
+    } else if (ref.source === "domain-component") {
+      domainComponentIds.add(ref.componentId);
+    }
+  }
+  const [installedPlatform, installedDomain, resolvedDomainMap, loadedDomainComponents] = await Promise.all([
+    Promise.all([...platformPackages].map(name => loadPackage?.(name))),
+    loadDomainPackageComponents ? Promise.resolve([]) : Promise.all([...domainPackages].map(name => loadDomainPackage?.(name))),
+    loadDomainPackageComponents && domainPackageIds.size
+      ? loadDomainPackageComponents([...domainPackageIds])
+      : Promise.resolve(new Map()),
+    Promise.all([...domainComponentIds].map(id => loadDomainComponent?.(id))),
+  ]);
+  const domainPkgComponents = [
+    ...installedDomain.flatMap(release => (release?.components ?? []).map(c => ({
+      ...c,
+      componentId: checks.packageComponentId("domain", c.componentId),
+    }))),
+    ...[...resolvedDomainMap.entries()].filter(([, decl]) => Boolean(decl)).map(([id, decl]) => ({
+      ...decl,
+      componentId: id,
+    })),
+  ];
   const components = [
     ...checks.appsSdkComponentCatalogSchema.parse(catalogue).components,
-    ...installed.flatMap(release => release?.components ?? []),
-    ...(await Promise.all([...new Set(declared.map(([, member]) => member.component).filter(domainComponentId))]
-      .map(id => loadDomainComponent?.(id)))).filter(Boolean),
+    ...installedPlatform.flatMap(release => release?.components ?? []),
+    ...domainPkgComponents,
+    ...loadedDomainComponents.filter(Boolean),
   ];
   const inline = [];
   const charts = new Map();
@@ -242,6 +405,7 @@ export async function expandInlineProjections(descriptorFile, manifest, panel, c
 
 async function workspaceDefinition(
   directory, files, checks, panel, loadAuthoring, loadPackage, loadDomainComponent, appSource = false,
+  loadDomainPackage, loadDomainPackageComponents,
 ) {
   const descriptorFile = resolve(directory, "panel.json");
   const source = await readFile(descriptorFile, "utf8");
@@ -250,13 +414,19 @@ async function workspaceDefinition(
     throw new Error(`${descriptorFile}: expected an object with a manifest`);
   }
   const { content = {}, manifest, ...descriptor } = document;
+  for (const [tag, compId] of Object.entries(manifest?.components ?? {})) {
+    assertConfirmedReference(`${descriptorFile}: manifest.components.${tag}`, compId, "component", checks);
+  }
   if (appSource) {
     const inline = Object.entries(manifest?.members ?? {}).find(([, member]) => member?.component !== undefined);
     if (inline) {
       throw new Error(`Member ${inline[0]}: application source trees place owned projections in projections/<projectionId>.json and reference them with target.projectionId; inline member shorthand is only for built-in platform panels and legacy single-panel registration material`);
     }
   }
-  const expanded = await expandInlineProjections(descriptorFile, manifest, panel, checks, loadAuthoring, loadPackage, loadDomainComponent);
+  const expanded = await expandInlineProjections(
+    descriptorFile, manifest, panel, checks, loadAuthoring, loadPackage, loadDomainComponent,
+    loadDomainPackage, loadDomainPackageComponents,
+  );
   if (content === null || typeof content !== "object" || Array.isArray(content) ||
       Object.keys(content).some(key => key !== "messages")) {
     throw new Error(`${descriptorFile}: content only accepts messages`);
@@ -294,6 +464,7 @@ async function workspaceDefinition(
       html: result.data.content.html,
       module: result.data.content.module,
       members: manifest?.members,
+      components: result.data.manifest.components,
       checks,
     });
 
@@ -455,6 +626,7 @@ function checkProjectionConfig(id, projection, component) {
 
 async function readPanelWorkspace(
   directory, checks, materialPath, loadAuthoring, loadPackage, loadDomainComponent,
+  loadDomainPackage, loadDomainPackageComponents,
 ) {
   const files = await readdir(directory);
   const path = materialPath ?? (files.includes("registration.json") ? resolve(directory, "registration.json") : undefined);
@@ -468,7 +640,8 @@ async function readPanelWorkspace(
     material,
     panel,
     ...await workspaceDefinition(
-      directory, files, checks, panel, loadAuthoring, loadPackage, loadDomainComponent,
+      directory, files, checks, panel, loadAuthoring, loadPackage, loadDomainComponent, false,
+      loadDomainPackage, loadDomainPackageComponents,
     ),
   };
 }
@@ -538,7 +711,10 @@ async function applicationSourceFiles(directory, prefix = "") {
   return files;
 }
 
-export async function registerPanelWorkspace(directory, materialPath, checks, client, onRegistered, loadAuthoring, loadPackage, loadDomainComponent) {
+export async function registerPanelWorkspace(
+  directory, materialPath, checks, client, onRegistered, loadAuthoring, loadPackage, loadDomainComponent,
+  loadDomainPackage, loadDomainPackageComponents,
+) {
   if ((await readdir(directory)).includes("application.json")) {
     // An application publishes through its Application Builder project, under the ID its entry path is assigned.
     const { entry } = await readJson(resolve(directory, "application.json"));
@@ -546,7 +722,10 @@ export async function registerPanelWorkspace(directory, materialPath, checks, cl
     await onRegistered("application", publication.appId);
     return publication;
   }
-  const workspace = await readPanelWorkspace(directory, checks, materialPath, loadAuthoring, loadPackage, loadDomainComponent);
+  const workspace = await readPanelWorkspace(
+    directory, checks, materialPath, loadAuthoring, loadPackage, loadDomainComponent,
+    loadDomainPackage, loadDomainPackageComponents,
+  );
   const material = await workspaceRegistration(workspace, client, checks);
   const { document, descriptorFile, source, inline, charts } = workspace;
   if (charts.size) {
@@ -587,9 +766,21 @@ async function sourceEntries(directory) {
 
 async function readApplicationWorkspace(directory, checks) {
   const file = resolve(directory, "application.json");
-  const result = checks.applicationSourceManifestSchema.safeParse(await readJson(file));
+  const rawApplication = await readJson(file);
+  for (const pkgRef of rawApplication?.delivery?.packages ?? []) {
+    assertConfirmedReference(`${file}: delivery.packages`, pkgRef, "package", checks);
+  }
+  const result = checks.applicationSourceManifestSchema.safeParse(rawApplication);
   if (!result.success) throw new Error(`${file}: ${result.error.message}`);
   const application = result.data;
+  if (checks.componentPackageRefSchema) {
+    for (const pkgRef of application.delivery?.packages ?? []) {
+      const parsedRef = checks.componentPackageRefSchema.safeParse(pkgRef);
+      if (!parsedRef.success) {
+        throw new Error(`${file}: delivery.packages '${pkgRef}': ${parsedRef.error.issues[0].message}`);
+      }
+    }
+  }
   try {
     checkApplicationReferences(application, checks);
   } catch (error) {
@@ -623,6 +814,7 @@ async function readApplicationWorkspace(directory, checks) {
       );
     }
     const rawProjection = await readJson(file);
+    assertConfirmedReference(`${file}: componentId`, rawProjection?.componentId, "component", checks);
     const result = checks.productProjectionInputSchema.safeParse(rawProjection);
     if (!result.success) {
       throw new Error(`${file}: ${result.error.message}`);
@@ -692,11 +884,17 @@ function checkPanelAssetReferences(workspace, rootDirectory, assetPaths, checks)
 }
 
 export async function checkPanelWorkspace(directory, options) {
-  const { checks, catalogue, version, digest, typeTable, lookup, materialPath, loadPackage, loadDomainComponent } = options;
+  const {
+    checks, catalogue, version, digest, typeTable, lookup, materialPath,
+    loadPackage, loadDomainPackage, loadDomainPackageComponents, checkDomainPackage, loadDomainComponent,
+  } = options;
+  assertScopedReferenceChecks(checks);
   if (catalogue.version !== version) {
     throw new Error(`Expected SDK catalogue ${version}, found ${catalogue.version}`);
   }
   const unchecked = [];
+  const resolvedDomainMembers = new Map();
+  const checkOptions = { ...options, resolvedDomainMembers };
   if ((await readdir(directory)).includes("application.json")) {
     if (materialPath !== undefined) throw new Error("--material is only for legacy panel directories");
     const { application, workspaces, records } = await readApplicationWorkspace(directory, checks);
@@ -704,7 +902,7 @@ export async function checkPanelWorkspace(directory, options) {
     const applications = [{ id: directory, input: application }];
     await checkFrameBindings(applications, records, lookup, unchecked);
     for (const workspace of workspaces) {
-      await checkWorkspacePanel(workspace, applications, records, options, unchecked);
+      await checkWorkspacePanel(workspace, applications, records, checkOptions, unchecked);
       checkPanelAssetReferences(workspace, directory, assetPaths, checks);
     }
     const references = [
@@ -719,11 +917,57 @@ export async function checkPanelWorkspace(directory, options) {
         if (record === undefined) unchecked.push({ kind, id });
       }
     }
-    return { status: "valid", version, ...(digest && { digest }), typeTableChecked: Boolean(typeTable), unchecked };
+    const appFile = resolve(directory, "application.json");
+    for (const pkgRef of application.delivery?.packages ?? []) {
+      const { scope, name } = checks.parseComponentPackageRef(pkgRef);
+      if (scope === "platform") {
+        const release = loadPackage ? await loadPackage(name) : undefined;
+        if (release === null) {
+          throw new Error(`${appFile}: delivery.packages references unavailable platform component package '${pkgRef}'`);
+        }
+        if (release === undefined) {
+          pushUnchecked(unchecked, {
+            kind: "component-package",
+            id: pkgRef,
+            source: "platform-package",
+            location: "application.json#delivery.packages",
+            reason: `Supply --component-package <dir> to verify platform component package '${name}' offline`,
+          });
+        }
+      } else {
+        if (loadDomainPackage) {
+          const release = await loadDomainPackage(name);
+          if (release === undefined) {
+            pushUnchecked(unchecked, {
+              kind: "component-package",
+              id: pkgRef,
+              source: "domain-package",
+              location: "application.json#delivery.packages",
+              reason: `Supply --domain-component-package <dir> to verify domain component package '${name}' offline`,
+            });
+          }
+        } else if (checkDomainPackage) {
+          const exists = await checkDomainPackage(pkgRef);
+          if (!exists) {
+            throw new Error(`${appFile}: delivery.packages references unavailable domain component package '${pkgRef}'`);
+          }
+        } else {
+          pushUnchecked(unchecked, {
+            kind: "component-package",
+            id: pkgRef,
+            source: "domain-package",
+            location: "application.json#delivery.packages",
+            reason: `Supply --domain-component-package <dir> to verify domain component package '${name}' offline`,
+          });
+        }
+      }
+    }
+    return { status: unchecked.length ? "unchecked" : "valid", version, ...(digest && { digest }), typeTableChecked: Boolean(typeTable), unchecked };
   }
   const loadAuthoring = typeTable && (() => ({ catalogue, typeTable }));
   const workspace = await readPanelWorkspace(
     directory, checks, materialPath, loadAuthoring, loadPackage, loadDomainComponent,
+    loadDomainPackage, loadDomainPackageComponents,
   );
   const assetPaths = await collectWorkspaceAssets(directory, checks);
   const material = workspace.panel ? await workspaceRegistration(workspace) : workspace.material;
@@ -734,9 +978,9 @@ export async function checkPanelWorkspace(directory, options) {
   );
   const applications = material.applications ?? [];
   await checkFrameBindings(applications, records, lookup, unchecked);
-  await checkWorkspacePanel(workspace, applications, records, options, unchecked);
+  await checkWorkspacePanel(workspace, applications, records, checkOptions, unchecked);
   checkPanelAssetReferences(workspace, directory, assetPaths, checks);
-  return { status: "valid", version, ...(digest && { digest }), typeTableChecked: Boolean(typeTable), unchecked };
+  return { status: unchecked.length ? "unchecked" : "valid", version, ...(digest && { digest }), typeTableChecked: Boolean(typeTable), unchecked };
 }
 
 async function checkFrameBindings(applications, records, lookup, unchecked) {
@@ -760,7 +1004,8 @@ async function checkFrameBindings(applications, records, lookup, unchecked) {
 }
 
 async function checkWorkspacePanel(workspace, applications, records, {
-  checks, catalogue, typeTable, lookup, findChartSource, loadPackage, loadDomainComponent,
+  checks, catalogue, typeTable, lookup, findChartSource, loadPackage, loadDomainPackage,
+  loadDomainPackageComponents, loadDomainComponent, resolvedDomainMembers = new Map(),
 }, unchecked) {
   const { manifest } = workspace.definition;
   const { descriptorFile } = workspace;
@@ -795,27 +1040,51 @@ async function checkWorkspacePanel(workspace, applications, records, {
   }
 
   const resolvedReferences = new Map();
+  const pendingDomainPackageIds = new Set();
   for (const [kind, id] of references.values()) {
     const record = records.get(kind)?.get(id) ?? (lookup && await lookup(kind, id));
     resolvedReferences.set(`${kind}:${id}`, record);
+    if (kind === "projection" && record && checks.parseComponentReference(record.componentId).source === "domain-package") {
+      pendingDomainPackageIds.add(record.componentId);
+    }
+  }
+  for (const componentId of Object.values(manifest.components ?? {})) {
+    if (checks.parseComponentReference(componentId).source === "domain-package") {
+      pendingDomainPackageIds.add(componentId);
+    }
+  }
+  if (loadDomainPackageComponents && pendingDomainPackageIds.size) {
+    const unresolved = [...pendingDomainPackageIds].filter(id => !resolvedDomainMembers.has(id));
+    if (unresolved.length) {
+      const fetched = await loadDomainPackageComponents(unresolved);
+      for (const [id, decl] of fetched) resolvedDomainMembers.set(id, decl);
+    }
+  }
+
+  const resolverCtx = {
+    checks,
+    sdkComponents: components,
+    loadPackage,
+    loadDomainPackage,
+    loadDomainPackageComponents,
+    loadDomainComponent,
+    resolvedDomainMembers,
+    unchecked,
+  };
+
+  for (const [kind, id] of references.values()) {
+    const record = resolvedReferences.get(`${kind}:${id}`);
     if (record === null) {
       throw new Error(`${descriptorFile}: ${kind} ${id} was not found in the material or on the platform`);
     } else if (record === undefined) {
       unchecked.push({ kind, id });
     } else if (kind === "projection") {
-      const packageName = componentPackageName(record.componentId);
-      const release = packageName && await loadPackage?.(packageName);
-      const component = domainComponentId(record.componentId)
-        ? await loadDomainComponent?.(record.componentId)
-        : release
-          ? release.components.find(entry => entry.componentId === record.componentId)
-          : components.get(record.componentId);
-      if (!component) {
-        throw new Error(`${descriptorFile}: projection ${id} uses unavailable component ${record.componentId}`);
+      const resolved = await resolveCheckedComponent(record.componentId, `${descriptorFile}: projection ${id}`, resolverCtx);
+      if (resolved.status === "resolved") {
+        checkProjectionData(id, record, resolved.component, checks, typeTable, checks.sdkGenericPanelReadResultIds ?? []);
+        // A domain component is the author's own; only SDK and packaged components have a published config list to hold to.
+        if (resolved.source !== "domain-component") checkProjectionConfig(id, record, resolved.component);
       }
-      checkProjectionData(id, record, component, checks, typeTable, checks.sdkGenericPanelReadResultIds ?? []);
-      // A domain component is the author's own; only a component the SDK publishes has a documentation list to hold to.
-      if (!domainComponentId(record.componentId)) checkProjectionConfig(id, record, component);
       checkProjectionOutputs(descriptorFile, id, record, placements.get(id), manifest.state, checks);
       if (typeTable) checkOperations(id, record, typeTable, placements.get(id), manifest.state, checks);
       // A conversation entry's opening sentence named by key is the placing panel's own words, in each language it
@@ -884,11 +1153,14 @@ async function checkWorkspacePanel(workspace, applications, records, {
     }
   }
   for (const [tag, componentId] of Object.entries(manifest.components ?? {})) {
-    if (loadDomainComponent) {
-      const component = await loadDomainComponent(componentId);
-      if (!component) {
-        throw new Error(`${descriptorFile}: manifest.components.${tag} references unavailable component ${componentId}`);
-      }
+    const location = `${descriptorFile}: manifest.components.${tag}`;
+    const resolved = await resolveCheckedComponent(componentId, location, resolverCtx);
+    if (resolved.status !== "resolved") continue;
+    if (resolved.source === "sdk") {
+      throw new Error(`${location}: SDK component '${componentId}' cannot be declared in manifest.components`);
+    }
+    if (resolved.component.data && Object.keys(resolved.component.data).length > 0) {
+      throw new Error(`${location}: component '${componentId}' declares projection data and must be placed via a projection, not manifest.components`);
     }
   }
 }

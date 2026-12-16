@@ -36,7 +36,7 @@ const noOperations = {
   expandPageComposer: unused,
   navigate: unused,
   nested: unused,
-  readComponentPackage: unused,
+  readComponentPackage: { resolve: unused, asset: unused },
 };
 
 let cleanup: (() => void) | null = null;

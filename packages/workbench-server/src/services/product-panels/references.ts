@@ -17,7 +17,8 @@ import { listBuiltinProducts } from "../../infrastructure/builtin-product-regist
 import { getPostgresPool, qualifiedTable as table } from "../../infrastructure/postgres";
 import { findCurrentProduct, listCurrentProductRows, type CurrentProductKind } from "../../infrastructure/product-current";
 import { listStoredProducts } from "../../infrastructure/product-storage-client";
-import { isBuiltinProductId, isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
+import { isDomainOwnedComponent } from "@ontomato/contracts/component-reference";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
@@ -450,7 +451,7 @@ async function incompatiblePort(
 ): Promise<PortMismatchIssue | undefined> {
   const target = ports(definition);
   let component;
-  if ("data" in definition && isDomainComponentId(definition.componentId)) {
+  if ("data" in definition && isDomainOwnedComponent(definition.componentId)) {
     component = await readProjectionComponent(definition.componentId, readCatalogue, scope);
     if (!component) return { code: "componentUnavailable", params: { componentId: definition.componentId } };
   }

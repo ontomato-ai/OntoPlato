@@ -1283,7 +1283,7 @@ it("stores domain components as source and protects every projection using their
   };
   const badDomain = { "X-Test-Domain": "other-domain" };
   expect((await call(url, "GET", undefined, badDomain)).status).toBe(404);
-  expect((await (await call(collection, "GET", undefined, badDomain)).json()).components).toEqual([]);
+  expect((await call(collection, "GET", undefined, badDomain)).status).toBe(404);
   expect((await call(projectionUrl, "PUT", projection, badDomain)).status).toBe(400);
   expect((await call(projectionUrl, "PUT", projection, { "X-Test-Token": "ordinary-reader" })).status).toBe(403);
   expect((await call(projectionUrl, "PUT", projection)).status).toBe(200);

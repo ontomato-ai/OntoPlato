@@ -30,6 +30,7 @@ public class EpistemeKnowledgeOperations {
     @Autowired private OntologyModelService model;
     @Autowired private EpistemeReadService reads;
     @Autowired private EpistemeSchema schema;
+    @Autowired private EpistemeSpaceAccess spaceAccess;
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired private io.ontomato.dataengine.service.WorkflowService businessWorkflows;
     @org.springframework.beans.factory.annotation.Value("${ONTOPRAXIS_BASE_URL:http://praxis:18600}")
@@ -100,8 +101,10 @@ public class EpistemeKnowledgeOperations {
         for (String id : new LinkedHashSet<>(ids)) {
             authority.require(user, "episteme_passage", id);
             var passage = jdbc.queryForMap("SELECT space_id,document_id,version_id,content_hash,labels,text FROM " + table(domain, "passage") + " WHERE id=?", id);
-            if (!space.equals(passage.get("space_id"))) throw new IllegalArgumentException("Evidence belongs to another space");
             authority.require(user, "episteme_document", String.valueOf(passage.get("document_id")));
+            if (spaceAccess != null) spaceAccess.requireEvidenceScope(user, space,
+                    String.valueOf(passage.get("document_id")), String.valueOf(passage.get("space_id")));
+            else if (!space.equals(passage.get("space_id"))) throw new IllegalArgumentException("Evidence belongs to another space");
             evidenceText.add(java.util.Objects.toString(passage.get("text"), ""));
             if (passage.get("labels") instanceof String text) labels.addAll(JSON.parseArray(text, String.class));
             sources.add(JSONObject.of("passage_id", id, "document_id", passage.get("document_id"), "version_id", passage.get("version_id"), "content_hash", passage.get("content_hash")));

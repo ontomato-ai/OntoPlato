@@ -5,7 +5,7 @@ import type {
 } from "@ontomato/contracts/product-panels";
 import type { PanelDefinitionSnapshot } from "@ontomato/contracts/product-subscriptions";
 import { PanelMemberUnavailable } from "../direct";
-import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
+import { currentAuthScopeKey } from "../core/auth-scope";
 
 /*
  * Revision-checked client cache for registered panel and projection definitions.
@@ -40,15 +40,7 @@ function sameScope(a: DefinitionCacheScope | null, b: DefinitionCacheScope | nul
 
 /** Captures the active reader's auth/domain identity. */
 export function currentDefinitionCacheScope(): DefinitionCacheScope | null {
-  const user = workbenchAuth.getUserInfo();
-  const key = JSON.stringify([
-    workbenchAuth.getToken() ?? "",
-    workbenchAuth.getApiKey() ?? "",
-    user?.userId ?? "",
-    user?.loginCode ?? "",
-    user?.domainId ?? "",
-  ]);
-  return { key };
+  return { key: currentAuthScopeKey() };
 }
 
 /** Ensures the cache belongs to the current auth/domain scope, clearing all entries if the scope changed. */

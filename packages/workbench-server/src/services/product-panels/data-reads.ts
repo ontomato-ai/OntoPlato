@@ -1,4 +1,4 @@
-import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { isDomainOwnedComponent } from "@ontomato/contracts/component-reference";
 import { appsSdkComponentDatum } from "@ontomato/contracts/apps-sdk";
 import { z } from "zod";
 import type { ProductPanelReadRequest, ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
@@ -115,9 +115,9 @@ async function readParameters(
 ) {
   const resolved = new Map<string, unknown>();
   const runtime = Object.entries(runtimeParams ?? {});
-  if (runtime.length || isDomainComponentId(projection.componentId)) {
+  if (runtime.length || isDomainOwnedComponent(projection.componentId)) {
     const component = resolvedComponent ?? await readProjectionComponent(projection.componentId, undefined, { domainId: projection.domainId, credentials: viewer });
-    if (!component && isDomainComponentId(projection.componentId))
+    if (!component && isDomainOwnedComponent(projection.componentId))
       throw new HttpError(404, "Domain component is unavailable", "PANEL_COMPONENT_UNAVAILABLE");
     const names = appsSdkComponentDatum(component?.data, dataName)?.runtimeParams ?? [];
     for (const [name, value] of runtime) {

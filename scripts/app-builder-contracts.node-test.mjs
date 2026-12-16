@@ -180,7 +180,11 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
   const assetChecksUrl = new URL("../packages/contracts/src/application-assets.ts", import.meta.url);
   const loader = new URL("../packages/contracts/node_modules/tsx/dist/loader.mjs", import.meta.url);
   const checkModule = `
-    export { implicitProjectionReadParameters, panelComponentResultsSchema, panelComponentAcceptsResult, panelPortAccepts, sdkGenericPanelReadResultIds } from ${JSON.stringify(checksUrl.href)};
+    export {
+      componentPackageRefSchema, componentReferenceIdSchema, implicitProjectionReadParameters,
+      packageComponentId, panelComponentAcceptsResult, panelComponentResultsSchema, panelPortAccepts,
+      parseComponentPackageRef, parseComponentReference, sdkGenericPanelReadResultIds,
+    } from ${JSON.stringify(checksUrl.href)};
     export { APPLICATION_ASSET_ROOT, isApplicationAssetSourcePath, scanPanelContentAssetReferences, validateApplicationAssetBytes, validateApplicationSourceTotalSize } from ${JSON.stringify(assetChecksUrl.href)};
     const ok = data => ({ success: true, data });
     const invalid = issues => ({ success: false, error: { issues } });

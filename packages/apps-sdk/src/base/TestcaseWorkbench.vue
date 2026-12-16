@@ -847,7 +847,7 @@ async function write(
       }
     }
     if (saved.primaryKey) {
-      panel.notify({ kind: "success", text: saved.message ?? tr("platform.operationDone", "Done") });
+      panel.notify({ kind: saved.tone ?? "success", text: saved.message ?? tr("platform.operationDone", "Done") });
     }
     emit("saved", { className: objectType, primaryKey: saved.primaryKey });
     return saved;

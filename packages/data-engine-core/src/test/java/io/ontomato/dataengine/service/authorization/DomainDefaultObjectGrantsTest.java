@@ -70,13 +70,31 @@ class DomainDefaultObjectGrantsTest {
     }
 
     @Test
+    void userManagementOperationsAlignWithUserEntryGroups() {
+        assertEquals(Set.of(
+                "ontology-model.read",
+                "business-knowledge.read",
+                "workflow.grants.read",
+                "skills.library.read",
+                "mcp.services.read",
+                "mcp.published.read"), DomainDefaultObjectGrants.userManagementOperations());
+        assertEquals(Set.of("ontology-model.read"),
+                DomainDefaultObjectGrants.userManagementOperationsForEntries(Set.of("ontology/ontology-playground")));
+        assertEquals(Set.of("business-knowledge.read", "skills.library.read"),
+                DomainDefaultObjectGrants.userManagementOperationsForEntries(Set.of(
+                        "ontology/business-knowledge", "ontology/ontology-skills")));
+        assertEquals(Set.of(),
+                DomainDefaultObjectGrants.userManagementOperationsForEntries(Set.of("browser/browser-data", "home/home")));
+    }
+
+    @Test
     void newDomainInitializesPresetAgentsBeforeGrantingEntryDependencies() {
         var members = mock(DomainMemberPolicy.class);
         when(members.require("d")).thenReturn(new PolicyRef("member-role", "member-policy", PolicyKind.OBJECT));
         when(members.requireManagement("d")).thenReturn(new PolicyRef("member-role", "management-policy", PolicyKind.MANAGEMENT));
         var store = mock(JdbcAuthorizationStore.class);
         var posts = mock(PostSvc.class);
-        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("user-policy", "admin-policy");
+        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("user-policy", "admin-policy", "user-read-mgmt-policy");
         var deps = mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class);
         var presets = mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class);
         var policies = new ApplicationEntryPolicies(members, store, posts, mock(SysRolePostRltDao.class), deps, presets);
@@ -88,6 +106,9 @@ class DomainDefaultObjectGrantsTest {
         order.verify(deps).readRegistered("d", DomainDefaultObjectGrants.memberEntries());
         for (String operation : DomainMemberPolicy.DEFAULT_MANAGEMENT_OPERATIONS) {
             verify(store).grantManagementOperation("d", "management-policy", operation);
+        }
+        for (String operation : DomainDefaultObjectGrants.userManagementOperations()) {
+            verify(store).grantManagementOperation("d", "user-read-mgmt-policy", operation);
         }
         verify(store, never()).grantManagementOperation(eq("d"), eq("admin-policy"), anyString());
     }
@@ -132,15 +153,23 @@ class DomainDefaultObjectGrantsTest {
 
         entries.initializeDomain("d", "role-analyst", "role-admin");
 
-        assertEquals(3, stored.size());
+        assertEquals(4, stored.size());
         assertEquals("Application entries (User) 2", stored.get(1).getPostName());
         assertEquals(PolicyTypes.OBJECT, stored.get(1).getPostType());
+        assertEquals("Application read operations (User)", stored.get(3).getPostName());
+        assertEquals(PolicyTypes.MANAGEMENT, stored.get(3).getPostType());
         var linkCaptor = ArgumentCaptor.forClass(SysRolePostRlt.class);
-        verify(links, times(2)).insert(linkCaptor.capture());
+        verify(links, times(3)).insert(linkCaptor.capture());
         assertEquals("role-analyst", linkCaptor.getAllValues().getFirst().getRoleId());
         assertEquals("preset-policy-2", linkCaptor.getAllValues().getFirst().getPostId());
+        assertEquals("role-analyst", linkCaptor.getAllValues().get(2).getRoleId());
+        assertEquals("preset-policy-4", linkCaptor.getAllValues().get(2).getPostId());
+        assertEquals(PolicyTypes.MANAGEMENT, linkCaptor.getAllValues().get(2).getPostType());
         verify(store).grantObject(new ObjectGrant("preset-policy-2",
                 new ObjectTarget("d", Kind.ENTRY, "browser/browser-data"), Verb.ENTER, null));
+        for (String operation : DomainDefaultObjectGrants.userManagementOperations()) {
+            verify(store).grantManagementOperation("d", "preset-policy-4", operation);
+        }
     }
 
     private static Set<String> readStrings(com.fasterxml.jackson.databind.JsonNode array) {

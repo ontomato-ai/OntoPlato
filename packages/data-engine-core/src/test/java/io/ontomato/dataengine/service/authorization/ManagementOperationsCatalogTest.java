@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service.authorization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
@@ -75,6 +76,14 @@ class ManagementOperationsCatalogTest {
                     "member-api-keys must appear immediately after members");
             assertFalse(order.contains("records"));
 
+            var operationsById = operations.stream().collect(Collectors.toMap(
+                    ManagementOperations.Operation::id, operation -> operation));
+            for (String opId : DomainDefaultObjectGrants.userManagementOperations()) {
+                var operation = operationsById.get(opId);
+                assertNotNull(operation, "Default user management operation is not registered: " + opId);
+                assertEquals(ManagementOperations.Access.READ, operation.access(),
+                        "Default user management operation must be read-only: " + opId);
+            }
         }
     }
 }

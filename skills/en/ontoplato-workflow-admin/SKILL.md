@@ -48,7 +48,7 @@ The workflow management UI currently offers **read-only view for existing workfl
 ## Connection and prerequisites
 
 - Node.js 24+ (the bundled script uses Node built-ins only), a deployed OntoPlato instance, and a **domain administrator** account.
-- **Object `CREATE` grant prerequisite**: saving new Actions and Workflows requires `ACTION` and `WORKFLOW` `CREATE` object grants on the caller's role (if `403 CREATE_FORBIDDEN` occurs, follow `ontoplato-permission` to grant them through `/permissions/policies` `postType=3` panel operations, paired with `ontoplato-page-operator` for user confirmation inside platform conversations).
+- **Creating and editing definitions** — Follow `ontoplato-permission` to check the Action or workflow save operation in the interface permission policy. Editing an existing definition also requires edit access to that object.
 - **Business store type & class naming prerequisite**: object class names must follow the naming rules of the domain's configured business database adapter (for example, when the domain's business store is `m3`, class names must conform to its `/...` path format; SQL-style table/class names require a relational business datasource).
 - **`multiSource` reload boundary**: after saving `praxis-multisource-save` / `datasource-multi`, subsequent queries read the latest configuration; no data-engine restart is required. Use `ledger.builtin=true` for the built-in Praxis ledger so the data engine resolves and encrypts the `ontopraxis_reader_<domainId>` connection on the server on save (and masks it on read); custom ledgers still provide their own connection.
 - Below, `<this-skill>` is the directory containing this `SKILL.md`. JSON arguments accept inline JSON (`{...}`), a file path (`file.json`), or `@file.json`. Every write command supports `--dry-run` (prints the request locally without logging in, hitting the network, or mutating state).
@@ -355,7 +355,7 @@ All write commands support `--dry-run`. This client intentionally omits `run`; e
 ## 8. Hard constraints and safety rules
 
 - **Never put real passwords, tokens, or API Keys into skill files, logs, or transcripts**; use environment variables. `datasource-multi` and `praxis-multisource-save` mask common secret fields in `--dry-run`, but treat live responses and logs as sensitive.
-- Organizations, roles, grants, and workflows are **live domain data**: confirm before deleting, deactivating, or temporarily assigning roles, and clean up immediately after verification.
+- Organizations, roles, grants and workflows are **live domain data**. Only delete, deactivate or temporarily assign roles as explicitly requested. Revert temporary changes after verification.
 - Published `Action` code is frozen; `Workflow` drafts carry no grants until activated; active workflows must be deactivated before deletion.
 - `domain-create` requires an explicit `adminPassword` (encrypted via the instance's login public key); the platform no longer ships a default password.
 - Never bypass `caseScoped` or Case-only Action protection by adding direct role-level grants; execute only through `decide-item` on the current WorkItem as its assigned principal.

@@ -9,7 +9,6 @@ import {
   isApplicationPanelUse, isFrameConversationEntry, isNativeApplicationEntry,
   type ApplicationEntryResolution, type ApplicationPanelUse, type PanelUseRef, type ProductPanel,
 } from "@ontomato/contracts/product-panels";
-import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import type { ScheduledApplicationsStatus } from "../scheduling/trigger-panel-reads";
 import type { PoolClient } from "pg";
 import { getPostgresPool, qualifiedTable } from "../../infrastructure/postgres";
@@ -27,7 +26,7 @@ import { readRegisteredPanelEntry, requirePanelEntry, withPanelReadRegistration 
 import { parseStoredDefinition } from "./definition-diagnostics";
 import { bundledPanelProjectionIds, panelDefinition } from "./render-definitions";
 import { readBundledPanelProjections } from "./bundled-projections";
-import { readPanelDomainComponents, readProjectionComponent } from "./component-catalogue";
+import { readPanelDomainComponents, requireProjectionComponentUse } from "./component-catalogue";
 import { findObjectDetailPanelId } from "./object-detail";
 import { panelStateKey, type PanelStatePathKey } from "./personal-state-key";
 
@@ -289,19 +288,7 @@ async function resolveMemberPath<Root extends PanelPathRoot>(
     if (target.kind === "projection") {
       if (!isFinal) unavailable();
       const projection = parseStoredDefinition(productProjectionSchema, candidate ?? currentProductRecord(row!, false), "Projection");
-      const component = isDomainComponentId(projection.componentId)
-        ? await readProjectionComponent(projection.componentId, undefined, {
-          domainId: projection.domainId, credentials: viewer, client,
-          componentUsable: collectUse && (row => collectUse("component", row) ?? undefined),
-        }) : undefined;
-      if (isDomainComponentId(projection.componentId) && !component)
-        throw new HttpError(404, "The registered component is unavailable", "COMPONENT_UNAVAILABLE");
-      if (!isDomainComponentId(projection.componentId)) {
-        const builtin = { id: projection.componentId, domainId: null, ownerId: null };
-        if (!collectUse?.("component", builtin)) {
-          await requireCurrentDefinitionUse("component", builtin, owner.domainId, viewer);
-        }
-      }
+      const component = await requireProjectionComponentUse(owner, viewer, projection, client, collectUse);
       return { kind: "projection" as const, projection, panel, member, keys, trail, component };
     }
     if ("itemKey" in segment && segment.itemKey !== undefined) {
@@ -343,7 +330,7 @@ export async function readNestedPanel(
   const member = placement.trail.at(-1)!.member;
   const projectionsForRender = bundleForRender && (source.kind === "registered" || source.kind === "frame");
   const [domainComponents, projections] = await Promise.all([
-    readPanelDomainComponents({ domainId, credentials }, manifest.components),
+    readPanelDomainComponents({ domainId, viewerDomainId: owner.domainId, credentials }, manifest.components),
     projectionsForRender ? readBundledPanelProjections(owner, credentials, bundledPanelProjectionIds(
       placement.panel, "fromPlatform" in member.target ? entryInputs : member.inputs,
     )) : undefined,

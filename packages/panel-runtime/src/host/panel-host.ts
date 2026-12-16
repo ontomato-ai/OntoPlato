@@ -23,6 +23,7 @@ import {
   type ProductPanelReadRequest, type ProductPanelReadResponse,
 } from "@ontomato/contracts/panel-host";
 import { panelModuleSpecifiers } from "@ontomato/contracts/panel-module";
+import type { PanelTemplateComponents } from "@ontomato/contracts/domain-component-runtime";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import {
   EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader,
@@ -318,7 +319,7 @@ export function platformPanelHost(
   let initialContent = initialPanel && initialPanel.panel.id === use.panelId ? initialPanel : null;
   let lastPanel: ProductPanel | undefined;
   let mountBundle: MountProjectionBundle | undefined;
-  let panelDomainComponents: Record<string, import("@ontomato/contracts/domain-components").DomainComponentRuntime> | undefined;
+  let panelDomainComponents: PanelTemplateComponents | undefined;
   let sourceReconciled = false;
   const nestedSnapshots = new Set<() => Promise<void>>();
   return {
@@ -526,7 +527,7 @@ export function framePanelHost(
   let readInitialFrame = initialFrame;
   let lastPanel: ProductPanel | undefined;
   let mountBundle: MountProjectionBundle | undefined;
-  let frameDomainComponents: Record<string, import("@ontomato/contracts/domain-components").DomainComponentRuntime> | undefined;
+  let frameDomainComponents: PanelTemplateComponents | undefined;
   let sourceReconciled = false;
   const nestedSnapshots = new Set<() => Promise<void>>();
   return {
@@ -672,7 +673,7 @@ export function builtinFramePanelHost(
   let readInitialFrame = initialFrame;
   let lastPanel: ProductPanel | undefined;
   let mountBundle: MountProjectionBundle | undefined;
-  let frameDomainComponents: Record<string, import("@ontomato/contracts/domain-components").DomainComponentRuntime> | undefined;
+  let frameDomainComponents: PanelTemplateComponents | undefined;
   let sourceReconciled = false;
   return {
     async source() {

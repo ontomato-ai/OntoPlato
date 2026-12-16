@@ -13,4 +13,4 @@ export {
   type ManagerTextParams,
 } from "./request";
 export { createActionsClient, type ActionExecution, type ActionsClient } from "./actions";
-export { createMetricViewsClient, metricViewsKey, type MetricViewRead, type MetricViewsClient } from "./metric-views";
+export { createMetricViewsClient, type MetricViewRead, type MetricViewsClient } from "./metric-views";

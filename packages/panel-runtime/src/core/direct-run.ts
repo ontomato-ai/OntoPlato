@@ -1,5 +1,7 @@
-import { createApp, h, provide, type App } from "vue";
+import { createApp, h, provide, type App, type Component } from "vue";
 import { ID_INJECTION_KEY } from "element-plus/es/hooks/use-id/index.mjs";
+import { parseComponentReference } from "@ontomato/contracts/component-reference";
+import type { PanelTemplateComponents } from "@ontomato/contracts/domain-component-runtime";
 import { isPanelMountCancelledError, PanelMountCancelledError } from "./direct-host";
 import * as panelEntry from "../panel-entry";
 import { getPanelSdkCatalog } from "../sdk-catalog";
@@ -10,6 +12,9 @@ import { mountDirectPanel, type DirectPanelMount, type DirectPanelMountOptions }
 import DirectProjection, { directMountKey } from "./direct-projection";
 import type { PanelComponent, PanelMount } from "./panel-api";
 import { prepareTemplateComponents } from "./template-components";
+import { componentPackageReader } from "./platform-requests";
+import { revalidateComponentPackageReleases } from "./component-packages";
+import { unavailableTemplateComponent } from "./unavailable-template-component";
 
 /*
  * A panel written with code, run in the platform's own document (big main's ruling, 2026-11-20): reviewed code runs
@@ -65,8 +70,41 @@ function assertMountHostsConnected(overlayRoot: HTMLElement | undefined, popperR
   }
 }
 
+type TemplateComponentRegistration = PanelTemplateComponents[string];
+
+/** The approved runtime registration for a template component ID, refused when the key or package reference does not match it. */
+function templateComponentRegistration(componentId: string, registration: TemplateComponentRegistration | undefined): TemplateComponentRegistration | undefined {
+  if (!registration || registration.componentId !== componentId) return undefined;
+  const reference = parseComponentReference(componentId);
+  if ("packageRef" in registration) {
+    return (reference.source === "platform-package" || reference.source === "domain-package") && reference.packageRef === registration.packageRef
+      ? registration
+      : undefined;
+  }
+  return reference.source === "domain-component" ? registration : undefined;
+}
+
+/** Loads one approved `manifest.components` member; a missing key is not even read. */
+async function loadTemplateComponent(localName: string, componentId: string, port: DirectPanelComponentPort): Promise<Component> {
+  const registration = templateComponentRegistration(componentId, port.panelDomainComponents?.[componentId]);
+  if (!registration) return unavailableTemplateComponent(localName);
+  try {
+    const component = "packageRef" in registration
+      ? await getPanelSdkCatalog().componentFor(componentId, componentPackageReader(port.requests))
+      : await port.loadDomainComponent?.(registration);
+    if (!component) throw new Error(`Panel component '${localName}' ('${componentId}') has no runtime`);
+    return component;
+  } catch (reason: unknown) {
+    return unavailableTemplateComponent(localName, reason instanceof Error ? reason.message : String(reason));
+  }
+}
+
 /** Mounts a panel's component into the host's element, as the run of a directly rendered panel. */
 async function mountDirectPanelComponent(component: PanelComponent, port: DirectPanelComponentPort): Promise<PanelMount> {
+  // A newly used panel checks the release selected now; simultaneous members still share that one batched resolution,
+  // and an unchanged digest reuses the release's already rewritten modules, resources and styles. A nested panel belongs
+  // to the use whose outer mount already started that check, so it does not split the package's batch again.
+  if (!port.memberPath?.length) revalidateComponentPackageReleases();
   const overlayRoot = port.run.overlayRoot;
   const popperRoot = port.run.windowOverlayRoot ?? port.run.overlayRoot;
   assertMountHostsConnected(overlayRoot, popperRoot);
@@ -78,13 +116,9 @@ async function mountDirectPanelComponent(component: PanelComponent, port: Direct
   const sdkCatalog = getPanelSdkCatalog();
   const [installTemplateComponents, loadedDomainComponents] = await Promise.all([
     prepareTemplateComponents(typeof root === "function" ? undefined : root.template, sdkCatalog.baseComponents, sdkCatalog.elementComponents),
-    Promise.all(declaredDomainComponents.map(async ([localName, componentId]) => {
-      const runtime = port.panelDomainComponents?.[componentId];
-      if (!runtime || !port.loadDomainComponent) {
-        throw new Error(`Panel component '${localName}' ('${componentId}') is unavailable`);
-      }
-      return [localName, await port.loadDomainComponent(runtime)] as const;
-    })),
+    Promise.all(declaredDomainComponents.map(async ([localName, componentId]) =>
+      [localName, await loadTemplateComponent(localName, componentId, port)] as const,
+    )),
     port.preloadComponentIds?.length ? sdkCatalog.preloadCatalogueComponents(port.preloadComponentIds) : Promise.resolve(),
   ]);
   assertMountHostsConnected(overlayRoot, popperRoot);

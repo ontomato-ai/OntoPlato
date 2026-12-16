@@ -1,5 +1,6 @@
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { DomainComponentRuntime } from "@ontomato/contracts/domain-components";
+import type { PanelTemplateComponents } from "@ontomato/contracts/domain-component-runtime";
 import { effectScope, h, ref, watch, type Component, type Ref, type VNode, type Slots } from "vue";
 import type { PanelManifest, PanelMemberPath } from "@ontomato/contracts/panel-manifest";
 import type { ProductPanelNestedReadRequest } from "@ontomato/contracts/panel-host";
@@ -13,8 +14,7 @@ import { type PanelMessages, type ProductProjectionRenderResponse } from "@ontom
 import type { PanelCandidateOperationSource } from "@ontomato/contracts/panel-host";
 import { panelHumanOperations, type PanelOperationUse } from "./human-operations";
 import type { PlatformRequests } from "./platform-objects";
-import { readComponentPackage, readProjectionForRender } from "./platform-requests";
-import type { ComponentPackageResponse } from "@ontomato/contracts/component-packages";
+import { componentPackageReader, readProjectionForRender } from "./platform-requests";
 import { createPanelText } from "./text";
 import { checkPanelValue, type PanelFieldValue } from "./state";
 import PanelMember from "./PanelMember.vue";
@@ -39,7 +39,7 @@ export interface DirectPanelMountOptions extends Pick<DirectPanelInstanceOptions
   readProjection?(id: string, options?: DirectProjectionReadOptions): Promise<ProductProjectionRenderResponse>;
   loadDomainComponent?(runtime: DomainComponentRuntime): Promise<Component>;
   /** Author-registered components declared in `manifest.components`, keyed by component ID. */
-  panelDomainComponents?: Readonly<Record<string, DomainComponentRuntime>>;
+  panelDomainComponents?: PanelTemplateComponents;
   /** Built-in SDK projection component IDs already known from bundled/cached definitions to preload before mount. */
   preloadComponentIds?: readonly string[];
   /** Registered placement, including the application frame root when applicable. */
@@ -129,14 +129,7 @@ export function mountDirectPanel(options: DirectPanelMountOptions): DirectPanelM
         if (!runtime || !options.loadDomainComponent) throw new Error(`Component '${projection.componentId}' has no runtime for this projection`);
         return options.loadDomainComponent(runtime);
       },
-      // Each package is read once for this run: a deployment selects one release of it at a time.
-      readComponentPackage: (() => {
-        const read = new Map<string, Promise<ComponentPackageResponse>>();
-        return (name: string) => {
-          if (!read.has(name)) read.set(name, readComponentPackage(requests, name));
-          return read.get(name)!;
-        };
-      })(),
+      readComponentPackage: componentPackageReader(requests),
       pageKey: run.pageKey,
       url: () => address.value,
       label: run.label,

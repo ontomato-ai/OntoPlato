@@ -34,7 +34,7 @@ import type { FirstPublicationAccess } from "@ontomato/contracts/object-publicat
 import { config } from "../config/application";
 import { environment } from "../config/environment";
 import { isQueryRuntimeGrant, type AssistantCredentials } from "../utils/assistant-credentials";
-import { BackendResponseError, backendPost, buildBackendHeaders } from "../utils/backend-client";
+import { BackendResponseError, backendPost, backendPostStream, buildBackendHeaders } from "../utils/backend-client";
 import { HttpError } from "../utils/errors";
 
 const MAX_CACHE_ENTRIES = 1024;
@@ -94,7 +94,13 @@ function ownerHeaders(credentials: AssistantCredentials): Record<string, string>
   });
 }
 
-async function postStorage(
+export function postStorageAsset(path: string, body: unknown, credentials: AssistantCredentials) {
+  return backendPostStream("product-storage-asset", config.dataQuery.baseUrl + path, body, {
+    headers: ownerHeaders(credentials), retries: 1,
+  });
+}
+
+export async function postStorage(
   operation: string,
   path: string,
   body: unknown,

@@ -767,7 +767,7 @@ public class AuthorizationPolicies {
     public static boolean builtinProduct(Kind kind, String id) {
         return switch (kind) {
             case PANEL, PROJECTION -> io.ontomato.dataengine.service.BuiltinProductIds.isReserved(id);
-            case COMPONENT -> !id.startsWith("domain-component:");
+            case COMPONENT -> io.ontomato.dataengine.service.ComponentReferences.isPlatformComponent(id);
             default -> false;
         };
     }

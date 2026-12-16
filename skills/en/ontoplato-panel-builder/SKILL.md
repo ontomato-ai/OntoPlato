@@ -20,10 +20,11 @@ panel type <id> [--read <name>]                                            # Ins
 panel projections [--component <id>] [--object-type <typeId>] [--q <text>] # Find reusable projections
 panel scaffold <type> <new-dir>                                            # Generate catalog + detail page scaffold
 panel check <dir>                                                          # Validate source, declarations, styles, and bindings online/offline
-component list | read <id> | register <dir> [--revision <n>]               # Manage custom domain components
+component list [--search <text>] [--offset <n>] [--limit <n>]              # Query the unified component catalogue (all 4 sources, full componentId & ports)
+component read <id> | register <dir> [--revision <n>]                      # Read or register individual domain components
 ```
 
-There is no `sdk list` and no top-level `read ObjectType`. For data-free `<sdk-*>` primitives and `--sdk-*` theme tokens, run `sdk read docs/components/ui-primitives.md` and `sdk read docs/components/theme-tokens.md`; `sdk read docs/reference.md` is the full API manual on demand.
+Always pick components from `component list` (or the SDK docs) and **copy the returned full `componentId` verbatim** (for example `@ontomato/sdk:ObjectList`, `charts:Pie`, `domain-package:charts:Pie`, or `domain-component:<uuid>`)—never hand-write source prefixes, domain IDs, versions, or digests. There is no `sdk list` and no top-level `read ObjectType`. For data-free `<sdk-*>` primitives and `--sdk-*` theme tokens, run `sdk read docs/components/ui-primitives.md` and `sdk read docs/components/theme-tokens.md`; `sdk read docs/reference.md` is the full API manual on demand.
 
 ## What you want to do → where to look
 

@@ -20,10 +20,11 @@ panel type <id> [--read <name>]                                            # 查
 panel projections [--component <id>] [--object-type <typeId>] [--q <text>] # 查找可复用投影
 panel scaffold <type> <new-dir>                                            # 生成目录页 + 详情页脚手架
 panel check <dir>                                                          # 离线/在线校验源码、声明、样式与绑定
-component list | read <id> | register <dir> [--revision <n>]               # 管理自定义域组件
+component list [--search <text>] [--offset <n>] [--limit <n>]              # 查询统一组件目录（四来源完整 componentId 与端口声明）
+component read <id> | register <dir> [--revision <n>]                      # 读取或登记自定义域单件组件
 ```
 
-没有 `sdk list`，也没有顶层 `read ObjectType`。`<sdk-*>` 无数据界面件与 `--sdk-*` 主题变量见 `sdk read docs/components/ui-primitives.md` 与 `sdk read docs/components/theme-tokens.md`；`sdk read docs/reference.md` 为完整 API 手册，按需查阅。
+选用组件时先通过 `component list`（或 SDK 文档）选定条目，**原样复制返回的完整 `componentId`**（如 `@ontomato/sdk:ObjectList`、`charts:Pie`、`domain-package:charts:Pie`、`domain-component:<uuid>`），不要手写来源前缀、域号、版本或摘要。没有 `sdk list`，也没有顶层 `read ObjectType`。`<sdk-*>` 无数据界面件与 `--sdk-*` 主题变量见 `sdk read docs/components/ui-primitives.md` 与 `sdk read docs/components/theme-tokens.md`；`sdk read docs/reference.md` 为完整 API 手册，按需查阅。
 
 ## 你想做什么 → 去哪看
 

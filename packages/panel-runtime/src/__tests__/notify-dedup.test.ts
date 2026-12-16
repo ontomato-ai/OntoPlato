@@ -74,7 +74,10 @@ describe("direct panel notify without Element Plus grouping", () => {
       navigate: async () => undefined,
       read: async () => { throw new Error("unused"); },
       readProjection: async () => { throw new Error("unused"); },
-      readComponentPackage: async () => { throw new Error("unused"); },
+      readComponentPackage: {
+        resolve: async () => { throw new Error("unused"); },
+        asset: async () => { throw new Error("unused"); },
+      },
       nested: async () => { throw new Error("unused"); },
     });
   }

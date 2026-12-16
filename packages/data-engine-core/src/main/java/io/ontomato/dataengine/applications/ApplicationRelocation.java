@@ -158,10 +158,29 @@ public final class ApplicationRelocation {
         if (sourceRoot != null && !sourceRoot.isBlank()) {
             var normalizedRoot = sourceRoot.endsWith("/") ? sourceRoot.substring(0, sourceRoot.length() - 1) : sourceRoot;
             if (tail.equals(normalizedRoot)) return "";
-            if (tail.startsWith(normalizedRoot + "/")) tail = tail.substring(normalizedRoot.length() + 1);
+            if (tail.startsWith(normalizedRoot + "/")) {
+                tail = tail.substring(normalizedRoot.length() + 1);
+            } else {
+                var namespaceRoot = applicationNamespaceRoot(normalizedRoot);
+                if (namespaceRoot != null) {
+                    if (tail.equals(namespaceRoot)) return "";
+                    if (tail.startsWith(namespaceRoot + "/")) {
+                        tail = tail.substring(namespaceRoot.length() + 1);
+                    }
+                }
+            }
         }
         while (tail.startsWith("/")) tail = tail.substring(1);
         while (tail.endsWith("/")) tail = tail.substring(0, tail.length() - 1);
         return tail;
+    }
+
+    private static String applicationNamespaceRoot(String normalizedRoot) {
+        var prefix = "/applications/";
+        if (!normalizedRoot.startsWith(prefix)) return null;
+        var rest = normalizedRoot.substring(prefix.length());
+        var slash = rest.indexOf('/');
+        if (slash <= 0) return null;
+        return prefix + rest.substring(0, slash);
     }
 }

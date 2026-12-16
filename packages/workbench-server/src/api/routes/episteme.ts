@@ -3,7 +3,7 @@ import { allowedAgents } from "../../services/assistant/authorization";
 import { listAgentDefinitions, saveAgentDefinitionSnapshot } from "../../services/assistant/definitions";
 import { listKnowledgeNotifications } from "../../services/episteme/subscriptions";
 import { connectorOptions, syncConnector } from "../../services/episteme/connectors";
-import { knowledgeAnswerRequestSchema } from "@ontomato/contracts/episteme";
+import { knowledgeAnswerRequestSchema, knowledgeChunkingSchema, knowledgeRetrievalSchema } from "@ontomato/contracts/episteme";
 import { answerKnowledge, readKnowledgeDataset } from "../../services/episteme/answer";
 import { exportCapabilityProposal, generateKnowledgeProposals } from "../../services/episteme/proposals";
 import { editKnowledgeArticle, evaluateKnowledge, generateKnowledgeArticle } from "../../services/episteme/derived";
@@ -17,6 +17,9 @@ import { configuration, callerHeaders, praxisRequest, listIngestions, epistemePo
 import { epistemeError, versionProcessingError } from "../../services/episteme/errors";
 import { epistemeSearchSchema, epistemeMetadataSchema } from "../../services/episteme/schemas";
 import { config } from "../../config/application";
+import { parseEvidence } from "../../services/episteme/parse-evidence";
+import { knowledgeHash } from "../../services/episteme/passages";
+import { randomUUID } from "node:crypto";
 import { previewKnowledgePage } from "../../services/episteme/document-parser";
 import { compareKnowledgeVersions, type DiffPassage } from "../../services/episteme/version-diff";
 
@@ -175,6 +178,78 @@ epistemeRouter.post("/actions/:operation", wrap(async (req, res) => {
   const key = z.string().min(1).max(200).parse(req.header("Idempotency-Key"));
   res.json(await knowledgeAction(caller(req), String(req.params.operation), payload, key));
 }));
+epistemeRouter.post("/preview", wrap(async (req, res) => {
+  const current = caller(req);
+  await readUploadFiles(req, res, current.credentials.locale);
+  const metadata = epistemeMetadataSchema.parse(JSON.parse(req.body.metadata));
+  const spaces = await queryKnowledge(current, "space", eq("id", metadata.space_id));
+  if (spaces.length !== 1) throw new HttpError(404, "Knowledge space unavailable");
+  if (spaces[0].scope_type === "scenario" || spaces[0].access_role === "reader" || !(await configuration(current)).actions.register)
+    throw new HttpError(403, "Document preview requires knowledge contribution permission");
+  const files = req.files as Express.Multer.File[];
+  if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024)
+    throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale);
+  if (files.length > 1 && metadata.chunking?.corrections?.length) throw new HttpError(400, "Review corrections one document at a time");
+  const results = [];
+  for (const file of files) {
+    const parsed = await parseEvidence(file.buffer, readableFilename(file.originalname), {
+      id: "preview", documentId: "preview", spaceId: metadata.space_id, domainId: current.domainId,
+      fileHash: knowledgeHash(file.buffer), parseRevision: 1, chunking: metadata.chunking,
+    }, current.credentials.locale);
+    results.push({ filename: readableFilename(file.originalname), quality: parsed.quality,
+      passages: previewPassages(parsed.passages), truncated: parsed.passages.length > 100 });
+  }
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ results });
+}));
+
+function previewPassages(passages: Awaited<ReturnType<typeof parseEvidence>>["passages"]) {
+  return passages.slice(0, 100).map(({ text, kind, location }) => ({ text: text.slice(0, 16000), kind, location }));
+}
+
+async function sourceVersion(current: EpistemeCaller, documentId: string, versionId?: string) {
+  const [document] = await queryKnowledge(current, "document", eq("id", documentId));
+  if (!document) throw new HttpError(404, "Document unavailable");
+  const id = versionId ?? String(document.current_version_id);
+  const [version] = await queryKnowledge(current, "version", eq("id", id));
+  if (!version || version.document_id !== documentId) throw new HttpError(404, "Version unavailable");
+  const response = await fetch(config.dataQuery.baseUrl + "/episteme/files/" + encodeURIComponent(id), { headers: callerHeaders(current) });
+  if (!response.ok) throw new HttpError(response.status, "Source unavailable");
+  return { document, version, bytes: Buffer.from(await response.arrayBuffer()) };
+}
+
+epistemeRouter.post("/documents/:id/preview", wrap(async (req, res) => {
+  const chunking = knowledgeChunkingSchema.parse(req.body.chunking);
+  const current = caller(req), source = await sourceVersion(current, String(req.params.id), z.string().optional().parse(req.body.version_id));
+  const result = await parseEvidence(source.bytes, String(source.version.filename), {
+    id: "preview", documentId: String(source.document.id), spaceId: String(source.document.space_id), domainId: current.domainId,
+    fileHash: knowledgeHash(source.bytes), parseRevision: 1, chunking,
+  }, current.credentials.locale);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ results: [{ filename: source.version.filename, quality: result.quality, passages: previewPassages(result.passages), truncated: result.passages.length > 100 }] });
+}));
+epistemeRouter.post("/documents/:id/reprocess", wrap(async (req, res) => {
+  const chunking = knowledgeChunkingSchema.parse(req.body.chunking);
+  const current = caller(req), source = await sourceVersion(current, String(req.params.id), z.string().optional().parse(req.body.version_id));
+  const result = await uploadKnowledge(current, source.bytes, String(source.version.filename), {
+    ...source.document, document_id: source.document.id, chunking, activate: req.body.activate !== false,
+  }, z.string().min(1).max(200).parse(req.header("Idempotency-Key")), true);
+  res.status(202).json({ results: [result] });
+}));
+epistemeRouter.post("/versions/:id/retry-enhancement", wrap(async (req, res) => {
+  const current = caller(req);
+  const [version] = await queryKnowledge(current, "version", eq("id", String(req.params.id)));
+  if (!version) throw new HttpError(404, "Version unavailable");
+  res.json(await knowledgeAction(current, "submit-extracted", { document_id: version.document_id, version_id: version.id,
+    extract: true, retry_enhancement: true }, randomUUID()));
+}));
+epistemeRouter.post("/index/status", wrap(async (req, res) => {
+  res.json(await epistemePost(caller(req), "index/status", { space_id: z.string().min(1).parse(req.body.space_id) }));
+}));
+epistemeRouter.post("/index/rebuild", wrap(async (req, res) => {
+  res.json(await epistemePost(caller(req), "index/rebuild", { space_id: z.string().min(1).parse(req.body.space_id) }));
+}));
+
 epistemeRouter.post("/upload", wrap(async (req, res) => {
   const current = caller(req);
   await readUploadFiles(req, res, current.credentials.locale);
@@ -182,6 +257,7 @@ epistemeRouter.post("/upload", wrap(async (req, res) => {
   if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale);
   const metadata = epistemeMetadataSchema.parse(JSON.parse(req.body.metadata));
   const key = z.string().min(1).max(200).parse(req.header("Idempotency-Key"));
+  if (files.length > 1 && metadata.chunking?.corrections?.length) throw new HttpError(400, "Review corrections one document at a time");
   if (metadata.document_id && files.length !== 1) throw epistemeError(400, "KNOWLEDGE_NEW_VERSION_SINGLE_FILE", current.credentials.locale);
   const results = [];
   for (const [index, file] of files.entries()) {
@@ -219,8 +295,8 @@ epistemeRouter.get("/facts/:retrievalId/:datasetId", wrap(async (req, res) => {
 }));
 
 epistemeRouter.post("/evaluation/:id/run", wrap(async (req, res) => {
-  const input = z.object({ space_id: z.string().min(1) }).strict().parse(req.body);
-  res.json(await evaluateKnowledge(caller(req), input.space_id, z.string().uuid().parse(req.params.id)));
+  const input = z.object({ space_id: z.string().min(1), retrieval: knowledgeRetrievalSchema.optional() }).strict().parse(req.body);
+  res.json(await evaluateKnowledge(caller(req), input.space_id, z.string().uuid().parse(req.params.id), undefined, input.retrieval));
 }));
 epistemeRouter.post("/articles/generate", wrap(async (req, res) => {
   const input = z.object({
@@ -348,9 +424,9 @@ epistemeRouter.post("/reextract", wrap(async (req, res) => {
   const { workflowId } = await configuration(current);
   const payloads = [
     { document_id: item.document_id, version_id: item.version_id, parse_revision: version.parse_revision, parse_source: true },
-    { document_id: item.document_id, version_id: item.version_id, extract: true, reextract: true, model_hash: item.model_hash },
     { document_id: item.document_id, version_id: item.version_id },
     { document_id: item.document_id, version_id: item.version_id, revision: document.revision, activate: true },
+    { document_id: item.document_id, version_id: item.version_id, extract: true, reextract: true, model_hash: item.model_hash },
   ];
   const inputs = Object.fromEntries(payloads.map((payload, index) => [`s${index + 1}`, {
     document_id: item.document_id, payload: JSON.stringify(payload), idempotency_key: `${key}:reextract:s${index + 1}`,

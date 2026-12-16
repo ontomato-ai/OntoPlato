@@ -1,4 +1,6 @@
 <style>
+  .model-layer-control { width: 148px; flex-shrink: 0; }
+
   .attrs-page {
     min-width: 0;
     container: attrs-page / inline-size;
@@ -117,6 +119,7 @@
   }
 </style>
 <div id="app">
+  <div hidden aria-hidden="true"><projection slot="ownerHeader"></projection></div>
   <section ref="rootRef" class="attrs-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('attr.description')">
       <template #actions>
@@ -128,6 +131,9 @@
     </page-header>
     <div class="attrs-catalog sdk-table-page-body">
       <div class="attrs-toolbar">
+          <sdk-select class="model-layer-control" :model-value="modelLayer" :aria-label="t('modelLayer.label')" :title="modelLayerHint" @update:model-value="setModelLayer">
+            <sdk-option v-for="option in modelLayerOptions" :key="option.value" :label="option.label" :value="option.value"></sdk-option>
+          </sdk-select>
         <sdk-input
           class="attrs-search"
           v-model="search"

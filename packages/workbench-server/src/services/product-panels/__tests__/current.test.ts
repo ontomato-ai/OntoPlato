@@ -157,7 +157,7 @@ vi.mock("../../app-builder/access", () => ({ assertAppBuilderAccess: async () =>
 vi.mock("../definition-stream", () => ({ notifyProductDefinitionChanged: mocks.notify }));
 import { normalizeErrorBody } from "../../../utils/error-normalizer";
 import { parsePlatformErrorBody } from "@ontomato/contracts/error-body";
-import { readCurrentPanel, readCurrentProjection, readCurrentProjectionRecords, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../current";
+import { requireDirectPanelMember, readCurrentPanel, readCurrentProjection, readCurrentProjectionRecords, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../current";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 import { readNestedPanel } from "../member-path";
 
@@ -782,4 +782,14 @@ it("localizes application panel reference and projection agent validation refusa
     message: zhAgentErr.message,
     params: { projectionId: "proj-bad-agent", field: "conversationEntry.target", agentId: "missing-agent" },
   });
+});
+
+it("refuses a fixed operation member when its projection is usable but its component is not", async () => {
+  await seedProjection();
+  mocks.decide.mockImplementation((r: ObjectDecisionRequest) => "save" in r || r.target.id !== projectionInput.componentId);
+  const panel = productPanelInputSchema.parse({
+    name: "Member", description: "", visibility: "domain", content: { html: "<div></div>" },
+    manifest: { state: {}, members: { summary: { target: { projectionId: "x" } } } },
+  });
+  await expect(requireDirectPanelMember(owner, credentials, panel, "summary")).rejects.toMatchObject({ status: 403 });
 });

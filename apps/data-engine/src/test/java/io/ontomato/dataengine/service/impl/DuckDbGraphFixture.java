@@ -19,11 +19,11 @@ final class DuckDbGraphFixture {
     final DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig(), new JdbcProps());
     final JSONObject rule = JSON.parseObject("""
             {"classlist":["pump"],"classDef":[
-              {"className":"pump","inStarChart":true,"attrs":[
+              {"className":"pump","attrs":[
                 {"name":"code","type":"varchar","primaryKey":true},
                 {"name":"name","type":"varchar","bizzkey":true},
                 {"name":"tank_code","type":"varchar"}]},
-              {"className":"tank","inStarChart":true,"attrs":[{"name":"id","type":"varchar","primaryKey":true}]}],
+              {"className":"tank","attrs":[{"name":"id","type":"varchar","primaryKey":true}]}],
              "relationship_rule":{"feeds":{"fromclass":"pump","toclass":"tank",
                "fromField":"tank_code","toField":"id","desc":"feeds"}}}
             """);

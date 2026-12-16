@@ -2,6 +2,13 @@ import { createHash } from "node:crypto";
 import AdmZip from "adm-zip";
 import { z } from "zod";
 import type { ApplicationRelocationPlan } from "@ontomato/contracts/application-catalogue";
+import {
+  componentPackageRefSchema,
+  componentReferenceIdSchema,
+  isDomainOwnedComponent,
+  parseComponentPackageRef,
+  parseComponentReference,
+} from "@ontomato/contracts/component-reference";
 import { createPlatformErrorBody } from "@ontomato/contracts/error-body";
 import { workspaceFileSchema, WORKSPACE_FILE_BYTES, WORKSPACE_TOTAL_BYTES, type WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { extractPanelReferenceEdges, extractProjectionReferenceEdges, type ReferenceTargetKind } from "@ontomato/contracts/product-reference-edges";
@@ -9,11 +16,31 @@ import { isApplicationAssetSourcePath } from "@ontomato/contracts/application-as
 import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { decodeWorkspaceFileBytes } from "../application-assets/validate";
-import { parseApplicationSource, serializeApplicationSource, isManagedApplicationSourcePath, detectConflictMarkers, type ParsedApplicationSource } from "./source-codec";
+import {
+  APPLICATION_SOURCE_FILE,
+  PANELS_SOURCE_DIR,
+  PROJECTIONS_SOURCE_DIR,
+  canonicalJsonString,
+  decodeFileText,
+  detectConflictMarkers,
+  isManagedApplicationSourcePath,
+  parseApplicationSource,
+  type ParsedApplicationSource,
+} from "./source-codec";
 
 const manifestPath = "ontoplato-package.json";
+export const UNCONFIRMED_IMPORT_PREFIX = "unconfirmed:";
+const componentDependencySourceSchema = z.enum(["sdk", "platform-package", "domain-package", "domain-component"]);
+export type ComponentDependencySource = z.infer<typeof componentDependencySourceSchema>;
+export type PackageDependencyKind = ReferenceTargetKind | "COMPONENT_PACKAGE";
+
 const fileEntry = z.object({ path: workspaceFileSchema.shape.path, sha256: z.string().regex(/^[a-f0-9]{64}$/), size: z.number().int().nonnegative() }).strict();
-const dependencySchema = z.object({ kind: z.string(), id: z.string() }).strict();
+const dependencySchema = z.object({
+  kind: z.string(),
+  id: z.string(),
+  source: componentDependencySourceSchema.optional(),
+  locations: z.array(z.string().min(1)).min(1).optional(),
+}).strict();
 const packageManifest = z.object({
   format: z.literal("ontoplato-application"), version: z.literal(1),
   name: z.string().min(1).max(200),
@@ -23,10 +50,125 @@ const packageManifest = z.object({
 }).strict();
 export type PackageSdk = z.infer<typeof packageManifest>["sdk"];
 export type PackageSource = Extract<ParsedApplicationSource, { kind: "panel-app" }>;
-export interface PackageDependency { kind: ReferenceTargetKind; id: string }
+export interface PackageDependency {
+  kind: PackageDependencyKind;
+  id: string;
+  source?: ComponentDependencySource;
+  locations?: string[];
+}
+export interface UnconfirmedImportReference {
+  kind: "component" | "package";
+  location: string;
+  raw: string;
+  originalId: string;
+  source: ComponentDependencySource;
+}
 export interface InspectedApplicationPackage { manifest: z.infer<typeof packageManifest>; files: WorkspaceFile[]; source: PackageSource; dependencies: PackageDependency[] }
 const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const managed = (name: string) => isManagedApplicationSourcePath(name) || isApplicationAssetSourcePath(name);
+
+export function toUnconfirmedImportRef(originalId: string): string {
+  if (parseUnconfirmedImportRef(originalId, "component") || parseUnconfirmedImportRef(originalId, "package")) {
+    return originalId;
+  }
+  return `${UNCONFIRMED_IMPORT_PREFIX}${originalId}`;
+}
+
+export function parseUnconfirmedImportRef(value: string, kind: "component" | "package"): string | null {
+  if (!value.startsWith(UNCONFIRMED_IMPORT_PREFIX)) return null;
+  const original = value.slice(UNCONFIRMED_IMPORT_PREFIX.length);
+  if (kind === "package") {
+    return componentPackageRefSchema.safeParse(original).success && parseComponentPackageRef(original).scope === "domain"
+      ? original
+      : null;
+  }
+  return componentReferenceIdSchema.safeParse(original).success && isDomainOwnedComponent(original)
+    ? original
+    : null;
+}
+
+export function isDomainRelativeComponentRef(componentId: string): boolean {
+  return isDomainOwnedComponent(componentId);
+}
+
+export function isDomainRelativePackageRef(packageRef: string): boolean {
+  return parseComponentPackageRef(packageRef).scope === "domain";
+}
+
+/** Scans managed application source files for unconfirmed imported domain references. */
+export function findUnconfirmedImportReferences(files: readonly WorkspaceFile[]): UnconfirmedImportReference[] {
+  const found: UnconfirmedImportReference[] = [];
+  const parseJson = (file: WorkspaceFile): Record<string, unknown> | null => {
+    try {
+      const value = JSON.parse(decodeFileText(file));
+      return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+    } catch {
+      return null;
+    }
+  };
+  for (const file of files) {
+    if (file.path === APPLICATION_SOURCE_FILE) {
+      const doc = parseJson(file);
+      const delivery = doc?.delivery;
+      const packages = delivery && typeof delivery === "object" && !Array.isArray(delivery)
+        ? (delivery as { packages?: unknown }).packages
+        : undefined;
+      if (Array.isArray(packages)) {
+        for (const item of packages) {
+          if (typeof item !== "string") continue;
+          const originalId = parseUnconfirmedImportRef(item, "package");
+          if (!originalId) continue;
+          found.push({
+            kind: "package",
+            location: `${APPLICATION_SOURCE_FILE}#delivery.packages`,
+            raw: item,
+            originalId,
+            source: "domain-package",
+          });
+        }
+      }
+      continue;
+    }
+    if (/^projections\/[^/]+\.json$/.test(file.path)) {
+      const doc = parseJson(file);
+      if (typeof doc?.componentId === "string") {
+        const originalId = parseUnconfirmedImportRef(doc.componentId, "component");
+        if (originalId) {
+          found.push({
+            kind: "component",
+            location: file.path,
+            raw: doc.componentId,
+            originalId,
+            source: parseComponentReference(originalId).source,
+          });
+        }
+      }
+      continue;
+    }
+    if (/^panels\/[^/]+\/panel\.json$/.test(file.path)) {
+      const doc = parseJson(file);
+      const manifest = doc?.manifest;
+      const components = manifest && typeof manifest === "object" && !Array.isArray(manifest)
+        ? (manifest as { components?: unknown }).components
+        : undefined;
+      if (components && typeof components === "object" && !Array.isArray(components)) {
+        for (const [tag, value] of Object.entries(components)) {
+          if (typeof value !== "string") continue;
+          const originalId = parseUnconfirmedImportRef(value, "component");
+          if (!originalId) continue;
+          found.push({
+            kind: "component",
+            location: `${file.path}#manifest.components.${tag}`,
+            raw: value,
+            originalId,
+            source: parseComponentReference(originalId).source,
+          });
+        }
+      }
+    }
+  }
+  return found.sort((a, b) => a.location.localeCompare(b.location) || a.originalId.localeCompare(b.originalId));
+}
 
 function packageRefusal(
   locale: string | undefined,
@@ -51,28 +193,80 @@ function packageRefusal(
 
 export function packageDependencies(source: PackageSource): PackageDependency[] {
   const included = new Set([...source.panels.map(row => `PANEL:${row.id}`), ...source.projections.map(row => `PROJECTION:${row.id}`)]);
-  const dependencies = new Map<string, PackageDependency>();
-  const add = (kind: ReferenceTargetKind, id: string) => {
-    if (!included.has(`${kind}:${id}`)) dependencies.set(`${kind}:${id}`, { kind, id });
+  const dependencies = new Map<string, { kind: PackageDependencyKind; id: string; source?: ComponentDependencySource; locations: Set<string> }>();
+  const add = (kind: PackageDependencyKind, id: string, depSource?: ComponentDependencySource, location?: string) => {
+    const key = `${kind}:${id}`;
+    if (included.has(key)) return;
+    let entry = dependencies.get(key);
+    if (!entry) {
+      entry = { kind, id, ...(depSource ? { source: depSource } : {}), locations: new Set() };
+      dependencies.set(key, entry);
+    } else if (depSource && !entry.source) {
+      entry.source = depSource;
+    }
+    if (location) entry.locations.add(location);
   };
-  for (const id of source.application.delivery?.packages ?? []) add("COMPONENT", id);
+  const addComponentRef = (componentId: string, location: string) => {
+    const ref = parseComponentReference(componentId);
+    add("COMPONENT", componentId, ref.source, location);
+    if (ref.source === "platform-package" || ref.source === "domain-package") {
+      add("COMPONENT_PACKAGE", ref.packageRef, ref.source, location);
+    }
+  };
+  for (const pkgRef of source.application.delivery?.packages ?? []) {
+    const parsedRef = componentPackageRefSchema.parse(pkgRef);
+    const { scope } = parseComponentPackageRef(parsedRef);
+    add("COMPONENT_PACKAGE", parsedRef, scope === "domain" ? "domain-package" : "platform-package", `${APPLICATION_SOURCE_FILE}#delivery.packages`);
+  }
   if (source.application.framePanelId) add("PANEL", source.application.framePanelId);
   for (const use of source.application.panelUses) {
     if ("panelId" in use) add("PANEL", use.panelId);
     if (use.defaultAgent) add("AGENT", use.defaultAgent.kind === "id" ? use.defaultAgent.id : `preset:${use.defaultAgent.agentKind}`);
   }
-  for (const panel of source.panels) for (const edge of extractPanelReferenceEdges(panel.input)) add(edge.targetKind, edge.targetId);
-  for (const projection of source.projections) for (const edge of extractProjectionReferenceEdges(projection.input)) add(edge.targetKind, edge.targetId);
+  for (const panel of source.panels) {
+    for (const [tag, componentId] of Object.entries(panel.input.manifest.components ?? {})) {
+      addComponentRef(componentId, `${PANELS_SOURCE_DIR}/${panel.id}/panel.json#manifest.components.${tag}`);
+    }
+    for (const edge of extractPanelReferenceEdges(panel.input)) {
+      if (edge.targetKind === "COMPONENT") continue;
+      add(edge.targetKind, edge.targetId);
+    }
+  }
+  for (const projection of source.projections) {
+    addComponentRef(projection.input.componentId, `${PROJECTIONS_SOURCE_DIR}/${projection.id}.json`);
+    for (const edge of extractProjectionReferenceEdges(projection.input)) {
+      if (edge.targetKind === "COMPONENT") continue;
+      add(edge.targetKind, edge.targetId);
+    }
+  }
   for (const id of source.application.delivery?.panels ?? []) add("PANEL", id);
   for (const id of source.application.delivery?.projections ?? []) add("PROJECTION", id);
   for (const id of source.application.delivery?.agents ?? []) add("AGENT", id);
   for (const skill of source.application.delivery?.skills ?? []) add("SKILL", typeof skill === "string" ? skill : JSON.stringify(skill));
-  return [...dependencies.values()].sort((a, b) => `${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`));
+  return [...dependencies.values()]
+    .map(({ kind, id, source: depSource, locations }): PackageDependency => ({
+      kind,
+      id,
+      ...(depSource ? { source: depSource } : {}),
+      ...(locations.size > 0 ? { locations: [...locations].sort() } : {}),
+    }))
+    .sort((a, b) => `${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`));
 }
 
 function sourceOf(files: WorkspaceFile[], locale?: string): PackageSource {
   if (detectConflictMarkers(files).length) {
     packageRefusal(locale, "APPLICATION_PACKAGE_CONFLICTS", "packageConflicts");
+  }
+  const unconfirmed = findUnconfirmedImportReferences(files);
+  if (unconfirmed.length > 0) {
+    const first = unconfirmed[0]!;
+    const params = { location: first.location, componentId: first.originalId };
+    const message = tForLocale(locale, "panels.appBuilder.componentDependencyUnconfirmed", params);
+    throw new HttpError(409, message, "COMPONENT_DEPENDENCY_UNCONFIRMED", params, {
+      localized: true,
+      params,
+      problem: createPlatformErrorBody({ code: "COMPONENT_DEPENDENCY_UNCONFIRMED", message, params }),
+    });
   }
   const source = parseApplicationSource(files, locale);
   if (source.kind !== "panel-app") {
@@ -224,13 +418,23 @@ export function applyPackageRelocation(
     return next === content ? match : `${quote}${next}${quote}`;
   });
 
+  const relocatedDelivery = plan.delivery ?? source.application.delivery;
+  const delivery = relocatedDelivery
+    ? {
+        ...relocatedDelivery,
+        packages: relocatedDelivery.packages.map(pkg =>
+          isDomainRelativePackageRef(pkg) ? toUnconfirmedImportRef(pkg) : pkg,
+        ),
+      }
+    : undefined;
+
   const relocatedUsesById = new Map(plan.panelUses.map(use => [use.id, use]));
   const application = {
     ...source.application,
     entry: plan.entry,
     initialOpenEntryIds: plan.initialOpenEntryIds,
     ...(plan.framePanelId ? { framePanelId: plan.framePanelId } : {}),
-    ...(plan.delivery ? { delivery: plan.delivery } : {}),
+    ...(delivery ? { delivery } : {}),
     panelUses: source.application.panelUses.map(use => {
       const relocated = relocatedUsesById.get(use.id);
       if (!relocated) throw new Error(`Missing relocated entry '${use.id}' in relocation plan`);
@@ -249,16 +453,58 @@ export function applyPackageRelocation(
     if (!nextId) throw new Error(`Missing relocated panel ID for '${row.id}' in relocation plan`);
     const input = rewrite(row.input);
     input.visibility = "private";
+    if (input.manifest?.components && typeof input.manifest.components === "object") {
+      input.manifest = {
+        ...input.manifest,
+        components: Object.fromEntries(
+          Object.entries(input.manifest.components as Record<string, string>).map(([tag, componentId]) => [
+            tag,
+            isDomainRelativeComponentRef(componentId) ? toUnconfirmedImportRef(componentId) : componentId,
+          ]),
+        ),
+      };
+    }
     for (const key of ["html", "module", "style"] as const) {
       if (input.content[key]) input.content[key] = rewriteCode(input.content[key]);
     }
-    return { id: nextId, revision: 0, input };
+    return { id: nextId, input };
   });
   const projections = source.projections.map(row => {
     const nextId = plan.projectionIdMap[row.id];
     if (!nextId) throw new Error(`Missing relocated projection ID for '${row.id}' in relocation plan`);
-    return { id: nextId, revision: 0, input: { ...rewrite(row.input), visibility: "private" } };
+    const input = rewrite(row.input);
+    input.visibility = "private";
+    if (typeof input.componentId === "string" && isDomainRelativeComponentRef(input.componentId)) {
+      input.componentId = toUnconfirmedImportRef(input.componentId);
+    }
+    return { id: nextId, input };
   });
 
-  return serializeApplicationSource({ kind: "panel", appId, application, panels, projections, assets: source.assets });
+  const files: WorkspaceFile[] = [
+    { path: APPLICATION_SOURCE_FILE, encoding: "utf8", content: canonicalJsonString(application) },
+  ];
+  for (const { id, input } of [...panels].sort((a, b) => a.id.localeCompare(b.id))) {
+    const dir = `${PANELS_SOURCE_DIR}/${id}`;
+    const descriptor = {
+      name: input.name,
+      description: input.description,
+      visibility: input.visibility,
+      ...(input.template !== undefined && { template: input.template }),
+      ...(input.theme !== undefined && { theme: input.theme }),
+      manifest: input.manifest,
+      ...(input.content.messages !== undefined && { content: { messages: input.content.messages } }),
+    };
+    files.push({ path: `${dir}/panel.json`, encoding: "utf8", content: canonicalJsonString(descriptor) });
+    files.push({ path: `${dir}/panel.html`, encoding: "utf8", content: input.content.html });
+    if (input.content.module !== undefined) files.push({ path: `${dir}/panel.mjs`, encoding: "utf8", content: input.content.module });
+    if (input.content.style !== undefined) files.push({ path: `${dir}/panel.css`, encoding: "utf8", content: input.content.style });
+    if (input.content.recipes !== undefined) files.push({ path: `${dir}/recipes.md`, encoding: "utf8", content: input.content.recipes });
+  }
+  for (const { id, input } of [...projections].sort((a, b) => a.id.localeCompare(b.id))) {
+    files.push({ path: `${PROJECTIONS_SOURCE_DIR}/${id}.json`, encoding: "utf8", content: canonicalJsonString(input) });
+  }
+  for (const asset of [...(source.assets ?? [])].sort((a, b) => a.path.localeCompare(b.path))) {
+    files.push({ path: asset.path, encoding: "base64", content: asset.bytes.toString("base64") });
+  }
+  return files.sort((a, b) => a.path.localeCompare(b.path));
 }

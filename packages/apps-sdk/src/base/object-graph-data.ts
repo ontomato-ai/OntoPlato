@@ -16,6 +16,8 @@ export interface GraphRecords {
   readonly nodes: readonly GraphCanvasNode[];
   readonly links: readonly GraphCanvasEdge[];
   readonly loading: boolean;
+  readonly forbidden: boolean;
+  readonly forbiddenReason: string | null;
   readonly error: string | null;
   /** Non-blocking notice explaining that relations cannot be viewed when `edges` is forbidden while nodes stay readable. */
   readonly edgesNotice: string | null;
@@ -97,21 +99,22 @@ export function useGraphRecords(
     const n = nodesCollection.state.value;
     const e = edgesCollection.state.value;
     if (n.status === "loading" || e.status === "loading") {
-      return { nodes: [], links: [], loading: true, error: null, edgesNotice: null, coverageNotice: null, isPartialGraph: false };
+      return { nodes: [], links: [], loading: true, forbidden: false, forbiddenReason: null, error: null, edgesNotice: null, coverageNotice: null, isPartialGraph: false };
     }
     if (n.status === "forbidden") {
-      return { nodes: [], links: [], loading: false, error: t("platform.dataForbidden"), edgesNotice: null, coverageNotice: null, isPartialGraph: false };
+      const reason = n.reason?.trim() || null;
+      return { nodes: [], links: [], loading: false, forbidden: true, forbiddenReason: reason, error: null, edgesNotice: null, coverageNotice: null, isPartialGraph: false };
     }
     if (n.status === "error") {
-      return { nodes: [], links: [], loading: false, error: n.error.message || t("platform.errorGenericFallback"), edgesNotice: null, coverageNotice: null, isPartialGraph: false };
+      return { nodes: [], links: [], loading: false, forbidden: false, forbiddenReason: null, error: n.error.message || t("platform.errorGenericFallback"), edgesNotice: null, coverageNotice: null, isPartialGraph: false };
     }
     if (e.status === "error") {
-      return { nodes: [], links: [], loading: false, error: e.error.message || t("platform.errorGenericFallback"), edgesNotice: null, coverageNotice: null, isPartialGraph: false };
+      return { nodes: [], links: [], loading: false, forbidden: false, forbiddenReason: null, error: e.error.message || t("platform.errorGenericFallback"), edgesNotice: null, coverageNotice: null, isPartialGraph: false };
     }
     const edgesForbidden = e.status === "forbidden";
     const edgesNotice = edgesForbidden ? t("platform.graphEdgesForbidden") : null;
     if (n.status !== "ready" || (e.status !== "ready" && e.status !== "empty" && !edgesForbidden)) {
-      return { nodes: [], links: [], loading: false, error: null, edgesNotice, coverageNotice: null, isPartialGraph: Boolean(edgesNotice) };
+      return { nodes: [], links: [], loading: false, forbidden: false, forbiddenReason: null, error: null, edgesNotice, coverageNotice: null, isPartialGraph: Boolean(edgesNotice) };
     }
     const nodeRecords = nodesCollection.rows.value as readonly PanelRecord[];
     const edgeRecords = e.status === "ready" ? (edgesCollection.rows.value as readonly PanelRecord[]) : [];
@@ -137,6 +140,8 @@ export function useGraphRecords(
         nodes,
         links,
         loading: false,
+        forbidden: false,
+        forbiddenReason: null,
         error: null,
         edgesNotice,
         coverageNotice,
@@ -147,6 +152,8 @@ export function useGraphRecords(
         nodes: [],
         links: [],
         loading: false,
+        forbidden: false,
+        forbiddenReason: null,
         error: reason instanceof Error ? reason.message : String(reason),
         edgesNotice: null,
         coverageNotice: null,

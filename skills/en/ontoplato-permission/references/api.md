@@ -1,12 +1,14 @@
 # API Reference
 
-This file describes APIs with member protection locks, organization-shared relative scopes, and position deletion alongside its own grants. Check the actual response contracts of the target deployment. Required capabilities: general user batch interfaces, organization grant lists, memberships in multiple organizations without a primary/secondary distinction, and readable parameter row conditions. Verify relevant interfaces according to the task: new organization snapshots include `grantScopes`, members include `locked`, and no longer contain `primaryOrg/manual/synced`; `account` elements in the new parameter catalog include `reference/type` (legacy versions were strings). When returned shapes or entry points do not match, report version discrepancies rather than converting them into legacy write requests with differing semantics. All paths are forwarded via the frontend: `<envUrl>/api/data-query<path in table below>`; use an authorized OntoPlato environment.
+Paths below are relative to the ontology service. Use the current identity and the endpoints relevant to the task. Send JSON bodies. Read `data` for standard responses and check `kind` for panel operation receipts.
 
 Read as needed: for user batch/keys see "General User and Credential APIs", for tree and affiliation see "Organizational Structure and Members", for positions and scopes see "Organization Grants and Positions", and for attributes and DSL see the subsequent eponymous sections. General interfaces only execute explicit commands; for company source synchronization see the eponymous section at the end of this document, which does not alter general command semantics.
 
 ## Connection and Identity
 
-Use an authorized OntoPlato environment and intra-domain administrative identity with the request header `tk`. Reuse existing valid tokens directly when available; otherwise, first call `GET /sso/publicKey` on the target instance (unauthenticated; also forwarded via gateway `GET /api/auth/publicKey`) to retrieve the deployment's X.509 SPKI Base64 public key at `data.publicKey`, then RSA-encrypt both `loginCode` and `password` before submitting `POST /sso/doLogin` with `domainId`. RSA uses PKCS#1 v1.5, UTF-8 input, and Base64 output; OAEP or plaintext must not be used. Each deployment generates its own ephemeral RSA-2048 key pair on startup; if a submission returns `success:false` with `data:"AUTH_KEY_EXPIRED"`, refresh `GET /sso/publicKey` and retry once.
+Inside the platform use Node.js `fetch`. Append the path directly to `ONTOMATO_ONTOLOGY_URL`, set the `X-Ontomato-Callback-Credential` header to `ONTOMATO_EXECUTION_CALLBACK` and send `Content-Type: application/json` for JSON. Reuse the initiator’s identity without logging in again or printing credentials. Check the user and domain with `GET /user/getCur`.
+
+Outside the platform use `<envUrl>/api/data-query` with an existing domain `tk` or `X-API-Key` header. For interactive login, get `data.publicKey` (X.509 SPKI Base64) from `GET /sso/publicKey`. Encrypt `loginCode` and `password` separately using RSA PKCS#1 v1.5, UTF-8 and Base64 and send them with `domainId` to `POST /sso/doLogin`. On `AUTH_KEY_EXPIRED`, refresh the key and retry once.
 
 Wrap `data.publicKey` as PEM (`-----BEGIN PUBLIC KEY-----\n<publicKey>\n-----END PUBLIC KEY-----`), then use Node's `crypto.publicEncrypt({key, padding: crypto.constants.RSA_PKCS1_PADDING}, Buffer.from(value, "utf8")).toString("base64")` to generate the ciphertext. Use credentials in memory only; do not print ciphertext, passwords, or tokens in command output or delivery artifacts.
 
@@ -24,13 +26,14 @@ The request body is JSON. HTTP non-2xx or response `success:false` indicates fai
 | Superadmin global account search | POST `/user/searchGlobalAccounts` | `{"keyword":"Zhang","pageNum":1,"pageSize":50}`; page items contain id/loginCode/userName/enabled/domains; domain-free `superAdmin` only; pagination structure described below |
 | Available parameter catalog | GET `/user/getPermissionAttributeNames` | `data` is `{account:[params],custom:[params]}`, where params are `{name, reference, type}`; see next section |
 | Data field metadata | POST `/admin/getMetas` | `{}`; read classes and fields in `data.classDef` |
-| Policy list | POST `/post/getPostInfoPage` | Same pagination format; `postType=1` management ops, `postType=2` business data, `postType=3` entrypoints & objects |
+| Policy list | POST `/post/getPostInfoPage` | Same pagination. Search with `cdt` and match the exact name and returned type (1 interface, 2 business data, 3 entry and object) |
 | Single policy profile | POST `/post/getPostById` | `{"id":"POLICY_ID"}` |
-| Interface function group catalog | GET `/platform/governance/policy-configuration/management-catalog` | Returns owner-declared function groups (`groupId`, localized name, supported `levels`, operation count, and operation details) |
-| Policy interface function groups | POST `/platform/governance/policy-configuration/management` | `{"policyId":"POLICY_ID"}`; returns granted `{groupId, access}` entries on a `postType=1` policy |
-| Replace policy interface groups | POST `/platform/governance/policy-configuration/management/replace` | `{"policyId":"POLICY_ID","groups":[{"groupId":"members","access":"READ"}]}`; replaces the full set |
+| Interface operation catalog | GET `/platform/governance/policy-configuration/management-catalog` | Read `id`, `label`, `access` and `endpoints` from `data.groups[].operations[]`. Groups are for discovery only |
+| Granted interface operations | POST `/platform/governance/policy-configuration/management` | `{"policyId":"POLICY_ID"}` returns an array of granted operation ID strings |
+| Replace interface operations | POST `/platform/governance/policy-configuration/management/replace` | `{"policyId":"POLICY_ID","managementOperations":["workflow.save","actions.save"]}` supplies the full desired set |
 | Policy row/column rules | POST `/platform/governance/policy-configuration/data` | `{"policyId":"POLICY_ID"}`; `data` is an array of rules |
-| Policy object grants | POST `/platform/governance/policy-configuration/objects` | `{"policyId":"POLICY_ID"}`; returns all entrypoint and object grants on a `postType=3` policy |
+| Policy object grants | POST `/platform/governance/policy-configuration/objects` | `{"policyId":"POLICY_ID"}` returns grant rows identified by `target.kind`, `target.id`, `verb` and `scope` |
+| Policy usage | POST `/panel/governance/policies/usage` | `{"id":"POLICY_ID"}` returns attached `roles` and affected `userCount` |
 | Role list | POST `/role/getRoleInfoPage` | Same pagination format |
 | Role associated policies | POST `/role/getRolePosts` | `{"id":"ROLE_ID"}`; returns array of relations; read `postId` |
 | Role directly associated users | POST `/role/getRoleUsers` | `{"id":"ROLE_ID"}`; returns array of relations; read `userId` |
@@ -371,7 +374,7 @@ Organization shared grants and position grants uniformly use `grant/save` descri
 | Delete policy | POST `/post/deleteById` | `{"id":"POLICY_ID"}`; does not equal deleting organizations or positions |
 | Delete one row/column config | POST `/platform/governance/policy-configuration/data/delete` | `{"id":"CONFIG_RECORD_ID"}`; read to locate first; cannot use resource name instead of record ID |
 
-Permission policies fall into three types (`PolicyTypes`): interface permission policies (`postType=1`, granting explicit highest level `READ` or `CHANGE` per owner-declared function group, where `CHANGE` satisfies `READ` in mixed groups), business data policies (`postType=2`, configuring row/field rules per domain class with `fullData=1` for full business data access), and entrypoint & object policies (`postType=3`, granting specific entrypoints and their associated panels, projections, components, agents, Actions, and metrics). After reading the original complete set, add or remove only explicit items for this run; do not grant callers all interfaces or administrator roles just to configure organizational scopes. Multiple policy/rule requests do not constitute a single overall transaction; read back actual state after failures.
+Check usage before changing an existing policy. If a grant for one role would affect others through a shared policy, select or create a policy specific to the intended role. To create one, use `/post/saveOrUpdate` as above with the appropriate `postType` and read the ID from `data`. Save grants first and bind roles as needed. Separate requests take effect independently. Read back actual state after a failure.
 
 ## Result Verification
 
@@ -389,24 +392,43 @@ Conditions with substituted values appear in `rowPermissions`. In shared organiz
 
 When valid credentials and query authorization of target ordinary members are available, verification can be conducted via the query entry point actually used by that member. When using the question-answering interface, call `POST /abcHarness` with request `{"question":"Verification question"}`; the response is SSE, requiring full consumption of events and data result verification—do not rely solely on connection 200. Administrator configuration tokens cannot impersonate target member query tokens. Without target credentials, explicitly declare that only configuration read-back and backend permission views were verified.
 
-## Managing Entrypoint and Object Policies (`postType=3`)
+## Interface permissions
 
-Entrypoint and object policies (`postType=3`) control which UI entrypoints a role can enter, as well as `CREATE`, `VIEW`, `USE`, `EDIT`, and `EXECUTE` grants on objects such as `ACTION`, `WORKFLOW`, `AGENT`, `METRIC`, `APPLICATION`, `PANEL`, `PROJECTION`, `COMPONENT`, `READ_FUNCTION`, `WRITE_FUNCTION`, and `TRIGGER`.
+Use `postType=1`. Look up the operation catalog, add or remove the requested IDs from the current list, replace the complete set using the table above and read it back. Read and change operations are independent. Creating and saving Actions, workflows and agents use `actions.save`, `workflow.save` and `agents.save`, respectively. Editing an existing definition also requires edit access to that object.
 
-**Important boundary:**
+## Entry and object permissions
 
-- Changing entrypoint and object grants is a human-confirmed write operation and **does not expose a direct data-engine write endpoint for external CLIs or domain-admin tokens** (data-engine routes `/authorization/policies/{entry-roots,entries:grant,access:inspect}` are internal workbench-service RPCs and return `403 Workbench service authorization is required` if called directly with a user token).
-- Official paths to manage `postType=3` grants:
-  1. **Governance UI page or in-platform page operations**: open `/permissions/policies` (Permissions → Permission policies; policy detail route `/permissions/policies/detail?selected=<policyId>`), select the target `postType=3` policy, check entries directly in the application tree on the **Entries** tab (checking brings in runtime-called objects, unchecking revokes exclusive objects with Undo, and Save commits once; live gaps beside checked entries can be filled via **Fill** / `permissionPolicies.fillEntryGaps`), and filter by kind / search by name on the single **Objects** tab to edit object tiers and creatable object kinds (inside platform conversations, pair with `ontoplato-page-operator` to fill forms and request explicit user confirmation).
-  2. **Unified Permissions tab on every object detail page**: panels, projections, base components, applications, agents, metric views, read/write functions, actions, workflows, and task triggers all expose the unified **Permissions** tab (`ObjectPermissions`, read `objectPermissions`, operation `permissionPolicies.changeObjectPermission`) to view author / platform built-in explanations, toggle domain-wide access, add to policies, change tiers, or remove from policies. The application detail **Permissions** tab also shows entry admission and links directly to the policy **Entries** tab. Legacy `/api/product-{applications|panels|projections}/{id}/{grants,domain-grant}` and pending-grant endpoints have been removed.
-- **Supporting operations available directly via data-engine APIs**:
-  1. **Create or reuse a `postType=3` policy and attach it to a role**:
-     - Create a policy with `POST /post/saveOrUpdate`: `{"id":null,"postName":"Object Capability Policy","postType":3,"fullData":0,"postDesc":"Purpose","parentId":"0","sort":0}`, reading response `data` as `policyId`.
-     - Read existing bindings with `POST /role/getRolePosts` (`{"id":"<roleId>"}`), merge existing `postId` values with the new `policyId`, and save via `POST /role/addRolePostRlt` (replace semantics).
-  2. **Read back existing object grants on a policy**: call `POST /platform/governance/policy-configuration/objects` with `{"policyId":"<policyId>"}` to inspect the object grants currently attached to that policy.
-- **Rules when configuring grants on `/permissions/policies`**:
-  - `CREATE` grants for object kinds (`ACTION`, `WORKFLOW`, `AGENT`, etc.) apply at the kind level without an instance ID or data scope;
-  - `EXECUTE` grants on an `ACTION` require the Action to be `PUBLISHED` and specify an execution scope (`all`, or scoped to `self_organization` / `self_subtree` / `self_descendants` / `initiated_by_self` / `assigned_to_self`). An Action appears in App Builder's `panel type` / type-table and becomes executable by roles or `ObjectForm` only after this grant is in place.
+Use `postType=3`. Call `POST /panel/governance/policies/save` directly as the current user (requires `authorization.policies.change`). Use the existing policy ID as `id`. Submit only the fields being changed. Each submitted field replaces its **entire set for this policy**. Omitted fields remain unchanged. Success returns `kind: "success"` and `data.id`. Report refusals without switching to internal workbench authorization endpoints.
+
+### Actions
+
+1. Read the policy’s object grants as above. Locate a published Action by name with `POST /action/queryList` and `{"status":"PUBLISHED"}`, or look it up by ID with `POST /action/queryById` and `{"id":"ACTION_ID"}`. Preserve distinct scopes for the same Action.
+2. For each `EXECUTE` row with `target.kind=ACTION`, map `target.id` and `scope.kind` to `actionId` and `scopeKind`. For restricted scopes, also preserve `scope.className` and `scope.field` as `className` and `field`. Apply the requested change and submit `actionGrants`. This example retains an organization-scoped expense approval and adds permission to publish across all records.
+
+```json
+{
+  "id": "policy-id",
+  "actionGrants": [
+    {"actionId":"approve-id","scopeKind":"self_organization","className":"Expense","field":"department"},
+    {"actionId":"publish-id","scopeKind":"all"}
+  ]
+}
+```
+
+3. Use `all` only for an explicit all-records grant. For `self_organization`, `self_subtree`, `self_descendants`, `initiated_by_self` or `assigned_to_self`, use the Action target class and the corresponding organization or account field. If the requested scope cannot be expressed, explain why and keep the scope unchanged.
+4. Edit access is independent. Omit `actionEditGrants` when only execution changes. To change editing, build `actionEditGrants` from all `ACTION` rows with `EDIT`, keyed by Action ID with value `"edit"`. To revoke, remove only the specified items from the relevant set. Read the grants back and compare Action, permission and scope without executing a business Action.
+
+### Other objects and entries
+
+For each changed kind, submit the complete map keyed by object ID. Use each object’s highest granted tier in lowercase.
+
+| Field | Tiers in ascending order |
+| --- | --- |
+| `panelGrants`, `projectionGrants`, `componentGrants`, `metricGrants`, `readFunctionGrants`, `triggerGrants` | `use`, `edit` |
+| `agentGrants` | `use`, `view`, `edit` |
+| `applicationGrants`, `workflowGrants`, `writeFunctionGrants` | `edit` |
+
+For entry admission alone, merge the `ENTER` grants for `ENTRY` into the complete `entryIds` array. To grant a usable page with its dependencies, use `ontoplato-page-operator` to edit and save entries at `/permissions/policies/detail?selected=<policyId>` so the workbench calculates dependency changes. For an existing entry with missing dependencies, use the page’s Fill operation. Verify the entry and its dependencies after saving.
 
 ## Directory Plugin Synchronization
 

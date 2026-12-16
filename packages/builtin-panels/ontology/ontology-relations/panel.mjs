@@ -1,11 +1,29 @@
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { mountPanel, panelAddress, usePanelContext, usePanelNarrow, usePanelOutput } from "@ontomato/sdk/panel";
 
 const DETAIL_PATH = "/ontology/relations/detail";
 
 await mountPanel({
   setup() {
-    const { instance, navigate, t } = usePanelContext();
+    const { instance, navigate, t, confirmLeaveUnsaved } = usePanelContext();
+
+    // UI scopes stay separate; record metadata restores the layer of an existing deep link.
+    watch(() => instance.state.values.value.modelLayer, value => {
+      if (value !== "business" && value !== "knowledge") instance.state.set("modelLayer", "business");
+    }, { immediate: true, flush: "sync" });
+    const modelLayer = computed(() => instance.state.values.value.modelLayer ?? "business");
+    const modelLayerOptions = computed(() => ["business", "knowledge"].map(value => ({
+      value, label: t(`modelLayer.${value}`),
+    })));
+    const modelLayerHint = computed(() => t(`modelLayer.${modelLayer.value}Hint`));
+    async function setModelLayer(value) {
+      if (!["business", "knowledge"].includes(value) || value === modelLayer.value) return;
+      if (instance.dirty() && confirmLeaveUnsaved) {
+        if (!await confirmLeaveUnsaved()) return;
+        instance.forms.discardAll();
+      }
+      instance.state.setState({ modelLayer: value, creating: null });
+    }
     const rootRef = ref(null);
     const narrow = usePanelNarrow(rootRef);
     const dialogWidth = computed(() => (narrow.value ? "94%" : "540px"));
@@ -58,6 +76,7 @@ await mountPanel({
     }
 
     return {
+      modelLayer, modelLayerOptions, modelLayerHint, setModelLayer,
       rootRef, dialogWidth,
       countText, search, creating, createDialog,
       open, startCreate, cancelCreate, onSaved, onDiscarded,

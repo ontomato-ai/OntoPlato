@@ -1,3 +1,4 @@
+import { componentPackageRefSchema, componentReferenceIdSchema } from "./component-reference";
 import { z } from "zod";
 import { componentIdSchema, DOMAIN_COMPONENT_PREFIX, isDomainComponentId, productCurrentIdParamsSchema } from "./product-record-id";
 
@@ -16,3 +17,10 @@ export const domainComponentRuntimeSchema = z.object({
   source: domainComponentSourceSchema,
 }).strict();
 export type DomainComponentRuntime = z.infer<typeof domainComponentRuntimeSchema>;
+
+/** Only permitted template members are present. Installed code is fetched by its own authenticated reader. */
+export const panelTemplateComponentsSchema = z.record(componentReferenceIdSchema, z.union([
+  domainComponentRuntimeSchema,
+  z.object({ componentId: componentReferenceIdSchema, packageRef: componentPackageRefSchema }).strict(),
+]));
+export type PanelTemplateComponents = z.infer<typeof panelTemplateComponentsSchema>;

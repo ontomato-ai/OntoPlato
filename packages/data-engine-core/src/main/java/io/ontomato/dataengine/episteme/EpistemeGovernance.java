@@ -2,7 +2,7 @@ package io.ontomato.dataengine.episteme;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
-import io.ontomato.dataengine.applications.ApplicationCatalog;
+import io.ontomato.dataengine.applications.ApplicationEntryEvents;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.CSysPost;
@@ -15,6 +15,7 @@ import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
+import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
@@ -39,6 +40,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class EpistemeGovernance {
     public static final String OPERATOR_POLICY_NAME = "Episteme operators";
+    public static final String OPERATOR_ENTRY_ID = ApplicationEntryEvents.entryId("episteme", "episteme");
     public static final String READ_POLICY_NAME = "本体增强知识库数据读取";
 
     /** Summary of field-permission updates applied to one business-data policy during reconciliation. */
@@ -69,10 +71,12 @@ public class EpistemeGovernance {
     private final SysRoleDao roles;
     private final PostPermissionSvc dataPermissions;
     private final EpistemeActions actions;
+    private final ApplicationEntryPolicies entryPolicies;
 
     public EpistemeGovernance(PostSvc policies, SysPostDao posts, SysRolePostRltDao bindings,
             ActionAuthorization authorization, JdbcAuthorizationStore grants, SysRoleDao roles,
-            PostPermissionSvc dataPermissions, EpistemeActions actions) {
+            PostPermissionSvc dataPermissions, EpistemeActions actions,
+            ApplicationEntryPolicies entryPolicies) {
         this.policies = policies;
         this.posts = posts;
         this.bindings = bindings;
@@ -81,6 +85,7 @@ public class EpistemeGovernance {
         this.roles = roles;
         this.dataPermissions = dataPermissions;
         this.actions = actions;
+        this.entryPolicies = entryPolicies;
     }
 
     public void install(User user) {
@@ -222,17 +227,14 @@ public class EpistemeGovernance {
         Set<ObjectGrant> existing = new LinkedHashSet<>(grants.policyObjectGrants(domainId, policyId));
         List<String> enabledOperations = actions.enabledOperations();
         Set<String> enabledActionIds = new LinkedHashSet<>();
-        List<ObjectGrant> required = new ArrayList<>();
+        List<ObjectGrant> requiredActions = new ArrayList<>();
         for (String operation : enabledOperations) {
             String actionId = EpistemeActions.actionId(domainId, operation);
             enabledActionIds.add(actionId);
-            required.add(new ObjectGrant(policyId,
+            requiredActions.add(new ObjectGrant(policyId,
                     new ObjectTarget(domainId, Kind.ACTION, actionId),
                     Verb.EXECUTE, GrantScope.ALL));
         }
-        required.add(new ObjectGrant(policyId,
-                ApplicationCatalog.entryTarget(domainId, "episteme", "episteme"),
-                Verb.ENTER, null));
         Set<String> disabledActionIds = new LinkedHashSet<>();
         for (String operation : EpistemeActions.OPERATIONS) {
             String actionId = EpistemeActions.actionId(domainId, operation);
@@ -241,11 +243,17 @@ public class EpistemeGovernance {
             }
         }
         int added = 0;
-        for (ObjectGrant grant : required) {
+        for (ObjectGrant grant : requiredActions) {
             if (!existing.contains(grant)) {
                 grants.grantObject(grant);
                 added++;
             }
+        }
+        var entryResult = entryPolicies.grantEntries(domainId, policyId, Set.of(OPERATOR_ENTRY_ID));
+        added += entryResult.addedGrants();
+        if (!entryResult.missingTargets().isEmpty()) {
+            log.warn("Missing entry dependency targets while reconciling Episteme operator policy: domain={}, policyId={}, missing={}",
+                    domainId, policyId, entryResult.missingTargets());
         }
         int removed = 0;
         Set<String> removedTargets = new LinkedHashSet<>();

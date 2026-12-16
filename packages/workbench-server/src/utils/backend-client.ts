@@ -247,6 +247,16 @@ export function backendPost(
   return backendRequest(endpoint, url, "POST", options, body) as Promise<BufferedBackendResponse>;
 }
 
+/** Authenticated POST reads that return file bytes use the same transport and error handling as JSON. */
+export function backendPostStream(
+  endpoint: string,
+  url: string,
+  body: unknown,
+  options: BackendCallOptions = {},
+): Promise<Response> {
+  return backendRequest(endpoint, url, "POST", { ...options, stream: true }, body) as Promise<Response>;
+}
+
 export function backendDelete(endpoint: string, url: string, options: BackendCallOptions = {}): Promise<BufferedBackendResponse> {
   return backendRequest(endpoint, url, "DELETE", options) as Promise<BufferedBackendResponse>;
 }
@@ -302,7 +312,7 @@ async function backendRequest(
 
       await checkBackendResponse(response, options.errorDetailLimit);
       const result =
-        method === "GET" && options.stream
+        options.stream
           ? response
           : {
               text: await response.text(),

@@ -129,7 +129,7 @@ productPanelOpeningRouter.get(APPLICATION_OPEN_PATH.slice("/product-panels".leng
       const { panel, projectionIds } = root;
       const [bundled, components] = await Promise.all([
         readBundledPanelProjections(owner, credentials, projectionIds, { records: projections, componentUsable }),
-        readPanelDomainComponents({ domainId: panel.domainId, credentials, componentUsable }, panel.manifest.components),
+        readPanelDomainComponents({ domainId: panel.domainId, viewerDomainId: owner.domainId, credentials, componentUsable }, panel.manifest.components),
       ]);
       return renderPanelJson(panel, bundled, components, applicationAssets);
     };
@@ -185,7 +185,7 @@ productPanelsRouter.get("/:id", wrap(async (req, res) => {
   const [projections, domainComponents, applicationAssets] = await Promise.all([
     query.includeProjections === "1"
       ? readBundledPanelProjections(owner, credentials, bundledPanelProjectionIds(panel, use && isApplicationPanelUse(use) ? use.inputs : undefined)) : undefined,
-    panel.manifest?.components ? readPanelDomainComponents({ domainId: panel.domainId, credentials }, panel.manifest.components) : undefined,
+    panel.manifest?.components ? readPanelDomainComponents({ domainId: panel.domainId, viewerDomainId: owner.domainId, credentials }, panel.manifest.components) : undefined,
     needsAssets ? applicationAssetsStore.listManifest(owner.domainId, query.applicationId) : undefined,
   ]);
   res.type("json").send(renderPanelJson(panel, projections, domainComponents, applicationAssets));

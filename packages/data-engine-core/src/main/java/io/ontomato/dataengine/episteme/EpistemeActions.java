@@ -210,7 +210,7 @@ public class EpistemeActions implements NativeActionExecutor {
         var input = JSON.parseObject(parameters.getString("payload"));
         if ("submit-extracted".equals(operation) && input != null && input.getBooleanValue("reextract")) {
             if (!(path instanceof io.ontomato.dataengine.service.authorization.AuthorizationService.WorkflowStep step)
-                || !EpistemeWorkflow.id(user.getDomainId()).equals(step.workflowId()) || step.stepNo() != 2)
+                || !EpistemeWorkflow.id(user.getDomainId()).equals(step.workflowId()) || step.stepNo() != 4)
                 throw new IllegalArgumentException("Re-extraction requires the document ingestion workflow");
         }
         if (List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal").contains(operation)) {
@@ -249,6 +249,8 @@ public class EpistemeActions implements NativeActionExecutor {
         boolean ingestionStep = ("submit-parsed".equals(operation) && !body.getBooleanValue("queue_only"))
             || "submit-extracted".equals(operation)
             || "index".equals(operation);
+        boolean optionalEnhancement = "submit-extracted".equals(operation) && workflowRunId != null
+            && body.getBooleanValue("extract") && body.getBooleanValue("optional_enhancement") && !body.getBooleanValue("reextract");
         boolean[] stepEntered = { false };
         try {
             return transaction.execute(status -> {
@@ -291,6 +293,14 @@ public class EpistemeActions implements NativeActionExecutor {
                 return result;
             });
         } catch (RuntimeException error) {
+            if (optionalEnhancement && stepEntered[0]) {
+                String state = error instanceof org.springframework.web.server.ResponseStatusException denied
+                    && denied.getStatusCode().value() == 403 ? "restricted" : "failed";
+                int updated = failureTransaction.execute(status -> jdbc.update("UPDATE " + table(domain, "version")
+                    + " SET enhancement_state=? WHERE id=? AND document_id=? AND processing_state='indexed' AND run_ref=?",
+                    state, body.getString("version_id"), body.getString("document_id"), workflowRunId));
+                if (updated > 0) return JSONObject.of("enhancement_state", state);
+            }
             if (ingestionStep && stepEntered[0])
                 recordVersionFailure(domain, body.getString("document_id"), body.getString("version_id"),
                     error instanceof OwnerRefusal refusal ? refusal.code() : "EPISTEME_PROCESSING_FAILED");
@@ -398,14 +408,39 @@ public class EpistemeActions implements NativeActionExecutor {
 
     static JSONObject chunkingOptions(JSONObject supplied) {
         var value = supplied == null ? new JSONObject() : supplied;
-        if (!Set.of("maxLength", "overlap").containsAll(value.keySet())) throw new IllegalArgumentException("Unknown chunking option");
+        if (!Set.of("maxLength", "overlap", "strategy", "cleanWhitespace", "removeRepeatedHeaders", "corrections").containsAll(value.keySet())) throw new IllegalArgumentException("Unknown chunking option");
         int length = value.containsKey("maxLength") ? value.getIntValue("maxLength") : 1600;
         int overlap = value.containsKey("overlap") ? value.getIntValue("overlap") : 0;
         if (length < 200 || length > 16000 || overlap < 0 || overlap > 2000 || overlap >= length
             || value.containsKey("maxLength") && (!(value.get("maxLength") instanceof Number number) || number.doubleValue() != length)
             || value.containsKey("overlap") && (!(value.get("overlap") instanceof Number number) || number.doubleValue() != overlap))
             throw new IllegalArgumentException("Invalid document chunking options");
-        return JSONObject.of("maxLength", length, "overlap", overlap);
+        var normalized = JSONObject.of("maxLength", length, "overlap", overlap);
+        String strategy = value.getString("strategy");
+        if (strategy != null && !Set.of("paragraph", "parent-child").contains(strategy))
+            throw new IllegalArgumentException("Unknown knowledge chunking strategy");
+        if ("parent-child".equals(strategy)) normalized.put("strategy", strategy);
+        for (String key : List.of("cleanWhitespace", "removeRepeatedHeaders")) {
+            if (value.containsKey(key) && !(value.get(key) instanceof Boolean)) throw new IllegalArgumentException("Invalid chunking flag");
+            if (value.getBooleanValue(key)) normalized.put(key, true);
+        }
+        var corrections = value.getJSONArray("corrections");
+        if (corrections != null && !corrections.isEmpty()) {
+            if (corrections.size() > 1000) throw new IllegalArgumentException("Too many passage corrections");
+            var entries = new java.util.TreeMap<Integer, JSONObject>();
+            for (Object raw : corrections) {
+                var item = JSONObject.from(raw);
+                Integer ordinal = item.getInteger("ordinal");
+                String text = item.getString("text");
+                if (ordinal == null || ordinal < 0 || text != null && text.length() > 16000 || entries.containsKey(ordinal))
+                    throw new IllegalArgumentException("Invalid passage correction");
+                var correction = JSONObject.of("ordinal", ordinal, "exclude", item.getBooleanValue("exclude"));
+                if (text != null) correction.put("text", text);
+                entries.put(ordinal, correction);
+            }
+            normalized.put("corrections", entries.values());
+        }
+        return normalized;
     }
 
     private Object saveDocumentRelation(String domain, JSONObject body, User user) {
@@ -558,6 +593,9 @@ public class EpistemeActions implements NativeActionExecutor {
                 "image_ref", body.getBooleanValue("parse_source") ? row.getString("image_ref") : null,
                 "image_mime", body.getBooleanValue("parse_source") ? row.getString("image_mime") : null,
                 "description_state", body.getBooleanValue("parse_source") ? row.getString("description_state") : null,
+                "parent_id", body.getBooleanValue("parse_source") ? row.get("parent_id") : null,
+                "retrieval_text", body.getBooleanValue("parse_source") ? row.get("retrieval_text") : null,
+                "retrieval_enabled", body.getBooleanValue("parse_source") ? row.get("retrieval_enabled") : null,
                 "labels", doc.get("labels")));
         }
         if (doc.get("current_version_id") != null && !version.equals(doc.get("current_version_id"))) {
@@ -566,8 +604,9 @@ public class EpistemeActions implements NativeActionExecutor {
             for (var match : EpistemeLineage.match(previous, current))
                 jdbc.update("UPDATE " + table(domain, "passage") + " SET lineage_id=? WHERE id=?", match.before().get("lineage_id"), match.after().get("id"));
         }
-        jdbc.update("UPDATE " + table(domain, "version") + " SET parse_revision=?,parser_version=?,processing_state='parsed',processing_error_code=NULL,run_ref=? WHERE id=?",
-            revision, required(body, "parser_version"), required(body, "run_ref"), version);
+        jdbc.update("UPDATE " + table(domain, "version") + " SET parse_revision=?,parser_version=?,processing_state='parsed',processing_error_code=NULL,run_ref=?,quality_json=? WHERE id=?",
+            revision, required(body, "parser_version"), required(body, "run_ref"),
+            body.getBooleanValue("parse_source") ? JSON.toJSONString(body.get("quality")) : null, version);
         return JSONObject.of("version_id", version, "passages", rows.size());
     }
 
@@ -576,7 +615,10 @@ public class EpistemeActions implements NativeActionExecutor {
         var current = lockVersion(domain, required(body, "document_id"), version);
         String state = (String) current.get("processing_state");
         boolean reextract = body.getBooleanValue("reextract");
-        if (!reextract && ("extracted".equals(state) || "indexed".equals(state))) return JSONObject.of("version_id", version, "duplicate", true);
+        boolean retry = body.getBooleanValue("retry_enhancement");
+        if (retry && (!"indexed".equals(state) || !Set.of("failed", "restricted").contains(String.valueOf(current.get("enhancement_state")))))
+            throw new IllegalArgumentException("The indexed version has no failed enhancement to retry");
+        if (!reextract && !retry && ("extracted".equals(state) || "completed".equals(current.get("enhancement_state")))) return JSONObject.of("version_id", version, "duplicate", true);
         var document = one(domain, "document", required(body, "document_id"));
         if (reextract) {
             if (!"active".equals(document.get("state")) || !version.equals(document.get("current_version_id")) || !Set.of("indexed", "extracted").contains(state))
@@ -596,7 +638,7 @@ public class EpistemeActions implements NativeActionExecutor {
                 int records = jdbc.queryForObject("SELECT COUNT(*) FROM " + table(domain, kind) + " WHERE document_id=?", Integer.class, document.get("id"));
                 if (records != visible.size()) throw new IllegalArgumentException("Re-extraction requires access to all extraction records");
             }
-        } else if (!"parsed".equals(state)) throw new IllegalArgumentException("Version is not ready to extract");
+        } else if (!retry && !Set.of("parsed", "indexed").contains(state)) throw new IllegalArgumentException("Version is not ready to extract");
         String snapshot = evolution == null ? null : evolution.snapshot(domain);
         var output = extraction.extract(user, body);
         if (evolution != null && !Objects.equals(snapshot, evolution.snapshot(domain)))
@@ -609,8 +651,10 @@ public class EpistemeActions implements NativeActionExecutor {
         }
         output.put("reextract", reextract);
         var result = extracted(domain, output, user);
-        jdbc.update("UPDATE " + table(domain, "version") + " SET processing_state='extracted',processing_error_code=NULL,model_snapshot=?,run_ref=? WHERE id=?",
-            snapshot, body.getString("run_ref"), version);
+        jdbc.update("UPDATE " + table(domain, "version")
+            + " SET processing_state=CASE WHEN processing_state='indexed' THEN 'indexed' ELSE 'extracted' END,"
+            + " processing_error_code=NULL,enhancement_state='completed',model_snapshot=?,run_ref=COALESCE(?,run_ref) WHERE id=?",
+            snapshot, retry ? null : body.getString("run_ref"), version);
         if (reextract) evolution.recordChange(user, body.getString("document_id"), "reextract");
         return result;
     }
@@ -849,7 +893,10 @@ public class EpistemeActions implements NativeActionExecutor {
             String passageId = required(body, "passage_id");
             authority.require(user, "episteme_passage", passageId);
             var passage = one(domain, "passage", passageId);
-            if (!required(body, "space_id").equals(passage.get("space_id")))
+            authority.require(user, "episteme_document", String.valueOf(passage.get("document_id")));
+            if (spaceAccess != null) spaceAccess.requireEvidenceScope(user, required(body, "space_id"),
+                    String.valueOf(passage.get("document_id")), String.valueOf(passage.get("space_id")));
+            else if (!required(body, "space_id").equals(passage.get("space_id")))
                 throw new IllegalArgumentException("Feedback passage belongs to another space");
             body.put("document_id", passage.get("document_id")); body.put("labels", passage.get("labels"));
         }

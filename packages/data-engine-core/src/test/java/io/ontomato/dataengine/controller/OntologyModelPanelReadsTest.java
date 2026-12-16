@@ -128,7 +128,7 @@ class OntologyModelPanelReadsTest {
         assertEquals(List.of(relationship), scoped(panel.relationshipList(), Map.of("className", "Order")));
         assertScopeDenied(panel.relationshipList(), Map.of("className", "Customer"));
         var detail = new LinkedHashMap<>(relationship);
-        detail.put("outputs", Map.of("modelingPath", "/ontology/visual-modeling?selectedEdge=items&back=playground"));
+        detail.put("outputs", Map.of("modelingPath", "/ontology/visual-modeling?selectedEdge=items&back=playground", "modelLayer", "business"));
         assertEquals(detail, scoped(panel.relationshipRecord(), Map.of("primaryKey", "items")));
         assertScopeDenied(panel.relationshipRecord(), Map.of("primaryKey", "customer"));
         assertScopeDenied(panel.relationshipRecord(), Map.of("primaryKey", "owns"));
@@ -149,6 +149,50 @@ class OntologyModelPanelReadsTest {
         assertEquals(Map.of("rows", List.of(), "total", 3), panel.objectTypeCount().handler().read(subject, Map.of()));
         assertEquals(Map.of("rows", List.of(), "total", 6), panel.attributeCount().handler().read(subject, Map.of()));
         assertEquals(Map.of("rows", List.of(), "total", 4), panel.relationshipCount().handler().read(subject, Map.of()));
+    }
+
+    @Test
+    void modelLayerFiltersCataloguesPickersAndCountsWithinTheCallerScope() {
+        when(authorization.decide(subject, new Management("ontology-model.read"))).thenReturn(new Decision(true, null, null));
+        String lang = LocaleContextHolder.getLocale().toLanguageTag();
+        when(model.fieldLabels(lang)).thenReturn(new FieldLabels(Map.of(), Map.of(), Map.of()));
+        var business = new ObjectTypeView("Order", "Order", "", 1, 0, 0,
+                Map.of("status", "ok", "count", 1), List.of());
+        var knowledge = new ObjectTypeView("/episteme_document", "Document", "", 1, 0, 0,
+                Map.of("status", "ok", "count", 1), List.of());
+        // An arbitrary business name with the same prefix is not a built-in knowledge type.
+        var custom = new ObjectTypeView("episteme_customer", "Customer", "", 1, 0, 0,
+                Map.of("status", "ok", "count", 1), List.of());
+        when(model.objectTypes("d1", lang)).thenReturn(List.of(business, knowledge, custom));
+        when(model.attributeRows(null, "d1", lang)).thenReturn(new AttributeRows(
+                List.of(attribute("Order", "id", true, false), attribute("/episteme_document", "id", true, false)), Map.of("Order", "Order", "/episteme_document", "Document")));
+        var cross = new RelationshipView("evidence", "/episteme_document", "Order", "", "id", "id", "", "");
+        var inside = new RelationshipView("versions", "/episteme_document", "episteme_version", "", "id", "id", "", "");
+        when(model.relationships(null, "d1", lang)).thenReturn(List.of(cross, inside));
+        when(model.countMetadata("d1", List.of("/episteme_document")))
+                .thenReturn(Map.of("objectTypes", 1, "attributes", 1, "relationships", 0));
+        when(model.countMetadata("d1", List.of())).thenReturn(Map.of("objectTypes", 0, "attributes", 0, "relationships", 0));
+        var knowledgeParams = Map.<String, Object>of("modelLayer", "knowledge");
+        var businessParams = Map.<String, Object>of("modelLayer", "business");
+        var rows = (List<?>) panel.objectTypeList().handler().read(subject, knowledgeParams);
+        assertEquals(List.of("/episteme_document"), rows.stream().map(row -> ((Map<?, ?>) row).get("primaryKey")).toList());
+        assertEquals("knowledge", ((Map<?, ?>) ((Map<?, ?>) rows.getFirst()).get("outputs")).get("modelLayer"));
+        var businessRows = (List<?>) panel.objectTypeList().handler().read(subject, businessParams);
+        assertEquals(List.of("Order", "episteme_customer"), businessRows.stream().map(row -> ((Map<?, ?>) row).get("primaryKey")).toList());
+        var attrs = (List<?>) panel.attributeList().handler().read(subject, knowledgeParams);
+        assertEquals(List.of("[\"/episteme_document\",\"id\"]"), attrs.stream().map(row -> ((Map<?, ?>) row).get("primaryKey")).toList());
+        var options = (Map<?, ?>) panel.objectTypeOptions().handler().read(subject, knowledgeParams);
+        assertEquals(1, ((List<?>) options.get("options")).size());
+        var relations = (List<?>) panel.relationshipList().handler().read(subject, knowledgeParams);
+        assertEquals(List.of("versions"), relations.stream().map(row -> ((Map<?, ?>) row).get("primaryKey")).toList());
+        assertEquals(2, ((List<?>) panel.relationshipList().handler().read(subject, Map.of())).size());
+        assertEquals(Map.of("rows", List.of(), "total", 1), panel.objectTypeCount().handler().read(subject, knowledgeParams));
+        assertEquals(List.of(), scoped(panel.objectTypeList(), knowledgeParams));
+        assertEquals(Map.of("rows", List.of(), "total", 0), scoped(panel.objectTypeCount(), knowledgeParams));
+        assertScopeDenied(panel.attributeList(), Map.of("modelLayer", "knowledge", "className", "/episteme_document"));
+        var invalid = assertThrows(ResponseStatusException.class,
+                () -> panel.objectTypeCount().handler().read(subject, Map.of("modelLayer", "other")));
+        assertEquals(400, invalid.getStatusCode().value());
     }
 
     @Test

@@ -37,18 +37,6 @@ export const themeTokens: readonly AppsSdkThemeTokenEntry[] = sdkThemeTokenCatal
  */
 const components: readonly ComponentMetadata[] = [
   defineComponentMeta({
-    componentId: "MetricViewData",
-    module: "@ontomato/sdk",
-    exportName: "MetricViewData",
-    role: "presentation",
-    group: "chart",
-    meaning:
-      "Reads one published MetricView and hands its result to the page's own template; the loading state and a failed read reach it as values, and it draws nothing itself.",
-    effects: "Reads the MetricView through the data engine as the reader; it computes no metric of its own.",
-    bindsElement: ["MetricView:*"],
-    configProps: ["metricViewId", "parameters", "parameterTexts"],
-  }),
-  defineComponentMeta({
     componentId: "EChart",
     module: "@ontomato/sdk/chart",
     exportName: "EChart",

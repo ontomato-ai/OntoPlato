@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import AdmZip from "adm-zip";
 import type { ApplicationRelocationPlan } from "@ontomato/contracts/application-catalogue";
 import { HttpError } from "../../../utils/errors";
-import { applyPackageRelocation, createApplicationPackage, inspectApplicationPackage, type PackageSource } from "../application-package";
+import {
+  applyPackageRelocation,
+  createApplicationPackage,
+  findUnconfirmedImportReferences,
+  inspectApplicationPackage,
+  toUnconfirmedImportRef,
+  type PackageSource,
+} from "../application-package";
 import { parseApplicationSource, serializeApplicationSource } from "../source-codec";
 
 const sdk = { version: "1.1.2", executionContext: 1, hostTransport: 1, messageBridge: 1 };
@@ -53,9 +60,245 @@ describe("portable application package", () => {
   it("round-trips source and derives external requirements without packaging business rows", () => {
     const inspected = inspectApplicationPackage(bundle(), sdk);
     expect(inspected.source).toEqual(source);
-    expect(inspected.dependencies).toEqual(expect.arrayContaining([{ kind: "COMPONENT", id: "@ontomato/sdk:ObjectList" }, { kind: "OBJECT_TYPE", id: "inspection" }]));
+    expect(inspected.dependencies).toEqual(expect.arrayContaining([
+      { kind: "COMPONENT", id: "@ontomato/sdk:ObjectList", source: "sdk", locations: ["projections/inspection-list.json"] },
+      { kind: "OBJECT_TYPE", id: "inspection" },
+    ]));
     expect(inspected.dependencies.some(item => item.id === "inspection-panel")).toBe(false);
     expect(new AdmZip(bundle()).getEntries().map(item => item.entryName)).toContain("ontoplato-package.json");
+  });
+
+  it("separates COMPONENT_PACKAGE from COMPONENT dependencies with recognizable sources and locations", () => {
+    const domainCompId = "domain-component:11111111-1111-4111-8111-111111111111";
+    const richSource: PackageSource = {
+      ...source,
+      application: {
+        ...source.application,
+        delivery: {
+          panels: [],
+          projections: [],
+          packages: ["charts", "domain-package:charts"],
+          agents: [],
+          skills: [],
+        },
+      },
+      panels: [{
+        id: "inspection-panel",
+        input: {
+          ...source.panels[0].input,
+          manifest: {
+            ...source.panels[0].input.manifest,
+            components: {
+              "status-pill": domainCompId,
+              "plat-badge": "charts:StatusPill",
+              "dom-badge": "domain-package:charts:StatusPill",
+            },
+          },
+        },
+      }],
+      projections: [
+        {
+          id: "regional",
+          input: {
+            ...source.projections[0].input,
+            componentId: "domain-package:charts:Pie",
+          },
+        },
+        {
+          id: "sales",
+          input: {
+            ...source.projections[0].input,
+            componentId: "charts:Pie",
+          },
+        },
+      ],
+    };
+
+    const richFiles = serializeApplicationSource({
+      ...richSource,
+      kind: "panel",
+      appId: "app-rich",
+      panels: richSource.panels.map(p => ({ ...p, revision: 1 })),
+      projections: richSource.projections.map(p => ({ ...p, revision: 1 })),
+      assets: [],
+    });
+    const inspected = inspectApplicationPackage(createApplicationPackage("Rich", richFiles, sdk), sdk);
+    expect(inspected.source).toEqual(richSource);
+    const deps = inspected.dependencies;
+    expect(deps).toEqual(expect.arrayContaining([
+      {
+        kind: "COMPONENT_PACKAGE",
+        id: "charts",
+        source: "platform-package",
+        locations: [
+          "application.json#delivery.packages",
+          "panels/inspection-panel/panel.json#manifest.components.plat-badge",
+          "projections/sales.json",
+        ],
+      },
+      {
+        kind: "COMPONENT_PACKAGE",
+        id: "domain-package:charts",
+        source: "domain-package",
+        locations: [
+          "application.json#delivery.packages",
+          "panels/inspection-panel/panel.json#manifest.components.dom-badge",
+          "projections/regional.json",
+        ],
+      },
+      {
+        kind: "COMPONENT",
+        id: "charts:Pie",
+        source: "platform-package",
+        locations: ["projections/sales.json"],
+      },
+      {
+        kind: "COMPONENT",
+        id: "domain-package:charts:Pie",
+        source: "domain-package",
+        locations: ["projections/regional.json"],
+      },
+      {
+        kind: "COMPONENT",
+        id: domainCompId,
+        source: "domain-component",
+        locations: ["panels/inspection-panel/panel.json#manifest.components.status-pill"],
+      },
+      {
+        kind: "COMPONENT",
+        id: "charts:StatusPill",
+        source: "platform-package",
+        locations: ["panels/inspection-panel/panel.json#manifest.components.plat-badge"],
+      },
+      {
+        kind: "COMPONENT",
+        id: "domain-package:charts:StatusPill",
+        source: "domain-package",
+        locations: ["panels/inspection-panel/panel.json#manifest.components.dom-badge"],
+      },
+    ]));
+  });
+
+  it("marks domain-relative references unconfirmed on import relocation while keeping SDK and platform packages bound", () => {
+    const domainCompId = "domain-component:11111111-1111-4111-8111-111111111111";
+    const richSource: PackageSource = {
+      ...source,
+      application: {
+        ...source.application,
+        delivery: {
+          panels: [],
+          projections: [],
+          packages: ["charts", "domain-package:charts"],
+          agents: [],
+          skills: [],
+        },
+      },
+      panels: [{
+        id: "inspection-panel",
+        input: {
+          ...source.panels[0].input,
+          manifest: {
+            ...source.panels[0].input.manifest,
+            components: {
+              "status-pill": domainCompId,
+              "plat-badge": "charts:StatusPill",
+              "dom-badge": "domain-package:charts:StatusPill",
+            },
+          },
+        },
+      }],
+      projections: [
+        {
+          id: "inspection-list",
+          input: {
+            ...source.projections[0].input,
+            componentId: "domain-package:charts:Pie",
+          },
+        },
+      ],
+    };
+
+    const plan = ownerRelocationPlan("app-import");
+    const relocatedFiles = applyPackageRelocation(richSource, "app-import", plan);
+    const appDoc = JSON.parse(relocatedFiles.find(f => f.path === "application.json")!.content);
+    const panelDoc = JSON.parse(relocatedFiles.find(f => f.path === "panels/app-import-panel-1/panel.json")!.content);
+    const projDoc = JSON.parse(relocatedFiles.find(f => f.path === "projections/app-import-projection-1.json")!.content);
+
+    expect(appDoc.delivery.packages).toEqual(["charts", toUnconfirmedImportRef("domain-package:charts")]);
+    expect(panelDoc.manifest.components["plat-badge"]).toBe("charts:StatusPill");
+    expect(panelDoc.manifest.components["status-pill"]).toBe(toUnconfirmedImportRef(domainCompId));
+    expect(panelDoc.manifest.components["dom-badge"]).toBe(toUnconfirmedImportRef("domain-package:charts:StatusPill"));
+    expect(projDoc.componentId).toBe(toUnconfirmedImportRef("domain-package:charts:Pie"));
+
+    const unconfirmed = findUnconfirmedImportReferences(relocatedFiles);
+    expect(unconfirmed.map(item => [item.location, item.originalId, item.source])).toEqual([
+      ["application.json#delivery.packages", "domain-package:charts", "domain-package"],
+      ["panels/app-import-panel-1/panel.json#manifest.components.dom-badge", "domain-package:charts:StatusPill", "domain-package"],
+      ["panels/app-import-panel-1/panel.json#manifest.components.status-pill", domainCompId, "domain-component"],
+      ["projections/app-import-projection-1.json", "domain-package:charts:Pie", "domain-package"],
+    ]);
+  });
+
+  it("does not misclassify a platform package named 'unconfirmed' or 'domain-package' as unconfirmed or domain-relative", () => {
+    const edgeSource: PackageSource = {
+      ...source,
+      application: {
+        ...source.application,
+        delivery: {
+          panels: [],
+          projections: [],
+          packages: ["unconfirmed", "domain-package"],
+          agents: [],
+          skills: [],
+        },
+      },
+      panels: [{
+        id: "inspection-panel",
+        input: {
+          ...source.panels[0].input,
+          manifest: {
+            ...source.panels[0].input.manifest,
+            components: {
+              "unconfirmed-badge": "unconfirmed:Pill",
+              "domain-pkg-named-badge": "domain-package:Pill",
+            },
+          },
+        },
+      }],
+      projections: [
+        {
+          id: "inspection-list",
+          input: {
+            ...source.projections[0].input,
+            componentId: "unconfirmed:Pie",
+          },
+        },
+        {
+          id: "second-list",
+          input: {
+            ...source.projections[0].input,
+            componentId: "domain-package:Pie",
+          },
+        },
+      ],
+    };
+
+    const plan: ApplicationRelocationPlan = {
+      ...ownerRelocationPlan("app-edge"),
+      projectionIdMap: { "inspection-list": "app-edge-projection-1", "second-list": "app-edge-projection-2" },
+    };
+    const relocatedFiles = applyPackageRelocation(edgeSource, "app-edge", plan);
+    expect(findUnconfirmedImportReferences(relocatedFiles)).toEqual([]);
+
+    const appDoc = JSON.parse(relocatedFiles.find(f => f.path === "application.json")!.content);
+    const panelDoc = JSON.parse(relocatedFiles.find(f => f.path === "panels/app-edge-panel-1/panel.json")!.content);
+    const proj1 = JSON.parse(relocatedFiles.find(f => f.path === "projections/app-edge-projection-1.json")!.content);
+    const proj2 = JSON.parse(relocatedFiles.find(f => f.path === "projections/app-edge-projection-2.json")!.content);
+    expect(appDoc.delivery.packages).toEqual(["unconfirmed", "domain-package"]);
+    expect(panelDoc.manifest.components["unconfirmed-badge"]).toBe("unconfirmed:Pill");
+    expect(panelDoc.manifest.components["domain-pkg-named-badge"]).toBe("domain-package:Pill");
+    expect(proj1.componentId).toBe("unconfirmed:Pie");
+    expect(proj2.componentId).toBe("domain-package:Pie");
   });
 
   it("applies the owner relocation plan so two imports have independent IDs, pageKeys, routes and private defaults", () => {

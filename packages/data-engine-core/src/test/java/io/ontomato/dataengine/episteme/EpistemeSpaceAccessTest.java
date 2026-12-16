@@ -13,6 +13,21 @@ import org.junit.jupiter.api.Test;
 class EpistemeSpaceAccessTest {
     private final EpistemeSpaceAccess access = new EpistemeSpaceAccess(null);
 
+    @Test void scenarioEvidenceRequiresSelectionAndCannotWidenPhysicalSpaces() {
+        var scoped = org.mockito.Mockito.spy(new EpistemeSpaceAccess(null));
+        var user = new io.ontomato.dataengine.service.QueryAccessService.GrantUser("reader", "domain");
+        var scenario = JSONObject.of("scope_type", "scenario", "document_ids", "[\"chosen\"]");
+        org.mockito.Mockito.doReturn(scenario).when(scoped).require(user, "scene", 1);
+        assertDoesNotThrow(() -> scoped.requireEvidenceScope(user, "scene", "chosen", "source"));
+        assertThrows(IllegalArgumentException.class,
+            () -> scoped.requireEvidenceScope(user, "scene", "other", "source"));
+        var physical = JSONObject.of("scope_type", "personal", "document_ids", "[\"chosen\"]");
+        org.mockito.Mockito.doReturn(physical).when(scoped).require(user, "physical", 1);
+        assertDoesNotThrow(() -> scoped.requireEvidenceScope(user, "physical", "chosen", "physical"));
+        assertThrows(IllegalArgumentException.class,
+            () -> scoped.requireEvidenceScope(user, "physical", "chosen", "source"));
+    }
+
     @Test void personalDepartmentAndEnterpriseHaveDifferentDefaultAccess() {
         var personal = JSONObject.of("state", "active", "owner_id", "alice", "scope_type", "personal");
         assertEquals(3, access.role("alice", personal, Set.of(), Set.of()));

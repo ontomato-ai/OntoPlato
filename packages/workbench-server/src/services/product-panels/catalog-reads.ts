@@ -1,3 +1,4 @@
+import { parseComponentReference } from "@ontomato/contracts/component-reference";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
 import { principalDirectoryResponseSchema, type PrincipalDirectoryRequest } from "@ontomato/contracts/principal-directory";
@@ -1107,7 +1108,7 @@ export function createScopedProductProjectionReads(
       return projectionDefinition(row, editable);
     },
     facets: () => readProjectionFilterFacets(currentProductVisibility("projection", owner.domainId, range.USE)),
-    components: () => readAuthorComponentCatalogueInRange(owner.domainId, componentUse!),
+    components: () => readAuthorComponentCatalogueInRange(owner.domainId, componentUse!, viewer),
     async usage(id) {
       await readCurrentContentInRange(owner.domainId, "projection", id, range, viewer.locale);
       return graphUsage(id);
@@ -1203,10 +1204,9 @@ export function createProductProjectionReadAdapter(
         .map((componentId): PanelRecord => {
           const entry = catalogue.get(componentId);
           const label = entry?.label || shortComponentName(componentId);
-          const packageLabel = entry?.packageName
-            ?? (componentId.includes(":") && !componentId.startsWith("domain-component:")
-              ? componentId.slice(0, componentId.lastIndexOf(":"))
-              : domainPackageLabel);
+          const ref = parseComponentReference(componentId);
+          const packageLabel = entry?.packageName ?? (ref.source === "sdk" ? "@ontomato/sdk"
+            : ref.source === "domain-component" ? domainPackageLabel : ref.packageRef);
           return {
             primaryKey: componentId,
             className: SDK_COMPONENT,
@@ -1534,7 +1534,7 @@ async function prepareProductProjectionRecordRead(
         : productRecordFactsSchema.parse(payload);
       const projection = projectionDefinition(row, facts.editable);
       const [components, usage] = await Promise.all([
-        readAuthorComponentCatalogueInRange(owner.domainId, ranges!.COMPONENT.USE),
+        readAuthorComponentCatalogueInRange(owner.domainId, ranges!.COMPONENT.USE, viewer),
         panelsUsingProjection(owner.domainId, row.id, viewer),
       ]);
       return toProductProjectionPanelRecord(projection, viewer.locale, {
@@ -1566,7 +1566,7 @@ async function prepareProductProjectionCatalogueQuery(
       const listed = await listCurrentProjectionsInRanges(subject, viewer, input, { USE, EDIT });
       const byId = new Map(names.map(({ id, name }) => [id, name]));
       const pageNames = new Map(listed.items.flatMap(({ ownerId }) => ownerId === null ? [] : [[ownerId, byId.get(ownerId) ?? ownerId] as const]));
-      const components = await readAuthorComponentCatalogueInRange(subject.domainId, directory.visibility!.COMPONENT.USE);
+      const components = await readAuthorComponentCatalogueInRange(subject.domainId, directory.visibility!.COMPONENT.USE, viewer);
       const componentLabels = new Map([...components].map(([id, entry]) => [id, entry.label]));
       const summaries = await readObjectPermissionSummaries(
         listed.items.map(item => ({

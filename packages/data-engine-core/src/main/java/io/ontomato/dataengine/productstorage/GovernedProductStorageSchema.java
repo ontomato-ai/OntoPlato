@@ -69,5 +69,47 @@ class GovernedProductStorageSchema {
                 CREATE INDEX IF NOT EXISTS governed_product_reference_global_target_idx
                 ON governed_product_reference (target_kind, target_id, domain_id, source_kind, source_id)
                 """);
+        db.execute("""
+                CREATE TABLE IF NOT EXISTS domain_component_package (
+                    domain_id varchar(64) NOT NULL REFERENCES sys_domain(id) ON DELETE CASCADE,
+                    name text NOT NULL,
+                    version text NOT NULL,
+                    digest varchar(64) NOT NULL,
+                    release jsonb NOT NULL,
+                    created_at timestamptz NOT NULL DEFAULT now(),
+                    updated_at timestamptz NOT NULL DEFAULT now(),
+                    PRIMARY KEY (domain_id, name)
+                )
+                """);
+        db.execute("""
+                CREATE TABLE IF NOT EXISTS domain_component_package_file (
+                    domain_id varchar(64) NOT NULL REFERENCES sys_domain(id) ON DELETE CASCADE,
+                    package_name text NOT NULL,
+                    path text NOT NULL,
+                    content bytea NOT NULL,
+                    PRIMARY KEY (domain_id, package_name, path),
+                    FOREIGN KEY (domain_id, package_name)
+                        REFERENCES domain_component_package (domain_id, name) ON DELETE CASCADE
+                )
+                """);
+        db.execute("""
+                CREATE TABLE IF NOT EXISTS domain_component_package_member (
+                    domain_id varchar(64) NOT NULL REFERENCES sys_domain(id) ON DELETE CASCADE,
+                    package_name text NOT NULL,
+                    kind varchar(32) NOT NULL DEFAULT 'COMPONENT' CHECK (kind = 'COMPONENT'),
+                    component_id text NOT NULL,
+                    declaration_id text NOT NULL,
+                    files jsonb NOT NULL,
+                    PRIMARY KEY (domain_id, component_id),
+                    FOREIGN KEY (domain_id, package_name)
+                        REFERENCES domain_component_package (domain_id, name) ON DELETE CASCADE,
+                    FOREIGN KEY (domain_id, kind, component_id)
+                        REFERENCES governed_product_object (domain_id, kind, id) ON DELETE CASCADE
+                )
+                """);
+        db.execute("""
+                CREATE INDEX IF NOT EXISTS domain_component_package_member_package_idx
+                ON domain_component_package_member (domain_id, package_name, component_id)
+                """);
     }
 }

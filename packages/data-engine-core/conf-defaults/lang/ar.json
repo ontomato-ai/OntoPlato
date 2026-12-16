@@ -124,10 +124,6 @@
     "value": "الدور الافتراضي"
   },
   {
-    "key": "panels.agentDefinition.actionCreationName",
-    "value": "إنشاء Action بالمحادثة"
-  },
-  {
     "key": "panels.agentDefinition.actionName",
     "value": "توليد شيفرة Action"
   },
@@ -1720,6 +1716,14 @@
     "value": "مصفوفة أوقات"
   },
   {
+    "key": "PanelForm.parameter.type.object",
+    "value": "كائن"
+  },
+  {
+    "key": "PanelForm.parameter.type.objectArray",
+    "value": "مصفوفة كائنات"
+  },
+  {
     "key": "PanelForm.parameter.type.file",
     "value": "ملف"
   },
@@ -1858,14 +1862,6 @@
   {
     "key": "OntologyAgent.governance.description",
     "value": "مراجعة معرفة الأعمال وحفظ التوصيات"
-  },
-  {
-    "key": "OntologyAgent.action.name",
-    "value": "إنشاء إجراء"
-  },
-  {
-    "key": "OntologyAgent.action.description",
-    "value": "صِف في المحادثة إجراءً يغيّر البيانات، وسيعدّه الوكيل ويختبره"
   },
   {
     "key": "OntologyAgent.useDenied",
@@ -2898,6 +2894,50 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "يجب ألا يتجاوز {max} حرفًا."
+  },
+  {
+    "key": "PanelForm.error.parameterType.unsupported",
+    "value": "نوع المعامل غير مدعوم."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.required",
+    "value": "قيمة المعامل مطلوبة."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.string",
+    "value": "يجب أن تكون نصًا."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.number",
+    "value": "يجب أن تكون رقمًا."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.time",
+    "value": "يجب أن تكون نص وقت."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.stringArray",
+    "value": "يجب أن تكون مصفوفة نصوص."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.numberArray",
+    "value": "يجب أن تكون مصفوفة أرقام."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.timeArray",
+    "value": "يجب أن تكون مصفوفة أوقات."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.object",
+    "value": "يجب أن تكون كائن JSON."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.objectArray",
+    "value": "يجب أن تكون مصفوفة JSON من الكائنات."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.file",
+    "value": "يجب أن تكون كائن ملف."
   },
   {
     "key": "Action.trialMissingSampleData",

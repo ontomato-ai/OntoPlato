@@ -32,3 +32,7 @@
 - 配置对象呈现：页头点击「配置呈现」在页内打开配置弹窗（本地状态，不写地址），通过 `detailBinding` 展示当前详情面板绑定状态，通过 `detailPanelForm`（搭配 `detailPanelPicker`）绑定 `platform:ObjectType.detailPanelForm` 与 `platform:ObjectType.saveDetailPanel` 更换或清空自定义详情面板，通过 `clearDetailPanel`（`objectTypes.clearDetailPanel`）一键恢复默认只读详情，并提供前往 `/ontology/panels` 新建或管理详情面板的入口。
 - 浏览数据：`/browser/data/<API 名>`
 - 某条关系：关系类型详情页 `/ontology/relations/detail?selected=<关系名>`（点击关系列表中的任意一行即可跳转）
+
+## 模型分层
+
+`modelLayer` 是可深链接的浏览范围：`business`（默认业务模型）或 `knowledge`（致知内置知识类型）。仅依据已登记的致知内置类型分类，不按前缀或存储位置猜测。列表与图谱相关读取将此参数交给模型读取服务，继续叠加当前身份的权限范围。切换会清除旧选择；存在未保存的表单时先处理离开确认。带对象选择的旧链接由记录返回的 `modelLayer` 自动定位，旧的 `all` 页面参数回到业务模型。此页面参数不传入 Agent 的业务查询或知识检索范围。

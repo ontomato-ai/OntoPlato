@@ -95,7 +95,9 @@ public class EpistemeParser {
                 }
                 row.remove("image");
             }
-            body.put("parser_version", result.get("parser_version")); body.put("passages", passages);
+            body.put("parser_version", result.get("parser_version"));
+            body.put("quality", result.get("quality"));
+            body.put("passages", passages);
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt(); throw new IllegalStateException("Document parsing interrupted", error);
         } catch (java.io.IOException error) { throw new IllegalStateException("Document parser unavailable", error); }

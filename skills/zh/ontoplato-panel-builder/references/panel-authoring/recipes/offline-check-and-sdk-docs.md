@@ -16,13 +16,19 @@ node <this-skill>/scripts/ontomato.mjs panel type --all > ./type-table.json
 
 ### 运行离线校验（带类型表 vs. 仅结构校验）
 
-- **完整离线校验（推荐，同时核对属主读法、参数、操作与 Action）：**
+- **完整离线校验（推荐，同时核对属主读法、参数、操作、Action 与平台/域组件包）：**
 
 ```sh
-node <this-skill>/scripts/ontomato.mjs panel check ./my-app --sdk-dir "$SDK_RELEASE" --type-table ./type-table.json
+node <this-skill>/scripts/ontomato.mjs panel check ./my-app \
+  --sdk-dir "$SDK_RELEASE" \
+  --type-table ./type-table.json \
+  --component-package ./shared/charts \
+  --domain-component-package ./local/charts
 # 或直接调用独立校验脚本（需 --type-table）：
 node <this-skill>/scripts/panel-check.mjs ./my-app --sdk-dir "$SDK_RELEASE" --type-table ./type-table.json
 ```
+
+平台共享包通过 `--component-package <dir>` 传入，本域组件包通过 `--domain-component-package <dir>` 传入，两者可重复传参并允许同名并存，按同一规则核对声明与接线。离线模式下未提供本地目录的平台包、本域包或域单件依赖会被列为 `unchecked`（输出 `status: "unchecked"`），**不得视作已通过**。
 
 - **仅结构离线校验（省略 `--type-table`）：**
 

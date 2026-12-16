@@ -527,7 +527,7 @@ export function useOperationRunner(options: {
         }
         const answered = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
         if (answered?.kind === "success") {
-          if (options.notifySuccess?.() !== false) panel.notify({ kind: "success", text: said(answered) });
+          if (options.notifySuccess?.() !== false) panel.notify({ kind: answered.tone ?? "success", text: said(answered) });
         } else if (isTopLevelRefusal(answered)) {
           panel.notify({ kind: "error", text: said(answered) });
         }

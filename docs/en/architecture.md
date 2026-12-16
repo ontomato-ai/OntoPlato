@@ -99,6 +99,8 @@ The platform ships with 12 built-in adapters (PostgreSQL, MySQL, SQL Server, Gau
 | Applications, panels, and component packages | Assemble tailored business pages, dashboards, and third-party components, or integrate external system entries | Assembled as "base component → projection → panel → application", supporting platform-hosted, externally integrated, and external-link entries. Package upgrades check **actually referenced** components and wired data, config, ports, and operations for compatibility and newly added required fields without defaults; changes to unwired fields pass, and structural checks do not guarantee behavioral compatibility if semantics or defaults change |
 | Bidirectional MCP integration | Call third-party MCP tools inbound; publish analysis-agent and read-only ops-diagnosis MCP services outbound | Inbound servers are registered in System settings with encrypted/masked headers and fail the whole run on tool-name collisions; outbound services use stateless Streamable HTTP authenticated by API Key or sign-in token |
 
+Component authors can set the optional `group` field on each entry in a package’s `components.json` or under `declaration` in an individual component’s `component.json`. For example, `"group": "Geography"` groups the component under “Geography” in the catalogue and makes it searchable by that label. Built-in keys such as `chart` use the interface language. Custom labels appear as written. Components without a group appear under “Other”.
+
 ## Deployment Topology and Technology Stack
 
 ### Deployment Topology and Current Status

@@ -24,13 +24,9 @@ import { currentDefinition, currentDefinitionAccess } from "../product-panels/ac
 import { declarationChanges, findComponentUsers } from "../product-panels/component-users";
 import { validateComponentResultReferences } from "../product-panels/component-catalogue";
 import { productReferenceKey } from "../product-panels/references";
-import { domainComponentRecord, findDomainComponent, listVisibleDomainComponents } from "./store";
+import { domainComponentRecord, findDomainComponent } from "./store";
 
 const unavailable = () => new HttpError(404, "Component is unavailable in this domain", "COMPONENT_UNAVAILABLE");
-
-export async function listDomainComponents(owner: ProductOwner, credentials: AssistantCredentials) {
-  return listVisibleDomainComponents(owner.domainId, credentials);
-}
 
 export async function readDomainComponent(owner: ProductOwner, credentials: AssistantCredentials, id: string) {
   const row = await findDomainComponent(owner.domainId, id);

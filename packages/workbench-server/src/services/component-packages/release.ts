@@ -1,3 +1,4 @@
+import { isAbsolutePackageAsset, resolvePackageRelativePath, packageStylesheetReferences } from "@ontomato/contracts/asset-references";
 import AdmZip from "adm-zip";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
@@ -7,7 +8,7 @@ import {
   componentPackageComponentsSchema, componentPackageManifestSchema, componentPackageResponseSchema,
   type ComponentPackageInstallRequest, type ComponentPackageResponse,
 } from "@ontomato/contracts/component-packages";
-import { readModuleFacts } from "@ontomato/contracts/panel-module";
+import { readModuleFacts, staticModuleAsset } from "@ontomato/contracts/panel-module";
 import { environment } from "../../config/environment";
 import { HttpError } from "../../utils/errors";
 import { readCurrentAppSdkRelease } from "../app-builder/sdk";
@@ -15,7 +16,6 @@ import { validateComponentResultReferences } from "../product-panels/component-c
 
 export const componentPackageAssetsPath = "/apps-sdk/component-packages";
 const moduleFile = /\.(?:m?js)$/iu;
-const absoluteAsset = /^(?:[a-z][a-z0-9+.-]*:|\/|#)/iu;
 type ModuleFacts = Awaited<ReturnType<typeof readModuleFacts>>;
 type Files = Map<string, Uint8Array>;
 
@@ -77,21 +77,12 @@ function jsonFile(files: Files, path: string) {
 }
 
 function relativeFile(files: Files, ref: string, from: string) {
-  let decoded: string;
-  try { decoded = decodeURIComponent(ref.split(/[?#]/u, 1)[0]!); }
-  catch { invalid(`${from}: invalid relative file reference '${ref}'`); }
-  const localPath = posix.normalize(posix.join(posix.dirname(from), decoded));
-  if (posix.isAbsolute(decoded) || !runtimeRelativePathSchema.safeParse(localPath).success)
-    invalid(`${from}: relative reference '${ref}' is outside the release`);
+  let localPath: string | null;
+  try { localPath = resolvePackageRelativePath(from, ref); }
+  catch (error) { invalid(`${from}: ${String(error)}`); }
+  if (!localPath) invalid(`${from}: expected a package-relative reference '${ref}'`);
   requireFile(files, localPath, from);
   return localPath;
-}
-
-function stylesheetReferences(source: string) {
-  const declarations = source.replace(/\/\*[\s\S]*?\*\//gu, "");
-  const references = /(?:\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s]+))|@import\s+(?:"([^"]*)"|'([^']*)'))/giu;
-  return Array.from(declarations.matchAll(references), match =>
-    match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5] ?? "").filter(ref => ref && !absoluteAsset.test(ref));
 }
 
 async function validateFiles(files: Files, release: ComponentPackageResponse) {
@@ -107,6 +98,11 @@ async function validateFiles(files: Files, release: ComponentPackageResponse) {
     invalid(`${from}: module '${specifier}' is outside the release and official SDK entries`);
   }
 
+  const dependencies = new Map<string, Set<string>>();
+  function link(from: string, dependency: string) {
+    const paths = dependencies.get(from) ?? new Set<string>();
+    dependencies.set(from, paths.add(dependency));
+  }
   const parsedModules = new Map<string, ModuleFacts>();
   async function visit(module: string) {
     if (parsedModules.has(module)) return;
@@ -117,17 +113,18 @@ async function validateFiles(files: Files, release: ComponentPackageResponse) {
     parsedModules.set(module, facts);
     for (const { specifier, start, end } of facts.imports) {
       if (specifier === null) {
-        // Bundlers use this form for emitted assets. The lexer identifies the real import.meta token.
-        if (/^\s*\.url\s*\)/u.test(source.slice(end))) {
-          const match = /\bnew\s+URL\s*\(\s*(?:"([^"\\]*)"|'([^'\\]*)')\s*,\s*$/u.exec(source.slice(0, start));
-          const ref = match?.[1] ?? match?.[2];
-          if (ref && !absoluteAsset.test(ref)) relativeFile(files, ref, module);
-        }
+        let asset;
+        try { asset = staticModuleAsset(source, start, end); }
+        catch (error) { invalid(`${module}: ${String(error)}`); }
+        if (asset && !isAbsolutePackageAsset(asset.path)) link(module, relativeFile(files, asset.path, module));
         continue;
       }
       if (specifier === undefined) invalid(`${module}: cannot verify a computed import`);
       const dependency = resolve(specifier, module);
-      if (dependency && moduleFile.test(dependency)) await visit(dependency);
+      if (dependency) {
+        link(module, dependency);
+        if (moduleFile.test(dependency)) await visit(dependency);
+      }
     }
   }
   for (const [specifier, entry] of Object.entries(release.entries)) {
@@ -158,11 +155,32 @@ async function validateFiles(files: Files, release: ComponentPackageResponse) {
       invalid(`Component '${component.componentId}': export '${component.exportName}' is missing from '${component.module}'`);
   }
 
-  for (const path of release.styles ?? []) requireFile(files, path, "Stylesheet");
-  for (const [path, bytes] of files) {
-    if (!path.toLowerCase().endsWith(".css")) continue;
-    for (const ref of stylesheetReferences(Buffer.from(bytes).toString("utf8"))) relativeFile(files, ref, path);
+  const visitedStyles = new Set<string>();
+  function visitStyle(path: string, through: string[]) {
+    if (through.includes(path)) invalid(`Package '${release.name}' imports its own styles in a cycle: ${[...through, path].join(" → ")}`);
+    if (visitedStyles.has(path)) return;
+    const bytes = requireFile(files, path, "Stylesheet");
+    let references;
+    try { references = packageStylesheetReferences(Buffer.from(bytes).toString("utf8"), path); }
+    catch (error) { invalid(String(error)); }
+    for (const reference of references) {
+      if (!reference.path) continue;
+      requireFile(files, reference.path, path);
+      link(path, reference.path);
+      if (reference.kind === "import") visitStyle(reference.path, [...through, path]);
+    }
+    visitedStyles.add(path);
   }
+  for (const path of release.styles ?? []) visitStyle(path, []);
+
+  // Shared entry chunks and package styles belong to every member that loads them.
+  return Object.fromEntries(release.components.map(component => {
+    const paths = new Set([release.entries[component.module]!, ...(release.styles ?? [])]);
+    for (const path of paths) {
+      for (const child of dependencies.get(path) ?? []) paths.add(child);
+    }
+    return [component.componentId, [...paths]];
+  }));
 }
 
 export async function inspectComponentPackage(request: ComponentPackageInstallRequest) {
@@ -177,6 +195,6 @@ export async function inspectComponentPackage(request: ComponentPackageInstallRe
   for (const component of release.components) {
     if (component.data) validateComponentResultReferences(component.componentId, component.data);
   }
-  await validateFiles(files, release);
-  return { release, files };
+  const memberFiles = await validateFiles(files, release);
+  return { release, files, memberFiles };
 }

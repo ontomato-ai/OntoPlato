@@ -96,7 +96,25 @@ const RowTargetSync = defineComponent({
 await mountPanel({
   components: { RowDeleteButton, RowTargetSync },
   setup() {
-    const { instance, navigate, t } = usePanelContext();
+    const { instance, navigate, t, confirmLeaveUnsaved } = usePanelContext();
+
+    // UI scopes stay separate; record metadata restores the layer of an existing deep link.
+    watch(() => instance.state.values.value.modelLayer, value => {
+      if (value !== "business" && value !== "knowledge") instance.state.set("modelLayer", "business");
+    }, { immediate: true, flush: "sync" });
+    const modelLayer = computed(() => instance.state.values.value.modelLayer ?? "business");
+    const modelLayerOptions = computed(() => ["business", "knowledge"].map(value => ({
+      value, label: t(`modelLayer.${value}`),
+    })));
+    const modelLayerHint = computed(() => t(`modelLayer.${modelLayer.value}Hint`));
+    async function setModelLayer(value) {
+      if (!["business", "knowledge"].includes(value) || value === modelLayer.value) return;
+      if (instance.dirty() && confirmLeaveUnsaved) {
+        if (!await confirmLeaveUnsaved()) return;
+        instance.forms.discardAll();
+      }
+      instance.state.setState({ modelLayer: value, className: null, ownerFilter: null, creating: null, editingAttribute: null, expandedAttributes: [] });
+    }
     const values = instance.state.values;
     const rootRef = ref(null);
     const narrow = usePanelNarrow(rootRef);
@@ -164,7 +182,14 @@ await mountPanel({
       cancelCreate();
     }
 
+    watch([usePanelOutput("ownerHeader", "status"), usePanelOutput("ownerHeader", "modelLayer")], ([status, layer]) => {
+      if (className.value && status === "ready" && (layer === "business" || layer === "knowledge")) {
+        if (modelLayer.value !== layer) instance.state.set("modelLayer", layer);
+      }
+    }, { immediate: true });
+
     return {
+      modelLayer, modelLayerOptions, modelLayerHint, setModelLayer,
       rootRef,
       narrow,
       search,

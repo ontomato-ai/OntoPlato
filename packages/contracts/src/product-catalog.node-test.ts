@@ -724,3 +724,50 @@ test("applicationSourceManifestSchema rejects author-supplied entry.home and mat
     assert.match(withHome.error.issues[0]?.message ?? "", /derived by the platform/i);
   }
 });
+
+test("a component selected from a package keeps its source without changing the archive declaration", async () => {
+  const { componentPackageRef, packageComponentId, parseComponentReference, componentReferenceIdSchema } =
+    await import("./component-reference");
+  const { componentCatalogueResponseSchema } = await import("./component-catalogue");
+  const { domainPackageAssetRequestSchema, domainPackageResolveResponseSchema } = await import("./domain-component-packages");
+  const { javaPackageSaveMetadataSchema } = await import("./java-component-packages");
+  const name = "@example/charts";
+  const declaration = {
+    componentId: name + ":Pie", module: name, exportName: "Pie", group: "Geography",
+    role: "presentation", meaning: "Shares", ports: { props: [], events: [], slots: [] },
+  };
+  const items = (["platform", "domain"] as const).map(scope => {
+    const componentId = packageComponentId(scope, declaration.componentId);
+    const packageRef = componentPackageRef(scope, name);
+    const source = scope === "platform" ? "platform-package" : "domain-package";
+    assert.equal(componentId, scope === "domain" ? "domain-package:@example/charts:Pie" : "@example/charts:Pie");
+    assert.deepEqual(parseComponentReference(componentId), {
+      source, componentId, packageRef, packageName: name, memberName: "Pie", declarationId: declaration.componentId,
+    });
+    return { source, packageRef, componentId, label: "Pie", declaration };
+  });
+  assert.deepEqual(componentCatalogueResponseSchema.parse({ items, total: 2 }).items, items);
+  assert.equal(parseComponentReference("domain-package:Pie").source, "platform-package");
+  assert.equal(parseComponentReference("domain-component:badge").source, "domain-component");
+  assert.equal(parseComponentReference("@ontomato/sdk:ObjectList").source, "sdk");
+  assert.equal(componentReferenceIdSchema.safeParse("domain-package:charts:Pie:extra").success, false);
+
+  const { applicationDeliverySchema } = await import("./product-catalogue-values");
+  const delivery = { panels: [], projections: [], packages: items.map(item => item.packageRef), agents: [], skills: [] };
+  assert.deepEqual(applicationDeliverySchema.parse(delivery), delivery);
+  assert.equal(applicationDeliverySchema.safeParse({ ...delivery, packages: [declaration.componentId] }).success, false);
+
+  const componentId = items[1]!.componentId;
+  const digest = "a".repeat(64);
+  const release = { name, version: "1.0.0", digest, entries: { [name]: "pie.js" }, components: [declaration] };
+  javaPackageSaveMetadataSchema.parse({
+    domainId: "example", expectedDigest: null, release: { ...release, author: "Example" },
+    memberFiles: { [componentId]: ["pie.js"] },
+  });
+  domainPackageResolveResponseSchema.parse({ packages: [release] });
+  const file = { componentId, digest, path: "pie.js" };
+  assert.deepEqual(domainPackageAssetRequestSchema.parse(file), file);
+  assert.equal(domainPackageAssetRequestSchema.safeParse({ ...file, domainId: "another" }).success, false);
+  assert.equal(domainPackageAssetRequestSchema.safeParse({ ...file, componentId: items[0]!.componentId }).success, false);
+  assert.equal(domainPackageAssetRequestSchema.safeParse({ ...file, path: "../other.js" }).success, false);
+});

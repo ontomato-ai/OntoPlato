@@ -21,7 +21,27 @@ function currentCredential(): string | null {
   return host.getToken() || host.getApiKey();
 }
 
-function buildBaseHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
+function visitHeaders(headers: HeadersInit, visit: (name: string, value: string) => void): void {
+  if (headers instanceof Headers) {
+    headers.forEach((value, name) => visit(name, value));
+  } else if (Array.isArray(headers)) {
+    for (const [name, value] of headers) visit(name, value);
+  } else {
+    for (const [name, value] of Object.entries(headers)) visit(name, value);
+  }
+}
+
+function mergeHeaders(...sets: HeadersInit[]): Record<string, string> {
+  const merged = new Map<string, { name: string; value: string }>();
+  for (const headers of sets) {
+    visitHeaders(headers, (name, value) => {
+      merged.set(name.toLowerCase(), { name, value });
+    });
+  }
+  return Object.fromEntries([...merged.values()].map(({ name, value }) => [name, value]));
+}
+
+function buildBaseHeaders(extraHeaders: HeadersInit = {}, defaults: HeadersInit = {}): Record<string, string> {
   const headers: Record<string, string> = {
     "X-Requested-With": "XMLHttpRequest",
     "Accept-Language": workbenchI18n().global.locale.value,
@@ -36,7 +56,7 @@ function buildBaseHeaders(extraHeaders: Record<string, string> = {}): Record<str
     headers["x-api-key"] = apiKey;
   }
 
-  return { ...headers, ...extraHeaders };
+  return mergeHeaders(headers, defaults, extraHeaders);
 }
 
 interface ApiErrorPayload extends Partial<Omit<HttpErrorResponse, "error">> {
@@ -171,7 +191,7 @@ async function sendJson(method: "POST" | "PUT", path: string, body?: any, opts?:
   const res = await fetch(`${API_BASE}/data-query${normalizePath(path)}`, {
     method,
     ...opts,
-    headers: buildBaseHeaders({ "Content-Type": "application/json", ...extraHeaders }),
+    headers: buildBaseHeaders(extraHeaders, { "Content-Type": "application/json" }),
     body: JSON.stringify(body ?? {}),
   });
   syncServerNowFromResponse(res);
@@ -207,7 +227,7 @@ export async function nodeApiPost(path: string, body?: any, opts?: any): Promise
   const res = await fetch(`${API_BASE}${normalizePath(path)}`, {
     method: "POST",
     ...opts,
-    headers: buildBaseHeaders({ "Content-Type": "application/json", ...extraHeaders }),
+    headers: buildBaseHeaders(extraHeaders, { "Content-Type": "application/json" }),
     body: JSON.stringify(body ?? {}),
   });
   syncServerNowFromResponse(res);
@@ -225,7 +245,7 @@ export async function nodeApiPut(path: string, body?: any, opts?: any): Promise<
   const res = await fetch(`${API_BASE}${normalizePath(path)}`, {
     method: "PUT",
     ...opts,
-    headers: buildBaseHeaders({ "Content-Type": "application/json", ...extraHeaders }),
+    headers: buildBaseHeaders(extraHeaders, { "Content-Type": "application/json" }),
     body: JSON.stringify(body ?? {}),
   });
   syncServerNowFromResponse(res);
@@ -260,7 +280,7 @@ export async function nodeApiPatch(path: string, body?: any, opts?: any): Promis
   const res = await fetch(`${API_BASE}${normalizePath(path)}`, {
     method: "PATCH",
     ...opts,
-    headers: buildBaseHeaders({ "Content-Type": "application/json", ...extraHeaders }),
+    headers: buildBaseHeaders(extraHeaders, { "Content-Type": "application/json" }),
     body: JSON.stringify(body ?? {}),
   });
   syncServerNowFromResponse(res);
@@ -300,7 +320,7 @@ export async function nodeApiBlobPost(path: string, body?: any, opts?: any): Pro
   const res = await fetch(`${API_BASE}${normalizePath(path)}`, {
     method: "POST",
     ...opts,
-    headers: buildBaseHeaders({ "Content-Type": "application/json", ...extraHeaders }),
+    headers: buildBaseHeaders(extraHeaders, { "Content-Type": "application/json" }),
     body: JSON.stringify(body ?? {}),
   });
   syncServerNowFromResponse(res);
@@ -342,10 +362,7 @@ export async function nodeApiFetch(
   const res = await fetchWorkbench(API_BASE, normalizePath(path), {
     method,
     ...opts,
-    headers: buildBaseHeaders({
-      ...(sends && !raw ? { "Content-Type": "application/json" } : {}),
-      ...extraHeaders,
-    }),
+    headers: buildBaseHeaders(extraHeaders, sends && !raw ? { "Content-Type": "application/json" } : {}),
     body: sends ? (raw ? body : JSON.stringify(body ?? {})) : undefined,
   });
   syncServerNowFromResponse(res);

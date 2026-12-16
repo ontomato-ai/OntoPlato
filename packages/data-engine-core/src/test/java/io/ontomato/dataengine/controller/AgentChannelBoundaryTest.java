@@ -28,11 +28,11 @@ class AgentChannelBoundaryTest {
   private final AgentDirectory directory=mock(AgentDirectory.class);
   private final OntologyAgentStore store=mock(OntologyAgentStore.class);
   private org.springframework.test.web.servlet.MockMvc mvc() {
-    return MockMvcBuilders.standaloneSetup(new AgentChannelController(callers,directory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(ActionCreationService.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class)))
+    return MockMvcBuilders.standaloneSetup(new AgentChannelController(callers,directory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class)))
       .setControllerAdvice(new OntologyAgentErrors((language, key) -> key)).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
   }
   private String input(String mode,String role) {
-    return JSONObject.of("mode",mode,"language","en","agent",JSONObject.of("providerId","ontology","agentId",ActionCreationService.AGENT),
+    return JSONObject.of("mode",mode,"language","en","agent",JSONObject.of("providerId","ontology","agentId",OntologyGenerationService.agentId("describe")),
       "actor",JSONObject.of("id",RUN,"domainId","a"),"sessionId",SESSION,"runId",RUN,"inputId",RUN,
       "requestedBy",null,"root",JSONObject.of("session",JSONObject.of("providerId","ontology","sessionId",SESSION),"runId",RUN),"authority",JSONObject.of("classNames",java.util.List.of(),"executionKind","live"),
       "input",JSONObject.of("role",role,"kind","agent-answer","source",JSONObject.of("session",JSONObject.of("providerId","workbench","sessionId",SESSION),"runId",RUN),"replyTo",RUN,"content","Use the confirmed period","timestamp",1)).toJSONString();
@@ -41,7 +41,7 @@ class AgentChannelBoundaryTest {
     var runtime=mock(AgentRuntimeClient.class);
     var actor=JSONObject.of("id",RUN,"domainId","a");
     when(runtime.json(eq("a"),eq(SESSION),eq("/v1/channel/providers/workbench/sessions/"+SESSION+"/actor"),eq("GET"),isNull(),isNull())).thenReturn(JSONObject.of("actor",actor));
-    var controller=new AgentChannelController(callers,directory,store,runtime,new WorkbenchServiceAuthentication("service-secret"),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(ActionCreationService.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
+    var controller=new AgentChannelController(callers,directory,store,runtime,new WorkbenchServiceAuthentication("service-secret"),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
     var http=MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new OntologyAgentErrors((language, key) -> key)).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     String request=JSONObject.of("providerId","workbench","sessionId",SESSION).toJSONString();
     http.perform(post("/platform/agent-channel/session-actor").header("X-Domain-Id","a").contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isForbidden());
@@ -55,13 +55,13 @@ class AgentChannelBoundaryTest {
   }
   @Test void jacksonMapsCarryTypedAnswersToTheSamePrepareEntrance() throws Exception {
     var owner=new OntologyAgentStore.Owner("user","a");
-    when(callers.query(any(),eq("a"),eq("en"),any(),any(),any(),isNull())).thenReturn(new OntologyAgentAccess.Context(owner,null,null,null,"en",1000L,RUN));
+    when(callers.generation(any(),eq("a"),eq("en"),any(),any(),any(),isNull())).thenReturn(new OntologyAgentAccess.Context(owner,null,null,null,"en",1000L,RUN));
     mvc().perform(post("/platform/agent-channel/prepare").header("X-Domain-Id","a").contentType(MediaType.APPLICATION_JSON).content(input("steer","notification"))).andExpect(status().isOk());
     verify(store).run(SESSION,RUN,owner);
   }
   @Test void trustedHumanRecipientAndSelectedOptionSurviveTheRealJacksonPrepareBoundary() throws Exception {
     var owner=new OntologyAgentStore.Owner("user","a");
-    when(callers.query(any(),eq("a"),eq("en"),any(),any(),any(),isNull())).thenReturn(new OntologyAgentAccess.Context(owner,null,null,null,"en",1000L,RUN));
+    when(callers.generation(any(),eq("a"),eq("en"),any(),any(),any(),isNull())).thenReturn(new OntologyAgentAccess.Context(owner,null,null,null,"en",1000L,RUN));
     var body=JSONObject.parseObject(input("steer","notification"));
     body.put("userRecipient",JSONObject.of("session",JSONObject.of("providerId","workbench","sessionId",SESSION),"actor",JSONObject.of("id",RUN,"domainId","a")));
     body.getJSONObject("input").put("selectedOption",1);
@@ -72,7 +72,6 @@ class AgentChannelBoundaryTest {
   @Test void invalidModesAndRolesFailBeforeAnyBusinessAdmission() throws Exception {
     mvc().perform(post("/platform/agent-channel/prepare").header("X-Domain-Id","a").contentType(MediaType.APPLICATION_JSON).content(input("other","notification"))).andExpect(status().isBadRequest());
     mvc().perform(post("/platform/agent-channel/prepare").header("X-Domain-Id","a").contentType(MediaType.APPLICATION_JSON).content(input("run","assistant"))).andExpect(status().isBadRequest());
-    mvc().perform(post("/platform/agent-channel/prepare").header("X-Domain-Id","a").contentType(MediaType.APPLICATION_JSON).content(input("run","notification").replace("Use the confirmed period","x".repeat(20001)))).andExpect(status().isBadRequest());
     verifyNoInteractions(callers,store);
   }
   @Test void crossDomainReferencesFailBeforeLookingUpIdentityOrCredentials() {
@@ -92,9 +91,7 @@ class AgentChannelBoundaryTest {
   }
 
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
-  void ontologyProviderListPreservesRetrievalWhenActionCreationIsForbidden(boolean canCreateAction) throws Exception {
+  @Test void ontologyProviderListReturnsOnlyPermittedRetriever() throws Exception {
     var user=mock(io.ontomato.dataengine.core.bean.User.class);
     when(user.getId()).thenReturn("user");
     when(user.getDomainId()).thenReturn("a");
@@ -105,22 +102,17 @@ class AgentChannelBoundaryTest {
     var subject=mock(io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext.class);
     when(retrieverAccess.subject(any())).thenReturn(subject);
     when(retrieverAccess.decide(subject,Verb.USE)).thenReturn(new Decision(true,null,null));
-    var actions=mock(ActionCreationService.class);
-    if (!canCreateAction) {
-      doThrow(new AgentHttpException(403, "CREATE_FORBIDDEN", "Action creation is forbidden"))
-          .when(actions).authorize(new OntologyAgentStore.Owner("user", "a"));
-    }
     var labels=mock(OntologyAgentLabels.class);
     when(labels.localize(anyString(),any(JSONObject.class),eq("en"))).thenAnswer(call -> call.getArgument(1));
-    var realDirectory=new AgentDirectory(callers,actions,labels,retrieverAccess);
-    var controller=new AgentChannelController(callers,realDirectory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),actions,mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
+    var realDirectory=new AgentDirectory(callers,labels,retrieverAccess);
+    var controller=new AgentChannelController(callers,realDirectory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
     var http=MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new OntologyAgentErrors((language, key) -> key)).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     var result=http.perform(post("/platform/agent-channel/list").header("X-Domain-Id","a").contentType(MediaType.APPLICATION_JSON)
       .content(JSONObject.of("providerId","ontology","actor",actor,"language","en").toJSONString())).andExpect(status().isOk()).andReturn();
     var agents=JSONObject.parseObject(result.getResponse().getContentAsString()).getJSONArray("agents");
-    assertEquals(canCreateAction ? 2 : 1, agents.size());
+    assertEquals(1, agents.size());
     assertEquals(OntologyAgentStore.retrieverRef(), agents.getJSONObject(0).getJSONObject("ref"));
-    for(int index=0;index<agents.size();index++) assertFalse(agents.getJSONObject(index).containsKey("applicationId"));
+    assertFalse(agents.getJSONObject(0).containsKey("applicationId"));
   }
 
   @Test void executionRestoreRequiresTheOriginalCredentialInsteadOfRecoveringAnInternalKey() {
@@ -138,7 +130,7 @@ class AgentChannelBoundaryTest {
 
   @Test void retrievalReadExportsOriginalDatasetBytes() throws Exception {
     var retrieval=mock(OntologyRetrievalService.class);var tasks=mock(RetrievalTasks.class);
-    var controller=new AgentChannelController(callers,directory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),retrieval,tasks,mock(ActionCreationService.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
+    var controller=new AgentChannelController(callers,directory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),retrieval,tasks,mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
     var actor=JSONObject.of("id",RUN,"domainId","a");
     var owner=new OntologyAgentStore.Owner("user","a");
     when(callers.restore(actor,"a",false)).thenReturn(new AgentCaller.Actor(RUN,new io.ontomato.dataengine.service.QueryAccessService.GrantUser("user","a"),1000L));
@@ -188,7 +180,7 @@ class AgentChannelBoundaryTest {
     when(callers.retrieval(any(),eq("a"),eq("en"),any(),isNull(),any(),eq(executorRef))).thenReturn(admitted);
     var retrieval=mock(OntologyRetrievalService.class);
     when(retrieval.prepareRun(eq(SESSION),eq(RUN),any(),eq(RUN),isNull(),eq(RUN),eq(admitted),eq("live"))).thenReturn(JSONObject.of("input",JSONObject.of("role","user","content","Question")));
-    var controller=new AgentChannelController(callers,directory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),retrieval,mock(RetrievalTasks.class),mock(ActionCreationService.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
+    var controller=new AgentChannelController(callers,directory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),retrieval,mock(RetrievalTasks.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
     var mvc=MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new OntologyAgentErrors((language, key) -> key)).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     var body=JSONObject.parseObject(input("run","user"));body.getJSONObject("agent").put("agentId",OntologyAgentStore.RETRIEVER);body.put("executionActor",executorRef);
     var response=mvc.perform(post("/platform/agent-channel/prepare").header("X-Domain-Id","a").contentType(MediaType.APPLICATION_JSON).content(body.toJSONString())).andExpect(status().isOk()).andReturn().getResponse();
@@ -206,7 +198,7 @@ class AgentChannelBoundaryTest {
     when(retrieval.prepareRun(eq(SESSION),eq(RUN),any(),eq(RUN),isNull(),eq(RUN),eq(admitted),eq("preview")))
         .thenReturn(JSONObject.of("definition",JSONObject.of("systemPrompt","Retrieve"),
             "authority",JSONObject.of("classNames",List.of(),"executionKind","preview")));
-    var controller=new AgentChannelController(callers,directory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),retrieval,mock(RetrievalTasks.class),mock(ActionCreationService.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
+    var controller=new AgentChannelController(callers,directory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),retrieval,mock(RetrievalTasks.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
     var mvc=MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new OntologyAgentErrors((language, key) -> key)).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     var body=JSONObject.parseObject(input("run","user"));body.getJSONObject("agent").put("agentId",OntologyAgentStore.RETRIEVER);
     body.put("authority",JSONObject.of("classNames",List.of(),"executionKind","preview"));
@@ -221,7 +213,7 @@ class AgentChannelBoundaryTest {
     var owner=new OntologyAgentStore.Owner("U","a");
     when(access.authenticated(any())).thenReturn(new OntologyAgentAccess.Context(owner,null,"tk",null,"en",null,null));
     when(callers.open(anyString(),any(OntologyAgentAccess.Context.class))).thenReturn(JSONObject.of("id",RUN,"domainId","a"));
-    var controller=new AgentChannelController(callers,directory,store,runtime,mock(WorkbenchServiceAuthentication.class),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(ActionCreationService.class),mock(OntologyGenerationService.class),access);
+    var controller=new AgentChannelController(callers,directory,store,runtime,mock(WorkbenchServiceAuthentication.class),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(OntologyGenerationService.class),access);
     var mvc=MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new OntologyAgentErrors((language, key) -> key)).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     String start=JSONObject.of("op","start","agent",JSONObject.of("providerId","workbench","agentId","analyst"),"message","How many orders?").toJSONString();
     mvc.perform(post("/platform/agent-channel/commands").header(io.ontomato.dataengine.service.PreviewExecution.HEADER,"preview")
@@ -239,7 +231,7 @@ class AgentChannelBoundaryTest {
     when(access.authenticated(any())).thenReturn(new OntologyAgentAccess.Context(owner,null,"tk",null,"en",null,null));
     when(access.forAgentUse(any(),anyString())).thenReturn(new OntologyAgentAccess.Context(owner,null,"tk",null,"en",null,null));
     when(callers.open(anyString(),any(OntologyAgentAccess.Context.class))).thenReturn(JSONObject.of("id",RUN,"domainId","a"));
-    var controller=new AgentChannelController(callers,directory,store,runtime,mock(WorkbenchServiceAuthentication.class),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(ActionCreationService.class),mock(OntologyGenerationService.class),access);
+    var controller=new AgentChannelController(callers,directory,store,runtime,mock(WorkbenchServiceAuthentication.class),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(OntologyGenerationService.class),access);
     var host=mock(OntologyAgentHost.class);
     var mvc=MockMvcBuilders.standaloneSetup(controller,new OntologyAgentController(host,access,runtime,mock(OntologyRetrievalService.class)))
         .setControllerAdvice(new OntologyAgentErrors((language, key) -> key)).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
@@ -302,10 +294,10 @@ class AgentChannelBoundaryTest {
     when(identities.dataPermission("a","V")).thenReturn(permission);
     var execution=mock(AgentExecutionAccess.class);when(execution.require("a","V")).thenReturn(executor);
     var caller=new AgentCaller(jdbc,identities,identity,retrieverAccess);org.springframework.test.util.ReflectionTestUtils.setField(caller,"executions",execution);
-    var restored=caller.query(JSONObject.of("id",RUN,"domainId","a"),"a","en",JSONObject.of("classNames",java.util.List.of("Orders"),"executionKind","live"),null,JSONObject.of("runId",RUN),JSONObject.of("userId","V","domainId","a"));
+    var restored=caller.generation(JSONObject.of("id",RUN,"domainId","a"),"a","en",JSONObject.of("classNames",java.util.List.of("Orders"),"executionKind","live"),null,JSONObject.of("runId",RUN),JSONObject.of("userId","V","domainId","a"));
     assertEquals("U",restored.owner().userId());assertEquals("V",restored.access().user().getId());assertEquals(java.util.List.of("Orders"),restored.access().classNames());
-    verify(identity).requireQueryAccess("V","a");verify(execution).require("a","V");
-    assertThrows(AgentHttpException.class,()->caller.query(JSONObject.of("id",RUN,"domainId","a"),"a","en",JSONObject.of("classNames",java.util.List.of(),"executionKind","live"),null,JSONObject.of("runId",RUN),JSONObject.of("userId","V","domainId","other")));
+    verify(execution).require("a","V");
+    assertThrows(AgentHttpException.class,()->caller.generation(JSONObject.of("id",RUN,"domainId","a"),"a","en",JSONObject.of("classNames",java.util.List.of(),"executionKind","live"),null,JSONObject.of("runId",RUN),JSONObject.of("userId","V","domainId","other")));
 
     var ref = JSONObject.of("id", RUN, "domainId", "a");
     var authority = JSONObject.of("classNames", List.of("Orders"), "executionKind", "live");
@@ -324,7 +316,7 @@ class AgentChannelBoundaryTest {
     assertEquals("V", caller.retrieval(ref, "a", "en", authority, null, root, executorRef).access().user().getId());
   }
 
-  @Test void directoryUsesRetrieverUseAndKeepsActionCreationQueryPermission() {
+  @Test void directoryUsesRetrieverUsePermissionOnly() {
     var user = new io.ontomato.dataengine.service.QueryAccessService.GrantUser("U", "a");
     var actor = JSONObject.of("id", RUN, "domainId", "a");
     var restored = new AgentCaller.Actor(RUN, user, System.currentTimeMillis() + 60000);
@@ -332,23 +324,16 @@ class AgentChannelBoundaryTest {
     when(callers.executionUser(restored, null)).thenReturn(user);
     var labels = mock(OntologyAgentLabels.class);
     when(labels.localize(anyString(), any(), anyString())).thenAnswer(inv -> inv.getArgument(1));
-    var agents = new AgentDirectory(callers, mock(ActionCreationService.class), labels, retrieverAccess);
+    var agents = new AgentDirectory(callers, labels, retrieverAccess);
 
     when(retrieverAccess.decide(null, Verb.USE)).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Denied"));
     var withoutUse = agents.list(actor, "a", "en").getJSONArray("agents");
-    assertEquals(1, withoutUse.size());
-    assertEquals(ActionCreationService.AGENT, withoutUse.getJSONObject(0).getJSONObject("ref").getString("agentId"));
+    assertTrue(withoutUse.isEmpty());
 
     when(retrieverAccess.decide(null, Verb.USE)).thenReturn(new Decision(true, null, null));
     var withUse = agents.list(actor, "a", "en").getJSONArray("agents");
-    assertEquals(2, withUse.size());
+    assertEquals(1, withUse.size());
     assertEquals(OntologyAgentStore.retrieverRef(), withUse.getJSONObject(0).getJSONObject("ref"));
-
-    doThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN))
-        .when(callers).requireQueryUser(user);
-    var withoutQuery = agents.list(actor, "a", "en").getJSONArray("agents");
-    assertEquals(1, withoutQuery.size());
-    assertEquals(OntologyAgentStore.retrieverRef(), withoutQuery.getJSONObject(0).getJSONObject("ref"));
   }
 
   @Test void listWithTargetAgentIdDistinguishesMissingRetrieverUsePermissionFromNotFound() throws Exception {
@@ -364,13 +349,10 @@ class AgentChannelBoundaryTest {
     when(lang.get("zh-CN", "OntologyAgent.retrieval.name")).thenReturn("取数员");
     when(lang.get("zh-CN", "OntologyAgent.useDenied")).thenReturn("当前账号没有{agent}的使用权，请联系管理员");
     var labels = new OntologyAgentLabels(lang);
-    var actions = mock(ActionCreationService.class);
-    doThrow(new AgentHttpException(403, "CREATE_FORBIDDEN", "Action creation is forbidden"))
-        .when(actions).authorize(new OntologyAgentStore.Owner("U", "a"));
-    var realDirectory = new AgentDirectory(callers, actions, labels, retrieverAccess);
+    var realDirectory = new AgentDirectory(callers, labels, retrieverAccess);
     var controller = new AgentChannelController(callers, realDirectory, store, mock(AgentRuntimeClient.class),
         mock(WorkbenchServiceAuthentication.class), mock(OntologyRetrievalService.class), mock(RetrievalTasks.class),
-        actions, mock(OntologyGenerationService.class), mock(OntologyAgentAccess.class));
+        mock(OntologyGenerationService.class), mock(OntologyAgentAccess.class));
     var http = MockMvcBuilders.standaloneSetup(controller)
         .setControllerAdvice(new OntologyAgentErrors(lang))
         .setMessageConverters(new MappingJackson2HttpMessageConverter())
@@ -458,7 +440,7 @@ class AgentChannelBoundaryTest {
     var retrievalTasks = mock(RetrievalTasks.class);
     var serviceAuth = new WorkbenchServiceAuthentication("expected-service-token");
     var controller = new AgentChannelController(callers, directory, store, mock(AgentRuntimeClient.class),
-        serviceAuth, retrievalService, retrievalTasks, mock(ActionCreationService.class),
+        serviceAuth, retrievalService, retrievalTasks,
         mock(OntologyGenerationService.class), mock(OntologyAgentAccess.class));
     var http = MockMvcBuilders.standaloneSetup(controller)
         .setControllerAdvice(new OntologyAgentErrors((language, key) -> key))

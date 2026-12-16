@@ -17,6 +17,7 @@ import type { PanelMemberContext } from "./member";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { PlatformObjectRefusal, type PlatformObjectRefusalDetail } from "./platform-objects";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
+import type { PanelOperationReceiptTone } from "@ontomato/contracts/panel-agent";
 import type { FormSubmitOverride } from "./forms";
 import type { MemberOperationsState } from "./member-operations";
 import { serializeActionParamValue } from "./operation-input-schema";
@@ -49,6 +50,7 @@ export interface FormSaveResult {
   readonly data?: RuntimeJsonObject;
   readonly secretGenerated?: boolean;
   readonly message?: string;
+  readonly tone?: PanelOperationReceiptTone;
 }
 
 /** What an owner form asks of where it reads and saves. */
@@ -442,7 +444,12 @@ export function resolveFormSaveAnswer(
   const outcome = response.outcome;
   if (outcome === null) throw new Error("Whether the owner saved is not known");
   if (outcome.kind === "success") {
-    const receipt = { data: outcome.data, message: outcome.message, ...(outcome.secretGenerated && { secretGenerated: true }) };
+    const receipt = {
+      data: outcome.data,
+      message: outcome.message,
+      ...(outcome.tone !== undefined && { tone: outcome.tone }),
+      ...(outcome.secretGenerated && { secretGenerated: true }),
+    };
     if (target.kind === "object") return { primaryKey: target.primaryKey, ...receipt };
     const { created } = outcome;
     const primaryKey = created && (objectType === null || created.objectType === objectType) ? created.primaryKey : null;

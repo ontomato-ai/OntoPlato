@@ -13,13 +13,13 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 - 流程编排与工作流步骤授权衔接见 `ontoplato-workflow-admin`；
 - 域配置跨环境迁移见 `ontoplato-domain-config`。
 
-本包在本地参考中提供完整 HTTP 契约（无独立 CLI 脚本，使用可用 HTTP 客户端与已授权身份调用，不需要产品源码）：
+本技能通过 HTTP 客户端使用发起人已有的权限。按任务查阅下列参考。
 
 - [API 参考](references/api.md)：完整接口路径、认证与请求示例；
 - [权限体系配置指南](references/permission-guide.md)：面向管理员的组织、岗位、授权与 API Key 配置手册；
 - [用户属性行权限操作手册](references/user-attribute-row-permissions.md)：动态参数行权限规则与排查。
 
-所有 HTTP 路径均经平台前端基础地址转发：`<envUrl>/api/data-query<接口路径>`。按需核对目标部署的返回契约：组织快照应含 `grantScopes` 且成员行含 `locked`（`0`/`1`，无主次之分），参数目录 `account` 项含 `reference`/`type`；外部认证与花名册同步统一通过部署目录 JAR 身份插件（`backend_data/identity-plugins/<id>/` 与 `backend_data/identity-plugins.yaml`）接入。
+用户说清谁能做什么、涉及哪些数据后，直接查现状、办理并回读。自行匹配角色、策略和操作。不要求用户选策略类型、重复确认或手动提交。只在受众、目标或范围仍有歧义时，用业务语言问缺的那一项。用户只问现状时只读。
 
 ## 权限模型总览
 
@@ -37,23 +37,23 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
   └── 关联策略（sys_role_post_rlt）
 
 权限策略（sys_post / PolicyTypes）
-  ├── 接口权限策略（postType=1）：按属主声明的功能组授予查看（READ）或更改（CHANGE）；混合组授更改同时满足查看
+  ├── 接口权限策略（postType=1）：逐项授予管理操作，包括新建和保存
   ├── 业务数据策略（postType=2）：sys_data_permission 行（dataType=1）/ 字段（dataType=2）权限；fullData=1 为全量业务数据
-  └── 入口与对象策略（postType=3）：授予具体入口及入口带出的面板、投影、组件、智能体、动作与指标
+  └── 入口与对象策略（postType=3）：能进哪些页面、能对哪些具体对象做什么
 ```
 
 关键硬约束：
 
 - **每域仅一棵组织树**：第一个单位为根，第二个 `parentId` 为空的单位会被拒绝；`unit/save` 忽略客户端传入的 `code` 并自动生成 `org-<uuid>`，不要拿 `code` 当业务主键。
-- **角色类型与必填字段**：`roleName` 域内唯一（同时作为工作流步骤的 `roleCode`）；普通业务角色用 `roleType=0`，`roleType=1` 为管理角色（管理员角色按发行规则固定拥有全部接口功能组权限，不要随手新建管理角色）；`role/save` 须携带 `roleDesc`。
-- **关联接口为全量替换语义**：`addRoleUserRlt`、`addRolePostRlt` 与接口功能组配置接口底层均为 **replace** 语义（提交什么集合就变成什么集合）；修改前必须先读全量集合再合并提交，防止误删既有绑定。
+- **角色**：域内唯一的 `roleName` 也用作流程步骤的 `roleCode`。普通业务角色用 `roleType=0`，保存时传 `roleDesc`。管理角色（`roleType=1`）拥有全部接口权限，不为单项需求授予管理角色。
+- **集合替换**：角色成员、角色关联策略、接口操作及每个提交的对象授权字段均按各自的完整集合替换。先读原集合，只增减本次指定项，保留其他授权。
 - **所有来源取并集**：同一资源上增加窄规则不会收窄另一来源的全行授权；删除单位/岗位/授权存在引用保护，须先清子项、成员与授权。
 
 ## 准备与身份
 
 授权引用当前 ontomap 的类名、属性名和行条件，不修改业务对象之间的关系。先通过元数据和有效权限入口查清事实，再落到现有规则；模型改名后核对引用，绝不为消除名称不匹配而扩大授权。
 
-域内操作使用当前域管理凭据（`tk` 请求头，或先调 `GET /sso/publicKey` 用 RSA PKCS#1 v1.5 加密后调 `POST /sso/doLogin` 获取；无域 `superAdmin` 仅用于全局账号启停/删除与目录插件同步）。先调 `GET /user/getCur` 确认身份与当前域，不通过请求体换域，也不自动提权。
+按 [连接与身份](references/api.md#连接与身份) 连接，先调 `GET /user/getCur` 核对身份和域。平台内沿用本次运行的身份，不要求用户提供登录凭据。账号全局启停、删除与目录同步需要无域 `superAdmin`。
 
 通用管理命令以 `loginCode` 或稳定 `userId` 精确识别，不凭重名猜测账号；组织和岗位使用服务端 ID，重名时核对完整组织路径。账号资料全局共用，成员归属、组织授权、权限属性与 API Key 按域管理。
 
@@ -74,9 +74,9 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 
 ## 策略与用户属性行权限
 
-- **接口权限策略（`postType=1`）**：先查属主声明的接口功能组目录（`GET /platform/governance/policy-configuration/management-catalog`），按全量替换语义提交各功能组的显式最高档（`READ` / `CHANGE`，仅提交该组实际声明的档位）。
+- **新建或保存定义**：在[接口权限策略](references/api.md#接口权限策略)里按操作 ID 配置。修改已有对象还要相应的对象编辑权。
 - **业务数据策略（`postType=2`）**：行规则（`dataType=1`）与字段规则（`dataType=2`，`0` 不可见 / `1` 可见 / `2` 仅分组）的 `permission` 为 JSON 字符串，配置入口见 [API 参考](references/api.md#保存行列规则)。
-- **入口与对象策略（`postType=3`）**：在策略详情统一用「入口」和「对象」两个页签管理页面入口及十类对象授权（面板、投影、基础组件、应用、智能体、指标、读函数、写函数、动作、流程、任务触发），以及可新建对象类型（`CREATE`）和已发布 `ACTION` 的执行范围（`EXECUTE`）。对象档位按阶梯展开（面板/投影/基础组件/指标/读函数/任务触发：使用→编辑；智能体：使用→查看→编辑；应用/流程/写函数：仅编辑；动作：执行（范围）与编辑两维独立）。授权变更须经人确认，通过治理页 `/permissions/policies` 或各对象详情页统一的「权限」页签（`permissionPolicies.changeObjectPermission`，平台内配合 `ontoplato-page-operator`）完成，不提供数据引擎直调写接口；详见 [API 参考](references/api.md#管理入口与对象策略posttype3)。
+- **进入页面、使用或编辑具体对象**：按[入口与对象策略](references/api.md#入口与对象策略)读写。给人执行某个已发布的动作时，直接按指定范围保存执行权，编辑权单独处理。需要操作页面时由平台按会话设置处理确认，收到 `awaiting_confirmation` 按 `ontoplato-page-operator` 处理。
 - **用户属性行权限**：账号已有字段直接引用 `{{account.*}}`；额外业务值按域保存为用户属性数组（`POST /user/importPermissionAttributes`，仅提交变更键，`[]` 清空，不通过完整账号接口维护单个属性）。按参数目录原样使用单值/数组引用，不固化具体人名或值。缺值按比较未知处理（`or` 中其他成立分支仍有效，`and` 不成立，`not` 不因缺值放行）；名单字符串使用精确名单四分支写法，禁止用 `%姓名%` 误命中重前缀姓名。共享组织数据按覆盖成员各自绑定整条条件再合并，不混配不同人参数。对应关系已在本体类里（如员工类的工号 ↔ 企业微信账号）时，定义派生属性（`POST /user/savePermissionAttributeSource`）由平台按账号现读，不导入副本；同一属性名不能既派生又存储。
 
 ## 外部身份插件目录同步
@@ -87,13 +87,15 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 
 1. 先查 `GET /platform/identity-plugins` 确认插件状态与策略；
 2. **先运行只读预检** `POST /platform/identity-plugins/{pluginId}/directory/preview`，核对各域变更计数、`orgsWithoutRoleGrants` 提示、告警与 `skipped` 清单；
-3. 经用户确认后再执行 `POST /platform/identity-plugins/{pluginId}/directory/sync`（并发执行返回 `409 SYNC_ALREADY_RUNNING`）；
+3. 用户已明确要求正式同步时，执行 `POST /platform/identity-plugins/{pluginId}/directory/sync`（并发执行返回 `409 SYNC_ALREADY_RUNNING`）。若预检发现超出请求范围的变更，先说明影响并澄清范围。
 4. 如实报告各域状态（`SUCCESS` / `PARTIAL` / `FAILED`）与 `skipped` 明细，绝不把部分成功当全部成功，也不为跳过人员补宽权限。
 
 目录同步唯一规则：锁定关系（`locked=1`）永远保留，受管范围（`managedScope.rootOrgPaths`）内未锁定关系跟随快照，范围外手工组织关系一律不动；目标域缺根组织按域报错回滚，不静默建根，也不自动清除本域直接角色。
 
 ## 核对与交付
 
-每次写入后回读实际账号、组织或授权状态，并调用 `POST /user/getEffectivePermissions` 核对本人数据权限、共享组织数据行、最终有效权限与来源（同时检查 `fullData` 与 `fullRowPermissions`，不要在 Agent 内自行推演替代服务端结果）。
+回读本次修改的授权和关联关系。涉及行列权限时，另查 `POST /user/getEffectivePermissions` 核对本人、组织共享、最终权限及来源（同时检查 `fullData` 与 `fullRowPermissions`）。
 
-HTTP 非 2xx 或响应 `success: false` 均为失败：立即停止依赖该结果的后续写入，报告已成功项，重试前先回读，绝不自动提权修错。持有目标普通成员合法凭据时，从其真实查询入口验证结果；无凭据时明确说明仅完成了配置读回与有效权限视图核对。交付变更对象、核对结果、凭据文件位置和未完成项，不输出明文密码或 token。
+HTTP 非 2xx、`success: false` 或操作拒绝均为失败。停止依赖该结果的写入，说明已完成项和拒绝原因，不自行提权。凭据只交付文件位置，不输出明文密码或令牌。
+
+**向用户汇报**：用日常用语简要说清这次给谁增加或收回了什么能力、适用范围和还缺什么。除非用户问技术细节，省去权限码、策略类型、接口、内部编号和操作过程。只报告证据覆盖的范围。查了一份策略就只说这份策略的影响，成员也可能从别处获得权限。比如“已给门店员工策略加上查看商品目录的权限。这份策略还没分配给角色，所以这次没有人新增权限。”

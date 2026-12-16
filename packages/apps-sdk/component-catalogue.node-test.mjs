@@ -123,8 +123,23 @@ test("the built SDK's components.json is the catalogue its contract declares", (
   // The release's own Node modules are where the platform reads this shape from; the check module carries the schema.
   return import(pathToFileURL(join(out, version, "node/panel-check.mjs")).href).then(async ({
     applicationIconKeys, appsSdkComponentCatalogSchema, appsSdkReleaseManifestSchema, panelModuleImports,
-    panelComponentAcceptsResult, panelComponentResultsSchema,
+    panelComponentAcceptsResult, panelComponentResultsSchema, checkAuthoringTemplate,
   }) => {
+    await t.test("template checks resolve registered components before a scoped slot can render", () => {
+      const html = [
+        '<svg><path d="M0 0"/></svg><page-header/><sdk-button/><projection slot="chart"/>',
+        '<domain-chart/><row-tools/><component :is="icon"/>',
+        '<missing-source><template #default="{ data }">{{ data }}</template></missing-source>',
+        '<component :is="\'missing-source\'"/>',
+      ].join("\n");
+      const errors = checkAuthoringTemplate(html, "panel.html", {
+        components: { DomainChart: "domain-component:chart" },
+        module: "const other = { components: { MissingSource } }; const components = { RowTools }; await mountPanel({ components });",
+      });
+      assert.deepEqual(errors.map(({ line, found }) => [line, found]), [[3, "missing-source"], [4, "missing-source"]]);
+      assert.equal(errors[0].kind, "unknown-sdk-tag");
+    });
+
     await t.test("the release uses runtime prop names for configuration", (configTest) => {
       for (const component of written.components) {
         for (const prop of component.config ?? []) {
@@ -253,7 +268,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
         import { defineComponentMeta } from "@ontomato/sdk/panel";
         export const components = [defineComponentMeta({
           componentId: "Badge", module: ${JSON.stringify(pkg)}, exportName: "Badge",
-          role: "presentation", meaning: "Shows one caption.",
+          role: "presentation", group: "Badges", meaning: "Shows one caption.",
           data: { rows: { results: ["metricOutput"], required: true } },
         })];
       `);
@@ -263,6 +278,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
       exec([generator, ".", "--catalogue", "src/catalogue.ts", "--tsconfig", "tsconfig.json", "--source", pkg + "=src/entry.ts"]);
       const [badge] = JSON.parse(readFileSync(join(author, "components.json"), "utf8"));
       assert.equal(badge.componentId, pkg + ":Badge");
+      assert.equal(badge.group, "Badges");
       assert.ok(badge.ports.props.some(prop => prop.name === "caption" && prop.required && prop.type === "string"));
 
       json("panel/registration.json", {

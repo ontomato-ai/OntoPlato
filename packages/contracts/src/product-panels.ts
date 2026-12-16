@@ -1,3 +1,4 @@
+import { isDomainOwnedComponent } from "./component-reference";
 import {
   id, path, applicationPanelUsePathSchema, productNameSchema, editableDefinitionFields,
   applicationPanelUseSchema, type ApplicationPanelUse, type BuiltinNativeEntry,
@@ -9,7 +10,7 @@ import { z } from "zod";
 import { platformErrorBodySchema } from "./error-body";
 import { initialEntryRootSchema } from "./entry-dependencies";
 import { firstPublicationAccessSchema } from "./object-publication";
-import { domainComponentIdSchema, domainComponentRuntimeSchema } from "./domain-component-runtime";
+import { domainComponentRuntimeSchema, panelTemplateComponentsSchema } from "./domain-component-runtime";
 import { runtimeSkillRefSchema } from "./agent-runtime-skills";
 import {
   panelChildObjectIdentitySchema, panelFormTargetSchema, panelManifestSchema, panelMessageKeySchema,
@@ -28,7 +29,7 @@ import { type RuntimeJsonValue } from "./agent-runtime-values";
 import { dashboardCardRequestSchema, dashboardChartFileSchema } from "./dashboard";
 import { productCatalogCursorSchema } from "./product-catalog-query";
 import {
-  builtinProductIdSchema, domainProductIdParamsSchema, domainProductIdSchema, isDomainComponentId,
+  builtinProductIdSchema, domainProductIdParamsSchema, domainProductIdSchema,
 } from "./product-record-id";
 export {
   applicationPanelUsePathSchema, productVisibilitySchema, type ProductVisibility,
@@ -164,7 +165,7 @@ function validateBuiltinProjection(projection: DirectProjectionPorts, ctx: z.Ref
 const builtinProjectionDefinition = projectionDefinition.extend({
   visibility: builtinVisibility,
   componentId: projectionDefinition.shape.componentId.refine(
-    componentId => !isDomainComponentId(componentId), domainProjectionBinding("componentId"),
+    componentId => !isDomainOwnedComponent(componentId), domainProjectionBinding("componentId"),
   ),
 });
 export const builtinProductProjectionInputSchema = builtinProjectionDefinition.superRefine(validateBuiltinProjection);
@@ -249,8 +250,8 @@ function validateBuiltinPanel(panel: PanelDefinitionContent, ctx: z.RefinementCt
   for (const [name, state] of Object.entries(panel.manifest.state)) {
     if (state.default !== undefined && containsObjectIdentity(state.default)) reject(["manifest", "state", name, "default"]);
   }
-  for (const name of Object.keys(panel.manifest.components ?? {})) {
-    reject(["manifest", "components", name]);
+  for (const [name, componentId] of Object.entries(panel.manifest.components ?? {})) {
+    if (isDomainOwnedComponent(componentId)) reject(["manifest", "components", name]);
   }
 }
 
@@ -461,7 +462,7 @@ export const productPanelResponseSchema = z.object({
   panel: currentPanelRecordSchema,
   projections: z.record(id, bundledPanelProjectionSchema).optional(),
   /** Author-registered components declared in `panel.manifest.components` for direct template/slot rendering. */
-  domainComponents: z.record(domainComponentIdSchema, domainComponentRuntimeSchema).optional(),
+  domainComponents: panelTemplateComponentsSchema.optional(),
   /** Current published asset manifest for the consuming application, when read in an application context. */
   applicationAssets: applicationAssetManifestSchema.optional(),
 }).strict();

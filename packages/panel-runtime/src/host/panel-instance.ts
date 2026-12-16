@@ -48,6 +48,7 @@ import {
   type PanelBackHandlerRegistration,
   type PanelHostState,
 } from "../core/direct-host";
+import { registerComponentPackageOverlayRoot } from "../core/component-package-scope";
 
 export {
   isPanelMountCancelledError,
@@ -288,10 +289,13 @@ export function createPanelOverlayRoot(
       root.inert = !visible;
     }
   }, { immediate: true, flush: "sync" });
+  const unregisterRoots = [element, windowElement].filter((root, index, roots) => roots.indexOf(root) === index)
+    .map(root => registerComponentPackageOverlayRoot(root));
   return {
     element,
     windowElement,
     dispose() {
+      for (const unregister of unregisterRoots) unregister();
       stop();
       stopContainer?.();
       element.remove();

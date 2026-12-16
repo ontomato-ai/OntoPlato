@@ -101,10 +101,21 @@ async function loadDomainComponentDeclaration(api, id) {
 }
 
 async function componentCommand(api, [command, ...args]) {
+  if (command === "list") {
+    const search = takeOption(args, "--search") ?? takeOption(args, "--q");
+    const offset = takeOption(args, "--offset");
+    const limit = takeOption(args, "--limit");
+    if (args.length !== 0) die("component list [--search <text>] [--offset <n>] [--limit <n>]");
+    const query = new URLSearchParams();
+    if (search !== null) query.set("search", search);
+    if (offset !== null) query.set("offset", offset);
+    if (limit !== null) query.set("limit", limit);
+    const suffix = query.size ? `?${query}` : "";
+    return print(await workbench(api, "GET", `/component-catalogue${suffix}`));
+  }
   const revision = takeOption(args, "--revision");
-  if (command === "list" && args.length === 0) return print(await workbench(api, "GET", domainComponentPath()));
   if (command === "read" && args.length === 1) return print(await workbench(api, "GET", domainComponentPath(args[0])));
-  if (command !== "register" || args.length !== 1) die("component list | read <id> | register <directory> [--revision <number>]");
+  if (command !== "register" || args.length !== 1) die("component list [--search <text>] [--offset <n>] [--limit <n>] | read <id> | register <directory> [--revision <number>]");
   const directory = args[0];
   const file = path.join(directory, "component.json");
   const { publicationAccess, ...definition } = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -158,7 +169,19 @@ async function checkCurrentPanel(api, directory, materialPath) {
     lookup,
     findChartSource,
     materialPath,
-    loadPackage: name => sdk.componentPackage(name, checks),
+    loadPackage: async name => {
+      try {
+        return await sdk.componentPackage(name, checks);
+      } catch (error) {
+        if (/\b404\b/.test(error.message)) return null;
+        throw error;
+      }
+    },
+    loadDomainPackageComponents: ids => sdk.domainComponentPackages(ids, checks),
+    checkDomainPackage: async pkgRef => {
+      const result = await sdk.componentCatalogue({ search: pkgRef, limit: 200 }, checks);
+      return (result.items ?? []).some(item => item.source === "domain-package" && item.packageRef === pkgRef);
+    },
     loadDomainComponent: id => loadDomainComponentDeclaration(api, id),
   }));
 }
@@ -246,7 +269,7 @@ function usage() {
   sdk icons
   sdk read <relative path, e.g. docs/components.md or docs/components/ObjectList.md>
   sdk package <name>
-  component list
+  component list [--search <text>] [--offset <n>] [--limit <n>]
   component read <id>
   component register <directory> [--revision <number>]
   panel type <id> [--read <name>]
@@ -256,7 +279,7 @@ function usage() {
   panel projection <id>
   panel get <id>
   panel scaffold <type> <new directory> [--id <application id>] [--operation <id>] [--batch <id>]
-  panel check <directory> [--material <registration file>] [--sdk-dir <installed SDK release directory> [--component-package <release directory>]... [--type-table <file>]]
+  panel check <directory> [--material <registration file>] [--sdk-dir <installed SDK release directory> [--component-package <release directory>]... [--domain-component-package <release directory>]... [--type-table <file>]]
   panel check <platform panel directory> --builtin --sdk-dir <installed SDK release directory>`);
 }
 
@@ -271,23 +294,32 @@ async function main() {
   const materialPath = checkingPanel ? takeOption(argv, "--material") ?? undefined : undefined;
   const typeTablePath = checkingPanel ? takeOption(argv, "--type-table") : null;
   const packageDirectories = [];
+  const domainPackageDirectories = [];
   if (checkingPanel) {
     let directory = takeOption(argv, "--component-package");
     while (directory !== null) {
       packageDirectories.push(directory);
       directory = takeOption(argv, "--component-package");
     }
+    directory = takeOption(argv, "--domain-component-package");
+    while (directory !== null) {
+      domainPackageDirectories.push(directory);
+      directory = takeOption(argv, "--domain-component-package");
+    }
     if (argv.length !== 3) die("panel check requires one workspace directory");
   }
-  const offlineMaterial = typeTablePath !== null || packageDirectories.length > 0;
+  const offlineMaterial = typeTablePath !== null || packageDirectories.length > 0 || domainPackageDirectories.length > 0;
   if (builtin && (sdkDirectory === null || materialPath !== undefined || offlineMaterial)) {
     die("panel check <platform panel directory> --builtin --sdk-dir <installed SDK release directory>");
   }
-  if (offlineMaterial && sdkDirectory === null) die("--component-package and --type-table require --sdk-dir");
+  if (offlineMaterial && sdkDirectory === null) die("--component-package, --domain-component-package, and --type-table require --sdk-dir");
   if (sdkDirectory !== null) {
     const sdk = await installedPanelSdk(sdkDirectory);
     if (builtin) return print(await checkBuiltinPanelSource(argv[2], sdk.checks, { assignIds: true }));
-    const packages = await readLocalComponentPackages(packageDirectories, sdk.checks);
+    const [packages, domainPackages] = await Promise.all([
+      readLocalComponentPackages(packageDirectories, sdk.checks),
+      readLocalComponentPackages(domainPackageDirectories, sdk.checks),
+    ]);
     const typeTable = typeTablePath === null
       ? undefined
       : sdk.checks.platformTypeTableResponseSchema.parse(JSON.parse(fs.readFileSync(typeTablePath, "utf8")));
@@ -296,6 +328,7 @@ async function main() {
       materialPath,
       typeTable,
       loadPackage: name => packages.get(name),
+      loadDomainPackage: name => domainPackages.get(name),
     }));
   }
   if (!["sdk", "component", "panel"].includes(cmd)) die(`Unknown command: ${cmd}`);

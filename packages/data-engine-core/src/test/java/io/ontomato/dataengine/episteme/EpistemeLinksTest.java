@@ -88,6 +88,21 @@ class EpistemeLinksTest {
         assertEquals("v2", objects.getJSONObject(0).getJSONArray("mentions").getJSONObject(0).getString("versionId"));
         verify(reads).one(access, "space", "space");
     }
+    @Test void scenarioGraphKeepsAuthorizedDocumentsFromTheirOriginalSpaces() {
+        setup();
+        when(reads.one(access, "space", "scene")).thenReturn(JSONObject.of("scope_type", "scenario"));
+        when(reads.query(eq(access), eq("document"), any(), eq(10000))).thenReturn(JSONArray.of(
+            JSONObject.of("id", "doc", "space_id", "source", "title", "Guide", "state", "active", "current_version_id", "v2")));
+        when(reads.filteredPassages(eq(access), any())).thenReturn(List.of(passage("p", 0)));
+        when(reads.query(eq(access), eq("mention"), any(), eq(10000))).thenReturn(JSONArray.of(mention("one", "p", "confirmed")));
+
+        var graph = links.documentGraph(access, JSONObject.of("space_id", "scene"));
+
+        assertEquals("doc", graph.getJSONArray("documents").getJSONObject(0).getString("id"));
+        assertEquals("P-2", graph.getJSONArray("objects").getJSONObject(0).getString("objectId"));
+        verify(reads).query(access, "document", EpistemeReadService.eq("space_id", "scene"), 10000);
+    }
+
     @Test void draftDocumentLinksIncludeManualRelationsWithoutExtractedEvidence() {
         var source = JSONObject.of("id", "doc", "space_id", "space", "title", "Draft");
         when(reads.one(access, "document", "doc")).thenReturn(source);

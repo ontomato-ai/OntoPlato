@@ -222,7 +222,7 @@ it("collapses its direct member host when empty and restores it when populated",
       expandPageComposer: unused,
       navigate: unused,
       nested: unused,
-      readComponentPackage: unused,
+      readComponentPackage: { resolve: unused, asset: unused },
     },
   );
   const directMount = {

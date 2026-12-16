@@ -12,6 +12,7 @@ import {
 } from "./panel-object-ref";
 import { PRODUCT_PANEL, PRODUCT_PROJECTION, platformHasChildCollection, platformObjectTypes } from "./platform-object-types";
 import { domainComponentIdSchema } from "./domain-component-runtime";
+import { componentReferenceIdSchema, componentPackageNameSchema, parseComponentReference } from "./component-reference";
 export {
   panelObjectIdentitySchema, type PanelObjectIdentity, panelMessageKeySchema,
   ontologyChildObjectTypeSchema, type OntologyChildObjectType, ontologyObjectUnionTypeSchema,
@@ -660,7 +661,12 @@ export function panelTemplatePlacedMemberKeys(manifest: Pick<PanelManifest, "mem
 }
 
 /** Author-registered components used directly in the panel's template/slots without being projections. */
-export const panelDeclaredComponentsSchema = z.record(key, domainComponentIdSchema);
+const templateComponentIdSchema = componentReferenceIdSchema.refine(id => {
+  const ref = parseComponentReference(id);
+  if (ref.source === "domain-component") return domainComponentIdSchema.safeParse(id).success;
+  return ref.source !== "sdk" && componentPackageNameSchema.safeParse(ref.packageName).success;
+}, "Expected an individual domain component or a component from an installed package");
+export const panelDeclaredComponentsSchema = z.record(key, templateComponentIdSchema);
 export type PanelDeclaredComponents = z.infer<typeof panelDeclaredComponentsSchema>;
 
 export const panelManifestSchema = z.object({

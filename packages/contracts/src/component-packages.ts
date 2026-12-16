@@ -2,14 +2,13 @@ import { z } from "zod";
 import { platformErrorBodySchema } from "./error-body";
 import { runtimeJsonValueSchema, runtimeRelativePathSchema } from "./agent-runtime-values";
 import { appsSdkBuildSchema, appsSdkComponentCatalogEntrySchema, componentDeclarationSchema } from "./apps-sdk";
-import { DOMAIN_COMPONENT_PREFIX, productCurrentIdParamsSchema } from "./product-record-id";
+import { productCurrentIdParamsSchema } from "./product-record-id";
+import { componentPackageNameSchema, componentReferenceIdSchema } from "./component-reference";
+
+export { componentPackageNameSchema } from "./component-reference";
 
 export const COMPONENT_PACKAGES_PATH = "/api/component-packages";
 
-export const componentPackageNameSchema = z.string().regex(
-  /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u,
-  "Expected a package name or a scoped package name",
-).refine(name => name + ":" !== DOMAIN_COMPONENT_PREFIX, "This package name is reserved for domain components");
 export const componentPackageParamsSchema = z.object({ name: componentPackageNameSchema }).strict();
 
 const nonblank = z.string().trim().min(1);
@@ -46,7 +45,6 @@ export const componentPackageManifestSchema = packageIdentity.extend({
 }).superRefine(({ name, ontomato }, ctx) => checkEntryNames(name, ontomato.entries, ctx, ["ontomato", "entries"]));
 export type ComponentPackageManifest = z.infer<typeof componentPackageManifestSchema>;
 
-const componentId = componentDeclarationSchema.shape.componentId;
 export const componentPackageComponentSchema = componentDeclarationSchema.merge(
   appsSdkComponentCatalogEntrySchema.pick({ module: true, exportName: true }),
 );
@@ -80,7 +78,10 @@ const packageDeclaration = packageIdentity.extend({
   styles,
 });
 
-function checkDeclarations({ name, components, entries }: z.infer<typeof packageDeclaration>, ctx: z.RefinementCtx) {
+function checkDeclarations(
+  { name, components, entries }: Pick<z.infer<typeof packageDeclaration>, "name" | "components" | "entries">,
+  ctx: z.RefinementCtx,
+) {
   checkEntryNames(name, entries, ctx, ["entries"]);
   const seen = new Set<string>();
   for (const [index, component] of components.entries()) {
@@ -99,12 +100,22 @@ function checkDeclarations({ name, components, entries }: z.infer<typeof package
 
 /** Static package declarations, available before installation. */
 export const componentPackageDeclarationSchema = packageDeclaration.superRefine(checkDeclarations);
+export const domainPackageReleaseSchema = packageDeclaration.extend({
+  digest: appsSdkBuildSchema.shape.digest,
+}).superRefine(checkDeclarations);
+export type DomainPackageRelease = z.infer<typeof domainPackageReleaseSchema>;
 
 /**
  * Install and GET /api/component-packages/:name return the selected release and its static declarations.
  * Inspect returns the same shape for the candidate, with the artifactRoot it would have when installed.
  */
 export const componentPackageResponseSchema = packageDeclaration.merge(currentComponentPackageSchema).superRefine(checkDeclarations);
+/** Only the approved declarations and their module entries, without a public asset root. */
+export const resolvedDomainPackageSchema = packageDeclaration.omit({ author: true }).extend({
+  digest: appsSdkBuildSchema.shape.digest,
+}).superRefine(checkDeclarations);
+export type ResolvedDomainPackage = z.infer<typeof resolvedDomainPackageSchema>;
+
 export const componentPackageInstallResponseSchema = componentPackageResponseSchema;
 export type ComponentPackageResponse = z.infer<typeof componentPackageResponseSchema>;
 
@@ -120,12 +131,14 @@ export const componentPackageUpgradeErrorSchema = z.object({
     package: componentPackageNameSchema,
     scope: z.enum(["domain", "deployment"]),
     changes: z.array(z.object({
-      component: componentId,
+      component: componentReferenceIdSchema,
       field: nonblank,
       before: runtimeJsonValueSchema.optional(),
       after: runtimeJsonValueSchema.optional(),
       projectionIds: z.array(productId),
       panelIds: z.array(productId),
+      hiddenProjectionCount: z.number().int().nonnegative().optional(),
+      hiddenPanelCount: z.number().int().nonnegative().optional(),
       projections: z.array(affectedResource),
       panels: z.array(affectedResource),
     }).strict()).nonempty(),

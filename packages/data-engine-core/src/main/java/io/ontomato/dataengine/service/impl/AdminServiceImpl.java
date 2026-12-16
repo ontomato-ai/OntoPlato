@@ -108,33 +108,6 @@ public class AdminServiceImpl implements AdminService {
 	}
 	
 	@Override
-	public void setClassInStarChart(String className, boolean inStarChart, User user) {
-		Map<String, Object> jsonRule = getJSONRule(user.getDomainId());
-		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
-		for (Map<String, Object> classDef : classDefs) {
-			if (classDef.get("className").equals(className)) {
-				classDef.put("inStarChart", inStarChart);
-				writeJSONRule(jsonRule, user.getDomainId());
-				
-				AuditLog auditLog = new AuditLog();
-				auditLog.setId(UUID.randomUUID().toString());
-		        auditLog.setBussiness(AuditLog.BUSSINESS_SCHEMA);
-		        auditLog.setByAi(false);
-		        auditLog.setUserId(user.getId());
-		        auditLog.setUserName(user.getUserName());
-		        auditLog.setOperation(AuditLog.OPERATION_UPD);
-		        BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
-		        String sysLang = businessConfig.getLang();
-		        auditLog.setDescription(langService.get(sysLang, "AuditLog.class.upd") + ": " + className);
-		        auditLog.setParamter(JSONObject.toJSONString(classDef));
-		        auditLog.setOperateTime(System.currentTimeMillis());
-		        auditLogDao.save(auditLog, user.getDomainId());
-				break;
-			}
-		}
-	}
-	
-	@Override
 	public void setClassAttrTimeFormat(String className, String attr, String format, User user) {
 		Map<String, Object> jsonRule = getJSONRule(user.getDomainId());
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
@@ -762,7 +735,6 @@ public class AdminServiceImpl implements AdminService {
 				classDefJson.put("desc", classDef.get("classDesc"));
 				classDefJson.put("classToCard", classDef.get("classToCard"));
 				classDefJson.put("instanceToCard", classDef.get("instanceToCard"));
-				classDefJson.put("inStarChart", classDef.get("inStarChart"));
 				JSONArray attrDefs = new JSONArray();
 				if (classDef.get("attrs") != null) {
 					for (Map<String, Object> attrDef : (List<Map<String, Object>>)classDef.get("attrs")) {
@@ -839,7 +811,6 @@ public class AdminServiceImpl implements AdminService {
 				classDef.put("classDesc", cd.get("desc"));
 				classDef.put("classToCard", cd.get("classToCard"));
 				classDef.put("instanceToCard", cd.get("instanceToCard"));
-				classDef.put("inStarChart", cd.get("inStarChart"));
 				List<Map<String, Object>> attrDefs = new ArrayList<Map<String, Object>>();
 				if (cd.get("attrs") != null) {
 					for (Map<String, Object> ad : (List<Map<String, Object>>)cd.get("attrs")) {

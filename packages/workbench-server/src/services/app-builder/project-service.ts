@@ -65,6 +65,10 @@ import {
 } from "./source-codec";
 import { tForLocale as builderOperationText } from "../../i18n";
 import { threeWayMergeFiles } from "./three-way-merge";
+import {
+  assertNoUnconfirmedImportReferences,
+  verifyApplicationComponentDependencies,
+} from "./component-dependencies";
 
 const PREFERRED_FILES = [APPLICATION_SOURCE_FILE];
 const logger = createLogger("app-builder-publication");
@@ -925,6 +929,11 @@ async function applyPanelSourceToPlatform(
     ...definition, declaration: effectiveDeclaration,
     ...(initialOpenEntryIds !== null && { initialOpenEntryIds }),
   };
+  await verifyApplicationComponentDependencies(owner, credentials, {
+    application: manifest,
+    panels,
+    projections,
+  });
   const prepared = await java.prepareSourcePublication(appId, registration, !isPublished);
   const references = applicationPanelReferencesRequestSchema.parse(prepared.references);
   const { domainId } = owner;
@@ -1148,6 +1157,8 @@ export async function publishApplicationBuilderSource(
       { conflictFiles: conflicted },
     );
   }
+
+  assertNoUnconfirmedImportReferences(exported.files, credentials.locale);
 
   let parsed: ReturnType<typeof parseApplicationSource>;
   try {

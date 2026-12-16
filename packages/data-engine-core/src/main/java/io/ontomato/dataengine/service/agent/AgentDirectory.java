@@ -10,10 +10,9 @@ import org.springframework.stereotype.Service;
 public class AgentDirectory {
   private final AgentCaller callers;
   private final OntologyAgentLabels labels;
-  private final ActionCreationService actions;
   private final RetrieverAccess retrieverAccess;
-  public AgentDirectory(AgentCaller callers,ActionCreationService actions,OntologyAgentLabels labels,RetrieverAccess retrieverAccess) {
-    this.callers=callers; this.actions=actions;this.labels=labels;this.retrieverAccess=retrieverAccess;
+  public AgentDirectory(AgentCaller callers,OntologyAgentLabels labels,RetrieverAccess retrieverAccess) {
+    this.callers=callers; this.labels=labels;this.retrieverAccess=retrieverAccess;
   }
   public JSONObject list(JSONObject actor,String domain,String language) { return list(actor,domain,language,null,null,null); }
   public JSONObject list(JSONObject actor,String domain,String language,JSONObject executionActor) { return list(actor,domain,language,executionActor,null,null); }
@@ -32,22 +31,8 @@ public class AgentDirectory {
           "description", "Answer data questions with retrieval results"
       ));
     }
-    boolean actionAllowed = false;
-    try {
-      callers.requireQueryUser(executor);
-      actions.authorize(executionOwner);
-      actionAllowed = true;
-      agents.add(JSONObject.of("ref",JSONObject.of("providerId","ontology","agentId",ActionCreationService.AGENT),"name","Action creation","description","Draft and test an action"));
-    } catch (AgentHttpException denied) {
-      if (denied.status() != 403 || !"CREATE_FORBIDDEN".equals(denied.code())) throw denied;
-    } catch (org.springframework.web.server.ResponseStatusException denied) {
-      if (denied.getStatusCode().value() != 403) throw denied;
-    }
     if (agentId != null && !agentId.isBlank()) {
       if (OntologyAgentStore.RETRIEVER.equals(agentId) && !retrieverAllowed) {
-        throw new AgentHttpException(403, "AGENT_USE_DENIED", labels.useDenied(agentId, language));
-      }
-      if (ActionCreationService.AGENT.equals(agentId) && !actionAllowed) {
         throw new AgentHttpException(403, "AGENT_USE_DENIED", labels.useDenied(agentId, language));
       }
     }

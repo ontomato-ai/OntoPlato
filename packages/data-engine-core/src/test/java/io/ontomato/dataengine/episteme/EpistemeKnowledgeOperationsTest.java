@@ -16,6 +16,31 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class EpistemeKnowledgeOperationsTest {
+    @Test void scenarioAnswersPreserveSourceIdentityAndRejectRevokedSourceAccess() {
+        var jdbc = mock(JdbcTemplate.class);
+        var authority = mock(EpistemeAuthority.class);
+        var scopes = mock(EpistemeSpaceAccess.class);
+        var user = new QueryAccessService.GrantUser("reader", "domain");
+        when(jdbc.queryForObject(anyString(), eq(String.class), eq("scene"))).thenReturn("[\"public\"]");
+        when(jdbc.queryForMap(anyString(), eq("p"))).thenReturn(Map.of(
+            "space_id", "source", "document_id", "chosen", "version_id", "v1",
+            "content_hash", "hash", "labels", "[\"internal\"]"));
+        var operations = new EpistemeKnowledgeOperations(jdbc, authority);
+        org.springframework.test.util.ReflectionTestUtils.setField(operations, "spaceAccess", scopes);
+        var body = JSONObject.of("space_id", "scene", "question", "What is the rule?",
+            "answer", "The source rule.", "route", "narrative", "passage_ids", List.of("p"));
+        var row = JSONObject.from(operations.execute("save-qa", body, user));
+        assertEquals(List.of("public", "internal"), JSONArray.parseArray(row.getString("labels"), String.class));
+        assertEquals("chosen", JSONArray.parseArray(row.getString("sources_json")).getJSONObject(0).getString("document_id"));
+        verify(scopes).requireEvidenceScope(user, "scene", "chosen", "source");
+        doThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN))
+            .when(authority).require(user, "episteme_document", "chosen");
+        clearInvocations(jdbc, scopes);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> operations.execute("save-qa", body, user));
+        verify(scopes, never()).requireEvidenceScope(any(), anyString(), anyString(), anyString());
+        verify(jdbc, never()).update(anyString(), org.mockito.ArgumentMatchers.<Object[]>any());
+    }
     @Test void extensionWorkflowsCannotApplyStandaloneOrAfterRejection() {
         var actions = new EpistemeActions(null, mock(org.springframework.transaction.PlatformTransactionManager.class), null, null, null, null, null, null);
         var action = new Action();

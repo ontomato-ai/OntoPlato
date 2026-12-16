@@ -67,7 +67,7 @@ it("keeps the dashboard card notice and its count on the same owner read", async
     expandPageComposer: unused,
     navigate: unused,
     nested: unused,
-    readComponentPackage: unused,
+    readComponentPackage: { resolve: unused, asset: unused },
   });
   const wrapper = mount({
     render: () => withDirectives(h("div", [h(PanelMember, { instance, member })]), [

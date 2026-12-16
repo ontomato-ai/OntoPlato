@@ -11,6 +11,7 @@ import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
+import io.ontomato.dataengine.service.authorization.DomainDefaultObjectGrants;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.sys.ApplicationRegistry;
@@ -36,7 +37,7 @@ class ProductApplicationAccessTest {
         when(members.require("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
         when(members.requireManagement("domain")).thenReturn(new PolicyRef("member", "interface-default", PolicyKind.MANAGEMENT));
         var posts = mock(PostSvc.class);
-        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("ordinary", "restricted");
+        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("ordinary", "restricted", "ordinary-reads");
         var links = mock(SysRolePostRltDao.class);
         var policies = new ApplicationEntryPolicies(members, store, posts, links,
                 mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class),
@@ -45,12 +46,14 @@ class ProductApplicationAccessTest {
         policies.initializeDomain("domain", "user-role", "admin-role");
 
         var assigned = ArgumentCaptor.forClass(SysRolePostRlt.class);
-        verify(links, times(2)).insert(assigned.capture());
-        assertEquals(List.of("user-role", "admin-role"), assigned.getAllValues().stream().map(SysRolePostRlt::getRoleId).toList());
-        assertEquals(List.of("ordinary", "restricted"), assigned.getAllValues().stream().map(SysRolePostRlt::getPostId).toList());
+        verify(links, times(3)).insert(assigned.capture());
+        assertEquals(List.of("user-role", "admin-role", "user-role"), assigned.getAllValues().stream().map(SysRolePostRlt::getRoleId).toList());
+        assertEquals(List.of("ordinary", "restricted", "ordinary-reads"), assigned.getAllValues().stream().map(SysRolePostRlt::getPostId).toList());
         var created = ArgumentCaptor.forClass(SysPost.class);
-        verify(posts, times(2)).createPresetPolicy(created.capture());
-        assertTrue(created.getAllValues().stream().allMatch(post -> post.getPostType() == PolicyTypes.OBJECT && post.getFullData() == 0));
+        verify(posts, times(3)).createPresetPolicy(created.capture());
+        assertEquals(List.of(PolicyTypes.OBJECT, PolicyTypes.OBJECT, PolicyTypes.MANAGEMENT),
+                created.getAllValues().stream().map(SysPost::getPostType).toList());
+        assertTrue(created.getAllValues().stream().allMatch(post -> post.getFullData() == 0));
 
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "home/home"), Verb.ENTER, null));
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents"), Verb.ENTER, null));
@@ -58,6 +61,9 @@ class ProductApplicationAccessTest {
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents-agent-detail"), Verb.ENTER, null));
         for (String operation : DomainMemberPolicy.DEFAULT_MANAGEMENT_OPERATIONS) {
             verify(store).grantManagementOperation("domain", "interface-default", operation);
+        }
+        for (String operation : DomainDefaultObjectGrants.userManagementOperations()) {
+            verify(store).grantManagementOperation("domain", "ordinary-reads", operation);
         }
         verify(store).grantObject(new ObjectGrant("ordinary", new ObjectTarget("domain", Kind.ENTRY, "browser/browser-data"), Verb.ENTER, null));
         verify(store, never()).grantManagementOperation(eq("domain"), eq("restricted"), anyString());

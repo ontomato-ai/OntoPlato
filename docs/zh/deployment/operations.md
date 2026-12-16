@@ -43,14 +43,15 @@
 
    ```bash
    python3 prepare-env.py .env
-   docker compose pull
+   docker compose pull --policy always
    python3 prepare-env.py .env --sandbox-preflight
    docker compose up -d --wait
    ```
 
+   - 模板采用 `pull_policy: missing`，已有本地镜像时普通 `docker compose pull` 可能跳过拉取。手工更新必须使用 `--policy always`，尤其是 `dev`、`rc`、`latest` 等可变标签；保留现场使用的相同 Compose 叠加文件和项目名。
    - `prepare-env.py .env` 只会为新版本新增的运行密钥生成值，不会覆盖 `.env` 中已有密钥。
    - `agent-runtime` 每次启动都会检查宿主沙箱策略；镜像更新或宿主策略变化后，务必执行 `--sandbox-preflight` 刷新策略文件后再 `up`。
-4. **验收**：`docker compose up -d --wait` 返回后打开原访问地址，用 `superAdmin` 在 **超管控制台 → 系统监控** 确认版本号已切换，再以业务账号验证登录、权限与常用查询（健康检查通过不代替业务功能验收）。
+4. **验收**：`docker compose up -d --wait` 返回后打开原访问地址，用 `superAdmin` 在 **超管控制台 → 系统监控** 确认版本号与构建标识已切换，并逐一核对应用容器实际使用的镜像摘要。标签名称或运行健康不代表所有容器已加载同一构建；确认一致后，再以业务账号验证登录、权限与常用查询（健康检查通过不代替业务功能验收）。
 
 如果当前实例包含旧版定时任务（`platform_task` / `trigger_def`）并需要切换到统一任务触发，请在启动新版服务前先按[将存量定时任务升级为统一任务触发](platform-schedules-upgrade.md)执行一次性转换。
 

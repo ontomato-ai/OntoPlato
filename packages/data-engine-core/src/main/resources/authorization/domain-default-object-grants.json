@@ -30,12 +30,18 @@
         "ontology/use-ontology-application-detail",
         "ontology/ontology-agent-settings",
         "ontology/ontology-agent-detail"
+      ],
+      "managementOperations": [
+        "ontology-model.read"
       ]
     },
     "business-knowledge": {
       "audience": "USER",
       "keys": [
         "ontology/business-knowledge"
+      ],
+      "managementOperations": [
+        "business-knowledge.read"
       ]
     },
     "action-management": {
@@ -46,6 +52,9 @@
         "ontology/ontology-workflows",
         "ontology/ontology-triggers",
         "ontology/capability-map"
+      ],
+      "managementOperations": [
+        "workflow.grants.read"
       ]
     },
     "skill-management": {
@@ -53,6 +62,9 @@
       "keys": [
         "ontology/ontology-skills",
         "ontology/ontology-skill-detail"
+      ],
+      "managementOperations": [
+        "skills.library.read"
       ]
     },
     "system-config": {
@@ -69,6 +81,10 @@
       "keys": [
         "settings/external-mcp",
         "settings/published-mcp"
+      ],
+      "managementOperations": [
+        "mcp.services.read",
+        "mcp.published.read"
       ]
     },
     "audit-logs": {

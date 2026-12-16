@@ -27,7 +27,7 @@ import { HttpError } from "../../utils/errors";
 import type { AssistantOwner } from "../assistant/store";
 import { applicationAssetsStore } from "../application-assets/store";
 import { manifestFromApplicationAssets } from "../application-assets/validate";
-import { readPanelDomainComponents } from "../product-panels/component-catalogue";
+import { readPanelDomainComponents, readPanelSingleComponents } from "../product-panels/component-catalogue";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import { readCurrentPanelRecord, readCurrentProjectionRecord } from "../product-panels/current";
 import { resolvePanelMemberPath } from "../product-panels/member-path";
@@ -37,6 +37,10 @@ import {
   serializeApplicationSource,
   type ParsedApplicationSource,
 } from "./source-codec";
+import {
+  assertNoUnconfirmedImportReferences,
+  verifyApplicationComponentDependencies,
+} from "./component-dependencies";
 
 export const appPreviewQuerySchema = z.object({
   ref: z.union([z.literal("working"), workspaceCommitSchema]).default("working"),
@@ -83,12 +87,13 @@ async function loadPreviewSource(
   if (ctx.project) {
     const workspaceId = ctx.project.workspaceId;
     const files = await readAllWorkingFiles(ctx.runtime, workspaceId, ref);
+    assertNoUnconfirmedImportReferences(files, credentials.locale);
     return {
       appId,
       materialized: true,
       workspaceId,
       ref,
-      parsed: parseApplicationSource(files),
+      parsed: parseApplicationSource(files, credentials.locale),
     };
   }
 
@@ -126,7 +131,7 @@ async function buildCandidateProjections(
     if (isDomainComponentId(input.componentId)) componentRefs[id] = input.componentId;
   }
   const domainComponents = Object.keys(componentRefs).length
-    ? await readPanelDomainComponents({ domainId: owner.domainId, credentials }, componentRefs)
+    ? await readPanelSingleComponents({ domainId: owner.domainId, credentials }, componentRefs)
     : undefined;
   const bundled: Record<string, CandidateProjectionDefinition> = {};
   for (const id of [...sourceProjections.keys()].sort()) {
@@ -171,7 +176,11 @@ async function buildApplicationPanelCandidate(
   ]);
 
   const [domainComponents, projections] = await Promise.all([
-    readPanelDomainComponents({ domainId: componentDomainId, credentials }, panel.manifest.components),
+    readPanelDomainComponents(
+      { domainId: componentDomainId, viewerDomainId: owner.domainId, credentials },
+      panel.manifest.components,
+      { strict: true },
+    ),
     buildCandidateProjections(owner, credentials, sourceProjections),
   ]);
 
@@ -257,6 +266,12 @@ export async function readApplicationPreviewDescriptor(
       previewContext: { kind: "preview" },
     };
   }
+
+  await verifyApplicationComponentDependencies(owner, credentials, {
+    application: source.parsed.application,
+    panels: source.parsed.panels,
+    projections: source.parsed.projections,
+  });
 
   const applicationAssets = manifestFromApplicationAssets(source.parsed.assets);
   const sourcePanels = new Map(source.parsed.panels.map(panel => [panel.id, panel.input]));
@@ -394,6 +409,11 @@ export async function resolveApplicationPreviewPath(
   const frameRoot = query.panel === "frame";
 
   if (source.parsed.kind === "panel-app") {
+    await verifyApplicationComponentDependencies(owner, credentials, {
+      application: source.parsed.application,
+      panels: source.parsed.panels,
+      projections: source.parsed.projections,
+    });
     sourcePanels = new Map(source.parsed.panels.map(panel => [panel.id, panel.input]));
     sourceProjections = new Map(source.parsed.projections.map(projection => [projection.id, projection.input]));
     const panelEntries = source.parsed.application.panelUses.filter(isApplicationPanelUse);

@@ -4226,7 +4226,7 @@ async function executeRowOperation(
         named: answer.named,
       });
       if (answered?.kind === "success") {
-        panel.notify({ kind: "success", text: saidRowOp(answered) });
+        panel.notify({ kind: answered.tone ?? "success", text: saidRowOp(answered) });
       } else {
         if (effectiveRowResultDisplay.value === "expand") {
           expandRowKey(rowIdKey);

@@ -336,6 +336,41 @@ class GovernedProductStorageServiceTest {
         assertEquals(new HiddenCounts(1, 1, 0, 0), conflict.usedBy.hiddenCounts());
     }
 
+    @Test
+    void genericWriteBatchAndDeleteBlockDomainPackageMembersByIdAndMembership() {
+        String pkgMember = "domain-package:charts:Pie";
+        var upsertConflict = assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.upsert(write(Kind.COMPONENT, pkgMember, 0, null, false), null));
+        assertEquals("COMPONENT_PACKAGE_MANAGED", upsertConflict.code);
+
+        var deleteConflict = assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.delete(new DeleteInput(DOMAIN, Kind.COMPONENT, pkgMember, 1, false, null, null, null, false), null));
+        assertEquals("COMPONENT_PACKAGE_MANAGED", deleteConflict.code);
+
+        // Even a non-standard component ID persisted as a package member is blocked on single write, batch write, and delete.
+        when(store.isDomainComponentPackageMember(DOMAIN, "domain-component:owned-by-pkg")).thenReturn(true);
+        var panelKey = key(Kind.PANEL, "standalone-panel");
+        when(store.find(panelKey, true, true)).thenReturn(row(Kind.PANEL, "standalone-panel", 1));
+        var batchConflict = assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.batchUpsert(new BatchInput(DOMAIN, List.of(
+                        write(Kind.PANEL, "standalone-panel", 0, null, false),
+                        write(Kind.COMPONENT, "domain-component:owned-by-pkg", 1, null, false)), false), null));
+        assertEquals("COMPONENT_PACKAGE_MANAGED", batchConflict.code);
+        verify(manager, times(3)).rollback(tx);
+        verify(manager, never()).commit(any());
+
+        var ownedDelete = assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.delete(new DeleteInput(DOMAIN, Kind.COMPONENT, "domain-component:owned-by-pkg", 1, false, null, null, null, false), null));
+        assertEquals("COMPONENT_PACKAGE_MANAGED", ownedDelete.code);
+
+        // Platform components cannot be written into domain storage.
+        for (String platformId : List.of("@ontomato/sdk:ObjectList", "charts:Pie", "domain-package:Pie")) {
+            var idConflict = assertThrows(GovernedProductStorageService.Conflict.class,
+                    () -> storage.upsert(write(Kind.COMPONENT, platformId, 0, null, false), null));
+            assertEquals("ID_CONFLICT", idConflict.code);
+        }
+    }
+
     private static Key key(Kind kind, String id) {
         return new Key(DOMAIN, kind, id);
     }

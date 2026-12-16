@@ -537,52 +537,99 @@ public class EpistemeReadService {
             passages.addAll(filteredPassages(access, JSONObject.of("space_id", space, "state", state, "version_scope", "all")));
         var docs = new HashMap<String, JSONObject>();
         for (String state : List.of("active", "offline", "draft")) docs.putAll(documentsForSearch(access, space, state));
-        docs.values().forEach(this::requireEgress);
-        return index(access, space, passages, true);
+        return index(access, space, passages, docs.values().stream().filter(this::modelEligible)
+            .map(doc -> doc.getString("id")).collect(java.util.stream.Collectors.toSet()));
     }
 
     public Map<String, Object> updateIndex(QueryAccessService.Access access, String documentId) {
         var document = one(access, "document", documentId);
-        requireEgress(document);
         String space = document.getString("space_id");
         return index(access, space, passages(access, space, null, null).stream()
-            .filter(passage -> documentId.equals(passage.getString("document_id"))).toList(), false);
+            .filter(passage -> documentId.equals(passage.getString("document_id"))).toList(),
+            modelEligible(document) ? Set.of(documentId) : Set.of());
+    }
+
+    public Map<String, Object> indexStatus(QueryAccessService.Access access, String space) {
+        one(access, "space", space);
+        var passages = filteredPassages(access, JSONObject.of("space_id", space)).stream()
+            .filter(EpistemeReadService::searchable).toList();
+        var selection = embedding.selection(access.user().getDomainId());
+        String table = EpistemeSchema.table(access.user().getDomainId(), "episteme_index");
+        var exists = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, table);
+        List<Map<String, Object>> generations = !Boolean.TRUE.equals(exists) || passages.isEmpty() ? List.of()
+            : jdbc.queryForList("SELECT model_ref,dimensions,COUNT(*) AS passages FROM " + table
+                + " WHERE id=ANY(?) GROUP BY model_ref,dimensions", new org.springframework.jdbc.support.SqlArrayValue("text", passages.stream().map(row -> row.getString("id")).toArray()));
+        long indexed = generations.stream().filter(row -> selection.getModelId().equals(row.get("model_ref")))
+            .mapToLong(row -> ((Number) row.get("passages")).longValue()).sum();
+        return Map.of("model", selection.getModelId(), "passages", passages.size(), "indexed", indexed,
+            "needsRebuild", indexed < passages.size(), "generations", generations,
+            "scopeLimited", passages.size() >= 10000);
     }
 
     public Map<String, Object> indexVersion(QueryAccessService.Access access, String documentId, String versionId) {
         var document = one(access, "document", documentId);
         var version = one(access, "version", versionId);
         if (!documentId.equals(version.getString("document_id"))) throw new IllegalArgumentException("Version belongs to another document");
-        requireEgress(document);
         var passages = query(access, "passage", and(eq("version_id", versionId), eq("parse_revision", version.get("parse_revision"))), 10000)
             .stream().map(JSONObject::from).toList();
-        return index(access, document.getString("space_id"), passages, false);
+        return index(access, document.getString("space_id"), passages, modelEligible(document) ? Set.of(documentId) : Set.of());
     }
 
-    private Map<String, Object> index(QueryAccessService.Access access, String space, List<JSONObject> passages, boolean replace) {
-        if (embeddingBatchSize < 1 || embeddingBatchSize > 64) throw new IllegalArgumentException("Embedding batch size must be between 1 and 64");
-        var generation = embedding.selection(access.user().getDomainId());
-        var vectors = new ArrayList<float[]>();
-        for (int start = 0; start < passages.size(); start += embeddingBatchSize) {
-            var end = Math.min(start + embeddingBatchSize, passages.size());
-            vectors.addAll(embedding.embedAll(generation, passages.subList(start, end).stream().map(row -> row.getString("text")).toList(), access.user().getDomainId()));
+    private boolean modelEligible(JSONObject document) {
+        try {
+            requireEgress(document);
+            return true;
+        } catch (ResponseStatusException denied) {
+            if (denied.getStatusCode() != HttpStatus.FORBIDDEN) throw denied;
+            return false;
         }
-        String table = EpistemeSchema.table(access.user().getDomainId(), "episteme_index");
+    }
+
+    private static String indexText(JSONObject passage) {
+        return passage.getString("retrieval_text") == null ? passage.getString("text") : passage.getString("retrieval_text");
+    }
+
+    private static boolean searchable(JSONObject passage) {
+        return !"false".equals(passage.getString("retrieval_enabled")) && !"parent".equals(passage.getString("kind"));
+    }
+
+    private Map<String, Object> index(QueryAccessService.Access access, String space, List<JSONObject> source, Set<String> modelDocuments) {
+        if (embeddingBatchSize < 1 || embeddingBatchSize > 64) throw new IllegalArgumentException("Embedding batch size must be between 1 and 64");
+        var passages = source.stream().filter(EpistemeReadService::searchable).toList();
+        var embeddable = passages.stream().filter(row -> modelDocuments.contains(row.getString("document_id"))).toList();
+        String domain = access.user().getDomainId();
+        var generation = embeddable.isEmpty() ? null : embedding.selection(domain);
+        var vectors = new HashMap<String, float[]>();
+        if (generation != null) {
+            for (int start = 0; start < embeddable.size(); start += embeddingBatchSize) {
+                var batch = embeddable.subList(start, Math.min(start + embeddingBatchSize, embeddable.size()));
+                // Recheck all documents about to leave the owner boundary, including changes during a rebuild.
+                batch.stream().map(row -> row.getString("document_id")).distinct()
+                    .forEach(id -> requireEgress(one(access, "document", id)));
+                var embedded = embedding.embedAll(generation, batch.stream().map(EpistemeReadService::indexText).toList(), domain);
+                for (int i = 0; i < batch.size(); i++) vectors.put(batch.get(i).getString("id"), embedded.get(i));
+            }
+            if (!generation.equals(embedding.selection(domain)))
+                throw new IllegalStateException("Embedding model changed before the index could be saved");
+        }
+        String table = EpistemeSchema.table(domain, "episteme_index");
         jdbc.execute("CREATE EXTENSION IF NOT EXISTS vector");
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table + " (id text PRIMARY KEY,space_id text NOT NULL,version_id text NOT NULL,lexical tsvector NOT NULL,embedding vector,model_ref text,dimensions integer)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS episteme_index_lexical ON " + table + " USING gin (lexical)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS episteme_index_generation ON " + table + " (space_id, model_ref, dimensions, version_id)");
+        var values = new ArrayList<Object[]>();
+        for (var row : passages) {
+            var vector = vectors.get(row.getString("id"));
+            values.add(new Object[] { row.getString("id"), space, row.getString("version_id"), tokenize(indexText(row)),
+                vector == null ? null : new com.pgvector.PGvector(vector), vector == null ? null : generation.getModelId(),
+                vector == null ? null : vector.length });
+        }
         var tx = new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()));
-        tx.execute(status -> {
-            if (replace) jdbc.update("DELETE FROM " + table + " WHERE space_id=?", space);
-            for (int i = 0; i < passages.size(); i++) {
-                var row = passages.get(i); var vector = vectors.get(i);
-                jdbc.update("INSERT INTO " + table + " (id,space_id,version_id,lexical,embedding,model_ref,dimensions) VALUES (?,?,?,to_tsvector('simple',?),?::vector,?,?)"
-                    + " ON CONFLICT(id) DO UPDATE SET lexical=EXCLUDED.lexical,embedding=EXCLUDED.embedding,model_ref=EXCLUDED.model_ref,dimensions=EXCLUDED.dimensions",
-                    row.getString("id"), space, row.getString("version_id"), tokenize(row.getString("text")),
-                    new com.pgvector.PGvector(vector), generation.getModelId(), vector.length);
-            }
-            return null;
+        tx.executeWithoutResult(status -> {
+            if (!values.isEmpty()) jdbc.batchUpdate("INSERT INTO " + table + " (id,space_id,version_id,lexical,embedding,model_ref,dimensions) VALUES (?,?,?,to_tsvector('simple',?),?::vector,?,?)"
+                + " ON CONFLICT(id) DO UPDATE SET space_id=EXCLUDED.space_id,lexical=EXCLUDED.lexical,embedding=EXCLUDED.embedding,model_ref=EXCLUDED.model_ref,dimensions=EXCLUDED.dimensions", values);
         });
-        return Map.of("passages", passages.size(), "model", generation.getModelId());
+        return Map.of("passages", passages.size(), "model", generation == null ? "" : generation.getModelId());
     }
 
     /** Application-side CJK unigrams/bigrams work without PostgreSQL tokenizer extensions. */
@@ -704,7 +751,7 @@ public class EpistemeReadService {
         String state = input.getString("state"); if (state == null) state = "active";
         var passages = filteredPassages(access, input);
         if (passages.isEmpty()) return new JSONArray();
-        var ids = passages.stream().map(row -> row.getString("id")).toList();
+        var ids = passages.stream().filter(EpistemeReadService::searchable).map(row -> row.getString("id")).toList();
         String table = EpistemeSchema.table(access.user().getDomainId(), "episteme_index");
         String mode = input.getString("mode"); if (mode == null) mode = "hybrid";
         if (!Set.of("keyword", "vector", "hybrid").contains(mode)) throw new IllegalArgumentException("Invalid search mode");
@@ -716,11 +763,20 @@ public class EpistemeReadService {
                 String.class, new org.springframework.jdbc.support.SqlArrayValue("text", ids.toArray()), tsquery, tsquery));
         }
         if (!"keyword".equals(mode)) {
-            documentsForSearch(access, space, state).values().forEach(this::requireEgress);
-            var generation = embedding.selection(access.user().getDomainId());
-            float[] vector = embedding.embedding(query, access.user().getDomainId());
-            addRanks(scores, jdbc.queryForList("SELECT id FROM " + table + " WHERE id=ANY(?) AND dimensions=? AND model_ref=? ORDER BY embedding <=> ?::vector,id LIMIT 250",
-                String.class, new org.springframework.jdbc.support.SqlArrayValue("text", ids.toArray()), vector.length, generation.getModelId(), new com.pgvector.PGvector(vector)));
+            var eligible = documentsForSearch(access, space, state).values().stream().filter(this::modelEligible)
+                .map(doc -> doc.getString("id")).collect(java.util.stream.Collectors.toSet());
+            var vectorIds = passages.stream().filter(EpistemeReadService::searchable).filter(row -> eligible.contains(row.getString("document_id")))
+                .map(row -> row.getString("id")).toArray();
+            if (vectorIds.length > 0) {
+                var generation = embedding.selection(access.user().getDomainId());
+                float[] vector = embedding.embedWith(generation, query, access.user().getDomainId());
+                int count = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE id=ANY(?) AND dimensions=? AND model_ref=?", Integer.class,
+                    new org.springframework.jdbc.support.SqlArrayValue("text", vectorIds), vector.length, generation.getModelId());
+                if (count < vectorIds.length) throw new io.ontomato.dataengine.service.agent.AgentHttpException(409,
+                    "EPISTEME_VECTOR_UNAVAILABLE", "The selected embedding model requires an index rebuild");
+                addRanks(scores, jdbc.queryForList("SELECT id FROM " + table + " WHERE id=ANY(?) AND dimensions=" + vector.length + " AND model_ref=? ORDER BY embedding <=> ?::vector,id LIMIT 250",
+                    String.class, new org.springframework.jdbc.support.SqlArrayValue("text", vectorIds), generation.getModelId(), new com.pgvector.PGvector(vector)));
+            }
         }
         var result = new JSONArray();
         var valid = new HashMap<String, JSONObject>();

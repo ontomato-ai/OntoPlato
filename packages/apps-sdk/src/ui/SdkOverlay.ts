@@ -14,6 +14,7 @@ import {
 import { useI18n } from "vue-i18n";
 import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import { overlayFormScopeKey, panelContextKey, type OverlayFormScope } from "@ontomato/panel-runtime/core/context";
+import { COMPONENT_PACKAGE_SCOPE_ATTR, componentPackageScopeKey } from "@ontomato/panel-runtime/core/component-package-scope";
 import type { PanelFormAdapters } from "@ontomato/panel-runtime/core/forms";
 
 export type OverlayBeforeCloseDone = (cancel?: boolean) => void;
@@ -80,6 +81,7 @@ export function createSdkOverlay<T extends Component>(options: {
     },
     setup(props, { attrs, slots, expose }) {
       const panel = inject(panelContextKey, null);
+      const packageScope = inject(componentPackageScopeKey, undefined);
       const parentScope = inject(overlayFormScopeKey, null);
       const innerRef = ref<InnerOverlayInstance | null>(null);
       const entries = new Set<RegisteredFormEntry>();
@@ -244,6 +246,7 @@ export function createSdkOverlay<T extends Component>(options: {
 
       return () => {
         const forwarded = { ...attrs };
+        if (packageScope) forwarded[COMPONENT_PACKAGE_SCOPE_ATTR] = packageScope;
         const isFullscreen = options.kind === "dialog" && (forwarded.fullscreen === "" || Boolean(forwarded.fullscreen));
         const targetRoot = isFullscreen ? (panel?.windowOverlayRoot ?? panel?.overlayRoot) : panel?.overlayRoot;
         if (targetRoot) {

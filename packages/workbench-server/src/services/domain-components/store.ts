@@ -1,4 +1,4 @@
-import { domainComponentRecordSchema, domainComponentSummarySchema } from "@ontomato/contracts/domain-components";
+import { domainComponentRecordSchema } from "@ontomato/contracts/domain-components";
 import {
   currentProductRecord,
   storedRecordToCurrentProductRow,
@@ -66,19 +66,5 @@ export async function countDomainComponentsInRange(domainId: string, range: Defi
 export async function listDomainComponentsInRange(domainId: string, range: DefinitionVisibilityRange) {
   const rows = await listDomainRowsInRange("COMPONENT", domainId, range, { includeDefinition: true });
   rows.sort(compareComponentRows);
-  return rows.map(row => domainComponentSummarySchema.strip().parse(domainComponentRecord(row, false)));
-}
-
-export async function listVisibleDomainComponents(domainId: string, credentials: AssistantCredentials, readEdits = true) {
-  const response = await listStoredProducts({
-    domainId,
-    allDomains: false,
-    kind: "COMPONENT",
-    includeDefinition: true,
-  });
-  const rows = response.items.map(storedRecordToCurrentProductRow).sort(compareComponentRows);
-  const { decisions, editable } = await currentDefinitionAccess("component", rows, domainId, credentials, readEdits);
-  return rows.flatMap((row, index) => decisions[index].allowed
-    ? [domainComponentSummarySchema.strip().parse(domainComponentRecord(row, editable.has(row.id)))]
-    : []);
+  return rows;
 }

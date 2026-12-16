@@ -13,6 +13,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class EpistemeExtractionTest {
+    @Test void mentionIdentityCannotMatchAPrefixOfAnotherIdentity() {
+        assertEquals(-1, EpistemeExtraction.mentionOffset("org:1322", "org:1", 0));
+        assertEquals(-1, EpistemeExtraction.mentionOffset("UN259013", "UN25901", 0));
+        assertEquals(-1, EpistemeExtraction.mentionOffset("prefix-org:1", "org:1", 0));
+        assertEquals(2, EpistemeExtraction.mentionOffset("机构org:1。", "org:1", 0));
+        assertEquals(9, EpistemeExtraction.mentionOffset("org:1322 org:1", "org:1", 0));
+        assertEquals(0, EpistemeExtraction.mentionOffset("计算机学院负责核对", "计算机学院", 0));
+        assertEquals(-1, EpistemeExtraction.mentionOffset("anything", "", 0));
+    }
     @Test void unsupportedModelPredicateDoesNotPreventRetainingValidEvidence() throws Exception {
         var reads = mock(EpistemeReadService.class);
         var authority = mock(EpistemeAuthority.class);

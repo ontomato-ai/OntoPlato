@@ -386,11 +386,20 @@ export function resolveDeclaredConfig(metadata, declaredProps, { requireDeclarat
   return resolved.length ? resolved : undefined;
 }
 
+function componentTemplateTag(component, templateComponents) {
+  if (component.data !== undefined) return null;
+  if (!templateComponents.has(component.componentId)) {
+    throw new Error(`SDK component '${component.componentId}' has no projection data or registered template tag`);
+  }
+  return `<${kebab(component.componentId)}>`;
+}
+
 /** Single component detail page (`docs/components/<ComponentId>.md`), keeping all data, config, slots and events. */
-export function componentPageMarkdown(version, component, typeDefinitions = new Map()) {
-  const placement = component.data !== undefined
-    ? "Panel placement: `<projection>` member in `manifest.members`."
-    : `Panel placement: template tag \`<${kebab(component.componentId)}>\` in \`panel.html\` (not a \`manifest.members\` projection).`;
+export function componentPageMarkdown(version, component, templateComponents, typeDefinitions = new Map()) {
+  const tag = componentTemplateTag(component, templateComponents);
+  const placement = tag
+    ? `Panel placement: template tag \`${tag}\` in \`panel.html\` (not a \`manifest.members\` projection).`
+    : "Panel placement: `<projection>` member in `manifest.members`.";
   const lines = [
     `# ${component.componentId}`,
     "",
@@ -506,7 +515,7 @@ export function themeTokensMarkdown(version, catalogue) {
  * each (component name, placement mode, and the opening sentence of its declared `meaning`), pointing to per-component
  * single pages under `docs/components/<ComponentId>.md`.
  */
-export function catalogueMarkdown(version, catalogueOrComponents) {
+export function catalogueMarkdown(version, catalogueOrComponents, templateComponents) {
   const isFull = !Array.isArray(catalogueOrComponents);
   const components = isFull ? catalogueOrComponents.components : catalogueOrComponents;
   const grouped = new Map();
@@ -533,7 +542,8 @@ export function catalogueMarkdown(version, catalogueOrComponents) {
     if (!entries?.length) continue;
     lines.push(`## ${label}`, "");
     for (const component of entries) {
-      const placement = component.data !== undefined ? "projection" : `\`<${kebab(component.componentId)}>\``;
+      const tag = componentTemplateTag(component, templateComponents);
+      const placement = tag ? `\`${tag}\`` : "projection";
       lines.push(`- [**${component.componentId}**](components/${component.componentId}.md) (${placement}): ${firstSentence(component.meaning)}`);
     }
     lines.push("");

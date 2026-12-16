@@ -1,4 +1,3 @@
-import type { InjectionKey } from "vue";
 import type { ChartMetricColumn } from "@ontomato/contracts/chart-data";
 import type { ManagerRequest } from "./request";
 
@@ -11,10 +10,7 @@ export interface MetricViewRead {
   parameterTexts?: Record<string, string>;
 }
 
-/**
- * Reads published MetricViews, the only read entry for business data. The Manager's object views and the apps built on
- * the SDK use this one client, each over its own request layer.
- */
+/** Reads published MetricViews for applications connected through the SDK host. */
 export function createMetricViewsClient(request: Pick<ManagerRequest, "post" | "text">) {
   async function read(input: MetricViewRead) {
     const definition = await request.post("/metricView/queryById", { id: input.id });
@@ -38,6 +34,3 @@ export function createMetricViewsClient(request: Pick<ManagerRequest, "post" | "
 }
 
 export type MetricViewsClient = ReturnType<typeof createMetricViewsClient>;
-
-/** Where a page provides the client to the components that bind a MetricView by property. */
-export const metricViewsKey: InjectionKey<MetricViewsClient> = Symbol("metric-views");

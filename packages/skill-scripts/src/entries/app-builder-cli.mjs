@@ -159,6 +159,8 @@ async function panelCommand(api, workspaceId, [command, ...args]) {
       },
       name => sdk.componentPackage(name, checks),
       id => loadDomainComponentDeclaration(api, id),
+      undefined,
+      ids => sdk.domainComponentPackages(ids, checks),
     );
   }
   if (command === "delete") {

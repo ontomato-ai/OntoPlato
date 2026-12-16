@@ -12,7 +12,9 @@ import { epistemeMcpRouter } from "../api/routes/episteme-mcp";
 import { systemConfigRouter } from "../api/routes/system-config";
 import { appBuilderRouter } from "../api/routes/app-builder";
 import { COMPONENT_PACKAGES_PATH } from "@ontomato/contracts/component-packages";
-import { createComponentPackagesRouter, mountComponentPackageAssets, requireDeploymentMaintenance } from "../api/routes/component-packages";
+import { COMPONENT_CATALOGUE_PATH } from "@ontomato/contracts/component-catalogue";
+import { DOMAIN_COMPONENT_PACKAGES_PATH } from "@ontomato/contracts/domain-component-packages";
+import { componentCatalogue, createComponentPackagesRouter, createDomainComponentPackagesRouter, mountComponentPackageAssets, requireDeploymentMaintenance } from "../api/routes/component-packages";
 import { checkComponentPackageUpgrade } from "../services/component-packages/upgrade";
 import { workspaceRouter } from "../api/routes/workspaces";
 import { mountAppsSdkStatic } from "../api/routes/apps-sdk";
@@ -68,6 +70,7 @@ import {installPlatformObjectProviders} from '../services/product-assets/platfor
 import platformHomeRouter from "../api/routes/platform-home";
 import queryHistoryRouter from "../api/routes/query-history";
 import skillsRouter from "../api/routes/skills";
+import platformSkillsRouter from "../api/routes/platform-skills";
 import autotestRouter from "../platform/diagnosis/autotest/routes";
 import observeRouter from "../platform/diagnosis/observe/routes";
 import artifactRetentionRouter from "../platform/diagnosis/artifact-retention-routes";
@@ -234,6 +237,8 @@ export function createWorkbenchApp(): Express {
   app.use("/api/assistant/sessions", governanceWindowsRouter);
   app.use("/api", appBuilderRouter);
   app.use("/api", systemConfigRouter);
+  app.get(COMPONENT_CATALOGUE_PATH, componentCatalogue);
+  app.use(DOMAIN_COMPONENT_PACKAGES_PATH, createDomainComponentPackagesRouter());
   app.use(COMPONENT_PACKAGES_PATH, createComponentPackagesRouter(requireDeploymentMaintenance, checkComponentPackageUpgrade));
   app.use("/api/workspaces", workspaceRouter);
   app.use("/api/analysis-tasks", analysisTasksRouter);
@@ -259,6 +264,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api/memories", memoriesRouter);
 
   app.use("/api/skills", skillsRouter);
+  app.use("/api/platform-skills", platformSkillsRouter);
   app.use("/api/mcp", mcpRouter);
   app.use("/api/query-history", queryHistoryRouter);
   app.use("/api/observe/retention", artifactRetentionRouter);

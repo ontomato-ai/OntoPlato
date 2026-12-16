@@ -330,6 +330,7 @@ class DataEngineAccessBaselineTest {
             };
         }
         if ("ObjectAuthorizationController".equals(controller) || "WorkbenchManagementController".equals(controller)
+                || "DomainComponentPackageController".equals(controller)
                 || ("ApplicationController".equals(controller)
                     && Set.of("registeredEntry", "relocateSource", "prepareSourcePublication", "publishValidatedSource", "candidateEntryResolution",
                         "preparePanelOperation", "commitPanelOperation").contains(method))

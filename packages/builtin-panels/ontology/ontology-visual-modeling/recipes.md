@@ -29,3 +29,9 @@
 ## 跳转
 
 - 本体图谱页 `/ontology/playground` 选中某个类或关系后“去建模”会带着它与 `back=playground` 打开本页（`/ontology/visual-modeling?selectedNode=<类>&back=playground` 或 `/ontology/visual-modeling?selectedEdge=<关系名>&back=playground`），页头此时显示「返回图谱」按钮。
+
+## 模型分层
+
+`modelLayer` 是可深链接的浏览范围：`business`（默认业务模型）或 `knowledge`（致知内置知识类型）。仅依据已登记的致知内置类型分类，不按前缀或存储位置猜测。列表与图谱相关读取将此参数交给模型读取服务，继续叠加当前身份的权限范围。切换会清除旧选择；存在未保存的表单时先处理离开确认。带对象选择的旧链接由记录返回的 `modelLayer` 自动定位，旧的 `all` 页面参数回到业务模型。此页面参数不传入 Agent 的业务查询或知识检索范围。
+
+首次进入、切换模型层或节点/关系集合变化后，画布自动缩放并居中展示当前层的全部节点，包括孤立节点。拖动已有节点只保存位置，不触发重新缩放；需要重新查看整体时使用“适应画布”。

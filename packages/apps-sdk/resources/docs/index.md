@@ -65,7 +65,7 @@ A panel is Vue page code — a template and scoped CSS (`panel.html`), a script 
 }
 ```
 - **Business logic belongs to the capability layer**: calculations, formatting rules, and judgments belong to MetricViews (reads), Actions (writes), or platform-owned reads — not panel scripts or templates.
-- **Projections only bind read and write functions**: the platform provides generic read functions parameterized by object class (list objects of a class, get one object by ID — exposed via `panel type <class>`), MetricViews for filtered/calculated reads, Actions for writes, and platform built-in reads/operations for `platform:*` types. Until generic display components bind MetricView results, calculated MetricView displays use `MetricChart` (registered from a dashboard card).
+- **Projections bind reads and operations**: the platform provides generic reads by object class (`panel type <class>`), MetricViews for filtered or calculated results, Actions for writes, and built-in reads and operations for `platform:*` types. Bind the MetricView's `result` in a projection and place it with `<projection slot="…">`. Use `MetricTable` for rows, `MetricCard` for a value or `MetricChart` for a chart defined by a dashboard card.
 - **Panels only lay out and wire**: panels read projection outputs (selection, counts, labels, draft status) to coordinate visibility, navigation, titles, or follow-up inputs. Panels do not read record fields directly or compute business values; unsaved form drafts do not count as ontology data.
 
 | Workspace file | Content |

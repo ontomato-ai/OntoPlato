@@ -33,3 +33,28 @@ it("applies upload chunk length and overlap while preserving exact source offset
   expect(result.passages[0].text.slice(-50)).toBe(result.passages[1].text.slice(0, 50));
   await expect(parseEvidence(bytes, "source.txt", { id: "v", documentId: "d", spaceId: "s", domainId: "domain", fileHash: knowledgeHash(bytes), parseRevision: 1, chunking: { maxLength: 200, overlap: 200 } })).rejects.toThrow();
 });
+
+it("keeps original text when reviewing OCR or excluding a passage", async () => {
+  const source = "First source line.\n\nA value was scanned as O1.";
+  const bytes = new TextEncoder().encode(source);
+  const parsed = await parseEvidence(bytes, "rules.txt", {
+    id: "v", documentId: "d", spaceId: "s", domainId: "domain", fileHash: knowledgeHash(bytes), parseRevision: 1,
+    chunking: { corrections: [{ ordinal: 0, exclude: true }, { ordinal: 1, text: "A value was scanned as 01." }] },
+  });
+  expect(parsed.passages[0]).toMatchObject({ text: "First source line.", retrieval_enabled: "false" });
+  expect(parsed.passages[1]).toMatchObject({ text: "A value was scanned as O1.", retrieval_text: "A value was scanned as 01.", location: { startLine: 3 } });
+});
+
+it("uses complete sentences and stores the parent without indexing a duplicate copy", async () => {
+  const first = "A".repeat(150) + "。";
+  const source = first + "B".repeat(155) + "。";
+  const bytes = new TextEncoder().encode(source);
+  const parsed = await parseEvidence(bytes, "rules.txt", {
+    id: "v", documentId: "d", spaceId: "s", domainId: "domain", fileHash: knowledgeHash(bytes), parseRevision: 1,
+    chunking: { strategy: "parent-child", maxLength: 200 },
+  });
+  const parent = parsed.passages.find(passage => passage.kind === "parent");
+  expect(parent).toMatchObject({ text: source, retrieval_enabled: "false" });
+  expect(parsed.passages[0]).toMatchObject({ text: first, parent_id: parent?.id });
+  expect(parsed.passages[1]).toMatchObject({ parent_id: parent?.id, location: { start: first.length } });
+});

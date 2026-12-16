@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { syncInstalledSkills } from "./skill-sync.mjs";
 
 export const CHANNEL_CALLBACK_ENV = {
   workbench: "ONTOMATO_WORKBENCH_URL",
@@ -28,6 +29,9 @@ const PLATFORM_ONLY_ERRORS = {
   authoring:
     "authoring sandbox commands require ONTOMATO_AUTHORING_URL and ONTOMATO_EXECUTION_CALLBACK inside an active platform authoring session.",
 };
+
+// One update check per process, however many channels the command resolves.
+let installedSkillsSync;
 
 function trimSlash(value) {
   return String(value ?? "").trim().replace(/\/+$/u, "");
@@ -349,6 +353,15 @@ export async function resolveConnection(channel, {
       "Missing OntoPlato credentials: set ONTOMATO_API_KEY, ONTOMATO_TK, or configure apiKey/tk/user in application.yml.",
     );
   }
+
+  installedSkillsSync ??= syncInstalledSkills({
+    env,
+    skillDir,
+    rootUrl: envUrl || ontologyUrl.replace(/\/api\/data-query$/u, ""),
+    headers,
+    fetchImpl,
+  });
+  await installedSkillsSync;
 
   return { mode: "external", channel, baseUrl, headers, language };
 }

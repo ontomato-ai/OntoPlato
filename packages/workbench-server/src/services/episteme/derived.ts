@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { knowledgeAnswerRequestSchema, knowledgeAnswerSchema } from "@ontomato/contracts/episteme";
+import { knowledgeAnswerRequestSchema, knowledgeAnswerSchema, knowledgeRetrievalSchema, type KnowledgeRetrieval } from "@ontomato/contracts/episteme";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { z } from "zod";
+import { retrievalMetrics } from "./retrieval-metrics";
 import { answerKnowledge } from "./answer";
 import { sourcePassageIds } from "./governance";
 import { HttpError } from "../../utils/errors";
@@ -9,10 +10,10 @@ import { knowledgeAction, queryKnowledge, type EpistemeCaller } from "./service"
 
 const eq = (field: string, value: string) => ({ field, operator: "=", value });
 
-export async function evaluateKnowledge(caller: EpistemeCaller, space: string, id: string, signal?: AbortSignal) {
+export async function evaluateKnowledge(caller: EpistemeCaller, space: string, id: string, signal?: AbortSignal, retrieval?: KnowledgeRetrieval) {
   const [evaluation] = await queryKnowledge(caller, "evaluation", eq("id", id));
   if (evaluation?.space_id !== space) throw new HttpError(404, "Evaluation is unavailable");
-  const input = knowledgeAnswerRequestSchema.parse({ space_id: space, query: evaluation.question, route: "narrative" });
+  const input = knowledgeAnswerRequestSchema.parse({ space_id: space, query: evaluation.question, route: "narrative", retrieval: retrieval ?? knowledgeRetrievalSchema.parse({}) });
   const options = z.object({ defaultModel: z.string().nullable(), embeddingModel: z.string().nullable(), defaultReasoningLevel: z.string().optional() })
     .parse(await new RuntimeClient(caller.domainId, undefined, caller.userId).request("/v1/models/options"));
   const started = performance.now();
@@ -20,15 +21,16 @@ export async function evaluateKnowledge(caller: EpistemeCaller, space: string, i
   const expected = sourcePassageIds(evaluation);
   const actual = [...new Set(answer.sentences.flatMap(sentence => sentence.citations.map(item => item.id)))];
   const hits = expected.filter(id => actual.includes(id));
-  const state = expected.length && hits.length === expected.length ? "passed" : "failed";
-  const ids = [...new Set([...expected, ...actual, ...(answer.contextPassageIds ?? [])])];
+  const state = expected.length ? hits.length === expected.length ? "passed" : "failed" : answer.status === "insufficient" ? "passed" : "failed";
+  const ids = [...new Set([...expected, ...actual, ...(answer.contextPassageIds ?? []), ...(answer.retrievedPassageIds ?? [])])].slice(0, 100);
   const sources = ids.length ? await queryKnowledge(caller, "passage", { field: "id", operator: "in", value: ids }) : [];
   const versionIds = [...new Set(sources.map(row => row.version_id))];
   const versions = versionIds.length ? await queryKnowledge(caller, "version", { field: "id", operator: "in", value: versionIds }) : [];
   return knowledgeAction(caller, "save-evaluation-run", {
     space_id: space, evaluation_id: id, passage_ids: ids, state,
-    result: { expected, actual, hits, latencyMs: Math.round(performance.now() - started), status: answer.status },
-    configuration: { answerPolicy: "cited-sentences/v1", models: options, retrievalMode: "keyword", route: input.route, versionScope: input.version_scope,
+    result: { expected, actual, hits, latencyMs: Math.round(performance.now() - started), status: answer.status, retrieved: answer.retrievedPassageIds,
+      metrics: retrievalMetrics(expected, answer.retrievedPassageIds ?? [], actual, answer.status) },
+    configuration: { answerPolicy: "cited-sentences/v1", models: options, retrieval: input.retrieval, retrievalMode: answer.effectiveRetrievalMode, route: input.route, versionScope: input.version_scope,
       sources: versions.map(version => ({ id: version.id, parser: version.parser_version, revision: version.parse_revision })) },
   }, randomUUID());
 }

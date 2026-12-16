@@ -28,7 +28,6 @@ export const updateDomainComponentRequestSchema = domainComponentInputSchema.ext
 export const domainComponentRevisionQuerySchema = z.object({ revision: z.coerce.number().int().positive() }).strict();
 
 const currentFields = { domainId: id, revision, editable: z.boolean() };
-export const domainComponentSummarySchema = domainComponentInputSchema.omit({ source: true }).extend(currentFields);
 export const domainComponentRecordSchema = domainComponentInputSchema.extend({
   ...currentFields,
   ownerId: id.nullable(),
@@ -36,7 +35,6 @@ export const domainComponentRecordSchema = domainComponentInputSchema.extend({
   updatedAt: z.string(),
 });
 export const domainComponentResponseSchema = z.object({ component: domainComponentRecordSchema }).strict();
-export const domainComponentListResponseSchema = z.object({ components: z.array(domainComponentSummarySchema) }).strict();
 
 export const domainComponentUseSchema = z.object({ id }).strict();
 export const domainComponentUsedBySchema = z.object({

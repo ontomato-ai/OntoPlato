@@ -66,8 +66,7 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
         }
     }
 
-    @ExceptionHandler(PlatformRefusalException.class)
-    public ResponseEntity<Map<String, Object>> platformRefusal(PlatformRefusalException exception) {
+    public static Map<String, Object> platformRefusalBody(PlatformRefusalException exception) {
         var body = new LinkedHashMap<String, Object>();
         body.put("code", exception.code());
         String message = exception.getReason();
@@ -84,11 +83,10 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
         if (exception.detail() != null) {
             body.put("detail", exception.detail());
         }
-        return ResponseEntity.status(exception.getStatusCode()).body(body);
+        return body;
     }
 
-    @ExceptionHandler(Denied.class)
-    public ResponseEntity<Map<String, Object>> managementDenied(Denied exception) {
+    public static Map<String, Object> managementDeniedBody(Denied exception) {
         var body = new LinkedHashMap<String, Object>();
         body.put("code", exception.code());
         String message = exception.getReason();
@@ -99,7 +97,17 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
         if (correlationId != null && !correlationId.isBlank()) {
             body.put("correlationId", correlationId);
         }
-        return ResponseEntity.status(exception.getStatusCode()).body(body);
+        return body;
+    }
+
+    @ExceptionHandler(PlatformRefusalException.class)
+    public ResponseEntity<Map<String, Object>> platformRefusal(PlatformRefusalException exception) {
+        return ResponseEntity.status(exception.getStatusCode()).body(platformRefusalBody(exception));
+    }
+
+    @ExceptionHandler(Denied.class)
+    public ResponseEntity<Map<String, Object>> managementDenied(Denied exception) {
+        return ResponseEntity.status(exception.getStatusCode()).body(managementDeniedBody(exception));
     }
 
     @ExceptionHandler(IdentityPluginException.class)

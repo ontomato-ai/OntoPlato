@@ -93,12 +93,23 @@ export interface KnowledgeSearchHit {
   score: number;
 }
 
+export const knowledgeRetrievalSchema = z.object({
+  mode: z.enum(["keyword", "vector", "hybrid"]).default("hybrid"),
+  topK: z.number().int().min(1).max(50).default(12),
+  candidateLimit: z.number().int().min(1).max(50).default(40),
+  rerank: z.boolean().default(true),
+  minRelevance: z.number().min(0).max(1).default(0.35),
+  parentContext: z.boolean().default(true),
+}).strict();
+export type KnowledgeRetrieval = z.infer<typeof knowledgeRetrievalSchema>;
+
 export const knowledgeAnswerRequestSchema = z.object({
   space_id: id,
   query: z.string().trim().min(1).max(4000),
   route: z.enum(["auto", "narrative", "fact", "mixed"]).default("auto"),
   version_scope: z.enum(["current", "history", "all"]).default("current"),
   object: z.object({ class_name: id, object_id: id }).strict().optional(),
+  retrieval: knowledgeRetrievalSchema.optional(),
 }).strict();
 
 export const knowledgeCitationSchema = z.object({
@@ -126,6 +137,8 @@ const knowledgeParameters = z.record(z.unknown());
 export const epistemeSearchSchema = z.object({
   query: z.string().trim().min(1).max(4000), space_id: z.string().min(1),
   mode: z.enum(["keyword", "vector", "hybrid"]).default("hybrid"), limit: z.number().int().min(1).max(50).default(10),
+  rerank: z.boolean().optional(), min_relevance: z.number().min(0).max(1).optional(),
+  candidate_limit: z.number().int().min(1).max(50).optional(),
   object_ids: z.array(z.string()).max(10000).optional(), object_type: z.string().optional(), predicate: z.string().trim().min(1).optional(),
   state: z.enum(["active", "draft", "offline"]).default("active"),
   neighborhood: z.boolean().default(false),
@@ -138,8 +151,12 @@ export const epistemeSearchSchema = z.object({
 export const knowledgeChunkingSchema = z.object({
   maxLength: z.number().int().min(200).max(16000).default(1600),
   overlap: z.number().int().min(0).max(2000).default(0),
+  strategy: z.enum(["paragraph", "parent-child"]).default("paragraph"),
+  cleanWhitespace: z.boolean().default(false),
+  removeRepeatedHeaders: z.boolean().default(false),
+  corrections: z.array(z.object({ ordinal: z.number().int().nonnegative(), text: z.string().max(16000).optional(), exclude: z.boolean().default(false) }).strict()).max(1000).default([]),
 }).strict().refine(value => value.overlap < value.maxLength, "Overlap must be smaller than chunk length");
-export type KnowledgeChunking = z.infer<typeof knowledgeChunkingSchema>;
+export type KnowledgeChunking = z.input<typeof knowledgeChunkingSchema>;
 
 export const epistemeMetadataSchema = z.object({ space_id: z.string().min(1), title: z.string().min(1).max(500), document_id: z.string().optional(),
   activate: z.boolean().default(true),

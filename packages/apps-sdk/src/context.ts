@@ -12,12 +12,10 @@ import {
   type AppHostUser,
   type AppPageContext,
 } from "@ontomato/contracts/app-host";
-import MetricViewData from "./base/MetricViewData.vue";
 import {
   createActionsClient,
   createManagerRequest,
   createMetricViewsClient,
-  metricViewsKey,
   type ActionsClient,
   type ManagerRequest,
   type MetricViewsClient,
@@ -58,7 +56,7 @@ export interface AppContext {
    * field of `selection` are non-empty strings.
    */
   setPageContext(context: AppPageContext): void;
-  /** Installs the context into a Vue app: the platform's words, Element Plus's locale and `<metric-view-data>`. */
+  /** Installs the context into a Vue app: the platform's words and Element Plus's locale. */
   install(app: App): void;
 }
 
@@ -210,8 +208,6 @@ export function createContext(host: AppHost, appearance: ContextAppearance): App
     install(app) {
       app.use(i18n);
       provideGlobalConfig(computed(() => ({ locale: elementLocales[locale.value] ?? appearance.elementLocale(locale.value) })), app, true);
-      app.provide(metricViewsKey, metricViews);
-      app.component("MetricViewData", MetricViewData);
     },
   };
   transports.set(context, transport);

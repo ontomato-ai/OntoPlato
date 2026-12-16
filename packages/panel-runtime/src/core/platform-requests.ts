@@ -1,6 +1,13 @@
 import { liveReadCompletion, type BridgeLiveReadResponse } from "./bridge";
 import { productProjectionRenderResponseSchema } from "@ontomato/contracts/product-panels";
-import { COMPONENT_PACKAGES_PATH, componentPackageResponseSchema, type ComponentPackageResponse } from "@ontomato/contracts/component-packages";
+import {
+  COMPONENT_PACKAGES_PATH, componentPackageResponseSchema, type ComponentPackageResponse, type ResolvedDomainPackage,
+} from "@ontomato/contracts/component-packages";
+import {
+  DOMAIN_COMPONENT_PACKAGE_PATHS, domainPackageResolveResponseSchema, type DomainPackageAssetRequest,
+} from "@ontomato/contracts/domain-component-packages";
+import { parseComponentPackageRef } from "@ontomato/contracts/component-reference";
+import type { ComponentPackageReader } from "./component-packages";
 import { errorBodyFromCaught } from "./member-data-state";
 import { PanelMemberUnavailable } from "./direct";
 import type { PlatformRequests } from "./platform-objects";
@@ -134,4 +141,73 @@ export async function readComponentPackage(requests: PlatformRequests, name: str
   const body = await response.json();
   if (!response.ok) throw new Error(body.error?.message ?? `Component package ${name} is unavailable`);
   return componentPackageResponseSchema.parse(body);
+}
+
+
+const DOMAIN_RESOLVE_BATCH_MAX = 200;
+
+function apiPath(path: string): string {
+  return path.replace(/^\/api/u, "");
+}
+
+async function postPackageJson(requests: PlatformRequests, path: string, body: unknown): Promise<unknown> {
+  const response = await requests.request(apiPath(path), {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }, "");
+  const parsed = await response.json();
+  if (!response.ok) {
+    const failure = parsed as { error?: { message?: string }; message?: string };
+    throw new Error(failure.error?.message ?? failure.message ?? "The component package could not be read");
+  }
+  return parsed;
+}
+
+/** Resolves the approved domain-package declarations for the installed IDs, chunking only the endpoint's own batch limit. */
+async function resolveDomainPackage(
+  requests: PlatformRequests,
+  packageRef: string,
+  componentIds: readonly string[],
+): Promise<ResolvedDomainPackage> {
+  const { name } = parseComponentPackageRef(packageRef);
+  const chunks: string[][] = [];
+  for (let offset = 0; offset < componentIds.length; offset += DOMAIN_RESOLVE_BATCH_MAX) {
+    chunks.push(componentIds.slice(offset, offset + DOMAIN_RESOLVE_BATCH_MAX));
+  }
+  const answers = await Promise.all(chunks.map(async ids =>
+    domainPackageResolveResponseSchema.parse(await postPackageJson(requests, DOMAIN_COMPONENT_PACKAGE_PATHS.resolve, { componentIds: ids })),
+  ));
+  const matches = answers.flatMap(answer => answer.packages).filter(release => release.name === name);
+  if (!matches.length) throw new Error(`Domain component package '${name}' is unavailable`);
+  const [first] = matches;
+  if (matches.some(release => release.digest !== first.digest || release.version !== first.version)) {
+    throw new Error(`Domain component package '${name}' changed while it was being resolved`);
+  }
+  const components = new Map(first.components.map(component => [component.componentId, component]));
+  const entries: Record<string, string> = { ...first.entries };
+  for (const release of matches.slice(1)) {
+    for (const component of release.components) components.set(component.componentId, component);
+    Object.assign(entries, release.entries);
+  }
+  return { ...first, components: [...components.values()] as ResolvedDomainPackage["components"], entries };
+}
+
+/** The authenticated package reader a directly rendered panel uses for platform-installed and domain-installed members. */
+export function componentPackageReader(requests: PlatformRequests): ComponentPackageReader {
+  return {
+    async resolve(packageRef, componentIds) {
+      const { scope, name } = parseComponentPackageRef(packageRef);
+      if (scope === "platform") return readComponentPackage(requests, name);
+      return resolveDomainPackage(requests, packageRef, componentIds);
+    },
+    async asset(request: DomainPackageAssetRequest) {
+      const response = await requests.request(apiPath(DOMAIN_COMPONENT_PACKAGE_PATHS.asset), {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
+      }, "");
+      if (!response.ok) {
+        const body = await response.json().catch(() => undefined) as { error?: { message?: string }; message?: string } | undefined;
+        throw new Error(body?.error?.message ?? body?.message ?? `Package asset '${request.path}' is unavailable`);
+      }
+      return response.blob();
+    },
+  };
 }

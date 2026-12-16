@@ -80,8 +80,6 @@ export { APPS_SDK_COMPONENT_GROUPS, appsSdkComponentGroupSchema, type AppsSdkCom
 export const appsSdkComponentCatalogEntrySchema = componentDeclarationBaseSchema.extend({
   module: z.string().min(1),
   exportName: z.string().min(1),
-  /** Purpose group used to organize the component catalogue overview. */
-  group: appsSdkComponentGroupSchema.optional(),
   /** Every official SDK catalogue entry is usable in panels; platform-only internals stay out of the catalogue. */
   panelUsable: z.literal(true).optional(),
 });

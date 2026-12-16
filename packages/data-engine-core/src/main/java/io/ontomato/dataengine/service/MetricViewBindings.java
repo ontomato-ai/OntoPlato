@@ -31,22 +31,82 @@ public final class MetricViewBindings {
         throw new InvalidBinding(i, "name", "Binding name is required");
       try {
         validateDeclaredValues(function, binding.getParameters());
+      } catch (InvalidParameterValue error) {
+        throw new InvalidBinding(
+            i,
+            "parameters",
+            error.parameterName(),
+            error.parameterType(),
+            error.missing(),
+            "Binding '" + binding.getName() + "': " + error.getMessage());
       } catch (IllegalArgumentException error) {
         throw new InvalidBinding(i, "parameters", "Binding '" + binding.getName() + "': " + error.getMessage());
       }
     }
   }
 
+  static final class InvalidParameterValue extends IllegalArgumentException {
+    private final String parameterName;
+    private final String parameterType;
+    private final boolean missing;
+
+    private InvalidParameterValue(String parameterName, String parameterType, boolean missing, String message) {
+      super(message);
+      this.parameterName = parameterName;
+      this.parameterType = parameterType;
+      this.missing = missing;
+    }
+
+    String parameterName() {
+      return parameterName;
+    }
+
+    String parameterType() {
+      return parameterType;
+    }
+
+    boolean missing() {
+      return missing;
+    }
+  }
+
   public static final class InvalidBinding extends IllegalArgumentException {
     private final String field;
+    private final String parameterName;
+    private final String parameterType;
+    private final boolean missing;
 
     private InvalidBinding(int index, String property, String message) {
+      this(index, property, null, null, false, message);
+    }
+
+    private InvalidBinding(
+        int index, String property, String parameterName, String parameterType, boolean missing, String message) {
       super(message);
       this.field = "/bindings/" + index + "/" + property;
+      this.parameterName = parameterName;
+      this.parameterType = parameterType;
+      this.missing = missing;
     }
 
     public String field() {
       return field;
+    }
+
+    public String parameterField() {
+      return parameterName == null ? field : field + "/" + PanelFormFields.pointer(parameterName);
+    }
+
+    public String parameterName() {
+      return parameterName;
+    }
+
+    public String parameterType() {
+      return parameterType;
+    }
+
+    public boolean missing() {
+      return missing;
     }
   }
 
@@ -72,7 +132,7 @@ public final class MetricViewBindings {
         if (!names.add(p.getName()))
           throw new IllegalArgumentException("Function.parameters[" + i + "].name: duplicate parameter '" + p.getName() + "'");
         if (!values.containsKey(p.getName()))
-          throw new IllegalArgumentException("Missing parameter: " + p.getName());
+          throw new InvalidParameterValue(p.getName(), p.getType(), true, "Missing parameter: " + p.getName());
         Object value = values.get(p.getName());
         if (declaration && OrganizationScope.fromReference(p.getValue()) != null && !Objects.equals(p.getValue(), value))
           throw new IllegalArgumentException("Parameter '" + p.getName() + "' is bound to the authenticated subject");
@@ -82,7 +142,11 @@ public final class MetricViewBindings {
           continue;
         }
         if (value != null && !accepts(p.getType(), value))
-          throw new IllegalArgumentException("Parameter '" + p.getName() + "' requires " + p.getType() + "; received " + value.getClass().getSimpleName());
+          throw new InvalidParameterValue(
+              p.getName(),
+              p.getType(),
+              false,
+              "Parameter '" + p.getName() + "' requires " + p.getType() + "; received " + value.getClass().getSimpleName());
       }
     }
     if (!names.equals(values.keySet())) {
@@ -90,6 +154,15 @@ public final class MetricViewBindings {
       unknown.removeAll(names);
       throw new IllegalArgumentException("Unknown parameters: " + unknown + "; expected exactly " + names);
     }
+  }
+
+  /** Whether a declared definition/binding value fits its parameter type (null is allowed; read declarations allow org refs on string arrays). */
+  static boolean acceptsDeclared(String type, Object value, boolean allowOrganizationReference) {
+    if (value == null) return true;
+    if (allowOrganizationReference && OrganizationScope.fromReference(value) != null) {
+      return Parameter.TYPE_STRING_ARRAY.equals(type);
+    }
+    return accepts(type, value);
   }
 
   /** Whether a non-null value fits a parameter type; Action forms check what they interpret by the same rule. */

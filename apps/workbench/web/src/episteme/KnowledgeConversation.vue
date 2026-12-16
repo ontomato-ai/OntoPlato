@@ -4,8 +4,10 @@ import { ArrowUp, ArrowUpRight, Copy, Plus, BookOpen, Check, ChevronDown, Messag
 import { ElMessage } from "element-plus";
 import { copyText } from "@ontomato/foundation-ui/clipboard";
 import KnowledgeAnswerText from "./KnowledgeAnswerText.vue";
+import KnowledgeDisclosure from "./KnowledgeDisclosure.vue";
+import RetrievalSettings from "./RetrievalSettings.vue";
 import KnowledgeFeedbackActions from "./KnowledgeFeedbackActions.vue";
-import { knowledgeAnswerSchema, type KnowledgeAnswer, type KnowledgeCitation } from "@ontomato/contracts/episteme";
+import { knowledgeAnswerSchema, knowledgeRetrievalSchema, type KnowledgeAnswer, type KnowledgeCitation } from "@ontomato/contracts/episteme";
 import { randomId } from "@ontomato/contracts/random-id";
 import { useEpistemeText } from "./text";
 import { useKnowledgeLabels } from "./knowledge-links";
@@ -19,6 +21,8 @@ const props = defineProps<{
 const emit = defineEmits<{ cite: [citation: KnowledgeCitation]; navigate: [view: string]; upload: []; completed: [turn: InquiryTurn]; selected: [id: string] }>();
 const t = useEpistemeText(), { text } = useKnowledgeLabels();
 const question = ref(""), turns = ref<InquiryTurn[]>([]), loading = ref(false), route = ref<"auto" | "narrative" | "fact" | "mixed">("auto"), version = ref("current");
+const defaultRetrieval = () => knowledgeRetrievalSchema.parse({});
+const retrieval = ref(defaultRetrieval());
 const expanded = ref(false), scopeOpen = ref(false);
 const copiedTurn = ref("");
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -69,7 +73,7 @@ function cancel() { active?.abort(); active = undefined; loading.value = false; 
 function collapse() { expanded.value = false; scopeOpen.value = false; }
 async function expand() { expanded.value = true; await toBottom(); input.value?.focus(); }
 watch(() => props.floating, collapse);
-function reset() { cancel(); feedbackTarget.value = undefined; turns.value = []; question.value = ""; void nextTick(() => input.value?.focus()); }
+function reset() { cancel(); feedbackTarget.value = undefined; turns.value = []; question.value = ""; retrieval.value = knowledgeRetrievalSchema.parse({}); void nextTick(() => input.value?.focus()); }
 watch(() => props.spaceId, reset);
 onBeforeUnmount(() => { cancel(); if (copyTimer) clearTimeout(copyTimer); });
 function showRecord(turn: InquiryTurn) { cancel(); feedbackTarget.value = undefined; turns.value = [turn]; question.value = ""; void toBottom(); }
@@ -81,7 +85,7 @@ async function ask(value = question.value) {
   const turn: InquiryTurn = { id: randomId(), question: query };
   turns.value.push(turn); question.value = ""; loading.value = true; emit("selected", ""); void toBottom();
   try {
-    const answer = knowledgeAnswerSchema.parse(await props.request("/answer", { space_id: props.spaceId, query, route: route.value, version_scope: version.value }, controller.signal));
+    const answer = knowledgeAnswerSchema.parse(await props.request("/answer", { space_id: props.spaceId, query, route: route.value, version_scope: version.value, ...(JSON.stringify(retrieval.value) === JSON.stringify(defaultRetrieval()) ? {} : { retrieval: retrieval.value }) }, controller.signal));
     if (active !== controller) return;
     turns.value[turns.value.length - 1] = { ...turn, id: answer.recordId ?? turn.id, answer };
     emit("completed", { ...turn, id: answer.recordId ?? turn.id, answer });
@@ -205,6 +209,7 @@ defineExpose({ reset, showRecord, collapse, focus: () => input.value?.focus() })
                   <el-select v-model="version" class="scope-version-select" :aria-label="t('versionScope')">
                     <el-option v-for="option in ['current', 'history', 'all'] as const" :key="option" :value="option" :label="t(option === 'current' ? 'currentVersions' : option === 'history' ? 'historicalVersions' : 'allVersions')" />
                   </el-select>
+                  <KnowledgeDisclosure class="scope-retrieval" :title="text('检索设置', 'Retrieval settings')"><RetrievalSettings v-model="retrieval" /></KnowledgeDisclosure>
                 </fieldset>
               </div>
             </el-popover>
@@ -309,7 +314,7 @@ defineExpose({ reset, showRecord, collapse, focus: () => input.value?.focus() })
 .composer-options > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-xs); padding: var(--spacing-xs); min-height: 28px; min-width: 28px; border: 0; border-radius: var(--radius-sm); background: transparent; font: inherit; font-size: var(--text-xs); color: var(--el-text-color-secondary); cursor: pointer; }
 .composer-options > button:hover { background: var(--el-fill-color-light); }
 .composer-version { color: var(--el-text-color-placeholder); font-size: var(--text-xs); white-space: nowrap; }
-:global(html:root .el-popover.knowledge-scope-popover) { box-sizing: border-box; max-width: calc(100vw - var(--spacing-xl)); max-height: calc(100dvh - var(--spacing-2xl)); overflow-y: auto; padding: var(--spacing-md); border-radius: var(--radius-md); }
+:global(html:root .el-popover.knowledge-scope-popover) { box-sizing: border-box; max-width: calc(100vw - var(--spacing-xl)); max-height: min(540px, calc(100dvh - var(--spacing-2xl))); overflow-y: auto; padding: var(--spacing-md); border-radius: var(--radius-md); }
 .inquiry-scope-form { display: flex; flex-direction: column; gap: var(--spacing-lg); }
 .inquiry-scope-form fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 .inquiry-scope-form legend { margin-bottom: var(--spacing-sm); padding: 0 var(--spacing-sm); color: var(--el-text-color-secondary); font-size: var(--text-xs); line-height: var(--leading-base); }
@@ -326,6 +331,7 @@ defineExpose({ reset, showRecord, collapse, focus: () => input.value?.focus() })
 .inquiry-scope-form .scope-versions { padding-top: var(--spacing-md); border-top: 1px solid var(--el-border-color-lighter); }
 .scope-versions legend { float: left; width: 100%; box-sizing: border-box; }
 .scope-version-select { clear: both; width: 100%; }
+.scope-retrieval { margin-top: var(--spacing-sm); }
 .send-question { width: 32px; height: 32px; border-radius: var(--radius-full, 50%); border: 0; display: flex; align-items: center; justify-content: center; background: var(--el-text-color-primary); color: var(--el-bg-color); cursor: pointer; flex-shrink: 0; }
 .send-question:disabled { opacity: .3; cursor: not-allowed; }
 .composer-hint { margin: var(--spacing-sm) 0 0; text-align: center; font-size: var(--text-xs); color: var(--el-text-color-secondary); line-height: var(--leading-base); }

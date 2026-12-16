@@ -273,23 +273,6 @@ public class AgentRuntimeClient {
     return result.getString("content");
   }
 
-  /**
-   * One short completion with the domain default model. Used for lightweight guidance text,
-   * never for action generation: the model settings carry masked keys that the runtime restores.
-   */
-  public String modelText(String domain, String correlation, String prompt)
-      throws Exception {
-    JSONObject settings = json(domain, correlation, "/v1/models/settings", "GET", null, null);
-    String name = settings.getString("defaultModel");
-    JSONObject model = name == null ? null : settings.getJSONObject("models").getJSONObject(name);
-    if (model == null || !"chat".equals(model.getString("type")))
-      throw new AgentHttpException(422, "MODEL_NOT_CONFIGURED", "No domain default model is configured");
-    String connection = model.getString("connection");
-    var result = json(domain, correlation, "/v1/models/test", "POST", JSONObject.of("connectionName", connection,
-        "connection", settings.getJSONObject("connections").getJSONObject(connection), "model", model, "prompt", prompt), null);
-    return result.getString("content");
-  }
-
   private AgentHttpException failure(int status, String body) {
     try {
       var error = JSON.parseObject(body).getJSONObject("error");

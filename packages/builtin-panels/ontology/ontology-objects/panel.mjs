@@ -98,7 +98,25 @@ const RowTargetSync = defineComponent({
 await mountPanel({
   components: { RowDeleteButton, RowTargetSync },
   setup() {
-    const { instance, t, navigate } = usePanelContext();
+    const { instance, t, navigate, confirmLeaveUnsaved } = usePanelContext();
+
+    // UI scopes stay separate; record metadata restores the layer of an existing deep link.
+    watch(() => instance.state.values.value.modelLayer, value => {
+      if (value !== "business" && value !== "knowledge") instance.state.set("modelLayer", "business");
+    }, { immediate: true, flush: "sync" });
+    const modelLayer = computed(() => instance.state.values.value.modelLayer ?? "business");
+    const modelLayerOptions = computed(() => ["business", "knowledge"].map(value => ({
+      value, label: t(`modelLayer.${value}`),
+    })));
+    const modelLayerHint = computed(() => t(`modelLayer.${modelLayer.value}Hint`));
+    async function setModelLayer(value) {
+      if (!["business", "knowledge"].includes(value) || value === modelLayer.value) return;
+      if (instance.dirty() && confirmLeaveUnsaved) {
+        if (!await confirmLeaveUnsaved()) return;
+        instance.forms.discardAll();
+      }
+      instance.state.setState({ modelLayer: value, selected: null, creating: null, creatingAttribute: null, editingAttribute: null, expandedAttributes: [] });
+    }
     const rootRef = ref(null);
     const narrow = usePanelNarrow(rootRef);
     const dialogWidth = computed(() => (narrow.value ? "94%" : "520px"));
@@ -249,6 +267,7 @@ await mountPanel({
     function objectSaved(object) {
       if (!creating.value) return;
       if (object?.primaryKey) {
+        instance.state.set("modelLayer", "business");
         openClass(object.primaryKey);
       } else {
         instance.state.set("creating", false);
@@ -326,7 +345,14 @@ await mountPanel({
       void navigate(panelAddress("/ontology/relations/detail", { selected: reference.primaryKey })).catch(() => undefined);
     };
 
+    watch([usePanelOutput("detail", "status"), usePanelOutput("detail", "modelLayer")], ([status, layer]) => {
+      if (selectedKey.value && status === "ready" && (layer === "business" || layer === "knowledge")) {
+        if (modelLayer.value !== layer) instance.state.set("modelLayer", layer);
+      }
+    }, { immediate: true });
+
     return {
+      modelLayer, modelLayerOptions, modelLayerHint, setModelLayer,
       rootRef,
       dialogWidth,
       t,

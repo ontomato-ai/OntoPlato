@@ -4,7 +4,6 @@ import type { DashboardDetail, DashboardListItem } from "@ontomato/contracts/das
 import {
   createActionsClient,
   createManagerRequest,
-  createMetricViewsClient,
   hostSource,
   type ManagerAuthFailureStatus,
   type ManagerCredential,
@@ -80,7 +79,6 @@ export interface CreateOntologyObjectInput {
   /** Kept on the caller's draft; the owner's create interface sets these flags to false. */
   classToCard?: boolean;
   instanceToCard?: boolean;
-  inStarChart?: boolean;
 }
 
 export interface CreateOntologyAttributeInput {
@@ -437,8 +435,6 @@ export function createManagerClient(
       put: async (path: string, body: unknown): Promise<unknown> =>
         (await send(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).data,
     },
-    /** Published MetricView reads: the same client apps get from the SDK. */
-    metricViews: createMetricViewsClient(transport),
     /** Action execution: the same client apps get from the SDK. */
     actions: createActionsClient(transport),
     loadViewLinks,

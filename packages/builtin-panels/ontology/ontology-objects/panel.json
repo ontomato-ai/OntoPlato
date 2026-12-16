@@ -41,6 +41,13 @@
             "type": "string"
           }
         }
+      },
+      "modelLayer": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
       }
     },
     "members": {
@@ -48,7 +55,14 @@
         "component": "ObjectList",
         "type": "platform:ObjectType",
         "data": {
-          "rows": "list"
+          "rows": {
+            "read": "list",
+            "params": {
+              "modelLayer": {
+                "state": "modelLayer"
+              }
+            }
+          }
         },
         "state": {
           "search": "search"
@@ -433,7 +447,12 @@
         "ot.missing": "对象类型不存在或已删除",
         "ot.loadError": "读取失败，请稍后重试",
         "ot.command.create": "新建对象类型",
-        "ot.create": "新建对象类型"
+        "ot.create": "新建对象类型",
+        "modelLayer.label": "模型分层",
+        "modelLayer.business": "业务模型",
+        "modelLayer.knowledge": "知识模型",
+        "modelLayer.businessHint": "业务对象及其关联关系",
+        "modelLayer.knowledgeHint": "文档、段落与知识处理过程"
       },
       "en": {
         "panel.name": "Object types",
@@ -490,7 +509,12 @@
         "ot.missing": "Object type does not exist or has been deleted",
         "ot.loadError": "Failed to load data. Please try again.",
         "ot.command.create": "New object type",
-        "ot.create": "New object type"
+        "ot.create": "New object type",
+        "modelLayer.label": "Model layer",
+        "modelLayer.business": "Business model",
+        "modelLayer.knowledge": "Knowledge model",
+        "modelLayer.businessHint": "Business objects and their relationships",
+        "modelLayer.knowledgeHint": "Documents, passages and knowledge processing"
       },
       "zh-TW": {
         "panel.name": "物件類型",
@@ -547,7 +571,12 @@
         "ot.missing": "物件類型不存在或已刪除",
         "ot.loadError": "讀取失敗，請稍後再試",
         "ot.command.create": "新增物件類型",
-        "ot.create": "新增物件類型"
+        "ot.create": "新增物件類型",
+        "modelLayer.label": "模型分層",
+        "modelLayer.business": "業務模型",
+        "modelLayer.knowledge": "知識模型",
+        "modelLayer.businessHint": "業務物件及其關聯關係",
+        "modelLayer.knowledgeHint": "文件、段落與知識處理過程"
       },
       "ja": {
         "panel.name": "オブジェクトタイプ",
@@ -604,7 +633,12 @@
         "ot.missing": "オブジェクトタイプが存在しないか、削除されています",
         "ot.loadError": "読み込みに失敗しました。しばらくしてから再試行してください。",
         "ot.command.create": "オブジェクトタイプを作成",
-        "ot.create": "オブジェクトタイプを作成"
+        "ot.create": "オブジェクトタイプを作成",
+        "modelLayer.label": "モデル階層",
+        "modelLayer.business": "業務モデル",
+        "modelLayer.knowledge": "知識モデル",
+        "modelLayer.businessHint": "業務オブジェクトと関連",
+        "modelLayer.knowledgeHint": "文書、段落と知識処理"
       },
       "ar": {
         "panel.name": "أنواع الكائنات",
@@ -661,7 +695,12 @@
         "ot.missing": "نوع الكائن غير موجود أو تم حذفه",
         "ot.loadError": "فشل تحميل البيانات. يُرجى المحاولة مرة أخرى.",
         "ot.command.create": "إنشاء نوع كائن",
-        "ot.create": "إنشاء نوع كائن"
+        "ot.create": "إنشاء نوع كائن",
+        "modelLayer.label": "طبقة النموذج",
+        "modelLayer.business": "نموذج الأعمال",
+        "modelLayer.knowledge": "نموذج المعرفة",
+        "modelLayer.businessHint": "كائنات الأعمال وعلاقاتها",
+        "modelLayer.knowledgeHint": "المستندات والمقاطع ومعالجة المعرفة"
       },
       "fr": {
         "panel.name": "Types d'objets",
@@ -718,7 +757,12 @@
         "ot.missing": "Le type d'objet n'existe pas ou a été supprimé",
         "ot.loadError": "Échec du chargement des données. Veuillez réessayer.",
         "ot.command.create": "Nouveau type d'objet",
-        "ot.create": "Nouveau type d'objet"
+        "ot.create": "Nouveau type d'objet",
+        "modelLayer.label": "Couche du modèle",
+        "modelLayer.business": "Modèle métier",
+        "modelLayer.knowledge": "Modèle de connaissances",
+        "modelLayer.businessHint": "Objets métier et relations",
+        "modelLayer.knowledgeHint": "Documents, passages et traitement des connaissances"
       },
       "de": {
         "panel.name": "Objekttypen",
@@ -775,7 +819,12 @@
         "ot.missing": "Objekttyp existiert nicht oder wurde gelöscht",
         "ot.loadError": "Daten konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
         "ot.command.create": "Neuer Objekttyp",
-        "ot.create": "Neuer Objekttyp"
+        "ot.create": "Neuer Objekttyp",
+        "modelLayer.label": "Modellebene",
+        "modelLayer.business": "Geschäftsmodell",
+        "modelLayer.knowledge": "Wissensmodell",
+        "modelLayer.businessHint": "Geschäftsobjekte und Beziehungen",
+        "modelLayer.knowledgeHint": "Dokumente, Abschnitte und Wissensverarbeitung"
       },
       "it": {
         "panel.name": "Tipi di oggetto",
@@ -832,7 +881,12 @@
         "ot.missing": "Il tipo di oggetto non esiste o è stato eliminato",
         "ot.loadError": "Caricamento dei dati non riuscito. Riprova.",
         "ot.command.create": "Nuovo tipo di oggetto",
-        "ot.create": "Nuovo tipo di oggetto"
+        "ot.create": "Nuovo tipo di oggetto",
+        "modelLayer.label": "Livello del modello",
+        "modelLayer.business": "Modello aziendale",
+        "modelLayer.knowledge": "Modello di conoscenza",
+        "modelLayer.businessHint": "Oggetti aziendali e relazioni",
+        "modelLayer.knowledgeHint": "Documenti, passaggi ed elaborazione della conoscenza"
       }
     }
   }

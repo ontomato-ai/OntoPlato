@@ -6,6 +6,13 @@ Read this page to map business objects, connect an ontology to an existing data 
 
 Sign in with a domain account that has permission to manage models and data sources, then open **Ontology manager → Facts → Ontology graph** in the target domain. First inspect which classes, attributes, and relationships already exist so you do not create duplicate classes or break existing mappings.
 
+Ontology graph, Object types, Attributes, Relation types, and Visual modeling support **Model layer**:
+
+- **Business model**: the default view shows business objects such as people, organizations, and equipment, with their relationships.
+- **Knowledge model**: shows Episteme's built-in knowledge types, including documents, versions, passages, mentions, and assertions.
+
+Opening the graph or switching model layers fits and centers every node, including isolated nodes; dragging a node preserves the current view. Graph nodes, relationships, path choices, and header counts change together with the layer; other catalogs filter their rows and choices to the selected layer. Existing object-detail links select the layer published by the target record. Layers organize browsing without moving data or granting additional permissions. New business classes, including business classes created through knowledge processing, remain in the business model even if their storage belongs to the knowledge base. The selected page layer does not restrict Agent retrieval: Agents can still combine business data and knowledge within their existing permissions and knowledge scope.
+
 When modeling and connecting data, align these five things:
 
 | What to confirm or create | Facts to establish |

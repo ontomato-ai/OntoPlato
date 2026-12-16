@@ -420,6 +420,10 @@ it("shows forbidden and error datum states on direct RecordGraph without pretend
   await vi.waitFor(() => expect(element.querySelector(".el-form-item__error")?.textContent).toContain("You do not have access to this"));
   expect(element.querySelector(".el-empty")).toBeNull();
 
+  nodesState.value = { status: "forbidden", reason: "Model read denied by policy" };
+  await nextTick();
+  expect(element.querySelector(".el-form-item__error")?.textContent).toContain("Model read denied by policy");
+
   nodesState.value = { status: "error", error: { code: "PANEL_READ_FAILED", message: "Metadata service unavailable" } };
   await nextTick();
   expect(element.querySelector(".el-form-item__error")?.textContent).toContain("Metadata service unavailable");
@@ -452,6 +456,49 @@ it("shows forbidden and error datum states on direct RecordGraph without pretend
   });
   order.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await vi.waitFor(() => expect(chooseScope).toHaveBeenCalledWith("/classNames", ["Order"]));
+});
+
+it("emits forbidden status and renders DataState on canvas RecordGraph when nodes read is forbidden", async () => {
+  const projections: Record<string, ProductProjection> = {
+    "model-graph": {
+      ...meta,
+      id: "model-graph",
+      name: "Model graph",
+      componentId: "@ontomato/sdk:RecordGraph",
+      inputs: {},
+      outputs: {},
+      config: { edgeEnds: { source: "/fromclass", target: "/toclass" } },
+      data: {
+        nodes: { source: typeSource(OBJECT_TYPE), read: "list", params: {} },
+        edges: { source: typeSource(RELATIONSHIP), read: "list", params: {} },
+      },
+    },
+  };
+  const manifest: PanelManifest = {
+    state: {},
+    members: {
+      graph: { target: { projectionId: "model-graph" } },
+    },
+  };
+  const ownerReason = "You do not have permission for this management operation.";
+  const { instance, element } = mountDirect(
+    manifest,
+    projections,
+    (request) => {
+      if (request.dataName === "nodes") return { status: "forbidden", reason: ownerReason };
+      return { status: "forbidden", reason: ownerReason };
+    },
+  );
+
+  await vi.waitFor(() => {
+    expect(instance.outputs.graph?.status).toBe("forbidden");
+    expect(instance.outputs.graph?.forbiddenReason).toBe(ownerReason);
+    const forbidden = element.querySelector("[data-graph-state='forbidden']");
+    expect(forbidden).not.toBeNull();
+    expect(forbidden!.textContent).toContain(ownerReason);
+  });
+  expect(element.querySelector(".sdk-object-graph-canvas-error")).toBeNull();
+  expect(element.querySelector(".el-empty")).toBeNull();
 });
 
 it("drives direct InstanceGraph through member reads with no resource adapters", async () => {

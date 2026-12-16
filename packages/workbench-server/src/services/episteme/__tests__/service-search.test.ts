@@ -74,3 +74,9 @@ describe("knowledge search reranking", () => {
     expect(await searchKnowledgeService(caller, { ...request, definitionId: "definition1" })).toEqual([]);
   });
 });
+
+it("keeps only relevant results after reranking and current permission revalidation", async () => {
+  setup('{"order":[2,1,0],"relevance":{"0":0.9,"1":0.2,"2":0.98}}', [hits[0], hits[1]]);
+  const result = await searchKnowledgeService(caller, { ...request, limit: 2, candidate_limit: 3, min_relevance: 0.5 });
+  expect(result.map(hit => hit.id)).toEqual(["passage-a"]);
+});

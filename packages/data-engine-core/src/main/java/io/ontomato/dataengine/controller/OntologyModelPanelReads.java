@@ -14,6 +14,7 @@ import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.OntologyModelReadScope;
+import io.ontomato.dataengine.service.OntologyModelLayer;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeView;
 import io.ontomato.dataengine.service.OntologyModelService.RelationshipView;
 import io.ontomato.dataengine.service.OntologyModelService.ObjectTypeView;
@@ -312,6 +313,7 @@ public class OntologyModelPanelReads {
         return scopedRead(OBJECT_TYPE, "list", (domain, lang, p, scope) -> {
             var labels = model.fieldLabels(lang).objectType();
             return scope.visibleObjectTypes(model.objectTypes(domain, lang)).stream()
+                    .filter(view -> OntologyModelLayer.from(p).includes(view.className()))
                     .map(view -> objectTypeRecord(view, labels, false)).toList();
         });
     }
@@ -348,6 +350,7 @@ public class OntologyModelPanelReads {
 
         var outputs = new LinkedHashMap<String, Object>();
         outputs.put("className", view.className());
+        outputs.put("modelLayer", OntologyModelLayer.forClass(view.className()).id());
         outputs.put("primaryKeyStatus", status);
         outputs.put("primaryKeyName", name == null ? "" : name);
         outputs.put("primaryKeyShowName", key.getOrDefault("showName", outputs.get("primaryKeyName")));
@@ -421,7 +424,8 @@ public class OntologyModelPanelReads {
     @Bean
     WorkbenchPanelRead objectTypeOptions() {
         return scopedRead(OBJECT_TYPE, "options", (domain, lang, p, scope) -> Map.of("options",
-                scope.visibleObjectTypes(model.objectTypes(domain, lang)).stream().map(OntologyModelPanelReads::objectTypeOption).toList()));
+                scope.visibleObjectTypes(model.objectTypes(domain, lang)).stream()
+                        .filter(view -> OntologyModelLayer.from(p).includes(view.className())).map(OntologyModelPanelReads::objectTypeOption).toList()));
     }
 
     @Bean
@@ -429,7 +433,7 @@ public class OntologyModelPanelReads {
         return scopedRead(OBJECT_TYPE, "resolve", (domain, lang, p, scope) -> {
             var options = new LinkedHashMap<String, Map<String, Object>>();
             for (var view : scope.visibleObjectTypes(model.objectTypes(domain, lang)))
-                options.put(view.className(), objectTypeOption(view));
+                if (OntologyModelLayer.from(p).includes(view.className())) options.put(view.className(), objectTypeOption(view));
             var values = (List<?>) p.get("values");
             return Map.of("options", values.stream().map(OntologyModelPanelReads::optionKey)
                     .map(name -> options.containsKey(name) ? options.get(name)
@@ -471,7 +475,9 @@ public class OntologyModelPanelReads {
             String className = (String) p.get("className");
             scope.requireRequestedClass(className);
             var result = model.attributeRows(className, domain, lang);
-            var views = scope.visibleAttributes(result.views());
+            var layer = OntologyModelLayer.from(p);
+            var views = scope.visibleAttributes(result.views()).stream()
+                    .filter(view -> layer.includes(view.className())).toList();
             var labels = result.classLabels();
             if (scope.applies()) {
                 labels = new LinkedHashMap<>();
@@ -652,7 +658,9 @@ public class OntologyModelPanelReads {
     @Bean
     WorkbenchPanelRead relationshipList() {
         return scopedRead(RELATIONSHIP, "list", (domain, lang, p, scope) -> {
-            var views = relationshipViews(domain, lang, (String) p.get("className"), scope);
+            var layer = OntologyModelLayer.from(p);
+            var views = relationshipViews(domain, lang, (String) p.get("className"), scope).stream()
+                    .filter(layer::includes).toList();
             var labels = model.fieldLabels(lang).relationship();
             return views.stream().map(view -> relationshipPanelRecord(view, labels)).toList();
         });
@@ -691,7 +699,8 @@ public class OntologyModelPanelReads {
             scope.requireClasses(view.fromclass(), view.toclass());
             var record = relationshipPanelRecord(view, model.fieldLabels(lang).relationship());
             record.put("outputs", Map.of("modelingPath", "/ontology/visual-modeling?selectedEdge="
-                    + URLEncoder.encode(primaryKey, StandardCharsets.UTF_8) + "&back=playground"));
+                    + URLEncoder.encode(primaryKey, StandardCharsets.UTF_8) + "&back=playground",
+                    "modelLayer", OntologyModelLayer.forClass(view.fromclass()).id()));
             return record;
         });
     }
@@ -793,8 +802,13 @@ public class OntologyModelPanelReads {
     }
 
     private WorkbenchPanelRead count(String type, String field) {
-        return scopedRead(type, "count", (domain, lang, p, scope) ->
-                Map.of("rows", List.of(), "total", scope.countMetadata(model, domain).get(field)));
+        return scopedRead(type, "count", (domain, lang, p, scope) -> {
+            var layer = OntologyModelLayer.from(p);
+            var counts = layer == OntologyModelLayer.ALL ? scope.countMetadata(model, domain)
+                    : model.countMetadata(domain, scope.visibleObjectTypes(model.objectTypes(domain, lang)).stream()
+                            .filter(view -> layer.includes(view.className())).map(ObjectTypeView::className).toList());
+            return Map.of("rows", List.of(), "total", counts.get(field));
+        });
     }
 
     private WorkbenchPanelRead form(String type, String name, FormReader reader) {
