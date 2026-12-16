@@ -89,7 +89,7 @@ const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
   /^\s*[[{][\s\S]*[\]}]\s*$/,
   /^\s*(?:HTTP\s*)?[45]\d{2}\b(?:\s*[:-])/i,
   /\n\s*at\s+\S+\s*\(/,
-  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
+  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AbortError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
   /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
   /^\s*(?:<!doctype\s+html|<html[\s>]|<\/?(?:head|body|center|title)\b)/i,
 ];
@@ -99,9 +99,10 @@ export function isLikelyTechnicalPlatformErrorText(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
   const lower = trimmed.toLowerCase();
+  const withoutTerminalPunctuation = lower.replace(/[.!]+$/, "");
   return TECHNICAL_TEXT_PATTERNS.some((pattern) => pattern.test(trimmed))
     || GENERIC_UPSTREAM_TITLES.has(lower)
-    || BROWSER_NETWORK_FAILURE_TEXTS.has(lower);
+    || BROWSER_NETWORK_FAILURE_TEXTS.has(withoutTerminalPunctuation);
 }
 
 /** Maps an HTTP status code to the platform's stable machine-readable fallback error code. */

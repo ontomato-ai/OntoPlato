@@ -145,6 +145,14 @@ test("browser network wording is technical detail even when it crosses a boundar
     code: "UPSTREAM_UNAVAILABLE",
     detail: "Failed to fetch",
   });
+  assert.deepEqual(platformErrorBodyFromPayload({ success: false, error: "NetworkError when attempting to fetch resource." }, { status: 502 }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    detail: "NetworkError when attempting to fetch resource.",
+  });
+  assert.deepEqual(platformErrorBodyFromPayload({ success: false, error: "AbortError: The operation was aborted" }, { status: 502 }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    detail: "AbortError: The operation was aborted",
+  });
   assert.deepEqual(platformErrorBodyFromPayload({ error: { message: "Home preferences store is unavailable" } }, { status: 500 }), {
     code: "INTERNAL_ERROR",
     message: "Home preferences store is unavailable",
