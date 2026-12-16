@@ -176,6 +176,44 @@
     cursor: pointer;
     white-space: nowrap;
   }
+  .skill-guidance-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+  }
+  .skill-guidance-item + .skill-guidance-item {
+    margin-top: var(--spacing-sm);
+    padding-top: var(--spacing-sm);
+    border-top: 1px solid color-mix(in srgb, currentColor, transparent 82%);
+  }
+  .skill-guidance-message {
+    margin: 0;
+  }
+  .skill-guidance-targets {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+  }
+  .skill-guidance-targets-label,
+  .skill-guidance-path {
+    color: var(--sdk-text-color-secondary);
+  }
+  .skill-guidance-agent {
+    color: var(--sdk-text-color-regular);
+  }
+  .adopt-dialog-description {
+    margin: 0;
+    color: var(--sdk-text-color-regular);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .adopt-select-hint {
+    margin: 0;
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+  }
   .uninstall-description {
     margin: 0;
     color: var(--sdk-text-color-regular);
@@ -311,6 +349,35 @@
 
         <!-- Market view: installable catalog and installed inventory behind one switch -->
         <div v-if="view === 'market'" class="market-section" data-section="market">
+          <info-banner
+            v-if="skillGuidance.length"
+            tone="success"
+            :title="t('market.skillGuidanceTitle')"
+            compact
+          >
+            <div v-for="(guidance, guidanceIndex) in skillGuidance" :key="guidanceIndex" class="skill-guidance-item">
+              <p class="skill-guidance-message">{{ guidance.message }}</p>
+              <div v-if="guidance.targets.length" class="skill-guidance-targets">
+                <span class="skill-guidance-targets-label">{{ t("market.skillGuidanceAgents") }}</span>
+                <template v-for="target in guidance.targets" :key="`${target.className}:${target.primaryKey}`">
+                  <entry-link
+                    v-if="target.editable !== false"
+                    :to="agentSettingsAddress(target)"
+                    appearance="link"
+                    inline-element="span"
+                  >{{ target.label }}</entry-link>
+                  <span v-else class="skill-guidance-agent">{{ target.label }}</span>
+                </template>
+                <span v-if="guidance.settingsPath" class="skill-guidance-path">{{ guidance.settingsPath }}</span>
+              </div>
+            </div>
+            <template #actions>
+              <sdk-button text data-action="dismiss-skill-guidance" @click="dismissSkillGuidance">
+                {{ t("common.close") }}
+              </sdk-button>
+            </template>
+          </info-banner>
+
           <div class="gallery-toolbar">
             <nav class="gallery-segments" :aria-label="t('view.market')">
               <button
@@ -422,14 +489,24 @@
             </template>
           </template>
 
-          <projection
-            v-else
-            ref="marketInventoryRef"
-            slot="marketInventory"
-            class="gallery-list"
-            @row-action="onInventoryRowAction"
-            @operation-done="onMarketMutationDone"
-          ></projection>
+          <template v-else>
+            <div class="market-action-row">
+              <sdk-button
+                v-if="canMarketChange"
+                data-action="market-adopt-local"
+                @click="openAdoptDialog"
+              >
+                {{ t("adopt.open") }}
+              </sdk-button>
+            </div>
+            <projection
+              ref="marketInventoryRef"
+              slot="marketInventory"
+              class="gallery-list"
+              @row-action="onInventoryRowAction"
+              @operation-done="onMarketMutationDone"
+            ></projection>
+          </template>
         </div>
       </div>
     </div>
@@ -500,6 +577,89 @@
         <div class="market-action-row">
           <projection slot="marketUninstall" @done="onUninstallDone"></projection>
         </div>
+      </div>
+    </sdk-dialog>
+
+    <!-- Domain adoption flow: choose an unmanaged local asset, verify it against the catalog or a ZIP, then adopt it in place -->
+    <sdk-dialog
+      v-model="adoptDialogOpen"
+      :title="t('adopt.title')"
+      width="860px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onAdoptDialogClosed"
+    >
+      <div v-if="adoptDialogOpen" class="file-flow">
+        <p class="adopt-dialog-description">{{ t("adopt.description") }}</p>
+        <div class="market-action-row">
+          <sdk-select
+            v-model="adoptKindFilterValue"
+            class="catalog-kind-select"
+            :aria-label="t('adopt.kindLabel')"
+          >
+            <sdk-option
+              v-for="kind in adoptKinds"
+              :key="kind"
+              :value="kind"
+              :label="t(`catalog.kind.${kind}`)"
+            ></sdk-option>
+          </sdk-select>
+        </div>
+
+        <projection
+          ref="adoptableAssetsRef"
+          slot="adoptableAssets"
+          class="gallery-list"
+        ></projection>
+
+        <template v-if="adoptAssetSelected">
+          <nav class="gallery-segments" :aria-label="t('adopt.verificationLabel')">
+            <button
+              v-for="mode in ['source', 'file']"
+              :key="mode"
+              type="button"
+              class="gallery-segment"
+              :class="{ 'is-active': adoptVerification === mode }"
+              :aria-pressed="adoptVerification === mode"
+              :data-adopt-verification="mode"
+              @click="selectAdoptVerification(mode)"
+            >
+              {{ t(`adopt.verify.${mode}`) }}
+            </button>
+          </nav>
+
+          <section-group
+            v-if="adoptVerification === 'source'"
+            :title="t('adopt.sourceSectionTitle')"
+            :description="t('adopt.sourceSectionDescription')"
+          >
+            <projection slot="adoptSourceForm" @saved="onAdoptApplied"></projection>
+            <div class="market-action-row">
+              <projection slot="marketAdoptSource"></projection>
+            </div>
+          </section-group>
+
+          <template v-else>
+            <section-group
+              :title="t('adopt.stepUploadTitle')"
+              :description="t('adopt.stepUploadDescription')"
+            >
+              <projection slot="adoptPackages"></projection>
+            </section-group>
+            <section-group
+              v-if="hasAdoptStagedPackage"
+              :title="t('adopt.stepVerifyTitle')"
+              :description="t('adopt.stepVerifyDescription')"
+            >
+              <projection slot="adoptForm" @saved="onAdoptApplied"></projection>
+              <div class="market-action-row">
+                <projection slot="marketAdopt"></projection>
+              </div>
+            </section-group>
+          </template>
+        </template>
+        <p v-else class="adopt-select-hint">{{ t("adopt.selectAsset") }}</p>
       </div>
     </sdk-dialog>
 
