@@ -46,7 +46,13 @@ export function providePlatformPageCounter(router: Router) {
         path: platformRoutes.chat.path,
         query: page ? { agentId, prompt: text, page } : { agentId, prompt: text },
       });
-      return !failure;
+      if (failure) return false;
+      const current = router.currentRoute.value;
+      const single = (value: unknown) => Array.isArray(value) ? value[0] : value;
+      return current.path === platformRoutes.chat.path
+        && single(current.query.agentId) === agentId
+        && single(current.query.prompt) === text
+        && (page ? single(current.query.page) === page : current.query.page === undefined);
     },
   } satisfies PageCounter);
 }

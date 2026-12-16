@@ -709,6 +709,38 @@ it("cannot supply a different agent ID or create a session without agent USE", a
   expect(sessions.has(intentId)).toBe(false);
 });
 
+it("collapses an upstream 5xx send diagnostic into structured detail with its correlation id", async () => {
+  runtimeRequest.mockRejectedValueOnce(new HttpError(503, "upstream connect error or disconnect/reset before headers", "DEPENDENCY_UNAVAILABLE"));
+  const { intentId } = await prepare("send", { message: "Hi" });
+  const outcome = (await dispatch(intentId)).outcome;
+  expect(outcome).toEqual({
+    kind: "failure",
+    code: "DEPENDENCY_UNAVAILABLE",
+    message: "The operation could not be completed. Try again.",
+    error: {
+      code: "DEPENDENCY_UNAVAILABLE",
+      correlationId: "assistant",
+      detail: "upstream connect error or disconnect/reset before headers",
+    },
+  });
+  expect(outcome.error).not.toHaveProperty("message");
+});
+
+it("keeps a readable upstream refusal as the send outcome's owner message", async () => {
+  runtimeRequest.mockRejectedValueOnce(new HttpError(409, "This conversation is busy with another run", "SESSION_BUSY"));
+  const { intentId } = await prepare("send", { message: "Hi" });
+  expect((await dispatch(intentId)).outcome).toEqual({
+    kind: "refusal",
+    code: "SESSION_BUSY",
+    message: "This conversation is busy with another run",
+    error: {
+      code: "SESSION_BUSY",
+      message: "This conversation is busy with another run",
+      correlationId: "assistant",
+    },
+  });
+});
+
 it("keeps a created session available for the next send after the first send is refused", async () => {
   const { intentId: createdSession } = await prepare("create", {});
   expect(await dispatch(createdSession)).toMatchObject({ outcome: { kind: "success", data: { sessionId: createdSession } } });

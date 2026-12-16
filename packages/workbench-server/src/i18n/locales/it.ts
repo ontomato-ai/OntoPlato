@@ -1628,6 +1628,7 @@ export const it = {
   "panels.agentSession.stageFile": "Prepara un file per la sessione",
   "panels.agentSession.createReportDashboard": "Crea dashboard dal report",
   "panels.agentSession.humanSendRequired": "Un’azione automatica dell’agente non può inviare messaggi a nome dell’utente.",
+  "panels.agentSession.operationFailed": "Impossibile completare l’operazione. Riprova.",
   "panels.agentSession.rename": "Rinomina sessione",
   "panels.agentSession.renamed": "Sessione rinominata in «{name}»",
   "panels.agentSession.delete": "Elimina sessione",

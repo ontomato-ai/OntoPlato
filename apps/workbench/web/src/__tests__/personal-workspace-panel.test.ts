@@ -274,13 +274,15 @@ it("renders healthy, 403/404 unavailable (by primaryKey and removable), and per-
   expect(rowErrorDisplay).toBeTruthy();
   expect(rowErrorDisplay!.dataset.errorCode).toBe("CUSTOMER_OBJECT_READ_FAILED");
   expect(rowErrorDisplay!.dataset.errorTier).toBe("fallback");
-  expect(rowErrorDisplay!.textContent).toContain("CUSTOMER_OBJECT_READ_FAILED");
-  expect(rowErrorDisplay!.textContent).toContain("req-fav-500");
+  expect(rowErrorDisplay!.textContent).not.toContain("CUSTOMER_OBJECT_READ_FAILED");
+  expect(rowErrorDisplay!.textContent).not.toContain("req-fav-500");
   expect(rowErrorDisplay!.textContent).not.toContain("HTTP 500: upstream query timeout");
   const detailsToggle = rowErrorDisplay!.querySelector<HTMLButtonElement>("[data-error-details-toggle]");
   expect(detailsToggle).toBeTruthy();
   detailsToggle!.click();
   await until(() => rowErrorDisplay!.querySelector("[data-error-detail-body]")?.textContent?.includes("HTTP 500: upstream query timeout"), "expanded technical details");
+  expect(rowErrorDisplay!.textContent).toContain("CUSTOMER_OBJECT_READ_FAILED");
+  expect(rowErrorDisplay!.textContent).toContain("req-fav-500");
   expect(rows[2]!.querySelector('[data-operation="unfavorite"]')).toBeTruthy();
 
   // Removing the 403/404 unavailable item dispatches favorites.remove with its real identity

@@ -6,6 +6,7 @@ import {
   servePageComposerKey,
   usePanelChatHost,
   writtenText,
+  conversationSendErrorOwnedByCaller,
   type AgentArtifactTarget,
   type AgentHostAgent,
   type AgentRunComplete,
@@ -557,18 +558,19 @@ function failedInvocation(value: unknown): Error | null {
 
 if (hasReads && panel && member && !member.scoped) {
   const instance = panel.instance;
-  const removeCreateObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "createSession"), () => {
+  const removeCreateObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "createSession"), input => {
     const scope = draftScopeRevision;
-    chat?.clearSendError();
+    const callerOwnsError = conversationSendErrorOwnedByCaller(input);
+    if (!callerOwnsError) chat?.clearSendError();
     return result => {
       if (scope !== draftScopeRevision || currentSessionId.value !== null) return;
       if (result.kind === "threw") {
-        chat?.recordSendFailure(result.reason);
+        if (!callerOwnsError) chat?.recordSendFailure(result.reason);
         return;
       }
       const failure = failedInvocation(result.value);
       if (failure) {
-        chat?.recordSendFailure(failure);
+        if (!callerOwnsError) chat?.recordSendFailure(failure);
         return;
       }
       const id = successfulInvocation(result.value)?.sessionId;
@@ -578,19 +580,23 @@ if (hasReads && panel && member && !member.scoped) {
   const removeSendObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "send"), input => {
     if (typeof input.message !== "string") return;
     const scope = draftScopeRevision;
-    chat?.clearSendError();
+    const callerOwnsErrorAtStart = conversationSendErrorOwnedByCaller(input);
+    if (!callerOwnsErrorAtStart) chat?.clearSendError();
     const sessionId = currentSessionId.value;
     const prompts = contextPrompts();
     const message = input.message;
+    const callerOwnsError = callerOwnsErrorAtStart;
     // A page can send its own instruction while the composer holds a different question.
     const text = draftText.value;
-    const restore = text && (message === text || writtenText(message, prompts) === text) ? takeDraft(text) : undefined;
+    const restore = !callerOwnsError && text && (message === text || writtenText(message, prompts) === text) ? takeDraft(text) : undefined;
     return result => {
       if (scope !== draftScopeRevision || sessionId !== currentSessionId.value) return;
-      if (result.kind === "threw") chat?.recordSendFailure(result.reason);
-      else {
-        const failure = failedInvocation(result.value);
-        if (failure) chat?.recordSendFailure(failure);
+      if (!callerOwnsError) {
+        if (result.kind === "threw") chat?.recordSendFailure(result.reason);
+        else {
+          const failure = failedInvocation(result.value);
+          if (failure) chat?.recordSendFailure(failure);
+        }
       }
       const accepted = result.kind === "returned" ? successfulInvocation(result.value) : null;
       if (!accepted) restore?.();
@@ -647,8 +653,8 @@ const actions: NonNullable<ShellProps["actions"]> | null = chat ? {
 async function requestArtifactAction(message: string) {
   const sessionId = currentSessionId.value;
   if (!chat || !sessionId || innerBusy.value) throw new Error(effectiveLabels.value.working);
-  const delivery = await chat.deliver(message);
-  if (delivery?.delivery !== "run") throw new Error(model.value?.sendError?.message ?? effectiveLabels.value.sendFailed ?? effectiveLabels.value.working);
+  const delivery = await chat.deliver(message, undefined, undefined, { errorOwner: "caller" });
+  if (delivery?.delivery !== "run") throw new Error(effectiveLabels.value.sendFailed ?? effectiveLabels.value.working);
 }
 
 const expandEntry: PageComposerExpand = async request => {

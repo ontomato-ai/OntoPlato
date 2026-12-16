@@ -460,6 +460,8 @@ it("keeps the written text through a gateway failure and clears it only after th
   drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
   await vi.waitFor(() => expect(box(drawn.root)!.value).toBe(""));
   expect(drawn.ask).toHaveBeenCalledTimes(2);
+  expect(drawn.ask.mock.calls[1]).toEqual(drawn.ask.mock.calls[0]);
+  expect(drawn.ask.mock.calls[1]![1]).toBe(text);
   expect(drawn.root.querySelector("[data-error-display]")).toBeNull();
 });
 

@@ -97,7 +97,8 @@ it("keeps the workspace header and rail during a failed layout read, then retrie
   });
   try {
     const body = element.querySelector(".platform-page-body")!;
-    await vi.waitFor(() => expect(body.querySelector("[role=alert]")?.textContent).toBe(reason));
+    await vi.waitFor(() => expect(body.querySelector("[role=alert]")?.textContent).toBe(publicEn.platform.errorGenericFallback));
+    expect(body.querySelector("[role=alert]")?.textContent).not.toContain(reason);
     expect(element.querySelector("nav.platform-rail")).not.toBeNull();
     expect(body.querySelector("header h1")?.textContent).toBe(use.names!.en);
     expect(body.querySelector("h2")?.textContent).toBe(publicEn.home.personalLayoutReadFailed);
@@ -118,7 +119,7 @@ it("shows an entry read failure in the shell, retries the same address and lets 
   const address = `${path}?view=details#section`;
   let reason = "Entry service is unavailable";
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const { app, element, router } = await open(address, (request) => {
+  const { app, element, router, sent } = await open(address, (request) => {
     if (request.path === APPLICATION_ENTRY_PATH && new URLSearchParams(request.search).get("path") === path) {
       return errorResponse(reason);
     }
@@ -127,7 +128,8 @@ it("shows an entry read failure in the shell, retries the same address and lets 
   try {
     const body = element.querySelector(".platform-page-body")!;
     expect(body.querySelector("header h1")?.textContent).toBe(publicEn.platform.entryReadFailed);
-    expect(body.querySelector("[role=alert]")?.textContent).toBe(reason);
+    expect(body.querySelector("[role=alert]")?.textContent).toBe(publicEn.platform.errorGenericFallback);
+    expect(body.querySelector("[role=alert]")?.textContent).not.toContain(reason);
     const rail = element.querySelector("nav.platform-rail")!;
     const homeButton = await vi.waitFor(() => {
       const button = rail.querySelector<HTMLButtonElement>(`button[title="${home.names.en}"]`);
@@ -136,8 +138,10 @@ it("shows an entry read failure in the shell, retries the same address and lets 
     });
 
     reason = "Entry service is still unavailable";
+    const entryReadsBefore = sent.filter((request) => request.path === APPLICATION_ENTRY_PATH).length;
     body.querySelector<HTMLButtonElement>(".fui-data-state-error button")!.click();
-    await vi.waitFor(() => expect(body.querySelector("[role=alert]")?.textContent).toBe(reason));
+    await vi.waitFor(() => expect(sent.filter((request) => request.path === APPLICATION_ENTRY_PATH).length).toBeGreaterThan(entryReadsBefore));
+    await vi.waitFor(() => expect(body.querySelector("[role=alert]")?.textContent).toBe(publicEn.platform.errorGenericFallback));
     expect(router.currentRoute.value.fullPath).toBe(address);
 
     homeButton.click();

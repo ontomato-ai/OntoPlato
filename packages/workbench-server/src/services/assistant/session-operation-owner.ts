@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  agentHostCancelResponseSchema, agentHostErrorSchema, agentHostSendRequestSchema, agentHostSendResultSchema,
+  agentHostCancelResponseSchema, agentHostSendRequestSchema, agentHostSendResultSchema,
 } from "@ontomato/contracts/agent-host";
 import { runtimeIdSchema } from "@ontomato/contracts/agent-runtime-values";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
@@ -14,6 +14,7 @@ import { SESSION_FILE_MAX_BYTES, stagedSessionFileSchema } from "@ontomato/contr
 import { tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../utils/errors";
+import { normalizeUpstreamErrorResponse } from "../../utils/error-normalizer";
 import {
   codeRefusal,
   describeSchemaFields,
@@ -66,9 +67,16 @@ export const sessionAction = {
   targetLabel: ownedSessionLabel,
 } as const;
 
-async function refusedSessionOperation(response: Response): Promise<PanelOwnerReceipt> {
-  const { error } = agentHostErrorSchema.pick({ error: true }).strip().parse(await response.json());
-  return { kind: response.status >= 500 ? "failure" : "refusal", ...error };
+async function refusedSessionOperation(host: PanelOperationHost, response: Response): Promise<PanelOwnerReceipt> {
+  // The upstream body is classified at this boundary: explicit owner copy stays the message, technical
+  // diagnostics move to the structured body's collapsed detail, and its correlation id survives end to end.
+  const error = await normalizeUpstreamErrorResponse(response);
+  return {
+    kind: response.status >= 500 ? "failure" : "refusal",
+    code: error.code,
+    message: error.message ?? tForLocale(host.locale, "panels.agentSession.operationFailed"),
+    error,
+  };
 }
 
 export async function sendSessionMessage(host: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
@@ -82,7 +90,7 @@ export async function sendSessionMessage(host: PanelOperationHost, { primaryKey:
   const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs`, {
     method: "POST", headers: { "Idempotency-Key": intentId }, body: JSON.stringify(input),
   });
-  if (!response.ok) return refusedSessionOperation(response);
+  if (!response.ok) return refusedSessionOperation(host, response);
   const { delivery: { messageId, runId, delivery, status }, replayed } = agentHostSendResultSchema.parse(await response.json());
   // A started run has passed the owner's prepare callback; a queued run publishes run_started when it gets there.
   const refreshSession = !replayed && input.replyTo === undefined && delivery === "run" && status !== "starting";
@@ -132,7 +140,7 @@ async function cancelSessionRun(host: PanelOperationHost, { primaryKey: sessionI
   const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs/${runId}/cancel`, {
     method: "POST", body: "{}",
   });
-  if (!response.ok) return refusedSessionOperation(response);
+  if (!response.ok) return refusedSessionOperation(host, response);
   agentHostCancelResponseSchema.parse(await response.json());
   return { kind: "success", data: { sessionId, runId, accepted: true } };
 }

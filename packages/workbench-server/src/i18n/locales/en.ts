@@ -1355,6 +1355,7 @@ export const en = {
   "panels.agentSession.stageFile": "Stage a file for the session",
   "panels.agentSession.createReportDashboard": "Create dashboard from report",
   "panels.agentSession.humanSendRequired": "An automatic agent operation cannot send a message as the user.",
+  "panels.agentSession.operationFailed": "The operation could not be completed. Try again.",
   "panels.ops.actions.diagnoseFeedback": "Diagnose the rated answer",
   "panels.ops.caseSets.errors.createForbidden": "You do not have permission to create test case sets.",
   "panels.ops.caseSets.errors.changeForbidden": "You do not have permission to edit test case sets.",

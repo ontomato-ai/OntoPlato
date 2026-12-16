@@ -155,7 +155,7 @@ test("browser network wording is technical detail even when it crosses a boundar
   });
   assert.deepEqual(platformErrorBodyFromPayload({ error: { message: "Home preferences store is unavailable" } }, { status: 500 }), {
     code: "INTERNAL_ERROR",
-    message: "Home preferences store is unavailable",
+    detail: "Home preferences store is unavailable",
   });
   assert.deepEqual(platformErrorBodyFromPayload({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Form load failed" } }, { status: 500 }), {
     code: "PANEL_READ_FAILED",
@@ -178,5 +178,52 @@ test("browser network wording is technical detail even when it crosses a boundar
     message: "Request validation failed",
     correlationId: "nested-req",
     fieldErrors: [{ field: "name", code: "required" }],
+  });
+});
+
+test("legacy 503 envelope diagnostics collapse into detail while explicit unified copy survives", () => {
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: { message: "upstream connect error or disconnect/reset before headers" },
+  }, { status: 503 }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    detail: "upstream connect error or disconnect/reset before headers",
+  });
+
+  // Even through the explicit unified shape, known upstream proxy diagnostics never become reader copy.
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: { code: "UPSTREAM_UNAVAILABLE", message: "upstream connect error or disconnect/reset before headers" },
+    correlationId: "corr-envoy",
+  }, { status: 503 }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    correlationId: "corr-envoy",
+    detail: "upstream connect error or disconnect/reset before headers",
+  });
+
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: { code: "UPSTREAM_UNAVAILABLE", message: "The assistant service is temporarily unavailable." },
+    correlationId: "corr-nested",
+  }, { status: 503 }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    message: "The assistant service is temporarily unavailable.",
+    correlationId: "corr-nested",
+  });
+});
+
+test("a correlation id inside the error body wins over the transport header fallback", () => {
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: { code: "UPSTREAM_UNAVAILABLE", message: "Service unavailable" },
+    correlationId: "body-corr",
+  }, { status: 503, correlationId: "header-corr" }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    correlationId: "body-corr",
+    detail: "Service unavailable",
+  });
+
+  assert.deepEqual(platformErrorBodyFromPayload({
+    error: { code: "UPSTREAM_UNAVAILABLE", message: "Service unavailable" },
+  }, { status: 503, correlationId: "header-corr" }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    correlationId: "header-corr",
+    detail: "Service unavailable",
   });
 });

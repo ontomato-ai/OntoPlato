@@ -14,7 +14,7 @@ const zhLabels = {
 };
 
 describe("ErrorDisplay", () => {
-  it("renders owner-localized tier-2 message directly without showing generic fallback", () => {
+  it("renders owner-localized tier-2 message directly without showing generic fallback", async () => {
     const wrapper = mount(ErrorDisplay, {
       props: {
         error: { code: "MANAGEMENT_FORBIDDEN", message: "当前账号无权操作该角色。" },
@@ -25,7 +25,8 @@ describe("ErrorDisplay", () => {
     expect(wrapper.find('[role="alert"]').text()).toBe("当前账号无权操作该角色。");
     expect(wrapper.attributes("data-error-tier")).toBe("owner");
     expect(wrapper.find("[data-error-meta]").exists()).toBe(false);
-    expect(wrapper.find("[data-error-details-toggle]").exists()).toBe(false);
+    await wrapper.find("[data-error-details-toggle]").trigger("click");
+    expect(wrapper.find("[data-error-meta-code]").text()).toContain("MANAGEMENT_FORBIDDEN");
   });
 
   it("renders tier-3 localized generic fallback with code, correlationId, and collapsible copyable detail", async () => {
@@ -48,12 +49,14 @@ describe("ErrorDisplay", () => {
 
     expect(wrapper.find('[role="alert"]').text()).toBe("请求处理失败，请稍后重试。");
     expect(wrapper.attributes("data-error-tier")).toBe("fallback");
-    expect(wrapper.find("[data-error-meta-code]").text()).toContain("UPSTREAM_UNAVAILABLE");
-    expect(wrapper.find("[data-error-meta-correlation]").text()).toContain("req-9981");
-    // Detail is collapsed by default.
+    expect(wrapper.find("[data-error-meta]").exists()).toBe(false);
     expect(wrapper.find("[data-error-detail-body]").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("UPSTREAM_UNAVAILABLE");
+    expect(wrapper.text()).not.toContain("req-9981");
 
     await wrapper.find("[data-error-details-toggle]").trigger("click");
+    expect(wrapper.find("[data-error-meta-code]").text()).toContain("UPSTREAM_UNAVAILABLE");
+    expect(wrapper.find("[data-error-meta-correlation]").text()).toContain("req-9981");
     expect(wrapper.find("[data-error-detail-body]").text()).toContain("ECONNREFUSED");
 
     await wrapper.find("[data-error-details-copy]").trigger("click");
@@ -86,11 +89,14 @@ describe("ErrorDisplay", () => {
 
     expect(wrapper.find('[role="alert"]').text()).toBe("请求处理失败，请稍后重试。");
     expect(wrapper.find('[role="alert"]').text()).not.toContain("NullPointerException");
-    expect(wrapper.find("[data-error-meta-code]").text()).toContain("INTERNAL_ERROR");
-    expect(wrapper.find("[data-error-meta-correlation]").text()).toContain("corr-json-1");
+    expect(wrapper.find("[data-error-meta]").exists()).toBe(false);
     expect(wrapper.find("[data-error-detail-body]").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("INTERNAL_ERROR");
+    expect(wrapper.text()).not.toContain("corr-json-1");
 
     await wrapper.find("[data-error-details-toggle]").trigger("click");
+    expect(wrapper.find("[data-error-meta-code]").text()).toContain("INTERNAL_ERROR");
+    expect(wrapper.find("[data-error-meta-correlation]").text()).toContain("corr-json-1");
     expect(wrapper.find("[data-error-detail-body]").text()).toContain("NullPointerException");
   });
 });

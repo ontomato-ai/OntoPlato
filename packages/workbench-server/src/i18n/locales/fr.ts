@@ -1632,6 +1632,7 @@ export const fr = {
   "panels.agentSession.stageFile": "Préparer un fichier pour la session",
   "panels.agentSession.createReportDashboard": "Créer un tableau de bord à partir du rapport",
   "panels.agentSession.humanSendRequired": "Une action automatique de l’agent ne peut pas envoyer de message au nom de l’utilisateur.",
+  "panels.agentSession.operationFailed": "L’opération n’a pas pu aboutir. Réessayez.",
   "panels.agentSession.rename": "Renommer la session",
   "panels.agentSession.renamed": "Session renommée en « {name} »",
   "panels.agentSession.delete": "Supprimer la session",

@@ -1542,6 +1542,7 @@ export const ja = {
   "panels.agentSession.stageFile": "セッション用にファイルをステージング",
   "panels.agentSession.createReportDashboard": "レポートからダッシュボードを作成",
   "panels.agentSession.humanSendRequired": "エージェントの自動操作では、ユーザーとしてメッセージを送信できません。",
+  "panels.agentSession.operationFailed": "操作を完了できませんでした。もう一度お試しください。",
   "panels.agentSession.rename": "セッション名を変更",
   "panels.agentSession.renamed": "セッション名を「{name}」に変更しました",
   "panels.agentSession.delete": "セッションを削除",

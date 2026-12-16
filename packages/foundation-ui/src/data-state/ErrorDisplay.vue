@@ -8,8 +8,8 @@ import type { ErrorDisplayLabels } from "./types";
 /**
  * Shared error presentation consuming only the unified `@ontomato/contracts/error-body` format:
  * - Shows `error.message` directly when present (tier 2 owner-localized message).
- * - Falls back to `labels.genericMessage` plus `code` and `correlationId` when `message` is absent (tier 3).
- * - Keeps `detail` collapsed by default with a one-click copy action.
+ * - Falls back to `labels.genericMessage` when `message` is absent (tier 3).
+ * - Keeps `code`, `correlationId`, and `detail` collapsed by default with a one-click copy action.
  */
 const props = defineProps<{
   error: PlatformErrorBody;
@@ -38,8 +38,6 @@ const isTier3Fallback = computed(() => !rawMessage.value);
 const headline = computed(() => (isTier3Fallback.value ? resolvedLabels.value.genericMessage : rawMessage.value));
 
 const technicalDetail = computed(() => props.error.detail?.trim() ?? "");
-
-const showMetadata = computed(() => isTier3Fallback.value || Boolean(props.error.correlationId));
 
 const copyPayload = computed(() => {
   const lines = [`code: ${props.error.code}`];
@@ -73,16 +71,7 @@ async function handleCopy() {
       </el-button>
     </div>
 
-    <div v-if="showMetadata" class="fui-error-display-meta" data-error-meta>
-      <span class="fui-error-display-meta-item" data-error-meta-code>
-        {{ resolvedLabels.codeLabel }}: <code>{{ error.code }}</code>
-      </span>
-      <span v-if="error.correlationId" class="fui-error-display-meta-item" data-error-meta-correlation>
-        {{ resolvedLabels.correlationIdLabel }}: <code>{{ error.correlationId }}</code>
-      </span>
-    </div>
-
-    <div v-if="technicalDetail" class="fui-error-display-details">
+    <div class="fui-error-display-details">
       <div class="fui-error-display-details-actions">
         <button
           type="button"
@@ -103,7 +92,15 @@ async function handleCopy() {
           {{ copied ? resolvedLabels.copied : resolvedLabels.copyDetails }}
         </button>
       </div>
-      <pre v-if="detailsOpen" class="fui-error-display-detail-body" data-error-detail-body>{{ technicalDetail }}</pre>
+      <div v-if="detailsOpen" class="fui-error-display-meta" data-error-meta>
+        <span class="fui-error-display-meta-item" data-error-meta-code>
+          {{ resolvedLabels.codeLabel }}: <code>{{ error.code }}</code>
+        </span>
+        <span v-if="error.correlationId" class="fui-error-display-meta-item" data-error-meta-correlation>
+          {{ resolvedLabels.correlationIdLabel }}: <code>{{ error.correlationId }}</code>
+        </span>
+      </div>
+      <pre v-if="detailsOpen && technicalDetail" class="fui-error-display-detail-body" data-error-detail-body>{{ technicalDetail }}</pre>
     </div>
   </div>
 </template>

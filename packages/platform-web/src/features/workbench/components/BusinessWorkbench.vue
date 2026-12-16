@@ -9,6 +9,7 @@ import {
   type DisplayHistory, type DisplayPage, type DisplayPageController, type DisplayView, type PageContext, type PageSelection,
   type AttachmentTray, type PanelChatHost, type ShellBottomEntry, type ShellFeatureDeclaration, type ShellWorkbenchDeclaration,
   openArtifactForReference,
+  claimConversationSendError,
 } from "@ontomato/agent-shell-ui";
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges } from "@ontomato/platform-shell";
 import { type PanelInstanceView } from "@ontomato/panel-runtime";
@@ -435,12 +436,14 @@ async function sendInConversation(text: string, continuation = false, attachment
       ? await attachments.upload((file, name) => client.uploadInput(sessionId, file, name))
       : undefined;
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
-    const receipt = await invokeChatOperation("send", {
+    const sendInput: Record<string, unknown> = {
       message: line ? `${text}\n\n${line}` : text,
       ...(files ? { attachments: files } : {}),
       ...(pageSkillContext ? { pageSkillContext } : {}),
       ...(binding ? { presentationBinding: { ...binding, ...(initialPage ? { initialPage } : {}) } } : {}),
-    });
+    };
+    if (continuation) claimConversationSendError(sendInput);
+    const receipt = await invokeChatOperation("send", sendInput);
     if (receipt !== null) {
       attachments?.clear();
       if (pageComposer) pageSendError.value = null;
@@ -886,8 +889,13 @@ async function openRequestedAgent() {
       });
     }
     if (stale()) return;
-    writeConversationDraft(prompt);
+    const existingDraft = typeof conversationPanelState.value.draft === "string" ? conversationPanelState.value.draft : "";
+    const ownsComposerDraft = !existingDraft || existingDraft === prompt;
+    if (ownsComposerDraft) writeConversationDraft(prompt);
     if (!await sendInConversation(prompt)) {
+      if (!ownsComposerDraft && !stale() && conversationPanelState.value.draft === existingDraft) {
+        writeConversationDraft(`${existingDraft}\n\n${prompt}`);
+      }
       pendingLink = null;
       return;
     }

@@ -587,10 +587,13 @@ describe("official component generality fixes (Items 1-4)", () => {
     // hideWhenUnavailable=true hides completely, and ObjectHeader renders no inline or overflow operation buttons.
     const renderedButtons = container.querySelectorAll(".sdk-operation-button");
     expect(renderedButtons).toHaveLength(1);
-    expect(renderedButtons[0]!.querySelector("button")).toBeNull();
+    // The only buttons present are the shared error display's own details toggle/copy, never a clickable operation trigger.
+    const outsideErrorDisplay = (root: ParentNode) => [...root.querySelectorAll("button")]
+      .filter((button) => !button.closest("[data-error-display]"));
+    expect(outsideErrorDisplay(renderedButtons[0]!)).toHaveLength(0);
     expect(container.querySelector(".sdk-object-header-actions")).toBeNull();
     expect(container.querySelector(".sdk-object-header-more")).toBeNull();
-    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(outsideErrorDisplay(container)).toHaveLength(0);
 
     // When the owner read is ready and admits the operation as available, hideWhenUnavailable=true renders the enabled button.
     cleanup?.();

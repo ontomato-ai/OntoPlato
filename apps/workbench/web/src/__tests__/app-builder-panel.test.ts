@@ -393,7 +393,7 @@ function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
 
 async function mountConcurrentBuilderPanel(activeRunCount: number, options: ConcurrentPanelOptions = {}) {
   const projectReads: Array<Record<string, unknown>> = [];
-  const gateway = { down: false };
+  const gateway = { down: false, transport: null as null | "network" | "abort" };
   const badGateway = () => new Response(
     "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx/1.27.5</center></body></html>",
     { status: 502, headers: { "Content-Type": "text/html", "X-Request-ID": "req-builder-502" } },
@@ -472,7 +472,11 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       const intentId = path.split("/").at(-2)!;
       const preparation = preparations.get(intentId);
       if (!preparation) return nothingAt(request);
-      if (gateway.down && preparation.operationId === "chat.send") return badGateway();
+      if (preparation.operationId === "chat.send") {
+        if (gateway.transport === "network") throw new TypeError("Failed to fetch");
+        if (gateway.transport === "abort") throw new DOMException("The user aborted a request.", "AbortError");
+        if (gateway.down) return badGateway();
+      }
       if (preparation.operationId === "projects.deleteDraft") {
         const deleted = (preparation.call as { target?: { primaryKey?: string } }).target?.primaryKey;
         listedApps = listedApps.filter((id) => id !== deleted);
@@ -737,8 +741,8 @@ describe("builtin-product-app-builder three-column panel", () => {
     );
     const failure = () => mounted.element.querySelector<HTMLElement>('[data-error-code="UPSTREAM_UNAVAILABLE"]')!;
     expect(failure().textContent).toContain("The message was not sent. Try sending it again.");
-    expect(failure().textContent).toContain("UPSTREAM_UNAVAILABLE");
-    expect(failure().textContent).toContain("req-builder-502");
+    expect(failure().textContent).not.toContain("UPSTREAM_UNAVAILABLE");
+    expect(failure().textContent).not.toContain("req-builder-502");
     expect(failure().textContent).not.toContain("<html>");
     expect(failure().textContent).not.toContain("nginx");
     expect(failure().querySelector("[data-error-detail-body]")).toBeNull();
@@ -751,6 +755,8 @@ describe("builtin-product-app-builder three-column panel", () => {
       () => (failure().querySelector("[data-error-detail-body]")?.textContent ?? "").includes("nginx/1.27.5"),
       "the gateway HTML stays available only inside collapsed technical details",
     );
+    expect(failure().textContent).toContain("UPSTREAM_UNAVAILABLE");
+    expect(failure().textContent).toContain("req-builder-502");
 
     gateway.down = false;
     const sendsBeforeRetry = [...preparations.values()].filter(({ operationId }) => operationId === "chat.send").length;
@@ -774,6 +780,58 @@ describe("builtin-product-app-builder three-column panel", () => {
       "the recovered send is visible as its accepted user message",
     );
     expect(mounted.element.querySelector('[data-error-code="UPSTREAM_UNAVAILABLE"]')).toBeNull();
+  });
+
+  it.each([
+    { transport: "network" as const, technical: "Failed to fetch", label: "network failure" },
+    { transport: "abort" as const, technical: "The user aborted a request.", label: "aborted request" },
+  ])("keeps the input and shows one localized $label, then sends visibly after recovery", async ({ transport, technical }) => {
+    const { mounted, preparations, gateway } = await mountConcurrentBuilderPanel(1);
+    mounted.element.querySelector<HTMLButtonElement>(".ab-nav-btn.is-primary")!.click();
+    await waitFor(
+      () => mounted.element.querySelector(".composer-button.stop") === null,
+      "the new conversation is no longer bound to the running session",
+    );
+
+    const text = "Add a customers page";
+    const textarea = () => mounted.element.querySelector<HTMLTextAreaElement>(".ab-chat-col textarea")!;
+    textarea().value = text;
+    textarea().dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await waitFor(() => {
+      const button = mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)");
+      return button !== null && !button.disabled;
+    }, "new conversation submit button enabled");
+
+    gateway.transport = transport;
+    mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
+
+    await waitFor(
+      () => mounted.element.querySelector('[data-error-code="NETWORK_UNREACHABLE"]') !== null,
+      "the transport failure shown as a structured send error",
+    );
+    expect(mounted.element.querySelectorAll("[data-error-display]")).toHaveLength(1);
+    expect(mounted.element.querySelector(".fui-error-display-headline")?.textContent)
+      .toBe("Could not connect to the service. Try again later.");
+    expect(mounted.element.textContent).not.toContain(technical);
+    expect(mounted.element.textContent).not.toContain("Failed to fetch");
+    expect(textarea().value).toBe(text);
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).toContain("Orders Portal");
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).not.toContain("app-orders");
+
+    gateway.transport = null;
+    const sendsBeforeRetry = [...preparations.values()].filter(({ operationId }) => operationId === "chat.send").length;
+    mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
+    await waitFor(
+      () => [...preparations.values()].filter(({ operationId }) => operationId === "chat.send").length > sendsBeforeRetry,
+      "the preserved message prepared again after recovery",
+    );
+    await waitFor(
+      () => [...mounted.element.querySelectorAll<HTMLElement>(".user-bubble:not(.pending)")]
+        .some((bubble) => bubble.textContent?.includes(text)),
+      "the recovered send is visible as its accepted user message",
+    );
+    expect(mounted.element.querySelector('[data-error-code="NETWORK_UNREACHABLE"]')).toBeNull();
+    expect(textarea().value).toBe("");
   });
 
   it("tells a refused sync as a notice and keeps the builder on screen", async () => {

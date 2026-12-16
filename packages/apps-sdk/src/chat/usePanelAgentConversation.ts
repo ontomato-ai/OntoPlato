@@ -349,6 +349,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     reply?: { replyTo: string; selectedOption?: number },
     /** Puts the files the message carries into the conversation once it exists; an answer carries none. */
     attach?: (sessionId: string) => Promise<UserAttachment[]>,
+    deliveryOptions?: { errorOwner?: "composer" | "caller" },
   ) {
     if (!text.trim() || sending.value || accessDenied.value) return null;
     const selectedAgent = options.agentId();
@@ -358,8 +359,9 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     pendingCreationAgentId = id ? null : selectedAgent;
     let opened: Selection | null = null;
     let stillInContext = () => true;
+    const callerOwnsError = deliveryOptions?.errorOwner === "caller";
     sending.value = true;
-    sendError.value = null;
+    if (!callerOwnsError) sendError.value = null;
     pendingInput.value = text;
     try {
       const display = options.display();
@@ -425,8 +427,9 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         if (reason instanceof Error && (reason as { code?: string }).code === "CONFIRMATION_ALREADY_SETTLED") {
           void reader.refreshTail();
         }
-        recordSendFailure(reason);
+        if (!callerOwnsError) recordSendFailure(reason);
       }
+      if (callerOwnsError) throw reason;
       return null;
     } finally {
       if (sequence === sendSequence) {

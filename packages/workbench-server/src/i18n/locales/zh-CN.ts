@@ -1600,6 +1600,7 @@ export const zhCN = {
   "panels.agentSession.stageFile": "为会话暂存文件",
   "panels.agentSession.createReportDashboard": "从报告创建仪表盘",
   "panels.agentSession.humanSendRequired": "智能体的自动操作不能以用户身份发送消息。",
+  "panels.agentSession.operationFailed": "操作未能完成，请重试。",
   "panels.agentSession.rename": "重命名会话",
   "panels.agentSession.renamed": "已将会话重命名为“{name}”",
   "panels.agentSession.delete": "删除会话",

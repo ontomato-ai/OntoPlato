@@ -252,10 +252,13 @@ it("projects server-reported queuedRuns on session open and clears when the regi
   expect(member.errors).not.toHaveBeenCalled();
 });
 
-it("shows exactly one localized network failure below the composer without a duplicate panel error", async () => {
+it.each([
+  { label: "network failure", reason: () => new TypeError("Failed to fetch"), technical: "Failed to fetch" },
+  { label: "aborted request", reason: () => new DOMException("The user aborted a request.", "AbortError"), technical: "aborted" },
+])("shows exactly one localized $label below the composer and recovers into the visible history", async ({ reason, technical }) => {
   const member = mountMember(page([]));
   await vi.waitFor(() => expect(member.chat.conversation.value.session?.id).toBe(sessionId));
-  member.send.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  member.send.mockRejectedValueOnce(reason());
 
   expect(await member.chat.deliver("Build the revenue application")).toBeNull();
 
@@ -263,8 +266,19 @@ it("shows exactly one localized network failure below the composer without a dup
   expect(member.root.querySelectorAll("[data-error-display]")).toHaveLength(1);
   expect(member.root.querySelector(".fui-error-display-headline")?.textContent)
     .toBe(labels.sendNetworkUnreachable);
-  expect(member.chat.conversation.value.sendError).toEqual({ code: "NETWORK_UNREACHABLE", detail: "Failed to fetch" });
+  expect(member.chat.conversation.value.sendError?.code).toBe("NETWORK_UNREACHABLE");
+  expect(member.root.textContent).not.toContain(technical);
   expect(member.root.textContent).not.toContain("Failed to fetch");
+  expect(member.errors).not.toHaveBeenCalled();
+
+  member.send.mockImplementationOnce(async () => {
+    member.history.value = page([input(firstInputId, "Build the revenue application", 2)]);
+    return delivery(firstInputId, "run", "starting");
+  });
+  expect(await member.chat.deliver("Build the revenue application")).not.toBeNull();
+
+  await vi.waitFor(() => expect(member.root.querySelector("[data-error-display]")).toBeNull());
+  await vi.waitFor(() => expect(member.root.textContent).toContain("Build the revenue application"));
   expect(member.errors).not.toHaveBeenCalled();
 });
 

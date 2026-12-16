@@ -125,8 +125,8 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
           ? ((input as { status: number }).status)
           : 500);
   const correlationId = activeCorrelationId(
-    options.correlationId ??
-      (input && typeof input === "object" ? asNonEmptyString((input as Record<string, unknown>).correlationId) : undefined),
+    (input && typeof input === "object" ? asNonEmptyString((input as Record<string, unknown>).correlationId) : undefined) ??
+      options.correlationId,
   );
 
   // Redact Workbench's own PostgreSQL driver errors before any text can reach `message` or `detail`.

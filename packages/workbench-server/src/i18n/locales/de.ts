@@ -1624,6 +1624,7 @@ export const de = {
   "panels.agentSession.stageFile": "Datei für die Sitzung bereitstellen",
   "panels.agentSession.createReportDashboard": "Dashboard aus Bericht erstellen",
   "panels.agentSession.humanSendRequired": "Eine automatische Agentenaktion kann keine Nachricht im Namen des Benutzers senden.",
+  "panels.agentSession.operationFailed": "Der Vorgang konnte nicht abgeschlossen werden. Versuchen Sie es erneut.",
   "panels.agentSession.rename": "Sitzung umbenennen",
   "panels.agentSession.renamed": "Sitzung in „{name}“ umbenannt",
   "panels.agentSession.delete": "Sitzung löschen",

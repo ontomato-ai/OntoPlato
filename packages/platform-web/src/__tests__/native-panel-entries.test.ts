@@ -548,9 +548,11 @@ it("keeps the floating composer input and reports a readable send failure throug
     expect(app.element.querySelectorAll(region + " [data-error-display]")).toHaveLength(1);
     expect(failure.querySelector(".fui-error-display-headline")?.textContent)
       .toBe("The message was not sent. Try sending it again.");
-    expect(failure.textContent).toContain("req-native-502");
+    expect(failure.textContent).not.toContain("req-native-502");
     expect(failure.textContent).not.toContain("<html>");
     expect(failure.textContent).not.toContain("nginx");
+    failure.querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
+    await vi.waitFor(() => expect(failure.textContent).toContain("req-native-502"));
     expect([...document.querySelectorAll<HTMLElement>(".el-message")]
       .some(node => node.textContent?.includes("The message was not sent."))).toBe(false);
 

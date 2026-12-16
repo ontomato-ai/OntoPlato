@@ -1543,6 +1543,7 @@ export const ar = {
   "panels.agentSession.stageFile": "تجهيز ملف للجلسة",
   "panels.agentSession.createReportDashboard": "إنشاء لوحة معلومات من التقرير",
   "panels.agentSession.humanSendRequired": "لا يمكن لإجراء آلي ينفّذه الوكيل إرسال رسالة باسم المستخدم.",
+  "panels.agentSession.operationFailed": "تعذّر إكمال العملية. حاول مرة أخرى.",
   "panels.agentSession.rename": "إعادة تسمية الجلسة",
   "panels.agentSession.renamed": "تمت إعادة تسمية الجلسة إلى «{name}»",
   "panels.agentSession.delete": "حذف الجلسة",

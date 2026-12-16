@@ -1597,6 +1597,7 @@ export const zhTW = {
   "panels.agentSession.stageFile": "為對話暫存檔案",
   "panels.agentSession.createReportDashboard": "從報告建立儀表板",
   "panels.agentSession.humanSendRequired": "智慧體的自動操作無法以使用者身分傳送訊息。",
+  "panels.agentSession.operationFailed": "操作未能完成，請重試。",
   "panels.agentSession.rename": "重新命名對話",
   "panels.agentSession.renamed": "已將對話重新命名為「{name}」",
   "panels.agentSession.delete": "刪除對話",

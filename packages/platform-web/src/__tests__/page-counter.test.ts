@@ -12,10 +12,11 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-it("keeps a page handoff unsent when the real router cancels it and completes the same handoff after recovery", async () => {
+it("keeps a page handoff unsent when the real router cancels or redirects it and completes the same handoff after recovery", async () => {
   const page = { path: "/dashboards", component: defineComponent({ render: () => h("div", "Dashboard") }) };
   const chat = { path: platformRoutes.chat.path, component: defineComponent({ render: () => h("div", "Chat") }) };
-  const router = createRouter({ history: createMemoryHistory(), routes: [page, chat] });
+  const login = { path: "/login", component: defineComponent({ render: () => h("div", "Login") }) };
+  const router = createRouter({ history: createMemoryHistory(), routes: [page, chat, login] });
   await router.push("/dashboards");
   let counter: PageCounter | null = null;
   const child = defineComponent({
@@ -41,6 +42,13 @@ it("keeps a page handoff unsent when the real router cancels it and completes th
   expect(router.currentRoute.value.path).toBe("/dashboards");
 
   cancel();
+
+  const redirect = router.beforeEach((to) => to.path === platformRoutes.chat.path ? "/login" : true);
+  await expect(counter!.ask("agent-1", "Check this page", "/dashboards")).resolves.toBe(false);
+  expect(router.currentRoute.value.path).toBe("/login");
+  redirect();
+  await router.push("/dashboards");
+
   await expect(counter!.ask("agent-1", "Check this page", "/dashboards")).resolves.toBe(true);
   expect(router.currentRoute.value.path).toBe(platformRoutes.chat.path);
   expect(router.currentRoute.value.query).toMatchObject({ agentId: "agent-1", prompt: "Check this page", page: "/dashboards" });

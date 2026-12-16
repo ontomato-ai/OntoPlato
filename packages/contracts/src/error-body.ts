@@ -92,6 +92,9 @@ const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
   /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AbortError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
   /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
   /^\s*(?:<!doctype\s+html|<html[\s>]|<\/?(?:head|body|center|title)\b)/i,
+  /\bupstream connect error\b/i,
+  /\bdisconnect\/reset before headers\b/i,
+  /\bno healthy upstream\b/i,
 ];
 
 /** Whether response text is a technical diagnostic rather than reader-facing localized copy. */
@@ -179,9 +182,9 @@ function rawCode(record: Record<string, unknown>, status: number): string | unde
   return undefined;
 }
 
-function rawMessage(record: Record<string, unknown>): { text?: string; legacyEnvelope?: boolean } {
+function rawMessage(record: Record<string, unknown>): { text?: string } {
   const nested = nonEmptyString(nestedError(record)?.message);
-  if (nested) return { text: nested, legacyEnvelope: true };
+  if (nested) return { text: nested };
   return {
     text: nonEmptyString(record.message)
       ?? nonEmptyString(record.msg)
@@ -197,8 +200,8 @@ function rawDetail(record: Record<string, unknown>): string | undefined {
 
 /**
  * Converts a parsed HTTP error payload into the unified error body. A valid `PlatformErrorBody` keeps the
- * owner-facing message it explicitly carries. Legacy nested error objects keep a readable explicit message, while
- * raw strings, gateway pages, technical text, and 5xx diagnostics stay collapsed as technical detail.
+ * owner-facing message it explicitly carries. Legacy payload text is not explicit reader copy: at 5xx it stays
+ * collapsed with raw strings, gateway pages, and technical diagnostics as technical detail.
  */
 export function platformErrorBodyFromPayload(input: unknown, options: PlatformErrorBodyFromTextOptions = {}): PlatformErrorBody {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -206,7 +209,7 @@ export function platformErrorBodyFromPayload(input: unknown, options: PlatformEr
   }
   const record = input as Record<string, unknown>;
   const status = options.status ?? (typeof record.status === "number" ? record.status : 500);
-  const correlationId = options.correlationId ?? nonEmptyString(record.correlationId) ?? nonEmptyString(nestedError(record)?.correlationId);
+  const correlationId = nonEmptyString(record.correlationId) ?? nonEmptyString(nestedError(record)?.correlationId) ?? options.correlationId;
   const unified = parsePlatformErrorBody(record);
   if (unified) {
     const demote = Boolean(unified.message)
@@ -227,8 +230,7 @@ export function platformErrorBodyFromPayload(input: unknown, options: PlatformEr
 
   const message = rawMessage(record);
   const demote = Boolean(message.text)
-    && (options.treatAsTechnical === true || (status >= 500 && message.legacyEnvelope !== true)
-      || isLikelyTechnicalPlatformErrorText(message.text!));
+    && (options.treatAsTechnical === true || status >= 500 || isLikelyTechnicalPlatformErrorText(message.text!));
   const detail = rawDetail(record)
     ?? (demote ? message.text : undefined)
     ?? (!message.text && status >= 500 ? JSON.stringify(record) : undefined);

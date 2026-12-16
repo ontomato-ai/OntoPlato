@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElMessage } from "element-plus/es/components/message/index";
@@ -7,8 +7,9 @@ import { isReportArtifactPath } from "@ontomato/contracts/agent-artifact-markdow
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import { appIcon } from "@ontomato/foundation-ui/icons";
 import OperationButton from "../base/OperationButton.vue";
-import { conversationSendErrorHeadline } from "@ontomato/agent-shell-ui";
-import { platformErrorBodyFromCaught } from "@ontomato/contracts/error-body";
+import { conversationSendErrorDisplayLabels } from "@ontomato/agent-shell-ui";
+import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
 import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
 import type { OperationOutcome } from "@ontomato/panel-runtime/core/operation-dispatch";
 import { panelContextKey } from "@ontomato/panel-runtime/core/context";
@@ -37,6 +38,7 @@ const panel = inject(panelContextKey, null);
 const downloading = ref(false);
 const creating = ref(false);
 const creatingPpt = ref(false);
+const sendError = ref<PlatformErrorBody | null>(null);
 const downloadIcon = appIcon("download");
 const dashboardIcon = appIcon("dashboards");
 const pptIcon = appIcon("presentation");
@@ -65,10 +67,13 @@ function reportError(error: unknown) {
   notify("error", error instanceof Error ? error.message : String(error));
 }
 
-function reportSendError(error: unknown) {
-  const problem = platformErrorBodyFromCaught(error, "SEND_FAILED");
-  notify("error", conversationSendErrorHeadline(problem, shellLabels.value));
-}
+const sendErrorLabels = computed(() => sendError.value
+  ? conversationSendErrorDisplayLabels(sendError.value, shellLabels.value)
+  : {});
+
+watch(() => [props.artifact.id, props.artifact.path], () => {
+  sendError.value = null;
+});
 
 async function openCreatedDashboard(id: string, skippedCharts = 0) {
   notify(
@@ -134,10 +139,11 @@ async function handleCreateDashboard() {
 async function handleCreatePpt() {
   if (!props.createPpt || creatingPpt.value) return;
   creatingPpt.value = true;
+  sendError.value = null;
   try {
     await props.createPpt(t("conversationResults.pptRequest", { source: props.artifact.path }));
   } catch (error) {
-    reportSendError(error);
+    sendError.value = platformErrorBodyFromCaught(error, "SEND_FAILED");
   } finally {
     creatingPpt.value = false;
   }
@@ -145,7 +151,8 @@ async function handleCreatePpt() {
 </script>
 
 <template>
-  <div v-if="isReport && hasAnyAction" class="sdk-report-actions">
+  <div v-if="isReport && hasAnyAction" class="sdk-report-action-stack">
+    <div class="sdk-report-actions">
     <OperationButton
       v-if="pdfOperation"
       :key="`pdf-${artifact.id}`"
@@ -201,15 +208,29 @@ async function handleCreatePpt() {
       <component v-if="!creatingPpt" :is="pptIcon" class="sdk-report-action-icon" :size="14" aria-hidden="true" />
       <span>{{ t("conversationResults.ppt") }}</span>
     </ElButton>
+    </div>
+    <ErrorDisplay v-if="sendError" class="sdk-report-action-send-error" :error="sendError" :labels="sendErrorLabels" />
   </div>
 </template>
 
 <style scoped>
+.sdk-report-action-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex-shrink: 0;
+  min-width: 0;
+}
 .sdk-report-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+.sdk-report-action-send-error {
+  max-width: min(420px, 68vw);
+  padding: 2px 0;
 }
 .sdk-report-actions :deep(.sdk-operation-button) {
   display: contents;

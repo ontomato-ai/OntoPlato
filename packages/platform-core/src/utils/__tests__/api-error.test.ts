@@ -107,14 +107,29 @@ describe("web API errors", () => {
     });
   });
 
-  it("keeps a readable explicit legacy error-object message available on a 500 response", async () => {
+  it("collapses a legacy error-object message into detail on a 500 response", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(500, {
       error: { message: "Home preferences store is unavailable" },
     })));
 
     await expect(nodeApiPost("/x", {})).rejects.toMatchObject({
-      message: "Home preferences store is unavailable",
-      problem: { code: "INTERNAL_ERROR", message: "Home preferences store is unavailable" },
+      message: "Request failed. Please try again.",
+      problem: { code: "INTERNAL_ERROR", detail: "Home preferences store is unavailable" },
+    });
+  });
+
+  it("collapses upstream proxy diagnostics even inside a unified-shaped 503 body", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(503, {
+      error: { code: "UPSTREAM_UNAVAILABLE", message: "upstream connect error or disconnect/reset before headers" },
+      correlationId: "corr-body-wins",
+    })));
+
+    await expect(nodeApiPost("/x", {})).rejects.toMatchObject({
+      problem: {
+        code: "UPSTREAM_UNAVAILABLE",
+        correlationId: "corr-body-wins",
+        detail: "upstream connect error or disconnect/reset before headers",
+      },
     });
   });
 

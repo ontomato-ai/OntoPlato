@@ -22,3 +22,13 @@ export function conversationSendErrorDisplayLabels(
     genericMessage: conversationSendErrorHeadline(error, labels),
   };
 }
+
+const callerOwnedSendInputs = new WeakSet<object>();
+
+export function claimConversationSendError(input: Record<string, unknown>) {
+  callerOwnedSendInputs.add(input);
+}
+
+export function conversationSendErrorOwnedByCaller(input: Readonly<Record<string, unknown>>) {
+  return callerOwnedSendInputs.has(input);
+}
