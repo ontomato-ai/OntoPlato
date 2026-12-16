@@ -299,6 +299,7 @@ const railRoot = ref<HTMLElement | null>(null);
 const hovered = ref(false);
 const menuOpen = ref(false);
 const menuRoot = ref<HTMLElement | null>(null);
+const accountTrigger = ref<HTMLButtonElement | null>(null);
 
 const visuallyExpanded = computed(() => !props.collapsed || hovered.value || menuOpen.value || draggingAppId.value !== null);
 const floating = computed(() => props.collapsed && visuallyExpanded.value);
@@ -335,7 +336,13 @@ function closeMenu() {
   document.removeEventListener("pointerdown", onDocumentPointer);
 }
 function onMenuClose() {
+  const restoreFocus = Boolean(menuRoot.value?.contains(document.activeElement));
   closeMenu();
+  if (restoreFocus) {
+    void nextTick(() => {
+      accountTrigger.value?.focus();
+    });
+  }
   if (!props.collapsed) return;
   void nextTick(() => {
     try {
@@ -721,6 +728,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
     <div ref="menuRoot" class="rail-account">
       <div class="rail-divider" aria-hidden="true" />
       <button
+        ref="accountTrigger"
         type="button"
         class="account-trigger"
         aria-haspopup="menu"

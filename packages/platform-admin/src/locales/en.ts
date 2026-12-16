@@ -31,7 +31,6 @@ export default {
     "copiedToClipboard": "Copied To Clipboard",
     "copyFailedManual": "Copy failed. Select and copy it manually.",
     "copy": "Copy",
-    "dataGovernance": "Data Governance Platform",
     "dataGovernanceJumpFailed": "Failed to jump to Data Governance platform, please try again later",
     "deleted": "Deleted",
     "description": "Description",

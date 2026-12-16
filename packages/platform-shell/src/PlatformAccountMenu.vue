@@ -22,6 +22,9 @@ const menuRoot = ref<HTMLElement | null>(null);
 const languageTrigger = ref<HTMLButtonElement | null>(null);
 const languageSubmenu = ref<HTMLElement | null>(null);
 const languageOpen = ref(false);
+const submenuStacked = ref(false);
+const submenuMaxWidth = ref<string | undefined>(undefined);
+const submenuMaxHeight = ref<string | undefined>(undefined);
 let closeLanguageTimer: ReturnType<typeof setTimeout> | null = null;
 
 function isElementRtl(el: HTMLElement | null): boolean {
@@ -39,6 +42,33 @@ const rtl = computed(() => {
   return isElementRtl(menuRoot.value);
 });
 
+/** Fit the language submenu within the viewport around the menu anchor in both LTR and RTL. */
+function updateSubmenuBounds() {
+  const menu = menuRoot.value;
+  const trigger = languageTrigger.value;
+  if (!menu || !trigger || typeof window === "undefined") return;
+  const menuRect = menu.getBoundingClientRect();
+  const triggerRect = trigger.getBoundingClientRect();
+  if (menuRect.width === 0 || window.innerWidth === 0 || window.innerHeight === 0) return;
+  const margin = 8;
+  const gap = 6;
+  const isRtl = isElementRtl(menu);
+  const sideAvailable = isRtl
+    ? Math.floor(menuRect.left - gap - margin)
+    : Math.floor(window.innerWidth - menuRect.right - gap - margin);
+  if (sideAvailable < 140) {
+    submenuStacked.value = true;
+    submenuMaxWidth.value = `${Math.max(120, Math.floor(window.innerWidth - margin * 2))}px`;
+    const aboveAvailable = Math.floor(triggerRect.top - gap - margin);
+    submenuMaxHeight.value = `${Math.max(120, Math.min(360, aboveAvailable))}px`;
+  } else {
+    submenuStacked.value = false;
+    submenuMaxWidth.value = `${sideAvailable}px`;
+    const verticalAvailable = Math.floor(triggerRect.bottom + 4 - margin);
+    submenuMaxHeight.value = `${Math.max(120, Math.min(360, verticalAvailable))}px`;
+  }
+}
+
 function cancelLanguageClose() {
   if (closeLanguageTimer !== null) {
     clearTimeout(closeLanguageTimer);
@@ -48,6 +78,7 @@ function cancelLanguageClose() {
 
 function openLanguageMenu(focusItem = false) {
   cancelLanguageClose();
+  updateSubmenuBounds();
   languageOpen.value = true;
   if (focusItem) {
     void nextTick(() => {
@@ -70,6 +101,10 @@ function closeLanguageMenu(restoreFocus = false) {
 function scheduleLanguageClose() {
   cancelLanguageClose();
   closeLanguageTimer = setTimeout(() => {
+    if (languageSubmenu.value?.contains(document.activeElement)) {
+      closeLanguageTimer = null;
+      return;
+    }
     languageOpen.value = false;
     closeLanguageTimer = null;
   }, 120);
@@ -77,6 +112,7 @@ function scheduleLanguageClose() {
 
 function toggleLanguageMenu() {
   cancelLanguageClose();
+  if (!languageOpen.value) updateSubmenuBounds();
   languageOpen.value = !languageOpen.value;
 }
 
@@ -169,24 +205,28 @@ onBeforeUnmount(cancelLanguageClose);
         v-if="languageOpen"
         ref="languageSubmenu"
         class="account-submenu"
+        :class="{ stacked: submenuStacked }"
+        :style="{ maxInlineSize: submenuMaxWidth }"
         role="menu"
         :aria-label="labels.language"
         @mouseenter="openLanguageMenu()"
         @mouseleave="scheduleLanguageClose"
         @keydown="onLanguageSubmenuKeydown"
       >
-        <button
-          v-for="locale in preferences.locales"
-          :key="locale"
-          type="button"
-          role="menuitemradio"
-          class="menu-row"
-          :aria-checked="preferences.locale === locale"
-          @click="chooseLocale(locale)"
-        >
-          <span>{{ localeNames?.[locale] ?? locale }}</span>
-          <Check v-if="preferences.locale === locale" :size="15" class="menu-check" aria-hidden="true" />
-        </button>
+        <div class="account-submenu-list" :style="{ maxBlockSize: submenuMaxHeight }">
+          <button
+            v-for="locale in preferences.locales"
+            :key="locale"
+            type="button"
+            role="menuitemradio"
+            class="menu-row"
+            :aria-checked="preferences.locale === locale"
+            @click="chooseLocale(locale)"
+          >
+            <span>{{ localeNames?.[locale] ?? locale }}</span>
+            <Check v-if="preferences.locale === locale" :size="15" class="menu-check" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </div>
     <button type="button" role="menuitem" class="menu-row" @mouseenter="closeLanguageMenu()" @click="chooseTheme">
@@ -261,21 +301,35 @@ onBeforeUnmount(cancelLanguageClose);
   inset-inline-start: calc(100% + 6px);
   inset-block-end: -4px;
   z-index: 40;
-  min-width: 168px;
-  max-height: min(360px, calc(100vh - 24px));
-  overflow-y: auto;
-  padding: 4px;
+  min-inline-size: min(168px, calc(100vw - 16px));
+  box-sizing: border-box;
   border-radius: var(--radius-md);
   background: var(--el-bg-color-overlay);
   box-shadow: var(--elevation-overlay);
 }
-/* Invisible hover bridge spanning the gap between the primary menu and language submenu. */
+.account-submenu.stacked {
+  inset-inline-start: 0;
+  inset-block-end: calc(100% + 6px);
+}
+/* Invisible hover bridge on the non-scrolling positioning wrapper so overflow never clips it. */
 .account-submenu::before {
   content: "";
   position: absolute;
   inset-block: 0;
   inset-inline-start: -10px;
-  width: 10px;
+  inline-size: 10px;
+}
+.account-submenu.stacked::before {
+  inset-inline: 0;
+  inset-block-start: 100%;
+  inset-block-end: auto;
+  inline-size: auto;
+  block-size: 10px;
+}
+.account-submenu-list {
+  max-block-size: min(360px, calc(100vh - 24px));
+  overflow-y: auto;
+  padding: 4px;
 }
 .menu-check {
   flex-shrink: 0;

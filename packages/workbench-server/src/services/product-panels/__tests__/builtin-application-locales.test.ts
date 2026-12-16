@@ -29,7 +29,9 @@ function expectAllLocales(map: LocalizedMap | undefined, label: string) {
   expect(map, `${label} is missing`).toBeDefined();
   expect(Object.keys(map!).sort(), `${label} locales`).toEqual([...LOCALES].sort());
   for (const locale of LOCALES) {
-    expect(map![locale]?.trim(), `${label}.${locale}`).not.toBe("");
+    const value = map![locale];
+    expect(typeof value, `${label}.${locale} must be a string`).toBe("string");
+    expect(value.trim(), `${label}.${locale}`).not.toBe("");
   }
 }
 

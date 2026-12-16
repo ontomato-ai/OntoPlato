@@ -102,6 +102,7 @@ async function readAgents() {
   const applicationId = conversationApplicationId.value;
   if (!applicationId) {
     railAgents.value = [];
+    agentsReadError.value = null;
     return;
   }
   try {
@@ -222,12 +223,12 @@ const declarations = computed<PlatformAppDeclaration[]>(() =>
 );
 /**
  * Single shell-level reload for every server-supplied resource whose payload depends on the active UI locale
- * (navigation catalog, cached application entry tables, rail agents, and home shortcuts).
+ * (navigation catalog, cached application entry tables, and rail agents). Home shortcuts hold ID references only.
  */
 function refreshLocalizedShellData() {
   const tasks: Promise<unknown>[] = [catalog.refreshLoaded()];
   if (railVisible.value) {
-    tasks.push(readAgents(), readShortcuts());
+    tasks.push(readAgents());
   }
   return Promise.all(tasks);
 }

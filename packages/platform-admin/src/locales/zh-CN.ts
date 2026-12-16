@@ -31,7 +31,6 @@ export default {
     "copiedToClipboard": "已复制到剪贴板",
     "copyFailedManual": "复制失败，请手动选取复制",
     "copy": "复制",
-    "dataGovernance": "数据治理平台",
     "dataGovernanceJumpFailed": "数据治理平台跳转失败，请稍后重试",
     "deleted": "已删除",
     "description": "描述",

@@ -365,7 +365,7 @@ watch(moreOpen, (open, _previous, onCleanup) => {
 .page-back:focus-visible {
   color: var(--el-color-primary);
 }
-:global([dir="rtl"]) .page-back > svg {
+.page-back > svg:dir(rtl) {
   transform: scaleX(-1);
 }
 .page-back-divider {

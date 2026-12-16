@@ -761,6 +761,66 @@ describe("account menu", () => {
       document.documentElement.dir = "ltr";
     }
   });
+
+  it("stacks the language submenu in narrow RTL viewports, keeps keyboard-focused submenus open on mouseleave, and restores focus to the rail trigger on close", async () => {
+    vi.useFakeTimers();
+    document.documentElement.dir = "rtl";
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 320 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 400 });
+    try {
+      const root = await mount(PlatformRail, {
+        apps,
+        activeAppId: "agents",
+        account,
+        preferences: preferences({ locales: ["en", "zh-CN", "ar"], locale: "ar" }),
+        labels,
+        collapsed: false,
+      });
+      const trigger = root.querySelector<HTMLButtonElement>(".account-trigger")!;
+      trigger.focus();
+      trigger.click();
+      await nextTick();
+
+      const menu = root.querySelector<HTMLElement>(".platform-account-menu")!;
+      const langTrigger = root.querySelector<HTMLButtonElement>(".menu-submenu-trigger")!;
+      vi.spyOn(menu, "getBoundingClientRect").mockReturnValue({
+        left: 120, right: 300, top: 240, bottom: 360, width: 180, height: 120, x: 120, y: 240, toJSON: () => ({}),
+      });
+      vi.spyOn(langTrigger, "getBoundingClientRect").mockReturnValue({
+        left: 124, right: 296, top: 244, bottom: 276, width: 172, height: 32, x: 124, y: 244, toJSON: () => ({}),
+      });
+
+      langTrigger.focus();
+      langTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+      await nextTick();
+      await nextTick();
+
+      const submenu = root.querySelector<HTMLElement>(".account-submenu")!;
+      expect(submenu.classList.contains("stacked")).toBe(true);
+      expect(submenu.querySelector(".account-submenu-list")).not.toBeNull();
+
+      // Mouseleave does not close a keyboard-focused submenu.
+      submenu.dispatchEvent(new MouseEvent("mouseleave"));
+      vi.advanceTimersByTime(200);
+      await nextTick();
+      expect(root.querySelector(".account-submenu")).not.toBeNull();
+
+      // Closing the primary account menu via Escape restores focus to the rail account button.
+      langTrigger.focus();
+      menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      await nextTick();
+      await nextTick();
+      expect(root.querySelector(".platform-account-menu")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: originalHeight });
+      document.documentElement.dir = "ltr";
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("the menu of an application whose pages are its own menu", () => {
