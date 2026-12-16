@@ -1,16 +1,19 @@
 import { expect, it } from "vitest";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
 import { describeMarketExport, describeMarketPrepare, marketApplyDraftSchema, marketDraftRequest, marketExportRequest } from "../panel-forms";
+import { supportedLocales } from "../../../i18n";
 import { inventoryRow, marketUsageRows } from "../panel-rows";
 
 const artifact = { id: "example:application:sample", version: "1.0.0" };
 const root = { ...artifact, title: "Sample application", description: "A sample application" };
 const scope = { kind: "domain" as const, domainId: "example" };
+const defaults = { ...artifact, title: root.title, platformRange: "^5.0.0", description: root.description,
+  sourceLevel: "private" as const, maintainerName: "Ada" };
 const references = [{ kind: "upload" as const, uploadId: "00000000-0000-4000-8000-000000000001" }];
 
 it("describes one standard install form, ordering dependent inputs and carrying its staged selection on submit", () => {
   const build = (roots = [root]) => panelFormDescriptionSchema.parse(describeMarketPrepare({
-    references, incoming: {}, selected: root, roots,
+    references, incoming: {}, selected: root, roots, locale: "en",
     plan: [{ artifact, title: root.title, description: root.description, scope, issues: [], impacts: [],
       inputs: [
         { key: "record", title: "Record type", type: "site", required: true, usePoints: ["table"], candidates: [
@@ -43,12 +46,12 @@ it("describes one standard install form, ordering dependent inputs and carrying 
 
 it("describes export settings and locks inputs that would leave a live use unbound", () => {
   const form = panelFormDescriptionSchema.parse(describeMarketExport({
-    defaults: { title: root.title, platformRange: "^5.0.0", description: root.description },
+    defaults,
     slots: [
       { key: "record", title: "Record", inputType: "OBJECT_TYPE", constraints: {}, usePoints: ["preview"], disableableUsePoints: ["preview"] },
       { key: "action", title: "Action", inputType: "ACTION", constraints: {}, usePoints: ["save"], disableableUsePoints: [] },
     ],
-  }, { "input/export/record": "optional", "input/export/action": "optional" }));
+  }, { "input/export/record": "optional", "input/export/action": "optional" }, "en"));
   expect(form.fields.find(field => field.label === "Action")).toMatchObject({
     readOnly: true, readOnlyReason: expect.any(String),
   });
@@ -57,12 +60,21 @@ it("describes export settings and locks inputs that would leave a live use unbou
     .toEqual({ record: { required: false }, action: { required: true } });
 });
 
-it("carries installation columns and a usage reference as standard list records", () => {
-  expect(panelRecordListSchema.parse([inventoryRow({
-    ...artifact, scope, instanceId: "00000000-0000-4000-8000-000000000000", platformRange: "^5.0.0",
-    checksum: "not used in presentation", sourceLevel: "public", acquisition: "file", inputs: {}, grants: [],
-    products: [{ kind: "APPLICATION", id: "app-example", version: "1.0.0", ownership: "installed" }],
-  }, false, "app-example")])[0]?.fields).toMatchObject({ version: "1.0.0", acquisition: "file", canChange: false });
+it("uses package titles, owner names and localized captions in the inventory", () => {
+  const installation = {
+    ...artifact, title: "示例套件", scope, instanceId: "00000000-0000-4000-8000-000000000000", platformRange: "^5.0.0",
+    checksum: "not used in presentation", sourceLevel: "public" as const, acquisition: "file" as const, inputs: {}, grants: [],
+    products: [{ kind: "APPLICATION", id: "app-example", version: "1.0.0", ownership: "installed" as const }],
+  };
+  const names = new Map([["APPLICATION:app-example", "示例应用"]]);
+  const row = inventoryRow(installation, false, names, "zh-CN", "app-example");
+  expect(panelRecordListSchema.parse([row])[0]).toMatchObject({
+    primaryKey: installation.instanceId, label: "示例套件 · 1.0.0",
+    fields: { title: "示例套件", version: "1.0.0", acquisition: "file", products: ["应用 · 示例应用 · 1.0.0"], canChange: false },
+    valueLabels: { sourceLevel: "公开", acquisition: "本地文件" },
+  });
+  expect(inventoryRow({ ...installation, title: undefined }, false, names, "zh-CN", "app-example").fields.title)
+    .toBe("示例应用");
   expect(panelRecordListSchema.parse(marketUsageRows([{
     code: "OBJECT_IN_USE", message: "In use", reference: "/applications/example/detail",
     entry: { className: "platform:Application", primaryKey: "app-example" },
@@ -72,5 +84,34 @@ it("carries installation columns and a usage reference as standard list records"
 it("refuses inventory for a reader with only change permission", async () => {
   const { marketInventoryRows } = await import("../panel-rows");
   await expect(marketInventoryRows({ canRead: false, canChange: true, scope, installations: null },
-    { token: "fixture", locale: "en" })).rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
+    { userId: "example-user", domainId: scope.domainId }, { token: "fixture", locale: "en" })).rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
+});
+
+
+it("localizes export fields and upgrade prompts and preserves user-edited values", () => {
+  const exportLabels = new Set<string>();
+  const rootLabels = new Set<string>();
+  for (const locale of supportedLocales()) {
+    const exported = panelFormDescriptionSchema.parse(describeMarketExport({ defaults, slots: [] },
+      { id: "example:application:edited", sourceLevel: "public" }, locale));
+    const prepared = panelFormDescriptionSchema.parse(describeMarketPrepare({
+      references, instanceId: "00000000-0000-4000-8000-000000000002", incoming: {}, roots: [root, { ...root, version: "2.0.0" }],
+      plan: [], problem: "Owner preflight issue", locale,
+    }));
+    const id = exported.fields.find(field => field.path === "/id")!;
+    exportLabels.add(id.label);
+    rootLabels.add(prepared.fields.find(field => field.path === "/root")!.label);
+    expect(id.help).toContain("application");
+    expect(exported.values).toMatchObject({ id: "example:application:edited", sourceLevel: "public", version: "1.0.0", maintainerName: "Ada" });
+    expect(prepared.fields.some(field => field.path === "/audience")).toBe(false);
+    if (locale === "zh-CN") {
+      expect(id.label).toBe("包标识");
+      expect(exported.fields.find(field => field.path === "/sourceLevel")).toMatchObject({
+        label: "来源级别", control: { options: [{ label: "公开" }, { label: "私有" }] },
+      });
+      expect(prepared.sections?.[0]?.title).toBe("预检");
+    }
+  }
+  expect(exportLabels.size).toBe(8);
+  expect(rootLabels.size).toBe(8);
 });

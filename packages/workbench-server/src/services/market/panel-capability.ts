@@ -137,8 +137,8 @@ export const marketDataReads = [
     },
   }),
   localReadRegistration(MARKET, "inventory", {
-    read: async (_owner, _visibility, _facts, credentials) =>
-      marketInventoryRows(await readMarketAccess(credentials), credentials),
+    read: async (owner, _visibility, _facts, credentials) =>
+      marketInventoryRows(await readMarketAccess(credentials), owner, credentials),
   }),
   localReadRegistration(MARKET, "prepare", {
     read: (owner, _visibility, _facts, credentials, _key, params) => prepareMarketForm(
@@ -154,6 +154,6 @@ export const marketDataReads = [
   }),
   localReadRegistration(APPLICATION, "marketExport", {
     read: async (owner, _visibility, _facts, credentials, key, params) =>
-      describeMarketExport(await previewMarketApplicationExport(owner, credentials, key!), formParams(params).values ?? {}),
+      describeMarketExport(await previewMarketApplicationExport(owner, credentials, key!), formParams(params).values ?? {}, credentials.locale),
   }),
 ];

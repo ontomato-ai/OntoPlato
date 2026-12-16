@@ -23,6 +23,7 @@ import { assistantName } from "../assistant/labels";
 import { assistantStore } from "../assistant/store";
 import { fromJavaMarketInstallation, javaMarketInstallationSchema, marketDependencyInventory } from "../market/installation-store";
 import type { MarketManifest } from "../market/manifest";
+import { marketText } from "../market/text";
 import { marketRequestedInput, type MarketInstallContext, type MarketOwner, type MarketOwnerInputCandidate } from "../market/owners";
 import { createOntologyModelReadAdapter } from "../ontology-model/model-reads";
 import { PlatformOntologyOwnerReaders } from "../platform-ontology/owners";
@@ -53,7 +54,7 @@ export function installedApplicationId(products: readonly { kind: string; id: st
 
 function requireDomain(context: Pick<MarketInstallContext, "actor">): AssistantOwner {
   if (context.actor.scope.kind !== "domain") {
-    throw new HttpError(422, "Applications must be installed in a domain", "MARKET_SCOPE_UNSUPPORTED");
+    throw new HttpError(422, marketText(context.actor.credentials.locale, "applicationScope"), "MARKET_SCOPE_UNSUPPORTED");
   }
   return { userId: context.actor.userId, domainId: context.actor.scope.domainId };
 }
@@ -82,7 +83,7 @@ async function nativeChoices(input: SiteInput, context: MarketInstallContext, ac
         .filter(row => row.fields.className === className)
         .map(row => ({ id: row.fields.name as string, label: row.label,
           unavailable: input.constraints.fieldType === undefined || row.fields.type === input.constraints.fieldType
-            ? undefined : `Requires a field of type ${input.constraints.fieldType}` }));
+            ? undefined : marketText(credentials.locale, "fieldTypeRequired", { type: String(input.constraints.fieldType) }) }));
     }
     case "ACTION": {
       const target = parent && marketRequestedInput(context, parent)?.id;
@@ -93,7 +94,7 @@ async function nativeChoices(input: SiteInput, context: MarketInstallContext, ac
       const { USE } = await readObjectRanges("AGENT", ["USE"], credentials);
       return (await assistantStore.agentDefinitionSummaries(actor.domainId, USE, { includeSystem: true }))
         .map(agent => ({ id: agent.id, label: assistantName(agent, credentials.locale),
-          unavailable: agent.enabled ? undefined : "This agent is disabled" }));
+          unavailable: agent.enabled ? undefined : marketText(credentials.locale, "agentDisabled") }));
     }
     case "SKILL": {
       await skillManager.countSkills(actor.domainId, credentials);
@@ -117,7 +118,7 @@ async function nativeChoices(input: SiteInput, context: MarketInstallContext, ac
       return metrics.filter((_, index) => decisions[index].allowed).map(metric => ({ id: metric.id, label: metric.name }));
     }
     default:
-      throw new HttpError(422, `Application does not support the site input type ${input.inputType}`, "MARKET_APPLICATION_INPUT_INVALID");
+      throw new HttpError(422, marketText(credentials.locale, "unsupportedInput", { type: input.inputType }), "MARKET_APPLICATION_INPUT_INVALID");
   }
 }
 
@@ -162,10 +163,10 @@ async function useIssues(credentials: AssistantCredentials, appId: string,
       ...references.objectDetails.map(use => ({ className: OBJECT_TYPE, primaryKey: use.className, location: use.className })),
     ];
     for (const use of users) issues.push({
-      code: "OBJECT_IN_USE", message: `Installed product ${productId} is in use`,
+      code: "OBJECT_IN_USE", message: marketText(credentials.locale, "productInUse"),
       reference: use.location,
       entry: { className: use.className, primaryKey: use.primaryKey },
-      resolution: "Remove the reference from the using definition before removing this product.",
+      resolution: marketText(credentials.locale, "removeReference"),
     });
   }
   return issues;

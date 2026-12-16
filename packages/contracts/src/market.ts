@@ -66,6 +66,7 @@ export const marketFactsSchema = z.object({
 export const marketInstallationSchema = marketFactsSchema.extend({
   instanceId: z.string().uuid(),
   id: name,
+  title: name.optional(),
   version: name,
   platformRange: name,
   checksum: name,
@@ -175,7 +176,10 @@ export interface MarketPackageInspection {
 }
 
 export const marketExportPreviewSchema = z.object({
-  defaults: z.object({ title: name, description: z.string(), platformRange: name }).strict(),
+  defaults: z.object({
+    id: name, version: name, title: name, description: z.string(), platformRange: name,
+    sourceLevel: marketSourceLevelSchema, maintainerName: z.string(),
+  }).strict(),
   slots: z.array(z.object({
     key: name, title: name, inputType: name, constraints: z.record(z.unknown()),
     usePoints: z.array(name), disableableUsePoints: z.array(name),

@@ -7,6 +7,9 @@ import { readMarketPackage } from "../../market/manifest";
 
 const mocks = vi.hoisted(() => ({ authorize: vi.fn(), request: vi.fn() }));
 vi.mock("../project-service", () => ({ authorizeBuilderProject: mocks.authorize }));
+vi.mock("../../../identity/credential-identity", () => ({
+  verifyCredentialIdentity: async () => ({ id: "target-author", domainId: "target-domain", domainName: "Example Research", userName: "Ada" }),
+}));
 vi.mock("../../../content/build-info", () => ({ readBuildInfo: () => ({ version: "5.1.0-dev-ci.10", sources: [] }) }));
 vi.mock("../../governance/policy-catalog", () => ({ readPolicyWorkbenchObjects: async () => ({
   catalog: { panels: [{ id: "external-panel", label: "Shared inspection panel" }], projections: [], agents: [], components: [] },
@@ -116,7 +119,10 @@ it("lists the export defaults and the source owner's input title before exportin
     ? { ...file, content: file.content.replace('"panelId": "portable"', '"panelId": "external-panel"') } : file);
   mocks.request.mockResolvedValueOnce(workspace).mockResolvedValueOnce({ commit: workspace.headCommit, files: external });
   const preview = await previewMarketApplicationExport(owner, credentials, "app-old");
-  expect(preview.defaults).toMatchObject({ title: "Portable app", platformRange: "~5.1.0" });
+  expect(preview.defaults).toEqual({
+    id: "example-research:application:portable-app", version: "1.0.0", title: "Portable app",
+    description: "", platformRange: "~5.1.0", sourceLevel: "private", maintainerName: "Ada",
+  });
   expect(preview.slots).toContainEqual(expect.objectContaining({ title: "Shared inspection panel", inputType: "PANEL" }));
   expect(mocks.request).toHaveBeenCalledTimes(2);
 });

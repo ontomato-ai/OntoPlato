@@ -8,6 +8,7 @@ import {
 import type { FirstPublicationOptions } from "@ontomato/contracts/object-publication";
 import type { PanelFormDescription, PanelFormField } from "@ontomato/contracts/panel-projection";
 import { panelFilesInputSchema, panelUploadPointer } from "@ontomato/contracts/panel-upload";
+import { marketText } from "./text";
 
 const rootSchema = marketArtifactSchema.nullish();
 const policyIdSchema = z.string().min(1).nullish();
@@ -91,16 +92,17 @@ type PrepareForm = {
   plan: readonly MarketPlanStep[];
   publication?: FirstPublicationOptions;
   problem?: string;
+  locale?: string;
 };
 
 export function describeMarketPrepare({ references, instanceId, incoming, selected, roots, plan,
-  publication, problem }: PrepareForm): PanelFormDescription {
+  publication, problem, locale }: PrepareForm): PanelFormDescription {
   const values: RuntimeJsonObject = { packages: references, instanceId: instanceId ?? null, root: selected ? { id: selected.id, version: selected.version } : null };
   const fields: PanelFormField[] = [hidden("/packages"), hidden("/instanceId")];
   const sections: NonNullable<PanelFormDescription["sections"]> = [];
   const errors: PanelFormDescription["errors"] = [];
   if (roots.length > 1) {
-    fields.push(select("/root", "Root package", roots.map(({ id, version, title, description }) =>
+    fields.push(select("/root", marketText(locale, "rootPackage"), roots.map(({ id, version, title, description }) =>
       option({ id, version }, `${title} · ${version}`, undefined, description)), { refreshOnChange: true }));
   } else {
     fields.push(hidden("/root"));
@@ -119,12 +121,12 @@ export function describeMarketPrepare({ references, instanceId, incoming, select
       const choices = input.candidates.map(candidate =>
         option(candidate.target, candidate.label, candidate.unavailable, candidate.version));
       const help = input.disableWhenMissing?.length
-        ? `Leave empty to disable: ${input.disableWhenMissing.join(", ")}` : undefined;
+        ? marketText(locale, "leaveEmpty", { points: input.disableWhenMissing.join(", ") }) : undefined;
       fields.push(select(path, input.title, choices, {
         section, required: input.required && !input.planned, ...(help && { help }),
         refreshOnChange: inputs.some(other => other.dependsOn?.includes(input.key)),
         readOnly: !!input.planned,
-        ...(input.planned && { readOnlyReason: "The dependency plan supplies this input" }),
+        ...(input.planned && { readOnlyReason: marketText(locale, "plannedInput") }),
       }));
       if (input.selected) values[key] = input.selected;
       else if (Object.hasOwn(incoming, key) && !input.planned) values[key] = null;
@@ -144,30 +146,32 @@ export function describeMarketPrepare({ references, instanceId, incoming, select
       fields.push(select("/policyId", policyFieldLabel, policies.map(policy => option(policy.id, policy.name))));
     }
   }
-  if (problem) sections.unshift({ key: "preflight", title: "Preflight", hint: problem });
+  if (problem) sections.unshift({ key: "preflight", title: marketText(locale, "preflight"), hint: problem });
   return form(MARKET_OPERATIONS.apply, fields, values, sections, errors);
 }
 
-export function describeMarketExport(preview: MarketExportPreview, incoming: RuntimeJsonObject): PanelFormDescription {
-  const values: RuntimeJsonObject = { ...preview.defaults, sourceLevel: "public", ...incoming };
+export function describeMarketExport(preview: MarketExportPreview, incoming: RuntimeJsonObject, locale?: string): PanelFormDescription {
+  const values: RuntimeJsonObject = { ...preview.defaults, ...incoming };
+  const word = (key: string) => marketText(locale, key);
   const fields = [
-    text("/id", "Package ID"), text("/version", "Version"), text("/platformRange", "Platform version range"),
-    text("/title", "Title"), text("/description", "Description", true),
-    select("/sourceLevel", "Source level", [option("public", "Public"), option("private", "Private")]),
-    text("/maintainerName", "Maintainer"), text("/maintainerContact", "Maintainer contact"),
+    { ...text("/id", word("packageId")), help: word("packageIdHelp") },
+    text("/version", word("version")), text("/platformRange", word("platformRange")),
+    text("/title", word("title")), text("/description", word("description"), true),
+    select("/sourceLevel", word("sourceLevel"), [option("public", word("public")), option("private", word("private"))]),
+    text("/maintainerName", word("maintainer")), text("/maintainerContact", word("maintainerContact")),
   ];
   const sections = preview.slots.map(slot => {
     const section = `input:${slot.key}`;
     const choices = slot.disableableUsePoints;
     const locked = slot.usePoints.some(point => !choices.includes(point));
-    const reason = locked ? "This input has uses that cannot be disabled" : undefined;
+    const reason = locked ? word("lockedInput") : undefined;
     const key = choiceKey("export", slot.key);
     const optional = !locked && values[key] === "optional";
     values[key] = optional ? "optional" : "required";
     fields.push(select(panelUploadPointer([key]), slot.title,
-      [option("required", "Required"), option("optional", "Optional", reason)], {
+      [option("required", word("required")), option("optional", word("optional"), reason)], {
         section, readOnly: locked, ...(reason && { readOnlyReason: reason }), refreshOnChange: true,
-        ...(optional && { help: `Leave empty to disable: ${choices.join(", ")}` }),
+        ...(optional && { help: marketText(locale, "leaveEmpty", { points: choices.join(", ") }) }),
       }));
     return { key: section, title: slot.title, hint: slot.usePoints.join("\n") };
   });

@@ -56,7 +56,7 @@ class MarketApplicationServiceTest {
                 mock(GovernedEntryDependencies.class), auth, mock(AuthorizationPolicies.class),
                 mock(JdbcAuthorizationStore.class), mock(SaTokenIdentityService.class));
         var artifact = new MarketApplicationService.PackageFacts(UUID.randomUUID(), "example:application:test",
-                "1.0.0", "^5.0.0", "sha256:" + "a".repeat(64), "public", "file", Map.of());
+                "Example package", "1.0.0", "^5.0.0", "sha256:" + "a".repeat(64), "public", "file", Map.of());
         var request = new MarketApplicationService.Publication(artifact, null, null, null, List.of(),
                 AuthorizationPolicies.Selection.SELF);
 
@@ -65,7 +65,7 @@ class MarketApplicationServiceTest {
         writes.verify(txManager).getTransaction(any());
         writes.verify(products).batchUpsertForMarket(any(), eq(subject), isNull());
         writes.verify(catalog).publishMarketPanelSource(eq("app-test"), isNull(), eq(user), eq(true), isNull(), isNull(), any());
-        writes.verify(records).create(any());
+        writes.verify(records).create(argThat(record -> record.facts().title().equals("Example package")));
         writes.verify(txManager).rollback(tx);
         verify(txManager, never()).commit(any());
     }

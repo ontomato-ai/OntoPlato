@@ -36,7 +36,8 @@ public class MarketInstallationStore {
     public record Product(String kind, String id, String version, String ownership,
             @JsonInclude(JsonInclude.Include.NON_NULL) String sourceId) {}
     public record Grant(String policyId, String targetKind, String targetId, String verb) {}
-    public record Facts(String id, String version, String platformRange, String checksum, String sourceLevel,
+    public record Facts(String id, @JsonInclude(JsonInclude.Include.NON_NULL) String title,
+                        String version, String platformRange, String checksum, String sourceLevel,
                         String acquisition, Map<String, JsonNode> inputs, List<Product> products, List<Grant> grants) {}
     public record Installation(UUID instanceId, String domainId, Facts facts) {}
 

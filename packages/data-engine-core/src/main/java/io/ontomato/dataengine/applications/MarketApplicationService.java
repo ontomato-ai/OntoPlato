@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class MarketApplicationService {
     record Definition(String sourceId, UpsertInput product) {}
-    record PackageFacts(UUID instanceId, String id, String version, String platformRange, String checksum,
+    record PackageFacts(UUID instanceId, String id, String title, String version, String platformRange, String checksum,
                         String sourceLevel, String acquisition, Map<String, JsonNode> inputs) {}
     record Publication(PackageFacts artifact, String previousVersion, ApplicationController.PanelRegistration registration,
                        ApplicationPanelReferences.References references, List<Definition> definitions, Selection publicationAccess) {}
@@ -142,7 +142,7 @@ class MarketApplicationService {
                     }
                 }
             }
-            var facts = new MarketInstallationStore.Facts(artifact.id(), artifact.version(), artifact.platformRange(),
+            var facts = new MarketInstallationStore.Facts(artifact.id(), artifact.title(), artifact.version(), artifact.platformRange(),
                     artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(), artifact.inputs(),
                     List.copyOf(owned), createdGrants.stream().distinct().toList());
             var record = new Installation(artifact.instanceId(), domain, facts);

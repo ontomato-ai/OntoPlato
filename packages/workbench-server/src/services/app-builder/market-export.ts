@@ -1,6 +1,9 @@
 import AdmZip from "adm-zip";
 import type { z } from "zod";
-import type { marketApplicationExportRequestSchema } from "@ontomato/contracts/market";
+import type { MarketExportPreview, marketApplicationExportRequestSchema } from "@ontomato/contracts/market";
+import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
+import { verifyCredentialIdentity } from "../../identity/credential-identity";
+import { resolveLocale } from "../../i18n";
 import { parseComponentPackageRef } from "@ontomato/contracts/component-reference";
 import { METRIC_CHART_COMPONENT } from "@ontomato/contracts/product-panels";
 import { createOntologyModelReadAdapter } from "../ontology-model/model-reads";
@@ -11,7 +14,7 @@ import { readPolicyWorkbenchObjects } from "../governance/policy-catalog";
 import { HttpError } from "../../utils/errors";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import type { AssistantOwner } from "../assistant/store";
-import { MARKET_MANIFEST_NAME, MarketPackageError, marketPayloadChecksum, marketPlatformCore, parseMarketManifest } from "../market/manifest";
+import { MARKET_MANIFEST_NAME, MarketPackageError, marketPayloadChecksum, marketPlatformCore, marketSlug, parseMarketManifest } from "../market/manifest";
 import { createApplicationPackage, inspectApplicationPayload } from "./application-package";
 import { applicationInputSlots, canDisableApplicationUsePoint, validateApplicationInputs } from "./market-inputs";
 import { readApplicationExport } from "./package-service";
@@ -71,13 +74,21 @@ async function prepareExport(owner: AssistantOwner, credentials: AssistantCreden
   return { zip, payload, inspected, slots, name };
 }
 
-export async function previewMarketApplicationExport(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
+export async function previewMarketApplicationExport(owner: AssistantOwner, credentials: AssistantCredentials, appId: string): Promise<MarketExportPreview> {
   const { inspected, slots, name } = await prepareExport(owner, credentials, appId);
-  const descriptions = inspected.source.application.declaration.descriptions;
+  const { declaration, entry } = inspected.source.application;
+  const identity = await verifyCredentialIdentity((credentials.token ?? credentials.apiKey)!, credentials.token ? "token" : "apiKey");
+  const publisher = marketSlug(identity.domainName ?? "") || marketSlug(owner.domainId);
+  const englishName = Object.entries(declaration.names).find(([locale]) => locale === "en" || locale.startsWith("en-"))?.[1];
+  const appSlug = marketSlug(englishName ?? "") || marketSlug(entry.path.split("/").filter(Boolean).at(-1) ?? "") || marketSlug(appId);
   return {
     defaults: {
+      id: `${publisher}:application:${appSlug}`,
+      version: "1.0.0",
       title: name,
-      description: descriptions[credentials.locale ?? "en"] ?? Object.values(descriptions)[0] ?? "",
+      description: localizedApplicationText(declaration.descriptions, resolveLocale(credentials.locale)) ?? "",
+      sourceLevel: "private",
+      maintainerName: identity.userName?.trim() || identity.loginCode || "",
       platformRange: `~${marketPlatformCore(readBuildInfo().version)}`,
     },
     slots: slots.map(({ key, title, inputType, constraints, usePoints }) => ({

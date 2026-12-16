@@ -89,6 +89,11 @@ export interface MarketPackage {
 export class MarketPackageError extends Error {}
 export class MarketPlatformVersionError extends Error {}
 
+/** Suggest a manifest segment using the same grammar the manifest validates. */
+export function marketSlug(text: string): string {
+  return text.normalize("NFKD").toLowerCase().replace(/\p{Mark}/gu, "").match(new RegExp(slug, "gu"))?.join("-") ?? "";
+}
+
 export function marketKindOf(id: string): MarketKind {
   return id.split(":")[1] as MarketKind;
 }
