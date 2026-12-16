@@ -69,7 +69,7 @@ const releaseFields = {
   platformRange: versionRange,
   title: text,
   description: text,
-  provides: textList,
+  provides: z.array(text),
   inputs,
 };
 const maintainer = z.object({ name: text, contact: text }).strict();

@@ -9,7 +9,7 @@ import { extractPanelReferenceEdges, extractProjectionReferenceEdges } from "@on
 import type { ProductStorageBatchUpsertItem } from "@ontomato/contracts/java-product-storage";
 import { parseComponentPackageRef, parseComponentReference } from "@ontomato/contracts/component-reference";
 import { APPLICATION, AGENT_DEFINITION, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, SDK_COMPONENT } from "@ontomato/contracts/platform-object-types";
-import type { MarketIssue } from "@ontomato/contracts/market";
+import type { MarketInstallation, MarketIssue } from "@ontomato/contracts/market";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { findCurrentProducts } from "../../infrastructure/product-current";
 import { lockProducts } from "../../infrastructure/product-write-lock";
@@ -37,7 +37,7 @@ import { skillManager } from "../skills/skill-manager";
 import { readSkillView } from "../skills/view";
 import { applyPackageRelocation, inspectApplicationPayload, type InspectedApplicationPackage, type PackageSource } from "./application-package";
 import { verifyApplicationComponentDependencies } from "./component-dependencies";
-import { bindApplicationInputs, validateApplicationInputs } from "./market-inputs";
+import { bindApplicationInputs, installedApplicationMembers, validateApplicationInputs, validateApplicationProvides } from "./market-inputs";
 import { assertNoForeignResourceOwnership, deleteBuilderRecords } from "./project-service";
 import { appBuilderProjectStore, type OwnedResourceRef } from "./project-store";
 import { readCurrentAppSdkRelease } from "./sdk";
@@ -59,9 +59,15 @@ function requireDomain(context: Pick<MarketInstallContext, "actor">): AssistantO
   return { userId: context.actor.userId, domainId: context.actor.scope.domainId };
 }
 
+interface PreparedApplicationInstall {
+  pack: InspectedApplicationPackage;
+  installations: ReadonlyMap<string, MarketInstallation>;
+}
+
 async function inspect(context: MarketInstallContext) {
   const { manifest: sdk } = await readCurrentAppSdkRelease();
   const pack = inspectApplicationPayload(context.package.files, sdk, context.actor.credentials.locale);
+  validateApplicationProvides(pack, context.package.manifest.provides);
   validateApplicationInputs(pack, context.package.manifest.inputs);
   for (const projection of pack.source.projections) requireOrdinaryProjection(projection.input);
   return pack;
@@ -224,8 +230,8 @@ export const applicationMarketOwner: MarketOwner = {
               throw error;
             });
             if (!application) continue;
-            choices.push({ label: application.names[context.actor.credentials.locale ?? "en"] ?? Object.values(application.names)[0] ?? id, target: { id, scope: record.scope, installationId: record.instanceId },
-              package: { id: record.id, version: record.version, provides: application.panelUses.map(entry => entry.id) } });
+            choices.push({ label: application.names[context.actor.credentials.locale ?? "en"] ?? Object.values(application.names)[0] ?? id, target: { id: record.id, scope: record.scope, installationId: record.instanceId },
+              package: { id: record.id, version: record.version, provides: installedApplicationMembers(record.products) } });
           }
         }
         candidates.set(input.key, choices);
@@ -241,14 +247,24 @@ export const applicationMarketOwner: MarketOwner = {
       if (removed.size) issues.push(...await useIssues(context.actor.credentials,
         installedApplicationId(context.previous.products)!, context.previous.products, removed));
     }
-    return { prepared, candidates, issues, impacts: [] };
+    const preparedInstall: PreparedApplicationInstall = {
+      pack: prepared,
+      installations: new Map(inventory.map(record => [record.instanceId, record])),
+    };
+    return { prepared: preparedInstall, candidates, issues, impacts: [] };
   },
 
   async installOrReplace(command) {
     const actor = requireDomain(command);
     const { credentials } = command.actor;
-    const pack = command.prepared as InspectedApplicationPackage;
-    const deps = new Map([...command.dependencies].map(([key, record]) => [key, record.products[0].id]));
+    const { pack, installations } = command.prepared as PreparedApplicationInstall;
+    const deps = new Map(command.dependencies);
+    for (const input of command.package.manifest.inputs) {
+      if (input.type !== "package" || deps.has(input.key)) continue;
+      const installationId = command.installation.inputs[input.key]?.installationId;
+      const installed = installationId ? installations.get(installationId) : undefined;
+      if (installed) deps.set(input.key, installed);
+    }
     const files = bindApplicationInputs(pack, command.package.manifest.inputs, command.installation.inputs, deps);
     const source = parseApplicationSource(files, credentials.locale);
     if (source.kind !== "panel-app") throw new HttpError(400, "Missing application source", "MARKET_PACKAGE_INVALID");

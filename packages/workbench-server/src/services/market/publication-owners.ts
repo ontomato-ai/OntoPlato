@@ -1,5 +1,5 @@
 import { inspectApplicationPayload } from "../app-builder/application-package";
-import { validateApplicationInputs } from "../app-builder/market-inputs";
+import { validateApplicationInputs, validateApplicationProvides } from "../app-builder/market-inputs";
 import { readCurrentAppSdkRelease } from "../app-builder/sdk";
 import { inspectComponentPackage } from "../component-packages/release";
 import { MarketPackageError, type MarketKind, type MarketPackage } from "./manifest";
@@ -14,6 +14,7 @@ const owners: Partial<Record<MarketKind, MarketPublicationOwner>> = {
     async inspectPayload({ manifest, files }) {
       const { manifest: sdk } = await readCurrentAppSdkRelease();
       const application = inspectApplicationPayload(files, sdk);
+      validateApplicationProvides(application, manifest.provides);
       validateApplicationInputs(application, manifest.inputs);
     },
   },

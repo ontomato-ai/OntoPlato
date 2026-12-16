@@ -113,7 +113,7 @@ function providerManifest(publisher = "example", releaseVersion = "1.0.0") {
     platformRange: "^5.0.0",
     title: "Provider App",
     description: "Provides a shared panel",
-    provides: ["panel:shared"],
+    provides: ["provider-main"],
     inputs: [],
     maintainer: maintainers,
   };
@@ -131,7 +131,7 @@ function consumerManifest(
     platformRange: "^5.0.0",
     title: "Consumer App",
     description: "Depends on provider app",
-    provides: ["app:consumer"],
+    provides: ["consumer-main"],
     inputs: [{
       key: "provider-panel",
       title: "Provider panel",
@@ -139,7 +139,7 @@ function consumerManifest(
       id: `${providerPublisher}:application:provider`,
       versionRange: "^1.0.0",
       scopes: ["domain"],
-      uses: ["panel:shared"],
+      uses: ["provider-main"],
       required: true,
       usePoints: ["application.json#/panelUses/1/panelId"],
     }],
@@ -368,6 +368,35 @@ describe("market staging", () => {
     await expect(stageMarketSource({
       source: "public", packagesDir: duplicateCoord, previous: publicIndex, publishers, changes: noChanges,
     })).rejects.toThrow(/Duplicate market coordinate/u);
+  });
+
+  it("rejects mismatched application provides and dependency member declarations during staging", async () => {
+    const unknownProvides = await makeTempDir();
+    await writeSourcePackage(
+      unknownProvides,
+      "provider",
+      { ...providerManifest(), provides: ["nonexistent-panel"] },
+      appPayloadZip("provider"),
+      "zip",
+    );
+    await expect(stageMarketSource({
+      source: "public", packagesDir: unknownProvides, previous: publicIndex, publishers, changes: noChanges,
+    })).rejects.toThrow(/Provided application member does not exist in package: nonexistent-panel/u);
+
+    const mismatchedUses = await makeTempDir();
+    await writeSourcePackage(mismatchedUses, "provider", providerManifest(), appPayloadZip("provider"), "zip");
+    const badConsumer = consumerManifest();
+    badConsumer.inputs[0].uses = ["other-panel"];
+    await writeSourcePackage(
+      mismatchedUses,
+      "consumer",
+      badConsumer,
+      appPayloadZip("consumer", { externalPanelId: "provider-main" }),
+      "zip",
+    );
+    await expect(stageMarketSource({
+      source: "public", packagesDir: mismatchedUses, previous: publicIndex, publishers, changes: noChanges,
+    })).rejects.toThrow(/must declare member 'provider-main' in uses/u);
   });
 
   it("resolves platform version from pom.xml <revision> via build-support readRevision", async () => {
