@@ -241,10 +241,10 @@ describe("the platform layout", () => {
 
   it("marks the current application by the address, keeping it marked on a detail address", async () => {
     const { wrapper, router } = await mountLayout("/ontology/objects/Order", ["ontology-modeling"]);
-    expect(rowName(wrapper.find(".rail-row.active"))).toBe("platform.ontologyManager");
+    expect(rowName(wrapper.find(".rail-row.active"))).toBe("Ontology manager");
     await router.push("/browser/data");
     await flushPromises();
-    expect(rowName(wrapper.find(".rail-row.active"))).toBe("platform.objectBrowser");
+    expect(rowName(wrapper.find(".rail-row.active"))).toBe("Object browser");
   });
 
   it("shows standalone open buttons in the expanded rail only for apps that allow it, and blocks ?standalone=1 when disabled", async () => {

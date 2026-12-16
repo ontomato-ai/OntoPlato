@@ -442,9 +442,6 @@ export default {
   },
   "platform": {
     "layers": { "facts": "Faits", "capabilities": "Capacités", "governance": "Gouvernance", "products":"Produits" },
-    "productAssets":"Ressources produit",
-    "descriptions": {
-      "permissions": "Membres, rôles, stratégies d'autorisation et organisation"
-    }
+    "productAssets":"Ressources produit"
   }
 };

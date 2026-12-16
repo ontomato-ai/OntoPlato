@@ -681,6 +681,86 @@ describe("account menu", () => {
     expect(openApiKeys).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("mirrors submenu chevron and keyboard arrow navigation between LTR and RTL", async () => {
+    const setLocale = vi.fn();
+    const locales = ["en", "zh-CN", "ar"];
+    const localeNames = { en: "English", "zh-CN": "简体中文", ar: "العربية" };
+
+    // LTR: ArrowRight opens language submenu and focuses active locale; ArrowLeft closes and restores focus.
+    const ltrRoot = await mount(PlatformAccountMenu, {
+      account,
+      preferences: preferences({ locales, locale: "en", setLocale }),
+      labels,
+      localeNames,
+    });
+    const ltrTrigger = ltrRoot.querySelector<HTMLButtonElement>(".menu-submenu-trigger")!;
+    expect(ltrTrigger.querySelector(".menu-chevron")?.getAttribute("data-direction")).toBe("ltr");
+    ltrTrigger.focus();
+    ltrTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    await nextTick();
+    await nextTick();
+    const ltrItems = [...ltrRoot.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+    expect(ltrItems).toHaveLength(3);
+    expect(document.activeElement).toBe(ltrItems[0]);
+
+    const ltrSubmenu = ltrRoot.querySelector<HTMLElement>(".account-submenu")!;
+    ltrSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(ltrItems[1]);
+    ltrSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    await nextTick();
+    expect(ltrRoot.querySelector(".account-submenu")).toBeNull();
+    expect(document.activeElement).toBe(ltrTrigger);
+    app?.unmount();
+
+    // RTL: ArrowLeft opens language submenu, ArrowRight closes it, and keyboard navigation switches back to zh-CN.
+    document.documentElement.dir = "rtl";
+    try {
+      const rtlRoot = await mount(PlatformAccountMenu, {
+        account,
+        preferences: preferences({ locales, locale: "ar", setLocale }),
+        labels,
+        localeNames,
+      });
+      const rtlTrigger = rtlRoot.querySelector<HTMLButtonElement>(".menu-submenu-trigger")!;
+      expect(rtlTrigger.querySelector(".menu-chevron")?.getAttribute("data-direction")).toBe("rtl");
+      rtlTrigger.focus();
+      // ArrowRight does not open in RTL.
+      rtlTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      await nextTick();
+      expect(rtlRoot.querySelector(".account-submenu")).toBeNull();
+
+      // ArrowLeft opens in RTL and focuses active locale (ar).
+      rtlTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+      await nextTick();
+      await nextTick();
+      const rtlItems = [...rtlRoot.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+      expect(rtlItems).toHaveLength(3);
+      expect(document.activeElement).toBe(rtlItems[2]);
+
+      const rtlSubmenu = rtlRoot.querySelector<HTMLElement>(".account-submenu")!;
+      rtlSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(rtlItems[1]);
+
+      // ArrowRight closes in RTL and restores focus to trigger.
+      rtlSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      await nextTick();
+      expect(rtlRoot.querySelector(".account-submenu")).toBeNull();
+      expect(document.activeElement).toBe(rtlTrigger);
+
+      // Re-open with ArrowLeft, move to zh-CN, and activate it.
+      rtlTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+      await nextTick();
+      await nextTick();
+      rtlRoot.querySelector<HTMLElement>(".account-submenu")!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      );
+      (document.activeElement as HTMLButtonElement).click();
+      expect(setLocale).toHaveBeenCalledWith("zh-CN");
+    } finally {
+      document.documentElement.dir = "ltr";
+    }
+  });
 });
 
 describe("the menu of an application whose pages are its own menu", () => {

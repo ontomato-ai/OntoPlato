@@ -442,9 +442,6 @@ export default {
   },
   "platform": {
     "layers": { "facts": "事實層", "capabilities": "能力層", "governance": "治理層", "products":"產品層" },
-    "productAssets":"產品資產",
-    "descriptions": {
-      "permissions": "成員、角色、權限策略與組織架構"
-    }
+    "productAssets":"產品資產"
   }
 };

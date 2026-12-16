@@ -14,11 +14,8 @@ export interface AppPartition extends Omit<PlatformAppDeclaration, "groups" | "l
   /** An external application: the host resolves or fixes its address and the rail opens it in a new tab. */
   href?: string;
   open?: () => void;
-  /** The application's name, a message key in the edition's tree. */
-  labelKey?: string;
-  label?: string;
-  /** One line under the name, when the application's pages share one header (a message key in the edition's tree). */
-  descriptionKey?: string;
+  /** The application's name, localized from its catalog declaration. */
+  label: string;
   /**
    * Where its rail row opens. An application opens its first page unless the entry into it is another: the agent
    * platform opens the conversation, and its settings are reached from the head of that column.
@@ -105,8 +102,8 @@ export function appDeclarations(
     const singleEntry = app.singleEntry ?? (declaredPageCount > 0 ? declaredPageCount <= 1 : undefined);
     return {
       id: app.id,
-      label: app.label ?? t(app.labelKey!),
-      description: app.description ?? (app.descriptionKey ? t(app.descriptionKey) : null),
+      label: app.label,
+      description: app.description ?? null,
       icon: app.icon,
       built: app.built,
       rail: app.rail ?? "apps",

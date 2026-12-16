@@ -21,7 +21,7 @@ export function firstVisiblePanelPath(app: CatalogApplication): string | null {
   const first = ordered.find((use) => use.inMenu !== false) ?? ordered[0];
   return first ? panelUsePath(first.path) : null;
 }
-export type NativeLayout = Pick<AppPartition, "sections" | "foot" | "home" | "homePage" | "entryHome" | "open" | "descriptionKey">;
+export type NativeLayout = Pick<AppPartition, "sections" | "foot" | "home" | "homePage" | "entryHome" | "open">;
 const layouts: readonly (NativeLayout & { renderer: string })[] = [
   { renderer: "personal-workspace", sections: [] },
   // The platform's home draws its own page: no column, no header of the shell's.
@@ -83,7 +83,7 @@ export function catalogPartition(applications: import("@ontomato/contracts/platf
     const entryHome = layout.entryHome
       ? (app.entryPaths?.some(path => panelUsePath(path) === layout.entryHome) ? layout.entryHome : undefined)
       : (!applicationRoute && !hasLegacyLayout && firstPanelPath ? firstPanelPath : undefined);
-    return { ...layout, entryHome, entries, id: app.id, label: localizedApplicationText(app.names, locale) ?? app.id, description: app.descriptions[locale] ?? ("descriptionKey" in layout && layout.descriptionKey ? undefined : localizedApplicationText(app.descriptions, locale) ?? null), icon: app.icon, rail: app.rail, category: app.category,
+    return { ...layout, entryHome, entries, id: app.id, label: localizedApplicationText(app.names, locale) ?? app.id, description: localizedApplicationText(app.descriptions, locale) ?? null, icon: app.icon, rail: app.rail, category: app.category,
       allowStandalone: app.allowStandalone,
       framePanelId: app.framePanelId,
       ...(app.singleEntry !== undefined ? { singleEntry: app.singleEntry } : {}),

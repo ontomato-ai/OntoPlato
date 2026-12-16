@@ -146,8 +146,9 @@ const collapsed = computed({
   margin: 0;
   box-sizing: border-box;
   border: 1px solid var(--shell-app-edge);
-  border-right: 0;
-  border-radius: var(--shell-app-radius) 0 0 var(--shell-app-radius);
+  border-inline-end: 0;
+  border-start-start-radius: var(--shell-app-radius);
+  border-end-start-radius: var(--shell-app-radius);
   background: var(--shell-workspace-bg);
   overflow: hidden;
 }

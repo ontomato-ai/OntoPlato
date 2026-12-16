@@ -439,10 +439,5 @@ export default {
     "enterLoginCode": "Enter Login Account",
     "loginCode": "Login Account",
     "mobilePhone": "Mobile Phone"
-  },
-  "platform": {
-    "descriptions": {
-      "permissions": "Members, roles, permission policies and organization"
-    }
   }
 };

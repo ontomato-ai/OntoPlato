@@ -442,9 +442,6 @@ export default {
   },
   "platform": {
     "layers": { "facts": "طبقة الحقائق", "capabilities": "طبقة القدرات", "governance": "طبقة الحوكمة", "products":"طبقة المنتج" },
-    "productAssets":"أصول المنتج",
-    "descriptions": {
-      "permissions": "الأعضاء والأدوار وسياسات الصلاحيات والهيكل التنظيمي"
-    }
+    "productAssets":"أصول المنتج"
   }
 };

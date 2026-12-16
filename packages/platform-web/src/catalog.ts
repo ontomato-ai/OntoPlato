@@ -9,7 +9,9 @@ const details = shallowRef<ReadonlyMap<string, CatalogApplication>>(new Map());
 const error = shallowRef<string | null>(null);
 const loading = shallowRef(true);
 const inFlightDetails = new Map<string, Promise<CatalogApplication>>();
+const detailSeq = new Map<string, number>();
 let inFlightCatalog: Promise<void> | null = null;
+let catalogSeq = 0;
 let generation = 0;
 
 const mergedApplications = computed<CatalogApplication[]>(() => {
@@ -28,6 +30,8 @@ const mergedApplications = computed<CatalogApplication[]>(() => {
 
 export function resetApplicationCatalog(): void {
   generation += 1;
+  catalogSeq = 0;
+  detailSeq.clear();
   applications.value = [];
   details.value = new Map();
   inFlightDetails.clear();
@@ -63,8 +67,10 @@ export function applicationById(id: string): CatalogApplication | null {
 
 export async function refreshApplication(id: string): Promise<CatalogApplication> {
   const epoch = generation;
+  const seq = (detailSeq.get(id) ?? 0) + 1;
+  detailSeq.set(id, seq);
   const task = readApplication(id).then((app) => {
-    if (epoch === generation) storeDetail(app);
+    if (epoch === generation && detailSeq.get(id) === seq) storeDetail(app);
     return app;
   }).finally(() => {
     if (inFlightDetails.get(id) === task) inFlightDetails.delete(id);
@@ -85,23 +91,42 @@ export async function ensureApplication(id: string): Promise<CatalogApplication>
 
 async function refreshCatalog(): Promise<void> {
   const epoch = generation;
+  const seq = ++catalogSeq;
   loading.value = true;
   const task = readApplicationCatalog().then(
     (next) => {
-      if (epoch !== generation) return;
+      if (epoch !== generation || seq !== catalogSeq) return;
       applications.value = next;
       error.value = null;
     },
     (failure) => {
-      if (epoch !== generation) return;
+      if (epoch !== generation || seq !== catalogSeq) return;
       error.value = failure instanceof Error ? failure.message : String(failure);
     },
   ).finally(() => {
-    if (epoch === generation) loading.value = false;
+    if (epoch === generation && seq === catalogSeq) loading.value = false;
     if (inFlightCatalog === task) inFlightCatalog = null;
   });
   inFlightCatalog = task;
   return task;
+}
+
+/**
+ * Re-reads the navigation catalog and every cached application detail already loaded by the shell
+ * without clearing the currently displayed rows while the refresh is in flight.
+ */
+async function refreshLoaded(): Promise<void> {
+  const loadedIds = [...details.value.keys()];
+  const tasks: Promise<unknown>[] = [];
+  if (applications.value.length > 0 || inFlightCatalog !== null || !loading.value) {
+    tasks.push(refreshCatalog());
+  }
+  for (const id of loadedIds) {
+    tasks.push(refreshApplication(id).catch((failure) => {
+      console.error(failure);
+    }));
+  }
+  await Promise.all(tasks);
 }
 
 async function ensureCatalog(): Promise<void> {
@@ -128,6 +153,7 @@ export function useApplicationCatalog() {
     refreshApplication,
     ensureCatalog,
     refresh: refreshCatalog,
+    refreshLoaded,
   };
 }
 
