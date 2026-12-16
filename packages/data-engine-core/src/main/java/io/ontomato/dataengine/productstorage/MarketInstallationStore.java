@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.productstorage;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -27,7 +28,8 @@ public class MarketInstallationStore {
         this.json = json;
     }
 
-    public record Product(String kind, String id, String version, String ownership) {}
+    public record Product(String kind, String id, String version, String ownership,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String sourceId) {}
     public record Grant(String policyId, String targetKind, String targetId, String verb) {}
     public record Facts(String id, String version, String platformRange, String checksum, String sourceLevel,
                         String acquisition, Map<String, JsonNode> inputs, List<Product> products, List<Grant> grants) {}
@@ -82,6 +84,15 @@ public class MarketInstallationStore {
                 + " AND facts->'products' @> jsonb_build_array(jsonb_build_object("
                 + "'kind', ?::text, 'id', ?::text, 'ownership', 'installed'))",
                 this::read, domainId, kind, id);
+    }
+
+    /** A market writer can change its own products only. Ordinary writes have no installation identity. */
+    public void requireProductWrite(String domainId, String kind, String id, UUID writingInstallationId) {
+        if (findByProduct(domainId, kind, id).stream()
+                .anyMatch(installation -> !installation.instanceId().equals(writingInstallationId))) {
+            throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_INSTALLATION_MANAGED",
+                    "This product is managed by the market. Transfer it to local maintenance first.");
+        }
     }
 
     private Installation read(ResultSet row, int index) throws SQLException {

@@ -72,7 +72,7 @@ class OfflineEntryDependencyPostgresTest {
             new GovernedProductStorageSchema(jdbc).createTables();
             var objects = new GovernedProductStore(jdbc, json);
             var grants = new JdbcAuthorizationStore(jdbc, members);
-            var access = new ApplicationAccess(null, new ApplicationRegistry(), grants, null);
+            var access = new ApplicationAccess(null, new ApplicationRegistry(), grants, null, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
             var builtinProducts = new BuiltinProductCatalog(json);
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), null, new GovernedPanelLookup(objects, builtinProducts));
@@ -134,7 +134,7 @@ class OfflineEntryDependencyPostgresTest {
             new GovernedProductStorageSchema(jdbc).createTables();
             var objects = new GovernedProductStore(jdbc, json);
             var grants = new JdbcAuthorizationStore(jdbc, members);
-            var access = new ApplicationAccess(null, new ApplicationRegistry(), grants, null);
+            var access = new ApplicationAccess(null, new ApplicationRegistry(), grants, null, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
             var builtinProducts = new BuiltinProductCatalog(json);
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), null, new GovernedPanelLookup(objects, builtinProducts));
@@ -196,7 +196,7 @@ class OfflineEntryDependencyPostgresTest {
             when(subjects.resolveRoles(domain, "restricted-user")).thenReturn(
                     new RoleResolution(Set.of("restricted-role"), Set.of(), List.of(), Set.of(), Map.of(), false));
             var authorization = new AuthorizationService(subjects, grants, null, null, null);
-            var access = new ApplicationAccess(null, new ApplicationRegistry(), grants, null);
+            var access = new ApplicationAccess(null, new ApplicationRegistry(), grants, null, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
             var builtinProducts = new BuiltinProductCatalog(json);
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization,

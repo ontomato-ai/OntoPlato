@@ -9,6 +9,8 @@ export const MARKET_ROUTES = {
   apply: "/apply",
   uninstallPreflight: "/installations/:instanceId/uninstall-preflight",
   uninstall: "/installations/:instanceId",
+  exportApplication: "/applications/:appId/export",
+  transferApplication: "/applications/:appId/local-maintenance",
 } as const;
 
 const name = z.string().min(1);
@@ -44,6 +46,7 @@ const marketProductSchema = z.object({
   id: name,
   version: name,
   ownership: z.enum(["installed", "reused"]),
+  sourceId: name.optional(),
 }).strict();
 const marketGrantSchema = z.object({ policyId: name, targetKind: name, targetId: name, verb: name }).strict();
 export const marketFactsSchema = z.object({
@@ -59,7 +62,25 @@ export const marketInstallationSchema = marketFactsSchema.extend({
   sourceLevel: marketSourceLevelSchema,
   acquisition: marketAcquisitionSchema,
   scope: marketScopeSchema,
-  inputs: z.record(z.string(), marketInputTargetSchema),
+  inputs: z.record(z.string(), marketInputTargetSchema.extend({
+    inputType: name.optional(),
+    objectType: name.optional(),
+    usePoints: z.array(name).optional(),
+  }).strict()),
+}).strict();
+
+export const marketApplicationExportRequestSchema = z.object({
+  id: name,
+  version: name,
+  platformRange: name,
+  title: name,
+  description: name,
+  sourceLevel: marketSourceLevelSchema,
+  maintainer: z.object({ name, contact: name }).strict(),
+  inputs: z.record(name, z.object({
+    required: z.boolean(),
+    disableWhenMissing: z.array(name).optional(),
+  }).strict()).optional(),
 }).strict();
 
 export type MarketApplyRequest = z.infer<typeof marketApplyRequestSchema>;
@@ -82,6 +103,9 @@ export interface MarketIssue {
 
 export interface MarketInputPreflight {
   key: string;
+  type: "site" | "package";
+  inputType?: string;
+  constraints?: Readonly<Record<string, unknown>>;
   required: boolean;
   usePoints: readonly string[];
   disableWhenMissing?: readonly string[];

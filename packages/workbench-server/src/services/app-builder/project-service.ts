@@ -72,7 +72,6 @@ import {
 import { tForLocale as builderOperationText } from "../../i18n";
 import { threeWayMergeFiles } from "./three-way-merge";
 import {
-  assertNoUnconfirmedImportReferences,
   verifyApplicationComponentDependencies,
 } from "./component-dependencies";
 
@@ -197,13 +196,15 @@ export async function authorizeBuilderProject(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
-  options: { skipLiveRead?: boolean } = {},
+  options: { skipLiveRead?: boolean; localWrite?: boolean } = {},
 ): Promise<AuthorizedProjectContext> {
   const project = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
   const runtime = appRuntimeClient(owner, appId);
 
   const draft = draftMetadata(owner, project);
   if (draft) return { domainId: owner.domainId, appId, published: false, project, live: null, metadata: draft, runtime };
+
+  if (options.localWrite) await applicationCatalogueClient(credentials).requireLocalWrite(appId);
 
   if (options.skipLiveRead) {
     const metadata = await readBuilderApplicationMetadata(appId, credentials);
@@ -627,7 +628,7 @@ export async function ensureMaterializedWorkspace(
   credentials: AssistantCredentials,
   appId: string,
 ): Promise<AppBuilderProjectRow> {
-  const { project, runtime } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  const { project, runtime } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true, localWrite: true });
   if (project) return project;
 
   return appBuilderProjectStore.withMaterializationLock(owner.domainId, appId, async client => {
@@ -733,7 +734,7 @@ export async function restoreApplicationSourceCommit(
   commit: string,
   confirmedDiscard: readonly string[],
 ): Promise<{ commit: string }> {
-  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true, localWrite: true });
   if (!ctx.project) throw new HttpError(409, "No source history to restore", "SOURCE_NOT_MATERIALIZED");
   await assertConfirmedDiscard(ctx.runtime, ctx.project.workspaceId, credentials.locale, confirmedDiscard);
   const saved = z.object({ commit: workspaceCommitSchema }).parse(
@@ -798,7 +799,7 @@ export async function syncApplicationBuilderSource(
   appId: string,
   confirmedDiscard: readonly string[],
 ): Promise<{ commit: string; mergedPaths: string[]; conflictFiles: string[]; hasConflicts: boolean }> {
-  const { project: existing, runtime, published } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  const { project: existing, runtime, published } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true, localWrite: true });
   if (!published) {
     throw new HttpError(409, "Unpublished application has no live platform definition to sync", "APPLICATION_NOT_PUBLISHED");
   }
@@ -852,7 +853,7 @@ export async function syncApplicationBuilderSource(
   };
 }
 
-function assertNoForeignResourceOwnership(
+export function assertNoForeignResourceOwnership(
   appId: string,
   panelOwners: ReadonlyMap<string, string>,
   projectionOwners: ReadonlyMap<string, string>,
@@ -1163,7 +1164,7 @@ export async function publishApplicationBuilderSource(
     }
     throw new HttpError(403, "Application publication requires user confirmation", "FORBIDDEN");
   }
-  const ctx = await authorizeBuilderProject(owner, credentials, appId);
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { localWrite: true });
   if (!ctx.project) {
     throw new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED");
   }
@@ -1205,7 +1206,6 @@ export async function publishApplicationBuilderSource(
     );
   }
 
-  assertNoUnconfirmedImportReferences(exported.files, credentials.locale);
 
   let parsed: ReturnType<typeof parseApplicationSource>;
   try {
@@ -1299,8 +1299,7 @@ export async function deletePublishedApplication(owner: AssistantOwner, credenti
   const catalogue = applicationCatalogueClient(credentials);
   const project = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
   if (project) {
-    const application = await catalogue.record(appId);
-    if (!application.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
+    await catalogue.requireLocalWrite(appId);
     await deleteBuilderWorkspace(owner, credentials, project, "busyDeleteApp");
     await deleteBuilderRecords(owner.domainId, appId);
   }
@@ -1353,7 +1352,7 @@ async function deleteBuilderWorkspace(
   await assistantService.deleteWorkspaceSessions(owner.domainId, project.workspaceId);
 }
 
-async function deleteBuilderRecords(domainId: string, appId: string): Promise<void> {
+export async function deleteBuilderRecords(domainId: string, appId: string): Promise<void> {
   await transaction(async client => {
     await applicationAssetsStore.deleteAll(domainId, appId, client);
     await appBuilderProjectStore.deleteProject(domainId, appId, client);

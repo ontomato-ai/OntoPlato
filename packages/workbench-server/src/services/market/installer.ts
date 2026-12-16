@@ -15,6 +15,7 @@ interface PlannedPackage {
   owner: MarketOwner;
   step: MarketPlanStep;
   requirements: MarketRequirement[];
+  prepared?: unknown;
 }
 
 function sameTarget(a: MarketInputTarget, b: MarketInputTarget): boolean {
@@ -57,16 +58,22 @@ export class MarketInstaller {
     }
     const completed: MarketInstallReceipt[] = [];
     const installed = new Map<string, MarketInstallation>();
-    for (const { context, owner, step } of plan) {
+    for (const { context, owner, step, prepared } of plan) {
       const { id, version, platformRange, checksum, sourceLevel } = context.package.manifest;
-      const inputs: [string, MarketInputTarget][] = [];
+      const inputs: Array<[string, MarketInstallation["inputs"][string]]> = [];
+      const declarations = new Map(context.package.manifest.inputs.map(item => [item.key, item]));
       const dependencies = new Map<string, MarketInstallation>();
       for (const input of step.inputs) {
-        if (input.selected) inputs.push([input.key, input.selected]);
+        const declaration = declarations.get(input.key)!;
+        const dependencyKey = declaration.type === "site" ? declaration.dependsOn?.[0] : undefined;
+        const objectType = dependencyKey && step.inputs.find(candidate => candidate.key === dependencyKey)?.selected?.id;
+        const details = { inputType: declaration.type === "site" ? declaration.inputType : "PACKAGE",
+          ...(objectType && { objectType }), usePoints: declaration.usePoints };
+        if (input.selected) inputs.push([input.key, { ...input.selected, ...details }]);
         if (input.planned) {
           const dependency = installed.get(input.planned.id)!;
           dependencies.set(input.key, dependency);
-          inputs.push([input.key, { id: dependency.id, scope: dependency.scope, installationId: dependency.instanceId }]);
+          inputs.push([input.key, { ...details, id: dependency.id, scope: dependency.scope, installationId: dependency.instanceId }]);
         }
       }
       const installation = {
@@ -76,7 +83,7 @@ export class MarketInstaller {
       };
       let ownerApplied = false;
       try {
-        const { restartRequired, ...facts } = await owner.installOrReplace({ ...context, installation, dependencies });
+        const { restartRequired, ...facts } = await owner.installOrReplace({ ...context, prepared, installation, dependencies });
         ownerApplied = true;
         const record = { ...installation, ...facts };
         const saved = owner.recording === "transactional" ? record :
@@ -179,7 +186,10 @@ export class MarketInstaller {
         input.type === "site" || (provided && input.id === provided.id &&
           input.scopes.includes(target.scope.kind) && satisfiesMarketVersion(provided.version, input.versionRange) &&
           input.uses.every(member => provided.provides.includes(member)))).map(item => item.target);
-      const plan: MarketInputPreflight = { key, required, usePoints, disableWhenMissing, candidates };
+      const plan: MarketInputPreflight = {
+        key, required, usePoints, disableWhenMissing, candidates, type: input.type,
+        ...(input.type === "site" && { inputType: input.inputType, constraints: input.constraints }),
+      };
       inputPlans.push(plan);
       const explicit = Object.hasOwn(requestedInputs, key);
       const requested = explicit ? requestedInputs[key] : context.previous?.inputs[key];
@@ -206,7 +216,7 @@ export class MarketInstaller {
         issues.push(inputIssue(input, "MARKET_INPUT_REQUIRED", "Choose a target for this required input"));
       }
     }
-    return { context, owner, requirements, step: {
+    return { context, owner, requirements, prepared: checkout.prepared, step: {
       artifact, title, description, scope: context.actor.scope, inputs: inputPlans, issues, impacts: checkout.impacts,
     } };
   }

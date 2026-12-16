@@ -4,8 +4,6 @@ import { z } from "zod";
 import type { ApplicationRelocationPlan } from "@ontomato/contracts/application-catalogue";
 import {
   componentPackageRefSchema,
-  componentReferenceIdSchema,
-  isDomainOwnedComponent,
   parseComponentPackageRef,
   parseComponentReference,
 } from "@ontomato/contracts/component-reference";
@@ -21,7 +19,6 @@ import {
   PANELS_SOURCE_DIR,
   PROJECTIONS_SOURCE_DIR,
   canonicalJsonString,
-  decodeFileText,
   detectConflictMarkers,
   isManagedApplicationSourcePath,
   parseApplicationSource,
@@ -29,7 +26,6 @@ import {
 } from "./source-codec";
 
 const manifestPath = "ontoplato-package.json";
-export const UNCONFIRMED_IMPORT_PREFIX = "unconfirmed:";
 const componentDependencySourceSchema = z.enum(["sdk", "platform-package", "domain-package", "domain-component"]);
 export type ComponentDependencySource = z.infer<typeof componentDependencySourceSchema>;
 export type PackageDependencyKind = ReferenceTargetKind | "COMPONENT_PACKAGE";
@@ -56,119 +52,9 @@ export interface PackageDependency {
   source?: ComponentDependencySource;
   locations?: string[];
 }
-export interface UnconfirmedImportReference {
-  kind: "component" | "package";
-  location: string;
-  raw: string;
-  originalId: string;
-  source: ComponentDependencySource;
-}
 export interface InspectedApplicationPackage { manifest: z.infer<typeof packageManifest>; files: WorkspaceFile[]; source: PackageSource; dependencies: PackageDependency[] }
 const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const managed = (name: string) => isManagedApplicationSourcePath(name) || isApplicationAssetSourcePath(name);
-
-export function toUnconfirmedImportRef(originalId: string): string {
-  if (parseUnconfirmedImportRef(originalId, "component") || parseUnconfirmedImportRef(originalId, "package")) {
-    return originalId;
-  }
-  return `${UNCONFIRMED_IMPORT_PREFIX}${originalId}`;
-}
-
-export function parseUnconfirmedImportRef(value: string, kind: "component" | "package"): string | null {
-  if (!value.startsWith(UNCONFIRMED_IMPORT_PREFIX)) return null;
-  const original = value.slice(UNCONFIRMED_IMPORT_PREFIX.length);
-  if (kind === "package") {
-    return componentPackageRefSchema.safeParse(original).success && parseComponentPackageRef(original).scope === "domain"
-      ? original
-      : null;
-  }
-  return componentReferenceIdSchema.safeParse(original).success && isDomainOwnedComponent(original)
-    ? original
-    : null;
-}
-
-export function isDomainRelativeComponentRef(componentId: string): boolean {
-  return isDomainOwnedComponent(componentId);
-}
-
-export function isDomainRelativePackageRef(packageRef: string): boolean {
-  return parseComponentPackageRef(packageRef).scope === "domain";
-}
-
-/** Scans managed application source files for unconfirmed imported domain references. */
-export function findUnconfirmedImportReferences(files: readonly WorkspaceFile[]): UnconfirmedImportReference[] {
-  const found: UnconfirmedImportReference[] = [];
-  const parseJson = (file: WorkspaceFile): Record<string, unknown> | null => {
-    try {
-      const value = JSON.parse(decodeFileText(file));
-      return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
-    } catch {
-      return null;
-    }
-  };
-  for (const file of files) {
-    if (file.path === APPLICATION_SOURCE_FILE) {
-      const doc = parseJson(file);
-      const delivery = doc?.delivery;
-      const packages = delivery && typeof delivery === "object" && !Array.isArray(delivery)
-        ? (delivery as { packages?: unknown }).packages
-        : undefined;
-      if (Array.isArray(packages)) {
-        for (const item of packages) {
-          if (typeof item !== "string") continue;
-          const originalId = parseUnconfirmedImportRef(item, "package");
-          if (!originalId) continue;
-          found.push({
-            kind: "package",
-            location: `${APPLICATION_SOURCE_FILE}#delivery.packages`,
-            raw: item,
-            originalId,
-            source: "domain-package",
-          });
-        }
-      }
-      continue;
-    }
-    if (/^projections\/[^/]+\.json$/.test(file.path)) {
-      const doc = parseJson(file);
-      if (typeof doc?.componentId === "string") {
-        const originalId = parseUnconfirmedImportRef(doc.componentId, "component");
-        if (originalId) {
-          found.push({
-            kind: "component",
-            location: file.path,
-            raw: doc.componentId,
-            originalId,
-            source: parseComponentReference(originalId).source,
-          });
-        }
-      }
-      continue;
-    }
-    if (/^panels\/[^/]+\/panel\.json$/.test(file.path)) {
-      const doc = parseJson(file);
-      const manifest = doc?.manifest;
-      const components = manifest && typeof manifest === "object" && !Array.isArray(manifest)
-        ? (manifest as { components?: unknown }).components
-        : undefined;
-      if (components && typeof components === "object" && !Array.isArray(components)) {
-        for (const [tag, value] of Object.entries(components)) {
-          if (typeof value !== "string") continue;
-          const originalId = parseUnconfirmedImportRef(value, "component");
-          if (!originalId) continue;
-          found.push({
-            kind: "component",
-            location: `${file.path}#manifest.components.${tag}`,
-            raw: value,
-            originalId,
-            source: parseComponentReference(originalId).source,
-          });
-        }
-      }
-    }
-  }
-  return found.sort((a, b) => a.location.localeCompare(b.location) || a.originalId.localeCompare(b.originalId));
-}
 
 function packageRefusal(
   locale: string | undefined,
@@ -257,17 +143,6 @@ function sourceOf(files: WorkspaceFile[], locale?: string): PackageSource {
   if (detectConflictMarkers(files).length) {
     packageRefusal(locale, "APPLICATION_PACKAGE_CONFLICTS", "packageConflicts");
   }
-  const unconfirmed = findUnconfirmedImportReferences(files);
-  if (unconfirmed.length > 0) {
-    const first = unconfirmed[0]!;
-    const params = { location: first.location, componentId: first.originalId };
-    const message = tForLocale(locale, "panels.appBuilder.componentDependencyUnconfirmed", params);
-    throw new HttpError(409, message, "COMPONENT_DEPENDENCY_UNCONFIRMED", params, {
-      localized: true,
-      params,
-      problem: createPlatformErrorBody({ code: "COMPONENT_DEPENDENCY_UNCONFIRMED", message, params }),
-    });
-  }
   const source = parseApplicationSource(files, locale);
   if (source.kind !== "panel-app") {
     packageRefusal(locale, "APPLICATION_PACKAGE_INCOMPLETE_SOURCE", "packageIncompleteSource");
@@ -345,41 +220,67 @@ export function inspectApplicationPackage(bytes: Buffer, sdk: PackageSdk, locale
       }
       seen.add(entry.entryName);
     }
-    const manifestEntry = zip.getEntry(manifestPath);
-    if (!manifestEntry) {
-      packageRefusal(locale, "APPLICATION_PACKAGE_MANIFEST_MISSING", "packageManifestMissing");
-    }
-    const manifest = packageManifest.parse(JSON.parse(manifestEntry!.getData().toString("utf8")));
-    for (const key of ["executionContext", "hostTransport", "messageBridge"] as const) {
-      if (manifest.sdk[key] !== sdk[key]) {
-        packageRefusal(locale, "APPLICATION_PACKAGE_INCOMPATIBLE_SDK", "packageIncompatibleSdk", { protocol: key });
-      }
-    }
-    if (new Set(manifest.files.map(file => file.path)).size !== manifest.files.length || manifest.files.length + 1 !== entries.length) {
-      packageRefusal(locale, "APPLICATION_PACKAGE_INVENTORY_MISMATCH", "packageInventoryMismatch");
-    }
-    const files: WorkspaceFile[] = manifest.files.map(file => {
-      const entry = zip.getEntry(file.path);
-      if (!entry || !managed(file.path)) {
-        packageRefusal(locale, "APPLICATION_PACKAGE_UNSUPPORTED_FILE", "packageUnsupportedFile", { path: file.path });
-      }
-      const content = entry!.getData();
-      if (content.length !== file.size || digest(content) !== file.sha256) {
-        packageRefusal(locale, "APPLICATION_PACKAGE_CHECKSUM_MISMATCH", "packageChecksumMismatch", { path: file.path });
-      }
-      return { path: file.path, encoding: "base64", content: content.toString("base64") };
-    });
-    const source = sourceOf(files, locale);
-    const dependencies = packageDependencies(source);
-    if (JSON.stringify(manifest.dependencies) !== JSON.stringify(dependencies)) {
-      packageRefusal(locale, "APPLICATION_PACKAGE_DEPENDENCIES_MISMATCH", "packageDependenciesMismatch");
-    }
-    return { manifest, files, source, dependencies };
+    return inspectApplicationPayload(new Map(entries.map(entry => [entry.entryName, entry.getData()])), sdk, locale);
   } catch (error) {
     if (error instanceof HttpError) throw error;
     const rawDetail = error instanceof Error ? error.message : String(error);
     return packageRefusal(locale, "APPLICATION_PACKAGE_INVALID", "packageInvalid", undefined, rawDetail);
   }
+}
+
+/** The portable application inventory and SDK contract are checked against the already validated market payload. */
+export function inspectApplicationPayload(payload: ReadonlyMap<string, Uint8Array>, sdk: PackageSdk, locale?: string): InspectedApplicationPackage {
+  if (payload.size > 2001) packageRefusal(locale, "APPLICATION_PACKAGE_TOO_MANY_FILES", "packageTooManyFiles");
+  let size = 0;
+  for (const [path, bytes] of payload) {
+    workspaceFileSchema.shape.path.parse(path);
+    if (path !== manifestPath && !managed(path)) {
+      packageRefusal(locale, "APPLICATION_PACKAGE_UNSUPPORTED_FILE", "packageUnsupportedFile", { path });
+    }
+    if (bytes.byteLength > WORKSPACE_FILE_BYTES) {
+      packageRefusal(locale, "APPLICATION_PACKAGE_FILE_TOO_LARGE", "packageFileTooLarge");
+    }
+    size += bytes.byteLength;
+  }
+  if (size > WORKSPACE_TOTAL_BYTES) packageRefusal(locale, "APPLICATION_PACKAGE_TOO_LARGE", "packageTooLarge");
+  const manifestEntry = payload.get(manifestPath);
+  if (!manifestEntry) {
+    packageRefusal(locale, "APPLICATION_PACKAGE_MANIFEST_MISSING", "packageManifestMissing");
+  }
+  const manifest = packageManifest.parse(JSON.parse(Buffer.from(manifestEntry).toString("utf8")));
+  for (const key of ["executionContext", "hostTransport", "messageBridge"] as const) {
+    if (manifest.sdk[key] !== sdk[key]) {
+      packageRefusal(locale, "APPLICATION_PACKAGE_INCOMPATIBLE_SDK", "packageIncompatibleSdk", { protocol: key });
+    }
+  }
+  if (new Set(manifest.files.map(file => file.path)).size !== manifest.files.length || manifest.files.length + 1 !== payload.size) {
+    packageRefusal(locale, "APPLICATION_PACKAGE_INVENTORY_MISMATCH", "packageInventoryMismatch");
+  }
+  const files: WorkspaceFile[] = manifest.files.map(file => {
+    const entry = payload.get(file.path);
+    if (!entry || !managed(file.path)) {
+      packageRefusal(locale, "APPLICATION_PACKAGE_UNSUPPORTED_FILE", "packageUnsupportedFile", { path: file.path });
+    }
+    const content = Buffer.from(entry);
+    if (content.length !== file.size || digest(content) !== file.sha256) {
+      packageRefusal(locale, "APPLICATION_PACKAGE_CHECKSUM_MISMATCH", "packageChecksumMismatch", { path: file.path });
+    }
+    return { path: file.path, encoding: "base64", content: content.toString("base64") };
+  });
+  const source = sourceOf(files, locale);
+  const dependencies = packageDependencies(source);
+  if (JSON.stringify(manifest.dependencies) !== JSON.stringify(dependencies)) {
+    packageRefusal(locale, "APPLICATION_PACKAGE_DEPENDENCIES_MISMATCH", "packageDependenciesMismatch");
+  }
+  return { manifest, files, source, dependencies };
+}
+
+/** Rewrites only literal identifiers. Computed strings have to use the application's declared bindings. */
+export function mapApplicationLiterals(source: string, rewrite: (literal: string) => string): string {
+  return source.replace(/(["'`])([^"'`\\\n]+)\1/g, (original, _quote: string, literal: string) => {
+    const value = rewrite(literal);
+    return value === literal ? original : JSON.stringify(value);
+  });
 }
 
 /**
@@ -413,20 +314,7 @@ export function applyPackageRelocation(
       : typeof value === "string"
         ? rewriteString(value)
         : value;
-  const rewriteCode = (value: string) => value.replace(/(["'`])([^"'`\n]+)\1/g, (match, quote: string, content: string) => {
-    const next = rewriteString(content);
-    return next === content ? match : `${quote}${next}${quote}`;
-  });
-
-  const relocatedDelivery = plan.delivery ?? source.application.delivery;
-  const delivery = relocatedDelivery
-    ? {
-        ...relocatedDelivery,
-        packages: relocatedDelivery.packages.map(pkg =>
-          isDomainRelativePackageRef(pkg) ? toUnconfirmedImportRef(pkg) : pkg,
-        ),
-      }
-    : undefined;
+  const delivery = plan.delivery ?? source.application.delivery;
 
   const relocatedUsesById = new Map(plan.panelUses.map(use => [use.id, use]));
   const application = {
@@ -453,19 +341,8 @@ export function applyPackageRelocation(
     if (!nextId) throw new Error(`Missing relocated panel ID for '${row.id}' in relocation plan`);
     const input = rewrite(row.input);
     input.visibility = "private";
-    if (input.manifest?.components && typeof input.manifest.components === "object") {
-      input.manifest = {
-        ...input.manifest,
-        components: Object.fromEntries(
-          Object.entries(input.manifest.components as Record<string, string>).map(([tag, componentId]) => [
-            tag,
-            isDomainRelativeComponentRef(componentId) ? toUnconfirmedImportRef(componentId) : componentId,
-          ]),
-        ),
-      };
-    }
     for (const key of ["html", "module", "style"] as const) {
-      if (input.content[key]) input.content[key] = rewriteCode(input.content[key]);
+      if (input.content[key]) input.content[key] = mapApplicationLiterals(input.content[key], rewriteString);
     }
     return { id: nextId, input };
   });
@@ -474,9 +351,6 @@ export function applyPackageRelocation(
     if (!nextId) throw new Error(`Missing relocated projection ID for '${row.id}' in relocation plan`);
     const input = rewrite(row.input);
     input.visibility = "private";
-    if (typeof input.componentId === "string" && isDomainRelativeComponentRef(input.componentId)) {
-      input.componentId = toUnconfirmedImportRef(input.componentId);
-    }
     return { id: nextId, input };
   });
 

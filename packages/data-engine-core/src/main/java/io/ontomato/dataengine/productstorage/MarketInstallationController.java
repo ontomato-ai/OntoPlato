@@ -32,7 +32,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RequestMapping("/internal/product-storage/market-installations")
 public class MarketInstallationController {
     static final String READ = "market.read";
-    static final String CHANGE = "market.change";
+    public static final String CHANGE = "market.change";
 
     @Component
     static final class Operations implements ManagementOperations.Contributor {
@@ -65,6 +65,14 @@ public class MarketInstallationController {
     @PostMapping("/change-scope")
     public Scope changeScope(HttpServletRequest request) {
         return new Scope(requireScope(request, CHANGE));
+    }
+
+    @ManagementEndpoint(value = CHANGE, enforced = false)
+    @PostMapping("/dependency-inventory")
+    public List<MarketInstallationStore.Installation> dependencyInventory(HttpServletRequest request) {
+        var domain = requireScope(request, CHANGE);
+        var local = storage.list(domain);
+        return domain == null ? local : java.util.stream.Stream.concat(local.stream(), storage.list(null).stream()).toList();
     }
 
     @ManagementEndpoint(value = READ, enforced = false)

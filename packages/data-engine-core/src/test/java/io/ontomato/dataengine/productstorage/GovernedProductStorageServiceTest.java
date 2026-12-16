@@ -38,6 +38,7 @@ class GovernedProductStorageServiceTest {
     private final AuthorizationPolicies policies = mock(AuthorizationPolicies.class);
     private final ApplicationCatalog apps = mock(ApplicationCatalog.class);
     private final AuditLogDao audit = mock(AuditLogDao.class);
+    private final MarketInstallationStore marketInstallations = mock(MarketInstallationStore.class);
     private final BuiltinProductCatalog builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(
             new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-example", "Fixed", true,
                     List.of(new Reference(TargetKind.OBJECT_TYPE, "Example", "panel.object-detail-class")), null),
@@ -45,12 +46,35 @@ class GovernedProductStorageServiceTest {
                     List.of(), null))));
     private final PlatformComponentPackageStore platformPackages = mock(PlatformComponentPackageStore.class);
     private final GovernedProductStorageService storage = new GovernedProductStorageService(store,
-            new TransactionTemplate(manager), builtins, platformPackages, authorization, policies, apps, audit);
+            new TransactionTemplate(manager), builtins, platformPackages, authorization, policies, apps, audit, marketInstallations);
     private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "editor",
             CredentialLimit.UNRESTRICTED), null, Map.of(), Set.of(), Set.of());
 
     GovernedProductStorageServiceTest() {
         when(manager.getTransaction(any())).thenReturn(tx);
+    }
+
+    @Test
+    void ordinaryProductWritesAndDeletesCannotBypassMarketAdmission() {
+        var key = key(Kind.PANEL, "panel");
+        var managed = new io.ontomato.dataengine.config.PlatformRefusalException(
+                org.springframework.http.HttpStatus.CONFLICT, "MARKET_INSTALLATION_MANAGED", "Managed");
+        doThrow(managed).when(marketInstallations).requireProductWrite(DOMAIN, "PANEL", "panel", null);
+        var input = write(Kind.PANEL, "panel", 7, null, false);
+
+        assertSame(managed, assertThrows(ResponseStatusException.class, () -> storage.upsert(input, null)));
+        assertSame(managed, assertThrows(ResponseStatusException.class,
+                () -> storage.batchUpsert(new BatchInput(DOMAIN, List.of(input), false), null)));
+        var deletion = new DeleteInput(DOMAIN, Kind.PANEL, "panel", 7, false, null, null, List.of(), false);
+        assertSame(managed, assertThrows(ResponseStatusException.class, () -> storage.delete(deletion, null)));
+        verify(store, never()).find(eq(key), anyBoolean(), anyBoolean());
+
+        var instanceId = java.util.UUID.randomUUID();
+        when(store.find(key, false, false)).thenReturn(row(Kind.PANEL, "panel", 7));
+        when(store.find(key, true, true)).thenReturn(row(Kind.PANEL, "panel", 8));
+        var updated = storage.batchUpsert(new BatchInput(DOMAIN, List.of(input), false), null, instanceId);
+        assertEquals(8, updated.records().getFirst().revision());
+        verify(marketInstallations).requireProductWrite(DOMAIN, "PANEL", "panel", instanceId);
     }
 
     @Test

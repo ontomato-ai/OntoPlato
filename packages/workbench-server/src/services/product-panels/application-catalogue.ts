@@ -476,6 +476,9 @@ export function applicationCatalogueClient(viewer: AssistantCredentials) {
       );
       return ownerData(response.text, applicationCandidateEntryResolutionSchema);
     },
+    async requireLocalWrite(id: string) {
+      await backendPost("application-catalogue-local-write", url(`/internal${entryPath(id)}/local-write`), {}, sourceOptions());
+    },
     async relocateSource(id: string, request: RelocateApplicationSourceRequest) {
       const payload = relocateApplicationSourceRequestSchema.parse(request);
       const response = await backendPost(

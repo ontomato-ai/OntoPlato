@@ -315,6 +315,13 @@ public class ApplicationController {
                                         String framePanelId, ApplicationCatalog.Delivery delivery,
                                         List<String> ownedPanelIds, List<String> ownedProjectionIds) {}
 
+    @PostMapping("/internal/platform/applications/{id}/local-write")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void requireLocalWrite(@PathVariable String id, HttpServletRequest request) {
+        authentication.authenticate(request);
+        catalog.requireLocalWrite(id, current());
+    }
+
     @PostMapping("/internal/platform/applications/{id}/relocate")
     public R<ApplicationRelocation.Plan> relocateSource(@PathVariable String id, @RequestBody RelocateSourceRequest body,
             HttpServletRequest request) {

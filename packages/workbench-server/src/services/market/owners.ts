@@ -14,6 +14,7 @@ export interface MarketOwnerInputCandidate {
 }
 
 export interface MarketOwnerPreflight {
+  prepared?: unknown;
   candidates: ReadonlyMap<string, readonly MarketOwnerInputCandidate[]>;
   issues: readonly MarketIssue[];
   impacts: readonly MarketIssue[];
@@ -30,6 +31,7 @@ export interface MarketInstallContext {
 export type PendingMarketInstallation = Omit<MarketInstallation, keyof MarketFacts>;
 
 export interface MarketOwnerInstallCommand extends MarketInstallContext {
+  prepared?: unknown;
   installation: PendingMarketInstallation;
   dependencies: ReadonlyMap<string, MarketInstallation>;
 }

@@ -2,6 +2,7 @@ package io.ontomato.dataengine.applications;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore;
 import io.ontomato.dataengine.service.sys.ApplicationRegistry;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
@@ -20,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 
@@ -32,13 +34,15 @@ public class ApplicationAccess {
     private final ApplicationRegistry registry;
     private final JdbcAuthorizationStore authorizationStore;
     private final AuthorizationPolicies policies;
+    private final MarketInstallationStore marketInstallations;
 
     public ApplicationAccess(UserSvc users, ApplicationRegistry registry,
-            JdbcAuthorizationStore authorizationStore, AuthorizationPolicies policies) {
+            JdbcAuthorizationStore authorizationStore, AuthorizationPolicies policies, MarketInstallationStore marketInstallations) {
         this.users = users;
         this.registry = registry;
         this.authorizationStore = authorizationStore;
         this.policies = policies;
+        this.marketInstallations = marketInstallations;
     }
 
     public User entryUser(String credential) {
@@ -52,6 +56,11 @@ public class ApplicationAccess {
     public ApplicationCatalog.Declaration extendBuiltinDeclaration(String applicationId,
             ApplicationCatalog.Declaration declaration) {
         return registry.extendBuiltinDeclaration(applicationId, declaration);
+    }
+
+    void requireProductWrite(JSONObject app, UUID installationId) {
+        var target = ApplicationCatalog.applicationTarget(app);
+        marketInstallations.requireProductWrite(target.domainId(), target.kind().name(), target.id(), installationId);
     }
 
     public void retire(JSONObject app) {

@@ -7,7 +7,6 @@ import {
 } from "@ontomato/contracts/component-reference";
 import { createPlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { ProductPanelInput, ProductProjectionInput } from "@ontomato/contracts/product-panels";
-import type { WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { tForLocale } from "../../i18n";
 import { listStoredProducts } from "../../infrastructure/product-storage-client";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -24,7 +23,6 @@ import {
   type ComponentWiringIssue,
 } from "../product-panels/component-wiring";
 import {
-  findUnconfirmedImportReferences,
   type ComponentDependencySource,
   type PackageSource,
 } from "./application-package";
@@ -85,27 +83,6 @@ function localizedDependencyRefusal(
 
 function sourceLabel(locale: string | undefined, source: ComponentDependencySource): string {
   return tForLocale(locale, `panels.appBuilder.componentSource.${source}`);
-}
-
-/** Rejects any unconfirmed imported domain reference left in workspace source files (cannot be bypassed by deleting IMPORT.md). */
-export function assertNoUnconfirmedImportReferences(files: readonly WorkspaceFile[], locale?: string): void {
-  const unconfirmed = findUnconfirmedImportReferences(files);
-  if (!unconfirmed.length) return;
-  const first = unconfirmed[0]!;
-  const detail = unconfirmed.map(item => `${item.location}: ${item.raw}`).join("; ");
-  localizedDependencyRefusal(
-    409,
-    locale,
-    "COMPONENT_DEPENDENCY_UNCONFIRMED",
-    "componentDependencyUnconfirmed",
-    {
-      location: first.location,
-      componentId: first.originalId,
-      source: sourceLabel(locale, first.source),
-      count: unconfirmed.length,
-    },
-    detail,
-  );
 }
 
 /**
@@ -212,16 +189,14 @@ export interface VerifyComponentDependenciesInput {
   application: PackageSource["application"];
   panels: readonly { id: string; input: ProductPanelInput }[];
   projections: readonly { id: string; input: ProductProjectionInput }[];
-  rawFiles?: readonly WorkspaceFile[];
 }
 
 /**
  * Server-side re-verification used by both preview and publication:
  * verifies every referenced component and declared package for the current operator:
- * 1. Unconfirmed imported domain references (cannot be bypassed by deleting IMPORT.md)
- * 2. Presence in the exact declared source (never falls back from domain package to platform package)
- * 3. Operator COMPONENT:USE authorization
- * 4. Projection / direct-slot wiring compatibility
+ * Presence in the exact declared source (never falls back from domain package to platform package)
+ * Operator COMPONENT:USE authorization
+ * Projection / direct-slot wiring compatibility
  */
 export async function verifyApplicationComponentDependencies(
   owner: AssistantOwner,
@@ -230,9 +205,6 @@ export async function verifyApplicationComponentDependencies(
   context?: OperatorComponentContext,
 ): Promise<void> {
   const locale = credentials.locale;
-  if (input.rawFiles) {
-    assertNoUnconfirmedImportReferences(input.rawFiles, locale);
-  }
   const hasPackages = (input.application.delivery?.packages?.length ?? 0) > 0;
   const hasProjections = input.projections.length > 0;
   const hasDirectComponents = input.panels.some(panel => Object.keys(panel.input.manifest.components ?? {}).length > 0);

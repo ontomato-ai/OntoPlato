@@ -23,7 +23,7 @@ const upload = multer({
   limits: { fileSize: MARKET_PACKAGE_BYTE_LIMIT, files: 16, fields: 1 },
 }).array("packages");
 
-function rejectPreview(req: Request, _res: Response, next: NextFunction) {
+export function rejectMarketPreview(req: Request, _res: Response, next: NextFunction) {
   if (req.header(EXECUTION_CONTEXT_HEADER) !== undefined) {
     next(new HttpError(422, "Market management is unavailable in preview", "BUILD_TEST_UNSUPPORTED"));
     return;
@@ -112,7 +112,7 @@ export function createMarketRouter(
     next();
   });
 
-  router.use(rejectPreview, handle(async (req, _res, next) => {
+  router.use(rejectMarketPreview, handle(async (req, _res, next) => {
     refuseAgentExecution(req);
     next();
   }));
