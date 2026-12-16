@@ -151,6 +151,30 @@
     gap: var(--spacing-sm);
     flex-wrap: wrap;
   }
+  .catalog-kind-select {
+    width: 220px;
+    max-width: 100%;
+  }
+  .catalog-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .catalog-upgrade-bar {
+    justify-content: space-between;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 70%);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 90%);
+  }
+  .catalog-upgrade-note {
+    color: var(--sdk-text-color-primary);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
   @container gallery-page (max-width: 34rem) {
     .gallery-body {
       padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);
@@ -274,6 +298,11 @@
               :description="t('market.stepUploadDescription')"
             >
               <projection slot="marketPackages"></projection>
+              <div v-if="marketFlow === 'upgrade'" class="market-action-row">
+                <sdk-button data-action="catalog-upgrade-from-catalog" @click="openCatalogUpgrade">
+                  {{ t("catalog.upgradeFromCatalog") }}
+                </sdk-button>
+              </div>
             </section-group>
 
             <section-group
@@ -331,7 +360,102 @@
           </section-group>
         </div>
 
-        <!-- View 3: Maintainable applications (export & local maintenance transfer) -->
+        <!-- View 3: Market catalog (assembled solely from official SDK components) -->
+        <div v-if="view === 'catalog'" class="market-section" data-section="market-catalog">
+          <!-- Catalog entry detail: header, summary, version selection and the install or upgrade form -->
+          <template v-if="catalogEntrySelected">
+            <div class="market-flow-bar">
+              <h2 class="market-flow-heading">{{ t("catalog.detailHeading") }}</h2>
+              <sdk-button @click="closeCatalogDetail">{{ t("common.back") }}</sdk-button>
+            </div>
+
+            <div v-if="catalogUpgradeActive" class="market-action-row catalog-upgrade-bar">
+              <span class="catalog-upgrade-note">{{ t("catalog.upgradeActive") }}</span>
+              <sdk-button text data-action="catalog-cancel-upgrade" @click="cancelCatalogUpgrade">
+                {{ t("catalog.cancelUpgrade") }}
+              </sdk-button>
+            </div>
+
+            <projection slot="catalogHeader"></projection>
+            <projection slot="catalogSummary"></projection>
+
+            <section-group
+              :title="t('catalog.versionsTitle')"
+              :description="t('catalog.versionsDescription')"
+            >
+              <div class="gallery-toolbar">
+                <label class="catalog-toggle">
+                  <sdk-switch v-model="showArchivedVersionsValue" />
+                  <span>{{ t("catalog.showArchivedVersions") }}</span>
+                </label>
+              </div>
+              <projection
+                slot="catalogVersions"
+                class="gallery-list"
+                @update:selected="onCatalogVersionSelected"
+              ></projection>
+            </section-group>
+
+            <section-group
+              :title="catalogUpgradeActive ? t('catalog.installUpgradeTitle') : t('catalog.installTitle')"
+              :description="t('catalog.installDescription')"
+            >
+              <projection slot="sourceInstallForm" @saved="onSourceInstallApplied"></projection>
+              <div class="market-action-row">
+                <projection slot="sourceInstallBtn"></projection>
+              </div>
+            </section-group>
+          </template>
+
+          <!-- Catalog browsing: shared search, kind filter and archived toggle above one section per configured source -->
+          <template v-else>
+            <div class="gallery-toolbar">
+              <sdk-input
+                v-model="catalogSearchText"
+                class="gallery-search"
+                clearable
+                :placeholder="t('catalog.searchPlaceholder')"
+                :aria-label="t('catalog.searchPlaceholder')"
+              />
+              <sdk-select
+                v-model="catalogKindValue"
+                class="catalog-kind-select"
+                :aria-label="t('catalog.kindLabel')"
+              >
+                <sdk-option
+                  v-for="kind in catalogKinds"
+                  :key="kind"
+                  :value="kind"
+                  :label="t(`catalog.kind.${kind}`)"
+                ></sdk-option>
+              </sdk-select>
+              <label class="catalog-toggle">
+                <sdk-switch v-model="showArchivedCatalogValue" />
+                <span>{{ t("catalog.showArchived") }}</span>
+              </label>
+            </div>
+
+            <section-group
+              v-if="publicSourceConfigured"
+              :title="t('catalog.publicTitle')"
+              :description="t('catalog.publicDescription')"
+            >
+              <projection slot="publicStatus"></projection>
+              <projection slot="publicCatalog" class="gallery-list"></projection>
+            </section-group>
+
+            <section-group
+              v-if="privateSourceConfigured"
+              :title="t('catalog.privateTitle')"
+              :description="t('catalog.privateDescription')"
+            >
+              <projection slot="privateStatus"></projection>
+              <projection slot="privateCatalog" class="gallery-list"></projection>
+            </section-group>
+          </template>
+        </div>
+
+        <!-- View 4: Maintainable applications (export & local maintenance transfer) -->
         <div v-show="view === 'maintain'" class="market-section" data-section="market-maintain">
           <!-- Export flow -->
           <template v-if="exportApp">
