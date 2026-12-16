@@ -1,16 +1,15 @@
-import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { readBuildInfo } from "../../content/build-info";
+import { z } from "zod";
+import { readRevision } from "../../../../../scripts/build-support.mjs";
 import { runtimeRoot } from "../../content/layout";
 import { planMarketCatalog } from "./catalog-plan";
 import {
-  compareMarketVersions, createMarketPackage, marketManifestEntries, MarketPackageError,
-  parseMarketIndex, projectMarketIndexEntry, readMarketArchive, readMarketPackage,
+  compareMarketVersions, createMarketPackage, marketCoordinateSchema, marketManifestEntries,
+  MarketPackageError, parseMarketIndex, projectMarketIndexEntry, readMarketArchive, readMarketPackage,
   type MarketIndex, type MarketIndexChanges, type MarketPackage, type MarketSource,
 } from "./manifest";
-import { inspectPendingMarketWork, type ScannedMarketPackage } from "./market-cli";
 import { inspectMarketPublication } from "./publication-owners";
 
 export interface MarketPublication {
@@ -21,6 +20,16 @@ export interface MarketPublication {
 export interface MarketPublishers {
   own: readonly string[];
   public: readonly string[];
+}
+
+export interface ScannedMarketPackage {
+  dir: string;
+  relativeDir: string;
+  id: string;
+  version: string;
+  declaration: Record<string, unknown>;
+  payloadPath: string;
+  payloadIsDirectory: boolean;
 }
 
 export interface StagedMarketArtifact {
@@ -48,16 +57,80 @@ export interface StageMarketResult {
   artifacts: StagedMarketArtifact[];
 }
 
-/** Prefer build-info.json when present; fall back to the root POM <revision> in a source checkout. */
+const compareNames = (left: { name: string }, right: { name: string }) =>
+  left.name < right.name ? -1 : left.name > right.name ? 1 : 0;
+
+/** Read the platform version from the repository root pom.xml <revision>. */
 export async function resolveMarketPlatformVersion(): Promise<string> {
-  const root = runtimeRoot();
-  if (existsSync(join(root, "build-info.json"))) return readBuildInfo().version;
-  const pom = await readFile(join(root, "pom.xml"), "utf8");
-  const found = [...pom.matchAll(/<revision>([^<]*)<\/revision>/gu)].map(match => match[1].trim());
-  if (found.length !== 1 || !found[0] || found[0].includes("$")) {
-    throw new MarketPackageError("POM must contain one concrete <revision>");
+  return readRevision(await readFile(join(runtimeRoot(), "pom.xml"), "utf8"));
+}
+
+/**
+ * Scan a source repository's packages directory. Each package directory contains only
+ * market.json and either payload.zip or payload/.
+ */
+export async function scanMarketPackages(packagesDir: string): Promise<ScannedMarketPackage[]> {
+  const discovered: ScannedMarketPackage[] = [];
+  const coordinates = new Map<string, string>();
+
+  async function visit(directory: string): Promise<void> {
+    const entries = (await readdir(directory, { withFileTypes: true })).sort(compareNames);
+    const manifestEntry = entries.find(entry => entry.name === "market.json");
+    if (manifestEntry) {
+      const rel = relative(packagesDir, directory) || ".";
+      if (!manifestEntry.isFile()) {
+        throw new MarketPackageError(`Expected regular file market.json in ${rel}`);
+      }
+      const others = entries.filter(entry => entry.name !== "market.json");
+      const [payload] = others;
+      const validPayload = others.length === 1 && (
+        (payload.name === "payload.zip" && payload.isFile()) ||
+        (payload.name === "payload" && payload.isDirectory())
+      );
+      if (!validPayload) {
+        throw new MarketPackageError(
+          `Package directory ${rel} must contain only market.json and either payload.zip or payload/`,
+        );
+      }
+      const raw = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(await readFile(join(directory, "market.json"))),
+      );
+      const declaration = z.record(z.unknown()).parse(raw);
+      const { id, version } = marketCoordinateSchema.parse({ id: declaration.id, version: declaration.version });
+      const key = `${id}\0${version}`;
+      const existing = coordinates.get(key);
+      if (existing !== undefined) {
+        throw new MarketPackageError(`Duplicate market coordinate ${id}@${version} in ${existing} and ${rel}`);
+      }
+      coordinates.set(key, rel);
+      discovered.push({
+        dir: directory,
+        relativeDir: rel,
+        id,
+        version,
+        declaration,
+        payloadPath: join(directory, payload.name),
+        payloadIsDirectory: payload.isDirectory(),
+      });
+      return;
+    }
+
+    for (const entry of entries) {
+      const fullPath = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        await visit(fullPath);
+      } else if (entry.isFile() && entry.name === ".gitkeep") {
+        continue;
+      } else {
+        throw new MarketPackageError(
+          `Unexpected entry outside a market package directory: ${relative(packagesDir, fullPath)}`,
+        );
+      }
+    }
   }
-  return found[0];
+
+  await visit(packagesDir);
+  return discovered;
 }
 
 export function buildMarketIndex(
@@ -111,14 +184,13 @@ export function buildMarketIndex(
 }
 
 async function readDirectory(directory: string, prefix = "", files = new Map<string, Uint8Array>()) {
-  const entries = (await readdir(directory, { withFileTypes: true }))
-    .sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+  const entries = (await readdir(directory, { withFileTypes: true })).sort(compareNames);
   for (const entry of entries) {
     const path = join(directory, entry.name);
-    const relative = prefix + entry.name;
-    if (entry.isDirectory()) await readDirectory(path, relative + "/", files);
-    else if (entry.isFile()) files.set(relative, await readFile(path));
-    else throw new MarketPackageError(`Expected a regular package file: ${relative}`);
+    const relativePath = prefix + entry.name;
+    if (entry.isDirectory()) await readDirectory(path, relativePath + "/", files);
+    else if (entry.isFile()) files.set(relativePath, await readFile(path));
+    else throw new MarketPackageError(`Expected a regular package file: ${relativePath}`);
   }
   return files;
 }
@@ -151,7 +223,11 @@ export async function stageMarketSource(options: StageMarketOptions): Promise<St
   if (source === "private" && !publicIndex) {
     throw new MarketPackageError("Private market staging requires the public index");
   }
-  const { pending } = await inspectPendingMarketWork({ packagesDir, previous, changes });
+  const published = new Set(
+    previous.entries.flatMap(entry => entry.versions.map(release => `${entry.id}\0${release.version}`)),
+  );
+  const pending = (await scanMarketPackages(packagesDir))
+    .filter(pkg => !published.has(`${pkg.id}\0${pkg.version}`));
   const publications: MarketPublication[] = [];
   for (const pkg of pending) {
     const publication = await packSourcePackage(pkg, source);

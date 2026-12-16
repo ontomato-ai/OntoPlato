@@ -1,8 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import AdmZip from "adm-zip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overrideContentPaths } from "../../../content/layout";
@@ -19,7 +17,6 @@ vi.mock("../../app-builder/sdk", () => ({
   readCurrentAppSdkRelease: async () => ({ manifest: sdk }),
 }));
 
-const cliPath = fileURLToPath(new URL("../market-cli.ts", import.meta.url));
 const id = "example:skill:demo";
 const version = "1.2.3-rc.1+build.7";
 const publicIndex: MarketIndex = { source: "public", entries: [] };
@@ -338,7 +335,7 @@ describe("market staging", () => {
     expect(stagedPrivate.artifacts[0].path).toMatch(/^market-[a-f0-9]{64}\/1\.0\.0\/package\.zip$/u);
   });
 
-  it("rejects invalid package directory layouts and duplicate coordinates", async () => {
+  it("rejects invalid package directory layouts, invalid coordinates, and duplicate coordinates", async () => {
     const bothPayloads = await makeTempDir();
     await writeSourcePackage(bothPayloads, "dup-payload", providerManifest(), appPayloadZip("provider"), "zip");
     await mkdir(join(bothPayloads, "dup-payload", "payload"));
@@ -359,6 +356,12 @@ describe("market staging", () => {
       source: "public", packagesDir: strayFile, previous: publicIndex, publishers, changes: noChanges,
     })).rejects.toThrow(/Unexpected entry outside a market package directory/u);
 
+    const invalidCoord = await makeTempDir();
+    await writeSourcePackage(invalidCoord, "bad-coord", { ...providerManifest(), id: "INVALID" }, appPayloadZip("provider"), "zip");
+    await expect(stageMarketSource({
+      source: "public", packagesDir: invalidCoord, previous: publicIndex, publishers, changes: noChanges,
+    })).rejects.toThrow();
+
     const duplicateCoord = await makeTempDir();
     await writeSourcePackage(duplicateCoord, "a", providerManifest(), appPayloadZip("provider"), "zip");
     await writeSourcePackage(duplicateCoord, "b", providerManifest(), appPayloadZip("provider"), "zip");
@@ -367,49 +370,13 @@ describe("market staging", () => {
     })).rejects.toThrow(/Duplicate market coordinate/u);
   });
 
-  it("resolves platform version from build-info.json first and falls back to pom.xml <revision>", async () => {
+  it("resolves platform version from pom.xml <revision> via build-support readRevision", async () => {
     const root = await makeTempDir();
     await writeFile(join(root, "pom.xml"), "<project><properties><revision>5.2.0-dev</revision></properties></project>");
     overrideContentPaths({ runtimeRoot: root });
     expect(await resolveMarketPlatformVersion()).toBe("5.2.0-dev");
 
-    await writeFile(join(root, "build-info.json"), JSON.stringify({ version: "5.3.0-ci42-gabcdef123456", sources: [] }));
-    expect(await resolveMarketPlatformVersion()).toBe("5.3.0-ci42-gabcdef123456");
-  });
-
-  it("runs stage --check with plain node without tsx or third-party dependencies", async () => {
-    const dir = await makeTempDir();
-    const packagesDir = join(dir, "packages");
-    await mkdir(packagesDir, { recursive: true });
-    await writeFile(join(packagesDir, ".gitkeep"), "");
-    const previousPath = join(dir, "previous.json");
-    const changesPath = join(dir, "changes.json");
-    await writeFile(previousPath, JSON.stringify(publicIndex));
-    await writeFile(changesPath, JSON.stringify(noChanges));
-
-    const runCheck = () => JSON.parse(execFileSync(process.execPath, [
-      cliPath, "stage", "--check", "--packages", packagesDir, "--previous", previousPath, "--changes", changesPath,
-    ], { encoding: "utf8" }));
-
-    expect(runCheck()).toEqual({ hasChanges: false, pending: [], changesPending: false });
-
-    await writeSourcePackage(packagesDir, "provider", providerManifest(), appPayloadZip("provider"), "zip");
-    expect(runCheck()).toEqual({
-      hasChanges: true,
-      pending: [{ id: "example:application:provider", version: "1.0.0" }],
-      changesPending: false,
-    });
-
-    const staged = await stageMarketSource({
-      source: "public", packagesDir, previous: publicIndex, publishers, changes: noChanges,
-    });
-    await writeFile(previousPath, JSON.stringify(staged.index));
-    expect(runCheck()).toEqual({ hasChanges: false, pending: [], changesPending: false });
-
-    await writeFile(changesPath, JSON.stringify({
-      maintainers: [],
-      archive: [{ id: "example:application:provider", version: "1.0.0" }],
-    }));
-    expect(runCheck()).toEqual({ hasChanges: true, pending: [], changesPending: true });
+    await writeFile(join(root, "pom.xml"), "<project><properties></properties></project>");
+    await expect(resolveMarketPlatformVersion()).rejects.toThrow(/POM must contain one concrete revision/u);
   });
 });
