@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { ElMessage } from "element-plus";
 import { Archive, Copy, RefreshCw, Upload } from "lucide-vue-next";
 import { useI18n } from "vue-i18n";
+import { RouterLink } from "vue-router";
 import { copyText } from "@ontomato/foundation-ui/clipboard";
 import { usePageActions } from "@ontomato/platform-shell";
 import type {
@@ -67,6 +68,7 @@ interface GuidanceNotice {
   name: string;
   version: string;
   restartRequired: boolean;
+  pluginKey?: string;
   guidance?: MarketPostInstallGuidance;
 }
 
@@ -312,6 +314,7 @@ function invalidateFileFlow(): void {
 function invalidateAdoptFlow(): void {
   adoptFlowSerial += 1;
   adoptPreflight.value = null;
+  if (adoptBusy.value === "preflight") adoptBusy.value = "";
 }
 
 function planBlocked(steps: MarketPreflightResponse | null): boolean {
@@ -357,8 +360,9 @@ function captureApplyFailure(error: unknown, operation?: GuidanceOperation): Mar
 
 function uninstallRecheckDetails(error: unknown): { issues: readonly MarketIssue[]; impacts: readonly MarketIssue[] } | null {
   if (!(error instanceof PlatformHttpError) || !isRecord(error.details)) return null;
-  if (!Array.isArray(error.details.issues) || !Array.isArray(error.details.impacts)) return null;
-  return { issues: error.details.issues as MarketIssue[], impacts: error.details.impacts as MarketIssue[] };
+  if (!Array.isArray(error.details.issues) || error.details.issues.length === 0) return null;
+  const impacts = Array.isArray(error.details.impacts) ? error.details.impacts as MarketIssue[] : [];
+  return { issues: error.details.issues as MarketIssue[], impacts };
 }
 
 function kindLabel(kind: string): string {
@@ -419,6 +423,11 @@ function installedJavaPluginId(installation: MarketInstallation): string {
   const productKind = kind === "identity-plugin" ? "IDENTITY_PLUGIN" : "DATA_ADAPTER";
   const owned = installation.products.find(product => product.ownership === "installed" && product.kind === productKind);
   return owned?.id ?? installation.id.split(":")[2] ?? installation.id;
+}
+
+function javaPluginKeyForInstallation(installation: MarketInstallation): string | undefined {
+  const kind = installationKind(installation);
+  return isJavaPluginKind(kind) ? `${kind}:${installedJavaPluginId(installation)}` : undefined;
 }
 
 function runtimeFactForInstallation(installation: MarketInstallation): MarketPluginRuntimeFact | undefined {
@@ -501,30 +510,50 @@ function guidanceNoticeTitle(notice: GuidanceNotice): string {
   return t("superAdmin.market.guidanceNoticeFallback");
 }
 
+function isSuperAdminVerifyPath(path: string | undefined): boolean {
+  return path === "/super-admin" || path?.startsWith("/super-admin?") === true;
+}
+
 function addGuidanceNotices(notices: readonly GuidanceNotice[]): void {
   if (!notices.length) return;
   const keys = new Set(notices.map(notice => notice.key));
+  const pluginKeys = new Set(notices.map(notice => notice.pluginKey).filter((key): key is string => Boolean(key)));
   guidanceNotices.value = [
     ...notices,
-    ...guidanceNotices.value.filter(notice => !keys.has(notice.key)),
+    ...guidanceNotices.value.filter(notice =>
+      !keys.has(notice.key) && (!notice.pluginKey || !pluginKeys.has(notice.pluginKey)),
+    ),
   ];
 }
 
+function clearGuidanceNoticesForPlugins(pluginKeys: readonly (string | undefined)[]): void {
+  const keys = new Set(pluginKeys.filter((key): key is string => Boolean(key)));
+  if (!keys.size) return;
+  guidanceNotices.value = guidanceNotices.value.filter(notice => !notice.pluginKey || !keys.has(notice.pluginKey));
+}
+
 function captureApplyGuidance(receipts: readonly MarketInstallReceipt[], operation: GuidanceOperation): void {
+  clearGuidanceNoticesForPlugins(receipts.map(receipt => javaPluginKeyForInstallation(receipt.installation)));
   addGuidanceNotices(receipts
     .filter(receipt => receipt.restartRequired || receipt.guidance)
-    .map(receipt => ({
-      key: `${operation}:${receipt.installation.instanceId}`,
-      operation,
-      instanceId: receipt.installation.instanceId,
-      name: installationTitle(receipt.installation),
-      version: receipt.installation.version,
-      restartRequired: receipt.restartRequired,
-      ...(receipt.guidance ? { guidance: receipt.guidance } : {}),
-    })));
+    .map(receipt => {
+      const pluginKey = javaPluginKeyForInstallation(receipt.installation);
+      return {
+        key: `${operation}:${receipt.installation.instanceId}`,
+        operation,
+        instanceId: receipt.installation.instanceId,
+        name: installationTitle(receipt.installation),
+        version: receipt.installation.version,
+        restartRequired: receipt.restartRequired,
+        ...(pluginKey ? { pluginKey } : {}),
+        ...(receipt.guidance ? { guidance: receipt.guidance } : {}),
+      };
+    }));
 }
 
 function captureUninstallGuidance(receipt: MarketUninstallReceipt, installation: MarketInstallation): void {
+  const pluginKey = javaPluginKeyForInstallation(installation);
+  clearGuidanceNoticesForPlugins([pluginKey]);
   if (!receipt.restartRequired && !receipt.guidance) return;
   addGuidanceNotices([{
     key: `uninstall:${receipt.instanceId}`,
@@ -533,6 +562,7 @@ function captureUninstallGuidance(receipt: MarketUninstallReceipt, installation:
     name: installationTitle(installation),
     version: installation.version,
     restartRequired: receipt.restartRequired,
+    ...(pluginKey ? { pluginKey } : {}),
     ...(receipt.guidance ? { guidance: receipt.guidance } : {}),
   }]);
 }
@@ -574,6 +604,21 @@ async function loadCatalog(): Promise<void> {
   }
 }
 
+function reconcileGuidanceNoticesWithRuntime(): void {
+  const report = pluginRuntime.value;
+  if (report?.readable !== true) return;
+  const factsByPlugin = new Map(report.plugins.map(fact => [`${fact.kind}:${fact.pluginId}`, fact]));
+  guidanceNotices.value = guidanceNotices.value.filter(notice => {
+    if (!notice.pluginKey) return true;
+    const fact = factsByPlugin.get(notice.pluginKey);
+    if (notice.operation === "uninstall") {
+      return Boolean(fact && fact.instanceId === undefined && fact.pendingStatus === "pending_remove");
+    }
+    if (!fact) return true;
+    return fact.pendingStatus === "pending_enable" || fact.pendingStatus === "pending_replace";
+  });
+}
+
 async function loadInstallations(): Promise<void> {
   const serial = ++installationsRequestSerial;
   installationsLoading.value = true;
@@ -583,6 +628,7 @@ async function loadInstallations(): Promise<void> {
     installations.value = result.installations ?? [];
     installationsCanChange.value = result.canChange;
     pluginRuntime.value = result.pluginRuntime ?? null;
+    reconcileGuidanceNoticesWithRuntime();
   } catch (error) {
     if (serial === installationsRequestSerial) throw error;
   } finally {
@@ -1034,7 +1080,6 @@ async function openAdoptDialog(): Promise<void> {
   adoptCoordinateKey.value = "";
   adoptFile.value = null;
   resetAdoptVerification();
-  if (adoptBusy.value === "preflight") adoptBusy.value = "";
   adoptLoading.value = true;
   try {
     const [adoptable, catalog] = await Promise.all([
@@ -1232,9 +1277,16 @@ function localeList(values: readonly string[]): string {
               <pre>{{ notice.guidance.configSnippet }}</pre>
             </details>
           </section>
-          <a v-if="notice.guidance?.verifyPath" class="guidance-verify-link" :href="notice.guidance.verifyPath">
+          <RouterLink
+            v-if="isSuperAdminVerifyPath(notice.guidance?.verifyPath)"
+            class="guidance-verify-link"
+            :to="notice.guidance?.verifyPath ?? ''"
+          >
             {{ t("superAdmin.market.guidanceVerify") }}
-          </a>
+          </RouterLink>
+          <span v-else-if="notice.guidance?.verifyPath" class="guidance-verify-text">
+            {{ t("superAdmin.market.guidanceVerifyManual", { path: notice.guidance.verifyPath }) }}
+          </span>
         </div>
       </el-alert>
     </div>
@@ -1358,7 +1410,11 @@ function localeList(values: readonly string[]): string {
               <span>{{ kindLabel(fact.kind) }}</span>
               <span v-if="fact.diskVersion || fact.loadedVersion">{{ t('superAdmin.market.version') }} {{ fact.diskVersion || fact.loadedVersion }}</span>
               <span v-if="fact.jarName" class="mono-value">{{ fact.jarName }}</span>
-              <span v-if="fact.runtimeStatus === 'failed' && fact.failureReason" class="runtime-failure" data-test="runtime-failure">{{ fact.failureReason }}</span>
+              <span
+                v-if="fact.failureReason"
+                :class="fact.runtimeStatus === 'failed' ? 'runtime-failure' : 'runtime-diagnostic'"
+                :data-test="fact.runtimeStatus === 'failed' ? 'runtime-failure' : 'runtime-diagnostic'"
+              >{{ fact.failureReason }}</span>
               <span>{{ t('superAdmin.market.pendingRemoveHint', { service: 'data-engine' }) }}</span>
             </div>
           </el-alert>
@@ -1404,10 +1460,17 @@ function localeList(values: readonly string[]): string {
                   <span v-if="row.runtimeFact.loadedVersion" class="mono-value">{{ row.runtimeFact.loadedVersion }}</span>
                   <span v-else class="cell-placeholder">—</span>
                 </div>
-                <div v-if="row.runtimeFact.runtimeStatus === 'failed' && row.runtimeFact.failureReason" class="runtime-failure" data-test="runtime-failure">
+                <div
+                  v-if="row.runtimeFact.failureReason"
+                  :class="row.runtimeFact.runtimeStatus === 'failed' ? 'runtime-failure' : 'runtime-diagnostic'"
+                  :data-test="row.runtimeFact.runtimeStatus === 'failed' ? 'runtime-failure' : 'runtime-diagnostic'"
+                >
                   {{ row.runtimeFact.failureReason }}
                 </div>
                 <div class="runtime-meta">
+                  <span v-if="row.runtimeFact.loadedMarketId" class="mono-value">
+                    {{ t('superAdmin.market.runtimeLoadedMarketId', { id: row.runtimeFact.loadedMarketId }) }}
+                  </span>
                   <span v-if="row.runtimeFact.jarName && !usesDiskPluginMetadata(row.runtimeFact)">{{ t('superAdmin.market.runtimeJar', { name: row.runtimeFact.jarName }) }}</span>
                   <span v-if="row.runtimeFact.loadedChecksum" class="mono-value">{{ t('superAdmin.market.runtimeChecksum', { checksum: row.runtimeFact.loadedChecksum }) }}</span>
                   <span v-if="(row.runtimeFact.declaredApiVersion || row.runtimeFact.expectedApiVersion) && !usesDiskPluginMetadata(row.runtimeFact)">
@@ -1441,6 +1504,9 @@ function localeList(values: readonly string[]): string {
                 <el-tag size="small" :type="pendingStatusTagType(row.runtimeFact.pendingStatus)" effect="plain">
                   {{ pendingStatusLabel(row.runtimeFact.pendingStatus) }}
                 </el-tag>
+                <span v-if="row.runtimeFact.diskMarketId" class="mono-value">
+                  {{ t('superAdmin.market.pendingDiskMarketId', { id: row.runtimeFact.diskMarketId }) }}
+                </span>
                 <span v-if="row.runtimeFact.pendingStatus !== 'active' && row.runtimeFact.diskVersion" class="cell-subtitle">
                   {{ t('superAdmin.market.pendingDiskVersion', { version: row.runtimeFact.diskVersion }) }}
                 </span>
@@ -2080,6 +2146,11 @@ function localeList(values: readonly string[]): string {
   text-decoration: underline;
 }
 
+.guidance-verify-text {
+  color: var(--el-text-color-secondary);
+  overflow-wrap: anywhere;
+}
+
 .market-runtime-alert {
   margin-bottom: 10px;
 }
@@ -2109,12 +2180,20 @@ function localeList(values: readonly string[]): string {
   gap: 6px;
 }
 
-.runtime-failure {
-  color: var(--el-color-danger);
+.runtime-failure,
+.runtime-diagnostic {
   font-size: 12px;
   line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.runtime-failure {
+  color: var(--el-color-danger);
+}
+
+.runtime-diagnostic {
+  color: var(--el-color-warning);
 }
 
 .runtime-meta {

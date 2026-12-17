@@ -2,6 +2,7 @@ import { defineComponent, h } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ElMessage } from "element-plus";
+import { createMemoryHistory, createRouter, RouterLink } from "vue-router";
 import { providePageActions } from "@ontomato/platform-shell";
 import SuperAdminMarket from "../SuperAdminMarket.vue";
 import { PlatformHttpError } from "../../api";
@@ -258,9 +259,21 @@ const MarketHarness = defineComponent({
 const wrappers: Array<{ unmount(): void }> = [];
 
 async function mountPage() {
+  const blankRoute = Object.assign(() => h("div"), { displayName: "BlankRoute" });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/", component: blankRoute },
+      { path: "/super-admin", component: blankRoute },
+    ],
+  });
+  const globalOptions = platformAdminGlobal(adminApi, { i18n });
   const wrapper = mount(MarketHarness, {
     attachTo: document.body,
-    global: platformAdminGlobal(adminApi, { i18n }),
+    global: {
+      ...globalOptions,
+      plugins: [...globalOptions.plugins, router],
+    },
   });
   wrappers.push(wrapper);
   await flushPromises();
@@ -405,6 +418,81 @@ async function clickAdoptAsset(labelPart: string): Promise<void> {
     .find(item => item.textContent?.includes(labelPart));
   expect(row).toBeTruthy();
   row!.click();
+  await flushPromises();
+}
+
+function javaPluginGuidance(message: string) {
+  return {
+    message,
+    settingsPath: "Super Admin → Identity Plugins",
+    targets: [],
+    restartService: "data-engine",
+    restartHint: "Restart data-engine before using the plugin.",
+    steps: ["Restart data-engine"],
+    verifyPath: "/super-admin?section=identity-plugins",
+  };
+}
+
+function useIdentityInstallationState(initialPlugins: unknown[]) {
+  let plugins = initialPlugins;
+  let installed: unknown[] = [identityInstallation];
+  let runtimeOverrides: Record<string, unknown> = {};
+  adminApi.getMarketDeploymentInstallations.mockImplementation(
+    async () => installationsPayload(installed, plugins, runtimeOverrides),
+  );
+  return {
+    setPlugins(next: unknown[]) { plugins = next; },
+    setInstalled(next: unknown[]) { installed = next; },
+    setRuntimeOverrides(next: Record<string, unknown>) { runtimeOverrides = next; },
+  };
+}
+
+async function performCatalogInstallWithGuidance(message: string): Promise<void> {
+  adminApi.applyMarketDeploymentSource.mockResolvedValue({
+    completed: [{
+      installation: { ...identityInstallation, version: "1.1.0" },
+      restartRequired: true,
+      guidance: javaPluginGuidance(message),
+    }],
+  });
+  document.querySelector<HTMLElement>(".market-catalog-table .el-table__row")!.click();
+  await flushPromises();
+  await clickButton(t("superAdmin.market.install"));
+  await clickButton(t("superAdmin.market.confirmInstall"));
+}
+
+function pendingEnableIdentityFact() {
+  return runtimeFact({
+    instanceId: identityInstanceId,
+    runtimeStatus: "not_found",
+    nativeStatus: "NOT_FOUND",
+    loadedMarketId: undefined,
+    loadedVersion: undefined,
+    loadedChecksum: undefined,
+    capabilities: undefined,
+    pendingStatus: "pending_enable",
+    diskVersion: "1.1.0",
+    diskChecksum: "sha256:pending",
+    restartRequired: true,
+  });
+}
+
+function pendingRemoveIdentityFact() {
+  return runtimeFact({
+    instanceId: undefined,
+    loadedVersion: "1.1.0",
+    loadedChecksum: "sha256:loaded",
+    pendingStatus: "pending_remove",
+    diskPresent: false,
+    diskMarketId: undefined,
+    diskVersion: undefined,
+    diskChecksum: undefined,
+    restartRequired: true,
+  });
+}
+
+async function clickRefreshAction(): Promise<void> {
+  document.querySelector<HTMLButtonElement>(".test-action-refresh")!.click();
   await flushPromises();
 }
 
@@ -615,6 +703,33 @@ describe("super admin deployment market", () => {
     expect(elementByButtonText(t("superAdmin.market.confirmUninstall")).disabled).toBe(true);
   });
 
+  it("keeps uninstall blocker details when the server returns issues without impacts", async () => {
+    adminApi.uninstallMarketDeploymentInstallation.mockRejectedValue(new PlatformHttpError(
+      "Data adapter is in use",
+      409,
+      "OBJECT_IN_USE",
+      {
+        issues: [{
+          code: "OBJECT_IN_USE",
+          message: "A data source added after preflight still uses this adapter",
+          reference: "Warehouse production",
+          resolution: "Remove or reassign the data source before uninstalling.",
+        }],
+      },
+    ));
+    await mountPage();
+    await clickInstalledTab();
+    await clickButton(t("superAdmin.market.uninstall"));
+    expect(elementByButtonText(t("superAdmin.market.confirmUninstall")).disabled).toBe(false);
+
+    await clickButton(t("superAdmin.market.confirmUninstall"));
+
+    expect(document.body.textContent).toContain("A data source added after preflight still uses this adapter");
+    expect(document.body.textContent).toContain("Warehouse production");
+    expect(document.body.textContent).toContain("Remove or reassign the data source before uninstalling.");
+    expect(elementByButtonText(t("superAdmin.market.confirmUninstall")).disabled).toBe(true);
+  });
+
   it("renders status-only HTTP failures through localized copy", async () => {
     adminApi.getMarketDeploymentSources.mockRejectedValue(
       new PlatformHttpError("", 502, null),
@@ -676,6 +791,75 @@ describe("super admin deployment market", () => {
     expect(adminApi.applyMarketDeploymentAdopt).not.toHaveBeenCalled();
   });
 
+  it("restores the adoption verification button and discards the stale result when the asset changes", async () => {
+    let resolvePreflight: ((value: unknown) => void) | undefined;
+    adminApi.preflightMarketDeploymentAdopt.mockImplementationOnce(() => new Promise(resolve => {
+      resolvePreflight = resolve;
+    }));
+    adminApi.getMarketDeploymentAdoptable.mockResolvedValue({
+      assets: [
+        { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
+        { kind: "component-package", assetId: "@example/charts-copy", label: "Second charts", version: "1.0.0" },
+      ],
+    });
+    await mountPage();
+    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
+    await flushPromises();
+    await clickAdoptAsset("Local charts");
+    await chooseAdoptCoordinate("Charts 1.1.0");
+
+    await clickButton(t("superAdmin.market.verifyAdoption"));
+    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(true);
+    await clickAdoptAsset("Second charts");
+    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(false);
+
+    resolvePreflight?.({
+      ok: true,
+      asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
+      artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
+      issues: [],
+      impacts: [],
+    });
+    await flushPromises();
+    expect(document.body.textContent).not.toContain(t("superAdmin.market.adoptVerified"));
+
+    await chooseAdoptCoordinate("Charts 1.1.0");
+    await clickButton(t("superAdmin.market.verifyAdoption"));
+    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledTimes(2);
+    expect(document.body.textContent).toContain(t("superAdmin.market.adoptVerified"));
+  });
+
+  it("restores the adoption verification button and discards the stale result when the verification method changes", async () => {
+    let resolvePreflight: ((value: unknown) => void) | undefined;
+    adminApi.preflightMarketDeploymentAdopt.mockImplementationOnce(() => new Promise(resolve => {
+      resolvePreflight = resolve;
+    }));
+    await mountPage();
+    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
+    await flushPromises();
+    await clickAdoptAsset("Local charts");
+    await chooseAdoptCoordinate("Charts 1.1.0");
+
+    await clickButton(t("superAdmin.market.verifyAdoption"));
+    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(true);
+    const fileMode = [...document.querySelectorAll<HTMLElement>(".adopt-form .el-radio-button")]
+      .find(item => item.textContent?.trim() === t("superAdmin.market.verifyFromFile"));
+    fileMode!.click();
+    await flushPromises();
+    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(false);
+
+    resolvePreflight?.({
+      ok: true,
+      asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
+      artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
+      issues: [],
+      impacts: [],
+    });
+    await flushPromises();
+    expect(document.body.textContent).not.toContain(t("superAdmin.market.adoptVerified"));
+    expect(elementByButtonText(t("superAdmin.market.confirmAdopt")).disabled).toBe(true);
+  });
+
   it("adopts a local component package after uploaded ZIP verification", async () => {
     await mountPage();
     document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
@@ -735,6 +919,7 @@ describe("super admin deployment market", () => {
   });
 
   it("shows loaded and on-disk versions separately for a pending replacement", async () => {
+    const replacementMarketId = "example:data-adapter:columnar-connectors";
     const fact = runtimeFact({
       kind: "data-adapter",
       pluginId: "warehouse-connectors",
@@ -746,7 +931,7 @@ describe("super admin deployment market", () => {
       capabilities: undefined,
       adapterTypes: ["postgresql", "mysql"],
       pendingStatus: "pending_replace",
-      diskMarketId: adapterId,
+      diskMarketId: replacementMarketId,
       diskVersion: "1.1.0",
       diskChecksum: "sha256:new",
       restartRequired: true,
@@ -764,7 +949,10 @@ describe("super admin deployment market", () => {
     expect(runtimeCell!.textContent).toContain("1.0.0");
     expect(runtimeCell!.textContent).toContain("postgresql");
     expect(runtimeCell!.textContent).toContain("mysql");
+    expect(runtimeCell!.textContent).toContain(t("superAdmin.market.runtimeLoadedMarketId", { id: adapterId }));
+    expect(runtimeCell!.textContent).not.toContain(replacementMarketId);
     expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingStatusPendingReplace"));
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskMarketId", { id: replacementMarketId }));
     expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskVersion", { version: "1.1.0" }));
     expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskChecksum", { checksum: "sha256:new" }));
     expect(pendingCell!.textContent).toContain(t("superAdmin.market.restartRequiredForService", { service: "data-engine" }));
@@ -801,6 +989,33 @@ describe("super admin deployment market", () => {
     expect(pendingCell!.textContent).toContain("campus-cas-1.1.0.jar");
     expect(pendingCell!.textContent).toContain("Declared API 1 · expected 1");
     expect(pendingCell!.textContent).toContain(t("superAdmin.market.restartRequiredForService", { service: "data-engine" }));
+  });
+
+  it("shows non-failed runtime diagnostics such as a missing plugin JAR", async () => {
+    const fact = runtimeFact({
+      runtimeStatus: "not_found",
+      nativeStatus: "MISSING",
+      loadedMarketId: undefined,
+      loadedVersion: undefined,
+      loadedChecksum: undefined,
+      jarName: undefined,
+      capabilities: undefined,
+      failureReason: "No identity plugin JAR found in backend_data/identity-plugins/campus-cas",
+      pendingStatus: "active",
+      restartRequired: false,
+    });
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload([identityInstallation], [fact]),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    const runtimeCell = document.querySelector('[data-test="runtime-fact-identity-plugin:campus-cas"]');
+    expect(runtimeCell!.textContent).toContain(t("superAdmin.market.runtimeStatusNotFound"));
+    expect(runtimeCell!.textContent).toContain("No identity plugin JAR found in backend_data/identity-plugins/campus-cas");
+    expect(runtimeCell!.querySelector('[data-test="runtime-diagnostic"]')).toBeTruthy();
+    expect(runtimeCell!.querySelector('[data-test="runtime-failure"]')).toBeNull();
   });
 
   it("keeps a post-uninstall pending removal remnant visible in the installed view", async () => {
@@ -874,7 +1089,7 @@ describe("super admin deployment market", () => {
       }],
     });
 
-    await mountPage();
+    const wrapper = await mountPage();
     document.querySelector<HTMLElement>(".market-catalog-table .el-table__row")!.click();
     await flushPromises();
     await clickButton(t("superAdmin.market.install"));
@@ -891,8 +1106,40 @@ describe("super admin deployment market", () => {
     expect(guidance!.textContent).toContain("Register the plugin in YAML");
     expect(guidance!.textContent).toContain(configSnippet);
     expect(guidance!.querySelector('button[aria-label="Copy example configuration"]')).toBeTruthy();
-    expect(guidance!.querySelector<HTMLAnchorElement>("a.guidance-verify-link")?.getAttribute("href"))
-      .toBe("/super-admin?section=identity-plugins");
+    const verifyLink = wrapper.findComponent(RouterLink);
+    expect(verifyLink.exists()).toBe(true);
+    expect(verifyLink.props("to")).toBe("/super-admin?section=identity-plugins");
+  });
+
+  it("keeps domain-scoped verification guidance as readable text instead of a dead link", async () => {
+    adminApi.applyMarketDeploymentSource.mockResolvedValue({
+      completed: [{
+        installation: { ...adapterInstallation, version: "2.1.0" },
+        restartRequired: true,
+        guidance: {
+          message: "Restart before configuring the warehouse adapters",
+          settingsPath: "Domain Settings → Data Sources",
+          targets: [],
+          restartService: "data-engine",
+          restartHint: "Restart data-engine before adding a warehouse source.",
+          steps: ["Restart data-engine", "Open Domain Settings → Data Sources"],
+          verifyPath: "/settings/system-config/data-adapters",
+        },
+      }],
+    });
+
+    await mountPage();
+    document.querySelector<HTMLElement>(".market-catalog-table .el-table__row")!.click();
+    await flushPromises();
+    await clickButton(t("superAdmin.market.install"));
+    await clickButton(t("superAdmin.market.confirmInstall"));
+
+    const guidance = document.querySelector('[data-test="post-install-guidance"]');
+    expect(guidance).toBeTruthy();
+    expect(guidance!.querySelector("a.guidance-verify-link")).toBeNull();
+    expect(guidance!.querySelector("a")).toBeNull();
+    expect(guidance!.textContent).toContain("Domain Settings → Data Sources");
+    expect(guidance!.textContent).toContain(t("superAdmin.market.guidanceVerifyManual", { path: "/settings/system-config/data-adapters" }));
   });
 
   it("renders uninstall guidance after a confirmed uninstall", async () => {
@@ -922,6 +1169,99 @@ describe("super admin deployment market", () => {
     expect(guidance!.textContent).toContain("Restart data-engine to unload the plugin.");
     expect(guidance!.querySelector<HTMLAnchorElement>("a.guidance-verify-link")?.getAttribute("href"))
       .toBe("/super-admin?section=identity-plugins");
+  });
+
+  it("replaces an older install guidance notice when the same plugin is uninstalled", async () => {
+    const state = useIdentityInstallationState([pendingEnableIdentityFact()]);
+    adminApi.preflightMarketDeploymentUninstall.mockResolvedValue({ installation: identityInstallation, issues: [], impacts: [] });
+    adminApi.uninstallMarketDeploymentInstallation.mockResolvedValue({
+      instanceId: identityInstanceId,
+      restartRequired: true,
+      guidance: javaPluginGuidance("Uninstall guidance for the same plugin"),
+    });
+
+    await mountPage();
+    await performCatalogInstallWithGuidance("Install guidance for the same plugin");
+    expect(document.body.textContent).toContain("Install guidance for the same plugin");
+
+    await clickInstalledTab();
+    await clickButton(t("superAdmin.market.uninstall"));
+    state.setPlugins([pendingRemoveIdentityFact()]);
+    state.setInstalled([]);
+    await clickButton(t("superAdmin.market.confirmUninstall"));
+
+    expect(document.body.textContent).toContain("Uninstall guidance for the same plugin");
+    expect(document.body.textContent).not.toContain("Install guidance for the same plugin");
+    expect(document.querySelectorAll(".market-guidance-alert")).toHaveLength(1);
+  });
+
+  it("clears an install restart notice after a refresh shows the plugin active", async () => {
+    const state = useIdentityInstallationState([pendingEnableIdentityFact()]);
+    await mountPage();
+    await performCatalogInstallWithGuidance("Install guidance cleared after activation");
+    expect(document.body.textContent).toContain("Install guidance cleared after activation");
+
+    state.setPlugins([runtimeFact({ instanceId: identityInstanceId })]);
+    await clickRefreshAction();
+
+    expect(document.body.textContent).not.toContain("Install guidance cleared after activation");
+    expect(document.querySelector('[data-test="post-install-guidance"]')).toBeNull();
+  });
+
+  it("keeps an install restart notice while runtime facts remain unreadable", async () => {
+    const state = useIdentityInstallationState([pendingEnableIdentityFact()]);
+    await mountPage();
+    await performCatalogInstallWithGuidance("Install guidance kept while unreadable");
+    expect(document.body.textContent).toContain("Install guidance kept while unreadable");
+
+    state.setPlugins([]);
+    state.setRuntimeOverrides({ readable: false, error: "data-engine runtime unavailable" });
+    await clickRefreshAction();
+
+    expect(document.body.textContent).toContain("Install guidance kept while unreadable");
+  });
+
+  it("clears an install restart notice after a refresh shows the plugin failed without pending changes", async () => {
+    const state = useIdentityInstallationState([pendingEnableIdentityFact()]);
+    await mountPage();
+    await performCatalogInstallWithGuidance("Install guidance cleared after failure");
+    expect(document.body.textContent).toContain("Install guidance cleared after failure");
+
+    state.setPlugins([runtimeFact({
+      instanceId: identityInstanceId,
+      runtimeStatus: "failed",
+      failureReason: "entry class failed to initialize",
+      pendingStatus: "active",
+      restartRequired: false,
+    })]);
+    await clickRefreshAction();
+
+    expect(document.body.textContent).not.toContain("Install guidance cleared after failure");
+    expect(document.querySelector('[data-test="post-install-guidance"]')).toBeNull();
+  });
+
+  it("clears an uninstall restart notice after the pending removal fact disappears", async () => {
+    const state = useIdentityInstallationState([pendingEnableIdentityFact()]);
+    adminApi.preflightMarketDeploymentUninstall.mockResolvedValue({ installation: identityInstallation, issues: [], impacts: [] });
+    adminApi.uninstallMarketDeploymentInstallation.mockResolvedValue({
+      instanceId: identityInstanceId,
+      restartRequired: true,
+      guidance: javaPluginGuidance("Uninstall guidance cleared after restart"),
+    });
+
+    await mountPage();
+    await clickInstalledTab();
+    await clickButton(t("superAdmin.market.uninstall"));
+    state.setPlugins([pendingRemoveIdentityFact()]);
+    state.setInstalled([]);
+    await clickButton(t("superAdmin.market.confirmUninstall"));
+    expect(document.body.textContent).toContain("Uninstall guidance cleared after restart");
+
+    state.setPlugins([]);
+    await clickRefreshAction();
+
+    expect(document.body.textContent).not.toContain("Uninstall guidance cleared after restart");
+    expect(document.querySelector('[data-test="post-install-guidance"]')).toBeNull();
   });
 
   it("filters adoptable assets by kind and adopts an identity plugin after catalog verification", async () => {
