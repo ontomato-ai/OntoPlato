@@ -450,6 +450,18 @@ describe("in-place adoption and deployment market HTTP API", () => {
         domainInstallations = [...domainInstallations, record];
         return record;
       }
+      if (endpoint === "/internal/platform/identity-plugins/market/runtime") {
+        return { expectedApiVersion: 1, plugins: [] };
+      }
+      if (endpoint === "/internal/platform/data-adapters/market/runtime") {
+        return { expectedApiVersion: 1, builtInTypes: ["multi", "postgresql"], plugins: [] };
+      }
+      if (endpoint === "/internal/platform/identity-plugins/market/adoptable") {
+        return { assets: [] };
+      }
+      if (endpoint === "/internal/platform/data-adapters/market/adoptable") {
+        return { assets: [] };
+      }
       throw new Error(`Unexpected postStorage call: ${endpoint}`);
     });
   });
@@ -643,7 +655,7 @@ describe("in-place adoption and deployment market HTTP API", () => {
     const catalog = await catalogRes.json() as { items: Array<{ id: string; installSupported: boolean }> };
     expect(catalog.items).toEqual([
       expect.objectContaining({ id: "example:component-package:charts", installSupported: true }),
-      expect.objectContaining({ id: "example:identity-plugin:sso", installSupported: false }),
+      expect.objectContaining({ id: "example:identity-plugin:sso", installSupported: true }),
     ]);
 
     // Download offline bundle for deployment identity plugin (install not yet supported, bundle download works!).

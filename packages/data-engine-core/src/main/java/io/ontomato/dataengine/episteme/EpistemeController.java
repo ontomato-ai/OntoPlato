@@ -356,6 +356,7 @@ public class EpistemeController {
         for (Object item : visible) { var row = JSONObject.from(item); texts.put(row.getString("id"), row.getString("text")); }
         if (raw.stream().anyMatch(row -> !java.util.Objects.equals(row.get("text"), texts.get(row.get("id")))))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The source contains passages outside your permissions");
+        if ("HEAD".equals(request.getMethod())) return ResponseEntity.ok().build();
         byte[] bytes = jdbc.queryForObject("SELECT bytes FROM " + EpistemeSchema.table(access.user().getDomainId(), "episteme_media") + " WHERE id=?", byte[].class, version.getString("media_ref"));
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
             .header("Content-Disposition", org.springframework.http.ContentDisposition.attachment().filename(version.getString("filename"), java.nio.charset.StandardCharsets.UTF_8).build().toString())

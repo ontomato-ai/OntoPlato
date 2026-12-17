@@ -59,8 +59,8 @@ DSL 写法见 ontoplato-query 技能的 DSL 一节。
 ## Praxis 编排脚手架
 
 Action 需要启动或推进 OntoPlato Workflow 时，使用 `query_runtime` 中的 helper；不要写死 Praxis
-地址、端口、域请求头或 caller token。平台注入 `ONTOMATO_PRAXIS_URL` 和当前登录人的
-`ONTOMATO_CALLER_TK`，两者都是运行时凭据，不能声明成 Action 参数或打印。
+地址、端口、域请求头或调用凭据。平台在宿主侧绑定调用者的交互登录令牌或后台 API Key，并向沙箱注入
+`ONTOMATO_PRAXIS_URL` 与当次执行专用的 `ONTOMATO_CALLER_TK` 回调令牌；两者都是运行时凭据，不能声明成 Action 参数或打印。
 
 ```python
 # ontomato-python:2
@@ -209,6 +209,9 @@ Vector helper arguments carry text or fileBase64; they do not reference Java hos
 必须与 Interface 契约一致，且不能包含 `objectKey`。平台会走正常的 Action 执行链路，因此内层 Action 保留
 自己的发布状态、权限、前置条件和冻结写入范围。跨 Action 没有共用事务：后续步骤失败时，先前 Action 已提交的
 外部写入不会自动回滚。
+宿主回调桥会为内层 Action 的 Praxis 调用保留原始调用凭据（交互登录令牌或后台 API Key），但不会把原始凭据
+暴露给 Action 代码。不要手工读取、打印或转发 `ONTOMATO_CALLER_TK` 或调用凭据请求头；`callInterface`
+由宿主侧完成透传。
 
 ```python
 from query_runtime import callInterface

@@ -9,6 +9,7 @@ import { skillMarketOwner } from "../skills/market-owner";
 import { readFirstPublicationOptions } from "../product-governance/authorization";
 import { MarketApplyFailure, MarketInstaller } from "./installer";
 import { javaMarketInstallations, readMarketAccess } from "./installation-store";
+import { dataAdapterMarketOwner, identityPluginMarketOwner, readJavaPluginRuntimes } from "./java-plugin-owners";
 import { marketText } from "./text";
 import { describeMarketPrepare, marketDraftRequest, selectedMarketRoot } from "./panel-forms";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
@@ -24,6 +25,8 @@ const marketOwners = new Map<MarketKind, MarketOwner>([
   ["application", applicationMarketOwner],
   ["component-package", componentPackageMarketOwner],
   ["skill", skillMarketOwner],
+  ["identity-plugin", identityPluginMarketOwner],
+  ["data-adapter", dataAdapterMarketOwner],
 ]);
 export const marketInstaller = new MarketInstaller(marketOwners, javaMarketInstallations, () => readBuildInfo().version);
 
@@ -46,6 +49,49 @@ export async function readMarketInventory(credentials: AssistantCredentials) {
     ? await readFirstPublicationOptions(credentials)
     : null;
   return { ...access, firstPublicationOptions };
+}
+
+function isBackendUnavailableForDeploymentInventory(error: unknown): boolean {
+  if (error instanceof HttpError) {
+    return error.status === 502 || error.status === 503 || error.status === 504;
+  }
+  return true;
+}
+
+export async function readDeploymentMarketInventory(
+  credentials: AssistantCredentials,
+  options: { deploymentAuthorized?: boolean } = {},
+) {
+  let inventory: Awaited<ReturnType<typeof readMarketInventory>>;
+  try {
+    inventory = await readMarketInventory(credentials);
+  } catch (error) {
+    if (
+      options.deploymentAuthorized === true
+      && credentials.executionKind !== "preview"
+      && isBackendUnavailableForDeploymentInventory(error)
+    ) {
+      const unavailableMessage = marketText(credentials.locale, "pluginRuntimeUnavailable");
+      return {
+        canRead: true,
+        canChange: false,
+        scope: { kind: "deployment" as const },
+        installations: null,
+        firstPublicationOptions: null,
+        pluginRuntime: {
+          readable: false,
+          error: unavailableMessage,
+          plugins: [],
+        },
+      };
+    }
+    throw error;
+  }
+  if (!inventory.canRead || inventory.scope.kind !== "deployment" || inventory.installations === null) {
+    return inventory;
+  }
+  const pluginRuntime = await readJavaPluginRuntimes(credentials, inventory.installations);
+  return { ...inventory, pluginRuntime };
 }
 
 export const marketChangeRefusal = { reason: "Market changes require market.change" };

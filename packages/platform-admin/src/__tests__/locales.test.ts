@@ -42,6 +42,7 @@ describe("platform administration locales", () => {
       "superAdmin.identityPlugins.statusIncompatible",
       "superAdmin.identityPlugins.statusFailed",
       "superAdmin.identityPlugins.statusMissing",
+      "superAdmin.identityPlugins.statusNotFound",
       "superAdmin.identityPlugins.pluginDir",
       "superAdmin.identityPlugins.jarName",
       "superAdmin.identityPlugins.declaredApiVersion",

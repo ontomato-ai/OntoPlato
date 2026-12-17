@@ -121,7 +121,7 @@ export class MarketInstaller {
       throw new HttpError(409, marketText(actor.credentials.locale, "uninstallPreflightBlocked"),
         "MARKET_PREFLIGHT_BLOCKED", { installation: context.installation, ...check });
     }
-    const { restartRequired } = await owner.uninstall(context);
+    const { restartRequired, guidance } = await owner.uninstall(context);
     if (owner.recording === "after-owner") {
       try {
         await this.storage.delete(actor.credentials, instanceId);
@@ -130,7 +130,7 @@ export class MarketInstaller {
         throw new MarketApplyFailure([], { id, version }, true, cause);
       }
     }
-    return { instanceId, restartRequired };
+    return { instanceId, restartRequired, ...(guidance && { guidance }) };
   }
 
   private async uninstallContext(actor: MarketActor, instanceId: string): Promise<{

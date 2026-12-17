@@ -3,6 +3,8 @@
 import argparse
 import base64
 import csv
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import os
@@ -119,7 +121,7 @@ def pdf_images(path, temporary, text_pages):
         return {}
     prefix = Path(temporary).resolve() / "layout"
     layout = ET.fromstring(run(["pdftohtml", "-q", "-xml", "-stdout", "-zoom", "1", "-noroundcoord", str(path), str(prefix)]))
-    images, recognized, budget, media_budget = {}, {}, MAX_EMBEDDED_IMAGE_OCR, 8
+    images, sources, locations = {}, {}, []
     for page in layout.findall("page"):
         number = int(page.attrib["number"])
         if number not in text_pages:
@@ -129,17 +131,25 @@ def pdf_images(path, temporary, text_pages):
             source = Path(node.attrib["src"]).resolve()
             if width <= 0 or height <= 0 or source.parent != prefix.parent or not source.name.startswith("layout-"):
                 continue
-            text = ""
-            if budget and width >= 40 and height >= 12 and source.is_file() and source.stat().st_size <= MAX_BYTES:
-                if source not in recognized:
-                    budget -= 1
-                    recognized[source] = "\n".join(item["text"] for item in ocr(source))
-                text = recognized[source]
-            location = {"kind": "pdf", "page": number, "bbox": [x, y, x + width, y + height], "unit": "point", "ocr": bool(text)}
-            item = image_block(text, location, source if media_budget and width >= 40 and height >= 12 else None)
-            if "image" in item:
-                media_budget -= 1
-            images.setdefault(number, []).append(item)
+            digest = None
+            if width >= 40 and height >= 12 and source.is_file() and source.stat().st_size <= MAX_BYTES:
+                digest = hashlib.sha256(source.read_bytes()).hexdigest()
+                if digest not in sources and len(sources) < MAX_EMBEDDED_IMAGE_OCR:
+                    sources[digest] = source
+            locations.append((number, x, y, width, height, source, digest))
+    # Bound OCR concurrency and reuse identical embedded content without changing page order.
+    def recognize(source):
+        return "\n".join(item["text"] for item in ocr(source))
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        recognized = dict(zip(sources, workers.map(recognize, sources.values())))
+    media_budget = 8
+    for number, x, y, width, height, source, digest in locations:
+        text = recognized.get(digest, "")
+        location = {"kind": "pdf", "page": number, "bbox": [x, y, x + width, y + height], "unit": "point", "ocr": bool(text)}
+        item = image_block(text, location, source if media_budget and width >= 40 and height >= 12 else None)
+        if "image" in item:
+            media_budget -= 1
+        images.setdefault(number, []).append(item)
     return images
 
 
@@ -476,7 +486,7 @@ def attach_layout(blocks, rendered):
             item["location"].update({key: match["location"][key] for key in ["page", "bbox", "unit"]})
 
 
-def parse(path, name):
+def parse(path, name, prepared_pdf=None):
     if path.stat().st_size > MAX_BYTES:
         raise ValueError("PARSER_FILE_LIMIT")
     extension = Path(name).suffix.lower()
@@ -488,7 +498,7 @@ def parse(path, name):
             blocks.append(image_block("", {"kind": "source", "path": "image/1", "page": 1}, path))
         elif extension in {".docx", ".pptx", ".xlsx"}:
             blocks, pages = office(path, extension)
-            rendered, pages = pdf(office_pdf(path, temporary), temporary)
+            rendered, pages = pdf(prepared_pdf or office_pdf(path, temporary), temporary)
             if extension != ".xlsx":
                 attach_layout(blocks, rendered)
             blocks.extend(item for item in rendered if item["kind"] == "image")
@@ -498,7 +508,7 @@ def parse(path, name):
                  "--headless", "--convert-to", modern[1:], "--outdir", temporary, str(path.resolve())], timeout=OFFICE_TIMEOUT_SECONDS)
             converted = Path(temporary) / (path.stem + modern)
             blocks, pages = office(converted, modern)
-            rendered, pages = pdf(office_pdf(path, temporary), temporary)
+            rendered, pages = pdf(prepared_pdf or office_pdf(path, temporary), temporary)
             if modern != ".xlsx":
                 attach_layout(blocks, rendered)
             blocks.extend(item for item in rendered if item["kind"] == "image")
@@ -526,9 +536,10 @@ def main():
     arguments = argparse.ArgumentParser()
     arguments.add_argument("path")
     arguments.add_argument("--name", required=True)
+    arguments.add_argument("--prepared-pdf")
     options = arguments.parse_args()
     try:
-        print(json.dumps(parse(Path(options.path), options.name), ensure_ascii=False))
+        print(json.dumps(parse(Path(options.path), options.name, Path(options.prepared_pdf) if options.prepared_pdf else None), ensure_ascii=False))
     except Exception as error:
         print(json.dumps({"error": str(error)[:300]}))
         raise SystemExit(1) from error

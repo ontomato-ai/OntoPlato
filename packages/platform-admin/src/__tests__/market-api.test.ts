@@ -155,4 +155,84 @@ describe("deployment market API client", () => {
     expect(adopt[0]).toBe("/api/market/deployment/adopt/preflight");
     expect((adopt[1].headers as Record<string, string>)["Content-Type"]).toBe("application/json");
   });
+
+  it("preserves Java plugin runtime facts in the installations response", async () => {
+    const pluginRuntime = {
+      readable: true,
+      plugins: [{
+        kind: "identity-plugin",
+        pluginId: "campus-cas",
+        instanceId: "00000000-4000-8000-8000-000000000003",
+        marketId: "example:identity-plugin:cas-sso",
+        runtimeStatus: "failed",
+        loadedVersion: "1.0.0",
+        loadedChecksum: "sha256:live",
+        jarName: "campus-cas-1.0.0.jar",
+        declaredApiVersion: "1",
+        expectedApiVersion: 1,
+        failureReason: "entry class failed to initialize",
+        capabilities: ["redirect"],
+        pendingStatus: "active",
+        diskPresent: true,
+        diskVersion: "1.0.0",
+        restartRequired: false,
+      }],
+    };
+    const fetchMock = vi.fn(async () => jsonResponse({
+      canRead: true,
+      canChange: true,
+      scope: { kind: "deployment" },
+      installations: [],
+      pluginRuntime,
+      firstPublicationOptions: null,
+    }));
+    const api = harness(fetchMock);
+
+    const result = await api.getMarketDeploymentInstallations();
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe("/api/market/deployment/installations");
+    expect(result.pluginRuntime).toEqual(pluginRuntime);
+  });
+
+  it("preserves identity plugin artifact metadata and pending status", async () => {
+    const row = {
+      id: "campus-cas",
+      artifactVersion: "1.2.0+market.3",
+      artifactChecksum: "sha256:artifact-checksum",
+      pendingStatus: "pending_replace",
+    };
+    const fetchMock = vi.fn(async () => jsonResponse({ success: true, data: [row] }));
+    const api = harness(fetchMock);
+
+    const result = await api.listIdentityPlugins();
+
+    expect(result.data?.[0]).toMatchObject(row);
+  });
+
+  it("serializes Java plugin adoption kinds in JSON and multipart verification requests", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({}));
+    const api = harness(fetchMock);
+    const zip = new File([new Uint8Array([1])], "warehouse-connectors.zip", { type: "application/zip" });
+
+    await api.preflightMarketDeploymentAdopt({
+      kind: "identity-plugin",
+      assetId: "campus-cas",
+      source: { source: "public", id: "example:identity-plugin:cas-sso", version: "2.0.0" },
+    });
+    await api.preflightMarketDeploymentAdopt({
+      kind: "data-adapter",
+      assetId: "warehouse-connectors",
+    }, zip);
+
+    const jsonCall = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(jsonCall[0]).toBe("/api/market/deployment/adopt/preflight");
+    expect(JSON.parse(String(jsonCall[1].body))).toMatchObject({ kind: "identity-plugin", assetId: "campus-cas" });
+    const multipartCall = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    const form = multipartCall[1].body as FormData;
+    expect(multipartCall[1].body).toBeInstanceOf(FormData);
+    expect(JSON.parse(String(form.get("request")))).toMatchObject({ kind: "data-adapter", assetId: "warehouse-connectors" });
+    expect((form.getAll("packages")[0] as File).name).toBe("warehouse-connectors.zip");
+  });
+
 });

@@ -49,20 +49,53 @@ const scopeKey = (scope: Scope, id: string) =>
   canonical([scope.hostId, scope.domainId, id]);
 
 const CALLBACK_HEADERS = ["accept", "accept-language", "content-type", "idempotency-key", "x-correlation-id"] as const;
-const PRAXIS_HEADERS = [...CALLBACK_HEADERS, "authorization", "tk", "x-ontomato-domain-id",
+const PRAXIS_HEADERS = [...CALLBACK_HEADERS, "x-ontomato-domain-id",
   "x-ontomato-run-id", "x-ontomato-session-id"] as const;
+const CALLER_TOKEN_HEADER = "x-ontomato-caller-token";
+const CALLER_APIKEY_HEADER = "x-ontomato-caller-apikey";
+const INTERFACE_CALL_SUFFIX = "/writeFunctionOperation/callInterface";
 
-/** Only the host knows the upstream grant. Each worker gets a per-execution local token. */
+type PraxisCredential =
+  | { kind: "token"; value: string }
+  | { kind: "apiKey"; value: string };
+
+/** Only the host knows upstream grants and caller credentials. Each worker gets per-execution local tokens. */
 export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks" | "environment">, runId: string) {
-  const { ONTOMATO_TK: grant, ...secrets } = request.environment.secrets;
+  const {
+    ONTOMATO_TK: grant,
+    ONTOMATO_CALLER_TK: rawCallerToken,
+    ONTOMATO_CALLER_APIKEY: rawCallerApiKey,
+    ...secrets
+  } = request.environment.secrets;
+  const callerToken = rawCallerToken?.trim() || undefined;
+  const callerApiKey = rawCallerApiKey?.trim() || undefined;
+  if (callerToken && callerApiKey) {
+    throw new RuntimeError(
+      400,
+      "CONFLICTING_CALLER_CREDENTIALS",
+      "ONTOMATO_CALLER_TK and ONTOMATO_CALLER_APIKEY cannot both be supplied",
+    );
+  }
   const environment = { ...request.environment.values, ...secrets };
   delete environment.ONTOMATO_ONTOLOGY_URL;
   delete environment.ONTOMATO_TK;
+  delete environment.ONTOMATO_PRAXIS_URL;
+  delete environment.ONTOMATO_CALLER_TK;
+  delete environment.ONTOMATO_CALLER_APIKEY;
   const ontology = request.callbacks?.ontology && grant
     ? { baseUrl: request.callbacks.ontology, grant, runId, localToken: randomUUID() }
     : undefined;
   if (ontology) environment.ONTOMATO_TK = ontology.localToken;
-  return { environment, callbacks: { ontology, praxis: request.callbacks?.praxis } };
+  const credential: PraxisCredential | undefined = callerToken
+    ? { kind: "token", value: callerToken }
+    : callerApiKey
+      ? { kind: "apiKey", value: callerApiKey }
+      : undefined;
+  const praxis = request.callbacks?.praxis && credential
+    ? { baseUrl: request.callbacks.praxis, credential, localToken: randomUUID() }
+    : undefined;
+  if (praxis) environment.ONTOMATO_CALLER_TK = praxis.localToken;
+  return { environment, callbacks: { ontology, praxis, callerCredential: ontology ? credential : undefined } };
 }
 
 type CodeCallbacks = ReturnType<typeof bindCodeCallbacks>["callbacks"];
@@ -118,6 +151,7 @@ async function handleCodeCallback(
   const incomingUrl = new URL(req.url || "/", "http://127.0.0.1");
   let baseUrl: string | undefined;
   let ontology: CodeCallbacks["ontology"];
+  let praxis: CodeCallbacks["praxis"];
   let suffix = "";
   if (incomingUrl.pathname === "/ontology" || incomingUrl.pathname.startsWith("/ontology/")) {
     ontology = callbacks.ontology;
@@ -129,7 +163,13 @@ async function handleCodeCallback(
     baseUrl = ontology.baseUrl;
     suffix = incomingUrl.pathname.slice("/ontology".length) || "/";
   } else if (incomingUrl.pathname === "/praxis" || incomingUrl.pathname.startsWith("/praxis/")) {
-    baseUrl = callbacks.praxis;
+    praxis = callbacks.praxis;
+    if (!praxis || req.headers.tk !== praxis.localToken) {
+      res.writeHead(403);
+      res.end("A local execution credential is required");
+      return;
+    }
+    baseUrl = praxis.baseUrl;
     suffix = incomingUrl.pathname.slice("/praxis".length) || "/";
   }
   if (!baseUrl) {
@@ -156,6 +196,20 @@ async function handleCodeCallback(
   if (ontology) {
     headers.set("tk", ontology.grant);
     headers.set("X-Ontomato-Run-Id", ontology.runId);
+    if (callbacks.callerCredential && suffix === INTERFACE_CALL_SUFFIX) {
+      if (callbacks.callerCredential.kind === "token") {
+        headers.set(CALLER_TOKEN_HEADER, callbacks.callerCredential.value);
+      } else {
+        headers.set(CALLER_APIKEY_HEADER, callbacks.callerCredential.value);
+      }
+    }
+  } else if (praxis) {
+    if (praxis.credential.kind === "token") {
+      headers.set("tk", praxis.credential.value);
+      headers.set("authorization", "Bearer " + praxis.credential.value);
+    } else {
+      headers.set("x-api-key", praxis.credential.value);
+    }
   }
   const body = await readRequestBody(req);
   const client = new AbortController();
@@ -622,7 +676,11 @@ export class CodeExecutor {
         execution.errorMessage = "Execution workspace cleanup failed";
       }
     }
-    const secretValues = [...Object.values(request.environment.secrets), callbacks.ontology?.localToken]
+    const secretValues = [
+      ...Object.values(request.environment.secrets),
+      callbacks.ontology?.localToken,
+      callbacks.praxis?.localToken,
+    ]
       .filter((value): value is string => typeof value === "string" && value.length > 0)
       .sort((left, right) => right.length - left.length);
     for (const [name, text] of Object.entries(outputs))

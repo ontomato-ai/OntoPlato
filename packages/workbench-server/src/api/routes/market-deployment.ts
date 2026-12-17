@@ -19,7 +19,7 @@ import { MARKET_PACKAGE_BYTE_LIMIT, marketPlatformCore } from "../../services/ma
 import { marketSourcesAvailability, type MarketSourceFetchDeps } from "../../services/market/sources";
 import {
   applyMarket, inspectMarketArchives, marketError, marketReaderAccess, preflightMarket,
-  preflightMarketUninstall, readMarketInventory, uninstallFromMarket, type MarketCaller,
+  preflightMarketUninstall, readDeploymentMarketInventory, uninstallFromMarket, type MarketCaller,
 } from "../../services/market/use-cases";
 import { HttpError } from "../../utils/errors";
 import { credentialsFromRequest, type AuthenticatedRequest } from "../../utils/request-identity";
@@ -179,7 +179,9 @@ export function createDeploymentMarketRouter(deps: MarketSourceFetchDeps = {}) {
   }));
 
   router.get(MARKET_DEPLOYMENT_ROUTES.installations, handle(async ({ credentials }, _req, res) => {
-    res.set("Cache-Control", "no-store").json(await readMarketInventory(credentials));
+    res.set("Cache-Control", "no-store").json(
+      await readDeploymentMarketInventory(credentials, { deploymentAuthorized: true }),
+    );
   }));
 
   router.post(MARKET_DEPLOYMENT_ROUTES.inspect, decodeUpload, handle(async (caller, req, res) => {

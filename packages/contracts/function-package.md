@@ -87,6 +87,11 @@ answer = result.get("answer")
   keeps its own execution permission, publication state, preconditions, frozen
   write scope, sandbox/trial target, timeout, and audit; the outer Action cannot
   inherit its write permission.
+- The runtime callback bridge preserves the host-bound caller credential
+  (interactive login token or background API key) for the nested Action's
+  Praxis calls without exposing the credential to Action Python code. Do not
+  read, print, or forward `ONTOMATO_CALLER_TK` or caller credential headers
+  manually; `callInterface` handles this on the host side.
 - Interface Action calls do not share a database transaction. If a later step
   fails, the whole Action returns failure, but external writes already committed
   by an earlier step or nested Action are not rolled back. Make creation flows

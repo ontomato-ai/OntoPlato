@@ -37,6 +37,7 @@ compatibility: Node.js 24+
 - **Interface 查询与调用**：
   - MetricView 不绑定 Interface 方法。纯 DSL 或无参/带参 Python 函数直接把对象节点 `class` 写成 Interface 名；查询按同源实现类展开，需要区分具体对象时投影 `__ontomato_interface`、`__ontomato_class`、`__ontomato_key`。完整 DSL 规则见 `ontoplato-query`。
   - Action 通过 `query_runtime.callInterface(interface_key, action_key, class_name, object_key=None, arguments=None)` 分派 Interface 动作，只能在 Action 执行上下文中调用。签名、参数、权限、递归上限与无共用事务语义见[函数包规范](references/function-package.md#interface-action-dispatch)；具体映射与命令见[动作命令](references/actions.md#作为-interface-动作契约的具体实现)。
+  - `callInterface` 会在宿主回调桥中保留本次交互登录令牌或后台 API Key，供内层 Action 的 Praxis 调用使用；不要从环境变量读取、打印或手工转发 `ONTOMATO_CALLER_TK` 或调用凭据请求头。
   - 准备被 Interface 实现类映射的 Action 时，首参必须为 `objectKey` 且类型为 `TYPE_STRING`（可接受 `None`）；该 Action 必须是写 Action、自动执行审批、不能声明 `TYPE_FILE` 参数，其余参数名称、类型和顺序必须与 Interface `actionDefs` 完全一致。映射关系保存在 ontomap 的 `interfaceImplementations[].actions`，不写在 Action JSON 内。
 
 ## 专用生成会话

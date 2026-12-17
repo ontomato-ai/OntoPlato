@@ -319,7 +319,7 @@ class UnifiedQueryEntryContractTest {
             "interfaceKey": "ILinked", "actionKey": "ensureLinked", "className": "OrderItem",
             "objectKey": None, "arguments": {"targetId": "b-1"},
         }
-        assert dispatched["kwargs"] == {"forward_caller": True}
+        assert dispatched["kwargs"] == {}
         assert result["answer"] == {"objectKey": "created-1"}
         rejects(ValueError, helper.callInterface, "ILinked", "ensureLinked", "OrderItem", None,
                 {"objectKey": "must-not-be-nested"})

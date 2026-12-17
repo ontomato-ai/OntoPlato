@@ -15,7 +15,7 @@
 
 用 `action get <id>` 看解释、试跑和发布状态。写入范围由平台解读，不手填。解释没有覆盖实际写入时，检查代码与 `explanationError`，按需运行 `action re-explain --id <id>`。
 
-定义写法：顶层写 `name`、`description` 与内嵌的 `function`；操作既有对象的动作写 `target: {className, keyParameter}`（`keyParameter` 是 `function.parameters` 里声明为 `TYPE_STRING` 的参数），创建新对象的动作不写 `target`。`function.operation` 为 `OPERATION_WRITE`；函数包按[编写函数包](../SKILL.md#编写函数包)编写，路径不带 `outputs/` 前缀，入参从 `query_runtime.parameters` 读取。编排 Praxis 流程的动作，先读 `ontoplato-workflow-admin` 技能的 `references/praxis-helpers.md`；平台注入的 `ONTOMATO_CALLER_TK` 绝不写入参数、日志、本体对象或返回值。若动作需要访问外部或企业内网 HTTP/HTTPS 服务，必须沿用运行时注入的 `HTTP_PROXY`/`HTTPS_PROXY` 环境变量，严禁在代码中显式关闭代理（例如 `urllib.request.ProxyHandler({})`、`requests` 的 `trust_env=False` 或 `proxies={}`）——沙箱内无直连外网路由且平台不做透明拦截；未限定 HTTP 方法的放行规则按 `CONNECT` 原样转发 HTTPS，代码自带私有 CA（`cafile` / `verify`）校验照常生效。
+定义写法：顶层写 `name`、`description` 与内嵌的 `function`；操作既有对象的动作写 `target: {className, keyParameter}`（`keyParameter` 是 `function.parameters` 里声明为 `TYPE_STRING` 的参数），创建新对象的动作不写 `target`。`function.operation` 为 `OPERATION_WRITE`；函数包按[编写函数包](../SKILL.md#编写函数包)编写，路径不带 `outputs/` 前缀，入参从 `query_runtime.parameters` 读取。编排 Praxis 流程的动作，先读 `ontoplato-workflow-admin` 技能的 `references/praxis-helpers.md`；平台在宿主侧绑定交互登录令牌或后台 API Key，并向沙箱注入当次执行专用的 `ONTOMATO_CALLER_TK` 回调令牌，该令牌和任何原始调用凭据都绝不写入参数、日志、本体对象或返回值。若动作需要访问外部或企业内网 HTTP/HTTPS 服务，必须沿用运行时注入的 `HTTP_PROXY`/`HTTPS_PROXY` 环境变量，严禁在代码中显式关闭代理（例如 `urllib.request.ProxyHandler({})`、`requests` 的 `trust_env=False` 或 `proxies={}`）——沙箱内无直连外网路由且平台不做透明拦截；未限定 HTTP 方法的放行规则按 `CONNECT` 原样转发 HTTPS，代码自带私有 CA（`cafile` / `verify`）校验照常生效。
 
 ## 作为 Interface 动作契约的具体实现
 
@@ -51,6 +51,7 @@ created = result.get("answer")
 - `interface_key`、`action_key`、`class_name` 必须非空，分别对应 Interface 名、`actionDefs` 名和实现类的技术类名。
 - `object_key` 单独传递，类型为字符串或 `None`；`arguments` 只包含除 `objectKey` 之外的契约参数，必须提供全部参数名，不能把 `objectKey` 放进 `arguments`。
 - 平台解析出映射的具体 Action 后，通过正常 Action 执行链路运行；内层 Action 保留自己的执行权限、发布状态、前置条件、冻结写入范围、sandbox/trial 目标、超时和审计，外层 Action 不会自动获得内层写入权限。
+- 宿主回调桥会在内层 Action 的 Praxis 调用中保留原调用凭据（交互登录令牌或后台 API Key），且不会把原始凭据暴露给 Action 代码；不要从环境变量读取、打印或手工转发 `ONTOMATO_CALLER_TK`/凭据请求头。
 - 只允许在 Action 执行上下文中调用，MetricView 与读函数不能调用 `callInterface`。
 - 递归调用环会被拒绝，最多允许 8 层嵌套。
 - 跨 Action 没有共用事务。某一步失败会让整个 Action 返回失败，但此前已经提交的外层或内层写入不会自动回滚；创建型逻辑需要自己保证幂等。

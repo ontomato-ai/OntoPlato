@@ -96,6 +96,7 @@ function pluginStatusLabel(status: string): string {
     INCOMPATIBLE: "superAdmin.identityPlugins.statusIncompatible",
     FAILED: "superAdmin.identityPlugins.statusFailed",
     MISSING: "superAdmin.identityPlugins.statusMissing",
+    NOT_FOUND: "superAdmin.identityPlugins.statusNotFound",
   };
   return t(keys[status] ?? "superAdmin.identityPlugins.statusUnknown");
 }
@@ -123,6 +124,20 @@ function statusTagType(status: string): "success" | "warning" | "danger" | "info
     default:
       return "info";
   }
+}
+
+function pendingStatusLabel(status: NonNullable<IdentityPluginAdminView["pendingStatus"]>): string {
+  const keys = {
+    active: "superAdmin.identityPlugins.pendingActive",
+    pending_enable: "superAdmin.identityPlugins.pendingEnable",
+    pending_replace: "superAdmin.identityPlugins.pendingReplace",
+    pending_remove: "superAdmin.identityPlugins.pendingRemove",
+  } as const;
+  return t(keys[status]);
+}
+
+function pendingStatusTagType(status: NonNullable<IdentityPluginAdminView["pendingStatus"]>): "success" | "warning" {
+  return status === "active" ? "success" : "warning";
 }
 
 function modeLabel(mode: string): string {
@@ -285,6 +300,14 @@ onMounted(loadPlugins);
             <span>{{ t("superAdmin.identityPlugins.jarName", { name: row.jarName || "—" }) }}</span>
             <span>{{ t("superAdmin.identityPlugins.declaredApiVersion", { version: row.declaredApiVersion || "—" }) }}</span>
             <span>{{ t("superAdmin.identityPlugins.expectedApiVersion", { version: row.expectedApiVersion }) }}</span>
+            <span v-if="row.artifactVersion">{{ t("superAdmin.identityPlugins.artifactVersion", { version: row.artifactVersion }) }}</span>
+            <span v-if="row.artifactChecksum" class="artifact-checksum">{{ t("superAdmin.identityPlugins.artifactChecksum", { checksum: row.artifactChecksum }) }}</span>
+            <span v-if="row.pendingStatus" class="pending-status-line">
+              {{ t("superAdmin.identityPlugins.pendingStatus") }}
+              <el-tag size="small" :type="pendingStatusTagType(row.pendingStatus)" effect="plain">
+                {{ pendingStatusLabel(row.pendingStatus) }}
+              </el-tag>
+            </span>
             <template v-if="row.directoryPolicy">
               <span>{{ t("superAdmin.identityPlugins.targetDomains", { count: row.directoryPolicy.targetDomainIds.length }) }}</span>
               <span>{{ t("superAdmin.identityPlugins.cron", { cron: row.directoryPolicy.cron || t("superAdmin.identityPlugins.noSchedule") }) }}</span>
@@ -573,6 +596,17 @@ onMounted(loadPlugins);
 
 .policy-summary > span {
   line-height: 1.55;
+}
+
+.artifact-checksum {
+  overflow-wrap: anywhere;
+}
+
+.pending-status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
 }
 
 .cell-placeholder {

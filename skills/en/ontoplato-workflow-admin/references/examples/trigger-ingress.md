@@ -99,7 +99,7 @@ To let callers who do not sign in (such as agents on other deployments) start on
 ```
 
 - Callers send no `tk` or `X-API-Key` and deliver a CloudEvent to the same address. The platform runs it as `executorId` and answers only `{"id":"<runId>","status":"queued"}`; the run id equals the CloudEvent `id`.
-- Exceeding the per-minute limit returns 429 `RATE_LIMITED`; an event over 64 KB returns 413 `EVENT_TOO_LARGE`. Without `access`, or with `member`, a login token or API Key is still required.
+- Exceeding the per-minute limit returns 429 `RATE_LIMITED`; a request above `ingress.maxEventKiB` (public HTTP only, 1–65536 KiB, default 64) returns 413 `EVENT_TOO_LARGE`. Without `access`, or with `member`, a login token or API Key is still required.
 - Publishing a Trigger without sign-in requires management change permission. Use a member created for this endpoint as the executor and grant it only the minimal role needed to start the target, plus use permission on this Trigger: anonymous callers control only `data` and can do no more than the executor.
 - Model usage is bounded only by the per-minute limit, so put agent steps after a human step (such as claiming); do not let anonymous submissions start an agent directly.
 

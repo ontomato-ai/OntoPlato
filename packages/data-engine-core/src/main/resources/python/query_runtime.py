@@ -15,12 +15,10 @@ parameters = json.loads(Path("parameters.json").read_text(encoding="utf-8")) if 
 identity = json.loads(Path("identity.json").read_text(encoding="utf-8")) if Path("identity.json").exists() else {}
 
 
-def _request(path, body, forward_caller=False, **options):
+def _request(path, body, **options):
     headers = {"Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en")}
     if _token:
         headers["tk"] = _token
-    if forward_caller and os.environ.get("ONTOMATO_CALLER_TK"):
-        headers["X-Ontomato-Caller-Token"] = os.environ["ONTOMATO_CALLER_TK"]
     for _name, _header in (("ONTOMATO_SESSION_ID", "X-Ontomato-Session-Id"), ("ONTOMATO_RUN_ID", "X-Ontomato-Run-Id"), ("ONTOMATO_CORRELATION_ID", "X-Correlation-Id")):
         if os.environ.get(_name):
             headers[_header] = os.environ[_name]
@@ -31,8 +29,8 @@ def _request(path, body, forward_caller=False, **options):
     return response
 
 
-def _call(path, body, forward_caller=False):
-    result = _request(path, body, forward_caller=forward_caller).json()
+def _call(path, body):
+    result = _request(path, body).json()
     if result.get("error") or result.get("success") is False:
         raise RuntimeError(str(result.get("error") or result.get("message")))
     return result
@@ -40,14 +38,13 @@ def _call(path, body, forward_caller=False):
 
 def _praxis_call(method, path, body=None, query=None):
     base = os.environ.get("ONTOMATO_PRAXIS_URL", "").rstrip("/")
-    caller_token = os.environ.get("ONTOMATO_CALLER_TK", "")
+    caller_token = os.environ.get("ONTOMATO_CALLER_TK", "").strip()
     if not base:
         raise RuntimeError("Praxis is unavailable: ONTOMATO_PRAXIS_URL is not configured")
     if not caller_token:
-        raise RuntimeError("Praxis requires a signed-in caller token")
+        raise RuntimeError("Praxis requires a caller credential")
     headers = {
         "Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en"),
-        "Authorization": "Bearer " + caller_token,
         "tk": caller_token,
     }
     domain_id = identity.get("domainId")
@@ -412,7 +409,7 @@ def write_operation(operation, **arguments):
     """Low-level writeFunctionOperation dispatcher; prefer the named helpers."""
     if operation not in ("insert", "update", "delete", "createEdge", "deleteEdge", "appendVector", "updateVector", "deleteVector", "callInterface"):
         raise ValueError("Unsupported write operation")
-    return _call("/writeFunctionOperation/" + operation, arguments, forward_caller=operation == "callInterface")
+    return _call("/writeFunctionOperation/" + operation, arguments)
 
 
 def callInterface(interface_key, action_key, class_name, object_key=None, arguments=None):
@@ -422,6 +419,8 @@ def callInterface(interface_key, action_key, class_name, object_key=None, argume
     mapped by the concrete class and runs it with the same caller, domain and
     sandbox/trial target. The nested Action keeps its own permissions,
     preconditions, publication state and frozen write scope.
+    The runtime callback bridge preserves the host-bound caller credential
+    without exposing it to the Action program.
 
     Args:
         interface_key: Interface name from the ontology model.

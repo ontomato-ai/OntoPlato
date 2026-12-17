@@ -252,13 +252,32 @@ async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource
   }
   let payload = files;
   let prefix = "";
-  if (marketKindOf(pkg.id) === "skill" && !files.has("SKILL.md")) {
+  const kind = marketKindOf(pkg.id);
+  if (kind === "skill" && !files.has("SKILL.md")) {
     const nestedSkillMd = [...files.keys()].filter(entry => /^[^/]+\/SKILL\.md$/u.test(entry));
     if (nestedSkillMd.length === 1) {
       const candidatePrefix = nestedSkillMd[0]!.slice(0, -"SKILL.md".length);
       if ([...files.keys()].every(entry => entry.startsWith(candidatePrefix))) {
         prefix = candidatePrefix;
         payload = new Map([...files].map(([entry, bytes]) => [entry.slice(prefix.length), bytes]));
+      }
+    }
+  } else if (kind === "identity-plugin" || kind === "data-adapter") {
+    const hasTopLevelJar = [...files.keys()].some(entry => !entry.includes("/") && entry.toLowerCase().endsWith(".jar"));
+    if (!hasTopLevelJar) {
+      const firstEntry = [...files.keys()][0];
+      const slash = firstEntry?.indexOf("/") ?? -1;
+      if (slash > 0) {
+        const candidatePrefix = firstEntry!.slice(0, slash + 1);
+        const allInside = [...files.keys()].every(entry => entry.startsWith(candidatePrefix));
+        const hasChildJar = [...files.keys()].some(entry => {
+          const rest = entry.slice(candidatePrefix.length);
+          return !rest.includes("/") && rest.toLowerCase().endsWith(".jar");
+        });
+        if (allInside && hasChildJar) {
+          prefix = candidatePrefix;
+          payload = new Map([...files].map(([entry, bytes]) => [entry.slice(prefix.length), bytes]));
+        }
       }
     }
   }
@@ -291,10 +310,14 @@ export async function stageMarketSource(options: StageMarketOptions): Promise<St
   const platformVersion = options.platformVersion ?? await resolveMarketPlatformVersion();
   const indexes = publicIndex ? [index, publicIndex] : [index];
   for (const { package: pack } of publications) {
+    const kind = pack.manifest.kind;
+    const scope = kind === "identity-plugin" || kind === "data-adapter" || kind === "execution-engine-adapter"
+      ? "deployment"
+      : "domain";
     await planMarketCatalog(indexes, {
       root: { id: pack.manifest.id, version: pack.manifest.version, source },
       platformVersion,
-      scope: "domain",
+      scope,
     });
   }
   const artifacts: StagedMarketArtifact[] = publications.map(({ package: { manifest }, bytes }) => {

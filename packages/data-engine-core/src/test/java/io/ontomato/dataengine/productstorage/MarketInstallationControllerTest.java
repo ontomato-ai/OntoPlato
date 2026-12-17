@@ -169,7 +169,8 @@ class MarketInstallationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(domainInstallation("projection")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MARKET_OWNER_TRANSACTION_REQUIRED"));
-        for (String kind : List.of("PLATFORM_COMPONENT_PACKAGE", "DOMAIN_COMPONENT_PACKAGE", "COMPONENT", "SKILL")) {
+        for (String kind : List.of("PLATFORM_COMPONENT_PACKAGE", "DOMAIN_COMPONENT_PACKAGE", "COMPONENT", "SKILL",
+                "IDENTITY_PLUGIN", "DATA_ADAPTER", "DATA_ADAPTER_TYPE")) {
             requests.perform(post(BASE + "/create").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
                             .contentType(MediaType.APPLICATION_JSON).content(domainInstallation(kind)))
                     .andExpect(status().isConflict())

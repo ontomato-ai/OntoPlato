@@ -48,7 +48,8 @@ public class MarketInstallationStore {
     private static final Set<String> TRANSACTIONAL_PRODUCT_KINDS = Set.of(
             "APPLICATION", "ENTRY", "PANEL", "PROJECTION",
             "COMPONENT_PACKAGE", "PLATFORM_COMPONENT_PACKAGE", "DOMAIN_COMPONENT_PACKAGE",
-            "COMPONENT", "SKILL");
+            "COMPONENT", "SKILL",
+            "IDENTITY_PLUGIN", "DATA_ADAPTER", "DATA_ADAPTER_TYPE");
 
     @Transactional
     public Installation createFromWorkbench(Installation installation) {

@@ -6,6 +6,8 @@ import {
   type MarketInstallation,
   type MarketKind,
   type MarketPlatformUpgradePreflightResponse,
+  type MarketPluginRuntimeFact,
+  type MarketPluginRuntimeReport,
   type MarketScope,
   type MarketSourceState,
   type MarketUpgradeBuiltinHandoff,
@@ -23,6 +25,13 @@ import { readCurrentAppSdkRelease } from "../app-builder/sdk";
 import { inspectMarketComponentPackage } from "../component-packages/market-owner";
 import { inspectMarketSkillPackage } from "../skills/market-owner";
 import { conflictingMarketPackageIds, planMarketCatalog } from "./catalog-plan";
+import { installedJavaPluginId, readJavaPluginRuntimes } from "./java-plugin-owners";
+import {
+  inspectJavaPluginPackage,
+  JAVA_ADAPTER_API_VERSION,
+  JAVA_IDENTITY_API_VERSION,
+  type JavaPluginMarketKind,
+} from "./java-plugin-package";
 import {
   readMarketUpgradeInventory,
   type MarketDeploymentDependencyFact,
@@ -47,6 +56,10 @@ import { hasMarketOwner, marketArchives } from "./use-cases";
 
 export interface MarketUpgradePreflightDeps {
   readInventory?: (credentials: AssistantCredentials) => Promise<MarketUpgradeInventory>;
+  readPluginRuntime?: (
+    credentials: AssistantCredentials,
+    installations: readonly MarketInstallation[],
+  ) => Promise<MarketPluginRuntimeReport>;
   currentVersion?: () => string;
   sourceDeps?: MarketSourceFetchDeps;
   checkApplicationPayload?: (pack: MarketPackage, locale?: string) => Promise<void>;
@@ -108,6 +121,78 @@ async function defaultCheckApplicationPayload(pack: MarketPackage, locale?: stri
   const { manifest: sdk } = await readCurrentAppSdkRelease();
   const application = inspectApplicationPayload(pack.files, sdk, locale);
   validateApplicationInputs(application, pack.manifest.inputs);
+}
+
+function resolveTargetPluginSpiVersion(
+  kind: JavaPluginMarketKind,
+  targetPluginSpi: { identityApiVersion?: number; adapterApiVersion?: number } | undefined,
+  sameCorePlatform: boolean,
+): number | undefined {
+  if (kind === "identity-plugin") {
+    return targetPluginSpi?.identityApiVersion ?? (sameCorePlatform ? JAVA_IDENTITY_API_VERSION : undefined);
+  }
+  return targetPluginSpi?.adapterApiVersion ?? (sameCorePlatform ? JAVA_ADAPTER_API_VERSION : undefined);
+}
+
+function evaluateJavaPluginArtifact(
+  pack: MarketPackage,
+  targetSpiVersion: number | undefined,
+  sameCorePlatform: boolean,
+): {
+  ok: boolean;
+  spiIncompatible: boolean;
+  declaredApiVersion?: string;
+  ownerConfirmed: boolean;
+  unconfirmedFacts: MarketUpgradeUnconfirmedFact[];
+  errorMessage?: string;
+} {
+  try {
+    const inspected = inspectJavaPluginPackage(pack, {
+      checkApiCompatibility: false,
+      ...(targetSpiVersion !== undefined ? { expectedApiVersion: targetSpiVersion } : {}),
+    });
+    if (targetSpiVersion !== undefined) {
+      const incompatibleJars = inspected.pluginJars.filter(
+        jar => Number(jar.declaredApiVersion) !== targetSpiVersion,
+      );
+      if (incompatibleJars.length > 0) {
+        const label = inspected.kind === "identity-plugin" ? "identity" : "adapter";
+        const detail = incompatibleJars
+          .map(jar => `'${jar.jarName}' declares ${jar.declaredApiVersion}`)
+          .join(", ");
+        return {
+          ok: false,
+          spiIncompatible: true,
+          declaredApiVersion: incompatibleJars[0]!.declaredApiVersion,
+          ownerConfirmed: false,
+          unconfirmedFacts: [],
+          errorMessage: `Incompatible ${label} API version (${detail}, expected ${targetSpiVersion})`,
+        };
+      }
+      return {
+        ok: true,
+        spiIncompatible: false,
+        declaredApiVersion: inspected.declaredApiVersion,
+        ownerConfirmed: sameCorePlatform,
+        unconfirmedFacts: sameCorePlatform ? [] : ["runtime_facts"],
+      };
+    }
+    return {
+      ok: true,
+      spiIncompatible: false,
+      declaredApiVersion: inspected.declaredApiVersion,
+      ownerConfirmed: false,
+      unconfirmedFacts: ["owner_spi", "runtime_facts"],
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      spiIncompatible: false,
+      ownerConfirmed: false,
+      unconfirmedFacts: targetSpiVersion !== undefined && sameCorePlatform ? [] : ["owner_spi", "runtime_facts"],
+      errorMessage: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 function findUnmappedInputs(
@@ -368,6 +453,7 @@ async function evaluateCandidatesFor(
   targetVersion: string,
   targetBuiltinMap: ReadonlyMap<string, MarketBuiltinEntry>,
   sameCorePlatform: boolean,
+  targetPluginSpi: { identityApiVersion?: number; adapterApiVersion?: number } | undefined,
   checkApplicationPayload: (pack: MarketPackage, locale?: string) => Promise<void>,
   locale?: string,
 ): Promise<MarketUpgradeCandidate[]> {
@@ -418,6 +504,16 @@ async function evaluateCandidatesFor(
         ownerConfirmed = false;
         unconfirmedFacts = sameCorePlatform ? [] : ["runtime_facts"];
       }
+    } else if (kind === "identity-plugin" || kind === "data-adapter") {
+      const targetSpiVersion = resolveTargetPluginSpiVersion(kind, targetPluginSpi, sameCorePlatform);
+      const check = evaluateJavaPluginArtifact(pack, targetSpiVersion, sameCorePlatform);
+      if (!check.ok) {
+        dependencyIssues.push(marketText(locale, "upgradeReasonArtifactInvalid", {
+          detail: check.errorMessage ?? "",
+        }));
+      }
+      ownerConfirmed = check.ownerConfirmed;
+      unconfirmedFacts = check.unconfirmedFacts;
     } else {
       unconfirmedFacts = ownerFactsForKind(kind);
     }
@@ -519,6 +615,21 @@ export async function runPlatformUpgradePreflight(
   const readInventory = deps.readInventory ?? readMarketUpgradeInventory;
   const checkApplicationPayload = deps.checkApplicationPayload ?? defaultCheckApplicationPayload;
   const inventory = await readInventory(credentials);
+  const hasJavaPlugins = inventory.scope.kind === "deployment" && inventory.installations.some(item => {
+    const kind = marketKindOf(item.id);
+    return kind === "identity-plugin" || kind === "data-adapter";
+  });
+  const pluginRuntimeReport = hasJavaPlugins
+    ? await (deps.readPluginRuntime ?? readJavaPluginRuntimes)(credentials, inventory.installations)
+    : undefined;
+  const runtimeByInstance = new Map<string, MarketPluginRuntimeFact>();
+  const runtimeByKey = new Map<string, MarketPluginRuntimeFact>();
+  if (pluginRuntimeReport) {
+    for (const fact of pluginRuntimeReport.plugins) {
+      if (fact.instanceId) runtimeByInstance.set(fact.instanceId, fact);
+      runtimeByKey.set(`${fact.kind}:${fact.pluginId}`, fact);
+    }
+  }
 
   const availability = marketSourcesAvailability(deps.sourceDeps?.env);
   const configuredSources: MarketSource[] = [
@@ -610,7 +721,7 @@ export async function runPlatformUpgradePreflight(
     if (!platformCompatible) {
       const candidates = await evaluateCandidatesFor(
         installation, depPool, suppliedById, indexes, conflictingIds,
-        request.targetVersion, targetBuiltinMap, sameCorePlatform, checkApplicationPayload, locale,
+        request.targetVersion, targetBuiltinMap, sameCorePlatform, request.targetPluginSpi, checkApplicationPayload, locale,
       );
       const preparedCandidate = candidates.find(candidate => candidate.source === "file");
       if (preparedCandidate) {
@@ -680,7 +791,7 @@ export async function runPlatformUpgradePreflight(
     if (recordedDeps.issues.length > 0) {
       const candidates = await evaluateCandidatesFor(
         installation, depPool, suppliedById, indexes, conflictingIds,
-        request.targetVersion, targetBuiltinMap, sameCorePlatform, checkApplicationPayload, locale,
+        request.targetVersion, targetBuiltinMap, sameCorePlatform, request.targetPluginSpi, checkApplicationPayload, locale,
       );
       rows.push({
         ...base,
@@ -739,6 +850,41 @@ export async function runPlatformUpgradePreflight(
           });
           continue;
         }
+      } else if (kind === "identity-plugin" || kind === "data-adapter") {
+        const targetSpiVersion = resolveTargetPluginSpiVersion(kind, request.targetPluginSpi, sameCorePlatform);
+        const pluginCheck = evaluateJavaPluginArtifact(originalPack, targetSpiVersion, sameCorePlatform);
+        if (!pluginCheck.ok) {
+          if (pluginCheck.spiIncompatible && targetSpiVersion !== undefined) {
+            const candidates = await evaluateCandidatesFor(
+              installation, depPool, suppliedById, indexes, conflictingIds,
+              request.targetVersion, targetBuiltinMap, sameCorePlatform, request.targetPluginSpi, checkApplicationPayload, locale,
+            );
+            rows.push({
+              ...base,
+              verdict: "platform_incompatible",
+              reason: marketText(locale, "upgradeReasonPluginSpiIncompatible", {
+                declared: pluginCheck.declaredApiVersion ?? "?",
+                expected: String(targetSpiVersion),
+                targetVersion: request.targetVersion,
+              }),
+              candidates,
+              unconfirmedFacts: uniqueFacts(candidates.flatMap(candidate => candidate.unconfirmedFacts)),
+            });
+            continue;
+          }
+          rows.push({
+            ...base,
+            verdict: "candidate_unconfirmed",
+            reason: marketText(locale, "upgradeReasonArtifactInvalid", {
+              detail: pluginCheck.errorMessage ?? "",
+            }),
+            candidates: [],
+            unconfirmedFacts: uniqueFacts(
+              pluginCheck.unconfirmedFacts.length > 0 ? pluginCheck.unconfirmedFacts : ["owner_spi"],
+            ),
+          });
+          continue;
+        }
       }
       const packageInputs = originalPack.manifest.inputs.filter((item): item is PackageInput => item.type === "package");
       const depIssues = checkDeclaredPackageDependencies(
@@ -747,7 +893,7 @@ export async function runPlatformUpgradePreflight(
       if (depIssues.length > 0) {
         const candidates = await evaluateCandidatesFor(
           installation, depPool, suppliedById, indexes, conflictingIds,
-          request.targetVersion, targetBuiltinMap, sameCorePlatform, checkApplicationPayload, locale,
+          request.targetVersion, targetBuiltinMap, sameCorePlatform, request.targetPluginSpi, checkApplicationPayload, locale,
         );
         rows.push({
           ...base,
@@ -783,7 +929,7 @@ export async function runPlatformUpgradePreflight(
     if (suppliedUpgrades.length > 0) {
       const candidates = await evaluateCandidatesFor(
         installation, depPool, suppliedById, indexes, conflictingIds,
-        request.targetVersion, targetBuiltinMap, sameCorePlatform, checkApplicationPayload, locale,
+        request.targetVersion, targetBuiltinMap, sameCorePlatform, request.targetPluginSpi, checkApplicationPayload, locale,
       );
       const topPrepared = candidates.find(candidate => candidate.source === "file");
       if (topPrepared?.dependencyIssues.length) {
@@ -829,7 +975,6 @@ export async function runPlatformUpgradePreflight(
       continue;
     }
 
-    // 1b only provides owner checks for applications; non-application kinds report unconfirmed owner facts.
     if (!hasMarketOwner(kind)) {
       rows.push({
         ...base,
@@ -840,6 +985,189 @@ export async function runPlatformUpgradePreflight(
         }),
         candidates: [],
         unconfirmedFacts: ownerFactsForKind(kind),
+      });
+      continue;
+    }
+
+    if (kind === "identity-plugin" || kind === "data-adapter") {
+      const pluginId = installedJavaPluginId(installation);
+      const targetSpiVersion = resolveTargetPluginSpiVersion(kind, request.targetPluginSpi, sameCorePlatform);
+      const runtimeFact = runtimeByInstance.get(installation.instanceId)
+        ?? (pluginId ? runtimeByKey.get(`${kind}:${pluginId}`) : undefined);
+      const runtimeReadable = pluginRuntimeReport?.readable === true
+        && runtimeFact !== undefined
+        && runtimeFact.runtimeStatus !== "unavailable";
+      const runtimeSpiMismatch = Boolean(
+        targetSpiVersion !== undefined
+        && runtimeFact?.declaredApiVersion
+        && runtimeFact.declaredApiVersion !== String(targetSpiVersion),
+      );
+
+      if (runtimeSpiMismatch) {
+        const candidates = await evaluateCandidatesFor(
+          installation, depPool, suppliedById, indexes, conflictingIds,
+          request.targetVersion, targetBuiltinMap, sameCorePlatform, request.targetPluginSpi, checkApplicationPayload, locale,
+        );
+        rows.push({
+          ...base,
+          verdict: "platform_incompatible",
+          reason: marketText(locale, "upgradeReasonPluginSpiIncompatible", {
+            declared: runtimeFact!.declaredApiVersion!,
+            expected: String(targetSpiVersion!),
+            targetVersion: request.targetVersion,
+          }),
+          candidates,
+          unconfirmedFacts: uniqueFacts(candidates.flatMap(candidate => candidate.unconfirmedFacts)),
+        });
+        continue;
+      }
+
+      if (!runtimeReadable) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginRuntimeUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: uniqueFacts([
+            ...(targetSpiVersion === undefined || !originalPack ? (["owner_spi"] as const) : []),
+            "runtime_facts",
+          ]),
+        });
+        continue;
+      }
+
+      if (runtimeFact.runtimeStatus === "failed") {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginRuntimeFailed", {
+            detail: runtimeFact.failureReason ?? marketText(locale, "pluginRuntimeUnavailable"),
+          }),
+          candidates: [],
+          unconfirmedFacts: uniqueFacts([
+            "runtime_facts",
+            ...(targetSpiVersion === undefined ? (["owner_spi"] as const) : []),
+          ]),
+        });
+        continue;
+      }
+
+      if (runtimeFact.pendingStatus === null || runtimeFact.pendingStatus !== "active") {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginPendingRestart", {
+            status: runtimeFact.pendingStatus ?? "unreadable",
+          }),
+          candidates: [],
+          unconfirmedFacts: uniqueFacts([
+            "runtime_facts",
+            ...(targetSpiVersion === undefined ? (["owner_spi"] as const) : []),
+          ]),
+        });
+        continue;
+      }
+
+      // Missing on-disk directory or on-disk/loaded checksum drift must never be reported as compatible.
+      const diskMatchesRecord = runtimeFact.diskPresent === true
+        && runtimeFact.runtimeStatus !== "not_found"
+        && Boolean(runtimeFact.diskChecksum && runtimeFact.diskChecksum === installation.checksum)
+        && (runtimeFact.runtimeStatus !== "loaded" || runtimeFact.loadedChecksum === installation.checksum);
+      if (!diskMatchesRecord) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginRuntimeUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: uniqueFacts([
+            ...(targetSpiVersion === undefined || !originalPack ? (["owner_spi"] as const) : []),
+            "runtime_facts",
+          ]),
+        });
+        continue;
+      }
+
+      if (targetSpiVersion === undefined) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginTargetSpiUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: ["owner_spi", "runtime_facts"],
+        });
+        continue;
+      }
+
+      const spiConfirmed = Boolean(originalPack)
+        || runtimeFact.declaredApiVersion === String(targetSpiVersion);
+      if (!spiConfirmed) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginRuntimeUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: ["owner_spi", "runtime_facts"],
+        });
+        continue;
+      }
+
+      if (!sameCorePlatform) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginTargetSpiUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: ["runtime_facts"],
+        });
+        continue;
+      }
+
+      if (runtimeFact.runtimeStatus === "loaded") {
+        rows.push({
+          ...base,
+          verdict: "compatible",
+          reason: marketText(locale, "upgradeReasonCompatible", { targetVersion: request.targetVersion }),
+          candidates: [],
+          unconfirmedFacts: [],
+        });
+        continue;
+      }
+
+      if (runtimeFact.runtimeStatus === "unconfigured") {
+        rows.push({
+          ...base,
+          verdict: "compatible",
+          reason: marketText(locale, "upgradeReasonCompatible", { targetVersion: request.targetVersion }),
+          candidates: [],
+          unconfirmedFacts: ["runtime_facts"],
+        });
+        continue;
+      }
+
+      rows.push({
+        ...base,
+        verdict: "candidate_unconfirmed",
+        reason: marketText(locale, "upgradeReasonPluginRuntimeUnconfirmed", {
+          targetVersion: request.targetVersion,
+          kind: marketKindLabel(kind, locale),
+        }),
+        candidates: [],
+        unconfirmedFacts: ["owner_spi", "runtime_facts"],
       });
       continue;
     }

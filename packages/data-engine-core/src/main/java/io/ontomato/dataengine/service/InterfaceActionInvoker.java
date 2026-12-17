@@ -37,7 +37,8 @@ public class InterfaceActionInvoker {
   @Autowired private UserPermissionSvc permissions;
   @Autowired private BusinessConfigService businessConfigs;
 
-  public PythonExecuteResult invoke(JSONObject claims, String callerToken, JSONObject body, String lang)
+  public PythonExecuteResult invoke(JSONObject claims, ActionCallerCredential callerCredential,
+      JSONObject body, String lang)
       throws Exception {
     if (claims == null) throw refused("CALL_INTERFACE_GRANT_REQUIRED", "A scoped Action grant is required.");
     JSONObject actionClaims = claims.getJSONObject("actionExecution");
@@ -101,7 +102,7 @@ public class InterfaceActionInvoker {
     int timeoutMinutes = Math.max(1, (int) (configuredTimeout / 60000L));
     ActionPath path = new Standalone();
     PythonExecuteResult result = actionService.executeNested(action.getId(), parameters, lang, user,
-        permission, timeoutMinutes, target, path, callerToken, nextChain);
+        permission, timeoutMinutes, target, path, callerCredential, nextChain);
     if (result != null && result.getError() != null && !result.getError().isBlank()) {
       throw new IllegalStateException(result.getError());
     }

@@ -14,10 +14,14 @@ public record ApiKeyRequest(UserDetail user, Long expiresAt) {
         request.setAttribute(ATTRIBUTE, new ApiKeyRequest(user, expiresAt));
     }
 
+    public static ApiKeyRequest from(HttpServletRequest request) {
+        return request == null ? null : (ApiKeyRequest) request.getAttribute(ATTRIBUTE);
+    }
+
     public static ApiKeyRequest current() {
         var attributes = RequestContextHolder.getRequestAttributes();
         return attributes instanceof ServletRequestAttributes servlet
-                ? (ApiKeyRequest) servlet.getRequest().getAttribute(ATTRIBUTE)
+                ? from(servlet.getRequest())
                 : null;
     }
 }

@@ -62,9 +62,10 @@ You can use the following tools in the process of generating a write function:
 ## Praxis orchestration scaffold
 
 When the Action must start or advance an OntoPlato workflow, use the helpers in `query_runtime`; do not
-hard-code a Praxis host, port, domain header, or caller token. The platform injects
-`ONTOMATO_PRAXIS_URL` and the current signed-in user's `ONTOMATO_CALLER_TK`; both are runtime
-credentials and must never be declared as Action parameters or printed.
+hard-code a Praxis host, port, domain header, or caller credential. The platform binds the caller's
+interactive login token or background API key on the host and injects `ONTOMATO_PRAXIS_URL` and a
+per-execution `ONTOMATO_CALLER_TK` callback token; both are runtime credentials and must never be
+declared as Action parameters or printed.
 
 ```python
 # ontomato-python:2
@@ -220,6 +221,9 @@ parameters (with the same names and types as the Interface contract) and must no
 The platform runs the mapped Action through the normal Action execution path with its own publication state,
 permissions, preconditions and frozen write scope. There is no shared database transaction across Actions:
 if a later step fails, writes already committed by an earlier Action are not automatically rolled back.
+The host callback bridge preserves the original caller credential (interactive login token or background
+API key) for nested Action Praxis calls without exposing it to Action code. Do not read, print, or forward
+`ONTOMATO_CALLER_TK` or caller credential headers manually; `callInterface` handles this on the host side.
 
 ```python
 from query_runtime import callInterface

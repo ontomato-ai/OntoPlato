@@ -64,6 +64,7 @@ class InterfaceActionInvokerTest {
   private final UserDataPermission permission = mock(UserDataPermission.class);
   private final Action action = action("act-a", "objectKey", "targetId");
   private final Map<String, Object> rule = JSON.parseObject(RULE);
+  private final ActionCallerCredential callerCredential = ActionCallerCredential.ofToken("caller-token");
 
   @BeforeEach
   void wire() throws Exception {
@@ -79,7 +80,7 @@ class InterfaceActionInvokerTest {
     PythonExecuteResult executed = new PythonExecuteResult();
     executed.setResult("{\"answer\":{\"objectKey\":\"created-1\"}}");
     when(actions.executeNested(eq("act-a"), any(), eq("en"), eq(user), eq(permission),
-        anyInt(), any(), any(Standalone.class), eq("caller-token"), anyList())).thenReturn(executed);
+        anyInt(), any(), any(Standalone.class), any(ActionCallerCredential.class), anyList())).thenReturn(executed);
 
     ReflectionTestUtils.setField(invoker, "adminService", admin);
     ReflectionTestUtils.setField(invoker, "actionService", actions);
@@ -97,17 +98,31 @@ class InterfaceActionInvokerTest {
         "objectKey", null,
         "arguments", JSONObject.of("targetId", "b-1"));
 
-    var result = invoker.invoke(claims("outer"), "caller-token", body, "en");
+    var result = invoker.invoke(claims("outer"), callerCredential, body, "en");
 
     assertEquals("{\"answer\":{\"objectKey\":\"created-1\"}}", result.getResult());
     @SuppressWarnings("unchecked")
     ArgumentCaptor<JSONObject> params = ArgumentCaptor.forClass(JSONObject.class);
     verify(actions).executeNested(eq("act-a"), params.capture(), eq("en"), eq(user), eq(permission),
-        eq(5), any(ExecutionTarget.class), any(Standalone.class), eq("caller-token"),
+        eq(5), any(ExecutionTarget.class), any(Standalone.class), eq(callerCredential),
         eq(List.of("outer", "act-a")));
     assertTrue(params.getValue().containsKey("objectKey"));
     assertEquals(null, params.getValue().get("objectKey"));
     assertEquals("b-1", params.getValue().getString("targetId"));
+  }
+
+  @Test
+  void preservesApiKeyCallerCredentialForTheNestedAction() throws Exception {
+    JSONObject body = JSONObject.of(
+        "interfaceKey", "ILinked", "actionKey", "ensureLinked", "className", "A",
+        "objectKey", "a-1", "arguments", JSONObject.of("targetId", "b-1"));
+    var apiKeyCredential = ActionCallerCredential.ofApiKey("caller-api-key");
+
+    invoker.invoke(claims("outer"), apiKeyCredential, body, "en");
+
+    verify(actions).executeNested(eq("act-a"), any(), eq("en"), eq(user), eq(permission),
+        eq(5), any(ExecutionTarget.class), any(Standalone.class), eq(apiKeyCredential),
+        eq(List.of("outer", "act-a")));
   }
 
   @Test
@@ -117,7 +132,7 @@ class InterfaceActionInvokerTest {
         "objectKey", "a-1", "arguments", JSONObject.of("targetId", "b-1"));
 
     OwnerRefusal refused = assertThrows(OwnerRefusal.class,
-        () -> invoker.invoke(claims("outer", "act-a"), "caller-token", body, "en"));
+        () -> invoker.invoke(claims("outer", "act-a"), callerCredential, body, "en"));
 
     assertEquals("INTERFACE_ACTION_RECURSION", refused.code());
     verify(actions, never()).executeNested(any(), any(), any(), any(), any(), anyInt(), any(), any(), any(), anyList());
@@ -129,19 +144,22 @@ class InterfaceActionInvokerTest {
         "interfaceKey", "ILinked", "actionKey", "ensureLinked", "className", "A",
         "objectKey", null, "arguments", JSONObject.of());
     assertEquals("INTERFACE_ACTION_ARGUMENTS_INVALID",
-        assertThrows(OwnerRefusal.class, () -> invoker.invoke(claims("outer"), null, missing, "en")).code());
+        assertThrows(OwnerRefusal.class, () -> invoker.invoke(
+            claims("outer"), ActionCallerCredential.none(), missing, "en")).code());
 
     JSONObject unknown = JSONObject.of(
         "interfaceKey", "ILinked", "actionKey", "ensureLinked", "className", "A",
         "objectKey", null, "arguments", JSONObject.of("targetId", "b-1", "extra", true));
     assertEquals("INTERFACE_ACTION_ARGUMENTS_INVALID",
-        assertThrows(OwnerRefusal.class, () -> invoker.invoke(claims("outer"), null, unknown, "en")).code());
+        assertThrows(OwnerRefusal.class, () -> invoker.invoke(
+            claims("outer"), ActionCallerCredential.none(), unknown, "en")).code());
 
     JSONObject nestedKey = JSONObject.of(
         "interfaceKey", "ILinked", "actionKey", "ensureLinked", "className", "A",
         "objectKey", null, "arguments", JSONObject.of("objectKey", "x", "targetId", "b-1"));
     assertEquals("INTERFACE_ACTION_ARGUMENTS_INVALID",
-        assertThrows(OwnerRefusal.class, () -> invoker.invoke(claims("outer"), null, nestedKey, "en")).code());
+        assertThrows(OwnerRefusal.class, () -> invoker.invoke(
+            claims("outer"), ActionCallerCredential.none(), nestedKey, "en")).code());
     verify(actions, never()).executeNested(any(), any(), any(), any(), any(), anyInt(), any(), any(), any(), anyList());
   }
 
@@ -153,7 +171,7 @@ class InterfaceActionInvokerTest {
         "objectKey", "a-1", "arguments", JSONObject.of("targetId", "b-1"));
 
     OwnerRefusal refused = assertThrows(OwnerRefusal.class,
-        () -> invoker.invoke(claims("outer"), null, body, "en"));
+        () -> invoker.invoke(claims("outer"), ActionCallerCredential.none(), body, "en"));
 
     assertEquals("INTERFACE_ACTION_INVALID", refused.code());
     assertTrue(refused.getMessage().contains("not published"));

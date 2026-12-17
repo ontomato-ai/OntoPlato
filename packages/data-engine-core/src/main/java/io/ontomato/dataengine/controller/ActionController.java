@@ -49,8 +49,10 @@ import io.ontomato.dataengine.service.impl.ABCProgramServiceImpl;
 import io.ontomato.dataengine.service.impl.ActionDefinitionProjector;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.security.CaseExecutionGuard;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.ActionExecutionFiles;
 import io.ontomato.dataengine.service.ActionForm;
 import io.ontomato.dataengine.service.ActionPreconditionService.CallerScopeDenied;
@@ -84,6 +86,7 @@ import io.ontomato.dataengine.service.ExecutionTarget;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.util.ApiKeyRequest;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.extern.slf4j.Slf4j;
@@ -105,6 +108,9 @@ public class ActionController {
 	
 	@Autowired
 	private BusinessConfigService businessConfigService;
+
+	@Autowired(required = false)
+	private SSOProps ssoProps;
 	
 	@Autowired
 	private ActionService actionService;
@@ -1122,7 +1128,7 @@ public class ActionController {
 			}
 			ret.put("data", actionTrials.trialSavedAction(id, sample, preparedParams, lang, user,
 					identityService.getCurrentUserDataPermission(), executionTimeout(user),
-					callerToken(executionRequest)));
+					callerCredential(executionRequest)));
 			ret.put("success", true);
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
@@ -1161,10 +1167,10 @@ public class ActionController {
 			ret.put("data", prepared.files().isEmpty()
 					? actionTrials.trialSavedAction(id, sample, prepared.params(), lang, user,
 							identityService.getCurrentUserDataPermission(), executionTimeout(user),
-							callerToken(executionRequest))
+							callerCredential(executionRequest))
 					: actionTrials.trialSavedAction(id, sample, prepared.params(), lang, user,
 							identityService.getCurrentUserDataPermission(), executionTimeout(user),
-							callerToken(executionRequest), prepared.files()));
+							callerCredential(executionRequest), prepared.files()));
 			ret.put("success", true);
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
@@ -1263,10 +1269,10 @@ public class ActionController {
 			}
 			int timeoutMinutes = executionTimeout(user);
 			var target = agentExecutionScope.target(executionRequest, user, curUserDataPermission, ExecutionTarget.LIVE);
-			String token = callerToken(executionRequest);
+			var credential = callerCredential(executionRequest);
 			PythonExecuteResult result = uploadedFiles.isEmpty()
-					? actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, token)
-					: actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, token, uploadedFiles);
+					? actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, credential)
+					: actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, credential, uploadedFiles);
 			if (result.getError() != null && !"".equals(result.getError().trim())) {
 				throw new Exception(result.getError());
 			}
@@ -1296,6 +1302,20 @@ public class ActionController {
 				token = authorization.substring(7);
 		}
 		return token == null || token.isBlank() ? null : token.trim();
+	}
+
+	/**
+	 * Preserve the credential kind that authenticated this request. API-key requests are bound by
+	 * the HTTP authentication filter, while interactive calls keep using a login token.
+	 */
+	private ActionCallerCredential callerCredential(jakarta.servlet.http.HttpServletRequest request) {
+		if (ApiKeyRequest.from(request) != null) {
+			String header = ssoProps == null || !StringUtils.hasText(ssoProps.getApiKeyHeaderName())
+					? "X-API-Key"
+					: ssoProps.getApiKeyHeaderName();
+			return ActionCallerCredential.ofApiKey(request.getHeader(header));
+		}
+		return ActionCallerCredential.ofToken(callerToken(request));
 	}
 
 	/** The action's creator and reviewer ids become the names a reader sees; a missing subject stays null. */

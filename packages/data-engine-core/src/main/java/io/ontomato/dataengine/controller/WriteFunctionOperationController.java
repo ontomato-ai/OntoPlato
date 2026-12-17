@@ -4,6 +4,7 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.dao.JSONRuleDao;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.InterfaceActionInvoker;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -280,9 +281,7 @@ public class WriteFunctionOperationController {
             if (interfaceActionInvoker == null) {
                 throw new IllegalStateException("Interface Action execution is unavailable");
             }
-            String caller = current().getHeader("X-Ontomato-Caller-Token");
-            if (caller != null && caller.isBlank()) caller = null;
-            var result = interfaceActionInvoker.invoke(grant(), caller, body, requestLang());
+            var result = interfaceActionInvoker.invoke(grant(), callerCredential(current()), body, requestLang());
             ret.put("success", true);
             ret.put("data", result);
         } catch (OwnerRefusal refusal) {
@@ -293,6 +292,19 @@ public class WriteFunctionOperationController {
             ret.put("message", errorMessage(e));
         }
         return ret;
+    }
+
+    static ActionCallerCredential callerCredential(HttpServletRequest request) {
+        String token = request.getHeader("X-Ontomato-Caller-Token");
+        String apiKey = request.getHeader("X-Ontomato-Caller-ApiKey");
+        boolean hasToken = token != null && !token.isBlank();
+        boolean hasApiKey = apiKey != null && !apiKey.isBlank();
+        if (hasToken && hasApiKey) {
+            throw new IllegalArgumentException("Action caller cannot carry both a token and an API key");
+        }
+        if (hasToken) return ActionCallerCredential.ofToken(token);
+        if (hasApiKey) return ActionCallerCredential.ofApiKey(apiKey);
+        return ActionCallerCredential.none();
     }
 
 	@PostMapping("/writeFunctionOperation/deleteVector")

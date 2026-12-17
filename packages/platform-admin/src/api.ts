@@ -16,6 +16,8 @@ import {
   type MarketInstallation,
   type MarketKind,
   type MarketPackageInspection,
+  type MarketPluginPendingStatus,
+  type MarketPluginRuntimeReport,
   type MarketPreflightResponse,
   type MarketSourcePreflightRequest,
   type MarketUninstallPreflight,
@@ -284,6 +286,7 @@ export interface MarketDeploymentInstallationsResponse {
   canChange: boolean;
   scope: { kind: "deployment" } | { kind: "domain"; domainId: string };
   installations: MarketInstallation[] | null;
+  pluginRuntime?: MarketPluginRuntimeReport;
   firstPublicationOptions: null | {
     title: string;
     intro: string;
@@ -363,6 +366,9 @@ export interface IdentityPluginAdminView {
   authPolicy: IdentityPluginAuthPolicy | null;
   directoryPolicy: IdentityPluginDirectoryPolicy | null;
   latestRun: IdentityPluginSyncRun | null;
+  artifactVersion?: string | null;
+  artifactChecksum?: string | null;
+  pendingStatus?: MarketPluginPendingStatus | null;
 }
 
 export interface IdentityPluginSyncSkippedItem {

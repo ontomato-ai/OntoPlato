@@ -11,7 +11,7 @@ export async function parseEvidence(bytes: Uint8Array, filename: string, version
 }, locale?: string) {
   if (knowledgeHash(bytes) !== version.fileHash) throw new Error("KNOWLEDGE_FILE_HASH_MISMATCH");
   const chunking = knowledgeChunkingSchema.parse(version.chunking ?? {});
-  const parsed = await parseKnowledgeDocument(bytes, filename, locale);
+  const parsed = await parseKnowledgeDocument(bytes, filename, locale, { domainId: version.domainId, versionId: version.id, fileHash: version.fileHash });
   const blocks = /\.(txt|md|markdown)$/i.test(filename) ? parseKnowledgeText({ bytes,
     version: { id: version.id, documentId: version.documentId, spaceId: version.spaceId, domainId: version.domainId,
       fileHash: version.fileHash, mediaRef: version.id, versionNo: 1 },

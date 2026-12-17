@@ -267,6 +267,22 @@ POST /internal/platform/applications/{id}/market/uninstall	login-or-service-toke
 POST /internal/platform/applications/{id}/market/uninstall-preflight	login-or-service-token	handler-owned
 POST /internal/platform/applications/{id}/relocate	login-or-service-token	service-token-and-user
 POST /internal/platform/applications/{id}/source-publication	login-or-service-token	service-token-and-user
+POST /internal/platform/data-adapters/market/adopt	login-or-service-token	handler-owned
+POST /internal/platform/data-adapters/market/adopt-preflight	login-or-service-token	handler-owned
+POST /internal/platform/data-adapters/market/adoptable	login-or-service-token	handler-owned
+POST /internal/platform/data-adapters/market/delete	login-or-service-token	handler-owned
+POST /internal/platform/data-adapters/market/preflight	login-or-service-token	handler-owned
+POST /internal/platform/data-adapters/market/runtime	login-or-service-token	handler-owned
+POST /internal/platform/data-adapters/market/save	login-or-service-token	handler-owned
+POST /internal/platform/data-adapters/market/uninstall-preflight	login-or-service-token	handler-owned
+POST /internal/platform/identity-plugins/market/adopt	login-or-service-token	handler-owned
+POST /internal/platform/identity-plugins/market/adopt-preflight	login-or-service-token	handler-owned
+POST /internal/platform/identity-plugins/market/adoptable	login-or-service-token	handler-owned
+POST /internal/platform/identity-plugins/market/delete	login-or-service-token	handler-owned
+POST /internal/platform/identity-plugins/market/preflight	login-or-service-token	handler-owned
+POST /internal/platform/identity-plugins/market/runtime	login-or-service-token	handler-owned
+POST /internal/platform/identity-plugins/market/save	login-or-service-token	handler-owned
+POST /internal/platform/identity-plugins/market/uninstall-preflight	login-or-service-token	handler-owned
 POST /internal/praxis/caller-registration	login-or-service-token	praxis-service-token-and-user
 POST /internal/praxis/can-start	login-or-service-token	praxis-service-token
 POST /internal/praxis/run-credential	login-or-service-token	praxis-service-token
@@ -470,7 +486,7 @@ POST /platform/triggers	login-or-service-token	handler-owned
 POST /platform/triggers/applications/{appId}/form	login-or-service-token	handler-owned
 POST /platform/triggers/panel-operation/record	login-or-service-token	handler-owned
 POST /platform/triggers/panel-operation/{operation:create|save|run-now|enabled|status|delete}	login-or-service-token	handler-owned
-POST /platform/triggers/{id}/events	public	handler-owned
+POST /platform/triggers/{id}/events [application/json || application/*+json]	public	handler-owned
 POST /platform/triggers/{id}/runs	login-or-service-token	handler-owned
 POST /platform/triggers/{id}/runs/{runId}/cancel	login-or-service-token	handler-owned
 POST /platform/triggers/{id}/runs/{runId}/retry	login-or-service-token	handler-owned

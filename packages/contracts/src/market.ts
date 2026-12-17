@@ -145,10 +145,16 @@ export const marketTargetVersionSchema = trimmedText.refine(
   "Target version must be an exact SemVer version (bare dev, rc, and latest are rejected)",
 );
 
+export const marketTargetPluginSpiSchema = z.object({
+  identityApiVersion: z.number().int().positive().optional(),
+  adapterApiVersion: z.number().int().positive().optional(),
+}).strict();
+
 export const marketPlatformUpgradePreflightRequestSchema = z.object({
   targetRelease: marketTargetReleaseSchema,
   targetVersion: marketTargetVersionSchema,
   targetBuiltins: marketBuiltinsFileSchema,
+  targetPluginSpi: marketTargetPluginSpiSchema.optional(),
 }).strict().superRefine(({ targetBuiltins }, context) => {
   const seen = new Set<string>();
   targetBuiltins.builtins.forEach((entry, index) => {
@@ -292,7 +298,9 @@ export const marketSourcePreflightRequestSchema = z.discriminatedUnion("operatio
   }).strict(),
 ]);
 
-export const marketAdoptableKindSchema = z.enum(["component-package", "skill", "application"]);
+export const marketAdoptableKindSchema = z.enum([
+  "component-package", "skill", "application", "identity-plugin", "data-adapter",
+]);
 export const marketAdoptableAssetSchema = z.object({
   kind: marketAdoptableKindSchema,
   assetId: name,
@@ -301,6 +309,11 @@ export const marketAdoptableAssetSchema = z.object({
   revision: z.number().int().positive().optional(),
   digest: name.optional(),
   members: z.array(name).optional(),
+  marketId: marketIdSchema.optional(),
+  jarName: name.optional(),
+  declaredApiVersion: name.optional(),
+  expectedApiVersion: z.number().int().positive().optional(),
+  spiCompatible: z.boolean().optional(),
 }).strict();
 
 export const marketAdoptRequestSchema = z.object({
@@ -308,6 +321,51 @@ export const marketAdoptRequestSchema = z.object({
   assetId: name,
   source: marketCatalogCoordinateSchema.optional(),
   inputs: z.record(z.string(), marketInputTargetSchema.nullable()).optional(),
+}).strict();
+
+export const marketPluginRuntimeStatusSchema = z.enum([
+  "loaded",
+  "unconfigured",
+  "not_found",
+  "failed",
+  "unavailable",
+]);
+
+export const marketPluginPendingStatusSchema = z.enum([
+  "active",
+  "pending_enable",
+  "pending_replace",
+  "pending_remove",
+]);
+
+export const marketPluginRuntimeFactSchema = z.object({
+  kind: z.enum(["identity-plugin", "data-adapter"]),
+  pluginId: name,
+  instanceId: z.string().uuid().optional(),
+  marketId: marketIdSchema.optional(),
+  runtimeStatus: marketPluginRuntimeStatusSchema,
+  nativeStatus: name.optional(),
+  loadedMarketId: marketIdSchema.optional(),
+  loadedVersion: name.optional(),
+  loadedChecksum: name.optional(),
+  jarName: name.optional(),
+  declaredApiVersion: name.optional(),
+  expectedApiVersion: z.number().int().positive().optional(),
+  failureReason: name.optional(),
+  capabilities: z.array(name).optional(),
+  adapterTypes: z.array(name).optional(),
+  pendingStatus: marketPluginPendingStatusSchema.nullable(),
+  diskPresent: z.boolean().optional(),
+  diskMarketId: marketIdSchema.optional(),
+  diskVersion: name.optional(),
+  diskChecksum: name.optional(),
+  restartRequired: z.boolean(),
+}).strict();
+
+export const marketPluginRuntimeReportSchema = z.object({
+  readable: z.boolean(),
+  error: name.optional(),
+  plugins: z.array(marketPluginRuntimeFactSchema),
 }).strict();
 
 export const marketPostInstallTargetSchema = z.object({
@@ -321,6 +379,13 @@ export const marketPostInstallGuidanceSchema = z.object({
   message: name,
   settingsPath: name,
   targets: z.array(marketPostInstallTargetSchema),
+  restartService: name.optional(),
+  restartHint: name.optional(),
+  configFile: name.optional(),
+  configSnippet: name.optional(),
+  envVars: z.array(name).optional(),
+  steps: z.array(name).optional(),
+  verifyPath: name.optional(),
 }).strict();
 
 const marketProductSchema = z.object({
@@ -374,6 +439,10 @@ export type MarketSourcePreflightRequest = z.infer<typeof marketSourcePreflightR
 export type MarketAdoptableKind = z.infer<typeof marketAdoptableKindSchema>;
 export type MarketAdoptableAsset = z.infer<typeof marketAdoptableAssetSchema>;
 export type MarketAdoptRequest = z.infer<typeof marketAdoptRequestSchema>;
+export type MarketPluginRuntimeStatus = z.infer<typeof marketPluginRuntimeStatusSchema>;
+export type MarketPluginPendingStatus = z.infer<typeof marketPluginPendingStatusSchema>;
+export type MarketPluginRuntimeFact = z.infer<typeof marketPluginRuntimeFactSchema>;
+export type MarketPluginRuntimeReport = z.infer<typeof marketPluginRuntimeReportSchema>;
 export type MarketPostInstallTarget = z.infer<typeof marketPostInstallTargetSchema>;
 export type MarketPostInstallGuidance = z.infer<typeof marketPostInstallGuidanceSchema>;
 export type MarketCatalogCoordinate = z.infer<typeof marketCatalogCoordinateSchema>;
@@ -448,6 +517,7 @@ export const marketInventorySchema = z.object({
   scope: marketScopeSchema,
   installations: z.array(marketInstallationSchema).nullable(),
   firstPublicationOptions: firstPublicationOptionsSchema.nullable(),
+  pluginRuntime: marketPluginRuntimeReportSchema.optional(),
 }).strict();
 
 export interface MarketAccess {
@@ -552,6 +622,7 @@ export interface MarketUpgradeCandidatesResponse {
 export interface MarketUninstallReceipt {
   instanceId: string;
   restartRequired: boolean;
+  guidance?: MarketPostInstallGuidance;
 }
 
 export interface MarketOperationErrorResponse {
