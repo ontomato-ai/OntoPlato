@@ -168,13 +168,36 @@ public final class IdentityPluginConfig {
             } else if (port <= 0 || port > 65535) {
                 return null;
             }
+            String originalRawPath = uri.getRawPath();
+            if (hasUnsafeRawPath(originalRawPath)) {
+                return null;
+            }
             URI normalizedUri = uri.normalize();
             String rawPath = normalizedUri.getRawPath();
-            if (rawPath != null && (rawPath.contains("/../") || rawPath.endsWith("/..") || "..".equals(rawPath))) {
+            if (hasUnsafeRawPath(rawPath)) {
                 return null;
             }
             String path = rawPath == null ? "" : rawPath.replaceAll("/+$", "");
             return new NormalizedEndpoint(scheme, host, port, path);
+        }
+
+        private static boolean hasUnsafeRawPath(String rawPath) {
+            if (rawPath == null || rawPath.isEmpty()) {
+                return false;
+            }
+            if (rawPath.contains("//") || rawPath.contains("\\") || rawPath.contains(";")) {
+                return true;
+            }
+            String lower = rawPath.toLowerCase(Locale.ROOT);
+            if (lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c")) {
+                return true;
+            }
+            for (String segment : rawPath.split("/", -1)) {
+                if (".".equals(segment) || "..".equals(segment)) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

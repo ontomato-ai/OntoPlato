@@ -325,7 +325,8 @@ public class LiveInstanceGraph {
     }
 
     private static JSONObject errorReply(Throwable cause) {
-        if (cause instanceof DataAdapterUpstreamAuthException auth) {
+        DataAdapterUpstreamAuthException auth = findUpstreamAuthException(cause);
+        if (auth != null) {
             JSONObject reply = JSONObject.of("success", false, "code", auth.code(), "message", auth.getMessage());
             if (auth.pluginId() != null) reply.put("pluginId", auth.pluginId());
             if (auth.target() != null) reply.put("target", auth.target());
@@ -343,6 +344,17 @@ public class LiveInstanceGraph {
             code = "INSTANCE_GRAPH_INVALID_REQUEST";
         }
         return JSONObject.of("success", false, "code", code, "message", message);
+    }
+
+    private static DataAdapterUpstreamAuthException findUpstreamAuthException(Throwable error) {
+        Throwable root = unwrap(error);
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        for (Throwable current = root; current != null && seen.add(current); current = current.getCause()) {
+            if (current instanceof DataAdapterUpstreamAuthException auth) {
+                return auth;
+            }
+        }
+        return null;
     }
 
     /**
@@ -394,17 +406,42 @@ public class LiveInstanceGraph {
         return new ClassFailure("failed", "CLASS_READ_FAILED");
     }
 
-    private static final Map<String, String> CLASS_REASON_KEYS = Map.of(
-            "CLASS_TABLE_NOT_FOUND", "classTableNotFound",
-            "CLASS_COLUMN_NOT_FOUND", "classColumnNotFound",
-            "CLASS_SOURCE_UNAVAILABLE", "classSourceUnavailable",
-            "CLASS_UNROUTED", "classUnrouted",
-            "CLASS_SOURCE_UNSUPPORTED", "classSourceUnsupported",
-            "CLASS_FORBIDDEN", "classForbidden",
-            "CLASS_READ_FAILED", "classReadFailed");
+    private static final Map<String, String> CLASS_REASON_KEYS = Map.ofEntries(
+            Map.entry("CLASS_TABLE_NOT_FOUND", "classTableNotFound"),
+            Map.entry("CLASS_COLUMN_NOT_FOUND", "classColumnNotFound"),
+            Map.entry("CLASS_SOURCE_UNAVAILABLE", "classSourceUnavailable"),
+            Map.entry("CLASS_UNROUTED", "classUnrouted"),
+            Map.entry("CLASS_SOURCE_UNSUPPORTED", "classSourceUnsupported"),
+            Map.entry("CLASS_FORBIDDEN", "classForbidden"),
+            Map.entry("CLASS_READ_FAILED", "classReadFailed"),
+            Map.entry("UPSTREAM_CREDENTIAL_REQUIRED", "upstreamCredentialRequired"),
+            Map.entry("UPSTREAM_CREDENTIAL_EXPIRED", "upstreamCredentialExpired"),
+            Map.entry("UPSTREAM_AUTH_REJECTED", "upstreamAuthRejected"),
+            Map.entry("UPSTREAM_ACCESS_DENIED", "upstreamAccessDenied"),
+            Map.entry("UPSTREAM_SERVICE_UNAVAILABLE", "upstreamServiceUnavailable"));
 
     public static boolean isClassFailureCode(String reasonCode) {
         return reasonCode != null && CLASS_REASON_KEYS.containsKey(reasonCode);
+    }
+
+    public static boolean isUpstreamAuthCode(String reasonCode) {
+        return "UPSTREAM_CREDENTIAL_REQUIRED".equals(reasonCode)
+                || "UPSTREAM_CREDENTIAL_EXPIRED".equals(reasonCode)
+                || "UPSTREAM_AUTH_REJECTED".equals(reasonCode)
+                || "UPSTREAM_ACCESS_DENIED".equals(reasonCode)
+                || "UPSTREAM_SERVICE_UNAVAILABLE".equals(reasonCode);
+    }
+
+    public static String upstreamFailureFallback(String reasonCode) {
+        if (reasonCode == null) return null;
+        return switch (reasonCode) {
+            case "UPSTREAM_CREDENTIAL_REQUIRED" -> DataAdapterUpstreamAuthException.credentialRequired(null).getMessage();
+            case "UPSTREAM_CREDENTIAL_EXPIRED" -> DataAdapterUpstreamAuthException.credentialExpired(null, null).getMessage();
+            case "UPSTREAM_AUTH_REJECTED" -> DataAdapterUpstreamAuthException.authenticationRejected(null, null).getMessage();
+            case "UPSTREAM_ACCESS_DENIED" -> DataAdapterUpstreamAuthException.accessDenied(null).getMessage();
+            case "UPSTREAM_SERVICE_UNAVAILABLE" -> DataAdapterUpstreamAuthException.serviceUnavailable(null, null).getMessage();
+            default -> null;
+        };
     }
 
     public static String classStatusForReasonCode(String reasonCode) {
@@ -437,8 +474,16 @@ public class LiveInstanceGraph {
                 default -> "classReadFailed";
             };
         }
-        String value = messages == null ? null : messages.get(language, "panels.objectDetail." + key);
-        return value != null && !value.isBlank() ? value : (reasonCode != null ? reasonCode : key);
+        String fullKey = "panels.objectDetail." + key;
+        String value = messages == null ? null : messages.get(language, fullKey);
+        if (value != null && !value.isBlank() && !fullKey.equals(value)) {
+            return value;
+        }
+        String fallback = upstreamFailureFallback(reasonCode);
+        if (fallback != null) {
+            return fallback;
+        }
+        return reasonCode != null ? reasonCode : key;
     }
 
     public static String formatClassFailure(
@@ -479,12 +524,13 @@ public class LiveInstanceGraph {
     }
 
     private static RelationFailure classifyRelationFailure(Relation relation, Throwable error) {
-        Throwable cause = unwrap(error);
-        if (cause instanceof DataAdapterUpstreamAuthException auth) {
+        DataAdapterUpstreamAuthException auth = findUpstreamAuthException(error);
+        if (auth != null) {
             return auth.reason() == DataAdapterUpstreamAuthException.Reason.ACCESS_DENIED
                     ? new RelationFailure("refused", auth.code())
                     : new RelationFailure("unavailable", auth.code());
         }
+        Throwable cause = unwrap(error);
         if (cause instanceof ResponseStatusException statusError && statusError.getStatusCode().value() == 403) {
             return new RelationFailure("refused", "RELATION_FORBIDDEN");
         }

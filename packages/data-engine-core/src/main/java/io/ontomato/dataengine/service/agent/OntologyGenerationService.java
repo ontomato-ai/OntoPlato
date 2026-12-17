@@ -111,9 +111,11 @@ public class OntologyGenerationService {
     if(CURRENT_ACCESS.get()!=null) return CURRENT_ACCESS.get();
     var request=org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
     if(request instanceof org.springframework.web.context.request.ServletRequestAttributes servlet && servlet.getRequest().getAttribute(QueryGrantService.ATTRIBUTE) instanceof JSONObject grant)
-      return new QueryAccessService.Access(new QueryAccessService.GrantUser(grant.getString("userId"),domain),permissions.getDataPermission(grant.getString("userId"),domain),grant,null,grant.getLong("expiresAt"));
+      return new QueryAccessService.Access(new QueryAccessService.GrantUser(grant.getString("userId"),domain),permissions.getDataPermission(grant.getString("userId"),domain),grant,servlet.getRequest().getHeader("tk"),grant.getLong("expiresAt"))
+          .withExecution(grant.getString("executionUserId"), grant.getString("initiatorUserId"));
     return new QueryAccessService.Access(new QueryAccessService.GrantUser(actor.userId(), domain),
-        permissions.getDataPermission(actor.userId(), domain), null, null, null);
+        permissions.getDataPermission(actor.userId(), domain), null, null, null)
+        .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(actor.userId(), domain));
   }
 
   public Owner owner(String domain) {

@@ -254,21 +254,34 @@ public class QueryGrantService {
         ? ExecutionTarget.ClassScopeMode.RESTRICTED : ExecutionTarget.ClassScopeMode.CALLER;
     IssuedGrant issued = issueGrant(access.user().getId(), access.user().getDomainId(), purpose, runId,
         expiresAt, mode, access.classNames(), target.sandboxId(), binding, operations(purpose, binding), false);
-    if (upstreamCredentials != null
-        && access.originSessionToken() != null
-        && access.canPropagateUpstreamCredentials()) {
-      upstreamCredentials.bindGrant(
-          issued.id(),
-          access.originSessionToken(),
-          access.user().getId(),
-          access.user().getDomainId(),
-          Instant.ofEpochMilli(issued.expiresAt()));
+    if (upstreamCredentials != null && access.canPropagateUpstreamCredentials()) {
+      Instant grantDeadline = Instant.ofEpochMilli(issued.expiresAt());
+      if (access.originSessionToken() != null) {
+        upstreamCredentials.bindGrant(
+            issued.id(),
+            access.originSessionToken(),
+            access.user().getId(),
+            access.user().getDomainId(),
+            grantDeadline);
+      } else if (access.grant() != null) {
+        upstreamCredentials.inheritGrant(
+            issued.id(),
+            access.grant().getString("jti"),
+            access.user().getId(),
+            access.user().getDomainId(),
+            grantDeadline);
+      }
     }
     return issued.token();
   }
 
   /** The authoring owner binds the child to its actual write sandbox before issuing the parent. */
   public String issueAuthoringParent(PythonAuthority authority, String runId, long expiresAt) {
+    return issueAuthoringParent(authority, runId, expiresAt, null);
+  }
+
+  /** The authoring owner binds the child to its actual write sandbox before issuing the parent. */
+  public String issueAuthoringParent(PythonAuthority authority, String runId, long expiresAt, String parentJti) {
     if (authority.action() != null) throw forbidden();
     var binding = executionBinding(authority);
     var target = authority.target();
@@ -281,12 +294,20 @@ public class QueryGrantService {
     IssuedGrant issued = issueGrant(authority.userId(), authority.domainId(), "authoring-test", runId, expiresAt,
         mode, authority.classNames(), sandboxId(authority.sandboxId()), binding,
         operations(authority.purpose(), binding), false);
-    bindDerivedUpstreamOrigin(authority, null, issued);
+    String effectiveParentJti = parentJti;
+    if (effectiveParentJti == null
+        && authority.parentGrant() != null
+        && authority.parentGrant().token() != null
+        && authority.parentGrant().runId() != null) {
+      effectiveParentJti = verify(authority.parentGrant().token(), authority.parentGrant().runId()).getString("jti");
+    }
+    bindDerivedUpstreamOrigin(authority, effectiveParentJti, issued);
     return issued.token();
   }
 
   private void bindDerivedUpstreamOrigin(PythonAuthority authority, String parentJti, IssuedGrant issued) {
     if (upstreamCredentials == null
+        || (authority.action() != null && authority.action().workflowStep() != null)
         || !PythonAuthority.samePrincipal(authority.userId(), authority.executionUserId(), authority.initiatorUserId())) {
       return;
     }
@@ -594,7 +615,11 @@ public class QueryGrantService {
     var action = claims.getJSONObject("actionExecution").toJavaObject(ActionRuntimeGrant.class);
     if (!action.domainId().equals(user.getDomainId()) || !action.userId().equals(user.getId()))
       throw new OwnerRefusal("ACTION_SUBJECT_MISMATCH", "The current user does not match the action execution.");
-    owner.requireCurrent(user, action, target(claims));
+    if (owner instanceof ActionRuntimeGrant.GrantAwareOwner grantAware) {
+      grantAware.requireCurrent(user, action, target(claims), claims);
+    } else {
+      owner.requireCurrent(user, action, target(claims));
+    }
   }
 
   public static ExecutionTarget target(JSONObject claims) {

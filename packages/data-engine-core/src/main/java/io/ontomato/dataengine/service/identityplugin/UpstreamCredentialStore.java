@@ -59,6 +59,8 @@ public class UpstreamCredentialStore {
 
 	private record GrantOrigin(String sessionToken, String userId, String domainId, Instant expiresAt) {}
 
+	private static final Duration REVOKED_SESSION_RETENTION = Duration.ofHours(24);
+
 	private final IdentityPluginRegistry plugins;
 	private final Clock clock;
 	private final ActiveSessionVerifier sessionVerifier;
@@ -66,6 +68,7 @@ public class UpstreamCredentialStore {
 	private final ConcurrentHashMap<String, PendingTicket> pendingTickets = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<String, BoundCredentials> sessionBindings = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<String, GrantOrigin> grantOrigins = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<String, Instant> revokedSessions = new ConcurrentHashMap<>();
 
 	@Autowired
 	public UpstreamCredentialStore(IdentityPluginRegistry plugins) {
@@ -238,6 +241,7 @@ public class UpstreamCredentialStore {
 		if (sessionToken == null || sessionToken.isBlank()) {
 			return;
 		}
+		revokedSessions.put(sessionToken, clock.instant().plus(REVOKED_SESSION_RETENTION));
 		sessionBindings.remove(sessionToken);
 		grantOrigins.values().removeIf(origin -> sessionToken.equals(origin.sessionToken()));
 	}
@@ -245,6 +249,9 @@ public class UpstreamCredentialStore {
 	/**
 	 * Associates a newly issued {@code QueryGrant} ID with an originating interactive login session
 	 * for the exact same {@code (userId, domainId)}. Never stores secrets in the grant token.
+	 * Records the interactive session origin even when the session carries no external upstream
+	 * credentials (e.g. local password, LDAP, or identity-only redirect login) so delegated grants
+	 * keep accurate invocation semantics and session-revocation tracking.
 	 */
 	public void bindGrant(String grantJti, String sessionToken, String userId, String domainId, Instant grantExpiresAt) {
 		if (grantJti == null || grantJti.isBlank() || sessionToken == null || sessionToken.isBlank()
@@ -253,11 +260,11 @@ public class UpstreamCredentialStore {
 			return;
 		}
 		Instant now = clock.instant();
-		if (!grantExpiresAt.isAfter(now)) {
+		if (!grantExpiresAt.isAfter(now) || isRevoked(sessionToken, now)) {
 			return;
 		}
 		BoundCredentials binding = sessionBindings.get(sessionToken);
-		if (binding == null || !userId.equals(binding.userId()) || !domainId.equals(binding.domainId())) {
+		if (binding != null && (!userId.equals(binding.userId()) || !domainId.equals(binding.domainId()))) {
 			return;
 		}
 		if (!sessionVerifier.isActiveInteractiveSession(sessionToken, userId, domainId)) {
@@ -310,6 +317,9 @@ public class UpstreamCredentialStore {
 	/** Checks whether an originating interactive session token is still live for the same subject and domain. */
 	public boolean isSessionActive(String sessionToken, String userId, String domainId) {
 		if (sessionToken == null || sessionToken.isBlank() || userId == null || domainId == null) {
+			return false;
+		}
+		if (isRevoked(sessionToken, clock.instant())) {
 			return false;
 		}
 		boolean active = sessionVerifier.isActiveInteractiveSession(sessionToken, userId, domainId);
@@ -386,6 +396,9 @@ public class UpstreamCredentialStore {
 			String expectedDomainId,
 			String adapterType,
 			UpstreamCredentialRequest request) {
+		if (isRevoked(sessionToken, clock.instant())) {
+			return Optional.empty();
+		}
 		BoundCredentials binding = sessionBindings.get(sessionToken);
 		if (binding == null) {
 			return Optional.empty();
@@ -423,18 +436,51 @@ public class UpstreamCredentialStore {
 	public void purgeExpired() {
 		Instant now = clock.instant();
 		pendingTickets.values().removeIf(pending -> !pending.expiresAt().isAfter(now));
-		grantOrigins.values().removeIf(origin -> !origin.expiresAt().isAfter(now)
-				|| !sessionBindings.containsKey(origin.sessionToken()));
+		revokedSessions.entrySet().removeIf(entry -> !entry.getValue().isAfter(now));
+		Set<String> inactiveSessions = new HashSet<>();
 		sessionBindings.entrySet().removeIf(entry -> {
 			BoundCredentials binding = entry.getValue();
-			boolean expired = !sessionVerifier.isActiveInteractiveSession(entry.getKey(), binding.userId(), binding.domainId());
-			if (expired) {
-				grantOrigins.values().removeIf(origin -> entry.getKey().equals(origin.sessionToken()));
+			boolean inactive = isRevoked(entry.getKey(), now)
+					|| !sessionVerifier.isActiveInteractiveSession(entry.getKey(), binding.userId(), binding.domainId());
+			if (inactive) {
+				inactiveSessions.add(entry.getKey());
 				return true;
 			}
 			scrubExpiredEntries(binding, now);
 			return false;
 		});
+		grantOrigins.values().removeIf(origin -> {
+			if (!origin.expiresAt().isAfter(now)
+					|| isRevoked(origin.sessionToken(), now)
+					|| inactiveSessions.contains(origin.sessionToken())) {
+				return true;
+			}
+			BoundCredentials binding = sessionBindings.get(origin.sessionToken());
+			if (binding != null
+					&& (!origin.userId().equals(binding.userId()) || !origin.domainId().equals(binding.domainId()))) {
+				return true;
+			}
+			if (!sessionVerifier.isActiveInteractiveSession(origin.sessionToken(), origin.userId(), origin.domainId())) {
+				inactiveSessions.add(origin.sessionToken());
+				return true;
+			}
+			return false;
+		});
+		for (String inactiveSession : inactiveSessions) {
+			revokedSessions.putIfAbsent(inactiveSession, now.plus(REVOKED_SESSION_RETENTION));
+		}
+	}
+
+	private boolean isRevoked(String sessionToken, Instant now) {
+		Instant until = revokedSessions.get(sessionToken);
+		if (until == null) {
+			return false;
+		}
+		if (!until.isAfter(now)) {
+			revokedSessions.remove(sessionToken, until);
+			return false;
+		}
+		return true;
 	}
 
 	private static void scrubExpiredEntries(BoundCredentials binding, Instant now) {

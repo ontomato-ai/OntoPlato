@@ -33,13 +33,17 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.DataAdapterQueryContexts;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
 import io.ontomato.dataengine.util.HttpRequestUtil;
 import io.ontomato.dataengine.util.DslUtil;
+import io.ontomato.dataengine.util.SystemUtils;
 
 import cn.hutool.core.lang.UUID;
 
@@ -72,6 +76,9 @@ public class AdminServiceImpl implements AdminService {
 	
 	@Autowired
 	private VectorResourceDao vectorResourceDao;
+
+	@Autowired(required = false)
+	private DataAdapterQueryContexts adapterQueryContexts;
 
 	@Override
 	public void setDataSetDesc(String dataSetDesc, User user) {
@@ -423,6 +430,12 @@ public class AdminServiceImpl implements AdminService {
 	
 	@Override
 	public String queryDistinctAttrValue(String className, String attrName, String query, int limit, UserDataPermission permission, String domainId) {
+		return queryDistinctAttrValue(className, attrName, query, limit, permission, domainId, null);
+	}
+
+	@Override
+	public String queryDistinctAttrValue(String className, String attrName, String query, int limit,
+			UserDataPermission permission, String domainId, AdapterQueryContext queryContext) {
 		String md = "";
 		int showRowDefault = 100;
 		
@@ -497,9 +510,9 @@ public class AdminServiceImpl implements AdminService {
 			        
 			        List<String> values = new ArrayList<String>();
 			        BusinessConfig businessConfig = businessConfigService.get(domainId);
-			        io.ontomato.dataengine.dataAdapter.AdapterQueryContext queryContext =
-			                io.ontomato.dataengine.dataAdapter.AdapterQueryContext.system(domainId, businessConfig.getDataAdapter());
-			        DslExecutionResult[] results = HttpRequestUtil.executeDsl(dataRagConfig, dataAdapterRegistry.create(businessConfig, jsonRule), JSON.toJSONString(dsls, Feature.WriteMapNullValue), null, false, jsonRule, vectorResourceDao, permission, DslExecutionMode.OPTIMIZED, domainId, queryContext);
+			        AdapterQueryContext effectiveContext = resolveDistinctQueryContext(queryContext, domainId, businessConfig.getDataAdapter());
+			        DslExecutionResult[] results = HttpRequestUtil.executeDsl(dataRagConfig, dataAdapterRegistry.create(businessConfig, jsonRule), JSON.toJSONString(dsls, Feature.WriteMapNullValue), null, false, jsonRule, vectorResourceDao, permission, DslExecutionMode.OPTIMIZED, domainId, effectiveContext);
+			        rethrowUpstreamAuthFailure(results[1]);
 			        Map<String, Object> rowPermissionDataMap = results[1].rawResponse();
 			        if (rowPermissionDataMap.get("data") != null 
 			        		&& ((List)rowPermissionDataMap.get("data")).size() > 0 
@@ -544,6 +557,38 @@ public class AdminServiceImpl implements AdminService {
 		}
 		
 		return md;
+	}
+
+	private AdapterQueryContext resolveDistinctQueryContext(
+			AdapterQueryContext explicit, String domainId, String adapterType) {
+		if (explicit != null) {
+			return DataAdapterQueryContexts.forDomainOrFallback(explicit, domainId, adapterType);
+		}
+		if (adapterQueryContexts != null) {
+			try {
+				User current = SystemUtils.getCurUser();
+				if (current != null && domainId != null && domainId.equals(current.getDomainId())) {
+					AdapterQueryContext resolved = adapterQueryContexts.fromUser(current, adapterType);
+					if (resolved != null) {
+						return resolved;
+					}
+				}
+			} catch (RuntimeException ignored) {
+				// Non-web or unit-test invocation without Spring/request context falls back below.
+			}
+		}
+		return AdapterQueryContext.system(domainId, adapterType);
+	}
+
+	private static void rethrowUpstreamAuthFailure(DslExecutionResult result) {
+		if (result == null || !result.failed()) {
+			return;
+		}
+		for (Throwable current = result.failure().cause(); current != null; current = current.getCause()) {
+			if (current instanceof DataAdapterUpstreamAuthException auth) {
+				throw auth;
+			}
+		}
 	}
 
 	@Override

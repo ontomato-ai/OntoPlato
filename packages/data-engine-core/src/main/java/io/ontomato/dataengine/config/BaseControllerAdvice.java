@@ -133,11 +133,18 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
      */
     @ExceptionHandler(DataAdapterUpstreamAuthException.class)
     public ResponseEntity<Map<String, Object>> upstreamDataAuthFailure(DataAdapterUpstreamAuthException exception) {
-        HttpStatus status = switch (exception.reason()) {
+        return ResponseEntity.status(upstreamAuthStatus(exception)).body(upstreamAuthBody(exception));
+    }
+
+    public static HttpStatus upstreamAuthStatus(DataAdapterUpstreamAuthException exception) {
+        return switch (exception.reason()) {
             case ACCESS_DENIED -> HttpStatus.FORBIDDEN;
             case SERVICE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case CREDENTIAL_REQUIRED, CREDENTIAL_EXPIRED, AUTHENTICATION_REJECTED -> HttpStatus.UNPROCESSABLE_ENTITY;
         };
+    }
+
+    public static Map<String, Object> upstreamAuthBody(DataAdapterUpstreamAuthException exception) {
         var body = new LinkedHashMap<String, Object>();
         body.put("success", false);
         body.put("code", exception.code());
@@ -155,7 +162,7 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
         if (correlationId != null && !correlationId.isBlank()) {
             body.put("correlationId", correlationId);
         }
-        return ResponseEntity.status(status).body(body);
+        return body;
     }
 
     @ExceptionHandler(OwnerRefusal.class)

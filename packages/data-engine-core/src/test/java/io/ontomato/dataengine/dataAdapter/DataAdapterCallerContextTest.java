@@ -49,9 +49,9 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Timeou
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.UpstreamCredentialTarget;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.identityplugin.UpstreamCredentialStore;
-import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 import io.ontomato.dataengine.util.ErrorText;
 
 /**
@@ -187,10 +187,10 @@ class DataAdapterCallerContextTest {
 				List.of(new UpstreamCredential("partner-ontology", "bob-tok", now.plusSeconds(300))), Duration.ofSeconds(60));
 		store.activateSessionFromTicket("t-b", "sess-bob", "u-bob", DOMAIN);
 
-		UserSvc users = mock(UserSvc.class);
-		when(users.getUserDetailByUserId("u-alice", DOMAIN)).thenReturn(user("u-alice", "alice_emp", DOMAIN));
-		when(users.getUserDetailByUserId("u-bob", DOMAIN)).thenReturn(user("u-bob", "bob_emp", DOMAIN));
-		DataAdapterQueryContexts contexts = new DataAdapterQueryContexts(store, users);
+		DomainMembershipSvc memberships = mock(DomainMembershipSvc.class);
+		when(memberships.identity("u-alice", DOMAIN)).thenReturn(user("u-alice", "alice_emp", DOMAIN));
+		when(memberships.identity("u-bob", DOMAIN)).thenReturn(user("u-bob", "bob_emp", DOMAIN));
+		DataAdapterQueryContexts contexts = new DataAdapterQueryContexts(store, memberships);
 
 		PartnerStubAdapter partnerLeaf = new PartnerStubAdapter(
 				"partner", Optional.of(new UpstreamCredentialRequest("partner-ontology", PARTNER_URI)), true);
@@ -318,6 +318,84 @@ class DataAdapterCallerContextTest {
 		assertTrue(systemCtx.baseContext().caller().isEmpty());
 		assertThrows(DataAdapterUpstreamAuthException.class,
 				() -> DslAdapterExecution.execute(routed, dslFor("Order"), "s8", DslExecutionMode.RAW, new ArrayList<>(), systemCtx));
+
+		// 5. Direct 5-arg executeDsl on routing adapters strips any unverified pre-resolved credential.
+		DataAdapterExecutionContext directWithAliceCred = DataAdapterExecutionContext.of(
+				DOMAIN,
+				InvocationKind.INTERACTIVE_USER,
+				new DataAdapterCaller(DOMAIN, "u-alice", "alice_emp"),
+				new DataAdapterUpstreamCredential("partner-ontology", "partner-ontology", "alice-device-1-tok", now.plusSeconds(300)));
+		JSONObject directSibling = JSONArray.parseArray(routed.executeDsl(
+				dslFor("AuditLog"), "s9", DslExecutionMode.RAW, new ArrayList<>(), directWithAliceCred))
+				.getJSONObject(0).getJSONArray("answer").getJSONObject(0);
+		assertEquals("none", directSibling.getString("token"));
+		DataAdapterUpstreamAuthException directPartnerRefused = assertThrows(
+				DataAdapterUpstreamAuthException.class,
+				() -> routed.executeDsl(dslFor("Order"), "s10", DslExecutionMode.RAW, new ArrayList<>(), directWithAliceCred));
+		assertEquals(Reason.CREDENTIAL_REQUIRED, directPartnerRefused.reason());
+
+		MultiDataSourceAdapter multiDirect = new MultiDataSourceAdapter(adapterRegistry, businessConfig, ragConfig, rule);
+		JSONObject multiDirectSibling = JSONArray.parseArray(multiDirect.executeDsl(
+				dslFor("AuditLog"), "s11", DslExecutionMode.RAW, new ArrayList<>(), directWithAliceCred))
+				.getJSONObject(0).getJSONArray("answer").getJSONObject(0);
+		assertEquals("none", multiDirectSibling.getString("token"));
+		assertThrows(DataAdapterUpstreamAuthException.class,
+				() -> multiDirect.executeDsl(dslFor("Order"), "s12", DslExecutionMode.RAW, new ArrayList<>(), directWithAliceCred));
+	}
+
+	@Test
+	void fromAccessClassifiesNonInteractiveGrantAndCredentialLessDelegatedGrant() {
+		Instant now = Instant.parse("2026-12-17T09:00:00Z");
+		Set<String> activeSessions = ConcurrentHashMap.newKeySet();
+		activeSessions.add("sess-local-alice|u-alice|" + DOMAIN);
+
+		IdentityPluginRegistry pluginRegistry = new IdentityPluginRegistry(
+				List.of(), null, null, new StandardEnvironment(), "");
+		UpstreamCredentialStore store = new UpstreamCredentialStore(
+				pluginRegistry, Clock.fixed(now, ZoneOffset.UTC),
+				(tk, uid, dom) -> activeSessions.contains(tk + "|" + uid + "|" + dom));
+		DomainMembershipSvc memberships = mock(DomainMembershipSvc.class);
+		when(memberships.identity("u-alice", DOMAIN)).thenReturn(user("u-alice", "alice_emp", DOMAIN));
+		DataAdapterQueryContexts contexts = new DataAdapterQueryContexts(store, memberships);
+
+		// A QueryGrant with no bound interactive session (scheduled, API key, workflow step) is NON_INTERACTIVE_USER.
+		QueryAccessService.Access nonInteractiveGrant = new QueryAccessService.Access(
+				new QueryAccessService.GrantUser("u-alice", DOMAIN), new UserDataPermission(),
+				JSONObject.of("jti", "jti-scheduled", "userId", "u-alice", "domainId", DOMAIN),
+				"oq.sched.sig", now.plusSeconds(120).toEpochMilli());
+		AdapterQueryContext scheduledCtx = contexts.fromAccess(nonInteractiveGrant, "partner-api");
+		assertEquals(InvocationKind.NON_INTERACTIVE_USER, scheduledCtx.baseContext().invocationKind());
+		assertNull(scheduledCtx.originSessionToken());
+		assertEquals("alice_emp", scheduledCtx.baseContext().caller().orElseThrow().loginCode());
+
+		// An interactive local/LDAP session WITHOUT upstream credentials still classifies a bound same-user
+		// grant as DELEGATED_USER with active originSession, and invalidates immediately on revokeSession.
+		store.bindGrant("jti-local-alice", "sess-local-alice", "u-alice", DOMAIN, now.plusSeconds(120));
+		store.purgeExpired();
+		QueryAccessService.Access delegatedLocalGrant = new QueryAccessService.Access(
+				new QueryAccessService.GrantUser("u-alice", DOMAIN), new UserDataPermission(),
+				JSONObject.of("jti", "jti-local-alice", "userId", "u-alice", "domainId", DOMAIN),
+				"oq.local.sig", now.plusSeconds(120).toEpochMilli());
+		AdapterQueryContext delegatedCtx = contexts.fromAccess(delegatedLocalGrant, "partner-api");
+		assertEquals(InvocationKind.DELEGATED_USER, delegatedCtx.baseContext().invocationKind());
+		assertEquals("sess-local-alice", delegatedCtx.originSessionToken());
+		assertTrue(delegatedCtx.isOriginSessionActive());
+
+		// Leaf adapter requesting a required upstream credential receives empty -> CREDENTIAL_REQUIRED.
+		PartnerStubAdapter partnerLeaf = new PartnerStubAdapter(
+				"partner", Optional.of(new UpstreamCredentialRequest("partner-ontology", PARTNER_URI)), true);
+		DataAdapterUpstreamAuthException required = assertThrows(
+				DataAdapterUpstreamAuthException.class,
+				() -> DslAdapterExecution.execute(
+						partnerLeaf, dslFor("Order"), "s-local", DslExecutionMode.RAW, new ArrayList<>(), delegatedCtx));
+		assertEquals(Reason.CREDENTIAL_REQUIRED, required.reason());
+
+		// Revoking the credential-less interactive session immediately invalidates liveness and drops DELEGATED_USER.
+		store.revokeSession("sess-local-alice");
+		assertFalse(delegatedCtx.isOriginSessionActive());
+		AdapterQueryContext afterRevoke = contexts.fromAccess(delegatedLocalGrant, "partner-api");
+		assertEquals(InvocationKind.NON_INTERACTIVE_USER, afterRevoke.baseContext().invocationKind());
+		assertNull(afterRevoke.originSessionToken());
 	}
 
 	@Test

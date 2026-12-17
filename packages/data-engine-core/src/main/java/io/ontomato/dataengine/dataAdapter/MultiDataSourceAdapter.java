@@ -306,7 +306,7 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 	public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls,
 			DataAdapterExecutionContext context) throws Exception {
 		return executeDsl(queryJson, sessionId, mode, generatedMqls,
-				context == null ? null : AdapterQueryContext.forContext(context));
+				context == null ? null : AdapterQueryContext.forRouterContext(context));
 	}
 
 	String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls,

@@ -52,17 +52,17 @@ public final class AdapterQueryContext {
 				SessionLivenessCheck.ALWAYS_ACTIVE);
 	}
 
-	public static AdapterQueryContext forContext(DataAdapterExecutionContext context) {
+	/**
+	 * Adapts a direct {@link DataAdapterExecutionContext} call on a routing adapter without
+	 * re-supplying any unverified pre-resolved upstream credential to routed leaf adapters.
+	 * Engine paths pass an {@link AdapterQueryContext} carrying an allowlist-enforced lookup.
+	 */
+	public static AdapterQueryContext forRouterContext(DataAdapterExecutionContext context) {
 		DataAdapterExecutionContext safe = Objects.requireNonNull(context, "context is required");
-		UpstreamCredentialLookup lookup = safe.upstreamCredential().isPresent()
-				? (type, req) -> req != null && safe.upstreamCredential().get().target().equals(req.target())
-						? safe.upstreamCredential()
-						: Optional.empty()
-				: UpstreamCredentialLookup.NONE;
 		return new AdapterQueryContext(
 				safe.withoutUpstreamCredential(),
 				null,
-				lookup,
+				UpstreamCredentialLookup.NONE,
 				null,
 				SessionLivenessCheck.ALWAYS_ACTIVE);
 	}

@@ -102,7 +102,7 @@ class UpstreamCredentialStoreTest {
 		assertFalse(target.matches("partner-ontology", "postgresql",
 				URI.create("https://ontology.partner.example/api/v1/query")));
 
-		// Scheme, host, port, sibling path prefix, userinfo, and traversal tampering are refused.
+		// Scheme, host, port, sibling path prefix, userinfo, and traversal/encoding tampering are refused.
 		assertFalse(target.matches("partner-ontology", "partner-api",
 				URI.create("http://ontology.partner.example/api/v1/query")));
 		assertFalse(target.matches("partner-ontology", "partner-api",
@@ -115,6 +115,68 @@ class UpstreamCredentialStoreTest {
 				URI.create("https://user@ontology.partner.example/api/v1/query")));
 		assertFalse(target.matches("partner-ontology", "partner-api",
 				URI.create("https://ontology.partner.example/api/v1/../v2/query")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/%2e%2e/v2/query")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/%2E%2E/v2/query")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/%2fquery")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/%5cquery")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/%5C..%5Cv2")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/..;/v2/query")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1;jsessionid=1/query")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1//query")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/./query")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/.")));
+		assertFalse(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/..")));
+		// Legitimate filenames or version dots remain allowed.
+		assertTrue(target.matches("partner-ontology", "partner-api",
+				URI.create("https://ontology.partner.example/api/v1/items.json")));
+	}
+
+	@Test
+	void credentialLessInteractiveSessionsTrackGrantOriginAcrossPurgeAndRevoke() {
+		Instant t0 = Instant.parse("2026-12-17T08:00:00Z");
+		MutableClock clock = new MutableClock(t0);
+		Set<String> activeSessions = ConcurrentHashMap.newKeySet();
+		activeSessions.add("sess-local|u-alice|domain-a");
+		IdentityPluginRegistry registry = registryWith(new UpstreamCredentialTarget(
+				"partner-ontology",
+				Set.of("partner-api"),
+				Set.of("https://ontology.partner.example/api")));
+		UpstreamCredentialStore store = new UpstreamCredentialStore(
+				registry, clock, (tk, uid, dom) -> activeSessions.contains(tk + "|" + uid + "|" + dom));
+		UpstreamCredentialRequest request = new UpstreamCredentialRequest(
+				"partner-ontology", URI.create("https://ontology.partner.example/api/dsl"));
+
+		store.bindGrant("grant-local-parent", "sess-local", "u-alice", "domain-a", t0.plusSeconds(120));
+		store.inheritGrant("grant-local-child", "grant-local-parent", "u-alice", "domain-a", t0.plusSeconds(60));
+
+		// purgeExpired must keep credential-less grantOrigins alive until grant expiry or revocation.
+		clock.advance(Duration.ofSeconds(30));
+		store.purgeExpired();
+		assertEquals(Optional.of("sess-local"), store.originSessionForGrant("grant-local-parent", "u-alice", "domain-a"));
+		assertEquals(Optional.of("sess-local"), store.originSessionForGrant("grant-local-child", "u-alice", "domain-a"));
+		assertTrue(store.resolveForGrant("grant-local-parent", "u-alice", "domain-a", "partner-api", request).isEmpty());
+
+		// Revoking the session immediately invalidates isSessionActive and evicts derived grants,
+		// even if the backing verifier still considers the token active.
+		store.revokeSession("sess-local");
+		assertFalse(store.isSessionActive("sess-local", "u-alice", "domain-a"));
+		assertTrue(store.originSessionForGrant("grant-local-parent", "u-alice", "domain-a").isEmpty());
+		assertTrue(store.originSessionForGrant("grant-local-child", "u-alice", "domain-a").isEmpty());
+
+		// A revoked session cannot bind new grants either.
+		store.bindGrant("grant-after-revoke", "sess-local", "u-alice", "domain-a", t0.plusSeconds(120));
+		assertTrue(store.originSessionForGrant("grant-after-revoke", "u-alice", "domain-a").isEmpty());
 	}
 
 	@Test

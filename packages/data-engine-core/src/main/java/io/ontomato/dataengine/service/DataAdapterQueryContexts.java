@@ -14,8 +14,8 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterCaller;
 import io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext;
 import io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext.InvocationKind;
 import io.ontomato.dataengine.service.identityplugin.UpstreamCredentialStore;
-import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
+import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 import io.ontomato.dataengine.util.SaTokenSession;
 
 /**
@@ -30,14 +30,14 @@ import io.ontomato.dataengine.util.SaTokenSession;
 public class DataAdapterQueryContexts {
 
 	private final UpstreamCredentialStore upstreamCredentials;
-	private final UserSvc users;
+	private final DomainMembershipSvc memberships;
 
 	@Autowired
 	public DataAdapterQueryContexts(
 			@Autowired(required = false) UpstreamCredentialStore upstreamCredentials,
-			@Autowired(required = false) UserSvc users) {
+			@Autowired(required = false) DomainMembershipSvc memberships) {
 		this.upstreamCredentials = upstreamCredentials;
-		this.users = users;
+		this.memberships = memberships;
 	}
 
 	public AdapterQueryContext system(String domainId, String adapterType) {
@@ -55,19 +55,20 @@ public class DataAdapterQueryContexts {
 
 		if (access.grant() != null) {
 			String grantJti = access.grant().getString("jti");
-			if (!samePrincipal) {
+			if (!samePrincipal || upstreamCredentials == null || grantJti == null) {
 				return nonInteractive(domainId, caller, adapterType);
 			}
-			String originSession = (upstreamCredentials != null && grantJti != null)
-					? upstreamCredentials.originSessionForGrant(grantJti, caller.userId(), domainId).orElse(null)
-					: null;
-			UpstreamCredentialLookup lookup = (upstreamCredentials != null && grantJti != null)
-					? (leafType, request) -> upstreamCredentials.resolveForGrant(
-							grantJti, caller.userId(), domainId, leafType, request)
-					: UpstreamCredentialLookup.NONE;
-			SessionLivenessCheck liveness = (upstreamCredentials != null && grantJti != null && originSession != null)
-					? () -> upstreamCredentials.originSessionForGrant(grantJti, caller.userId(), domainId).isPresent()
-					: SessionLivenessCheck.ALWAYS_ACTIVE;
+			String originSession = upstreamCredentials
+					.originSessionForGrant(grantJti, caller.userId(), domainId)
+					.orElse(null);
+			if (originSession == null) {
+				return nonInteractive(domainId, caller, adapterType);
+			}
+			UpstreamCredentialLookup lookup = (leafType, request) -> upstreamCredentials.resolveForGrant(
+					grantJti, caller.userId(), domainId, leafType, request);
+			SessionLivenessCheck liveness = () -> upstreamCredentials
+					.originSessionForGrant(grantJti, caller.userId(), domainId)
+					.isPresent();
 			return new AdapterQueryContext(
 					DataAdapterExecutionContext.of(domainId, InvocationKind.DELEGATED_USER, caller, null),
 					adapterType,
@@ -161,10 +162,10 @@ public class DataAdapterQueryContexts {
 	}
 
 	private String resolveVerifiedLoginCode(String userId, String domainId) {
-		if (users == null || userId == null || userId.isBlank() || domainId == null || domainId.isBlank()) {
+		if (memberships == null || userId == null || userId.isBlank() || domainId == null || domainId.isBlank()) {
 			return null;
 		}
-		UserDetail detail = users.getUserDetailByUserId(userId, domainId);
+		UserDetail detail = memberships.identity(userId, domainId);
 		if (detail == null || detail.getLoginCode() == null || detail.getLoginCode().isBlank()) {
 			return null;
 		}

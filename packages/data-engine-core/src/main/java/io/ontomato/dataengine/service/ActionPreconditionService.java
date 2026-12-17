@@ -6,12 +6,14 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.exception.ServiceException;
+import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DslUtil;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -51,6 +53,8 @@ public class ActionPreconditionService {
     private final DslService queries;
     private final OntologyQueryService scopedQueries;
     private final AdminService admin;
+    @Autowired(required = false)
+    private DataAdapterQueryContexts adapterQueryContexts;
 
     public ActionPreconditionService(
             DslService queries, AdminService admin, OntologyQueryService scopedQueries) {
@@ -68,6 +72,16 @@ public class ActionPreconditionService {
      */
     public Verdict evaluate(
             Action action, JSONObject parameters, User user, UserDataPermission permission, ExecutionTarget target) {
+        return evaluate(action, parameters, user, permission, target, true);
+    }
+
+    public Verdict evaluate(
+            Action action,
+            JSONObject parameters,
+            User user,
+            UserDataPermission permission,
+            ExecutionTarget target,
+            boolean allowInteractiveCredential) {
         JSONObject criteria = action.getSubmissionCriteria();
         if (criteria == null || criteria.isEmpty()) return Verdict.pass();
 
@@ -79,7 +93,7 @@ public class ActionPreconditionService {
         List<String> violations = new ArrayList<>();
         for (Object value : conditions) {
             JSONObject condition = JSONObject.from(value);
-            if (!holds(condition, parameters, user, permission, classDefs, target)) {
+            if (!holds(condition, parameters, user, permission, classDefs, target, allowInteractiveCredential)) {
                 violations.add(message(condition));
             }
         }
@@ -125,7 +139,8 @@ public class ActionPreconditionService {
             User user,
             UserDataPermission permission,
             List<Map<String, Object>> classDefs,
-            ExecutionTarget target) {
+            ExecutionTarget target,
+            boolean allowInteractiveCredential) {
         String objectParameter = condition.getString("objectParameter");
         String className = normalize(condition.getString("className"), classDefs);
         String field = condition.getString("field");
@@ -144,7 +159,7 @@ public class ActionPreconditionService {
         String primaryKey = DslUtil.getPrimaryKey(classDef);
 
         List<Object> rows =
-                readState(className, primaryKey, identification, field, permission, user, target);
+                readState(className, primaryKey, identification, field, permission, user, target, allowInteractiveCredential);
         if (rows.isEmpty()) return false;
         Object actual = rows.get(0);
         return compare(actual, operator, expected);
@@ -158,13 +173,27 @@ public class ActionPreconditionService {
             String field,
             UserDataPermission permission,
             User user,
-            ExecutionTarget target) {
+            ExecutionTarget target,
+            boolean allowInteractiveCredential) {
         JSONObject dsl = selection(className, primaryKey, identification, field);
-        Map<String, Object> result = target.testing()
-                ? scopedQueries.execute(dsl, new QueryAccessService.Access(user, permission, null, null, null)
+        Map<String, Object> result;
+        if (target.testing()) {
+            String originToken = allowInteractiveCredential
+                    ? io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId())
+                    : null;
+            result = scopedQueries.execute(dsl, new QueryAccessService.Access(user, permission, null, null, null)
                     .withTarget(target)
-                    .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId())))
-                : queries.executeInternal(dsl, permission, user);
+                    .withOriginSessionToken(originToken));
+        } else {
+            AdapterQueryContext queryContext = adapterQueryContexts == null
+                    ? null
+                    : (allowInteractiveCredential
+                            ? adapterQueryContexts.fromUser(user, target, null)
+                            : adapterQueryContexts.fromUserWithSessionToken(user, null, false, null));
+            result = queryContext != null
+                    ? queries.executeInternal(dsl, permission, user, queryContext)
+                    : queries.executeInternal(dsl, permission, user);
+        }
         JSONArray data = JSON.parseObject(JSON.toJSONString(result)).getJSONArray("data");
         if (data == null || data.isEmpty()) return List.of();
         JSONArray answer = data.getJSONObject(0).getJSONArray("answer");

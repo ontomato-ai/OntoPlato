@@ -2,7 +2,7 @@ package io.ontomato.dataengine.service;
 
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
-import io.ontomato.dataengine.service.sys.UserSvc;
+import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
@@ -52,7 +52,7 @@ public class QueryAccessService {
   }
 
   @org.springframework.beans.factory.annotation.Autowired private io.ontomato.dataengine.episteme.EpistemeSpaceAccess knowledgeSpaces;
-  @org.springframework.beans.factory.annotation.Autowired(required = false) private UserSvc users;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private DomainMembershipSvc memberships;
 
   public Access access(HttpServletRequest request) {
     JSONObject grant = (JSONObject) request.getAttribute(QueryGrantService.ATTRIBUTE);
@@ -60,7 +60,7 @@ public class QueryAccessService {
       String userId = grant.getString("userId"), domain = grant.getString("domainId");
       if ("retrieval-exploration".equals(grant.getString("purpose")))
         identity.requireQueryAccess(userId, domain);
-      User resolved = users == null ? null : users.getUserDetailByUserId(userId, domain);
+      User resolved = memberships == null ? null : memberships.identity(userId, domain);
       User user = resolved != null ? resolved : new GrantUser(userId, domain);
       var permission = permissions.getDataPermission(userId, domain);
       if (knowledgeSpaces != null) knowledgeSpaces.constrainToScopes(permission, userId, domain, grant.getList("knowledgeSpaceIds", String.class));
