@@ -368,6 +368,11 @@ describe("Deployment market HTTP routes for Java plugins", () => {
       next();
     });
     app.use("/api/market/deployment", createDeploymentMarketRouter());
+    app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      const status = err instanceof HttpError ? err.status : 500;
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(status).json({ success: false, error: { message } });
+    });
     server = await new Promise<Server>(resolve => {
       const s = app.listen(0, "127.0.0.1", () => resolve(s));
     });
@@ -494,5 +499,28 @@ describe("Deployment market HTTP routes for Java plugins", () => {
     expect(await adoptApplyRes.json()).toMatchObject({
       installation: expect.objectContaining({ id: "example:identity-plugin:wecom", scope: { kind: "deployment" } }),
     });
+
+    // P1-5: When the entire data-engine Java backend is unreachable (503/ECONNREFUSED) after deployment superAdmin
+    // auth has already passed, GET /api/market/deployment/installations maps to readable: false instead of 502!
+    mocks.postStorage.mockRejectedValueOnce(new HttpError(503, "data-engine restarting", "BACKEND_UNAVAILABLE"));
+    const fullOutageRes = await fetch(`${base}/api/market/deployment/installations`);
+    expect(fullOutageRes.status).toBe(200);
+    const fullOutageBody = marketInventorySchema.parse(await fullOutageRes.json());
+    expect(fullOutageBody).toMatchObject({
+      canRead: true,
+      canChange: false,
+      scope: { kind: "deployment" },
+      installations: null,
+      pluginRuntime: {
+        readable: false,
+        plugins: [],
+      },
+    });
+    expect(fullOutageBody.pluginRuntime?.error).toBeTruthy();
+
+    // Auth refusal (403) from Java backend MUST STILL fail closed and NOT degrade to readable: false
+    mocks.postStorage.mockRejectedValueOnce(new HttpError(403, "Forbidden", "FORBIDDEN"));
+    const authFailRes = await fetch(`${base}/api/market/deployment/installations`);
+    expect(authFailRes.status).toBe(403);
   });
 });

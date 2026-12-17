@@ -51,6 +51,10 @@ public final class MultiDataSourceValidator {
 				// A structural rule, checked before the registry: nesting is illegal whether or not the multi
 				// type happens to be installed, so it must not be reported as a mere missing installation.
 				problems.add(new ConfigurationProblem(path, "data source " + source.getId() + " may not nest another multi source"));
+			} else if (registry.isPendingRemoval(source.getAdapterType())) {
+				problems.add(new ConfigurationProblem(path, "data source " + source.getId()
+						+ " uses adapter type '" + source.getAdapterType()
+						+ "' which is scheduled for removal and cannot be newly configured until data-engine restarts"));
 			} else if (!registry.isInstalled(source.getAdapterType())) {
 				problems.add(new ConfigurationProblem(path, "data source " + source.getId()
 						+ " uses an adapter type not installed in this edition: " + source.getAdapterType()));

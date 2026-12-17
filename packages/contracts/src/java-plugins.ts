@@ -52,7 +52,7 @@ export const javaPluginRuntimeStatusSchema = z.object({
   failureReason: text.nullish(),
   capabilities: z.array(text).nullish(),
   adapterTypes: z.array(text).nullish(),
-  pendingStatus: marketPluginPendingStatusSchema,
+  pendingStatus: marketPluginPendingStatusSchema.nullable(),
   diskPresent: z.boolean(),
   diskMarketId: marketIdSchema.nullish(),
   diskVersion: text.nullish(),

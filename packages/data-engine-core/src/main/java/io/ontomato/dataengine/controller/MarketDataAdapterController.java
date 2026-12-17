@@ -190,13 +190,20 @@ public class MarketDataAdapterController {
                     "At least one plugin file is required.");
         }
         Map<String, byte[]> files = new LinkedHashMap<>();
+        long totalBytes = 0L;
         for (MultipartFile part : parts) {
             String path = part.getOriginalFilename();
             if (!MarketPluginDirectory.isValidRelativeFilePath(path)) {
                 throw new PlatformRefusalException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",
                         "Invalid plugin file path: " + path);
             }
-            if (files.put(path, part.getBytes()) != null) {
+            byte[] bytes = part.getBytes();
+            totalBytes += bytes.length;
+            if (totalBytes > MarketPluginDirectory.MAX_PACKAGE_BYTES) {
+                throw new PlatformRefusalException(HttpStatus.PAYLOAD_TOO_LARGE, "UPLOAD_TOO_LARGE",
+                        "Data adapter upload exceeds the 256 MiB market package limit.");
+            }
+            if (files.put(path, bytes) != null) {
                 throw new PlatformRefusalException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",
                         "Duplicate plugin file: " + path);
             }

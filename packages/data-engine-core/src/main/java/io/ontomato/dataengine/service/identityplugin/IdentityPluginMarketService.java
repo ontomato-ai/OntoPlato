@@ -17,6 +17,7 @@ import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installatio
 import io.ontomato.dataengine.productstorage.MarketInstallationStore.PackageFacts;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore.Product;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry.ConfiguredPluginSummary;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry.LoadStatus;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry.PluginState;
 import java.io.IOException;
@@ -28,18 +29,15 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.yaml.snakeyaml.LoaderOptions;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
  * Deployment-scoped market owner for external Java identity plugins.
@@ -48,6 +46,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  * deployment {@code market_installation} record; never writes {@code identity-plugins.yaml}
  * or {@code .env} credentials.</p>
  */
+@Slf4j
 @Service
 public class IdentityPluginMarketService {
     public static final String PRODUCT_KIND = "IDENTITY_PLUGIN";
@@ -112,6 +111,7 @@ public class IdentityPluginMarketService {
             boolean replacing,
             PackageFacts artifact) {}
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record SaveResult(
             Installation installation,
             PluginRuntimeStatus runtime,
@@ -138,13 +138,6 @@ public class IdentityPluginMarketService {
             String assetId,
             String expectedChecksum,
             PackageFacts artifact) {}
-
-    private record YamlPluginEntry(
-            String id,
-            boolean enabled,
-            Set<String> allowedCapabilities,
-            String cron,
-            Set<String> targetDomainIds) {}
 
     public RuntimeReport runtimeReport() {
         return new RuntimeReport(IdentityPluginApi.VERSION, registry.runtimeStatuses());
@@ -223,26 +216,62 @@ public class IdentityPluginMarketService {
                     inspection.jarName(), null));
         }
 
+        List<Installation> slotOwners = installations.findByProduct(null, PRODUCT_KIND, pluginId);
+        List<Installation> marketIdOwners = installations.findByMarketId(null, input.marketId());
         if (input.replacingInstanceId() != null) {
             Installation prior = installations.get(null, input.replacingInstanceId());
             String priorPluginId = ownedPluginId(prior);
-            if (!pluginId.equals(priorPluginId)) {
+            if (!pluginId.equals(priorPluginId) || !input.marketId().equals(prior.facts().id())) {
                 issues.add(new PluginIssue("MARKET_UPGRADE_MISMATCH",
-                        "Installation does not own identity plugin '" + pluginId + "'.", pluginId, null));
-            }
-        }
-
-        List<Installation> slotOwners = installations.findByProduct(null, PRODUCT_KIND, pluginId);
-        for (Installation owner : slotOwners) {
-            if (!owner.facts().id().equals(input.marketId())) {
-                issues.add(new PluginIssue("MARKET_SLOT_CONFLICT",
-                        "Identity plugin directory '" + pluginId + "' is already managed by market package "
-                                + owner.facts().id() + ".",
+                        "Installation does not own identity plugin '" + pluginId + "' for market package "
+                                + input.marketId() + ".",
                         pluginId, null));
             }
+            for (Installation owner : slotOwners) {
+                if (!owner.instanceId().equals(input.replacingInstanceId())) {
+                    issues.add(new PluginIssue("MARKET_SLOT_CONFLICT",
+                            "Identity plugin directory '" + pluginId + "' is already managed by installation "
+                                    + owner.instanceId() + " (" + owner.facts().id() + ").",
+                            pluginId, null));
+                }
+            }
+            for (Installation owner : marketIdOwners) {
+                if (!owner.instanceId().equals(input.replacingInstanceId())) {
+                    issues.add(new PluginIssue("MARKET_ALREADY_INSTALLED",
+                            "Market package " + input.marketId() + " is already installed under another instance.",
+                            input.marketId(), null));
+                }
+            }
+        } else {
+            for (Installation owner : slotOwners) {
+                if (owner.facts().id().equals(input.marketId())) {
+                    issues.add(new PluginIssue("MARKET_ALREADY_INSTALLED",
+                            "Identity plugin '" + pluginId + "' (" + input.marketId()
+                                    + ") is already installed in deployment scope; use upgrade instead.",
+                            pluginId, null));
+                } else {
+                    issues.add(new PluginIssue("MARKET_SLOT_CONFLICT",
+                            "Identity plugin directory '" + pluginId + "' is already managed by market package "
+                                    + owner.facts().id() + ".",
+                            pluginId, null));
+                }
+            }
+            if (slotOwners.isEmpty() && !marketIdOwners.isEmpty()) {
+                issues.add(new PluginIssue("MARKET_ALREADY_INSTALLED",
+                        "Market package " + input.marketId() + " is already installed in deployment scope.",
+                        input.marketId(), null));
+            }
         }
 
-        Path targetDir = MarketPluginDirectory.resolvePluginChild(registry.pluginsRoot(), pluginId);
+        Path targetDir;
+        try {
+            targetDir = MarketPluginDirectory.resolvePluginChild(registry.pluginsRoot(), pluginId);
+        } catch (IllegalArgumentException e) {
+            issues.add(new PluginIssue("IDENTITY_PLUGIN_INVALID", e.getMessage(), pluginId, null));
+            return new PreflightResult(pluginId, inspection.jarName(), inspection.declaredApiVersion(),
+                    IdentityPluginApi.VERSION, inspection.providerClasses(), false, List.of(),
+                    List.copyOf(issues), List.copyOf(impacts));
+        }
         boolean dirExists = Files.exists(targetDir, LinkOption.NOFOLLOW_LINKS);
         if (slotOwners.isEmpty() && dirExists) {
             impacts.add(new PluginIssue("MARKET_LOCAL_REPLACE",
@@ -251,10 +280,10 @@ public class IdentityPluginMarketService {
                     pluginId, null));
         }
 
-        Optional<YamlPluginEntry> configured = findEffectiveConfigEntry(pluginId);
+        Optional<ConfiguredPluginSummary> configured = findEffectiveConfigEntry(pluginId);
         boolean configuredInYaml = configured.isPresent();
         List<String> configuredCapabilities = configured
-                .map(entry -> entry.allowedCapabilities().stream().sorted().toList())
+                .map(entry -> entry.allowedCapabilities().stream().map(Capability::wireName).sorted().toList())
                 .orElse(List.of());
         if (configuredInYaml) {
             impacts.add(new PluginIssue("IDENTITY_PLUGIN_CONFIG_PRESERVED",
@@ -306,16 +335,18 @@ public class IdentityPluginMarketService {
                 throw new UncheckedIOException("Cannot write identity plugin directory " + pluginId, e);
             }
 
+            Installation saved;
             try {
                 Facts facts = buildFacts(artifact, pluginId);
                 Installation record = new Installation(artifact.instanceId(), null, facts);
-                Installation saved = input.replacing() ? installations.update(record) : installations.create(record);
-                swap.commit();
-                return new SaveResult(saved, registry.runtimeStatus(pluginId), true);
+                saved = input.replacing() ? installations.update(record) : installations.create(record);
             } catch (RuntimeException e) {
-                swap.rollback();
-                throw e;
+                throw swap.rollback(e);
             }
+            // Database write is committed: cleanup and runtime read must never roll back or fail the response.
+            swap.commitQuietly();
+            PluginRuntimeStatus runtime = safeRuntimeStatus(pluginId);
+            return new SaveResult(saved, runtime, true);
         } finally {
             fsLock.unlock();
         }
@@ -332,14 +363,16 @@ public class IdentityPluginMarketService {
                     "Installation does not own an identity plugin.");
         }
 
-        List<PluginIssue> issues = findInUseReferences(pluginId);
+        List<PluginIssue> issues = new ArrayList<>();
+        verifyLiveDirectoryMatchesInstallation(pluginId, installation, issues);
+        issues.addAll(findInUseReferences(pluginId));
         List<PluginIssue> impacts = List.of(new PluginIssue(
                 "IDENTITY_PLUGIN_REMOVE_DIRECTORY",
                 "Directory identity-plugins/" + pluginId
                         + "/ will be removed. identity-plugins.yaml and .env credentials are left untouched; "
                         + "restart data-engine to unload the plugin.",
                 pluginId, null));
-        return new UninstallPreflightResult(pluginId, issues, impacts);
+        return new UninstallPreflightResult(pluginId, List.copyOf(issues), impacts);
     }
 
     public void marketDelete(UUID instanceId) {
@@ -350,7 +383,10 @@ public class IdentityPluginMarketService {
         try {
             UninstallPreflightResult check = preflightUninstall(instanceId);
             if (!check.issues().isEmpty()) {
-                throw new Failure(HttpStatus.CONFLICT, "OBJECT_IN_USE",
+                String code = check.issues().stream()
+                        .anyMatch(issue -> "MARKET_DIRECTORY_MODIFIED".equals(issue.code()))
+                        ? "MARKET_DIRECTORY_MODIFIED" : "OBJECT_IN_USE";
+                throw new Failure(HttpStatus.CONFLICT, code,
                         check.issues().getFirst().message(), check.issues());
             }
             DirectorySwap swap;
@@ -361,11 +397,11 @@ public class IdentityPluginMarketService {
             }
             try {
                 installations.delete(null, instanceId);
-                swap.commit();
             } catch (RuntimeException e) {
-                swap.rollback();
-                throw e;
+                throw swap.rollback(e);
             }
+            // Database deletion is committed: post-commit backup cleanup must never fail the response.
+            swap.commitQuietly();
         } finally {
             fsLock.unlock();
         }
@@ -379,7 +415,17 @@ public class IdentityPluginMarketService {
         if (!MarketPluginDirectory.isValidIdentityPluginId(assetId)) {
             throw badRequest("Invalid identity plugin ID: " + assetId);
         }
-        Path dir = MarketPluginDirectory.resolvePluginChild(registry.pluginsRoot(), assetId);
+        Path rawDir = registry.pluginsRoot().resolve(assetId);
+        if (Files.isSymbolicLink(rawDir)) {
+            throw new PlatformRefusalException(HttpStatus.UNPROCESSABLE_ENTITY, "IDENTITY_PLUGIN_INVALID",
+                    "Symbolic link is not allowed as an identity plugin directory: " + assetId);
+        }
+        Path dir;
+        try {
+            dir = MarketPluginDirectory.resolvePluginChild(registry.pluginsRoot(), assetId);
+        } catch (IllegalArgumentException e) {
+            throw new PlatformRefusalException(HttpStatus.UNPROCESSABLE_ENTITY, "IDENTITY_PLUGIN_INVALID", e.getMessage());
+        }
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
             throw new PlatformRefusalException(HttpStatus.NOT_FOUND, "IDENTITY_PLUGIN_NOT_FOUND",
                     "Identity plugin directory not found: " + assetId);
@@ -452,6 +498,54 @@ public class IdentityPluginMarketService {
         }
     }
 
+    private void verifyLiveDirectoryMatchesInstallation(
+            String pluginId,
+            Installation installation,
+            List<PluginIssue> issues) {
+        Path rawDir = registry.pluginsRoot().resolve(pluginId);
+        if (Files.isSymbolicLink(rawDir)) {
+            issues.add(new PluginIssue(
+                    "MARKET_DIRECTORY_MODIFIED",
+                    "Live identity plugin path '" + pluginId + "' is a symbolic link and does not match the recorded market installation.",
+                    pluginId,
+                    "Inspect identity-plugins/" + pluginId + " on disk and reconcile the stale market association before uninstalling."));
+            return;
+        }
+        DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(rawDir, IdentityPluginRegistry.CONTRACT);
+        if (!disk.readable()) {
+            issues.add(new PluginIssue(
+                    "MARKET_DIRECTORY_MODIFIED",
+                    "Cannot verify live identity plugin directory '" + pluginId + "' against the recorded market installation: "
+                            + disk.problem(),
+                    pluginId,
+                    "Inspect permissions and contents of identity-plugins/" + pluginId + " before uninstalling."));
+            return;
+        }
+        if (!disk.exists()) {
+            return;
+        }
+        if (!Objects.equals(disk.checksum(), installation.facts().checksum())
+                || (disk.marketId() != null && !disk.marketId().equals(installation.facts().id()))) {
+            issues.add(new PluginIssue(
+                    "MARKET_DIRECTORY_MODIFIED",
+                    "Live identity plugin directory '" + pluginId + "' was modified or replaced outside the market "
+                            + "(does not match recorded installation " + installation.facts().id() + "@"
+                            + installation.facts().version() + "); refusing to delete it blindly.",
+                    pluginId,
+                    "Inspect identity-plugins/" + pluginId + " on disk and reconcile or replace the stale market association before uninstalling."));
+        }
+    }
+
+    private PluginRuntimeStatus safeRuntimeStatus(String pluginId) {
+        try {
+            return registry.runtimeStatus(pluginId);
+        } catch (RuntimeException e) {
+            log.warn("Committed identity plugin '{}' but failed to read live runtime status: {}",
+                    pluginId, e.getMessage(), e);
+            return null;
+        }
+    }
+
     private AdoptableDirectory describeAdoptable(String id, Path dir) {
         DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(dir, IdentityPluginRegistry.CONTRACT);
         PluginState state = findPluginState(id).orElse(null);
@@ -464,7 +558,7 @@ public class IdentityPluginMarketService {
         List<String> members = state == null
                 ? List.of()
                 : state.effectiveCapabilities().stream().map(Capability::wireName).sorted().toList();
-        boolean spiCompatible = disk.problem() == null && disk.providerClasses().size() == 1;
+        boolean spiCompatible = disk.readable() && disk.problem() == null && disk.providerClasses().size() == 1;
         return new AdoptableDirectory(
                 id,
                 label,
@@ -497,10 +591,10 @@ public class IdentityPluginMarketService {
             }
         }
 
-        // 2. Check live identity-plugins.yaml (if configured) or startup config for enabled references.
-        Optional<YamlPluginEntry> configured = findEffectiveConfigEntry(pluginId);
+        // 2. Check live identity-plugins.yaml (via IdentityPluginRegistry's env-expanding parser) for enabled references.
+        Optional<ConfiguredPluginSummary> configured = findEffectiveConfigEntry(pluginId);
         if (configured.isPresent() && configured.get().enabled()) {
-            YamlPluginEntry entry = configured.get();
+            ConfiguredPluginSummary entry = configured.get();
             if (entry.allowedCapabilities().isEmpty()) {
                 if (issues.isEmpty()) {
                     issues.add(new PluginIssue("IDENTITY_PLUGIN_IN_USE",
@@ -509,8 +603,8 @@ public class IdentityPluginMarketService {
                             "Set enabled: false or remove '" + pluginId + "' from identity-plugins.yaml and restart data-engine before uninstalling."));
                 }
             } else {
-                for (String cap : entry.allowedCapabilities()) {
-                    addCapabilityBlockerFromYaml(pluginId, cap, entry, issues, reportedCapabilities);
+                for (Capability cap : entry.allowedCapabilities()) {
+                    addCapabilityBlockerFromSummary(pluginId, cap.wireName(), entry, issues, reportedCapabilities);
                 }
             }
         }
@@ -569,10 +663,10 @@ public class IdentityPluginMarketService {
         }
     }
 
-    private static void addCapabilityBlockerFromYaml(
+    private static void addCapabilityBlockerFromSummary(
             String pluginId,
             String cap,
-            YamlPluginEntry entry,
+            ConfiguredPluginSummary entry,
             List<PluginIssue> issues,
             Set<String> reported) {
         if (!reported.add(cap)) {
@@ -593,8 +687,8 @@ public class IdentityPluginMarketService {
             case "directory" -> {
                 StringBuilder detail = new StringBuilder("Identity plugin '").append(pluginId)
                         .append("' is enabled in identity-plugins.yaml for directory synchronization");
-                if (entry.cron() != null && !entry.cron().isBlank() && !"-".equals(entry.cron())) {
-                    detail.append(" (cron: ").append(entry.cron()).append(")");
+                if (entry.directoryCron() != null && !entry.directoryCron().isBlank() && !"-".equals(entry.directoryCron())) {
+                    detail.append(" (cron: ").append(entry.directoryCron()).append(")");
                 }
                 if (!entry.targetDomainIds().isEmpty()) {
                     detail.append(" targeting domains ").append(String.join(", ", entry.targetDomainIds()));
@@ -615,82 +709,16 @@ public class IdentityPluginMarketService {
         }
     }
 
-    /**
-     * Reads the live {@code identity-plugins.yaml} if configured on disk (without expanding secrets
-     * or exposing settings), falling back to the registry's startup configuration when no file path is bound.
-     */
-    private Optional<YamlPluginEntry> findEffectiveConfigEntry(String pluginId) {
-        Path configFile = registry.configFile();
-        if (configFile != null) {
-            if (!Files.isRegularFile(configFile)) {
-                return Optional.empty();
-            }
-            return readYamlEntryMetadata(configFile, pluginId);
-        }
-        return registry.find(pluginId).map(config -> new YamlPluginEntry(
-                config.id(),
-                config.enabled(),
-                config.allowedCapabilities().stream().map(Capability::wireName).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)),
-                config.directoryPolicy() == null ? "-" : config.directoryPolicy().cron(),
-                config.directoryPolicy() == null ? Set.of() : config.directoryPolicy().targetDomainIds()));
-    }
-
-    private static Optional<YamlPluginEntry> readYamlEntryMetadata(Path configFile, String pluginId) {
-        String rawText;
+    private Optional<ConfiguredPluginSummary> findEffectiveConfigEntry(String pluginId) {
         try {
-            rawText = Files.readString(configFile);
+            return registry.readLiveConfiguredSummary(pluginId);
         } catch (IOException e) {
             throw new PlatformRefusalException(HttpStatus.INTERNAL_SERVER_ERROR, "IDENTITY_CONFIG_UNREADABLE",
                     "Cannot read identity-plugins.yaml to verify active plugin references.");
-        }
-        Object parsed;
-        try {
-            parsed = new Yaml(new SafeConstructor(new LoaderOptions())).load(rawText);
         } catch (RuntimeException e) {
             throw new PlatformRefusalException(HttpStatus.CONFLICT, "IDENTITY_CONFIG_INVALID",
-                    "Cannot parse identity-plugins.yaml to verify active plugin references.");
+                    "Cannot parse identity-plugins.yaml to verify active plugin references: " + e.getMessage());
         }
-        if (!(parsed instanceof Map<?, ?> doc)) {
-            return Optional.empty();
-        }
-        Object pluginsObj = doc.get("plugins");
-        if (!(pluginsObj instanceof List<?> plugins)) {
-            return Optional.empty();
-        }
-        for (Object item : plugins) {
-            if (!(item instanceof Map<?, ?> map)) {
-                continue;
-            }
-            Object idObj = map.get("id");
-            if (!(idObj instanceof String id) || !pluginId.equals(id.trim())) {
-                continue;
-            }
-            boolean enabled = !(map.get("enabled") instanceof Boolean b) || b;
-            Set<String> capabilities = new LinkedHashSet<>();
-            if (map.get("allowedCapabilities") instanceof List<?> list) {
-                for (Object cap : list) {
-                    if (cap != null && !cap.toString().isBlank()) {
-                        capabilities.add(cap.toString().trim().toLowerCase(Locale.ROOT));
-                    }
-                }
-            }
-            String cron = "-";
-            Set<String> targetDomains = new LinkedHashSet<>();
-            if (map.get("directoryPolicy") instanceof Map<?, ?> dp) {
-                if (dp.get("cron") instanceof String c && !c.isBlank()) {
-                    cron = c.trim();
-                }
-                if (dp.get("targetDomainIds") instanceof List<?> domains) {
-                    for (Object d : domains) {
-                        if (d != null && !d.toString().isBlank()) {
-                            targetDomains.add(d.toString().trim());
-                        }
-                    }
-                }
-            }
-            return Optional.of(new YamlPluginEntry(pluginId, enabled, capabilities, cron, targetDomains));
-        }
-        return Optional.empty();
     }
 
     private Optional<PluginState> findPluginState(String pluginId) {

@@ -145,10 +145,16 @@ export const marketTargetVersionSchema = trimmedText.refine(
   "Target version must be an exact SemVer version (bare dev, rc, and latest are rejected)",
 );
 
+export const marketTargetPluginSpiSchema = z.object({
+  identityApiVersion: z.number().int().positive().optional(),
+  adapterApiVersion: z.number().int().positive().optional(),
+}).strict();
+
 export const marketPlatformUpgradePreflightRequestSchema = z.object({
   targetRelease: marketTargetReleaseSchema,
   targetVersion: marketTargetVersionSchema,
   targetBuiltins: marketBuiltinsFileSchema,
+  targetPluginSpi: marketTargetPluginSpiSchema.optional(),
 }).strict().superRefine(({ targetBuiltins }, context) => {
   const seen = new Set<string>();
   targetBuiltins.builtins.forEach((entry, index) => {

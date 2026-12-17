@@ -18,6 +18,7 @@ import {
   inspectJavaPluginPackage,
   JAVA_ADAPTER_MANIFEST_HEADER,
   JAVA_ADAPTER_SPI_RESOURCE,
+  JAVA_ADAPTER_TYPES_MANIFEST_HEADER,
   JAVA_IDENTITY_MANIFEST_HEADER,
   JAVA_IDENTITY_SPI_RESOURCE,
   parseJarManifest,
@@ -177,6 +178,102 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
     );
     expect(headers.get("ontoplato-identity-api-version")).toBe("1");
     expect(headers.get("implementation-title")).toBe("Very Long Plugin Title");
+
+    // P2-1: Multi-byte UTF-8 character split across RFC 822 / 72-byte continuation line unfolds losslessly at byte level
+    const utf8Char = Buffer.from("达", "utf8"); // 3 bytes: e8 be be
+    const splitManifest = Buffer.concat([
+      Buffer.from("Manifest-Version: 1.0\r\nImplementation-Title: Adapter ", "ascii"),
+      utf8Char.subarray(0, 2),
+      Buffer.from("\r\n ", "ascii"),
+      utf8Char.subarray(2),
+      Buffer.from("梦\r\n", "utf8"),
+    ]);
+    expect(parseJarManifest(splitManifest).get("implementation-title")).toBe("Adapter 达梦");
+
+    // P2-1: Reject malformed manifest header missing space after colon (aligns with Java Manifest spec)
+    expect(() => parseJarManifest("Manifest-Version: 1.0\r\nOntoPlato-Identity-Api-Version:1\r\n"))
+      .toThrow(/Invalid JAR manifest header line/);
+
+    // P2-1: Accept valid Unicode Java identifier characters in SPI class name while rejecting invalid ones
+    const unicodeJar = buildJar({
+      manifestLines: [`${JAVA_ADAPTER_MANIFEST_HEADER}: 1`, `${JAVA_ADAPTER_TYPES_MANIFEST_HEADER}: dm`],
+      spiResource: JAVA_ADAPTER_SPI_RESOURCE,
+      providers: ["com.example.适配器Provider"],
+    });
+    const unicodePack = readMarketPackage(createMarketPackage(new Map([["unicode.jar", unicodeJar]]), {
+      id: "example:data-adapter:dm",
+      kind: "data-adapter",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      title: "Unicode Adapter",
+      description: "Adapter with valid Unicode Java class identifier",
+      provides: ["dm"],
+      inputs: [],
+      maintainer,
+    }, "public"));
+    expect(inspectJavaPluginPackage(unicodePack).providerClasses).toEqual(["com.example.适配器Provider"]);
+    expect(inspectJavaPluginPackage(unicodePack).declaredAdapterTypes).toEqual(["dm"]);
+
+    // P1-1: Reject data-adapter with empty provides or mismatched OntoPlato-Adapter-Types header
+    const emptyProvidesPack = readMarketPackage(createMarketPackage(new Map([["unicode.jar", unicodeJar]]), {
+      id: "example:data-adapter:dm",
+      kind: "data-adapter",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      title: "Empty Provides",
+      description: "Missing provides",
+      provides: [],
+      inputs: [],
+      maintainer,
+    }, "public"));
+    expect(() => inspectJavaPluginPackage(emptyProvidesPack)).toThrow(/must declare at least one adapter type/);
+
+    const mismatchedHeaderPack = readMarketPackage(createMarketPackage(new Map([["unicode.jar", unicodeJar]]), {
+      id: "example:data-adapter:oracle",
+      kind: "data-adapter",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      title: "Mismatch",
+      description: "Mismatched header",
+      provides: ["oracle"],
+      inputs: [],
+      maintainer,
+    }, "public"));
+    expect(() => inspectJavaPluginPackage(mismatchedHeaderPack)).toThrow(/OntoPlato-Adapter-Types/);
+
+    // P1-8: Multi-JAR data-adapter where an earlier JAR has incompatible API v2 and a later JAR has API v1
+    // MUST NOT let the later JAR overwrite apiCompatible to true when checkApiCompatibility is false!
+    const badFirstJar = buildJar({
+      manifestLines: [`${JAVA_ADAPTER_MANIFEST_HEADER}: 2`, "Implementation-Version: 2.0.0"],
+      spiResource: JAVA_ADAPTER_SPI_RESOURCE,
+      providers: ["com.example.multi.LegacyProvider"],
+    });
+    const goodSecondJar = buildJar({
+      manifestLines: [`${JAVA_ADAPTER_MANIFEST_HEADER}: 1`, "Implementation-Version: 1.0.0"],
+      spiResource: JAVA_ADAPTER_SPI_RESOURCE,
+      providers: ["com.example.multi.CurrentProvider"],
+    });
+    const multiJarPack = readMarketPackage(createMarketPackage(new Map([
+      ["a-legacy.jar", badFirstJar],
+      ["b-current.jar", goodSecondJar],
+    ]), {
+      id: "example:data-adapter:mixed",
+      kind: "data-adapter",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      title: "Mixed Multi-JAR",
+      description: "Multi-JAR with one incompatible JAR",
+      provides: ["mixed-a", "mixed-b"],
+      inputs: [],
+      maintainer,
+    }, "public"));
+    const inspectedMulti = inspectJavaPluginPackage(multiJarPack, { checkApiCompatibility: false });
+    expect(inspectedMulti.apiCompatible).toBe(false);
+    expect(inspectedMulti.jarName).toBe("a-legacy.jar");
+    expect(inspectedMulti.declaredApiVersion).toBe("2");
+    expect(inspectedMulti.pluginJars).toHaveLength(2);
+    expect(inspectedMulti.pluginJars[0]).toMatchObject({ jarName: "a-legacy.jar", apiCompatible: false });
+    expect(inspectedMulti.pluginJars[1]).toMatchObject({ jarName: "b-current.jar", apiCompatible: true });
 
     const ldap = buildIdentityPluginMarketZip({
       exampleYaml: 'plugins:\n  - id: standard-ldap\n    settings:\n      bindPassword: "${LDAP_BIND_PASSWORD}"\n',
@@ -501,9 +598,12 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
               instanceId: installations[0]!.instanceId,
               runtimeStatus: "loaded",
               loadedVersion: "1.0.0",
+              loadedChecksum: installations[0]!.checksum,
               declaredApiVersion: "1",
               expectedApiVersion: 1,
               pendingStatus: "active",
+              diskPresent: true,
+              diskChecksum: installations[0]!.checksum,
               restartRequired: false,
             },
             {
@@ -512,9 +612,12 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
               instanceId: installations[1]!.instanceId,
               runtimeStatus: "loaded",
               loadedVersion: "1.0.0",
+              loadedChecksum: installations[1]!.checksum,
               declaredApiVersion: "1",
               expectedApiVersion: 1,
               pendingStatus: "pending_replace",
+              diskPresent: true,
+              diskChecksum: installations[1]!.checksum,
               restartRequired: true,
             },
             {
@@ -526,6 +629,8 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
               expectedApiVersion: 1,
               failureReason: "Incompatible identity API version: plugin declares 2, expected 1",
               pendingStatus: "active",
+              diskPresent: true,
+              diskChecksum: installations[2]!.checksum,
               restartRequired: false,
             },
           ],
@@ -559,6 +664,201 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       verdict: "candidate_unconfirmed",
       unconfirmedFacts: ["owner_spi", "runtime_facts"],
     });
+
+    // 3. P1-8: Same core WITH originalPack supplied, but missing directory, drifted checksum, or unreadable runtime
+    // MUST NEVER report compatible!
+    const missingDirSameCore = await runPlatformUpgradePreflight(
+      superCredentials,
+      { targetRelease: "v5.1.0", targetVersion: "5.1.0", targetBuiltins: { builtins: [] } },
+      [ldapV1.bytes],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: async () => ({
+          scope: { kind: "deployment" },
+          installations: [installations[0]!],
+          deploymentDependencies: [],
+        }),
+        readPluginRuntime: async () => ({
+          readable: true,
+          plugins: [{
+            kind: "identity-plugin",
+            pluginId: "standard-ldap",
+            instanceId: installations[0]!.instanceId,
+            runtimeStatus: "not_found",
+            pendingStatus: "active",
+            diskPresent: false,
+            restartRequired: false,
+          }],
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(missingDirSameCore.rows[0]).toMatchObject({
+      verdict: "candidate_unconfirmed",
+      unconfirmedFacts: ["runtime_facts"],
+    });
+
+    const unreadableRuntimeSameCore = await runPlatformUpgradePreflight(
+      superCredentials,
+      { targetRelease: "v5.1.0", targetVersion: "5.1.0", targetBuiltins: { builtins: [] } },
+      [ldapV1.bytes],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: async () => ({
+          scope: { kind: "deployment" },
+          installations: [installations[0]!],
+          deploymentDependencies: [],
+        }),
+        readPluginRuntime: async () => ({
+          readable: false,
+          error: "data-engine unreachable",
+          plugins: [{
+            kind: "identity-plugin",
+            pluginId: "standard-ldap",
+            instanceId: installations[0]!.instanceId,
+            runtimeStatus: "unavailable",
+            pendingStatus: null,
+            restartRequired: false,
+          }],
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(unreadableRuntimeSameCore.rows[0]).toMatchObject({
+      verdict: "candidate_unconfirmed",
+      unconfirmedFacts: ["runtime_facts"],
+    });
+
+    const driftedDigestSameCore = await runPlatformUpgradePreflight(
+      superCredentials,
+      { targetRelease: "v5.1.0", targetVersion: "5.1.0", targetBuiltins: { builtins: [] } },
+      [ldapV1.bytes],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: async () => ({
+          scope: { kind: "deployment" },
+          installations: [installations[0]!],
+          deploymentDependencies: [],
+        }),
+        readPluginRuntime: async () => ({
+          readable: true,
+          plugins: [{
+            kind: "identity-plugin",
+            pluginId: "standard-ldap",
+            instanceId: installations[0]!.instanceId,
+            runtimeStatus: "loaded",
+            loadedVersion: "1.0.0",
+            loadedChecksum: `sha256:${"f".repeat(64)}`,
+            declaredApiVersion: "1",
+            expectedApiVersion: 1,
+            pendingStatus: "active",
+            diskPresent: true,
+            diskChecksum: `sha256:${"f".repeat(64)}`,
+            restartRequired: false,
+          }],
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(driftedDigestSameCore.rows[0]).toMatchObject({
+      verdict: "candidate_unconfirmed",
+      unconfirmedFacts: ["runtime_facts"],
+    });
+
+    // 4. P1-8: Multi-JAR data-adapter with one incompatible JAR (a-bad.jar v2, b-good.jar v1) MUST be flagged platform_incompatible
+    const mixedBadJar = buildJar({
+      manifestLines: [`${JAVA_ADAPTER_MANIFEST_HEADER}: 2`],
+      spiResource: JAVA_ADAPTER_SPI_RESOURCE,
+      providers: ["com.example.mix.BadSpi"],
+    });
+    const mixedGoodJar = buildJar({
+      manifestLines: [`${JAVA_ADAPTER_MANIFEST_HEADER}: 1`],
+      spiResource: JAVA_ADAPTER_SPI_RESOURCE,
+      providers: ["com.example.mix.GoodSpi"],
+    });
+    const mixedBytes = createMarketPackage(new Map([
+      ["a-bad.jar", mixedBadJar],
+      ["b-good.jar", mixedGoodJar],
+    ]), {
+      id: "example:data-adapter:mixed",
+      kind: "data-adapter",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      title: "Mixed Adapter",
+      description: "One bad JAR and one good JAR",
+      provides: ["mixed-a", "mixed-b"],
+      inputs: [],
+      maintainer,
+    }, "public");
+    const mixedPack = readMarketPackage(mixedBytes);
+    const mixedPreflight = await runPlatformUpgradePreflight(
+      superCredentials,
+      { targetRelease: "v5.1.0", targetVersion: "5.1.0", targetBuiltins: { builtins: [] } },
+      [mixedBytes],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: async () => ({
+          scope: { kind: "deployment" },
+          installations: [{
+            instanceId: "44444444-4444-4444-8444-444444444444",
+            id: mixedPack.manifest.id,
+            title: "Mixed Adapter",
+            version: "1.0.0",
+            platformRange: "^5.0.0",
+            checksum: mixedPack.manifest.checksum,
+            sourceLevel: "public",
+            acquisition: "file",
+            scope: { kind: "deployment" },
+            inputs: {},
+            products: [{ kind: "DATA_ADAPTER", id: "mixed", version: "1.0.0", ownership: "installed" }],
+            grants: [],
+          }],
+          deploymentDependencies: [],
+        }),
+        readPluginRuntime: async () => ({ readable: true, plugins: [] }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(mixedPreflight.rows[0]).toMatchObject({ verdict: "platform_incompatible" });
+
+    // 5. P1-8: Explicit targetPluginSpi detects cross-version SPI incompatibility cleanly
+    const targetSpiBump = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: { builtins: [] },
+        targetPluginSpi: { identityApiVersion: 2 },
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: async () => ({
+          scope: { kind: "deployment" },
+          installations: [{ ...installations[0]!, platformRange: ">=5.0.0 <7.0.0" }],
+          deploymentDependencies: [],
+        }),
+        readPluginRuntime: async () => ({
+          readable: true,
+          plugins: [{
+            kind: "identity-plugin",
+            pluginId: "standard-ldap",
+            instanceId: installations[0]!.instanceId,
+            runtimeStatus: "loaded",
+            loadedVersion: "1.0.0",
+            loadedChecksum: installations[0]!.checksum,
+            declaredApiVersion: "1",
+            expectedApiVersion: 1,
+            pendingStatus: "active",
+            diskPresent: true,
+            diskChecksum: installations[0]!.checksum,
+            restartRequired: false,
+          }],
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(targetSpiBump.rows[0]).toMatchObject({ verdict: "platform_incompatible" });
   });
 
   it("keeps all 8 locales in marketCatalogMessages aligned with identical keys and placeholders", () => {

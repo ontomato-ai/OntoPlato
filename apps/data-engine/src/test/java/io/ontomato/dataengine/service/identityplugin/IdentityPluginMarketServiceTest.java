@@ -59,6 +59,7 @@ import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -329,6 +330,214 @@ class IdentityPluginMarketServiceTest {
         mvc.perform(post("/internal/platform/identity-plugins/market/runtime")
                         .header(WorkbenchServiceAuthentication.HEADER, token))
                 .andExpect(status().isForbidden());
+    }
+
+    public static class NonSpiClass {
+        public static final String SENTINEL_PROP = "ontomato.test.nonSpiIdentityStaticInit";
+        static {
+            System.setProperty(SENTINEL_PROP, "EXECUTED");
+        }
+        public NonSpiClass() {}
+    }
+
+    public static class NoPublicCtorIdentityPlugin implements io.ontomato.dataengine.identity.spi.IdentityPlugin {
+        private NoPublicCtorIdentityPlugin() {}
+        @Override public Description describe() { return null; }
+        @Override public Instance create(Map<String, Object> settings) { return null; }
+    }
+
+    @Test
+    void rejectsNonSpiClassesMissingCtorAndSymlinksWithoutExecutingBytecode() throws Exception {
+        Path root = tempDir.resolve("identity-plugins");
+        var store = inMemoryStore();
+        System.clearProperty(NonSpiClass.SENTINEL_PROP);
+
+        try (var registry = new IdentityPluginRegistry(List.of(), root, null, "")) {
+            var service = new IdentityPluginMarketService(registry, store);
+
+            // Non-SPI class must fail bytecode check WITHOUT running static initializer
+            byte[] nonSpiJar = buildIdentityJar(IdentityPluginApi.VERSION, "1.0.0", NonSpiClass.class);
+            Map<String, byte[]> nonSpiFiles = Map.of("non-spi.jar", nonSpiJar);
+            var nonSpiResult = service.preflight(new PreflightInput(
+                    "non-spi", "example:identity-plugin:non-spi", "1.0.0",
+                    MarketPluginDirectory.computePayloadChecksum(nonSpiFiles), null), nonSpiFiles);
+            assertFalse(nonSpiResult.issues().isEmpty());
+            assertEquals("IDENTITY_PLUGIN_INVALID", nonSpiResult.issues().getFirst().code());
+            assertTrue(nonSpiResult.issues().getFirst().message().contains("does not implement"));
+            assertNull(System.getProperty(NonSpiClass.SENTINEL_PROP), "Preflight must not execute class static initializer");
+
+            // Class without public no-arg constructor must fail bytecode check
+            byte[] noCtorJar = buildIdentityJar(IdentityPluginApi.VERSION, "1.0.0", NoPublicCtorIdentityPlugin.class);
+            Map<String, byte[]> noCtorFiles = Map.of("no-ctor.jar", noCtorJar);
+            var noCtorResult = service.preflight(new PreflightInput(
+                    "no-ctor", "example:identity-plugin:no-ctor", "1.0.0",
+                    MarketPluginDirectory.computePayloadChecksum(noCtorFiles), null), noCtorFiles);
+            assertEquals("IDENTITY_PLUGIN_INVALID", noCtorResult.issues().getFirst().code());
+            assertTrue(noCtorResult.issues().getFirst().message().contains("public no-argument constructor"));
+
+            // Symlinked JAR inside an existing directory is rejected by checksum, inspectLiveDisk, startup, and adoption
+            Path outsideJar = tempDir.resolve("outside-evil.jar");
+            Files.write(outsideJar, buildIdentityJar(IdentityPluginApi.VERSION, "1.0.0", IdentityPluginTestJar.Provider.class));
+            Path symlinkPluginDir = root.resolve("symlinked-jar");
+            Files.createDirectories(symlinkPluginDir);
+            Files.createSymbolicLink(symlinkPluginDir.resolve("linked.jar"), outsideJar);
+
+            assertThrows(IOException.class, () -> MarketPluginDirectory.computePayloadChecksum(symlinkPluginDir));
+            var disk = MarketPluginDirectory.inspectLiveDisk(symlinkPluginDir, IdentityPluginRegistry.CONTRACT);
+            assertFalse(disk.readable());
+            assertTrue(disk.problem().contains("Symbolic link"));
+
+            var adoptable = service.listAdoptable();
+            assertEquals(1, adoptable.size());
+            assertFalse(adoptable.getFirst().spiCompatible());
+            assertNull(adoptable.getFirst().digest());
+        }
+
+        // Startup loader also skips directory containing a symlinked JAR
+        try (var registry = new IdentityPluginRegistry(List.of(), root, null, "")) {
+            var runtime = registry.runtimeStatus("symlinked-jar");
+            assertEquals("failed", runtime.runtimeStatus());
+            assertNull(runtime.pendingStatus(), "Unreadable symlinked directory must not report pending_remove");
+            assertTrue(runtime.failureReason().contains("Symbolic link"));
+        }
+    }
+
+    @Test
+    void enforcesSingleInstallSlotRefusesTamperedUninstallAndExpandsLiveYamlEnvVars() throws Exception {
+        Path root = tempDir.resolve("identity-plugins");
+        Path yamlFile = tempDir.resolve("identity-plugins.yaml");
+        Files.writeString(yamlFile, "plugins: []\n");
+
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("ACTIVE_LDAP_ID", "env-ldap")
+                .withProperty("LDAP_ENABLED_FLAG", "true")
+                .withProperty("LDAP_CAP", "password")
+                .withProperty("SYNC_DOMAIN", "domain-env");
+
+        var store = inMemoryStore();
+        try (var registry = new IdentityPluginRegistry(List.of(), root, yamlFile, env, "")) {
+            var service = new IdentityPluginMarketService(registry, store);
+            byte[] validJar = buildIdentityJar(IdentityPluginApi.VERSION, "1.0.0", IdentityPluginTestJar.Provider.class);
+            Map<String, byte[]> files = Map.of("env-ldap.jar", validJar);
+            String checksum = MarketPluginDirectory.computePayloadChecksum(files);
+
+            UUID firstId = UUID.randomUUID();
+            var firstArtifact = new PackageFacts(firstId, "example:identity-plugin:env-ldap", "Env LDAP", "1.0.0",
+                    "^5.0.0", checksum, "public", "file", Map.of());
+            service.marketSave(new SaveInput("env-ldap",
+                    "{\"id\":\"example:identity-plugin:env-ldap\",\"version\":\"1.0.0\",\"checksum\":\"" + checksum + "\"}",
+                    false, firstArtifact), files);
+
+            // P1-4: Concurrent/duplicate NEW install with the same marketId & pluginId MUST be rejected
+            UUID secondId = UUID.randomUUID();
+            var dupArtifact = new PackageFacts(secondId, "example:identity-plugin:env-ldap", "Env LDAP", "1.0.0",
+                    "^5.0.0", checksum, "public", "file", Map.of());
+            var dupFailure = assertThrows(IdentityPluginMarketService.Failure.class, () -> service.marketSave(
+                    new SaveInput("env-ldap", "{\"id\":\"example:identity-plugin:env-ldap\",\"version\":\"1.0.0\"}",
+                            false, dupArtifact), files));
+            assertEquals("MARKET_ALREADY_INSTALLED", dupFailure.code);
+            assertEquals(1, store.list(null).size());
+
+            // P1-7: Live YAML updated after startup using ${ENV_VAR} placeholders (and an unset secret in settings)
+            // MUST block uninstall via IdentityPluginRegistry's env-expanding parser!
+            Files.writeString(yamlFile, """
+                    plugins:
+                      - id: "${ACTIVE_LDAP_ID}"
+                        enabled: "${LDAP_ENABLED_FLAG}"
+                        allowedCapabilities: ["${LDAP_CAP}", "directory"]
+                        directoryPolicy:
+                          cron: "0 0 3 * * *"
+                          targetDomainIds: ["${SYNC_DOMAIN}"]
+                        settings:
+                          bindPassword: "${UNSET_SECRET_MUST_NOT_BREAK_PROJECTION}"
+                    """);
+            var envBlocked = service.preflightUninstall(firstId);
+            assertEquals(2, envBlocked.issues().size());
+            assertTrue(envBlocked.issues().stream().anyMatch(i -> i.message().contains("password login")));
+            assertTrue(envBlocked.issues().stream().anyMatch(i -> i.message().contains("domain-env")));
+            assertThrows(IdentityPluginMarketService.Failure.class, () -> service.marketDelete(firstId));
+
+            // Disable in YAML so only directory tampering check runs
+            Files.writeString(yamlFile, "plugins: []\n");
+
+            // P1-4: Manually modifying/replacing directory contents on disk MUST block blind uninstall
+            Files.writeString(root.resolve("env-ldap/manual-override.txt"), "replaced-by-operator");
+            var tampered = service.preflightUninstall(firstId);
+            assertEquals("MARKET_DIRECTORY_MODIFIED", tampered.issues().getFirst().code());
+            var deleteTampered = assertThrows(IdentityPluginMarketService.Failure.class, () -> service.marketDelete(firstId));
+            assertEquals("MARKET_DIRECTORY_MODIFIED", deleteTampered.code);
+            assertTrue(Files.exists(root.resolve("env-ldap/manual-override.txt")),
+                    "Manually modified directory must not be deleted blindly");
+        }
+    }
+
+    @Test
+    void detectsManifestVersionChangeWithIdenticalBytesAndProtectsCommittedWritesAndRollbackErrors() throws Exception {
+        Path root = tempDir.resolve("identity-plugins");
+        IdentityPluginTestJar.install(root, "same-bytes", IdentityPluginApi.VERSION, IdentityPluginTestJar.Provider.class);
+        String checksum = MarketPluginDirectory.computePayloadChecksum(root.resolve("same-bytes"));
+        Files.writeString(root.resolve("same-bytes/ontoplato-market.json"), """
+                {"id":"example:identity-plugin:same-bytes","version":"1.0.0","checksum":"%s"}
+                """.formatted(checksum));
+
+        // P1-5: Identical payload bytes but manifest version changed 1.0.0 -> 1.0.1 must report pending_replace!
+        try (var registry = new IdentityPluginRegistry(List.of(), root, null, "")) {
+            assertEquals("active", registry.runtimeStatus("same-bytes").pendingStatus());
+            Files.writeString(root.resolve("same-bytes/ontoplato-market.json"), """
+                    {"id":"example:identity-plugin:same-bytes","version":"1.0.1","checksum":"%s"}
+                    """.formatted(checksum));
+            var changedVersion = registry.runtimeStatus("same-bytes");
+            assertEquals("pending_replace", changedVersion.pendingStatus());
+            assertEquals("1.0.1", changedVersion.diskVersion());
+            assertTrue(changedVersion.restartRequired());
+        }
+
+        // P1-3: Committed DB write must succeed even if post-commit runtimeStatus throws
+        var store = inMemoryStore();
+        var mockRegistry = mock(IdentityPluginRegistry.class);
+        Path isolatedRoot = tempDir.resolve("post-commit-plugins");
+        when(mockRegistry.pluginsRoot()).thenReturn(isolatedRoot);
+        when(mockRegistry.readLiveConfiguredSummary(any())).thenReturn(java.util.Optional.empty());
+        when(mockRegistry.runtimeStatus("post-commit")).thenThrow(new RuntimeException("transient io glitch"));
+        var service = new IdentityPluginMarketService(mockRegistry, store);
+        byte[] validJar = buildIdentityJar(IdentityPluginApi.VERSION, "1.0.0", IdentityPluginTestJar.Provider.class);
+        Map<String, byte[]> files = Map.of("post-commit.jar", validJar);
+        String filesChecksum = MarketPluginDirectory.computePayloadChecksum(files);
+        UUID id = UUID.randomUUID();
+        var artifact = new PackageFacts(id, "example:identity-plugin:post-commit", "Post Commit", "1.0.0",
+                "^5.0.0", filesChecksum, "public", "file", Map.of());
+        var saved = service.marketSave(new SaveInput("post-commit",
+                "{\"id\":\"example:identity-plugin:post-commit\",\"version\":\"1.0.0\"}", false, artifact), files);
+        assertEquals(id, saved.installation().instanceId());
+        assertNull(saved.runtime(), "Post-commit runtime read failure degrades to null without failing committed write");
+        assertTrue(Files.isRegularFile(isolatedRoot.resolve("post-commit/post-commit.jar")));
+
+        // P1-3: Rollback restores previous directory on DB failure, and reports explicit error if backup restore fails
+        Path rollbackRoot = tempDir.resolve("rollback-plugins");
+        Files.createDirectories(rollbackRoot.resolve("rb-plugin"));
+        Files.writeString(rollbackRoot.resolve("rb-plugin/original.txt"), "v1");
+        var swap = MarketPluginDirectory.stageAndReplace(rollbackRoot, "rb-plugin",
+                Map.of("new.txt", "v2".getBytes(StandardCharsets.UTF_8)), null);
+        RuntimeException dbErr = new IllegalStateException("db down");
+        RuntimeException rolledBack = swap.rollback(dbErr);
+        assertEquals(dbErr, rolledBack);
+        assertTrue(Files.isRegularFile(rollbackRoot.resolve("rb-plugin/original.txt")));
+        assertFalse(Files.exists(rollbackRoot.resolve("rb-plugin/new.txt")));
+
+        // Simulate unrecoverable restore (target parent replaced/blocked by non-empty target where restore fails)
+        var swap2 = MarketPluginDirectory.stageAndReplace(rollbackRoot, "rb-plugin",
+                Map.of("new2.txt", "v3".getBytes(StandardCharsets.UTF_8)), null);
+        // Make rollbackRoot read-only so moving target aside / restoring backup fails (if not running as root)
+        if (!"root".equals(System.getProperty("user.name"))) {
+            rollbackRoot.toFile().setWritable(false);
+            try {
+                RuntimeException failedRollback = swap2.rollback(new IllegalStateException("db failure"));
+                assertTrue(failedRollback.getMessage().contains("filesystem rollback failed"), failedRollback.getMessage());
+                assertTrue(failedRollback.getMessage().contains(swap2.backup().toString()), failedRollback.getMessage());
+            } finally {
+                rollbackRoot.toFile().setWritable(true);
+            }
+        }
     }
 
     private static Map<String, PluginRuntimeStatus> toMap(List<PluginRuntimeStatus> list) {

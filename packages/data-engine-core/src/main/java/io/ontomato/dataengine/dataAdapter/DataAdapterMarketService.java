@@ -5,8 +5,8 @@ import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dao.BusinessConfigDao;
 import io.ontomato.dataengine.dao.BusinessConfigDao.AdapterTypeUsage;
 import io.ontomato.dataengine.dataAdapter.DataAdapterPluginLoader.LoadedPlugin;
-import io.ontomato.dataengine.dataAdapter.DataAdapterPluginLoader.ProviderDescriptor;
-import io.ontomato.dataengine.dataAdapter.DataAdapterPluginLoader.ProviderInspection;
+import io.ontomato.dataengine.plugins.ExternalJarLoader;
+import io.ontomato.dataengine.plugins.ExternalJarLoader.DirectoryInspection;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory.AdoptableDirectory;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory.DirectorySwap;
@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,6 +33,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -40,8 +42,10 @@ import org.springframework.stereotype.Service;
  *
  * <p>Manages only the plugin subdirectory under {@code adapters/<name>/} (including bundled
  * JDBC drivers and private dependencies) and its deployment {@code market_installation} record;
- * never modifies domain datasources or connection credentials.</p>
+ * never modifies domain datasources or connection credentials, and never loads or instantiates
+ * untrusted plugin bytecode during preflight, adoption, or in-use checks.</p>
  */
+@Slf4j
 @Service
 public class DataAdapterMarketService {
     public static final String PRODUCT_KIND = "DATA_ADAPTER";
@@ -115,6 +119,7 @@ public class DataAdapterMarketService {
             boolean replacing,
             PackageFacts artifact) {}
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record SaveResult(
             Installation installation,
             PluginRuntimeStatus runtime,
@@ -206,74 +211,83 @@ public class DataAdapterMarketService {
                     List.copyOf(issues), List.of());
         }
 
-        ProviderInspection inspection = inspectUploadedFiles(files);
-        List<String> providerTypes = inspection.providers().stream().map(ProviderDescriptor::type).toList();
-        if (inspection.directory().problem() != null) {
+        DirectoryInspection inspection = inspectUploadedFiles(files);
+        if (inspection.problem() != null) {
             issues.add(new PluginIssue(
-                    inspection.directory().incompatibleApiVersion() ? "DATA_ADAPTER_INCOMPATIBLE_API" : "DATA_ADAPTER_INVALID",
-                    inspection.directory().problem(),
-                    inspection.directory().jarName() == null ? pluginDir : inspection.directory().jarName(),
-                    inspection.directory().incompatibleApiVersion()
+                    inspection.incompatibleApiVersion() ? "DATA_ADAPTER_INCOMPATIBLE_API" : "DATA_ADAPTER_INVALID",
+                    inspection.problem(),
+                    inspection.jarName() == null ? pluginDir : inspection.jarName(),
+                    inspection.incompatibleApiVersion()
                             ? "Build or download a data adapter version targeting OntoPlato-Adapter-Api-Version "
                                     + DataAdapterPluginApi.VERSION + "."
                             : null));
-        } else if (inspection.instantiationError() != null) {
-            issues.add(new PluginIssue("DATA_ADAPTER_INVALID",
-                    "Cannot instantiate DataAdapterProvider: " + inspection.instantiationError(),
-                    inspection.directory().jarName() == null ? pluginDir : inspection.directory().jarName(), null));
-        } else if (providerTypes.isEmpty()) {
-            issues.add(new PluginIssue("DATA_ADAPTER_INVALID",
-                    "Data adapter package declared no usable DataAdapterProvider implementations.", pluginDir, null));
         }
 
-        if (issues.isEmpty() && input.provides() != null && !input.provides().isEmpty()) {
-            Set<String> declared = new LinkedHashSet<>(input.provides());
-            Set<String> actual = new LinkedHashSet<>(providerTypes);
-            if (!declared.equals(actual)) {
-                issues.add(new PluginIssue("MARKET_PACKAGE_INVALID",
-                        "Declared manifest provides " + declared + " do not match SPI DataAdapterProvider types " + actual + ".",
-                        pluginDir, null));
-            }
-        }
+        List<String> providerTypes = validateAndResolveDeclaredTypes(
+                pluginDir, input.provides(), inspection.declaredAdapterTypes(), inspection.inferredStaticTypes(), issues);
 
+        List<Installation> slotOwners = installations.findByProduct(null, PRODUCT_KIND, pluginDir);
+        List<Installation> marketIdOwners = installations.findByMarketId(null, input.marketId());
         if (input.replacingInstanceId() != null) {
             Installation prior = installations.get(null, input.replacingInstanceId());
             String priorDir = ownedPluginDir(prior);
-            if (!pluginDir.equals(priorDir)) {
+            if (!pluginDir.equals(priorDir) || !input.marketId().equals(prior.facts().id())) {
                 issues.add(new PluginIssue("MARKET_UPGRADE_MISMATCH",
-                        "Installation does not own data adapter '" + pluginDir + "'.", pluginDir, null));
-            }
-        }
-
-        List<Installation> slotOwners = installations.findByProduct(null, PRODUCT_KIND, pluginDir);
-        for (Installation owner : slotOwners) {
-            if (!owner.facts().id().equals(input.marketId())) {
-                issues.add(new PluginIssue("MARKET_SLOT_CONFLICT",
-                        "Data adapter directory '" + pluginDir + "' is already managed by market package "
-                                + owner.facts().id() + ".",
+                        "Installation does not own data adapter '" + pluginDir + "' for market package "
+                                + input.marketId() + ".",
                         pluginDir, null));
             }
-        }
-
-        // Check type collisions against built-in adapters and other external adapter plugins.
-        if (!providerTypes.isEmpty()) {
-            Map<String, String> claimedByOther = externalTypesClaimedByOtherDirs(pluginDir);
-            for (String type : providerTypes) {
-                if (registry.builtInTypes().contains(type)) {
-                    issues.add(new PluginIssue("DATA_ADAPTER_TYPE_CONFLICT",
-                            "Data adapter type '" + type + "' conflicts with a built-in data adapter.",
-                            type, null));
-                } else if (claimedByOther.containsKey(type)) {
-                    issues.add(new PluginIssue("DATA_ADAPTER_TYPE_CONFLICT",
-                            "Data adapter type '" + type + "' is already provided by external data adapter '"
-                                    + claimedByOther.get(type) + "'.",
-                            type, null));
+            for (Installation owner : slotOwners) {
+                if (!owner.instanceId().equals(input.replacingInstanceId())) {
+                    issues.add(new PluginIssue("MARKET_SLOT_CONFLICT",
+                            "Data adapter directory '" + pluginDir + "' is already managed by installation "
+                                    + owner.instanceId() + " (" + owner.facts().id() + ").",
+                            pluginDir, null));
                 }
             }
+            for (Installation owner : marketIdOwners) {
+                if (!owner.instanceId().equals(input.replacingInstanceId())) {
+                    issues.add(new PluginIssue("MARKET_ALREADY_INSTALLED",
+                            "Market package " + input.marketId() + " is already installed under another instance.",
+                            input.marketId(), null));
+                }
+            }
+        } else {
+            for (Installation owner : slotOwners) {
+                if (owner.facts().id().equals(input.marketId())) {
+                    issues.add(new PluginIssue("MARKET_ALREADY_INSTALLED",
+                            "Data adapter '" + pluginDir + "' (" + input.marketId()
+                                    + ") is already installed in deployment scope; use upgrade instead.",
+                            pluginDir, null));
+                } else {
+                    issues.add(new PluginIssue("MARKET_SLOT_CONFLICT",
+                            "Data adapter directory '" + pluginDir + "' is already managed by market package "
+                                    + owner.facts().id() + ".",
+                            pluginDir, null));
+                }
+            }
+            if (slotOwners.isEmpty() && !marketIdOwners.isEmpty()) {
+                issues.add(new PluginIssue("MARKET_ALREADY_INSTALLED",
+                        "Market package " + input.marketId() + " is already installed in deployment scope.",
+                        input.marketId(), null));
+            }
+        }
+
+        // Check type collisions against built-in adapters, loaded plugins, managed records, and on-disk unmanaged dirs.
+        if (!providerTypes.isEmpty()) {
+            checkAdapterTypeConflicts(pluginDir, providerTypes, issues);
+        }
+
+        Path targetDir;
+        try {
+            targetDir = MarketPluginDirectory.resolvePluginChild(registry.pluginsDir(), pluginDir);
+        } catch (IllegalArgumentException e) {
+            issues.add(new PluginIssue("DATA_ADAPTER_INVALID", e.getMessage(), pluginDir, null));
+            return new PreflightResult(pluginDir, inspection.jarName(), inspection.declaredApiVersion(),
+                    DataAdapterPluginApi.VERSION, providerTypes, List.copyOf(issues), List.copyOf(impacts));
         }
 
         // Upgrade protection: ensure no adapter type still in use by any datasource is removed by the new version.
-        Path targetDir = MarketPluginDirectory.resolvePluginChild(registry.pluginsDir(), pluginDir);
         boolean dirExists = Files.exists(targetDir, LinkOption.NOFOLLOW_LINKS);
         if (!providerTypes.isEmpty() && (!slotOwners.isEmpty() || dirExists)) {
             Set<String> existingTypes = resolveExistingTypesForDir(pluginDir, slotOwners);
@@ -301,8 +315,8 @@ public class DataAdapterMarketService {
 
         return new PreflightResult(
                 pluginDir,
-                inspection.directory().jarName(),
-                inspection.directory().declaredApiVersion(),
+                inspection.jarName(),
+                inspection.declaredApiVersion(),
                 DataAdapterPluginApi.VERSION,
                 providerTypes,
                 List.copyOf(issues),
@@ -315,7 +329,27 @@ public class DataAdapterMarketService {
         }
         PackageFacts artifact = input.artifact();
         fsLock.lock();
+        Set<String> newlyMarkedRemoved = Set.of();
         try {
+            String trimmedDir = input.pluginDir().trim();
+            List<Installation> priorOwners = MarketPluginDirectory.isValidDataAdapterDirName(trimmedDir)
+                    ? installations.findByProduct(null, PRODUCT_KIND, trimmedDir)
+                    : List.of();
+            if (input.replacing() && input.provides() != null && !input.provides().isEmpty()
+                    && MarketPluginDirectory.isValidDataAdapterDirName(trimmedDir)) {
+                Set<String> existingTypes = resolveExistingTypesForDir(trimmedDir, priorOwners);
+                Set<String> removed = new LinkedHashSet<>(existingTypes);
+                input.provides().forEach(item -> {
+                    if (item != null) removed.remove(item.trim());
+                });
+                removed.removeIf(registry::isPendingRemoval);
+                if (!removed.isEmpty()) {
+                    // Block new datasource writes to types being dropped BEFORE re-checking active usages.
+                    registry.markTypesPendingRemoval(removed);
+                    newlyMarkedRemoved = removed;
+                }
+            }
+
             PreflightResult check = preflight(
                     new PreflightInput(
                             input.pluginDir(),
@@ -326,6 +360,7 @@ public class DataAdapterMarketService {
                             input.replacing() ? artifact.instanceId() : null),
                     files);
             if (!check.issues().isEmpty()) {
+                registry.unmarkTypesPendingRemoval(newlyMarkedRemoved);
                 PluginIssue first = check.issues().getFirst();
                 HttpStatus status = isConflictCode(first.code()) ? HttpStatus.CONFLICT : HttpStatus.UNPROCESSABLE_ENTITY;
                 throw new Failure(status, first.code(), first.message(), check.issues());
@@ -337,19 +372,24 @@ public class DataAdapterMarketService {
                 swap = MarketPluginDirectory.stageAndReplace(
                         registry.pluginsDir(), pluginDir, files, input.manifestJson());
             } catch (IOException e) {
+                registry.unmarkTypesPendingRemoval(newlyMarkedRemoved);
                 throw new UncheckedIOException("Cannot write data adapter directory " + pluginDir, e);
             }
 
+            Installation saved;
             try {
                 Facts facts = buildFacts(artifact, pluginDir, check.providerTypes());
                 Installation record = new Installation(artifact.instanceId(), null, facts);
-                Installation saved = input.replacing() ? installations.update(record) : installations.create(record);
-                swap.commit();
-                return new SaveResult(saved, registry.runtimeStatus(pluginDir), check.providerTypes(), true);
+                saved = input.replacing() ? installations.update(record) : installations.create(record);
             } catch (RuntimeException e) {
-                swap.rollback();
-                throw e;
+                registry.unmarkTypesPendingRemoval(newlyMarkedRemoved);
+                throw swap.rollback(e);
             }
+            // Database write is committed: cleanup, pending-removal update, and runtime read must never fail the response.
+            swap.commitQuietly();
+            registry.unmarkTypesPendingRemoval(check.providerTypes());
+            PluginRuntimeStatus runtime = safeRuntimeStatus(pluginDir);
+            return new SaveResult(saved, runtime, check.providerTypes(), true);
         } finally {
             fsLock.unlock();
         }
@@ -368,6 +408,7 @@ public class DataAdapterMarketService {
 
         Set<String> types = resolveExistingTypesForDir(pluginDir, List.of(installation));
         List<PluginIssue> issues = new ArrayList<>();
+        verifyLiveDirectoryMatchesInstallation(pluginDir, installation, issues);
         if (!types.isEmpty()) {
             for (AdapterTypeUsage usage : businessConfigDao.findAdapterTypeUsages(types)) {
                 issues.add(inUseIssue(usage, false));
@@ -386,25 +427,44 @@ public class DataAdapterMarketService {
             throw badRequest("instanceId is required.");
         }
         fsLock.lock();
+        Set<String> newlyMarkedRemoved = Set.of();
         try {
+            Installation installation = installations.get(null, instanceId);
+            String pluginDir = ownedPluginDir(installation);
+            if (pluginDir != null) {
+                Set<String> candidateTypes = new LinkedHashSet<>(resolveExistingTypesForDir(pluginDir, List.of(installation)));
+                candidateTypes.removeIf(registry::isPendingRemoval);
+                if (!candidateTypes.isEmpty()) {
+                    // Block new single/multi-source writes to these types before checking live usages and deleting.
+                    registry.markTypesPendingRemoval(candidateTypes);
+                    newlyMarkedRemoved = candidateTypes;
+                }
+            }
+
             UninstallPreflightResult check = preflightUninstall(instanceId);
             if (!check.issues().isEmpty()) {
-                throw new Failure(HttpStatus.CONFLICT, "OBJECT_IN_USE",
+                registry.unmarkTypesPendingRemoval(newlyMarkedRemoved);
+                String code = check.issues().stream()
+                        .anyMatch(issue -> "MARKET_DIRECTORY_MODIFIED".equals(issue.code()))
+                        ? "MARKET_DIRECTORY_MODIFIED" : "OBJECT_IN_USE";
+                throw new Failure(HttpStatus.CONFLICT, code,
                         check.issues().getFirst().message(), check.issues());
             }
             DirectorySwap swap;
             try {
                 swap = MarketPluginDirectory.stageRemoval(registry.pluginsDir(), check.pluginDir());
             } catch (IOException e) {
+                registry.unmarkTypesPendingRemoval(newlyMarkedRemoved);
                 throw new UncheckedIOException("Cannot remove data adapter directory " + check.pluginDir(), e);
             }
             try {
                 installations.delete(null, instanceId);
-                swap.commit();
             } catch (RuntimeException e) {
-                swap.rollback();
-                throw e;
+                registry.unmarkTypesPendingRemoval(newlyMarkedRemoved);
+                throw swap.rollback(e);
             }
+            // Database deletion is committed: post-commit backup cleanup must never fail the response.
+            swap.commitQuietly();
         } finally {
             fsLock.unlock();
         }
@@ -418,13 +478,24 @@ public class DataAdapterMarketService {
         if (!MarketPluginDirectory.isValidDataAdapterDirName(assetId)) {
             throw badRequest("Invalid data adapter directory name: " + assetId);
         }
-        Path dir = MarketPluginDirectory.resolvePluginChild(registry.pluginsDir(), assetId);
+        Path rawDir = registry.pluginsDir().resolve(assetId);
+        if (Files.isSymbolicLink(rawDir)) {
+            throw new PlatformRefusalException(HttpStatus.UNPROCESSABLE_ENTITY, "DATA_ADAPTER_INVALID",
+                    "Symbolic link is not allowed as a data adapter directory: " + assetId);
+        }
+        Path dir;
+        try {
+            dir = MarketPluginDirectory.resolvePluginChild(registry.pluginsDir(), assetId);
+        } catch (IllegalArgumentException e) {
+            throw new PlatformRefusalException(HttpStatus.UNPROCESSABLE_ENTITY, "DATA_ADAPTER_INVALID", e.getMessage());
+        }
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
             throw new PlatformRefusalException(HttpStatus.NOT_FOUND, "DATA_ADAPTER_NOT_FOUND",
                     "Data adapter directory not found: " + assetId);
         }
 
-        AdoptableDirectory asset = describeAdoptable(assetId, dir);
+        DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(dir, DataAdapterPluginLoader.CONTRACT);
+        AdoptableDirectory asset = describeAdoptable(assetId, dir, disk);
         List<PluginIssue> issues = new ArrayList<>();
         List<PluginIssue> impacts = new ArrayList<>();
 
@@ -449,21 +520,27 @@ public class DataAdapterMarketService {
                     "Live data adapter directory payload checksum does not match the selected market artifact.",
                     assetId, null));
         }
+
+        List<String> normalizedProvides = normalizeDeclaredTypes(assetId, input.provides(), issues);
         if (!asset.spiCompatible()) {
-            DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(dir, DataAdapterPluginLoader.CONTRACT);
             issues.add(new PluginIssue(
                     disk.incompatibleApiVersion() ? "DATA_ADAPTER_INCOMPATIBLE_API" : "DATA_ADAPTER_INVALID",
                     disk.problem() != null ? disk.problem()
                             : "Data adapter directory does not provide a valid DataAdapterProvider SPI implementation.",
                     assetId, null));
-        } else if (input.provides() != null && !input.provides().isEmpty()) {
-            Set<String> declared = new LinkedHashSet<>(input.provides());
-            Set<String> actual = new LinkedHashSet<>(asset.members() == null ? List.of() : asset.members());
-            if (!declared.equals(actual)) {
-                issues.add(new PluginIssue("MARKET_ADOPT_MISMATCH",
-                        "Declared manifest provides " + declared + " do not match live adapter types " + actual + ".",
-                        assetId, null));
+        } else if (!normalizedProvides.isEmpty()) {
+            List<String> knownLiveTypes = asset.members() == null ? List.of() : asset.members();
+            if (!knownLiveTypes.isEmpty()) {
+                Set<String> declared = new LinkedHashSet<>(normalizedProvides);
+                Set<String> actual = new LinkedHashSet<>(knownLiveTypes);
+                if (!declared.equals(actual)) {
+                    issues.add(new PluginIssue("MARKET_ADOPT_MISMATCH",
+                            "Declared manifest provides " + declared + " do not match live adapter types " + actual + ".",
+                            assetId, null));
+                }
             }
+            // Reuse the shared built-in + external + on-disk type collision check for adoption as well.
+            checkAdapterTypeConflicts(assetId, normalizedProvides, issues);
         }
 
         if (issues.isEmpty()) {
@@ -492,7 +569,9 @@ public class DataAdapterMarketService {
                 PluginIssue first = check.issues().getFirst();
                 throw new Failure(HttpStatus.CONFLICT, first.code(), first.message(), check.issues());
             }
-            List<String> types = check.asset().members() == null ? List.of() : check.asset().members();
+            List<String> types = (check.asset().members() != null && !check.asset().members().isEmpty())
+                    ? check.asset().members()
+                    : normalizeDeclaredTypes(check.asset().assetId(), input.provides(), new ArrayList<>());
             Facts facts = buildFacts(artifact, check.asset().assetId(), types);
             return installations.create(new Installation(artifact.instanceId(), null, facts));
         } finally {
@@ -500,28 +579,63 @@ public class DataAdapterMarketService {
         }
     }
 
-    private AdoptableDirectory describeAdoptable(String dirName, Path dir) {
-        DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(dir, DataAdapterPluginLoader.CONTRACT);
-        LoadedPlugin loaded = findLoadedPlugin(dirName);
-        List<String> providerTypes;
-        boolean spiCompatible;
-        String providerLabel = null;
-        if (loaded != null && Objects.equals(loaded.checksum(), disk.checksum())) {
-            providerTypes = loaded.providerTypes();
-            spiCompatible = !providerTypes.isEmpty();
-        } else if (disk.problem() == null) {
-            ProviderInspection inspection = DataAdapterPluginLoader.inspectProviderDescriptors(
-                    dir, DataAdapterRegistry.class.getClassLoader());
-            spiCompatible = inspection.valid();
-            providerTypes = inspection.providers().stream().map(ProviderDescriptor::type).toList();
-            if (!inspection.providers().isEmpty()) {
-                providerLabel = inspection.providers().getFirst().label();
-            }
-        } else {
-            providerTypes = List.of();
-            spiCompatible = false;
+    private void verifyLiveDirectoryMatchesInstallation(
+            String pluginDir,
+            Installation installation,
+            List<PluginIssue> issues) {
+        Path rawDir = registry.pluginsDir().resolve(pluginDir);
+        if (Files.isSymbolicLink(rawDir)) {
+            issues.add(new PluginIssue(
+                    "MARKET_DIRECTORY_MODIFIED",
+                    "Live data adapter path '" + pluginDir + "' is a symbolic link and does not match the recorded market installation.",
+                    pluginDir,
+                    "Inspect adapters/" + pluginDir + " on disk and reconcile the stale market association before uninstalling."));
+            return;
         }
-        String label = MarketPluginDirectory.firstNonBlank(disk.title(), providerLabel, dirName);
+        DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(rawDir, DataAdapterPluginLoader.CONTRACT);
+        if (!disk.readable()) {
+            issues.add(new PluginIssue(
+                    "MARKET_DIRECTORY_MODIFIED",
+                    "Cannot verify live data adapter directory '" + pluginDir + "' against the recorded market installation: "
+                            + disk.problem(),
+                    pluginDir,
+                    "Inspect permissions and contents of adapters/" + pluginDir + " before uninstalling."));
+            return;
+        }
+        if (!disk.exists()) {
+            return;
+        }
+        if (!Objects.equals(disk.checksum(), installation.facts().checksum())
+                || (disk.marketId() != null && !disk.marketId().equals(installation.facts().id()))) {
+            issues.add(new PluginIssue(
+                    "MARKET_DIRECTORY_MODIFIED",
+                    "Live data adapter directory '" + pluginDir + "' was modified or replaced outside the market "
+                            + "(does not match recorded installation " + installation.facts().id() + "@"
+                            + installation.facts().version() + "); refusing to delete it blindly.",
+                    pluginDir,
+                    "Inspect adapters/" + pluginDir + " on disk and reconcile or replace the stale market association before uninstalling."));
+        }
+    }
+
+    private PluginRuntimeStatus safeRuntimeStatus(String pluginDir) {
+        try {
+            return registry.runtimeStatus(pluginDir);
+        } catch (RuntimeException e) {
+            log.warn("Committed data adapter '{}' but failed to read live runtime status: {}",
+                    pluginDir, e.getMessage(), e);
+            return null;
+        }
+    }
+
+    private AdoptableDirectory describeAdoptable(String dirName, Path dir) {
+        return describeAdoptable(dirName, dir, MarketPluginDirectory.inspectLiveDisk(dir, DataAdapterPluginLoader.CONTRACT));
+    }
+
+    private AdoptableDirectory describeAdoptable(String dirName, Path dir, DiskSnapshot disk) {
+        LoadedPlugin loaded = findLoadedPlugin(dirName);
+        List<String> providerTypes = resolveStaticTypesOnDisk(dirName, disk, loaded);
+        boolean spiCompatible = disk.readable() && disk.problem() == null && !disk.providerClasses().isEmpty();
+        String label = MarketPluginDirectory.firstNonBlank(disk.title(), dirName);
         String version = MarketPluginDirectory.firstNonBlank(disk.version(), loaded == null ? null : loaded.version());
         return new AdoptableDirectory(
                 dirName,
@@ -536,15 +650,59 @@ public class DataAdapterMarketService {
                 spiCompatible);
     }
 
+    /**
+     * Resolves an on-disk adapter directory's declared types using only startup-loaded facts or static
+     * metadata/bytecode declarations, without ever instantiating untrusted plugin code.
+     */
+    private List<String> resolveStaticTypesOnDisk(String dirName, DiskSnapshot disk, LoadedPlugin loaded) {
+        if (loaded != null && disk.readable() && Objects.equals(loaded.checksum(), disk.checksum())
+                && !loaded.providerTypes().isEmpty()) {
+            return loaded.providerTypes();
+        }
+        if (disk.readable()) {
+            if (!disk.manifestProvides().isEmpty()) {
+                return disk.manifestProvides();
+            }
+            if (!disk.declaredAdapterTypes().isEmpty()) {
+                return disk.declaredAdapterTypes();
+            }
+            if (!disk.inferredStaticTypes().isEmpty()) {
+                return disk.inferredStaticTypes();
+            }
+        }
+        return List.of();
+    }
+
+    private void checkAdapterTypeConflicts(String ownDir, Collection<String> providerTypes, List<PluginIssue> issues) {
+        Map<String, String> claimedByOther = externalTypesClaimedByOtherDirs(ownDir);
+        for (String type : providerTypes) {
+            if (registry.builtInTypes().contains(type)) {
+                issues.add(new PluginIssue("DATA_ADAPTER_TYPE_CONFLICT",
+                        "Data adapter type '" + type + "' conflicts with a built-in data adapter.",
+                        type, null));
+            } else if (claimedByOther.containsKey(type)) {
+                issues.add(new PluginIssue("DATA_ADAPTER_TYPE_CONFLICT",
+                        "Data adapter type '" + type + "' is already provided by external data adapter '"
+                                + claimedByOther.get(type) + "'.",
+                        type, null));
+            }
+        }
+    }
+
     private Map<String, String> externalTypesClaimedByOtherDirs(String ownDir) {
         Map<String, String> claimed = new LinkedHashMap<>();
+        // 1. Loaded plugins whose directory still exists on disk.
         for (LoadedPlugin loaded : registry.loadedPlugins()) {
             if (!ownDir.equals(loaded.pluginDir())) {
-                for (String type : loaded.providerTypes()) {
-                    claimed.putIfAbsent(type, loaded.pluginDir());
+                Path otherDir = registry.pluginsDir().resolve(loaded.pluginDir());
+                if (Files.exists(otherDir, LinkOption.NOFOLLOW_LINKS)) {
+                    for (String type : loaded.providerTypes()) {
+                        claimed.putIfAbsent(type, loaded.pluginDir());
+                    }
                 }
             }
         }
+        // 2. Managed deployment market installations.
         for (Installation installation : installations.list(null)) {
             String dir = ownedPluginDir(installation);
             if (dir == null || ownDir.equals(dir)) {
@@ -554,6 +712,17 @@ public class DataAdapterMarketService {
                 if (TYPE_PRODUCT_KIND.equals(product.kind()) && "installed".equals(product.ownership())) {
                     claimed.putIfAbsent(product.id(), dir);
                 }
+            }
+        }
+        // 3. Unloaded / unmanaged directories currently present on disk (e.g. pending_enable or manual drop-ins).
+        for (Path sub : MarketPluginDirectory.listPluginSubdirectories(registry.pluginsDir())) {
+            String dirName = sub.getFileName().toString();
+            if (ownDir.equals(dirName) || !MarketPluginDirectory.isValidDataAdapterDirName(dirName)) {
+                continue;
+            }
+            DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(sub, DataAdapterPluginLoader.CONTRACT);
+            for (String type : resolveStaticTypesOnDisk(dirName, disk, findLoadedPlugin(dirName))) {
+                claimed.putIfAbsent(type, dirName);
             }
         }
         return claimed;
@@ -572,15 +741,73 @@ public class DataAdapterMarketService {
         if (loaded != null) {
             types.addAll(loaded.providerTypes());
         }
-        Path liveDir = MarketPluginDirectory.resolvePluginChild(registry.pluginsDir(), pluginDir);
-        if (Files.isDirectory(liveDir, LinkOption.NOFOLLOW_LINKS)) {
-            ProviderInspection inspection = DataAdapterPluginLoader.inspectProviderDescriptors(
-                    liveDir, DataAdapterRegistry.class.getClassLoader());
-            for (ProviderDescriptor descriptor : inspection.providers()) {
-                types.add(descriptor.type());
-            }
+        Path rawDir = registry.pluginsDir().resolve(pluginDir);
+        if (!Files.isSymbolicLink(rawDir) && Files.isDirectory(rawDir, LinkOption.NOFOLLOW_LINKS)) {
+            DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(rawDir, DataAdapterPluginLoader.CONTRACT);
+            types.addAll(resolveStaticTypesOnDisk(pluginDir, disk, loaded));
         }
         return types;
+    }
+
+    private List<String> validateAndResolveDeclaredTypes(
+            String pluginDir,
+            List<String> manifestProvides,
+            List<String> jarHeaderTypes,
+            List<String> inferredStaticTypes,
+            List<PluginIssue> issues) {
+        List<String> declared = normalizeDeclaredTypes(pluginDir, manifestProvides, issues);
+        if (!declared.isEmpty() && jarHeaderTypes != null && !jarHeaderTypes.isEmpty()) {
+            Set<String> providesSet = new LinkedHashSet<>(declared);
+            Set<String> headerSet = new LinkedHashSet<>(jarHeaderTypes);
+            if (!providesSet.equals(headerSet)) {
+                issues.add(new PluginIssue("MARKET_PACKAGE_INVALID",
+                        "Declared manifest provides " + providesSet + " do not match JAR manifest header "
+                                + ExternalJarLoader.ADAPTER_TYPES_MANIFEST_HEADER + " " + headerSet + ".",
+                        pluginDir, null));
+            }
+        }
+        if (!declared.isEmpty() && inferredStaticTypes != null && !inferredStaticTypes.isEmpty()) {
+            Set<String> providesSet = new LinkedHashSet<>(declared);
+            Set<String> inferredSet = new LinkedHashSet<>(inferredStaticTypes);
+            if (!providesSet.equals(inferredSet)) {
+                issues.add(new PluginIssue("MARKET_PACKAGE_INVALID",
+                        "Declared manifest provides " + providesSet
+                                + " do not match provider static adapter types " + inferredSet + ".",
+                        pluginDir, null));
+            }
+        }
+        return declared;
+    }
+
+    private static List<String> normalizeDeclaredTypes(
+            String pluginDir,
+            List<String> rawProvides,
+            List<PluginIssue> issues) {
+        if (rawProvides == null || rawProvides.isEmpty()) {
+            issues.add(new PluginIssue("MARKET_PACKAGE_INVALID",
+                    "Data adapter package must declare at least one adapter type in manifest provides.",
+                    pluginDir, null));
+            return List.of();
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        for (String item : rawProvides) {
+            if (item == null || item.isBlank() || item.chars().anyMatch(Character::isWhitespace)) {
+                issues.add(new PluginIssue("MARKET_PACKAGE_INVALID",
+                        "Invalid data adapter type in manifest provides: '" + item + "'.", pluginDir, null));
+                continue;
+            }
+            String trimmed = item.trim();
+            if ("multi".equals(trimmed)) {
+                issues.add(new PluginIssue("DATA_ADAPTER_TYPE_CONFLICT",
+                        "Data adapter package cannot provide reserved built-in type 'multi'.", trimmed, null));
+                continue;
+            }
+            if (!seen.add(trimmed)) {
+                issues.add(new PluginIssue("MARKET_PACKAGE_INVALID",
+                        "Duplicate data adapter type in manifest provides: '" + trimmed + "'.", trimmed, null));
+            }
+        }
+        return List.copyOf(seen);
     }
 
     private LoadedPlugin findLoadedPlugin(String pluginDir) {
@@ -592,11 +819,11 @@ public class DataAdapterMarketService {
         return null;
     }
 
-    private static ProviderInspection inspectUploadedFiles(Map<String, byte[]> files) {
+    private static DirectoryInspection inspectUploadedFiles(Map<String, byte[]> files) {
         Path temp = null;
         try {
             temp = MarketPluginDirectory.writeTempInspectionDirectory("ontoplato-adapter-preflight-", files);
-            return DataAdapterPluginLoader.inspectProviderDescriptors(temp, DataAdapterRegistry.class.getClassLoader());
+            return ExternalJarLoader.inspectDirectoryReadOnly(temp, DataAdapterPluginLoader.CONTRACT);
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot stage data adapter for preflight inspection", e);
         } finally {

@@ -51,8 +51,42 @@ export async function readMarketInventory(credentials: AssistantCredentials) {
   return { ...access, firstPublicationOptions };
 }
 
-export async function readDeploymentMarketInventory(credentials: AssistantCredentials) {
-  const inventory = await readMarketInventory(credentials);
+function isBackendUnavailableForDeploymentInventory(error: unknown): boolean {
+  if (error instanceof HttpError) {
+    return error.status === 502 || error.status === 503 || error.status === 504;
+  }
+  return true;
+}
+
+export async function readDeploymentMarketInventory(
+  credentials: AssistantCredentials,
+  options: { deploymentAuthorized?: boolean } = {},
+) {
+  let inventory: Awaited<ReturnType<typeof readMarketInventory>>;
+  try {
+    inventory = await readMarketInventory(credentials);
+  } catch (error) {
+    if (
+      options.deploymentAuthorized === true
+      && credentials.executionKind !== "preview"
+      && isBackendUnavailableForDeploymentInventory(error)
+    ) {
+      const unavailableMessage = marketText(credentials.locale, "pluginRuntimeUnavailable");
+      return {
+        canRead: true,
+        canChange: false,
+        scope: { kind: "deployment" as const },
+        installations: null,
+        firstPublicationOptions: null,
+        pluginRuntime: {
+          readable: false,
+          error: unavailableMessage,
+          plugins: [],
+        },
+      };
+    }
+    throw error;
+  }
   if (!inventory.canRead || inventory.scope.kind !== "deployment" || inventory.installations === null) {
     return inventory;
   }

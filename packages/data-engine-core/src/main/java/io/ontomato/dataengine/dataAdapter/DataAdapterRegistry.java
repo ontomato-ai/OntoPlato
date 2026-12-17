@@ -2,6 +2,7 @@ package io.ontomato.dataengine.dataAdapter;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +38,7 @@ public class DataAdapterRegistry implements AutoCloseable {
 
 	private final Map<String, DataAdapterProvider> providers = new HashMap<>();
 	private final Set<String> builtInTypes;
+	private final Set<String> pendingRemovedTypes = ConcurrentHashMap.newKeySet();
 	private final Path pluginsDir;
 	private final DataRagConfig dataRagConfig;
 	private final JdbcProps platformDatabase;
@@ -97,6 +100,23 @@ public class DataAdapterRegistry implements AutoCloseable {
 		return provider;
 	}
 
+	/**
+	 * Resolves a provider for new datasource configuration writes, refusing types that have been
+	 * removed or dropped by an upgrade and are awaiting a {@code data-engine} restart.
+	 */
+	public DataAdapterProvider requireConfigurableProvider(String type) {
+		DataAdapterProvider provider = provider(type);
+		if (isPendingRemoval(provider.type())) {
+			throw new IllegalArgumentException(pendingRemovalMessage(provider.type()));
+		}
+		return provider;
+	}
+
+	public String pendingRemovalMessage(String type) {
+		return "Data adapter '" + type
+				+ "' is scheduled for removal and cannot be newly configured until data-engine restarts.";
+	}
+
 	private String missingAdapterMessage(String type) {
 		String base = "Data adapter '" + type
 				+ "' is not installed, or its plugin API version does not match this product (expected API v"
@@ -112,6 +132,38 @@ public class DataAdapterRegistry implements AutoCloseable {
 
 	public boolean isInstalled(String type) {
 		return providers.containsKey(type);
+	}
+
+	public boolean isPendingRemoval(String type) {
+		return type != null && pendingRemovedTypes.contains(type);
+	}
+
+	public boolean isAvailableForConfiguration(String type) {
+		return isInstalled(type) && !isPendingRemoval(type);
+	}
+
+	/** Marks adapter types removed by uninstall/upgrade so new datasource writes are refused prior to restart. */
+	public void markTypesPendingRemoval(Collection<String> types) {
+		if (types == null) {
+			return;
+		}
+		for (String type : types) {
+			if (type != null && !type.isBlank() && !builtInTypes.contains(type)) {
+				pendingRemovedTypes.add(type);
+			}
+		}
+	}
+
+	/** Clears the pending-removal guard (for rollback or when a removed type is re-installed before restart). */
+	public void unmarkTypesPendingRemoval(Collection<String> types) {
+		if (types == null) {
+			return;
+		}
+		for (String type : types) {
+			if (type != null) {
+				pendingRemovedTypes.remove(type);
+			}
+		}
 	}
 
 	/** External plugin directories skipped during startup due to version mismatch or load errors. */

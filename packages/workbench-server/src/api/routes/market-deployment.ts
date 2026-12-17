@@ -179,7 +179,9 @@ export function createDeploymentMarketRouter(deps: MarketSourceFetchDeps = {}) {
   }));
 
   router.get(MARKET_DEPLOYMENT_ROUTES.installations, handle(async ({ credentials }, _req, res) => {
-    res.set("Cache-Control", "no-store").json(await readDeploymentMarketInventory(credentials));
+    res.set("Cache-Control", "no-store").json(
+      await readDeploymentMarketInventory(credentials, { deploymentAuthorized: true }),
+    );
   }));
 
   router.post(MARKET_DEPLOYMENT_ROUTES.inspect, decodeUpload, handle(async (caller, req, res) => {
