@@ -5,6 +5,7 @@ import { ElMessage } from "element-plus";
 import { createMemoryHistory, createRouter, RouterLink } from "vue-router";
 import { providePageActions } from "@ontomato/platform-shell";
 import SuperAdminMarket from "../SuperAdminMarket.vue";
+import { formatProduct, installedJavaPluginId } from "../../components/market-format";
 import { PlatformHttpError } from "../../api";
 import { platformAdminGlobal, platformAdminI18n } from "../../__tests__/harness";
 
@@ -35,9 +36,6 @@ const adminApi = {
   getMarketDeploymentUpgradeCandidates: vi.fn(),
   preflightMarketDeploymentUninstall: vi.fn(),
   uninstallMarketDeploymentInstallation: vi.fn(),
-  getMarketDeploymentAdoptable: vi.fn(),
-  preflightMarketDeploymentAdopt: vi.fn(),
-  applyMarketDeploymentAdopt: vi.fn(),
 };
 
 
@@ -134,7 +132,7 @@ const identityInstallation = {
   id: "example:identity-plugin:cas-sso",
   title: "CAS sign-in",
   version: "1.0.0",
-  products: [{ kind: "IDENTITY_PLUGIN", id: "campus-cas", version: "1", ownership: "installed" }],
+  products: [{ kind: "identity-plugin", id: "campus-cas", version: "1", ownership: "installed" }],
 };
 
 const adapterInstallation = {
@@ -143,7 +141,7 @@ const adapterInstallation = {
   id: "example:data-adapter:warehouse-connectors",
   title: "Warehouse connectors",
   version: "1.0.0",
-  products: [{ kind: "DATA_ADAPTER", id: "warehouse-connectors", version: "1", ownership: "installed" }],
+  products: [{ kind: "data-adapter", id: "warehouse-connectors", version: "1", ownership: "installed" }],
 };
 
 function runtimeFact(overrides: Record<string, unknown> = {}) {
@@ -343,17 +341,6 @@ function resetDefaults() {
   });
   adminApi.preflightMarketDeploymentUninstall.mockResolvedValue({ installation, issues: [], impacts: [] });
   adminApi.uninstallMarketDeploymentInstallation.mockResolvedValue({ instanceId, restartRequired: false });
-  adminApi.getMarketDeploymentAdoptable.mockResolvedValue({
-    assets: [{ kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0", members: ["alpha"] }],
-  });
-  adminApi.preflightMarketDeploymentAdopt.mockResolvedValue({
-    ok: true,
-    asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-    artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
-    issues: [],
-    impacts: [],
-  });
-  adminApi.applyMarketDeploymentAdopt.mockResolvedValue({ installation });
   adminApi.downloadMarketDeploymentBundle.mockResolvedValue({ blob: new Blob(["zip"], { type: "application/zip" }), filename: "bundle.zip" });
 }
 
@@ -390,35 +377,6 @@ async function clickInstalledTab(): Promise<void> {
 function setInputFiles(input: HTMLInputElement, files: File[]): void {
   Object.defineProperty(input, "files", { value: files, configurable: true });
   input.dispatchEvent(new Event("change", { bubbles: true }));
-}
-
-async function chooseAdoptCoordinate(labelPart: string): Promise<void> {
-  document.querySelector<HTMLElement>(".adopt-form .el-select")!.click();
-  await flushPromises();
-  const option = [...document.querySelectorAll<HTMLElement>(".el-select-dropdown__item")]
-    .find(item => item.textContent?.includes(labelPart));
-  expect(option).toBeTruthy();
-  option!.click();
-  await flushPromises();
-}
-
-async function chooseAdoptKind(label: string): Promise<void> {
-  document.querySelector<HTMLElement>(".adopt-toolbar .el-select")!.click();
-  await flushPromises();
-  const option = [...document.querySelectorAll<HTMLElement>(".el-select-dropdown__item")]
-    .reverse()
-    .find(item => item.textContent?.trim() === label);
-  expect(option).toBeTruthy();
-  option!.click();
-  await flushPromises();
-}
-
-async function clickAdoptAsset(labelPart: string): Promise<void> {
-  const row = [...document.querySelectorAll<HTMLElement>(".adopt-asset-table .el-table__row")]
-    .find(item => item.textContent?.includes(labelPart));
-  expect(row).toBeTruthy();
-  row!.click();
-  await flushPromises();
 }
 
 function javaPluginGuidance(message: string) {
@@ -564,6 +522,29 @@ describe("super admin deployment market", () => {
     });
     expect(adminApi.getMarketDeploymentCatalog).toHaveBeenCalledTimes(2);
     expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(2);
+  });
+
+  it("disables the catalog install cancel button while applying", async () => {
+    let resolveApply: ((value: unknown) => void) | undefined;
+    adminApi.applyMarketDeploymentSource.mockImplementationOnce(() => new Promise(resolve => {
+      resolveApply = resolve;
+    }));
+    await mountPage();
+    document.querySelector<HTMLElement>(".market-catalog-table .el-table__row")!.click();
+    await flushPromises();
+    await clickButton(t("superAdmin.market.install"));
+
+    const dialog = document.querySelector<HTMLElement>(".market-source-install-dialog")!;
+    const cancelButton = [...dialog.querySelectorAll<HTMLButtonElement>("button")]
+      .find(button => button.textContent?.trim() === t("common.cancel"))!;
+    expect(cancelButton.disabled).toBe(false);
+
+    await clickButton(t("superAdmin.market.confirmInstall"));
+    expect(cancelButton.disabled).toBe(true);
+
+    resolveApply?.({ completed: [{ installation, restartRequired: false }] });
+    await flushPromises();
+    expect(cancelButton.disabled).toBe(false);
   });
 
   it("uploads a market ZIP, inspects and preflights it, then applies the file install", async () => {
@@ -738,156 +719,6 @@ describe("super admin deployment market", () => {
     await mountPage();
 
     expect(ElMessage.error).toHaveBeenCalledWith(t("admin.requestFailedWithStatus", { status: 502 }));
-  });
-
-  it("adopts a local component package after catalog-entry verification", async () => {
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    expect(adminApi.getMarketDeploymentAdoptable).toHaveBeenCalledOnce();
-
-    document.querySelector<HTMLElement>(".adopt-asset-table .el-table__row")!.click();
-    await flushPromises();
-    await chooseAdoptCoordinate("Charts 1.1.0");
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "component-package",
-      assetId: "@example/charts",
-      source: { source: "public", id: packageId, version: "1.1.0" },
-    }, undefined);
-    await clickButton(t("superAdmin.market.confirmAdopt"));
-    expect(adminApi.applyMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "component-package",
-      assetId: "@example/charts",
-      source: { source: "public", id: packageId, version: "1.1.0" },
-    }, undefined);
-  });
-
-  it("ignores a stale adoption verification after the catalog coordinate changes", async () => {
-    let resolvePreflight: ((value: unknown) => void) | undefined;
-    adminApi.preflightMarketDeploymentAdopt.mockImplementationOnce(() => new Promise(resolve => {
-      resolvePreflight = resolve;
-    }));
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    document.querySelector<HTMLElement>(".adopt-asset-table .el-table__row")!.click();
-    await flushPromises();
-    await chooseAdoptCoordinate("Charts 1.1.0");
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    await chooseAdoptCoordinate("Charts 1.0.0");
-    resolvePreflight?.({
-      ok: true,
-      asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-      artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
-      issues: [],
-      impacts: [],
-    });
-    await flushPromises();
-
-    expect(elementByButtonText(t("superAdmin.market.confirmAdopt")).disabled).toBe(true);
-    expect(adminApi.applyMarketDeploymentAdopt).not.toHaveBeenCalled();
-  });
-
-  it("restores the adoption verification button and discards the stale result when the asset changes", async () => {
-    let resolvePreflight: ((value: unknown) => void) | undefined;
-    adminApi.preflightMarketDeploymentAdopt.mockImplementationOnce(() => new Promise(resolve => {
-      resolvePreflight = resolve;
-    }));
-    adminApi.getMarketDeploymentAdoptable.mockResolvedValue({
-      assets: [
-        { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-        { kind: "component-package", assetId: "@example/charts-copy", label: "Second charts", version: "1.0.0" },
-      ],
-    });
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    await clickAdoptAsset("Local charts");
-    await chooseAdoptCoordinate("Charts 1.1.0");
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(true);
-    await clickAdoptAsset("Second charts");
-    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(false);
-
-    resolvePreflight?.({
-      ok: true,
-      asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-      artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
-      issues: [],
-      impacts: [],
-    });
-    await flushPromises();
-    expect(document.body.textContent).not.toContain(t("superAdmin.market.adoptVerified"));
-
-    await chooseAdoptCoordinate("Charts 1.1.0");
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledTimes(2);
-    expect(document.body.textContent).toContain(t("superAdmin.market.adoptVerified"));
-  });
-
-  it("restores the adoption verification button and discards the stale result when the verification method changes", async () => {
-    let resolvePreflight: ((value: unknown) => void) | undefined;
-    adminApi.preflightMarketDeploymentAdopt.mockImplementationOnce(() => new Promise(resolve => {
-      resolvePreflight = resolve;
-    }));
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    await clickAdoptAsset("Local charts");
-    await chooseAdoptCoordinate("Charts 1.1.0");
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(true);
-    const fileMode = [...document.querySelectorAll<HTMLElement>(".adopt-form .el-radio-button")]
-      .find(item => item.textContent?.trim() === t("superAdmin.market.verifyFromFile"));
-    fileMode!.click();
-    await flushPromises();
-    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(false);
-
-    resolvePreflight?.({
-      ok: true,
-      asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-      artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
-      issues: [],
-      impacts: [],
-    });
-    await flushPromises();
-    expect(document.body.textContent).not.toContain(t("superAdmin.market.adoptVerified"));
-    expect(elementByButtonText(t("superAdmin.market.confirmAdopt")).disabled).toBe(true);
-  });
-
-  it("adopts a local component package after uploaded ZIP verification", async () => {
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    document.querySelector<HTMLElement>(".adopt-asset-table .el-table__row")!.click();
-    await flushPromises();
-
-    const fileMode = [...document.querySelectorAll<HTMLElement>(".adopt-form .el-radio-button")]
-      .find(item => item.textContent?.trim() === t("superAdmin.market.verifyFromFile"));
-    expect(fileMode).toBeTruthy();
-    fileMode!.click();
-    await flushPromises();
-    const input = document.querySelector<HTMLInputElement>(".market-adopt-dialog input[type='file']");
-    expect(input).toBeTruthy();
-    const zip = new File([new Uint8Array([1])], "local-charts.zip", { type: "application/zip" });
-    setInputFiles(input!, [zip]);
-    await flushPromises();
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "component-package",
-      assetId: "@example/charts",
-    }, zip);
-    await clickButton(t("superAdmin.market.confirmAdopt"));
-    expect(adminApi.applyMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "component-package",
-      assetId: "@example/charts",
-    }, zip);
   });
 
   it("matches runtime facts by plugin identity and shows a failed runtime without restart copy", async () => {
@@ -1264,116 +1095,22 @@ describe("super admin deployment market", () => {
     expect(document.querySelector('[data-test="post-install-guidance"]')).toBeNull();
   });
 
-  it("filters adoptable assets by kind and adopts an identity plugin after catalog verification", async () => {
-    const identityAsset = {
-      kind: "identity-plugin",
-      assetId: "campus-cas",
-      label: "Campus CAS directory",
-      version: "1.2.0",
-      digest: "sha256:cas",
-      marketId: "example:identity-plugin:cas-sso",
-      jarName: "campus-cas-1.2.0.jar",
-      declaredApiVersion: "1",
-      expectedApiVersion: 1,
-      spiCompatible: true,
-    };
-    adminApi.getMarketDeploymentAdoptable.mockResolvedValue({
-      assets: [
-        { kind: "component-package", assetId: "campus-cas", label: "Local charts", version: "1.0.0", members: ["alpha"] },
-        identityAsset,
-        { kind: "data-adapter", assetId: "warehouse-connectors", label: "Warehouse connectors", version: "2.1.0" },
-      ],
-    });
-    adminApi.getMarketDeploymentCatalog.mockResolvedValue({
-      canChange: true,
-      items: [componentItem, pluginItem, adapterItem],
-      diagnostics: [],
-    });
-    adminApi.preflightMarketDeploymentAdopt.mockResolvedValue({
-      ok: true,
-      asset: identityAsset,
-      artifact: { id: pluginId, version: "2.0.0", kind: "identity-plugin", title: "CAS sign-in", description: "" },
-      issues: [],
-      impacts: [],
-    });
-
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    await chooseAdoptKind(t("superAdmin.market.kindIdentityPlugin"));
-
-    const rows = [...document.querySelectorAll<HTMLElement>(".adopt-asset-table .el-table__row")];
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.textContent).toContain("Campus CAS directory");
-    await clickAdoptAsset("Campus CAS directory");
-    const table = document.querySelector(".adopt-asset-table");
-    expect(table!.textContent).toContain("campus-cas-1.2.0.jar");
-    expect(table!.textContent).toContain("example:identity-plugin:cas-sso");
-    expect(table!.textContent).toContain(t("superAdmin.market.spiCompatible"));
-
-    await chooseAdoptCoordinate("CAS sign-in 2.0.0");
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "identity-plugin",
-      assetId: "campus-cas",
-      source: { source: "public", id: pluginId, version: "2.0.0" },
-    }, undefined);
-    await clickButton(t("superAdmin.market.confirmAdopt"));
-    expect(adminApi.applyMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "identity-plugin",
-      assetId: "campus-cas",
-      source: { source: "public", id: pluginId, version: "2.0.0" },
-    }, undefined);
-  });
-
-  it("adopts a data adapter after uploaded market ZIP verification and shows SPI diagnostics", async () => {
-    const adapterAsset = {
-      kind: "data-adapter",
-      assetId: "warehouse-connectors",
-      label: "Warehouse connectors",
-      version: "2.1.0",
-      digest: "sha256:warehouse",
-      marketId: adapterId,
-      jarName: "warehouse-connectors-2.1.0.jar",
-      expectedApiVersion: 1,
-      spiCompatible: false,
-    };
-    adminApi.getMarketDeploymentAdoptable.mockResolvedValue({ assets: [adapterAsset] });
-    adminApi.preflightMarketDeploymentAdopt.mockResolvedValue({
-      ok: true,
-      asset: adapterAsset,
-      artifact: { id: adapterId, version: "2.1.0", kind: "data-adapter", title: "Warehouse connectors", description: "" },
-      issues: [],
-      impacts: [],
-    });
-
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    await clickAdoptAsset("Warehouse connectors");
-    const table = document.querySelector(".adopt-asset-table");
-    expect(table!.textContent).toContain("warehouse-connectors-2.1.0.jar");
-    expect(table!.textContent).toContain(t("superAdmin.market.spiIncompatible"));
-
-    const fileMode = [...document.querySelectorAll<HTMLElement>(".adopt-form .el-radio-button")]
-      .find(item => item.textContent?.trim() === t("superAdmin.market.verifyFromFile"));
-    fileMode!.click();
-    await flushPromises();
-    const input = document.querySelector<HTMLInputElement>(".market-adopt-dialog input[type='file']");
-    const zip = new File([new Uint8Array([1])], "warehouse-connectors.zip", { type: "application/zip" });
-    setInputFiles(input!, [zip]);
-    await flushPromises();
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "data-adapter",
-      assetId: "warehouse-connectors",
-    }, zip);
-    await clickButton(t("superAdmin.market.confirmAdopt"));
-    expect(adminApi.applyMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "data-adapter",
-      assetId: "warehouse-connectors",
-    }, zip);
+  it("resolves disk-synthesized and legacy plugin product kinds including execution-engine-adapter", () => {
+    expect(installedJavaPluginId({
+      ...identityInstallation,
+      products: [{ kind: "identity-plugin", id: "campus-cas", version: "1.0.0", ownership: "installed" }],
+    } as never)).toBe("campus-cas");
+    expect(installedJavaPluginId({
+      ...identityInstallation,
+      products: [{ kind: "IDENTITY_PLUGIN", id: "campus-cas", version: "1.0.0", ownership: "installed" }],
+    } as never)).toBe("campus-cas");
+    expect(installedJavaPluginId({
+      ...adapterInstallation,
+      products: [{ kind: "DATA_ADAPTER_TYPE", id: "dm", version: "1.0.0", ownership: "installed" }],
+    } as never)).toBe("dm");
+    expect(formatProduct({ kind: "identity-plugin", id: "campus-cas", version: "1.0.0", ownership: "installed" })).toBe("identity-plugin:campus-cas");
+    expect(formatProduct({ kind: "DATA_ADAPTER_TYPE", id: "dm", version: "1.0.0", ownership: "installed" })).toBe("data-adapter:dm");
+    expect(formatProduct({ kind: "execution-engine-adapter", id: "spark-sql", version: "1.0.0", ownership: "installed" })).toBe("execution-engine-adapter:spark-sql");
   });
 
 });

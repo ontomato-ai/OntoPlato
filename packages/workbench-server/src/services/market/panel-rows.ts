@@ -1,5 +1,5 @@
 import {
-  encodeMarketCatalogRef, type MarketAccess, type MarketAdoptableAsset, type MarketInstallation, type MarketKind,
+  encodeMarketCatalogRef, type MarketAccess, type MarketInstallation, type MarketKind,
   type MarketUninstallPreflight,
 } from "@ontomato/contracts/market";
 import { parseComponentPackageRef } from "@ontomato/contracts/component-reference";
@@ -43,15 +43,16 @@ function formatProductLabel(
     || product.kind === "COMPONENT_PACKAGE";
   const type = isComponentPackage
     ? marketText(locale, "kindComponentPackage")
-    : product.kind === "IDENTITY_PLUGIN"
+    : product.kind === "IDENTITY_PLUGIN" || product.kind === "identity-plugin"
       ? marketText(locale, "kindIdentityPlugin")
-      : product.kind === "DATA_ADAPTER" || product.kind === "DATA_ADAPTER_TYPE"
+      : product.kind === "DATA_ADAPTER" || product.kind === "DATA_ADAPTER_TYPE" || product.kind === "data-adapter"
         ? marketText(locale, "kindDataAdapter")
         : resolveObjectTypeLabel(productTypes[product.kind], locale) ?? marketText(locale, "product");
   const fallbackName = isComponentPackage
     ? product.sourceId ?? parseComponentPackageRef(product.id).name
     : product.kind === "COMPONENT" || product.kind === "SKILL"
-      || product.kind === "IDENTITY_PLUGIN" || product.kind === "DATA_ADAPTER" || product.kind === "DATA_ADAPTER_TYPE"
+      || product.kind === "IDENTITY_PLUGIN" || product.kind === "identity-plugin"
+      || product.kind === "DATA_ADAPTER" || product.kind === "DATA_ADAPTER_TYPE" || product.kind === "data-adapter"
       ? product.sourceId ?? product.id
       : undefined;
   return [type, names.get(`${product.kind}:${product.id}`) ?? fallbackName, product.version].filter(Boolean).join(" · ");
@@ -473,29 +474,4 @@ export function marketCatalogVersionRows(data: {
       },
     };
   });
-}
-
-export function marketAdoptableRows(
-  assets: readonly MarketAdoptableAsset[],
-  canChange: boolean,
-  locale?: string,
-): PanelRecordQuery {
-  const rows: PanelRecord[] = assets.map(asset => ({
-    primaryKey: `${asset.kind}:${asset.assetId}`,
-    label: asset.label,
-    fields: {
-      kind: asset.kind,
-      assetId: asset.assetId,
-      label: asset.label,
-      ...(asset.version && { version: asset.version }),
-      ...(asset.revision !== undefined && { revision: asset.revision }),
-      ...(asset.digest && { digest: asset.digest }),
-      ...(asset.members && { members: [...asset.members] }),
-      canChange,
-    },
-    valueLabels: {
-      kind: marketKindLabel(asset.kind, locale),
-    },
-  }));
-  return { rows, total: rows.length };
 }

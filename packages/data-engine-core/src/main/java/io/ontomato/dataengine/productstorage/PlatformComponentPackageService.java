@@ -46,7 +46,6 @@ public class PlatformComponentPackageService {
     public record MarketSaveInput(String expectedDigest, JsonNode release, PackageFacts artifact) {}
     public record MarketSaveResult(JsonNode release, Installation installation) {}
     public record MarketDeleteInput(UUID instanceId, String name, String expectedDigest) {}
-    public record MarketAdoptInput(String name, String expectedDigest, PackageFacts artifact) {}
 
     private record ValidatedRelease(String name, String version, String digest, List<String> memberIds) {}
 
@@ -186,37 +185,6 @@ public class PlatformComponentPackageService {
             }
             removePackage(input.name(), input.expectedDigest());
             installations.delete(null, input.instanceId());
-        });
-    }
-
-    public Installation marketAdopt(MarketAdoptInput input) {
-        if (input == null || input.artifact() == null) {
-            throw invalidRequest("Market adopt request and artifact facts are required.");
-        }
-        requirePackageName(input.name());
-        if (!isValidDigest(input.expectedDigest())) {
-            throw invalidRequest("Expected digest must be a 64-character lowercase SHA-256 hex string.");
-        }
-        var artifact = input.artifact();
-
-        return transactions.execute(tx -> {
-            jdbc.execute("SELECT pg_advisory_xact_lock(" + ApplicationEntryPolicies.PLATFORM_COMPONENT_LOCK_KEY + ")");
-            var existing = packages.findPackage(input.name());
-            if (existing == null) throw packageNotFound(input.name());
-            if (!input.expectedDigest().equals(existing.digest())) {
-                throw revisionConflict("Platform component package digest has changed: " + input.name());
-            }
-            if (!installations.findByProduct(null, PRODUCT_KIND, input.name()).isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
-                        "Platform component package is already managed by the market: " + input.name());
-            }
-            if (!installations.findByMarketId(null, artifact.id()).isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_INSTALLED",
-                        "Market package is already installed in deployment scope: " + artifact.id());
-            }
-            var memberIds = packages.findMemberIdsByPackage(input.name());
-            var facts = buildFacts(artifact, existing.name(), existing.version(), memberIds);
-            return installations.create(new Installation(artifact.instanceId(), null, facts));
         });
     }
 

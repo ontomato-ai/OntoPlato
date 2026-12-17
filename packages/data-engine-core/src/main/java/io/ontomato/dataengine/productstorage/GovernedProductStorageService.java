@@ -45,7 +45,6 @@ public class GovernedProductStorageService {
                                        Integer expectedRevision, JsonNode definition, PackageFacts artifact) {}
     public record MarketSkillSaveResult(StoredRecord record, boolean created, Installation installation) {}
     public record MarketSkillDeleteInput(String domainId, UUID instanceId, String id, Integer expectedRevision) {}
-    public record MarketSkillAdoptInput(String domainId, String id, Integer expectedRevision, PackageFacts artifact) {}
 
     private final GovernedProductStore store;
     private final TransactionTemplate transactions;
@@ -307,40 +306,6 @@ public class GovernedProductStorageService {
             var result = delete(deletion, subject, input.instanceId());
             marketInstallations.delete(domainId, input.instanceId());
             return result;
-        });
-    }
-
-    public Installation marketAdoptSkill(MarketSkillAdoptInput input) {
-        if (input == null || input.artifact() == null) {
-            throw badRequest("Market skill adopt request and artifact facts are required.");
-        }
-        var artifact = input.artifact();
-        return transactions.execute(tx -> {
-            String domainId = input.domainId();
-            store.lockDomain(domainId);
-
-            var key = new Key(domainId, Kind.SKILL, input.id());
-            var existing = store.find(key, false, false);
-            if (existing == null) {
-                throw new Conflict(HttpStatus.NOT_FOUND, "OBJECT_NOT_FOUND", "Product does not exist: " + input.id(), null);
-            }
-            if (input.expectedRevision() != null && existing.revision() != input.expectedRevision()) {
-                throw revisionConflict(key);
-            }
-            if (!marketInstallations.findByProduct(domainId, Kind.SKILL.name(), input.id()).isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
-                        "Domain skill is already managed by the market: " + input.id());
-            }
-            if (!marketInstallations.findByMarketId(domainId, artifact.id()).isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_INSTALLED",
-                        "Market package is already installed in this domain: " + artifact.id());
-            }
-            var products = List.of(new Product(Kind.SKILL.name(), existing.id(),
-                    Integer.toString(existing.revision()), "installed", existing.id()));
-            var facts = new Facts(artifact.id(), artifact.title(), artifact.version(), artifact.platformRange(),
-                    artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(),
-                    artifact.inputs() == null ? Map.of() : artifact.inputs(), products, List.of());
-            return marketInstallations.create(new Installation(artifact.instanceId(), domainId, facts));
         });
     }
 
