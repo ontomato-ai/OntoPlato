@@ -229,13 +229,11 @@ class MarketInstallationControllerTest {
     }
 
     @Test
-    void upgradeInventoryRestrictsDomainReaderToOwnDomainAndMinimalDeploymentFacts() throws Exception {
+    void upgradeInventoryRestrictsDomainReaderToOwnDomain() throws Exception {
         allowDomainRead("domain-a");
         var json = new ObjectMapper();
         var domainA = json.readValue(domainInstallation("APPLICATION"), Installation.class);
-        var deployment = json.readValue(DEPLOYMENT_INSTALLATION, Installation.class);
         when(storage.list("domain-a")).thenReturn(List.of(domainA));
-        when(storage.list(null)).thenReturn(List.of(deployment));
 
         http.perform(post(BASE + "/upgrade-inventory").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -243,16 +241,9 @@ class MarketInstallationControllerTest {
                 .andExpect(jsonPath("$.domainId").value("domain-a"))
                 .andExpect(jsonPath("$.installations.length()").value(1))
                 .andExpect(jsonPath("$.installations[0].domainId").value("domain-a"))
-                .andExpect(jsonPath("$.deploymentDependencies.length()").value(1))
-                .andExpect(jsonPath("$.deploymentDependencies[0].instanceId").value(INSTANCE_ID.toString()))
-                .andExpect(jsonPath("$.deploymentDependencies[0].id").value("example:identity-plugin:sign-in"))
-                .andExpect(jsonPath("$.deploymentDependencies[0].version").value("1.2.3"))
-                .andExpect(jsonPath("$.deploymentDependencies[0].platformRange").value("^5.0.0"))
-                .andExpect(jsonPath("$.deploymentDependencies[0].inputs").doesNotExist())
-                .andExpect(jsonPath("$.deploymentDependencies[0].products").doesNotExist())
-                .andExpect(jsonPath("$.deploymentDependencies[0].grants").doesNotExist());
+                .andExpect(jsonPath("$.deploymentDependencies").doesNotExist());
         verify(storage).list("domain-a");
-        verify(storage).list(null);
+        verify(storage, never()).list(null);
         verify(storage, never()).listAll();
         verify(storage, never()).list("domain-b");
     }
@@ -277,7 +268,7 @@ class MarketInstallationControllerTest {
                 .andExpect(jsonPath("$.installations[0].domainId").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.installations[1].domainId").value("domain-a"))
                 .andExpect(jsonPath("$.installations[2].domainId").value("domain-b"))
-                .andExpect(jsonPath("$.deploymentDependencies.length()").value(0));
+                .andExpect(jsonPath("$.deploymentDependencies").doesNotExist());
         verify(storage).listAll();
     }
 

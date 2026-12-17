@@ -3057,16 +3057,6 @@
         },
         {
           "targetKind": "PROJECTION",
-          "targetId": "builtin-product-1dfdb447-8a1a-464f-bb45-7e4dfd526158",
-          "usage": "member.projection"
-        },
-        {
-          "targetKind": "PROJECTION",
-          "targetId": "builtin-product-21707994-d417-40a7-a893-eec248832169",
-          "usage": "member.projection"
-        },
-        {
-          "targetKind": "PROJECTION",
           "targetId": "builtin-product-614a3576-61a1-414f-a4d3-49e24a5e708f",
           "usage": "member.projection"
         },
@@ -3162,27 +3152,7 @@
         },
         {
           "targetKind": "PROJECTION",
-          "targetId": "builtin-product-9d9f53ea-b5a0-44ae-99c7-4e051fd1d61c",
-          "usage": "member.projection"
-        },
-        {
-          "targetKind": "PROJECTION",
           "targetId": "builtin-product-a73efccf-958a-4c24-b75c-eb664a518550",
-          "usage": "member.projection"
-        },
-        {
-          "targetKind": "PROJECTION",
-          "targetId": "builtin-product-aa6ae32e-2570-4db5-a388-93bf23cff9a2",
-          "usage": "member.projection"
-        },
-        {
-          "targetKind": "PROJECTION",
-          "targetId": "builtin-product-c6ed18ef-829b-4335-9e73-3dc7e4dec8bf",
-          "usage": "member.projection"
-        },
-        {
-          "targetKind": "PROJECTION",
-          "targetId": "builtin-product-f08009db-dde8-4daf-baee-ec5e0f8e45e1",
           "usage": "member.projection"
         },
         {
@@ -3193,8 +3163,8 @@
       ],
       "definition": {
         "content": {
-          "html": "<style>\n  [v-cloak] { display: none; }\n  .gallery-page {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    height: 100%;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n    container: gallery-page / inline-size;\n  }\n  .gallery-body {\n    flex: 1 1 auto;\n    min-width: 0;\n    min-height: 0;\n    overflow: auto;\n    padding: var(--page-content-gap, 24px) var(--page-gutter, 24px) var(--spacing-xl, 32px);\n    box-sizing: border-box;\n  }\n  .gallery-content {\n    display: flex;\n    flex-direction: column;\n    gap: var(--page-content-gap, 24px);\n    width: min(100%, 1200px);\n    margin-inline: auto;\n  }\n  .gallery-view-bar {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-md);\n    flex-wrap: wrap;\n    border-bottom: 1px solid var(--sdk-border-color-lighter);\n    padding-bottom: var(--spacing-sm);\n  }\n  .gallery-toolbar {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-md);\n    flex-wrap: wrap;\n  }\n  .gallery-segments {\n    display: flex;\n    align-items: center;\n    flex-wrap: wrap;\n    gap: var(--spacing-xs);\n    box-sizing: border-box;\n    max-inline-size: 100%;\n    padding: var(--spacing-xs);\n    border-radius: var(--radius-md);\n    background: var(--sdk-fill-color-light);\n  }\n  .gallery-segment {\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    gap: var(--spacing-xs);\n    min-height: var(--control-height-sm, 28px);\n    padding: var(--spacing-xs) var(--spacing-md);\n    border: 0;\n    border-radius: var(--radius-sm);\n    background: transparent;\n    color: var(--sdk-text-color-secondary);\n    font: inherit;\n    font-size: var(--text-sm);\n    font-weight: var(--font-medium);\n    cursor: pointer;\n    transition: background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);\n  }\n  .gallery-segment:hover {\n    color: var(--sdk-text-color-primary);\n  }\n  .gallery-segment.is-active {\n    background: var(--sdk-bg-color);\n    color: var(--sdk-text-color-primary);\n    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n  }\n  .gallery-segment:focus-visible {\n    outline: 2px solid var(--sdk-color-primary);\n    outline-offset: -2px;\n  }\n  .gallery-search {\n    width: 280px;\n    max-width: 100%;\n  }\n  .gallery-search-icon {\n    color: var(--sdk-text-color-secondary);\n    flex-shrink: 0;\n  }\n  .gallery-list {\n    height: auto;\n  }\n  .gallery-app-icon {\n    display: inline-flex;\n    align-items: center;\n    color: var(--sdk-color-primary);\n    margin-top: 3px;\n  }\n  .gallery-list .sdk-object-list-diagnostics {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-xs);\n    margin: 0 0 var(--spacing-md);\n    padding: var(--spacing-sm) var(--spacing-md);\n    border: 1px solid color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 70%);\n    border-radius: var(--radius-md);\n    background: color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 90%);\n    color: var(--sdk-color-warning);\n    font-size: var(--text-sm);\n    line-height: 1.5;\n  }\n  .gallery-empty {\n    display: grid;\n    justify-items: center;\n    gap: var(--spacing-sm);\n    padding: var(--spacing-3xl) var(--spacing-lg);\n    text-align: center;\n    color: var(--sdk-text-color-secondary);\n  }\n  .gallery-empty-icon {\n    color: var(--sdk-text-color-secondary);\n    opacity: 0.75;\n  }\n  .gallery-empty p {\n    margin: 0;\n    font-size: var(--text-sm);\n  }\n  .market-section {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-lg);\n  }\n  .market-action-row {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-sm);\n    flex-wrap: wrap;\n  }\n  .catalog-kind-select {\n    width: 220px;\n    max-width: 100%;\n  }\n  .catalog-source-select {\n    width: 180px;\n    max-width: 100%;\n  }\n  .file-flow {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-lg);\n  }\n  .catalog-versions {\n    border: 1px solid var(--sdk-border-color-lighter);\n    border-radius: var(--radius-md);\n    padding: var(--spacing-sm) var(--spacing-md);\n  }\n  .catalog-versions-summary {\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    font-weight: var(--font-medium);\n    cursor: pointer;\n    user-select: none;\n  }\n  .catalog-versions[open] .catalog-versions-summary {\n    margin-bottom: var(--spacing-sm);\n    color: var(--sdk-text-color-primary);\n  }\n  .gallery-maintained-toggle {\n    display: inline-flex;\n    align-items: center;\n    gap: var(--spacing-xs);\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    cursor: pointer;\n    white-space: nowrap;\n  }\n  .skill-guidance-item {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-xs);\n  }\n  .skill-guidance-item + .skill-guidance-item {\n    margin-top: var(--spacing-sm);\n    padding-top: var(--spacing-sm);\n    border-top: 1px solid color-mix(in srgb, currentColor, transparent 82%);\n  }\n  .skill-guidance-message {\n    margin: 0;\n  }\n  .skill-guidance-targets {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-xs);\n    flex-wrap: wrap;\n    font-size: var(--text-sm);\n  }\n  .skill-guidance-targets-label,\n  .skill-guidance-path {\n    color: var(--sdk-text-color-secondary);\n  }\n  .skill-guidance-agent {\n    color: var(--sdk-text-color-regular);\n  }\n  .adopt-dialog-description {\n    margin: 0;\n    color: var(--sdk-text-color-regular);\n    font-size: var(--text-sm);\n    line-height: 1.6;\n  }\n  .adopt-select-hint {\n    margin: 0;\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n  }\n  .uninstall-description {\n    margin: 0;\n    color: var(--sdk-text-color-regular);\n    font-size: var(--text-sm);\n    line-height: 1.6;\n  }\n  @container gallery-page (max-width: 34rem) {\n    .gallery-body {\n      padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);\n    }\n    .gallery-search {\n      width: 100%;\n    }\n  }\n</style>\n<div id=\"app\" v-cloak>\n  <section class=\"gallery-page\">\n    <page-header :title=\"t('panel.title')\" :description=\"t('panel.description')\">\n      <template #actions>\n        <sdk-button\n          v-if=\"canMarketChange\"\n          type=\"primary\"\n          data-action=\"market-install-from-file\"\n          @click=\"openFileInstall\"\n        >\n          {{ t(\"market.installFromFile\") }}\n        </sdk-button>\n      </template>\n    </page-header>\n\n    <div class=\"gallery-body\">\n      <div class=\"gallery-content\">\n        <!-- Reads market access outputs (canRead, canChange, source configuration); hidden when empty -->\n        <projection slot=\"marketAccess\"></projection>\n\n        <info-banner\n          v-if=\"skillGuidance.length\"\n          tone=\"success\"\n          :title=\"t('market.skillGuidanceTitle')\"\n          compact\n        >\n          <div v-for=\"(guidance, guidanceIndex) in skillGuidance\" :key=\"guidanceIndex\" class=\"skill-guidance-item\">\n            <p class=\"skill-guidance-message\">{{ guidance.message }}</p>\n            <div v-if=\"guidance.targets.length\" class=\"skill-guidance-targets\">\n              <span class=\"skill-guidance-targets-label\">{{ t(\"market.skillGuidanceAgents\") }}</span>\n              <template v-for=\"target in guidance.targets\" :key=\"`${target.className}:${target.primaryKey}`\">\n                <entry-link\n                  v-if=\"target.editable !== false\"\n                  :to=\"agentSettingsAddress(target)\"\n                  appearance=\"link\"\n                  inline-element=\"span\"\n                >{{ target.label }}</entry-link>\n                <span v-else class=\"skill-guidance-agent\">{{ target.label }}</span>\n              </template>\n              <span v-if=\"guidance.settingsPath\" class=\"skill-guidance-path\">{{ guidance.settingsPath }}</span>\n            </div>\n          </div>\n          <template #actions>\n            <sdk-button text data-action=\"dismiss-skill-guidance\" @click=\"dismissSkillGuidance\">\n              {{ t(\"common.close\") }}\n            </sdk-button>\n          </template>\n        </info-banner>\n\n        <div v-if=\"showViewSwitch\" class=\"gallery-view-bar\">\n          <nav class=\"gallery-segments\" :aria-label=\"t('view.navLabel')\">\n            <button\n              v-for=\"item in availableViews\"\n              :key=\"item\"\n              type=\"button\"\n              class=\"gallery-segment\"\n              :class=\"{ 'is-active': view === item }\"\n              :aria-pressed=\"view === item\"\n              :data-view=\"item\"\n              @click=\"selectView(item)\"\n            >\n              {{ t(`view.${item}`) }}\n            </button>\n          </nav>\n        </div>\n\n        <!-- Gallery view: application & agent browsing, search, favorites, and the maintained-application filter -->\n        <div v-if=\"view === 'gallery'\" class=\"market-section\" data-section=\"gallery\">\n          <div class=\"gallery-toolbar\">\n            <nav v-if=\"!maintainedValue\" class=\"gallery-segments\" :aria-label=\"t('panel.categoriesLabel')\">\n              <button\n                v-for=\"item in categories\"\n                :key=\"item\"\n                type=\"button\"\n                class=\"gallery-segment\"\n                :class=\"{ 'is-active': category === item }\"\n                :aria-pressed=\"category === item\"\n                @click=\"selectCategory(item)\"\n              >\n                {{ t(`panel.category.${item}`) }}\n              </button>\n            </nav>\n            <span v-else></span>\n            <div class=\"market-action-row\">\n              <label class=\"gallery-maintained-toggle\">\n                <sdk-switch v-model=\"maintainedValue\" />\n                <span>{{ t(\"panel.maintainedOnly\") }}</span>\n              </label>\n              <sdk-input\n                v-model=\"searchText\"\n                class=\"gallery-search\"\n                clearable\n                :placeholder=\"t('panel.searchPlaceholder')\"\n                :aria-label=\"t('panel.searchPlaceholder')\"\n              >\n                <template #prefix>\n                  <svg class=\"gallery-search-icon\" viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                    <circle cx=\"11\" cy=\"11\" r=\"8\"></circle>\n                    <path d=\"m21 21-4.3-4.3\"></path>\n                  </svg>\n                </template>\n              </sdk-input>\n            </div>\n          </div>\n\n          <projection\n            v-if=\"!maintainedValue\"\n            ref=\"applicationsRef\"\n            slot=\"applications\"\n            class=\"gallery-list\"\n            @clear-filters=\"clearFilters\"\n          >\n            <template #item-leading=\"{ ref, icon }\">\n              <agent-avatar v-if=\"ref.className === 'platform:AgentDefinition'\" :icon=\"icon\" :size=\"22\"></agent-avatar>\n              <span v-else class=\"gallery-app-icon\">\n                <component :is=\"appIcon(icon ?? 'app-window')\" :size=\"16\"></component>\n              </span>\n            </template>\n            <template #empty>\n              <div class=\"gallery-empty\">\n                <svg v-if=\"filtered\" class=\"gallery-empty-icon\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <circle cx=\"11\" cy=\"11\" r=\"8\"></circle>\n                  <path d=\"m21 21-4.3-4.3\"></path>\n                </svg>\n                <svg v-else class=\"gallery-empty-icon\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"></rect>\n                  <path d=\"M10 4v4\"></path>\n                  <path d=\"M2 8h20\"></path>\n                  <path d=\"M6 4v4\"></path>\n                </svg>\n                <p role=\"status\">{{ t(\"panel.empty\") }}</p>\n                <sdk-button v-if=\"filtered\" text @click=\"clearFilters\">{{ t(\"panel.clear\") }}</sdk-button>\n              </div>\n            </template>\n          </projection>\n\n          <!-- Maintainable applications (maintenance permission, not runtime admission): export row menu -->\n          <projection\n            v-else\n            ref=\"maintainableRef\"\n            slot=\"maintainableApps\"\n            class=\"gallery-list\"\n            @row-action=\"onMaintainableRowAction\"\n            @operation-done=\"onMarketMutationDone\"\n          ></projection>\n        </div>\n\n        <!-- Market view: installable catalog and installed inventory behind one switch -->\n        <div v-if=\"view === 'market'\" class=\"market-section\" data-section=\"market\">\n          <div class=\"gallery-toolbar\">\n            <nav class=\"gallery-segments\" :aria-label=\"t('view.market')\">\n              <button\n                v-for=\"item in marketTabs\"\n                :key=\"item\"\n                type=\"button\"\n                class=\"gallery-segment\"\n                :class=\"{ 'is-active': marketTab === item }\"\n                :aria-pressed=\"marketTab === item\"\n                :data-market-tab=\"item\"\n                @click=\"selectMarketTab(item)\"\n              >\n                {{ t(`market.${item}`) }}\n              </button>\n            </nav>\n            <sdk-button text data-action=\"market-refresh\" @click=\"refreshMarket\">{{ t(\"common.refresh\") }}</sdk-button>\n          </div>\n\n          <template v-if=\"marketTab === 'installable'\">\n            <!-- Catalog entry detail: header, summary, the single version picker and on-demand action forms -->\n            <template v-if=\"catalogEntrySelected\">\n              <div class=\"gallery-toolbar\">\n                <sdk-button data-action=\"catalog-back\" @click=\"closeCatalogDetail\">{{ t(\"common.back\") }}</sdk-button>\n              </div>\n\n              <projection slot=\"catalogHeader\"></projection>\n              <projection slot=\"catalogSummary\"></projection>\n\n              <details v-if=\"hasOtherVersions\" class=\"catalog-versions\" @toggle=\"onVersionsToggle\">\n                <summary class=\"catalog-versions-summary\">{{ t(\"catalog.otherVersions\") }}</summary>\n                <projection\n                  v-if=\"versionsOpened\"\n                  slot=\"catalogVersions\"\n                  class=\"gallery-list\"\n                  @update:selected=\"onCatalogVersionSelected\"\n                ></projection>\n              </details>\n\n              <div class=\"market-action-row\">\n                <sdk-button\n                  v-if=\"canMarketChange\"\n                  type=\"primary\"\n                  data-action=\"catalog-install\"\n                  @click=\"toggleCatalogAction('install')\"\n                >\n                  {{ t(\"catalog.install\") }}\n                </sdk-button>\n                <sdk-button data-action=\"catalog-download\" @click=\"toggleCatalogAction('offline')\">\n                  {{ t(\"catalog.downloadBundle\") }}\n                </sdk-button>\n              </div>\n\n              <section-group v-if=\"catalogAction === 'install'\" :title=\"t('catalog.install')\">\n                <projection slot=\"sourceInstallForm\" @saved=\"onSourceInstallApplied\"></projection>\n                <div class=\"market-action-row\">\n                  <projection slot=\"sourceInstallBtn\"></projection>\n                </div>\n              </section-group>\n\n              <section-group v-if=\"catalogAction === 'offline'\" :title=\"t('catalog.downloadBundle')\">\n                <projection slot=\"offlinePlanForm\"></projection>\n                <div class=\"market-action-row\">\n                  <projection slot=\"downloadBundleBtn\" @read=\"onBundleDownloaded\"></projection>\n                </div>\n              </section-group>\n            </template>\n\n            <!-- Catalog browsing: shared search, kind filter and source filter above the merged list -->\n            <template v-else>\n              <div class=\"gallery-toolbar\">\n                <sdk-input\n                  v-model=\"catalogSearchText\"\n                  class=\"gallery-search\"\n                  clearable\n                  :placeholder=\"t('catalog.searchPlaceholder')\"\n                  :aria-label=\"t('catalog.searchPlaceholder')\"\n                />\n                <sdk-select\n                  v-model=\"catalogKindValue\"\n                  class=\"catalog-kind-select\"\n                  :aria-label=\"t('catalog.kindLabel')\"\n                >\n                  <sdk-option\n                    v-for=\"kind in catalogKinds\"\n                    :key=\"kind\"\n                    :value=\"kind\"\n                    :label=\"t(`catalog.kind.${kind}`)\"\n                  ></sdk-option>\n                </sdk-select>\n                <sdk-select\n                  v-if=\"privateSourceConfigured\"\n                  v-model=\"catalogSourceValue\"\n                  class=\"catalog-source-select\"\n                  :aria-label=\"t('catalog.sourceLabel')\"\n                >\n                  <sdk-option\n                    v-for=\"source in catalogSources\"\n                    :key=\"source\"\n                    :value=\"source\"\n                    :label=\"t(`catalog.source.${source}`)\"\n                  ></sdk-option>\n                </sdk-select>\n              </div>\n              <projection\n                ref=\"marketCatalogRef\"\n                slot=\"marketCatalog\"\n                class=\"gallery-list\"\n              ></projection>\n            </template>\n          </template>\n\n          <template v-else>\n            <div class=\"market-action-row\">\n              <sdk-button\n                v-if=\"canMarketChange\"\n                data-action=\"market-adopt-local\"\n                @click=\"openAdoptDialog\"\n              >\n                {{ t(\"adopt.open\") }}\n              </sdk-button>\n            </div>\n            <projection\n              ref=\"marketInventoryRef\"\n              slot=\"marketInventory\"\n              class=\"gallery-list\"\n              @row-action=\"onInventoryRowAction\"\n              @operation-done=\"onMarketMutationDone\"\n            ></projection>\n          </template>\n        </div>\n      </div>\n    </div>\n\n    <!-- File install/upgrade flow: pick archives, then confirm in the same owner form structure as catalog installs -->\n    <sdk-dialog\n      v-model=\"fileDialogOpen\"\n      :title=\"fileDialogTitle\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onFileDialogClosed\"\n    >\n      <div v-if=\"fileDialogOpen\" class=\"file-flow\">\n        <section-group\n          :title=\"t('market.stepUploadTitle')\"\n          :description=\"t('market.stepUploadDescription')\"\n        >\n          <projection slot=\"marketPackages\"></projection>\n        </section-group>\n\n        <section-group\n          v-if=\"hasStagedPackages\"\n          :title=\"t('market.stepConfigureTitle')\"\n          :description=\"t('market.stepConfigureDescription')\"\n        >\n          <projection slot=\"installForm\" @saved=\"onInstallApplied\"></projection>\n          <div class=\"market-action-row\">\n            <projection v-if=\"fileUpgradeActive\" slot=\"marketUpgradeApply\"></projection>\n            <projection v-else slot=\"marketApply\"></projection>\n          </div>\n        </section-group>\n      </div>\n    </sdk-dialog>\n\n    <!-- Instance upgrade flow: the owner prepareUpgrade form, submitted through market.applySource -->\n    <sdk-dialog\n      v-model=\"upgradeDialogOpen\"\n      :title=\"t('market.upgrade')\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onUpgradeDialogClosed\"\n    >\n      <div v-if=\"upgradeDialogOpen\" class=\"file-flow\">\n        <projection slot=\"upgradeForm\" @saved=\"onUpgradeApplied\"></projection>\n        <div class=\"market-action-row\">\n          <projection slot=\"upgradeApplyBtn\"></projection>\n        </div>\n      </div>\n    </sdk-dialog>\n\n    <!-- Uninstall confirmation: what will be removed, blocking references with resolution entries -->\n    <sdk-dialog\n      v-model=\"uninstallDialogOpen\"\n      :title=\"t('market.uninstall')\"\n      width=\"860px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onUninstallDialogClosed\"\n    >\n      <div v-if=\"uninstallDialogOpen\" class=\"file-flow\">\n        <p class=\"uninstall-description\">{{ t(\"market.uninstallDescription\") }}</p>\n        <projection slot=\"uninstallPreflight\" class=\"gallery-list\"></projection>\n        <div class=\"market-action-row\">\n          <projection slot=\"marketUninstall\" @done=\"onUninstallDone\"></projection>\n        </div>\n      </div>\n    </sdk-dialog>\n\n    <!-- Domain adoption flow: choose an unmanaged local asset, verify it against the catalog or a ZIP, then adopt it in place -->\n    <sdk-dialog\n      v-model=\"adoptDialogOpen\"\n      :title=\"t('adopt.title')\"\n      width=\"860px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onAdoptDialogClosed\"\n    >\n      <div v-if=\"adoptDialogOpen\" class=\"file-flow\">\n        <p class=\"adopt-dialog-description\">{{ t(\"adopt.description\") }}</p>\n        <div class=\"market-action-row\">\n          <sdk-select\n            v-model=\"adoptKindFilterValue\"\n            class=\"catalog-kind-select\"\n            :aria-label=\"t('adopt.kindLabel')\"\n          >\n            <sdk-option\n              v-for=\"kind in adoptKinds\"\n              :key=\"kind\"\n              :value=\"kind\"\n              :label=\"t(`catalog.kind.${kind}`)\"\n            ></sdk-option>\n          </sdk-select>\n        </div>\n\n        <projection\n          ref=\"adoptableAssetsRef\"\n          slot=\"adoptableAssets\"\n          class=\"gallery-list\"\n        ></projection>\n\n        <template v-if=\"adoptAssetSelected\">\n          <segmented-control\n            :model-value=\"adoptVerification\"\n            :options=\"adoptVerificationOptions\"\n            :aria-label=\"t('adopt.verificationLabel')\"\n            @update:model-value=\"selectAdoptVerification\"\n          ></segmented-control>\n\n          <section-group\n            v-if=\"adoptVerification === 'source'\"\n            :title=\"t('adopt.sourceSectionTitle')\"\n            :description=\"t('adopt.sourceSectionDescription')\"\n          >\n            <projection\n              slot=\"adoptSourceForm\"\n              :key=\"`adopt-source-${selectedAdoptableKey}`\"\n              @saved=\"onAdoptApplied\"\n            ></projection>\n            <div class=\"market-action-row\">\n              <projection slot=\"marketAdoptSource\"></projection>\n            </div>\n          </section-group>\n\n          <template v-else>\n            <section-group\n              :title=\"t('adopt.stepUploadTitle')\"\n              :description=\"t('adopt.stepUploadDescription')\"\n            >\n              <projection slot=\"adoptPackages\"></projection>\n            </section-group>\n            <section-group\n              v-if=\"hasAdoptStagedPackage\"\n              :title=\"t('adopt.stepVerifyTitle')\"\n              :description=\"t('adopt.stepVerifyDescription')\"\n            >\n              <projection\n                slot=\"adoptForm\"\n                :key=\"`adopt-file-${selectedAdoptableKey}-${stagedAdoptReceiptsKey}`\"\n                @saved=\"onAdoptApplied\"\n              ></projection>\n              <div class=\"market-action-row\">\n                <projection slot=\"marketAdopt\"></projection>\n              </div>\n            </section-group>\n          </template>\n        </template>\n        <p v-else class=\"adopt-select-hint\">{{ t(\"adopt.selectAsset\") }}</p>\n      </div>\n    </sdk-dialog>\n\n    <!-- Export flow: package metadata and input declarations for one maintainable application -->\n    <sdk-dialog\n      v-model=\"exportDialogOpen\"\n      :title=\"t('market.export')\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onExportDialogClosed\"\n    >\n      <div v-if=\"exportDialogOpen\" class=\"file-flow\">\n        <section-group\n          :title=\"t('export.sectionTitle')\"\n          :description=\"t('export.sectionDescription')\"\n        >\n          <projection slot=\"exportForm\"></projection>\n          <div class=\"market-action-row\">\n            <projection slot=\"marketExport\" @read=\"onExportDownloaded\"></projection>\n          </div>\n        </section-group>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
-          "module": "import { computed, ref, watch } from \"vue\";\nimport {\n  appIcon,\n  mountPanel,\n  usePanelContext,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\n/*\n * Built-in application gallery & market panel (rulings 1371 & 1372), simplified to two views:\n * - Gallery: available applications and enabled agents via `platform:Application.available`, unchanged.\n * - Market: one merged installable catalog (`platform:Market.catalog`, `panelRecordQuery` with owner\n *   diagnostics) behind the \"installable\" switch, and the domain installation inventory behind \"installed\".\n * Everything is assembled from official SDK components (`InfoBanner`, `ObjectList`, `FileUploadControl`,\n * `ObjectForm`, `OperationButton`, `SectionGroup`, `SegmentedControl`, `PageHeader`); no business data is drawn in the template.\n */\n\nconst CATEGORIES = [\"all\", \"business\", \"agents\", \"build\", \"admin\"];\nconst VIEWS = [\"gallery\", \"market\"];\nconst MARKET_TABS = [\"installable\", \"installed\"];\nconst CATALOG_KINDS = [\"all\", \"application\", \"component-package\", \"skill\", \"identity-plugin\", \"data-adapter\", \"execution-engine-adapter\"];\nconst CATALOG_SOURCES = [\"all\", \"public\", \"private\"];\nconst ADOPT_KINDS = [\"all\", \"component-package\", \"skill\", \"application\"];\nconst ADOPT_VERIFICATION_OPTIONS = [\n  { value: \"source\", labelKey: \"adopt.verify.source\" },\n  { value: \"file\", labelKey: \"adopt.verify.file\" },\n];\n\nawait mountPanel({\n  setup() {\n    const { instance, t } = usePanelContext();\n    const values = instance.state.values;\n\n    const applicationsRef = ref(null);\n    const marketCatalogRef = ref(null);\n    const marketInventoryRef = ref(null);\n    const maintainableRef = ref(null);\n    const adoptableAssetsRef = ref(null);\n\n    // ---- Gallery filters (preserved) ----\n    const category = computed(() => {\n      const value = values.value.category;\n      return typeof value === \"string\" && CATEGORIES.includes(value) ? value : \"all\";\n    });\n\n    const searchText = computed({\n      get: () => (typeof values.value.search === \"string\" ? values.value.search : \"\"),\n      set: (value) => {\n        const next = typeof value === \"string\" ? value : \"\";\n        instance.state.set(\"search\", next === \"\" ? null : next);\n      },\n    });\n\n    const filtered = computed(() => category.value !== \"all\" || searchText.value.trim() !== \"\");\n\n    function selectCategory(next) {\n      instance.state.set(\"category\", next);\n    }\n\n    function clearFilters() {\n      instance.state.set(\"category\", \"all\");\n      instance.state.set(\"search\", null);\n    }\n\n    // ---- Maintained-application filter: switches the gallery list to the maintainable query ----\n    const maintainedValue = computed({\n      get: () => values.value.maintained === true,\n      set: (value) => {\n        instance.state.set(\"maintained\", value === true ? true : null);\n      },\n    });\n\n    // ---- Permission & readiness outputs from official components ----\n    const canMarketReadOutput = usePanelOutput(\"marketAccess\", \"canRead\");\n    const canMarketChangeOutput = usePanelOutput(\"marketAccess\", \"canChange\");\n    const privateConfiguredOutput = usePanelOutput(\"marketAccess\", \"privateConfigured\");\n    const canMarketRead = computed(() => canMarketReadOutput.value === true);\n    const canMarketChange = computed(() => canMarketChangeOutput.value === true);\n    const canSeeMarket = computed(() => canMarketRead.value || canMarketChange.value);\n    const privateSourceConfigured = computed(() => privateConfiguredOutput.value === true);\n\n    // ---- Top-level view state ----\n    const availableViews = computed(() => {\n      const list = [\"gallery\"];\n      if (canSeeMarket.value) list.push(\"market\");\n      return list;\n    });\n    const showViewSwitch = computed(() => availableViews.value.length > 1);\n\n    const view = computed(() => {\n      const raw = typeof values.value.view === \"string\" && VIEWS.includes(values.value.view) ? values.value.view : \"gallery\";\n      if (raw === \"market\" && canMarketReadOutput.value !== null && canMarketChangeOutput.value !== null && !canSeeMarket.value) {\n        return \"gallery\";\n      }\n      return raw;\n    });\n\n    function selectView(next) {\n      instance.state.set(\"view\", next);\n    }\n\n    // ---- Market tab switch (installable catalog vs installed inventory) ----\n    const marketTab = computed(() => {\n      const raw = values.value.marketTab;\n      return typeof raw === \"string\" && MARKET_TABS.includes(raw) ? raw : \"installable\";\n    });\n\n    function selectMarketTab(next) {\n      instance.state.set(\"marketTab\", next);\n    }\n\n    function refreshMarket() {\n      marketCatalogRef.value?.refresh?.();\n      marketInventoryRef.value?.refresh?.();\n    }\n\n    // ---- Catalog browsing state (public panel state, mirrored by toolbar controls) ----\n    const catalogSearchText = computed({\n      get: () => (typeof values.value.catalogSearch === \"string\" ? values.value.catalogSearch : \"\"),\n      set: (value) => {\n        const next = typeof value === \"string\" ? value : \"\";\n        instance.state.set(\"catalogSearch\", next === \"\" ? null : next);\n      },\n    });\n\n    const catalogKindValue = computed({\n      get: () => {\n        const raw = values.value.catalogKind;\n        return typeof raw === \"string\" && CATALOG_KINDS.includes(raw) ? raw : \"all\";\n      },\n      set: (value) => {\n        instance.state.set(\"catalogKind\", CATALOG_KINDS.includes(value) ? value : \"all\");\n      },\n    });\n\n    const catalogSourceValue = computed({\n      get: () => {\n        const raw = values.value.catalogSource;\n        return typeof raw === \"string\" && CATALOG_SOURCES.includes(raw) ? raw : \"all\";\n      },\n      set: (value) => {\n        instance.state.set(\"catalogSource\", CATALOG_SOURCES.includes(value) ? value : \"all\");\n      },\n    });\n\n    // ---- Catalog entry detail: version picking and on-demand install/offline action sections ----\n    const selectedCatalogEntryKey = computed(() => {\n      const entry = values.value.selectedCatalogEntry;\n      return entry && typeof entry === \"object\" && typeof entry.primaryKey === \"string\" ? entry.primaryKey : null;\n    });\n    const catalogEntrySelected = computed(() => selectedCatalogEntryKey.value !== null);\n\n    const hasOtherVersionsOutput = usePanelOutput(\"catalogHeader\", \"hasOtherVersions\");\n    const hasOtherVersions = computed(() => hasOtherVersionsOutput.value === true);\n\n    const versionsOpened = ref(false);\n    const catalogAction = ref(null); // null | \"install\" | \"offline\"\n\n    // A different entry makes a previously picked version meaningless and the entry-specific form drafts stale.\n    watch(selectedCatalogEntryKey, (next, previous) => {\n      if (next === previous) return;\n      catalogAction.value = null;\n      versionsOpened.value = false;\n      if (values.value.selectedCatalogVersion !== null) {\n        instance.state.set(\"selectedCatalogVersion\", null);\n      }\n      instance.forms.discard(\"sourceInstallForm\");\n      instance.forms.discard(\"offlinePlanForm\");\n    });\n\n    function onVersionsToggle(event) {\n      if (event.target?.open) versionsOpened.value = true;\n    }\n\n    function onCatalogVersionSelected(selection) {\n      const next = selection?.primaryKey ?? null;\n      if (next !== (values.value.selectedCatalogVersion ?? null)) {\n        instance.forms.discard(\"sourceInstallForm\");\n        instance.forms.discard(\"offlinePlanForm\");\n      }\n      instance.state.set(\"selectedCatalogVersion\", next);\n    }\n\n    function toggleCatalogAction(next) {\n      catalogAction.value = catalogAction.value === next ? null : next;\n    }\n\n    function closeCatalogDetail() {\n      catalogAction.value = null;\n      versionsOpened.value = false;\n      instance.forms.discard(\"sourceInstallForm\");\n      instance.forms.discard(\"offlinePlanForm\");\n      instance.state.setState({\n        selectedCatalogEntry: null,\n        selectedCatalogVersion: null,\n      });\n    }\n\n    function onSourceInstallApplied(_ref, saved) {\n      captureInstallGuidance(saved);\n      closeCatalogDetail();\n      refreshMarket();\n      applicationsRef.value?.refresh?.();\n      maintainableRef.value?.refresh?.();\n    }\n\n    function onBundleDownloaded(result) {\n      if (result?.kind === \"file\") {\n        // Clear dirty state once the archive download has succeeded so leaving the detail does not prompt.\n        instance.forms.discard(\"offlinePlanForm\");\n      }\n    }\n\n    // ---- Skill adoption guidance: the owner receipt carries the message and the agents that can select it ----\n    const skillGuidance = ref([]);\n\n    function guidanceTarget(target) {\n      if (!target || typeof target !== \"object\") return null;\n      if (typeof target.className !== \"string\" || typeof target.primaryKey !== \"string\") return null;\n      return {\n        className: target.className,\n        primaryKey: target.primaryKey,\n        label: typeof target.label === \"string\" && target.label ? target.label : target.primaryKey,\n        editable: target.editable === false ? false : undefined,\n      };\n    }\n\n    function installGuidanceEntries(saved) {\n      const completed = saved?.data?.completed;\n      if (!Array.isArray(completed)) return [];\n      return completed.flatMap((receipt) => {\n        const guidance = receipt?.guidance;\n        if (!guidance || typeof guidance !== \"object\" || typeof guidance.message !== \"string\" || !guidance.message) return [];\n        return [{\n          message: guidance.message,\n          settingsPath: typeof guidance.settingsPath === \"string\" ? guidance.settingsPath : \"\",\n          targets: Array.isArray(guidance.targets) ? guidance.targets.map(guidanceTarget).filter(Boolean) : [],\n        }];\n      });\n    }\n\n    function captureInstallGuidance(saved) {\n      skillGuidance.value = installGuidanceEntries(saved);\n    }\n\n    function agentSettingsAddress(target) {\n      const params = new URLSearchParams();\n      params.set(\"selected\", target.primaryKey);\n      params.set(\"tab\", \"capabilities\");\n      return `/agents/settings/detail?${params.toString()}`;\n    }\n\n    function dismissSkillGuidance() {\n      skillGuidance.value = [];\n    }\n\n    // ---- Instance flows: upgrade (source or file) and uninstall, all keyed by activeInstanceId ----\n    const upgradeDialogOpen = ref(false);\n    const uninstallDialogOpen = ref(false);\n\n    const activeInstanceIdValue = computed(() =>\n      typeof values.value.activeInstanceId === \"string\" && values.value.activeInstanceId\n        ? values.value.activeInstanceId\n        : null,\n    );\n\n    function openUpgradeDialog(installationRef) {\n      if (!installationRef?.primaryKey) return;\n      instance.state.set(\"activeInstanceId\", installationRef.primaryKey);\n      upgradeDialogOpen.value = true;\n    }\n\n    function closeUpgradeDialog() {\n      upgradeDialogOpen.value = false;\n      instance.forms.discard(\"upgradeForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUpgradeDialogClosed() {\n      instance.forms.discard(\"upgradeForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUpgradeApplied(_ref, saved) {\n      captureInstallGuidance(saved);\n      closeUpgradeDialog();\n      refreshMarket();\n      applicationsRef.value?.refresh?.();\n      maintainableRef.value?.refresh?.();\n    }\n\n    function openUninstallDialog(installationRef) {\n      if (!installationRef?.primaryKey) return;\n      instance.state.set(\"activeInstanceId\", installationRef.primaryKey);\n      uninstallDialogOpen.value = true;\n    }\n\n    function closeUninstallDialog() {\n      uninstallDialogOpen.value = false;\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUninstallDialogClosed() {\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUninstallDone(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      closeUninstallDialog();\n      refreshMarket();\n    }\n\n    function onMarketMutationDone() {\n      refreshMarket();\n      maintainableRef.value?.refresh?.();\n    }\n\n    function onInventoryRowAction({ id, ref: rowRef }) {\n      if (id === \"upgrade\") openUpgradeDialog(rowRef);\n      else if (id === \"upgradeFile\") openFileUpgrade(rowRef);\n      else if (id === \"uninstall\") openUninstallDialog(rowRef);\n    }\n\n    // ---- File install/upgrade flow: stage archives, then confirm in the owner prepare form ----\n    const fileDialogOpen = ref(false);\n    const stagedReceipts = usePanelOutput(\"marketPackages\", \"receipts\");\n    const hasStagedPackages = computed(() => Array.isArray(stagedReceipts.value) && stagedReceipts.value.length > 0);\n    const fileUpgradeActive = computed(() => activeInstanceIdValue.value !== null);\n    const fileDialogTitle = computed(() => fileUpgradeActive.value ? t(\"market.upgradeFile\") : t(\"market.fileInstallTitle\"));\n\n    function openFileInstall() {\n      instance.state.set(\"activeInstanceId\", null);\n      fileDialogOpen.value = true;\n    }\n\n    function openFileUpgrade(installationRef) {\n      if (!installationRef?.primaryKey) return;\n      instance.state.set(\"activeInstanceId\", installationRef.primaryKey);\n      fileDialogOpen.value = true;\n    }\n\n    function closeFileDialog() {\n      fileDialogOpen.value = false;\n      instance.forms.discard(\"installForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onFileDialogClosed() {\n      instance.forms.discard(\"installForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onInstallApplied(_ref, saved) {\n      captureInstallGuidance(saved);\n      closeFileDialog();\n      refreshMarket();\n      applicationsRef.value?.refresh?.();\n      maintainableRef.value?.refresh?.();\n    }\n\n    // ---- Domain adoption flow: select one unmanaged local asset, verify it, then adopt it in place ----\n    const adoptDialogOpen = computed({\n      get: () => values.value.adoptDialogOpen === true,\n      set: (value) => {\n        instance.state.set(\"adoptDialogOpen\", Boolean(value));\n      },\n    });\n    const adoptVerification = computed({\n      get: () => values.value.adoptVerification === \"file\" ? \"file\" : \"source\",\n      set: (value) => {\n        instance.state.set(\"adoptVerification\", value === \"file\" ? \"file\" : \"source\");\n      },\n    });\n    const adoptStagedReceipts = usePanelOutput(\"adoptPackages\", \"receipts\");\n    const hasAdoptStagedPackage = computed(() => Array.isArray(adoptStagedReceipts.value) && adoptStagedReceipts.value.length > 0);\n    const stagedAdoptReceiptsKey = computed(() => (\n      Array.isArray(adoptStagedReceipts.value)\n        ? JSON.stringify(adoptStagedReceipts.value.map(receipt => (\n          receipt && typeof receipt === \"object\" && typeof receipt.uploadId === \"string\" ? receipt.uploadId : receipt\n        )))\n        : \"\"\n    ));\n\n    function adoptAssetParts(key) {\n      if (typeof key !== \"string\") return null;\n      const separator = key.indexOf(\":\");\n      if (separator <= 0 || separator === key.length - 1) return null;\n      const kind = key.slice(0, separator);\n      if (!ADOPT_KINDS.slice(1).includes(kind)) return null;\n      return { kind, assetId: key.slice(separator + 1) };\n    }\n\n    const adoptAssetKey = computed(() => {\n      const selected = values.value.selectedAdoptAsset;\n      return selected && typeof selected === \"object\" && typeof selected.primaryKey === \"string\" ? selected.primaryKey : null;\n    });\n    const adoptAssetSelected = computed(() => adoptAssetParts(adoptAssetKey.value) !== null);\n    const selectedAdoptableKey = computed(() => adoptAssetKey.value ?? \"none\");\n\n    watch(adoptAssetKey, (key) => {\n      instance.forms.discard(\"adoptForm\");\n      instance.forms.discard(\"adoptSourceForm\");\n      const parts = adoptAssetParts(key);\n      instance.state.setState({\n        adoptKind: parts?.kind ?? null,\n        adoptAssetId: parts?.assetId ?? null,\n      });\n    }, { immediate: true, flush: \"sync\" });\n\n    watch(stagedAdoptReceiptsKey, (next, previous) => {\n      if (next !== previous) instance.forms.discard(\"adoptForm\");\n    }, { flush: \"sync\" });\n\n    const adoptKindFilterValue = computed({\n      get: () => {\n        const raw = values.value.adoptKindFilter;\n        return typeof raw === \"string\" && ADOPT_KINDS.includes(raw) ? raw : \"all\";\n      },\n      set: (value) => {\n        instance.state.setState({\n          adoptKindFilter: ADOPT_KINDS.includes(value) ? value : \"all\",\n          selectedAdoptAsset: null,\n        });\n      },\n    });\n\n    function resetAdoptDialogState() {\n      instance.forms.discard(\"adoptForm\");\n      instance.forms.discard(\"adoptSourceForm\");\n      instance.state.setState({\n        selectedAdoptAsset: null,\n        adoptKind: null,\n        adoptAssetId: null,\n        adoptKindFilter: \"all\",\n      });\n    }\n\n    function openAdoptDialog() {\n      resetAdoptDialogState();\n      adoptVerification.value = \"source\";\n      adoptDialogOpen.value = true;\n    }\n\n    function closeAdoptDialog() {\n      adoptDialogOpen.value = false;\n      resetAdoptDialogState();\n    }\n\n    function onAdoptDialogClosed() {\n      resetAdoptDialogState();\n    }\n\n    function selectAdoptVerification(next) {\n      if (adoptVerification.value === next) return;\n      instance.forms.discard(\"adoptForm\");\n      instance.forms.discard(\"adoptSourceForm\");\n      adoptVerification.value = next;\n    }\n\n    function onAdoptApplied() {\n      closeAdoptDialog();\n      refreshMarket();\n      applicationsRef.value?.refresh?.();\n      maintainableRef.value?.refresh?.();\n    }\n\n    // ---- Export flow: one maintainable application's package metadata, downloaded as a ZIP archive ----\n    const exportDialogOpen = ref(false);\n\n    function openExportDialog(appRef) {\n      if (!appRef?.primaryKey) return;\n      const target = { className: \"platform:Application\", primaryKey: appRef.primaryKey };\n      instance.state.setState({\n        exportApp: target,\n        exportAppId: appRef.primaryKey,\n      });\n      exportDialogOpen.value = true;\n    }\n\n    function closeExportDialog() {\n      exportDialogOpen.value = false;\n      instance.forms.discard(\"exportForm\");\n      instance.state.setState({\n        exportApp: null,\n        exportAppId: null,\n      });\n    }\n\n    function onExportDialogClosed() {\n      instance.forms.discard(\"exportForm\");\n      instance.state.setState({\n        exportApp: null,\n        exportAppId: null,\n      });\n    }\n\n    function onMaintainableRowAction({ id, ref: rowRef }) {\n      if (id === \"export\") openExportDialog(rowRef);\n    }\n\n    function onExportDownloaded(result) {\n      if (result?.kind === \"file\") {\n        // Clear dirty state once the archive download has succeeded so closing does not prompt.\n        instance.forms.discard(\"exportForm\");\n        closeExportDialog();\n      }\n    }\n\n    return {\n      t,\n      appIcon,\n      applicationsRef,\n      marketCatalogRef,\n      marketInventoryRef,\n      maintainableRef,\n      adoptableAssetsRef,\n      categories: CATEGORIES,\n      category,\n      searchText,\n      filtered,\n      selectCategory,\n      clearFilters,\n      maintainedValue,\n      canMarketChange,\n      availableViews,\n      showViewSwitch,\n      view,\n      selectView,\n      marketTabs: MARKET_TABS,\n      marketTab,\n      selectMarketTab,\n      refreshMarket,\n      catalogKinds: CATALOG_KINDS,\n      catalogSources: CATALOG_SOURCES,\n      catalogSearchText,\n      catalogKindValue,\n      catalogSourceValue,\n      privateSourceConfigured,\n      catalogEntrySelected,\n      hasOtherVersions,\n      versionsOpened,\n      catalogAction,\n      onVersionsToggle,\n      onCatalogVersionSelected,\n      toggleCatalogAction,\n      closeCatalogDetail,\n      onSourceInstallApplied,\n      onBundleDownloaded,\n      skillGuidance,\n      agentSettingsAddress,\n      dismissSkillGuidance,\n      upgradeDialogOpen,\n      uninstallDialogOpen,\n      onInventoryRowAction,\n      onUpgradeDialogClosed,\n      onUpgradeApplied,\n      onUninstallDialogClosed,\n      onUninstallDone,\n      onMarketMutationDone,\n      fileDialogOpen,\n      hasStagedPackages,\n      fileUpgradeActive,\n      fileDialogTitle,\n      openFileInstall,\n      onFileDialogClosed,\n      onInstallApplied,\n      adoptKinds: ADOPT_KINDS,\n      adoptDialogOpen,\n      adoptVerification,\n      adoptVerificationOptions: ADOPT_VERIFICATION_OPTIONS,\n      adoptKindFilterValue,\n      adoptAssetSelected,\n      selectedAdoptableKey,\n      stagedAdoptReceiptsKey,\n      hasAdoptStagedPackage,\n      openAdoptDialog,\n      onAdoptDialogClosed,\n      selectAdoptVerification,\n      onAdoptApplied,\n      exportDialogOpen,\n      onMaintainableRowAction,\n      onExportDialogClosed,\n      onExportDownloaded,\n    };\n  },\n});\n",
+          "html": "<style>\n  [v-cloak] { display: none; }\n  .gallery-page {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    height: 100%;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n    container: gallery-page / inline-size;\n  }\n  .gallery-body {\n    flex: 1 1 auto;\n    min-width: 0;\n    min-height: 0;\n    overflow: auto;\n    padding: var(--page-content-gap, 24px) var(--page-gutter, 24px) var(--spacing-xl, 32px);\n    box-sizing: border-box;\n  }\n  .gallery-content {\n    display: flex;\n    flex-direction: column;\n    gap: var(--page-content-gap, 24px);\n    width: min(100%, 1200px);\n    margin-inline: auto;\n  }\n  .gallery-view-bar {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-md);\n    flex-wrap: wrap;\n    border-bottom: 1px solid var(--sdk-border-color-lighter);\n    padding-bottom: var(--spacing-sm);\n  }\n  .gallery-toolbar {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-md);\n    flex-wrap: wrap;\n  }\n  .gallery-segments {\n    display: flex;\n    align-items: center;\n    flex-wrap: wrap;\n    gap: var(--spacing-xs);\n    box-sizing: border-box;\n    max-inline-size: 100%;\n    padding: var(--spacing-xs);\n    border-radius: var(--radius-md);\n    background: var(--sdk-fill-color-light);\n  }\n  .gallery-segment {\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    gap: var(--spacing-xs);\n    min-height: var(--control-height-sm, 28px);\n    padding: var(--spacing-xs) var(--spacing-md);\n    border: 0;\n    border-radius: var(--radius-sm);\n    background: transparent;\n    color: var(--sdk-text-color-secondary);\n    font: inherit;\n    font-size: var(--text-sm);\n    font-weight: var(--font-medium);\n    cursor: pointer;\n    transition: background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);\n  }\n  .gallery-segment:hover {\n    color: var(--sdk-text-color-primary);\n  }\n  .gallery-segment.is-active {\n    background: var(--sdk-bg-color);\n    color: var(--sdk-text-color-primary);\n    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n  }\n  .gallery-segment:focus-visible {\n    outline: 2px solid var(--sdk-color-primary);\n    outline-offset: -2px;\n  }\n  .gallery-search {\n    width: 280px;\n    max-width: 100%;\n  }\n  .gallery-search-icon {\n    color: var(--sdk-text-color-secondary);\n    flex-shrink: 0;\n  }\n  .gallery-list {\n    height: auto;\n  }\n  .gallery-app-icon {\n    display: inline-flex;\n    align-items: center;\n    color: var(--sdk-color-primary);\n    margin-top: 3px;\n  }\n  .gallery-list .sdk-object-list-diagnostics {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-xs);\n    margin: 0 0 var(--spacing-md);\n    padding: var(--spacing-sm) var(--spacing-md);\n    border: 1px solid color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 70%);\n    border-radius: var(--radius-md);\n    background: color-mix(in srgb, var(--sdk-color-warning), var(--sdk-bg-color) 90%);\n    color: var(--sdk-color-warning);\n    font-size: var(--text-sm);\n    line-height: 1.5;\n  }\n  .gallery-empty {\n    display: grid;\n    justify-items: center;\n    gap: var(--spacing-sm);\n    padding: var(--spacing-3xl) var(--spacing-lg);\n    text-align: center;\n    color: var(--sdk-text-color-secondary);\n  }\n  .gallery-empty-icon {\n    color: var(--sdk-text-color-secondary);\n    opacity: 0.75;\n  }\n  .gallery-empty p {\n    margin: 0;\n    font-size: var(--text-sm);\n  }\n  .market-section {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-lg);\n  }\n  .market-action-row {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-sm);\n    flex-wrap: wrap;\n  }\n  .catalog-kind-select {\n    width: 220px;\n    max-width: 100%;\n  }\n  .catalog-source-select {\n    width: 180px;\n    max-width: 100%;\n  }\n  .file-flow {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-lg);\n  }\n  .catalog-versions {\n    border: 1px solid var(--sdk-border-color-lighter);\n    border-radius: var(--radius-md);\n    padding: var(--spacing-sm) var(--spacing-md);\n  }\n  .catalog-versions-summary {\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    font-weight: var(--font-medium);\n    cursor: pointer;\n    user-select: none;\n  }\n  .catalog-versions[open] .catalog-versions-summary {\n    margin-bottom: var(--spacing-sm);\n    color: var(--sdk-text-color-primary);\n  }\n  .gallery-maintained-toggle {\n    display: inline-flex;\n    align-items: center;\n    gap: var(--spacing-xs);\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    cursor: pointer;\n    white-space: nowrap;\n  }\n  .skill-guidance-item {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-xs);\n  }\n  .skill-guidance-item + .skill-guidance-item {\n    margin-top: var(--spacing-sm);\n    padding-top: var(--spacing-sm);\n    border-top: 1px solid color-mix(in srgb, currentColor, transparent 82%);\n  }\n  .skill-guidance-message {\n    margin: 0;\n  }\n  .skill-guidance-targets {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-xs);\n    flex-wrap: wrap;\n    font-size: var(--text-sm);\n  }\n  .skill-guidance-targets-label,\n  .skill-guidance-path {\n    color: var(--sdk-text-color-secondary);\n  }\n  .skill-guidance-agent {\n    color: var(--sdk-text-color-regular);\n  }\n  .uninstall-description {\n    margin: 0;\n    color: var(--sdk-text-color-regular);\n    font-size: var(--text-sm);\n    line-height: 1.6;\n  }\n  @container gallery-page (max-width: 34rem) {\n    .gallery-body {\n      padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);\n    }\n    .gallery-search {\n      width: 100%;\n    }\n  }\n</style>\n<div id=\"app\" v-cloak>\n  <section class=\"gallery-page\">\n    <page-header :title=\"t('panel.title')\" :description=\"t('panel.description')\">\n      <template #actions>\n        <sdk-button\n          v-if=\"canMarketChange\"\n          type=\"primary\"\n          data-action=\"market-install-from-file\"\n          @click=\"openFileInstall\"\n        >\n          {{ t(\"market.installFromFile\") }}\n        </sdk-button>\n      </template>\n    </page-header>\n\n    <div class=\"gallery-body\">\n      <div class=\"gallery-content\">\n        <!-- Reads market access outputs (canRead, canChange, source configuration); hidden when empty -->\n        <projection slot=\"marketAccess\"></projection>\n\n        <info-banner\n          v-if=\"skillGuidance.length\"\n          tone=\"success\"\n          :title=\"t('market.skillGuidanceTitle')\"\n          compact\n        >\n          <div v-for=\"(guidance, guidanceIndex) in skillGuidance\" :key=\"guidanceIndex\" class=\"skill-guidance-item\">\n            <p class=\"skill-guidance-message\">{{ guidance.message }}</p>\n            <div v-if=\"guidance.targets.length\" class=\"skill-guidance-targets\">\n              <span class=\"skill-guidance-targets-label\">{{ t(\"market.skillGuidanceAgents\") }}</span>\n              <template v-for=\"target in guidance.targets\" :key=\"`${target.className}:${target.primaryKey}`\">\n                <entry-link\n                  v-if=\"target.editable !== false\"\n                  :to=\"agentSettingsAddress(target)\"\n                  appearance=\"link\"\n                  inline-element=\"span\"\n                >{{ target.label }}</entry-link>\n                <span v-else class=\"skill-guidance-agent\">{{ target.label }}</span>\n              </template>\n              <span v-if=\"guidance.settingsPath\" class=\"skill-guidance-path\">{{ guidance.settingsPath }}</span>\n            </div>\n          </div>\n          <template #actions>\n            <sdk-button text data-action=\"dismiss-skill-guidance\" @click=\"dismissSkillGuidance\">\n              {{ t(\"common.close\") }}\n            </sdk-button>\n          </template>\n        </info-banner>\n\n        <div v-if=\"showViewSwitch\" class=\"gallery-view-bar\">\n          <nav class=\"gallery-segments\" :aria-label=\"t('view.navLabel')\">\n            <button\n              v-for=\"item in availableViews\"\n              :key=\"item\"\n              type=\"button\"\n              class=\"gallery-segment\"\n              :class=\"{ 'is-active': view === item }\"\n              :aria-pressed=\"view === item\"\n              :data-view=\"item\"\n              @click=\"selectView(item)\"\n            >\n              {{ t(`view.${item}`) }}\n            </button>\n          </nav>\n        </div>\n\n        <!-- Gallery view: application & agent browsing, search, favorites, and the maintained-application filter -->\n        <div v-if=\"view === 'gallery'\" class=\"market-section\" data-section=\"gallery\">\n          <div class=\"gallery-toolbar\">\n            <nav v-if=\"!maintainedValue\" class=\"gallery-segments\" :aria-label=\"t('panel.categoriesLabel')\">\n              <button\n                v-for=\"item in categories\"\n                :key=\"item\"\n                type=\"button\"\n                class=\"gallery-segment\"\n                :class=\"{ 'is-active': category === item }\"\n                :aria-pressed=\"category === item\"\n                @click=\"selectCategory(item)\"\n              >\n                {{ t(`panel.category.${item}`) }}\n              </button>\n            </nav>\n            <span v-else></span>\n            <div class=\"market-action-row\">\n              <label class=\"gallery-maintained-toggle\">\n                <sdk-switch v-model=\"maintainedValue\" />\n                <span>{{ t(\"panel.maintainedOnly\") }}</span>\n              </label>\n              <sdk-input\n                v-model=\"searchText\"\n                class=\"gallery-search\"\n                clearable\n                :placeholder=\"t('panel.searchPlaceholder')\"\n                :aria-label=\"t('panel.searchPlaceholder')\"\n              >\n                <template #prefix>\n                  <svg class=\"gallery-search-icon\" viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                    <circle cx=\"11\" cy=\"11\" r=\"8\"></circle>\n                    <path d=\"m21 21-4.3-4.3\"></path>\n                  </svg>\n                </template>\n              </sdk-input>\n            </div>\n          </div>\n\n          <projection\n            v-if=\"!maintainedValue\"\n            ref=\"applicationsRef\"\n            slot=\"applications\"\n            class=\"gallery-list\"\n            @clear-filters=\"clearFilters\"\n          >\n            <template #item-leading=\"{ ref, icon }\">\n              <agent-avatar v-if=\"ref.className === 'platform:AgentDefinition'\" :icon=\"icon\" :size=\"22\"></agent-avatar>\n              <span v-else class=\"gallery-app-icon\">\n                <component :is=\"appIcon(icon ?? 'app-window')\" :size=\"16\"></component>\n              </span>\n            </template>\n            <template #empty>\n              <div class=\"gallery-empty\">\n                <svg v-if=\"filtered\" class=\"gallery-empty-icon\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <circle cx=\"11\" cy=\"11\" r=\"8\"></circle>\n                  <path d=\"m21 21-4.3-4.3\"></path>\n                </svg>\n                <svg v-else class=\"gallery-empty-icon\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"></rect>\n                  <path d=\"M10 4v4\"></path>\n                  <path d=\"M2 8h20\"></path>\n                  <path d=\"M6 4v4\"></path>\n                </svg>\n                <p role=\"status\">{{ t(\"panel.empty\") }}</p>\n                <sdk-button v-if=\"filtered\" text @click=\"clearFilters\">{{ t(\"panel.clear\") }}</sdk-button>\n              </div>\n            </template>\n          </projection>\n\n          <!-- Maintainable applications (maintenance permission, not runtime admission): export row menu -->\n          <projection\n            v-else\n            ref=\"maintainableRef\"\n            slot=\"maintainableApps\"\n            class=\"gallery-list\"\n            @row-action=\"onMaintainableRowAction\"\n            @operation-done=\"onMarketMutationDone\"\n          ></projection>\n        </div>\n\n        <!-- Market view: installable catalog and installed inventory behind one switch -->\n        <div v-if=\"view === 'market'\" class=\"market-section\" data-section=\"market\">\n          <div class=\"gallery-toolbar\">\n            <nav class=\"gallery-segments\" :aria-label=\"t('view.market')\">\n              <button\n                v-for=\"item in marketTabs\"\n                :key=\"item\"\n                type=\"button\"\n                class=\"gallery-segment\"\n                :class=\"{ 'is-active': marketTab === item }\"\n                :aria-pressed=\"marketTab === item\"\n                :data-market-tab=\"item\"\n                @click=\"selectMarketTab(item)\"\n              >\n                {{ t(`market.${item}`) }}\n              </button>\n            </nav>\n            <sdk-button text data-action=\"market-refresh\" @click=\"refreshMarket\">{{ t(\"common.refresh\") }}</sdk-button>\n          </div>\n\n          <template v-if=\"marketTab === 'installable'\">\n            <!-- Catalog entry detail: header, summary, the single version picker and on-demand action forms -->\n            <template v-if=\"catalogEntrySelected\">\n              <div class=\"gallery-toolbar\">\n                <sdk-button data-action=\"catalog-back\" @click=\"closeCatalogDetail\">{{ t(\"common.back\") }}</sdk-button>\n              </div>\n\n              <projection slot=\"catalogHeader\"></projection>\n              <projection slot=\"catalogSummary\"></projection>\n\n              <details v-if=\"hasOtherVersions\" class=\"catalog-versions\" @toggle=\"onVersionsToggle\">\n                <summary class=\"catalog-versions-summary\">{{ t(\"catalog.otherVersions\") }}</summary>\n                <projection\n                  v-if=\"versionsOpened\"\n                  slot=\"catalogVersions\"\n                  class=\"gallery-list\"\n                  @update:selected=\"onCatalogVersionSelected\"\n                ></projection>\n              </details>\n\n              <div class=\"market-action-row\">\n                <sdk-button\n                  v-if=\"canMarketChange\"\n                  type=\"primary\"\n                  data-action=\"catalog-install\"\n                  @click=\"toggleCatalogAction('install')\"\n                >\n                  {{ t(\"catalog.install\") }}\n                </sdk-button>\n                <sdk-button data-action=\"catalog-download\" @click=\"toggleCatalogAction('offline')\">\n                  {{ t(\"catalog.downloadBundle\") }}\n                </sdk-button>\n              </div>\n\n              <section-group v-if=\"catalogAction === 'install'\" :title=\"t('catalog.install')\">\n                <projection slot=\"sourceInstallForm\" @saved=\"onSourceInstallApplied\"></projection>\n                <div class=\"market-action-row\">\n                  <projection slot=\"sourceInstallBtn\"></projection>\n                </div>\n              </section-group>\n\n              <section-group v-if=\"catalogAction === 'offline'\" :title=\"t('catalog.downloadBundle')\">\n                <projection slot=\"offlinePlanForm\"></projection>\n                <div class=\"market-action-row\">\n                  <projection slot=\"downloadBundleBtn\" @read=\"onBundleDownloaded\"></projection>\n                </div>\n              </section-group>\n            </template>\n\n            <!-- Catalog browsing: shared search, kind filter and source filter above the merged list -->\n            <template v-else>\n              <div class=\"gallery-toolbar\">\n                <sdk-input\n                  v-model=\"catalogSearchText\"\n                  class=\"gallery-search\"\n                  clearable\n                  :placeholder=\"t('catalog.searchPlaceholder')\"\n                  :aria-label=\"t('catalog.searchPlaceholder')\"\n                />\n                <sdk-select\n                  v-model=\"catalogKindValue\"\n                  class=\"catalog-kind-select\"\n                  :aria-label=\"t('catalog.kindLabel')\"\n                >\n                  <sdk-option\n                    v-for=\"kind in catalogKinds\"\n                    :key=\"kind\"\n                    :value=\"kind\"\n                    :label=\"t(`catalog.kind.${kind}`)\"\n                  ></sdk-option>\n                </sdk-select>\n                <sdk-select\n                  v-if=\"privateSourceConfigured\"\n                  v-model=\"catalogSourceValue\"\n                  class=\"catalog-source-select\"\n                  :aria-label=\"t('catalog.sourceLabel')\"\n                >\n                  <sdk-option\n                    v-for=\"source in catalogSources\"\n                    :key=\"source\"\n                    :value=\"source\"\n                    :label=\"t(`catalog.source.${source}`)\"\n                  ></sdk-option>\n                </sdk-select>\n              </div>\n              <projection\n                ref=\"marketCatalogRef\"\n                slot=\"marketCatalog\"\n                class=\"gallery-list\"\n              ></projection>\n            </template>\n          </template>\n\n          <template v-else>\n            <projection\n              ref=\"marketInventoryRef\"\n              slot=\"marketInventory\"\n              class=\"gallery-list\"\n              @row-action=\"onInventoryRowAction\"\n              @operation-done=\"onMarketMutationDone\"\n            ></projection>\n          </template>\n        </div>\n      </div>\n    </div>\n\n    <!-- File install/upgrade flow: pick archives, then confirm in the same owner form structure as catalog installs -->\n    <sdk-dialog\n      v-model=\"fileDialogOpen\"\n      :title=\"fileDialogTitle\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onFileDialogClosed\"\n    >\n      <div v-if=\"fileDialogOpen\" class=\"file-flow\">\n        <section-group\n          :title=\"t('market.stepUploadTitle')\"\n          :description=\"t('market.stepUploadDescription')\"\n        >\n          <projection slot=\"marketPackages\"></projection>\n        </section-group>\n\n        <section-group\n          v-if=\"hasStagedPackages\"\n          :title=\"t('market.stepConfigureTitle')\"\n          :description=\"t('market.stepConfigureDescription')\"\n        >\n          <projection slot=\"installForm\" @saved=\"onInstallApplied\"></projection>\n          <div class=\"market-action-row\">\n            <projection v-if=\"fileUpgradeActive\" slot=\"marketUpgradeApply\"></projection>\n            <projection v-else slot=\"marketApply\"></projection>\n          </div>\n        </section-group>\n      </div>\n    </sdk-dialog>\n\n    <!-- Instance upgrade flow: the owner prepareUpgrade form, submitted through market.applySource -->\n    <sdk-dialog\n      v-model=\"upgradeDialogOpen\"\n      :title=\"t('market.upgrade')\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onUpgradeDialogClosed\"\n    >\n      <div v-if=\"upgradeDialogOpen\" class=\"file-flow\">\n        <projection slot=\"upgradeForm\" @saved=\"onUpgradeApplied\"></projection>\n        <div class=\"market-action-row\">\n          <projection slot=\"upgradeApplyBtn\"></projection>\n        </div>\n      </div>\n    </sdk-dialog>\n\n    <!-- Uninstall confirmation: what will be removed, blocking references with resolution entries -->\n    <sdk-dialog\n      v-model=\"uninstallDialogOpen\"\n      :title=\"t('market.uninstall')\"\n      width=\"860px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onUninstallDialogClosed\"\n    >\n      <div v-if=\"uninstallDialogOpen\" class=\"file-flow\">\n        <p class=\"uninstall-description\">{{ t(\"market.uninstallDescription\") }}</p>\n        <projection slot=\"uninstallPreflight\" class=\"gallery-list\"></projection>\n        <div class=\"market-action-row\">\n          <projection slot=\"marketUninstall\" @done=\"onUninstallDone\"></projection>\n        </div>\n      </div>\n    </sdk-dialog>\n\n    <!-- Export flow: package metadata and input declarations for one maintainable application -->\n    <sdk-dialog\n      v-model=\"exportDialogOpen\"\n      :title=\"t('market.export')\"\n      width=\"720px\"\n      :close-on-click-modal=\"false\"\n      append-to-body\n      destroy-on-close\n      @closed=\"onExportDialogClosed\"\n    >\n      <div v-if=\"exportDialogOpen\" class=\"file-flow\">\n        <section-group\n          :title=\"t('export.sectionTitle')\"\n          :description=\"t('export.sectionDescription')\"\n        >\n          <projection slot=\"exportForm\"></projection>\n          <div class=\"market-action-row\">\n            <projection slot=\"marketExport\" @read=\"onExportDownloaded\"></projection>\n          </div>\n        </section-group>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
+          "module": "import { computed, ref, watch } from \"vue\";\nimport {\n  appIcon,\n  mountPanel,\n  usePanelContext,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\n/*\n * Built-in application gallery & market panel (rulings 1371 & 1372), simplified to two views:\n * - Gallery: available applications and enabled agents via `platform:Application.available`, unchanged.\n * - Market: one merged installable catalog (`platform:Market.catalog`, `panelRecordQuery` with owner\n *   diagnostics) behind the \"installable\" switch, and the domain installation inventory behind \"installed\".\n * Everything is assembled from official SDK components (`InfoBanner`, `ObjectList`, `FileUploadControl`,\n * `ObjectForm`, `OperationButton`, `SectionGroup`, `PageHeader`); no business data is drawn in the template.\n */\n\nconst CATEGORIES = [\"all\", \"business\", \"agents\", \"build\", \"admin\"];\nconst VIEWS = [\"gallery\", \"market\"];\nconst MARKET_TABS = [\"installable\", \"installed\"];\nconst CATALOG_KINDS = [\"all\", \"application\", \"component-package\", \"skill\", \"identity-plugin\", \"data-adapter\", \"execution-engine-adapter\"];\nconst CATALOG_SOURCES = [\"all\", \"public\", \"private\"];\n\nawait mountPanel({\n  setup() {\n    const { instance, t } = usePanelContext();\n    const values = instance.state.values;\n\n    const applicationsRef = ref(null);\n    const marketCatalogRef = ref(null);\n    const marketInventoryRef = ref(null);\n    const maintainableRef = ref(null);\n\n    // ---- Gallery filters (preserved) ----\n    const category = computed(() => {\n      const value = values.value.category;\n      return typeof value === \"string\" && CATEGORIES.includes(value) ? value : \"all\";\n    });\n\n    const searchText = computed({\n      get: () => (typeof values.value.search === \"string\" ? values.value.search : \"\"),\n      set: (value) => {\n        const next = typeof value === \"string\" ? value : \"\";\n        instance.state.set(\"search\", next === \"\" ? null : next);\n      },\n    });\n\n    const filtered = computed(() => category.value !== \"all\" || searchText.value.trim() !== \"\");\n\n    function selectCategory(next) {\n      instance.state.set(\"category\", next);\n    }\n\n    function clearFilters() {\n      instance.state.set(\"category\", \"all\");\n      instance.state.set(\"search\", null);\n    }\n\n    // ---- Maintained-application filter: switches the gallery list to the maintainable query ----\n    const maintainedValue = computed({\n      get: () => values.value.maintained === true,\n      set: (value) => {\n        instance.state.set(\"maintained\", value === true ? true : null);\n      },\n    });\n\n    // ---- Permission & readiness outputs from official components ----\n    const canMarketReadOutput = usePanelOutput(\"marketAccess\", \"canRead\");\n    const canMarketChangeOutput = usePanelOutput(\"marketAccess\", \"canChange\");\n    const privateConfiguredOutput = usePanelOutput(\"marketAccess\", \"privateConfigured\");\n    const canMarketRead = computed(() => canMarketReadOutput.value === true);\n    const canMarketChange = computed(() => canMarketChangeOutput.value === true);\n    const canSeeMarket = computed(() => canMarketRead.value || canMarketChange.value);\n    const privateSourceConfigured = computed(() => privateConfiguredOutput.value === true);\n\n    // ---- Top-level view state ----\n    const availableViews = computed(() => {\n      const list = [\"gallery\"];\n      if (canSeeMarket.value) list.push(\"market\");\n      return list;\n    });\n    const showViewSwitch = computed(() => availableViews.value.length > 1);\n\n    const view = computed(() => {\n      const raw = typeof values.value.view === \"string\" && VIEWS.includes(values.value.view) ? values.value.view : \"gallery\";\n      if (raw === \"market\" && canMarketReadOutput.value !== null && canMarketChangeOutput.value !== null && !canSeeMarket.value) {\n        return \"gallery\";\n      }\n      return raw;\n    });\n\n    function selectView(next) {\n      instance.state.set(\"view\", next);\n    }\n\n    // ---- Market tab switch (installable catalog vs installed inventory) ----\n    const marketTab = computed(() => {\n      const raw = values.value.marketTab;\n      return typeof raw === \"string\" && MARKET_TABS.includes(raw) ? raw : \"installable\";\n    });\n\n    function selectMarketTab(next) {\n      instance.state.set(\"marketTab\", next);\n    }\n\n    function refreshMarket() {\n      marketCatalogRef.value?.refresh?.();\n      marketInventoryRef.value?.refresh?.();\n    }\n\n    // ---- Catalog browsing state (public panel state, mirrored by toolbar controls) ----\n    const catalogSearchText = computed({\n      get: () => (typeof values.value.catalogSearch === \"string\" ? values.value.catalogSearch : \"\"),\n      set: (value) => {\n        const next = typeof value === \"string\" ? value : \"\";\n        instance.state.set(\"catalogSearch\", next === \"\" ? null : next);\n      },\n    });\n\n    const catalogKindValue = computed({\n      get: () => {\n        const raw = values.value.catalogKind;\n        return typeof raw === \"string\" && CATALOG_KINDS.includes(raw) ? raw : \"all\";\n      },\n      set: (value) => {\n        instance.state.set(\"catalogKind\", CATALOG_KINDS.includes(value) ? value : \"all\");\n      },\n    });\n\n    const catalogSourceValue = computed({\n      get: () => {\n        const raw = values.value.catalogSource;\n        return typeof raw === \"string\" && CATALOG_SOURCES.includes(raw) ? raw : \"all\";\n      },\n      set: (value) => {\n        instance.state.set(\"catalogSource\", CATALOG_SOURCES.includes(value) ? value : \"all\");\n      },\n    });\n\n    // ---- Catalog entry detail: version picking and on-demand install/offline action sections ----\n    const selectedCatalogEntryKey = computed(() => {\n      const entry = values.value.selectedCatalogEntry;\n      return entry && typeof entry === \"object\" && typeof entry.primaryKey === \"string\" ? entry.primaryKey : null;\n    });\n    const catalogEntrySelected = computed(() => selectedCatalogEntryKey.value !== null);\n\n    const hasOtherVersionsOutput = usePanelOutput(\"catalogHeader\", \"hasOtherVersions\");\n    const hasOtherVersions = computed(() => hasOtherVersionsOutput.value === true);\n\n    const versionsOpened = ref(false);\n    const catalogAction = ref(null); // null | \"install\" | \"offline\"\n\n    // A different entry makes a previously picked version meaningless and the entry-specific form drafts stale.\n    watch(selectedCatalogEntryKey, (next, previous) => {\n      if (next === previous) return;\n      catalogAction.value = null;\n      versionsOpened.value = false;\n      if (values.value.selectedCatalogVersion !== null) {\n        instance.state.set(\"selectedCatalogVersion\", null);\n      }\n      instance.forms.discard(\"sourceInstallForm\");\n      instance.forms.discard(\"offlinePlanForm\");\n    });\n\n    function onVersionsToggle(event) {\n      if (event.target?.open) versionsOpened.value = true;\n    }\n\n    function onCatalogVersionSelected(selection) {\n      const next = selection?.primaryKey ?? null;\n      if (next !== (values.value.selectedCatalogVersion ?? null)) {\n        instance.forms.discard(\"sourceInstallForm\");\n        instance.forms.discard(\"offlinePlanForm\");\n      }\n      instance.state.set(\"selectedCatalogVersion\", next);\n    }\n\n    function toggleCatalogAction(next) {\n      catalogAction.value = catalogAction.value === next ? null : next;\n    }\n\n    function closeCatalogDetail() {\n      catalogAction.value = null;\n      versionsOpened.value = false;\n      instance.forms.discard(\"sourceInstallForm\");\n      instance.forms.discard(\"offlinePlanForm\");\n      instance.state.setState({\n        selectedCatalogEntry: null,\n        selectedCatalogVersion: null,\n      });\n    }\n\n    function onSourceInstallApplied(_ref, saved) {\n      captureInstallGuidance(saved);\n      closeCatalogDetail();\n      refreshMarket();\n      applicationsRef.value?.refresh?.();\n      maintainableRef.value?.refresh?.();\n    }\n\n    function onBundleDownloaded(result) {\n      if (result?.kind === \"file\") {\n        // Clear dirty state once the archive download has succeeded so leaving the detail does not prompt.\n        instance.forms.discard(\"offlinePlanForm\");\n      }\n    }\n\n    // ---- Skill enablement guidance: the owner receipt carries the message and the agents that can select it ----\n    const skillGuidance = ref([]);\n\n    function guidanceTarget(target) {\n      if (!target || typeof target !== \"object\") return null;\n      if (typeof target.className !== \"string\" || typeof target.primaryKey !== \"string\") return null;\n      return {\n        className: target.className,\n        primaryKey: target.primaryKey,\n        label: typeof target.label === \"string\" && target.label ? target.label : target.primaryKey,\n        editable: target.editable === false ? false : undefined,\n      };\n    }\n\n    function installGuidanceEntries(saved) {\n      const completed = saved?.data?.completed;\n      if (!Array.isArray(completed)) return [];\n      return completed.flatMap((receipt) => {\n        const guidance = receipt?.guidance;\n        if (!guidance || typeof guidance !== \"object\" || typeof guidance.message !== \"string\" || !guidance.message) return [];\n        return [{\n          message: guidance.message,\n          settingsPath: typeof guidance.settingsPath === \"string\" ? guidance.settingsPath : \"\",\n          targets: Array.isArray(guidance.targets) ? guidance.targets.map(guidanceTarget).filter(Boolean) : [],\n        }];\n      });\n    }\n\n    function captureInstallGuidance(saved) {\n      skillGuidance.value = installGuidanceEntries(saved);\n    }\n\n    function agentSettingsAddress(target) {\n      const params = new URLSearchParams();\n      params.set(\"selected\", target.primaryKey);\n      params.set(\"tab\", \"capabilities\");\n      return `/agents/settings/detail?${params.toString()}`;\n    }\n\n    function dismissSkillGuidance() {\n      skillGuidance.value = [];\n    }\n\n    // ---- Instance flows: upgrade (source or file) and uninstall, all keyed by activeInstanceId ----\n    const upgradeDialogOpen = ref(false);\n    const uninstallDialogOpen = ref(false);\n\n    const activeInstanceIdValue = computed(() =>\n      typeof values.value.activeInstanceId === \"string\" && values.value.activeInstanceId\n        ? values.value.activeInstanceId\n        : null,\n    );\n\n    function openUpgradeDialog(installationRef) {\n      if (!installationRef?.primaryKey) return;\n      instance.state.set(\"activeInstanceId\", installationRef.primaryKey);\n      upgradeDialogOpen.value = true;\n    }\n\n    function closeUpgradeDialog() {\n      upgradeDialogOpen.value = false;\n      instance.forms.discard(\"upgradeForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUpgradeDialogClosed() {\n      instance.forms.discard(\"upgradeForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUpgradeApplied(_ref, saved) {\n      captureInstallGuidance(saved);\n      closeUpgradeDialog();\n      refreshMarket();\n      applicationsRef.value?.refresh?.();\n      maintainableRef.value?.refresh?.();\n    }\n\n    function openUninstallDialog(installationRef) {\n      if (!installationRef?.primaryKey) return;\n      instance.state.set(\"activeInstanceId\", installationRef.primaryKey);\n      uninstallDialogOpen.value = true;\n    }\n\n    function closeUninstallDialog() {\n      uninstallDialogOpen.value = false;\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUninstallDialogClosed() {\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onUninstallDone(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      closeUninstallDialog();\n      refreshMarket();\n    }\n\n    function onMarketMutationDone() {\n      refreshMarket();\n      maintainableRef.value?.refresh?.();\n    }\n\n    function onInventoryRowAction({ id, ref: rowRef }) {\n      if (id === \"upgrade\") openUpgradeDialog(rowRef);\n      else if (id === \"upgradeFile\") openFileUpgrade(rowRef);\n      else if (id === \"uninstall\") openUninstallDialog(rowRef);\n    }\n\n    // ---- File install/upgrade flow: stage archives, then confirm in the owner prepare form ----\n    const fileDialogOpen = ref(false);\n    const stagedReceipts = usePanelOutput(\"marketPackages\", \"receipts\");\n    const hasStagedPackages = computed(() => Array.isArray(stagedReceipts.value) && stagedReceipts.value.length > 0);\n    const fileUpgradeActive = computed(() => activeInstanceIdValue.value !== null);\n    const fileDialogTitle = computed(() => fileUpgradeActive.value ? t(\"market.upgradeFile\") : t(\"market.fileInstallTitle\"));\n\n    function openFileInstall() {\n      instance.state.set(\"activeInstanceId\", null);\n      fileDialogOpen.value = true;\n    }\n\n    function openFileUpgrade(installationRef) {\n      if (!installationRef?.primaryKey) return;\n      instance.state.set(\"activeInstanceId\", installationRef.primaryKey);\n      fileDialogOpen.value = true;\n    }\n\n    function closeFileDialog() {\n      fileDialogOpen.value = false;\n      instance.forms.discard(\"installForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onFileDialogClosed() {\n      instance.forms.discard(\"installForm\");\n      instance.state.set(\"activeInstanceId\", null);\n    }\n\n    function onInstallApplied(_ref, saved) {\n      captureInstallGuidance(saved);\n      closeFileDialog();\n      refreshMarket();\n      applicationsRef.value?.refresh?.();\n      maintainableRef.value?.refresh?.();\n    }\n\n    // ---- Export flow: one maintainable application's package metadata, downloaded as a ZIP archive ----\n    const exportDialogOpen = ref(false);\n\n    function openExportDialog(appRef) {\n      if (!appRef?.primaryKey) return;\n      const target = { className: \"platform:Application\", primaryKey: appRef.primaryKey };\n      instance.state.setState({\n        exportApp: target,\n        exportAppId: appRef.primaryKey,\n      });\n      exportDialogOpen.value = true;\n    }\n\n    function closeExportDialog() {\n      exportDialogOpen.value = false;\n      instance.forms.discard(\"exportForm\");\n      instance.state.setState({\n        exportApp: null,\n        exportAppId: null,\n      });\n    }\n\n    function onExportDialogClosed() {\n      instance.forms.discard(\"exportForm\");\n      instance.state.setState({\n        exportApp: null,\n        exportAppId: null,\n      });\n    }\n\n    function onMaintainableRowAction({ id, ref: rowRef }) {\n      if (id === \"export\") openExportDialog(rowRef);\n    }\n\n    function onExportDownloaded(result) {\n      if (result?.kind === \"file\") {\n        // Clear dirty state once the archive download has succeeded so closing does not prompt.\n        instance.forms.discard(\"exportForm\");\n        closeExportDialog();\n      }\n    }\n\n    return {\n      t,\n      appIcon,\n      applicationsRef,\n      marketCatalogRef,\n      marketInventoryRef,\n      maintainableRef,\n      categories: CATEGORIES,\n      category,\n      searchText,\n      filtered,\n      selectCategory,\n      clearFilters,\n      maintainedValue,\n      canMarketChange,\n      availableViews,\n      showViewSwitch,\n      view,\n      selectView,\n      marketTabs: MARKET_TABS,\n      marketTab,\n      selectMarketTab,\n      refreshMarket,\n      catalogKinds: CATALOG_KINDS,\n      catalogSources: CATALOG_SOURCES,\n      catalogSearchText,\n      catalogKindValue,\n      catalogSourceValue,\n      privateSourceConfigured,\n      catalogEntrySelected,\n      hasOtherVersions,\n      versionsOpened,\n      catalogAction,\n      onVersionsToggle,\n      onCatalogVersionSelected,\n      toggleCatalogAction,\n      closeCatalogDetail,\n      onSourceInstallApplied,\n      onBundleDownloaded,\n      skillGuidance,\n      agentSettingsAddress,\n      dismissSkillGuidance,\n      upgradeDialogOpen,\n      uninstallDialogOpen,\n      onInventoryRowAction,\n      onUpgradeDialogClosed,\n      onUpgradeApplied,\n      onUninstallDialogClosed,\n      onUninstallDone,\n      onMarketMutationDone,\n      fileDialogOpen,\n      hasStagedPackages,\n      fileUpgradeActive,\n      fileDialogTitle,\n      openFileInstall,\n      onFileDialogClosed,\n      onInstallApplied,\n      exportDialogOpen,\n      onMaintainableRowAction,\n      onExportDialogClosed,\n      onExportDownloaded,\n    };\n  },\n});\n",
           "recipes": "# Application Gallery & Market Panel Recipes\n\nThis panel combines the workspace Application Gallery with the simplified Market experience in exactly two views — \"gallery\" and \"market\" — assembled strictly from official SDK components (rulings 1371 & 1372).\n\n## Gallery view members\n\n- `applications` (`ObjectList`, `platform:Application.available`): Preserved default gallery showing available applications and enabled agents with category filtering (`all`, `business`, `agents`, `build`, `admin`), search, favorites, and app-owned agents. Rendered while the \"maintained by me\" switch is off.\n- `maintainableApps` (`ObjectList`, `platform:Application.query` with `scope: \"maintainable\"` and the shared gallery `search` state): Rendered while the \"maintained by me\" switch is on; listing follows the maintenance permission, not runtime admission. Row actions: `export` (local, opens the export dialog) and `localMaintenance` (`market.localMaintenance` row operation, visible only for market-managed rows via `when managed=true`).\n- `exportForm` (`ObjectForm`, `platform:Application.marketExport` on the `exportApp` target) and `marketExport` (`OperationButton`, `market.exportApplication`, `draft: \"exportForm\"`, `parameters.fields.appId` from `exportAppId` state): Mounted inside the export dialog; the successful download discards the draft and closes the dialog.\n\n## Shared market members\n\n- `marketAccess` (`InfoBanner`, `platform:Market.access`, `hideWhenEmpty: true`): Reads `canRead`, `canChange`, `publicConfigured` and `privateConfigured` outputs without drawing a banner when empty; surfaces read failures in place. The private source filter only renders when `privateConfigured` is true.\n- `marketPackages` (`FileUploadControl`, stage-only `upload` anchored on `marketApply.apply` at `/packages`): Stages 1–16 ZIP archives (up to 256 MiB total, offline bundle archives accepted directly) and publishes opaque `receipts` output (`upload-receipts`). Placed inside the file install/upgrade dialog.\n- `installForm` (`ObjectForm`, `createForm` bound to `platform:Market.prepare`): Mounted only when `marketPackages.receipts` is non-empty. Accepts `packages` from `marketPackages.receipts` and optional `instanceId` from `activeInstanceId` — null for a plain file install, set for a file upgrade; the same owner confirmation structure serves both.\n- `marketApply` (`OperationButton`, `market.apply`, `draft: \"installForm\"`, \"install and publish\" label): Submits the prepared form draft for a plain file install.\n- `marketUpgradeApply` (`OperationButton`, `market.apply`, `draft: \"installForm\"`, \"confirm upgrade\" label): Same submission path, rendered instead of `marketApply` when the file flow upgrades an instance.\n\n## Market view — installable catalog\n\n- `marketCatalog` (`ObjectList`, `platform:Market.catalog`): The merged installable catalog of every configured source (read param `source` from `catalogSource` state: `all` / `public` / `private`, `search` from `catalogSearch`, `kind` from `catalogKind`). Per-source failures render as the list's built-in `panelRecordQuery` diagnostics line. Rows carry owner `valueLabels`/`tones` for `kind`, `source`, `compatible`, `status` and the `installedSummary` installation fact. Row selection writes `selectedCatalogEntry` and opens the detail flow.\n- `catalogHeader` (`ObjectHeader`, `platform:Market.catalogEntry` on the selected entry, `version` param from `selectedCatalogVersion`): Draws the release title, package id and status badge, and publishes the owner record outputs (`source`, `packageId`, `version`, `installSupported`, `canChange`, `hasOtherVersions`, …) consumed by the install form and the versions collapse.\n- `catalogSummary` (`ObjectSummary`, same read, `layout: \"article\"`): Draws the release description as reading prose with provided-product tags plus the source, kind, version, platform range, compatibility, installation and maintainer fields.\n- `catalogVersions` (`ObjectList`, `platform:Market.catalogVersions` on the selected entry, no params): Mounted lazily inside the collapsed \"other versions\" `<details>` area, only when the `catalogHeader.hasOtherVersions` output is true and the reader has opened the collapse once. Picking a row mirrors its version into the scalar `selectedCatalogVersion` state — the single version choice shared by the detail, the install form and the offline plan.\n- `sourceInstallForm` (`ObjectForm`, `createForm` bound to `platform:Market.prepareSource`): Mounted only when the reader opens the install action. `source`/`packageId` come from `catalogHeader` outputs, `version` from `selectedCatalogVersion`.\n- `sourceInstallBtn` (`OperationButton`, `market.applySource`, `draft: \"sourceInstallForm\"`, \"install and publish\" label): Submits the prepared catalog install draft.\n- `offlinePlanForm` (`ObjectForm`, `platform:Market.catalogPlan` on the selected entry, `version` param from `selectedCatalogVersion`, `mode: \"edit\"`): Mounted only when the reader opens the download action; exposes the target platform version per the owner form.\n- `downloadBundleBtn` (`OperationButton`, `market.downloadBundle`, `draft: \"offlinePlanForm\"`, empty `parameters.fields`): Downloads the outer ZIP of verified inner artifacts; the successful download discards the plan draft.\n\n## Market view — installed inventory\n\n- `marketInventory` (`ObjectList`, `platform:Market.inventory`): Lists installations with owner `subtitle` distinguishing multiple instances of one package. Row actions:\n  - `upgrade` (local): Opens the upgrade dialog hosting `upgradeForm` and `upgradeApplyBtn`; availability follows `upgradeApplyBtn.applySource`.\n  - `upgradeFile` (local): Opens the shared file dialog with `activeInstanceId` set; availability follows `marketUpgradeApply.apply`.\n  - `localMaintenance` (`market.localMaintenance` row operation): Owner availability decides visibility per row (`canChange`, `appId`, `canMaintain` facts).\n  - `uninstall` (local): Opens the uninstall confirmation dialog; availability follows `marketUninstall.uninstall`.\n- `upgradeForm` (`ObjectForm`, `createForm` bound to `platform:Market.prepareUpgrade`, `instanceId` from `activeInstanceId`) and `upgradeApplyBtn` (`OperationButton`, `market.applySource`, `draft: \"upgradeForm\"`, \"confirm upgrade\" label): Direct instance upgrade across all configured sources, keeping valid inputs and grants.\n- `uninstallPreflight` (`ObjectList`, `platform:Market.uninstallPreflight`, `instanceId` from `activeInstanceId`): One confirmation dialog listing what will be removed (products, grants), blocking references with `resolution` text and clickable `location` `EntryLink` columns, and non-blocking impacts; the read's own `diagnostics` line summarizes blockers or preserved shared products.\n- `marketUninstall` (`OperationButton`, `market.uninstall`, `operationParams.instanceId` from `activeInstanceId`, danger): Confirms removal; the Java owner adjudicates live references.\n\n## State\n\nPublic deep-link state: `category`, `search`, `view` (`gallery` / `market`), `marketTab` (`installable` / `installed`), `catalogSearch`, `catalogKind`, `catalogSource`, `selectedCatalogEntry`, `selectedCatalogVersion`. Session-only state: `maintained`, `activeInstanceId`, `exportApp`, `exportAppId`. Flow visibility (dialogs, the install/offline action sections, the versions collapse) is script-local and never deep-linked.\n",
           "messages": {
             "zh-CN": {
@@ -3283,28 +3253,7 @@
               "export.submit": "导出安装包",
               "common.close": "关闭",
               "market.skillGuidanceTitle": "技能已可选用",
-              "market.skillGuidanceAgents": "可选用智能体：",
-              "adopt.open": "纳管本地资产",
-              "adopt.title": "纳管本地资产",
-              "adopt.description": "将未纳管的本地组件包、技能或应用纳入市场管理。只有与目录条目或上传的市场 ZIP 核对一致后才会变更。",
-              "adopt.kindLabel": "资产类型",
-              "adopt.empty": "暂无可纳管的本地资产",
-              "adopt.selectAsset": "先在上方选择一个本地资产。",
-              "adopt.verificationLabel": "核对方式",
-              "adopt.verify.source": "从目录条目核对",
-              "adopt.verify.file": "从市场 ZIP 核对",
-              "adopt.sourceSectionTitle": "选择目录条目",
-              "adopt.sourceSectionDescription": "选择与本地资产完全一致的目录条目；核对不通过时无法确认纳管。",
-              "adopt.stepUploadTitle": "1. 上传市场 ZIP",
-              "adopt.stepUploadDescription": "上传与本地资产完全一致的市场 ZIP；文件只用于核对，不会重新安装资产。",
-              "adopt.stepVerifyTitle": "2. 确认纳管",
-              "adopt.stepVerifyDescription": "查看核对结果与影响；存在不一致时须先解决。",
-              "adopt.confirm": "确认纳管",
-              "adopt.choosePackage": "选择市场 ZIP",
-              "adopt.colAsset": "资产",
-              "adopt.colKind": "类型",
-              "adopt.colRevision": "修订",
-              "adopt.colMembers": "成员"
+              "market.skillGuidanceAgents": "可选用智能体："
             },
             "en": {
               "panel.title": "Application gallery",
@@ -3392,28 +3341,7 @@
               "export.submit": "Export package",
               "common.close": "Close",
               "market.skillGuidanceTitle": "Skill ready to select",
-              "market.skillGuidanceAgents": "Available agents:",
-              "adopt.open": "Adopt local assets",
-              "adopt.title": "Adopt local assets",
-              "adopt.description": "Bring an unmanaged local component package, skill, or application under market management. Nothing changes until it matches the selected catalog entry or uploaded market ZIP.",
-              "adopt.kindLabel": "Asset type",
-              "adopt.empty": "No unmanaged local assets can be adopted",
-              "adopt.selectAsset": "Select one local asset above to continue.",
-              "adopt.verificationLabel": "Verification method",
-              "adopt.verify.source": "Verify against catalog",
-              "adopt.verify.file": "Verify against market ZIP",
-              "adopt.sourceSectionTitle": "Choose the catalog entry",
-              "adopt.sourceSectionDescription": "Choose the catalog entry that exactly matches the local asset; verification problems block adoption.",
-              "adopt.stepUploadTitle": "1. Upload the market ZIP",
-              "adopt.stepUploadDescription": "Upload the market ZIP that exactly matches the local asset. The archive is used only for verification and does not reinstall the asset.",
-              "adopt.stepVerifyTitle": "2. Confirm adoption",
-              "adopt.stepVerifyDescription": "Review the verification result and its impact; resolve mismatches before confirming.",
-              "adopt.confirm": "Confirm adoption",
-              "adopt.choosePackage": "Choose market ZIP",
-              "adopt.colAsset": "Asset",
-              "adopt.colKind": "Type",
-              "adopt.colRevision": "Revision",
-              "adopt.colMembers": "Members"
+              "market.skillGuidanceAgents": "Available agents:"
             },
             "zh-TW": {
               "panel.title": "應用廣場",
@@ -3501,28 +3429,7 @@
               "export.submit": "匯出安裝包",
               "common.close": "關閉",
               "market.skillGuidanceTitle": "技能已可選用",
-              "market.skillGuidanceAgents": "可選用智慧體：",
-              "adopt.open": "納管本地資產",
-              "adopt.title": "納管本地資產",
-              "adopt.description": "將未納管的本地元件套件、技能或應用納入市場管理。只有與目錄條目或上傳的市場 ZIP 核對一致後才會變更。",
-              "adopt.kindLabel": "資產類型",
-              "adopt.empty": "暫無可納管的本地資產",
-              "adopt.selectAsset": "請先在上方選擇一個本地資產。",
-              "adopt.verificationLabel": "核對方式",
-              "adopt.verify.source": "從目錄條目核對",
-              "adopt.verify.file": "從市場 ZIP 核對",
-              "adopt.sourceSectionTitle": "選擇目錄條目",
-              "adopt.sourceSectionDescription": "選擇與本地資產完全一致的目錄條目；核對不通過時無法確認納管。",
-              "adopt.stepUploadTitle": "1. 上傳市場 ZIP",
-              "adopt.stepUploadDescription": "上傳與本地資產完全一致的市場 ZIP；檔案只用於核對，不會重新安裝資產。",
-              "adopt.stepVerifyTitle": "2. 確認納管",
-              "adopt.stepVerifyDescription": "查看核對結果與影響；存在不一致時須先解決。",
-              "adopt.confirm": "確認納管",
-              "adopt.choosePackage": "選擇市場 ZIP",
-              "adopt.colAsset": "資產",
-              "adopt.colKind": "類型",
-              "adopt.colRevision": "修訂",
-              "adopt.colMembers": "成員"
+              "market.skillGuidanceAgents": "可選用智慧體："
             },
             "ja": {
               "panel.title": "アプリケーションギャラリー",
@@ -3610,28 +3517,7 @@
               "export.submit": "パッケージをエクスポート",
               "common.close": "閉じる",
               "market.skillGuidanceTitle": "スキルを選択できます",
-              "market.skillGuidanceAgents": "選択可能なエージェント:",
-              "adopt.open": "ローカル資産を市場管理に移行",
-              "adopt.title": "ローカル資産を市場管理に移行",
-              "adopt.description": "未管理のローカルコンポーネントパッケージ、スキル、アプリケーションを市場管理に移行します。カタログ項目またはアップロードした市場 ZIP と一致するまで変更されません。",
-              "adopt.kindLabel": "資産タイプ",
-              "adopt.empty": "移行できる未管理のローカル資産はありません",
-              "adopt.selectAsset": "続行するには上のローカル資産を選択してください。",
-              "adopt.verificationLabel": "照合方法",
-              "adopt.verify.source": "カタログ項目と照合",
-              "adopt.verify.file": "市場 ZIP と照合",
-              "adopt.sourceSectionTitle": "カタログ項目を選択",
-              "adopt.sourceSectionDescription": "ローカル資産と完全一致するカタログ項目を選択します。照合に問題がある場合は移行を確認できません。",
-              "adopt.stepUploadTitle": "1. 市場 ZIP をアップロード",
-              "adopt.stepUploadDescription": "ローカル資産と完全一致する市場 ZIP をアップロードします。ファイルは照合のみに使用され、資産は再インストールされません。",
-              "adopt.stepVerifyTitle": "2. 移行を確認",
-              "adopt.stepVerifyDescription": "照合結果と影響を確認します。不一致がある場合は先に解決してください。",
-              "adopt.confirm": "移行を確認",
-              "adopt.choosePackage": "市場 ZIP を選択",
-              "adopt.colAsset": "資産",
-              "adopt.colKind": "タイプ",
-              "adopt.colRevision": "リビジョン",
-              "adopt.colMembers": "メンバー"
+              "market.skillGuidanceAgents": "選択可能なエージェント:"
             },
             "de": {
               "panel.title": "Anwendungsgalerie",
@@ -3719,28 +3605,7 @@
               "export.submit": "Paket exportieren",
               "common.close": "Schließen",
               "market.skillGuidanceTitle": "Skill kann ausgewählt werden",
-              "market.skillGuidanceAgents": "Verfügbare Agenten:",
-              "adopt.open": "Lokale Assets übernehmen",
-              "adopt.title": "Lokale Assets übernehmen",
-              "adopt.description": "Übernehmen Sie ein nicht verwaltetes lokales Komponentenpaket, einen Skill oder eine Anwendung in die Marktverwaltung. Änderungen erfolgen erst, wenn der gewählte Katalogeintrag oder die hochgeladene Markt-ZIP übereinstimmt.",
-              "adopt.kindLabel": "Asset-Typ",
-              "adopt.empty": "Keine nicht verwalteten lokalen Assets können übernommen werden",
-              "adopt.selectAsset": "Wählen Sie oben ein lokales Asset aus, um fortzufahren.",
-              "adopt.verificationLabel": "Prüfmethode",
-              "adopt.verify.source": "Gegen Katalog prüfen",
-              "adopt.verify.file": "Gegen Markt-ZIP prüfen",
-              "adopt.sourceSectionTitle": "Katalogeintrag auswählen",
-              "adopt.sourceSectionDescription": "Wählen Sie den Katalogeintrag, der exakt dem lokalen Asset entspricht. Prüfprobleme blockieren die Übernahme.",
-              "adopt.stepUploadTitle": "1. Markt-ZIP hochladen",
-              "adopt.stepUploadDescription": "Laden Sie die Markt-ZIP hoch, die exakt dem lokalen Asset entspricht. Das Archiv dient nur der Prüfung und installiert das Asset nicht erneut.",
-              "adopt.stepVerifyTitle": "2. Übernahme bestätigen",
-              "adopt.stepVerifyDescription": "Prüfen Sie das Ergebnis und seine Auswirkungen; lösen Sie Abweichungen vor der Bestätigung.",
-              "adopt.confirm": "Übernahme bestätigen",
-              "adopt.choosePackage": "Markt-ZIP auswählen",
-              "adopt.colAsset": "Asset",
-              "adopt.colKind": "Typ",
-              "adopt.colRevision": "Revision",
-              "adopt.colMembers": "Mitglieder"
+              "market.skillGuidanceAgents": "Verfügbare Agenten:"
             },
             "fr": {
               "panel.title": "Galerie d'applications",
@@ -3828,28 +3693,7 @@
               "export.submit": "Exporter le paquet",
               "common.close": "Fermer",
               "market.skillGuidanceTitle": "Compétence prête à être sélectionnée",
-              "market.skillGuidanceAgents": "Agents disponibles :",
-              "adopt.open": "Adopter des actifs locaux",
-              "adopt.title": "Adopter des actifs locaux",
-              "adopt.description": "Placez un package de composants, une compétence ou une application locale non gérés sous gestion du marché. Rien ne change tant qu’ils ne correspondent pas à l’entrée de catalogue choisie ou au ZIP de marché téléversé.",
-              "adopt.kindLabel": "Type d’actif",
-              "adopt.empty": "Aucun actif local non géré ne peut être adopté",
-              "adopt.selectAsset": "Sélectionnez un actif local ci-dessus pour continuer.",
-              "adopt.verificationLabel": "Méthode de vérification",
-              "adopt.verify.source": "Vérifier avec le catalogue",
-              "adopt.verify.file": "Vérifier avec un ZIP de marché",
-              "adopt.sourceSectionTitle": "Choisir l’entrée de catalogue",
-              "adopt.sourceSectionDescription": "Choisissez l’entrée de catalogue qui correspond exactement à l’actif local ; les problèmes de vérification bloquent l’adoption.",
-              "adopt.stepUploadTitle": "1. Téléverser le ZIP de marché",
-              "adopt.stepUploadDescription": "Téléversez le ZIP de marché qui correspond exactement à l’actif local. L’archive sert uniquement à la vérification et ne réinstalle pas l’actif.",
-              "adopt.stepVerifyTitle": "2. Confirmer l’adoption",
-              "adopt.stepVerifyDescription": "Examinez le résultat de la vérification et son impact ; résolvez les écarts avant de confirmer.",
-              "adopt.confirm": "Confirmer l’adoption",
-              "adopt.choosePackage": "Choisir le ZIP de marché",
-              "adopt.colAsset": "Actif",
-              "adopt.colKind": "Type",
-              "adopt.colRevision": "Révision",
-              "adopt.colMembers": "Membres"
+              "market.skillGuidanceAgents": "Agents disponibles :"
             },
             "it": {
               "panel.title": "Galleria delle applicazioni",
@@ -3937,28 +3781,7 @@
               "export.submit": "Esporta pacchetto",
               "common.close": "Chiudi",
               "market.skillGuidanceTitle": "Skill pronta per la selezione",
-              "market.skillGuidanceAgents": "Agenti disponibili:",
-              "adopt.open": "Adotta asset locali",
-              "adopt.title": "Adotta asset locali",
-              "adopt.description": "Porta un pacchetto di componenti, una skill o un’applicazione locale non gestiti sotto la gestione del mercato. Nulla cambia finché non corrispondono alla voce di catalogo scelta o allo ZIP di mercato caricato.",
-              "adopt.kindLabel": "Tipo di asset",
-              "adopt.empty": "Nessun asset locale non gestito può essere adottato",
-              "adopt.selectAsset": "Seleziona un asset locale qui sopra per continuare.",
-              "adopt.verificationLabel": "Metodo di verifica",
-              "adopt.verify.source": "Verifica con il catalogo",
-              "adopt.verify.file": "Verifica con ZIP di mercato",
-              "adopt.sourceSectionTitle": "Scegli la voce di catalogo",
-              "adopt.sourceSectionDescription": "Scegli la voce di catalogo che corrisponde esattamente all’asset locale; i problemi di verifica bloccano l’adozione.",
-              "adopt.stepUploadTitle": "1. Carica lo ZIP di mercato",
-              "adopt.stepUploadDescription": "Carica lo ZIP di mercato che corrisponde esattamente all’asset locale. L’archivio serve solo per la verifica e non reinstalla l’asset.",
-              "adopt.stepVerifyTitle": "2. Conferma adozione",
-              "adopt.stepVerifyDescription": "Esamina il risultato della verifica e il suo impatto; risolvi le incongruenze prima di confermare.",
-              "adopt.confirm": "Conferma adozione",
-              "adopt.choosePackage": "Scegli ZIP di mercato",
-              "adopt.colAsset": "Asset",
-              "adopt.colKind": "Tipo",
-              "adopt.colRevision": "Revisione",
-              "adopt.colMembers": "Membri"
+              "market.skillGuidanceAgents": "Agenti disponibili:"
             },
             "ar": {
               "panel.title": "معرض التطبيقات",
@@ -4046,28 +3869,7 @@
               "export.submit": "تصدير الحزمة",
               "common.close": "إغلاق",
               "market.skillGuidanceTitle": "المهارة جاهزة للاختيار",
-              "market.skillGuidanceAgents": "الوكلاء المتاحون:",
-              "adopt.open": "تبنّي الأصول المحلية",
-              "adopt.title": "تبنّي الأصول المحلية",
-              "adopt.description": "أدخل حزمة مكونات أو مهارة أو تطبيقًا محليًا غير مُدار في إدارة السوق. لا يتغير شيء حتى يطابق إدخال الكتالوج المحدد أو ملف ZIP السوق المرفوع.",
-              "adopt.kindLabel": "نوع الأصل",
-              "adopt.empty": "لا توجد أصول محلية غير مُدارة يمكن تبنيها",
-              "adopt.selectAsset": "حدد أصلًا محليًا أعلاه للمتابعة.",
-              "adopt.verificationLabel": "طريقة التحقق",
-              "adopt.verify.source": "التحقق من الكتالوج",
-              "adopt.verify.file": "التحقق من ملف ZIP السوق",
-              "adopt.sourceSectionTitle": "اختيار إدخال الكتالوج",
-              "adopt.sourceSectionDescription": "اختر إدخال الكتالوج المطابق تمامًا للأصل المحلي؛ تمنع مشاكل التحقق عملية التبني.",
-              "adopt.stepUploadTitle": "1. رفع ملف ZIP السوق",
-              "adopt.stepUploadDescription": "ارفع ملف ZIP السوق المطابق تمامًا للأصل المحلي. يُستخدم الأرشيف للتحقق فقط ولا يعيد تثبيت الأصل.",
-              "adopt.stepVerifyTitle": "2. تأكيد التبني",
-              "adopt.stepVerifyDescription": "راجع نتيجة التحقق وأثرها؛ حل حالات عدم التطابق قبل التأكيد.",
-              "adopt.confirm": "تأكيد التبني",
-              "adopt.choosePackage": "اختيار ملف ZIP السوق",
-              "adopt.colAsset": "الأصل",
-              "adopt.colKind": "النوع",
-              "adopt.colRevision": "المراجعة",
-              "adopt.colMembers": "الأعضاء"
+              "market.skillGuidanceAgents": "الوكلاء المتاحون:"
             }
           }
         },
@@ -4149,63 +3951,6 @@
               "personal": false,
               "deepLink": false,
               "external": false
-            },
-            "selectedAdoptAsset": {
-              "type": {
-                "kind": "object",
-                "objectType": "platform:Market"
-              },
-              "personal": false,
-              "deepLink": false,
-              "external": false
-            },
-            "adoptKind": {
-              "type": {
-                "kind": "scalar",
-                "type": "string"
-              },
-              "personal": false,
-              "deepLink": false,
-              "external": false
-            },
-            "adoptAssetId": {
-              "type": {
-                "kind": "scalar",
-                "type": "string"
-              },
-              "personal": false,
-              "deepLink": false,
-              "external": false
-            },
-            "adoptKindFilter": {
-              "type": {
-                "kind": "scalar",
-                "type": "string"
-              },
-              "personal": false,
-              "deepLink": false,
-              "external": false,
-              "default": "all"
-            },
-            "adoptDialogOpen": {
-              "type": {
-                "kind": "scalar",
-                "type": "boolean"
-              },
-              "personal": false,
-              "deepLink": false,
-              "external": false,
-              "default": false
-            },
-            "adoptVerification": {
-              "type": {
-                "kind": "scalar",
-                "type": "string"
-              },
-              "personal": false,
-              "deepLink": false,
-              "external": false,
-              "default": "source"
             },
             "selectedCatalogEntry": {
               "type": {
@@ -4301,83 +4046,6 @@
             "marketInventory": {
               "target": {
                 "projectionId": "builtin-product-9a21f4c0-7e11-4d8a-9b32-104e8a6c0102"
-              }
-            },
-            "adoptableAssets": {
-              "target": {
-                "projectionId": "builtin-product-1dfdb447-8a1a-464f-bb45-7e4dfd526158"
-              },
-              "inputs": {
-                "kind": {
-                  "state": "adoptKindFilter"
-                }
-              },
-              "outputs": {
-                "selected": {
-                  "state": "selectedAdoptAsset"
-                }
-              }
-            },
-            "adoptPackages": {
-              "target": {
-                "projectionId": "builtin-product-21707994-d417-40a7-a893-eec248832169"
-              },
-              "upload": {
-                "member": "marketAdopt",
-                "operation": "adopt",
-                "input": "/packages"
-              }
-            },
-            "adoptForm": {
-              "target": {
-                "projectionId": "builtin-product-9d9f53ea-b5a0-44ae-99c7-4e051fd1d61c"
-              },
-              "inputs": {
-                "kind": {
-                  "state": "adoptKind"
-                },
-                "assetId": {
-                  "state": "adoptAssetId"
-                },
-                "packages": {
-                  "output": {
-                    "member": "adoptPackages",
-                    "name": "receipts"
-                  }
-                }
-              }
-            },
-            "marketAdopt": {
-              "target": {
-                "projectionId": "builtin-product-f08009db-dde8-4daf-baee-ec5e0f8e45e1"
-              },
-              "operationDrafts": {
-                "adopt": {
-                  "slot": "adoptForm"
-                }
-              }
-            },
-            "adoptSourceForm": {
-              "target": {
-                "projectionId": "builtin-product-aa6ae32e-2570-4db5-a388-93bf23cff9a2"
-              },
-              "inputs": {
-                "kind": {
-                  "state": "adoptKind"
-                },
-                "assetId": {
-                  "state": "adoptAssetId"
-                }
-              }
-            },
-            "marketAdoptSource": {
-              "target": {
-                "projectionId": "builtin-product-c6ed18ef-829b-4335-9e73-3dc7e4dec8bf"
-              },
-              "operationDrafts": {
-                "adoptSource": {
-                  "slot": "adoptSourceForm"
-                }
               }
             },
             "marketPackages": {
@@ -34449,6 +34117,222 @@
     },
     {
       "kind": "PANEL",
+      "id": "builtin-product-share-links",
+      "name": "My shares",
+      "template": false,
+      "references": [
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000001",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000002",
+          "usage": "member.projection"
+        }
+      ],
+      "definition": {
+        "content": {
+          "html": "<style>\n  [v-cloak] { display: none; }\n  .sl-page {\n    min-width: 0;\n    background: var(--sdk-bg-color);\n  }\n  .sl-header-actions {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-sm);\n    flex-wrap: wrap;\n  }\n  .sl-body {\n    min-width: 0;\n    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);\n    box-sizing: border-box;\n  }\n  .sl-list-slot {\n    min-width: 0;\n    width: 100%;\n  }\n</style>\n\n<div id=\"app\" v-cloak>\n  <section class=\"sl-page sdk-table-page\">\n    <page-header :title=\"t('panel.name')\" :description=\"t('panel.description')\">\n      <template #actions>\n        <div class=\"sl-header-actions\">\n          <segmented-control\n            v-if=\"canViewDomain\"\n            :model-value=\"activeScope\"\n            :options=\"scopeOptions\"\n            :aria-label=\"t('scope.label')\"\n            @update:model-value=\"setScope\"\n          ></segmented-control>\n          <sdk-button @click=\"refresh\">{{ t('action.refresh') }}</sdk-button>\n        </div>\n      </template>\n    </page-header>\n\n    <div class=\"sl-body sdk-table-page-body\">\n      <projection\n        v-show=\"activeScope === 'mine'\"\n        slot=\"mineLinks\"\n        class=\"sl-list-slot sdk-table-page-slot\"\n      ></projection>\n      <projection\n        v-show=\"canViewDomain && activeScope === 'domain'\"\n        slot=\"domainLinks\"\n        class=\"sl-list-slot sdk-table-page-slot\"\n      ></projection>\n    </div>\n  </section>\n</div>\n",
+          "module": "import { computed } from \"vue\";\nimport {\n  mountPanel,\n  usePanelContext,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\n/*\n * Built-in share links management panel (`builtin-product-share-links`):\n * - `mineLinks` reads `platform:ApplicationShareLink.list(scope=\"mine\")` and binds row-level `applicationShareLink.revoke`.\n * - `domainLinks` reads `platform:ApplicationShareLink.list(scope=\"domain\")`; its server-returned read status (`ready`/`empty`\n *   vs `forbidden`) is the single source of truth for exposing the \"All in domain\" scope switch.\n */\nawait mountPanel({\n  setup() {\n    const { instance, t } = usePanelContext();\n    const values = instance.state.values;\n\n    const domainStatus = usePanelOutput(\"domainLinks\", \"status\");\n    const canViewDomain = computed(() => domainStatus.value === \"ready\" || domainStatus.value === \"empty\");\n    const activeScope = computed(() => (canViewDomain.value && values.value.scope === \"domain\" ? \"domain\" : \"mine\"));\n\n    const scopeOptions = computed(() => [\n      { value: \"mine\", label: t(\"scope.mine\") },\n      { value: \"domain\", label: t(\"scope.domain\") },\n    ]);\n\n    function setScope(next) {\n      instance.state.set(\"scope\", next === \"domain\" ? \"domain\" : \"mine\");\n    }\n\n    function refresh() {\n      instance.refreshObjects();\n    }\n\n    return {\n      t,\n      canViewDomain,\n      activeScope,\n      scopeOptions,\n      setScope,\n      refresh,\n    };\n  },\n});\n",
+          "recipes": "# Share links management\n\nThis built-in panel (`builtin-product-share-links`) serves `/home/share-links` under the personal workspace (`home`) and lets signed-in domain members view and revoke application share links.\n\n- `mineLinks` (`ObjectList`, `platform:ApplicationShareLink.list` with `scope: \"mine\"`): Lists share links created by the signed-in member and offers inline `applicationShareLink.revoke` (`params.id = { row: \"primaryKey\" }`) on active links.\n- `domainLinks` (`ObjectList`, `platform:ApplicationShareLink.list` with `scope: \"domain\"`): Lists all share links in the current domain with the creator column; visibility of the **My shares / All in domain** switcher is driven solely by the backend read admission (`ready` / `empty` vs `forbidden`).\n",
+          "messages": {
+            "en": {
+              "panel.name": "My shares",
+              "panel.description": "Manage sign-in-free application share links in this domain",
+              "scope.label": "Share link scope",
+              "scope.mine": "My shares",
+              "scope.domain": "All in domain",
+              "action.refresh": "Refresh",
+              "action.revoke": "Revoke",
+              "col.application": "Application",
+              "col.startAddress": "Starting page",
+              "col.executionMember": "Viewing identity",
+              "col.creator": "Created by",
+              "col.expiresAt": "Expires",
+              "col.status": "Status",
+              "col.accessCount": "Visits",
+              "col.lastAccessAt": "Last visited",
+              "col.actions": "Actions",
+              "list.emptyMine": "You have not created any share links yet",
+              "list.emptyDomain": "No share links in this domain yet"
+            },
+            "zh-CN": {
+              "panel.name": "我的分享",
+              "panel.description": "查看并撤销当前域的应用免登录分享链接",
+              "scope.label": "分享链接范围",
+              "scope.mine": "我的分享",
+              "scope.domain": "本域全部",
+              "action.refresh": "刷新",
+              "action.revoke": "撤销",
+              "col.application": "应用",
+              "col.startAddress": "起始页",
+              "col.executionMember": "执行成员",
+              "col.creator": "创建人",
+              "col.expiresAt": "有效期",
+              "col.status": "状态",
+              "col.accessCount": "访问次数",
+              "col.lastAccessAt": "最后访问",
+              "col.actions": "操作",
+              "list.emptyMine": "暂无你创建的分享链接",
+              "list.emptyDomain": "本域暂无分享链接"
+            },
+            "zh-TW": {
+              "panel.name": "我的分享",
+              "panel.description": "檢視並撤銷目前域的應用免登入分享連結",
+              "scope.label": "分享連結範圍",
+              "scope.mine": "我的分享",
+              "scope.domain": "本域全部",
+              "action.refresh": "重新整理",
+              "action.revoke": "撤銷",
+              "col.application": "應用",
+              "col.startAddress": "起始頁",
+              "col.executionMember": "執行成員",
+              "col.creator": "建立者",
+              "col.expiresAt": "有效期限",
+              "col.status": "狀態",
+              "col.accessCount": "存取次數",
+              "col.lastAccessAt": "最後存取",
+              "col.actions": "操作",
+              "list.emptyMine": "尚無你建立的分享連結",
+              "list.emptyDomain": "本域尚無分享連結"
+            },
+            "ja": {
+              "panel.name": "マイ共有",
+              "panel.description": "このドメインのサインイン不要なアプリ共有リンクを管理します",
+              "scope.label": "共有リンクの範囲",
+              "scope.mine": "マイ共有",
+              "scope.domain": "ドメイン全体",
+              "action.refresh": "更新",
+              "action.revoke": "失効",
+              "col.application": "アプリケーション",
+              "col.startAddress": "開始ページ",
+              "col.executionMember": "実行メンバー",
+              "col.creator": "作成者",
+              "col.expiresAt": "有効期限",
+              "col.status": "状態",
+              "col.accessCount": "アクセス数",
+              "col.lastAccessAt": "最終アクセス",
+              "col.actions": "操作",
+              "list.emptyMine": "作成した共有リンクはまだありません",
+              "list.emptyDomain": "このドメインに共有リンクはまだありません"
+            },
+            "de": {
+              "panel.name": "Meine Freigaben",
+              "panel.description": "Anmeldefreie Anwendungs-Freigabelinks in dieser Domäne verwalten",
+              "scope.label": "Freigabelink-Bereich",
+              "scope.mine": "Meine Freigaben",
+              "scope.domain": "Alle in dieser Domäne",
+              "action.refresh": "Aktualisieren",
+              "action.revoke": "Widerrufen",
+              "col.application": "Anwendung",
+              "col.startAddress": "Startseite",
+              "col.executionMember": "Ausführendes Mitglied",
+              "col.creator": "Erstellt von",
+              "col.expiresAt": "Läuft ab",
+              "col.status": "Status",
+              "col.accessCount": "Aufrufe",
+              "col.lastAccessAt": "Letzter Aufruf",
+              "col.actions": "Aktionen",
+              "list.emptyMine": "Sie haben noch keine Freigabelinks erstellt",
+              "list.emptyDomain": "Noch keine Freigabelinks in dieser Domäne"
+            },
+            "fr": {
+              "panel.name": "Mes partages",
+              "panel.description": "Gérer les liens de partage d'application sans connexion dans ce domaine",
+              "scope.label": "Portée des liens de partage",
+              "scope.mine": "Mes partages",
+              "scope.domain": "Tout le domaine",
+              "action.refresh": "Actualiser",
+              "action.revoke": "Révoquer",
+              "col.application": "Application",
+              "col.startAddress": "Page de départ",
+              "col.executionMember": "Membre d'exécution",
+              "col.creator": "Créé par",
+              "col.expiresAt": "Expiration",
+              "col.status": "Statut",
+              "col.accessCount": "Visites",
+              "col.lastAccessAt": "Dernière visite",
+              "col.actions": "Actions",
+              "list.emptyMine": "Vous n'avez encore créé aucun lien de partage",
+              "list.emptyDomain": "Aucun lien de partage dans ce domaine"
+            },
+            "it": {
+              "panel.name": "Le mie condivisioni",
+              "panel.description": "Gestisci i link di condivisione delle applicazioni senza accesso in questo dominio",
+              "scope.label": "Ambito dei link di condivisione",
+              "scope.mine": "Le mie condivisioni",
+              "scope.domain": "Tutto il dominio",
+              "action.refresh": "Aggiorna",
+              "action.revoke": "Revoca",
+              "col.application": "Applicazione",
+              "col.startAddress": "Pagina iniziale",
+              "col.executionMember": "Membro di esecuzione",
+              "col.creator": "Creato da",
+              "col.expiresAt": "Scadenza",
+              "col.status": "Stato",
+              "col.accessCount": "Visite",
+              "col.lastAccessAt": "Ultima visita",
+              "col.actions": "Azioni",
+              "list.emptyMine": "Non hai ancora creato alcun link di condivisione",
+              "list.emptyDomain": "Nessun link di condivisione in questo dominio"
+            },
+            "ar": {
+              "panel.name": "مشاركاتي",
+              "panel.description": "إدارة روابط مشاركة التطبيقات دون تسجيل دخول في هذا المجال",
+              "scope.label": "نطاق روابط المشاركة",
+              "scope.mine": "مشاركاتي",
+              "scope.domain": "الكل في المجال",
+              "action.refresh": "تحديث",
+              "action.revoke": "إلغاء",
+              "col.application": "التطبيق",
+              "col.startAddress": "صفحة البداية",
+              "col.executionMember": "عضو التنفيذ",
+              "col.creator": "المنشئ",
+              "col.expiresAt": "تاريخ الانتهاء",
+              "col.status": "الحالة",
+              "col.accessCount": "عدد الزيارات",
+              "col.lastAccessAt": "آخر زيارة",
+              "col.actions": "الإجراءات",
+              "list.emptyMine": "لم تنشئ أي روابط مشاركة بعد",
+              "list.emptyDomain": "لا توجد روابط مشاركة في هذا المجال بعد"
+            }
+          }
+        },
+        "manifest": {
+          "state": {
+            "scope": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false,
+              "default": "mine"
+            }
+          },
+          "members": {
+            "mineLinks": {
+              "target": {
+                "projectionId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000001"
+              }
+            },
+            "domainLinks": {
+              "target": {
+                "projectionId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000002"
+              }
+            }
+          }
+        },
+        "name": "My shares",
+        "description": "View and revoke sign-in-free application share links you created, or all links in the current domain for effective administrators",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PANEL",
       "id": "builtin-product-skills-library",
       "name": "Skill",
       "template": false,
@@ -36706,102 +36590,6 @@
     },
     {
       "kind": "PROJECTION",
-      "id": "builtin-product-1dfdb447-8a1a-464f-bb45-7e4dfd526158",
-      "name": "Adoptable local assets",
-      "references": [
-        {
-          "targetKind": "COMPONENT",
-          "targetId": "@ontomato/sdk:ObjectList",
-          "usage": "projection.component"
-        },
-        {
-          "targetKind": "OBJECT_TYPE",
-          "targetId": "platform:Market",
-          "usage": "projection.object-type"
-        }
-      ],
-      "definition": {
-        "componentId": "@ontomato/sdk:ObjectList",
-        "inputs": {
-          "kind": {
-            "kind": "scalar",
-            "type": "string"
-          }
-        },
-        "outputs": {
-          "selected": {
-            "kind": "object",
-            "objectType": "platform:Market"
-          }
-        },
-        "data": {
-          "rows": {
-            "source": {
-              "type": {
-                "kind": "PlatformObjectType",
-                "id": "platform:Market"
-              }
-            },
-            "read": "adoptable",
-            "params": {
-              "kind": {
-                "input": "kind"
-              }
-            }
-          }
-        },
-        "config": {
-          "searchable": true,
-          "searchFields": [
-            "label",
-            "assetId",
-            "members"
-          ],
-          "fallbackToFirst": false,
-          "showFooter": false,
-          "emptyText": "adopt.empty",
-          "columns": [
-            {
-              "key": "label",
-              "labelKey": "adopt.colAsset",
-              "subtitleKey": "assetId",
-              "minWidth": 190
-            },
-            {
-              "key": "kind",
-              "labelKey": "adopt.colKind",
-              "kind": "tag",
-              "width": 110
-            },
-            {
-              "key": "version",
-              "labelKey": "market.colVersion",
-              "width": 90
-            },
-            {
-              "key": "revision",
-              "labelKey": "adopt.colRevision",
-              "width": 90,
-              "minContainerWidth": 900
-            },
-            {
-              "key": "members",
-              "labelKey": "adopt.colMembers",
-              "kind": "tags",
-              "listStyle": "tags",
-              "width": 220,
-              "wrap": true,
-              "minContainerWidth": 1080
-            }
-          ]
-        },
-        "name": "Adoptable local assets",
-        "description": "Lists unmanaged local component packages, domain skills and applications available for in-place market adoption.",
-        "visibility": "platform"
-      }
-    },
-    {
-      "kind": "PROJECTION",
       "id": "builtin-product-20498e9e-cf94-489e-8a12-4533c03c4669",
       "name": "Workflow permissions",
       "references": [
@@ -36958,35 +36746,6 @@
         },
         "name": "appFilter",
         "description": "appFilter",
-        "visibility": "platform"
-      }
-    },
-    {
-      "kind": "PROJECTION",
-      "id": "builtin-product-21707994-d417-40a7-a893-eec248832169",
-      "name": "Adoption verification archive",
-      "references": [
-        {
-          "targetKind": "COMPONENT",
-          "targetId": "@ontomato/sdk:FileUploadControl",
-          "usage": "projection.component"
-        }
-      ],
-      "definition": {
-        "componentId": "@ontomato/sdk:FileUploadControl",
-        "inputs": {},
-        "outputs": {
-          "receipts": {
-            "kind": "upload-receipts"
-          }
-        },
-        "data": {},
-        "config": {
-          "label": "adopt.choosePackage",
-          "type": "primary"
-        },
-        "name": "Adoption verification archive",
-        "description": "Stages the market ZIP archive used only to verify the selected local asset before adoption.",
         "visibility": "platform"
       }
     },
@@ -47611,6 +47370,259 @@
     },
     {
       "kind": "PROJECTION",
+      "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000001",
+      "name": "My share links",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:ApplicationShareLink",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:ApplicationShareLink"
+              }
+            },
+            "read": "list",
+            "params": {
+              "scope": {
+                "literal": "mine"
+              }
+            }
+          }
+        },
+        "operations": {
+          "revoke": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "applicationShareLink.revoke"
+            },
+            "params": {
+              "id": {
+                "row": "primaryKey"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "pageSize": 20,
+          "emptyText": "list.emptyMine",
+          "noMatchText": "list.emptyMine",
+          "columns": [
+            {
+              "key": "applicationName",
+              "labelKey": "col.application",
+              "minWidth": 160
+            },
+            {
+              "key": "startAddress",
+              "labelKey": "col.startAddress",
+              "minWidth": 180
+            },
+            {
+              "key": "executionMember",
+              "labelKey": "col.executionMember",
+              "width": 140
+            },
+            {
+              "key": "expiresAt",
+              "labelKey": "col.expiresAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            },
+            {
+              "key": "status",
+              "labelKey": "col.status",
+              "kind": "tag",
+              "width": 160
+            },
+            {
+              "key": "accessCount",
+              "labelKey": "col.accessCount",
+              "kind": "number",
+              "width": 110
+            },
+            {
+              "key": "lastAccessAt",
+              "labelKey": "col.lastAccessAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            }
+          ],
+          "rowActions": {
+            "labelKey": "col.actions",
+            "maxVisible": 1,
+            "width": 100,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "revoke",
+                "labelKey": "action.revoke",
+                "tone": "danger",
+                "when": {
+                  "field": "status",
+                  "equals": "active"
+                }
+              }
+            ]
+          }
+        },
+        "name": "My share links",
+        "description": "Application share links created by the signed-in member in the current domain",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000002",
+      "name": "All domain share links",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:ApplicationShareLink",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:ApplicationShareLink"
+              }
+            },
+            "read": "list",
+            "params": {
+              "scope": {
+                "literal": "domain"
+              }
+            }
+          }
+        },
+        "operations": {
+          "revoke": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "applicationShareLink.revoke"
+            },
+            "params": {
+              "id": {
+                "row": "primaryKey"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "pageSize": 20,
+          "emptyText": "list.emptyDomain",
+          "noMatchText": "list.emptyDomain",
+          "columns": [
+            {
+              "key": "applicationName",
+              "labelKey": "col.application",
+              "minWidth": 160
+            },
+            {
+              "key": "startAddress",
+              "labelKey": "col.startAddress",
+              "minWidth": 180
+            },
+            {
+              "key": "executionMember",
+              "labelKey": "col.executionMember",
+              "width": 140
+            },
+            {
+              "key": "creator",
+              "labelKey": "col.creator",
+              "width": 140
+            },
+            {
+              "key": "expiresAt",
+              "labelKey": "col.expiresAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            },
+            {
+              "key": "status",
+              "labelKey": "col.status",
+              "kind": "tag",
+              "width": 160
+            },
+            {
+              "key": "accessCount",
+              "labelKey": "col.accessCount",
+              "kind": "number",
+              "width": 110
+            },
+            {
+              "key": "lastAccessAt",
+              "labelKey": "col.lastAccessAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            }
+          ],
+          "rowActions": {
+            "labelKey": "col.actions",
+            "maxVisible": 1,
+            "width": 100,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "revoke",
+                "labelKey": "action.revoke",
+                "tone": "danger",
+                "when": {
+                  "field": "status",
+                  "equals": "active"
+                }
+              }
+            ]
+          }
+        },
+        "name": "All domain share links",
+        "description": "All application share links in the current domain, visible only to effective domain administrators",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
       "id": "builtin-product-8e1a6e5f-988e-42ac-8acb-aacefceea339",
       "name": "opRunNow",
       "references": [
@@ -54087,69 +54099,6 @@
     },
     {
       "kind": "PROJECTION",
-      "id": "builtin-product-9d9f53ea-b5a0-44ae-99c7-4e051fd1d61c",
-      "name": "Adopt from file form",
-      "references": [
-        {
-          "targetKind": "COMPONENT",
-          "targetId": "@ontomato/sdk:ObjectForm",
-          "usage": "projection.component"
-        },
-        {
-          "targetKind": "OBJECT_TYPE",
-          "targetId": "platform:Market",
-          "usage": "projection.object-type"
-        }
-      ],
-      "definition": {
-        "componentId": "@ontomato/sdk:ObjectForm",
-        "inputs": {
-          "kind": {
-            "kind": "scalar",
-            "type": "string"
-          },
-          "assetId": {
-            "kind": "scalar",
-            "type": "string"
-          },
-          "packages": {
-            "kind": "upload-receipts"
-          }
-        },
-        "outputs": {},
-        "data": {
-          "createForm": {
-            "source": {
-              "type": {
-                "kind": "PlatformObjectType",
-                "id": "platform:Market"
-              }
-            },
-            "read": "prepareAdopt",
-            "params": {
-              "kind": {
-                "input": "kind"
-              },
-              "assetId": {
-                "input": "assetId"
-              },
-              "packages": {
-                "input": "packages"
-              }
-            }
-          }
-        },
-        "config": {
-          "mode": "create",
-          "actions": "none"
-        },
-        "name": "Adopt from file form",
-        "description": "Owner-declared verification summary for adopting the selected local asset after uploaded-archive verification.",
-        "visibility": "platform"
-      }
-    },
-    {
-      "kind": "PROJECTION",
       "id": "builtin-product-9dc2abcb-1a64-4e1a-b919-0b8f69a02b65",
       "name": "Business ontology relationships",
       "references": [
@@ -57041,63 +56990,6 @@
     },
     {
       "kind": "PROJECTION",
-      "id": "builtin-product-aa6ae32e-2570-4db5-a388-93bf23cff9a2",
-      "name": "Adopt from catalog form",
-      "references": [
-        {
-          "targetKind": "COMPONENT",
-          "targetId": "@ontomato/sdk:ObjectForm",
-          "usage": "projection.component"
-        },
-        {
-          "targetKind": "OBJECT_TYPE",
-          "targetId": "platform:Market",
-          "usage": "projection.object-type"
-        }
-      ],
-      "definition": {
-        "componentId": "@ontomato/sdk:ObjectForm",
-        "inputs": {
-          "kind": {
-            "kind": "scalar",
-            "type": "string"
-          },
-          "assetId": {
-            "kind": "scalar",
-            "type": "string"
-          }
-        },
-        "outputs": {},
-        "data": {
-          "createForm": {
-            "source": {
-              "type": {
-                "kind": "PlatformObjectType",
-                "id": "platform:Market"
-              }
-            },
-            "read": "prepareAdoptSource",
-            "params": {
-              "kind": {
-                "input": "kind"
-              },
-              "assetId": {
-                "input": "assetId"
-              }
-            }
-          }
-        },
-        "config": {
-          "mode": "create",
-          "actions": "none"
-        },
-        "name": "Adopt from catalog form",
-        "description": "Owner-declared catalog-coordinate picker and verification summary for adopting the selected local asset.",
-        "visibility": "platform"
-      }
-    },
-    {
-      "kind": "PROJECTION",
       "id": "builtin-product-ab098484-6577-4576-98f7-187045e16e9c",
       "name": "基础组件权限",
       "references": [
@@ -59535,44 +59427,6 @@
         },
         "name": "copySubmit",
         "description": "copySubmit",
-        "visibility": "platform"
-      }
-    },
-    {
-      "kind": "PROJECTION",
-      "id": "builtin-product-c6ed18ef-829b-4335-9e73-3dc7e4dec8bf",
-      "name": "Confirm catalog-verified adoption",
-      "references": [
-        {
-          "targetKind": "COMPONENT",
-          "targetId": "@ontomato/sdk:OperationButton",
-          "usage": "projection.component"
-        },
-        {
-          "targetKind": "OBJECT_TYPE",
-          "targetId": "platform:Market",
-          "usage": "projection.object-type"
-        }
-      ],
-      "definition": {
-        "componentId": "@ontomato/sdk:OperationButton",
-        "inputs": {},
-        "outputs": {},
-        "data": {},
-        "operations": {
-          "adoptSource": {
-            "operation": {
-              "kind": "PlatformOperation",
-              "id": "market.adoptSource"
-            }
-          }
-        },
-        "config": {
-          "type": "primary",
-          "labelKey": "adopt.confirm"
-        },
-        "name": "Confirm catalog-verified adoption",
-        "description": "Submits the catalog-verified adoption form draft to market.adoptSource.",
         "visibility": "platform"
       }
     },
@@ -62715,44 +62569,6 @@
         },
         "name": "deleteAll",
         "description": "deleteAll",
-        "visibility": "platform"
-      }
-    },
-    {
-      "kind": "PROJECTION",
-      "id": "builtin-product-f08009db-dde8-4daf-baee-ec5e0f8e45e1",
-      "name": "Confirm file-verified adoption",
-      "references": [
-        {
-          "targetKind": "COMPONENT",
-          "targetId": "@ontomato/sdk:OperationButton",
-          "usage": "projection.component"
-        },
-        {
-          "targetKind": "OBJECT_TYPE",
-          "targetId": "platform:Market",
-          "usage": "projection.object-type"
-        }
-      ],
-      "definition": {
-        "componentId": "@ontomato/sdk:OperationButton",
-        "inputs": {},
-        "outputs": {},
-        "data": {},
-        "operations": {
-          "adopt": {
-            "operation": {
-              "kind": "PlatformOperation",
-              "id": "market.adopt"
-            }
-          }
-        },
-        "config": {
-          "type": "primary",
-          "labelKey": "adopt.confirm"
-        },
-        "name": "Confirm file-verified adoption",
-        "description": "Submits the file-verified adoption form draft to market.adopt.",
         "visibility": "platform"
       }
     },

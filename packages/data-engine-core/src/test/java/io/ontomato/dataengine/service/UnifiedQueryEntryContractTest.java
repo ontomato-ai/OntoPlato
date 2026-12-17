@@ -88,6 +88,11 @@ class UnifiedQueryEntryContractTest {
     when(config.get(DOMAIN)).thenReturn(new BusinessConfig());
     var registry = mock(DataAdapterRegistry.class);
     when(registry.create(any(), any())).thenReturn(adapter);
+    try {
+      when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
+    } catch (Exception e) {
+      throw new AssertionError(e);
+    }
     var engine = new DslServiceImpl();
     ReflectionTestUtils.setField(engine, "adminService", admin);
     ReflectionTestUtils.setField(engine, "businessConfigService", config);

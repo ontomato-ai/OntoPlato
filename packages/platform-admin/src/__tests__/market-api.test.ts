@@ -127,7 +127,7 @@ describe("deployment market API client", () => {
     });
   });
 
-  it("uses DELETE for uninstall and JSON for source preflight and catalog-coordinate adoption", async () => {
+  it("uses DELETE for uninstall and JSON for source preflight", async () => {
     const fetchMock = vi.fn(async () => jsonResponse({}));
     const api = harness(fetchMock);
     const instanceId = "00000000-4000-8000-8000-000000000001";
@@ -139,11 +139,6 @@ describe("deployment market API client", () => {
       id: "example:component-package:charts",
       version: "1.1.0",
     });
-    await api.preflightMarketDeploymentAdopt({
-      kind: "component-package",
-      assetId: "@example/charts",
-      source: { source: "public", id: "example:component-package:charts", version: "1.1.0" },
-    });
 
     const uninstall = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(uninstall[0]).toBe(`/api/market/deployment/installations/${instanceId}`);
@@ -151,9 +146,6 @@ describe("deployment market API client", () => {
     const source = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
     expect(source[0]).toBe("/api/market/deployment/source/preflight");
     expect((source[1].headers as Record<string, string>)["Content-Type"]).toBe("application/json");
-    const adopt = fetchMock.mock.calls[2] as unknown as [string, RequestInit];
-    expect(adopt[0]).toBe("/api/market/deployment/adopt/preflight");
-    expect((adopt[1].headers as Record<string, string>)["Content-Type"]).toBe("application/json");
   });
 
   it("preserves Java plugin runtime facts in the installations response", async () => {
@@ -208,31 +200,6 @@ describe("deployment market API client", () => {
     const result = await api.listIdentityPlugins();
 
     expect(result.data?.[0]).toMatchObject(row);
-  });
-
-  it("serializes Java plugin adoption kinds in JSON and multipart verification requests", async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({}));
-    const api = harness(fetchMock);
-    const zip = new File([new Uint8Array([1])], "warehouse-connectors.zip", { type: "application/zip" });
-
-    await api.preflightMarketDeploymentAdopt({
-      kind: "identity-plugin",
-      assetId: "campus-cas",
-      source: { source: "public", id: "example:identity-plugin:cas-sso", version: "2.0.0" },
-    });
-    await api.preflightMarketDeploymentAdopt({
-      kind: "data-adapter",
-      assetId: "warehouse-connectors",
-    }, zip);
-
-    const jsonCall = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(jsonCall[0]).toBe("/api/market/deployment/adopt/preflight");
-    expect(JSON.parse(String(jsonCall[1].body))).toMatchObject({ kind: "identity-plugin", assetId: "campus-cas" });
-    const multipartCall = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
-    const form = multipartCall[1].body as FormData;
-    expect(multipartCall[1].body).toBeInstanceOf(FormData);
-    expect(JSON.parse(String(form.get("request")))).toMatchObject({ kind: "data-adapter", assetId: "warehouse-connectors" });
-    expect((form.getAll("packages")[0] as File).name).toBe("warehouse-connectors.zip");
   });
 
 });

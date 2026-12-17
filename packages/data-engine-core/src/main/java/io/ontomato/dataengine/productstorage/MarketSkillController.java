@@ -1,11 +1,9 @@
 package io.ontomato.dataengine.productstorage;
 
 import io.ontomato.dataengine.config.PlatformRefusalException;
-import io.ontomato.dataengine.productstorage.GovernedProductStorageService.MarketSkillAdoptInput;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService.MarketSkillDeleteInput;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService.MarketSkillSaveInput;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService.MarketSkillSaveResult;
-import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.DeleteResult;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.QueryGrantService;
@@ -74,16 +72,6 @@ class MarketSkillController {
         }
         var subject = marketSkillActor(request, input.domainId());
         return storage.marketDeleteSkill(input, subject);
-    }
-
-    @ManagementEndpoint(value = {MarketInstallationController.CHANGE, SKILL_LIBRARY_CHANGE}, enforced = false)
-    @PostMapping("/adopt")
-    public Installation adopt(HttpServletRequest request, @RequestBody MarketSkillAdoptInput input) {
-        if (input == null || blank(input.domainId()) || blank(input.id())) {
-            throw ProductStorageTypes.badRequest("A domainId and skill id are required.");
-        }
-        marketSkillActor(request, input.domainId());
-        return storage.marketAdoptSkill(input);
     }
 
     @ExceptionHandler(GovernedProductStorageService.Conflict.class)

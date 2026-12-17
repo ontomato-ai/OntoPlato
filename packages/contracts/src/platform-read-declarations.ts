@@ -53,6 +53,8 @@ export interface PlatformObjectTypeDeclaration<Result = PanelReadResultId> {
 /** Local delivery policy of the bound read; it is not part of the author or HTTP declaration. */
 export type OwnerReadDeclaration<Schema extends z.ZodTypeAny = z.ZodTypeAny> = PlatformReadDeclaration<PanelReadResultShape<Schema>> & {
   independent?: true;
+  /** The owner permits the bound read in the restricted application share context. */
+  shareable?: true;
   /** This owner returns the value's source object types in the read envelope; an absent list means any type can affect it. */
   rereadOnObjectTypes?: true;
 };
@@ -61,7 +63,7 @@ export type OwnerObjectDeclaration = Omit<PlatformObjectTypeDeclaration, "reads"
 };
 
 /** Expose the read signature, retaining its executable value and delivery contract in the owner binding. */
-export function publicReadSignature({ result, independent: _independent, rereadOnObjectTypes: _dependencies, ...signature }: OwnerReadDeclaration): PlatformReadDeclaration {
+export function publicReadSignature({ result, independent: _independent, rereadOnObjectTypes: _dependencies, shareable: _shareable, ...signature }: OwnerReadDeclaration): PlatformReadDeclaration {
   return { ...signature, result: result.id };
 }
 

@@ -37,4 +37,9 @@ public record ActionRuntimeGrant(String domainId, String userId, String actionId
     public interface Owner {
         void requireCurrent(User user, ActionRuntimeGrant grant, ExecutionTarget execution) throws Exception;
     }
+
+    /** Optional extension receiving the verified QueryGrant claims explicitly on the call stack. */
+    public interface GrantAwareOwner extends Owner {
+        void requireCurrent(User user, ActionRuntimeGrant grant, ExecutionTarget execution, JSONObject queryGrant) throws Exception;
+    }
 }

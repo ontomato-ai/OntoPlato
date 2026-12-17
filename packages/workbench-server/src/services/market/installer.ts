@@ -89,7 +89,7 @@ export class MarketInstaller {
         }
       }
       const installation = {
-        instanceId: context.previous?.instanceId ?? randomUUID(),
+        instanceId: context.previous?.instanceId ?? owner.instanceIdFor?.(context.package) ?? randomUUID(),
         id, title, version, platformRange, checksum, sourceLevel, acquisition,
         scope: actor.scope, inputs: Object.fromEntries(inputs),
       };

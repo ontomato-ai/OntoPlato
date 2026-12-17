@@ -6,7 +6,7 @@ import { isPanelMountCancelledError, PanelMountCancelledError } from "./direct-h
 import * as panelEntry from "../panel-entry";
 import { getPanelSdkCatalog } from "../sdk-catalog";
 import { panelContextKey } from "./context";
-import { directPanelContext } from "./direct";
+import { directPanelContext, isReadOnlyOmittedComponent } from "./direct";
 import { localDraftStoreKey } from "./local-drafts";
 import { mountDirectPanel, type DirectPanelMount, type DirectPanelMountOptions } from "./direct-mount";
 import DirectProjection, { directMountKey } from "./direct-projection";
@@ -84,13 +84,31 @@ function templateComponentRegistration(componentId: string, registration: Templa
   return reference.source === "domain-component" ? registration : undefined;
 }
 
+const ReadOnlyOmittedControl: Component = {
+  name: "ReadOnlyOmittedControl",
+  render: () => null,
+};
+
+function templateBaseComponents(
+  baseComponents: Readonly<Record<string, () => Promise<Component>>>,
+  readOnly?: boolean,
+): Readonly<Record<string, () => Promise<Component>>> {
+  if (!readOnly) return baseComponents;
+  return Object.fromEntries(
+    Object.entries(baseComponents).map(([name, load]) => [
+      name,
+      isReadOnlyOmittedComponent(name) ? () => Promise.resolve(ReadOnlyOmittedControl) : load,
+    ]),
+  );
+}
+
 /** Loads one approved `manifest.components` member; a missing key is not even read. */
 async function loadTemplateComponent(localName: string, componentId: string, port: DirectPanelComponentPort): Promise<Component> {
   const registration = templateComponentRegistration(componentId, port.panelDomainComponents?.[componentId]);
   if (!registration) return unavailableTemplateComponent(localName);
   try {
     const component = "packageRef" in registration
-      ? await getPanelSdkCatalog().componentFor(componentId, componentPackageReader(port.requests))
+      ? await getPanelSdkCatalog().componentFor(componentId, port.componentPackageReader ?? componentPackageReader(port.requests))
       : await port.loadDomainComponent?.(registration);
     if (!component) throw new Error(`Panel component '${localName}' ('${componentId}') has no runtime`);
     return component;
@@ -115,7 +133,11 @@ async function mountDirectPanelComponent(component: PanelComponent, port: Direct
   const declaredDomainComponents = Object.entries(port.manifest.components ?? {});
   const sdkCatalog = getPanelSdkCatalog();
   const [installTemplateComponents, loadedDomainComponents] = await Promise.all([
-    prepareTemplateComponents(typeof root === "function" ? undefined : root.template, sdkCatalog.baseComponents, sdkCatalog.elementComponents),
+    prepareTemplateComponents(
+      typeof root === "function" ? undefined : root.template,
+      templateBaseComponents(sdkCatalog.baseComponents, port.readOnly),
+      sdkCatalog.elementComponents,
+    ),
     Promise.all(declaredDomainComponents.map(async ([localName, componentId]) =>
       [localName, await loadTemplateComponent(localName, componentId, port)] as const,
     )),

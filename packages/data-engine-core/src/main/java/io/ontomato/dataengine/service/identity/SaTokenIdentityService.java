@@ -76,6 +76,15 @@ public class SaTokenIdentityService {
         return SaTokenSession.isInteractiveLogin();
     }
 
+    /**
+     * Returns the interactive login session token authenticating the current servlet request when
+     * it belongs to the exact {@code (userId, domainId)}, or {@code null} for non-interactive,
+     * API-key, query-grant, service, or mismatched calls.
+     */
+    public String getCurrentInteractiveSessionToken(String userId, String domainId) {
+        return SaTokenSession.currentInteractiveTokenFor(userId, domainId);
+    }
+
     public String getCurrentUserId() {
         User user = getCurrentUser();
         return user == null ? null : user.getId();

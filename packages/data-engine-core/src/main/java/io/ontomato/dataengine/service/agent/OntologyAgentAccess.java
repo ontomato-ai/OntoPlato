@@ -197,7 +197,9 @@ public class OntologyAgentAccess {
     if (knowledgeSpaces != null) knowledgeSpaces.constrainToScopes(permission, access.user().getId(), access.user().getDomainId(), caller.getJSONObject("input").getList("knowledgeSpaceIds", String.class));
     return new QueryAccessService.Access(access.user(), permission, access.grant(), access.credential(),
         effectiveExpiry, classes, access.target(),
-        caller.getJSONObject("input").getString("executionUserId"), access.initiatorUserId()==null?access.user().getId():access.initiatorUserId());
+        caller.getJSONObject("input").getString("executionUserId"),
+        access.initiatorUserId()==null?access.user().getId():access.initiatorUserId(),
+        access.originSessionToken());
   }
 
   private static AgentHttpException invalidCallerScope() {

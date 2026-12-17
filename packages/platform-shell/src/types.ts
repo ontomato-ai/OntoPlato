@@ -54,6 +54,8 @@ export interface PlatformAccount {
   signOut(): void;
   /** Opens the account's own API keys; the host owns the dialog. Without it the menu has no API key row. */
   openApiKeys?(): void;
+  /** Opens the share links management panel (`/home/share-links`); without it the menu has no My shares row. */
+  openShareLinks?(): void;
 }
 
 /** Theme and language, owned by the host; the account menu changes them. */
@@ -116,6 +118,10 @@ export interface PlatformShellLabels {
   opensInNewTab?: string;
   /** Accessible name and tooltip of the expanded-rail button that opens an application in a standalone tab. */
   openStandalone?: string;
+  /** Accessible name and label of the application frame button that opens the share link dialog. */
+  share?: string;
+  /** Label of the account menu shortcut that opens the share links management panel. */
+  myShares?: string;
   /** Accessible name and tooltip of the button that pins a temporary row into the reader's favorites. */
   pinToRail?: string;
   /** Accessible name and tooltip of the button that unpins a personal row and removes its favorite. */

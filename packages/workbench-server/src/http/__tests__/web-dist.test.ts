@@ -60,6 +60,16 @@ describe("the production web mount", () => {
     expect(asset.body.equals(ASSET)).toBe(true);
   });
 
+  it("serves the share document directly under a forwarded deployment prefix", async () => {
+    const share = await get("/share", { "X-Forwarded-Prefix": "/platform" });
+    expect(share.status).toBe(200);
+    expect(share.headers.location).toBeUndefined();
+    expect(share.headers["cache-control"]).toBe("no-store");
+    expect(share.headers["x-robots-tag"]).toBe("noindex, nofollow");
+    expect(share.headers["referrer-policy"]).toBe("no-referrer");
+    expect(share.body.equals(INDEX)).toBe(true);
+  });
+
   it("disables caching on index.html and shell redirects while keeping long cache on hashed assets", async () => {
     for (const pathname of ["/", "/index.html"]) {
       for (const method of ["GET", "HEAD"] as const) {

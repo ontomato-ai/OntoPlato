@@ -6,9 +6,11 @@ import { matchesDirectPanelValue, panelObjectRefSchema, panelOperationId } from 
 import type { PanelFileInput } from "@ontomato/contracts/panel-upload";
 import type { PanelReadResultShape } from "@ontomato/contracts/panel-read-results";
 import {
-  authoredReadParameterSource, directReadDeclaration, panelReadParameterId, panelReadParameterSchemas, readParameterUsesStateField, stagedReadUploadSource,
+  authoredReadParameterSource, directOwnerRead, directReadDeclaration, panelReadParameterId, panelReadParameterSchemas,
+  projectionReadReference, readParameterUsesStateField, stagedReadUploadSource,
   type DirectProjectionData,
 } from "@ontomato/contracts/panel-projection";
+import { publicReadSignature } from "@ontomato/contracts/platform-read-declarations";
 import type { PlatformReadDeclaration } from "@ontomato/contracts/platform-object-types";
 import type { ProductPanel, ProductProjection } from "@ontomato/contracts/product-panels";
 import { tApp } from "../../i18n";
@@ -176,6 +178,7 @@ export async function prepareProjectionDataRead(
   submittedInputs: ReadInputs,
   runtimeParams?: ProductPanelReadRequest["runtimeParams"],
   resolvedComponent?: Awaited<ReturnType<typeof readProjectionComponent>>,
+  shared = false,
 ) {
   const inputs = effectiveInputs(projection, member, submittedInputs);
   if (!Object.hasOwn(projection.data, dataName)) {
@@ -186,16 +189,22 @@ export async function prepareProjectionDataRead(
     );
   }
   const data = projection.data[dataName];
-  const declaration = directReadDeclaration(projection, data);
-  if (!declaration) {
+  const ownerRead = directOwnerRead(projection, data);
+  if (shared && ownerRead?.shareable !== true)
+    throw new RegisteredDataReadFailure({ status: "forbidden", reason: "The read is unavailable on shared links" });
+  if (!ownerRead) {
     throw new HttpError(422, `Read '${data.read}' is not registered for datum '${dataName}'`, "PANEL_READ_UNAVAILABLE");
   }
+  const selection = shared ? readSelection(data, inputs) : undefined;
+  if (selection && projectionReadReference(projection, data.source)?.id !== selection.typeId)
+    throw new RegisteredDataReadFailure({ status: "forbidden", reason: "The read is unavailable on shared links" });
+  const declaration = publicReadSignature(ownerRead);
   const params = await readParameters(projection, member, dataName, data, declaration, inputs, runtimeParams, viewer, resolvedComponent);
   if (declaration.parameterMode === "fixed") {
     for (const name of declaration.requiredParams ?? [])
       if (!Object.hasOwn(params, name)) throw new HttpError(400, `Missing read parameter: ${name}`, "PANEL_INPUT_REQUIRED");
   }
-  return { declaration, inputs, params, selection: readSelection(data, inputs) };
+  return { declaration, inputs, params, selection: selection ?? readSelection(data, inputs) };
 }
 
 /** Resolve the read parameter against the upload placement admitted by the operation owner. */

@@ -291,16 +291,37 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
+	public boolean resultsDependOnCaller() {
+		return definition.getDataSources().stream()
+				.anyMatch(source -> delegate(source.getId()).resultsDependOnCaller());
+	}
+
+	@Override
 	public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls)
 			throws Exception {
+		return executeDsl(queryJson, sessionId, mode, generatedMqls, (AdapterQueryContext) null);
+	}
+
+	@Override
+	public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls,
+			DataAdapterExecutionContext context) throws Exception {
+		return executeDsl(queryJson, sessionId, mode, generatedMqls,
+				context == null ? null : AdapterQueryContext.forRouterContext(context));
+	}
+
+	String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls,
+			AdapterQueryContext queryContext) throws Exception {
 		JSONArray elements = JSON.parseArray(queryJson);
 		JSONArray merged = new JSONArray();
 		for (int i = 0; i < elements.size(); i++) {
 			JSONObject element = elements.getJSONObject(i);
 			String sourceId = singleSourceOf(element, "[" + i + "]");
+			AdapterQueryContext leafContext = queryContext == null
+					? null
+					: queryContext.withAdapterType(definition.source(sourceId).getAdapterType());
 			String result = DslAdapterExecution.execute(delegate(sourceId),
 					JSONArray.of(withPhysicalEdgeNames(element)).toJSONString(Feature.WriteMapNullValue),
-					sessionId, mode, generatedMqls);
+					sessionId, mode, generatedMqls, leafContext);
 			if (result != null && !result.isBlank()) {
 				merged.addAll(JSON.parseArray(result));
 			}

@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.identity.spi;
 
 import java.net.URI;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,7 +52,44 @@ public interface IdentityPlugin {
     record CompleteRequest(URI callbackUri, Map<String, List<String>> parameters,
             Map<String, String> protocolState) {}
 
-    record RedirectIdentity(VerifiedExternalIdentity identity, String domainHint) {}
+    /**
+     * One optional upstream API credential minted during redirect login for an explicitly authorized
+     * downstream target service. Never exposed to browsers or default debug output.
+     */
+    record UpstreamCredential(String target, String token, Instant expiresAt) {
+        public UpstreamCredential {
+            if (target == null || target.isBlank()) {
+                throw new IllegalArgumentException("Upstream credential target is required");
+            }
+            if (token == null || token.isBlank()) {
+                throw new IllegalArgumentException("Upstream credential token is required");
+            }
+            target = target.trim();
+        }
+
+        @Override
+        public String toString() {
+            return "UpstreamCredential[target=" + target + ", token=[REDACTED], expiresAt=" + expiresAt + "]";
+        }
+    }
+
+    record RedirectIdentity(VerifiedExternalIdentity identity, String domainHint,
+            List<UpstreamCredential> upstreamCredentials) {
+        public RedirectIdentity(VerifiedExternalIdentity identity, String domainHint) {
+            this(identity, domainHint, List.of());
+        }
+
+        public RedirectIdentity {
+            upstreamCredentials = upstreamCredentials == null ? List.of() : List.copyOf(upstreamCredentials);
+        }
+
+        @Override
+        public String toString() {
+            return "RedirectIdentity[identity=" + identity + ", domainHint=" + domainHint
+                    + ", upstreamCredentialTargets="
+                    + upstreamCredentials.stream().map(UpstreamCredential::target).toList() + "]";
+        }
+    }
 
     @FunctionalInterface
     interface DirectoryHandler {
