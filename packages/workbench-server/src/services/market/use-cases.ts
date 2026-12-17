@@ -1,4 +1,7 @@
-import type { MarketApplyRequest, MarketDependencyConflictDetails, MarketOperationErrorResponse, MarketPackageInspection, MarketPreflightResponse } from "@ontomato/contracts/market";
+import type {
+  MarketApplyRequest, MarketDependencyConflictDetails, MarketInstallation, MarketOperationErrorResponse,
+  MarketPackageInspection, MarketPreflightResponse,
+} from "@ontomato/contracts/market";
 import { readBuildInfo } from "../../content/build-info";
 import { normalizeErrorBody } from "../../utils/error-normalizer";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
@@ -8,8 +11,8 @@ import { componentPackageMarketOwner } from "../component-packages/market-owner"
 import { skillMarketOwner } from "../skills/market-owner";
 import { readFirstPublicationOptions } from "../product-governance/authorization";
 import { MarketApplyFailure, MarketInstaller } from "./installer";
-import { javaMarketInstallations, readMarketAccess } from "./installation-store";
-import { dataAdapterMarketOwner, identityPluginMarketOwner, readJavaPluginRuntimes } from "./java-plugin-owners";
+import { javaMarketInstallations, readMarketAccess, type MarketInstallationStore } from "./installation-store";
+import { dataAdapterMarketOwner, identityPluginMarketOwner, readJavaPluginDiskAndRuntime } from "./java-plugin-owners";
 import { marketText } from "./text";
 import { describeMarketPrepare, marketDraftRequest, selectedMarketRoot } from "./panel-forms";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
@@ -21,6 +24,51 @@ import {
 } from "./manifest";
 import type { MarketOwner } from "./owners";
 
+function isJavaPluginInstallation(installation: Pick<MarketInstallation, "id">): boolean {
+  const kind = marketKindOf(installation.id);
+  return kind === "identity-plugin" || kind === "data-adapter";
+}
+
+export function mergeDeploymentInstallations(
+  dbInstallations: readonly MarketInstallation[],
+  diskInstallations: readonly MarketInstallation[],
+): MarketInstallation[] {
+  return [
+    ...dbInstallations.filter(item => !isJavaPluginInstallation(item)),
+    ...diskInstallations,
+  ].sort((left, right) => left.id.localeCompare(right.id) || left.instanceId.localeCompare(right.instanceId));
+}
+
+export const marketInstallations: MarketInstallationStore = {
+  async list(credentials) {
+    const result = await javaMarketInstallations.list(credentials);
+    if (result.scope.kind !== "deployment") return result;
+    const disk = await readJavaPluginDiskAndRuntime(credentials);
+    return {
+      scope: result.scope,
+      installations: mergeDeploymentInstallations(result.installations, disk.installations),
+    };
+  },
+  async get(credentials, instanceId) {
+    try {
+      return await javaMarketInstallations.get(credentials, instanceId);
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 404) throw error;
+      let disk;
+      try {
+        disk = await readJavaPluginDiskAndRuntime(credentials);
+      } catch {
+        throw error;
+      }
+      const found = disk.installations.find(item => item.instanceId === instanceId);
+      if (found) return found;
+      throw error;
+    }
+  },
+  save: javaMarketInstallations.save,
+  delete: javaMarketInstallations.delete,
+};
+
 const marketOwners = new Map<MarketKind, MarketOwner>([
   ["application", applicationMarketOwner],
   ["component-package", componentPackageMarketOwner],
@@ -28,7 +76,7 @@ const marketOwners = new Map<MarketKind, MarketOwner>([
   ["identity-plugin", identityPluginMarketOwner],
   ["data-adapter", dataAdapterMarketOwner],
 ]);
-export const marketInstaller = new MarketInstaller(marketOwners, javaMarketInstallations, () => readBuildInfo().version);
+export const marketInstaller = new MarketInstaller(marketOwners, marketInstallations, () => readBuildInfo().version);
 
 export function hasMarketOwner(kind: MarketKind): boolean {
   return marketOwners.has(kind);
@@ -48,7 +96,16 @@ export async function readMarketInventory(credentials: AssistantCredentials) {
   const firstPublicationOptions = access.scope.kind === "domain" && access.canChange
     ? await readFirstPublicationOptions(credentials)
     : null;
-  return { ...access, firstPublicationOptions };
+  if (!access.canRead || access.scope.kind !== "deployment" || access.installations === null) {
+    return { ...access, firstPublicationOptions };
+  }
+  const disk = await readJavaPluginDiskAndRuntime(credentials);
+  return {
+    ...access,
+    installations: mergeDeploymentInstallations(access.installations, disk.installations),
+    firstPublicationOptions,
+    pluginRuntime: disk.pluginRuntime,
+  };
 }
 
 function isBackendUnavailableForDeploymentInventory(error: unknown): boolean {
@@ -62,9 +119,8 @@ export async function readDeploymentMarketInventory(
   credentials: AssistantCredentials,
   options: { deploymentAuthorized?: boolean } = {},
 ) {
-  let inventory: Awaited<ReturnType<typeof readMarketInventory>>;
   try {
-    inventory = await readMarketInventory(credentials);
+    return await readMarketInventory(credentials);
   } catch (error) {
     if (
       options.deploymentAuthorized === true
@@ -87,11 +143,6 @@ export async function readDeploymentMarketInventory(
     }
     throw error;
   }
-  if (!inventory.canRead || inventory.scope.kind !== "deployment" || inventory.installations === null) {
-    return inventory;
-  }
-  const pluginRuntime = await readJavaPluginRuntimes(credentials, inventory.installations);
-  return { ...inventory, pluginRuntime };
 }
 
 export const marketChangeRefusal = { reason: "Market changes require market.change" };
@@ -100,6 +151,13 @@ export const marketReadRefusal = { reason: "Market catalog requires market.read"
 export async function marketReaderAccess(credentials: AssistantCredentials) {
   const access = await readMarketAccess(credentials);
   if (!access.canRead) throw new HttpError(403, marketReadRefusal.reason, "MANAGEMENT_FORBIDDEN");
+  if (access.scope.kind === "deployment" && access.installations !== null) {
+    const disk = await readJavaPluginDiskAndRuntime(credentials);
+    return {
+      ...access,
+      installations: mergeDeploymentInstallations(access.installations, disk.installations),
+    };
+  }
   return access;
 }
 
@@ -225,7 +283,7 @@ export async function prepareMarketForm(caller: MarketCaller, selection: {
   let candidates: readonly MarketPackage[];
   let problem: string | undefined;
   if (instanceId) {
-    const previous = await javaMarketInstallations.get(actor.credentials, instanceId);
+    const previous = await marketInstallations.get(actor.credentials, instanceId);
     previousInputs = previous.inputs;
     const matching = packages.filter(pack => pack.manifest.id === previous.id);
     if (matching.length === 1) {

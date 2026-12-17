@@ -24,11 +24,14 @@ import {
   JAVA_IDENTITY_SPI_RESOURCE,
   parseJarManifest,
 } from "../java-plugin-package";
+import { z } from "zod";
+import { diskPluginInstanceId } from "../disk-plugin-id";
 import {
   dataAdapterMarketOwner,
   identityPluginMarketOwner,
-  preflightAdoptJavaPlugin,
+  readJavaPluginDiskAndRuntime,
   readJavaPluginRuntimes,
+  synthesizeDiskPluginInstallation,
 } from "../java-plugin-owners";
 import { stageMarketSource } from "../publishing";
 import { runPlatformUpgradePreflight } from "../upgrade-preflight";
@@ -470,9 +473,14 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
     })).rejects.toThrow(/Incompatible adapter API version/);
   });
 
-  it("enforces deployment-only scope on both Java plugin owners and merges live runtime facts", async () => {
+  it("enforces deployment-only scope on both Java plugin owners, generates deterministic UUIDv5 IDs, and synthesizes disk installations", async () => {
     const ldap = buildIdentityPluginMarketZip();
     const dm = buildDataAdapterMarketZip();
+
+    expect(z.string().uuid().parse(diskPluginInstanceId("identity-plugin", "standard-ldap")))
+      .toBe(diskPluginInstanceId("identity-plugin", "standard-ldap"));
+    expect(diskPluginInstanceId("identity-plugin", "dm"))
+      .not.toBe(diskPluginInstanceId("data-adapter", "dm"));
 
     await expect(identityPluginMarketOwner.preflight({
       actor: { ...deploymentActor, scope: { kind: "domain", domainId: "domain-a" } },
@@ -490,372 +498,227 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
 
     mocks.postStorage.mockImplementation(async (_op: string, endpoint: string) => {
       if (endpoint === JAVA_IDENTITY_PLUGIN_MARKET_PATHS.runtime) {
-        return { expectedApiVersion: 1, plugins: [] };
+        return {
+          expectedApiVersion: 1,
+          plugins: [{
+            kind: "identity-plugin",
+            pluginId: "standard-ldap",
+            runtimeStatus: "loaded",
+            declaredApiVersion: "1",
+            expectedApiVersion: 1,
+            pendingStatus: "active",
+            diskPresent: true,
+            diskMarketId: ldap.pack.manifest.id,
+            diskTitle: "Standard LDAP",
+            diskVersion: "1.0.0",
+            diskPlatformRange: "^5.0.0",
+            diskSourceLevel: "public",
+            diskChecksum: ldap.pack.manifest.checksum,
+            restartRequired: false,
+          }],
+        };
       }
       if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.runtime) {
         return { expectedApiVersion: 1, builtInTypes: ["multi", "postgresql"], plugins: [] };
       }
       throw new Error(`Unexpected postStorage call: ${endpoint}`);
     });
-    expect(await readJavaPluginRuntimes(superCredentials, [])).toEqual({ readable: true, plugins: [] });
-
-    mocks.postStorage.mockRejectedValue(new HttpError(503, "data-engine unavailable", "BACKEND_UNAVAILABLE"));
-    const installed: MarketInstallation[] = [{
-      instanceId: "33333333-3333-4333-8333-333333333333",
-      id: dm.pack.manifest.id,
-      title: "Dameng Data Adapter",
-      version: "1.0.0",
-      platformRange: "^5.0.0",
-      checksum: dm.pack.manifest.checksum,
-      sourceLevel: "public",
-      acquisition: "file",
-      scope: { kind: "deployment" },
-      inputs: {},
-      products: [{ kind: "DATA_ADAPTER", id: "dm", version: "1.0.0", ownership: "installed" }],
-      grants: [],
-    }];
-    const unavailable = await readJavaPluginRuntimes(superCredentials, installed);
-    expect(unavailable.readable).toBe(false);
-    expect(unavailable.plugins).toEqual([
+    const snapshot = await readJavaPluginDiskAndRuntime(superCredentials);
+    expect(snapshot.pluginRuntime.readable).toBe(true);
+    expect(snapshot.installations).toEqual([
       expect.objectContaining({
-        kind: "data-adapter",
-        pluginId: "dm",
-        instanceId: "33333333-3333-4333-8333-333333333333",
-        runtimeStatus: "unavailable",
-        pendingStatus: null,
-      }),
-    ]);
-  });
-
-  it("evaluates identity-plugin and data-adapter SPI and runtime facts in platform upgrade preflight", async () => {
-    const ldapV1 = buildIdentityPluginMarketZip({ version: "1.0.0", platformRange: "^5.0.0" });
-    const dmV1 = buildDataAdapterMarketZip({ version: "1.0.0", platformRange: "^5.0.0" });
-    const badSpiId = "example:identity-plugin:legacy-cas";
-    const installations: MarketInstallation[] = [
-      {
-        instanceId: "11111111-1111-4111-8111-111111111111",
-        id: ldapV1.pack.manifest.id,
+        instanceId: diskPluginInstanceId("identity-plugin", "standard-ldap"),
+        id: ldap.pack.manifest.id,
         title: "Standard LDAP",
         version: "1.0.0",
         platformRange: "^5.0.0",
+        sourceLevel: "public",
+        products: [{ kind: "identity-plugin", id: "standard-ldap", version: "1.0.0", ownership: "installed" }],
+      }),
+    ]);
+    expect(synthesizeDiskPluginInstallation({
+      kind: "data-adapter", pluginId: "manual", runtimeStatus: "loaded", expectedApiVersion: 1,
+      pendingStatus: "active", diskPresent: true, restartRequired: false,
+    })).toBeUndefined();
+
+    mocks.postStorage.mockRejectedValue(new HttpError(503, "data-engine unavailable", "BACKEND_UNAVAILABLE"));
+    const unavailable = await readJavaPluginRuntimes(superCredentials);
+    expect(unavailable.readable).toBe(false);
+    expect(unavailable.plugins).toEqual([]);
+  });
+
+  it("evaluates identity-plugin and data-adapter SPI and runtime facts in platform upgrade preflight", async () => {
+    const ldapV1 = buildIdentityPluginMarketZip({ version: "1.0.0", platformRange: ">=5.0.0 <7.0.0" });
+    const dmV1 = buildDataAdapterMarketZip({ version: "1.0.0", platformRange: ">=5.0.0 <7.0.0" });
+    const badSpiId = "example:identity-plugin:legacy-cas";
+    const ldapInstanceId = diskPluginInstanceId("identity-plugin", "standard-ldap");
+    const dmInstanceId = diskPluginInstanceId("data-adapter", "dm");
+    const badSpiInstanceId = diskPluginInstanceId("identity-plugin", "legacy-cas");
+    const diskInstallations: MarketInstallation[] = [
+      {
+        instanceId: ldapInstanceId,
+        id: ldapV1.pack.manifest.id,
+        title: "Standard LDAP",
+        version: "1.0.0",
+        platformRange: ">=5.0.0 <7.0.0",
         checksum: ldapV1.pack.manifest.checksum,
         sourceLevel: "public",
-        acquisition: "file",
+        acquisition: "source",
         scope: { kind: "deployment" },
         inputs: {},
-        products: [{ kind: "IDENTITY_PLUGIN", id: "standard-ldap", version: "1.0.0", ownership: "installed" }],
+        products: [{ kind: "identity-plugin", id: "standard-ldap", version: "1.0.0", ownership: "installed" }],
         grants: [],
       },
       {
-        instanceId: "22222222-2222-4222-8222-222222222222",
+        instanceId: dmInstanceId,
         id: dmV1.pack.manifest.id,
         title: "Dameng Adapter",
         version: "1.0.0",
-        platformRange: "^5.0.0",
+        platformRange: ">=5.0.0 <7.0.0",
         checksum: dmV1.pack.manifest.checksum,
         sourceLevel: "public",
-        acquisition: "file",
+        acquisition: "source",
         scope: { kind: "deployment" },
         inputs: {},
-        products: [
-          { kind: "DATA_ADAPTER", id: "dm", version: "1.0.0", ownership: "installed" },
-          { kind: "DATA_ADAPTER_TYPE", id: "dm", version: "1.0.0", ownership: "installed" },
-        ],
+        products: [{ kind: "data-adapter", id: "dm", version: "1.0.0", ownership: "installed" }],
         grants: [],
       },
       {
-        instanceId: "33333333-3333-4333-8333-333333333333",
+        instanceId: badSpiInstanceId,
         id: badSpiId,
         title: "Legacy CAS",
         version: "1.0.0",
-        platformRange: "^5.0.0",
+        platformRange: ">=5.0.0 <7.0.0",
         checksum: `sha256:${"b".repeat(64)}`,
         sourceLevel: "public",
-        acquisition: "file",
+        acquisition: "source",
         scope: { kind: "deployment" },
         inputs: {},
-        products: [{ kind: "IDENTITY_PLUGIN", id: "legacy-cas", version: "1.0.0", ownership: "installed" }],
+        products: [{ kind: "identity-plugin", id: "legacy-cas", version: "1.0.0", ownership: "installed" }],
         grants: [],
       },
     ];
 
-    // 1. Same core platform (5.1.0 -> 5.1.0): loaded+active => compatible; pending_replace => candidate_unconfirmed; SPI mismatch => platform_incompatible
-    const sameCore = await runPlatformUpgradePreflight(
+    const emptyDbInventory = async () => ({
+      scope: { kind: "deployment" as const },
+      installations: [],
+      deploymentDependencies: [],
+    });
+
+    // 1. Target SPI provided: matching SPI => compatible, mismatched SPI => platform_incompatible
+    const withTargetSpi = await runPlatformUpgradePreflight(
       superCredentials,
-      { targetRelease: "v5.1.0", targetVersion: "5.1.0", targetBuiltins: { builtins: [] } },
+      {
+        targetRelease: "v5.1.0",
+        targetVersion: "5.1.0",
+        targetBuiltins: { builtins: [], targetPluginSpi: { identityApiVersion: 1, adapterApiVersion: 1 } },
+      },
       [],
       {
         currentVersion: () => "5.1.0",
-        readInventory: async () => ({
-          scope: { kind: "deployment" },
-          installations,
-          deploymentDependencies: [],
-        }),
-        readPluginRuntime: async () => ({
-          readable: true,
-          plugins: [
-            {
-              kind: "identity-plugin",
-              pluginId: "standard-ldap",
-              instanceId: installations[0]!.instanceId,
-              runtimeStatus: "loaded",
-              loadedVersion: "1.0.0",
-              loadedChecksum: installations[0]!.checksum,
-              declaredApiVersion: "1",
-              expectedApiVersion: 1,
-              pendingStatus: "active",
-              diskPresent: true,
-              diskChecksum: installations[0]!.checksum,
-              restartRequired: false,
-            },
-            {
-              kind: "data-adapter",
-              pluginId: "dm",
-              instanceId: installations[1]!.instanceId,
-              runtimeStatus: "loaded",
-              loadedVersion: "1.0.0",
-              loadedChecksum: installations[1]!.checksum,
-              declaredApiVersion: "1",
-              expectedApiVersion: 1,
-              pendingStatus: "pending_replace",
-              diskPresent: true,
-              diskChecksum: installations[1]!.checksum,
-              restartRequired: true,
-            },
-            {
-              kind: "identity-plugin",
-              pluginId: "legacy-cas",
-              instanceId: installations[2]!.instanceId,
-              runtimeStatus: "failed",
-              declaredApiVersion: "2",
-              expectedApiVersion: 1,
-              failureReason: "Incompatible identity API version: plugin declares 2, expected 1",
-              pendingStatus: "active",
-              diskPresent: true,
-              diskChecksum: installations[2]!.checksum,
-              restartRequired: false,
-            },
-          ],
+        readInventory: emptyDbInventory,
+        readDiskPlugins: async () => ({
+          installations: diskInstallations,
+          pluginRuntime: {
+            readable: true,
+            plugins: [
+              {
+                kind: "identity-plugin", pluginId: "standard-ldap", instanceId: ldapInstanceId,
+                runtimeStatus: "loaded", declaredApiVersion: "1", expectedApiVersion: 1,
+                pendingStatus: "active", diskPresent: true, restartRequired: false, restartService: "data-engine",
+              },
+              {
+                kind: "data-adapter", pluginId: "dm", instanceId: dmInstanceId,
+                runtimeStatus: "loaded", declaredApiVersion: "1", expectedApiVersion: 1,
+                pendingStatus: "active", diskPresent: true, restartRequired: false, restartService: "data-engine",
+              },
+              {
+                kind: "identity-plugin", pluginId: "legacy-cas", instanceId: badSpiInstanceId,
+                runtimeStatus: "failed", declaredApiVersion: "2", expectedApiVersion: 1,
+                failureReason: "Incompatible identity API version: plugin declares 2, expected 1",
+                pendingStatus: "active", diskPresent: true, restartRequired: false, restartService: "data-engine",
+              },
+            ],
+          },
         }),
         sourceDeps: { env: {} },
       },
     );
-    expect(marketPlatformUpgradePreflightResponseSchema.parse(sameCore)).toEqual(sameCore);
-    const sameById = new Map(sameCore.rows.map(row => [row.id, row]));
-    expect(sameById.get(ldapV1.pack.manifest.id)).toMatchObject({ verdict: "compatible", unconfirmedFacts: [] });
-    expect(sameById.get(dmV1.pack.manifest.id)).toMatchObject({ verdict: "candidate_unconfirmed", unconfirmedFacts: ["runtime_facts"] });
-    expect(sameById.get(badSpiId)).toMatchObject({ verdict: "platform_incompatible" });
+    expect(marketPlatformUpgradePreflightResponseSchema.parse(withTargetSpi)).toEqual(withTargetSpi);
+    const byId = new Map(withTargetSpi.rows.map(row => [row.id, row]));
+    expect(byId.get(ldapV1.pack.manifest.id)).toMatchObject({ verdict: "compatible", unconfirmedFacts: [] });
+    expect(byId.get(dmV1.pack.manifest.id)).toMatchObject({ verdict: "compatible", unconfirmedFacts: [] });
+    expect(byId.get(badSpiId)).toMatchObject({ verdict: "platform_incompatible" });
 
-    // 2. Cross-version upgrade (5.1.0 -> 6.0.0): honestly reports owner_spi + runtime_facts unconfirmed
-    const crossVersion = await runPlatformUpgradePreflight(
+    // 2. Missing targetPluginSpi => candidate_unconfirmed with ["owner_spi"]
+    const missingSpi = await runPlatformUpgradePreflight(
       superCredentials,
       { targetRelease: "v6.0.0", targetVersion: "6.0.0", targetBuiltins: { builtins: [] } },
       [],
       {
         currentVersion: () => "5.1.0",
-        readInventory: async () => ({
-          scope: { kind: "deployment" },
-          installations: [{ ...installations[0]!, platformRange: ">=5.0.0 <7.0.0" }],
-          deploymentDependencies: [],
+        readInventory: emptyDbInventory,
+        readDiskPlugins: async () => ({
+          installations: [diskInstallations[0]!],
+          pluginRuntime: {
+            readable: true,
+            plugins: [{
+              kind: "identity-plugin", pluginId: "standard-ldap", instanceId: ldapInstanceId,
+              runtimeStatus: "loaded", declaredApiVersion: "1", expectedApiVersion: 1,
+              pendingStatus: "active", diskPresent: true, restartRequired: false, restartService: "data-engine",
+            }],
+          },
         }),
-        readPluginRuntime: async () => ({ readable: true, plugins: [] }),
         sourceDeps: { env: {} },
       },
     );
-    expect(crossVersion.rows[0]).toMatchObject({
-      verdict: "candidate_unconfirmed",
-      unconfirmedFacts: ["owner_spi", "runtime_facts"],
-    });
+    expect(missingSpi.rows[0]).toMatchObject({ verdict: "candidate_unconfirmed", unconfirmedFacts: ["owner_spi"] });
 
-    // 3. P1-8: Same core WITH originalPack supplied, but missing directory, drifted checksum, or unreadable runtime
-    // MUST NEVER report compatible!
-    const missingDirSameCore = await runPlatformUpgradePreflight(
+    // 3. Unreadable runtime => candidate_unconfirmed with ["runtime_facts"]
+    const unreadableRuntime = await runPlatformUpgradePreflight(
       superCredentials,
-      { targetRelease: "v5.1.0", targetVersion: "5.1.0", targetBuiltins: { builtins: [] } },
-      [ldapV1.bytes],
+      {
+        targetRelease: "v5.1.0",
+        targetVersion: "5.1.0",
+        targetBuiltins: { builtins: [] },
+        targetPluginSpi: { identityApiVersion: 1 },
+      },
+      [],
       {
         currentVersion: () => "5.1.0",
-        readInventory: async () => ({
-          scope: { kind: "deployment" },
-          installations: [installations[0]!],
-          deploymentDependencies: [],
-        }),
-        readPluginRuntime: async () => ({
-          readable: true,
-          plugins: [{
-            kind: "identity-plugin",
-            pluginId: "standard-ldap",
-            instanceId: installations[0]!.instanceId,
-            runtimeStatus: "not_found",
-            pendingStatus: "active",
-            diskPresent: false,
-            restartRequired: false,
-          }],
+        readInventory: emptyDbInventory,
+        readDiskPlugins: async () => ({
+          installations: [diskInstallations[0]!],
+          pluginRuntime: { readable: false, error: "data-engine unreachable", plugins: [] },
         }),
         sourceDeps: { env: {} },
       },
     );
-    expect(missingDirSameCore.rows[0]).toMatchObject({
-      verdict: "candidate_unconfirmed",
-      unconfirmedFacts: ["runtime_facts"],
-    });
+    expect(unreadableRuntime.rows[0]).toMatchObject({ verdict: "candidate_unconfirmed", unconfirmedFacts: ["runtime_facts"] });
 
-    const unreadableRuntimeSameCore = await runPlatformUpgradePreflight(
-      superCredentials,
-      { targetRelease: "v5.1.0", targetVersion: "5.1.0", targetBuiltins: { builtins: [] } },
-      [ldapV1.bytes],
-      {
-        currentVersion: () => "5.1.0",
-        readInventory: async () => ({
-          scope: { kind: "deployment" },
-          installations: [installations[0]!],
-          deploymentDependencies: [],
-        }),
-        readPluginRuntime: async () => ({
-          readable: false,
-          error: "data-engine unreachable",
-          plugins: [{
-            kind: "identity-plugin",
-            pluginId: "standard-ldap",
-            instanceId: installations[0]!.instanceId,
-            runtimeStatus: "unavailable",
-            pendingStatus: null,
-            restartRequired: false,
-          }],
-        }),
-        sourceDeps: { env: {} },
-      },
-    );
-    expect(unreadableRuntimeSameCore.rows[0]).toMatchObject({
-      verdict: "candidate_unconfirmed",
-      unconfirmedFacts: ["runtime_facts"],
-    });
-
-    const driftedDigestSameCore = await runPlatformUpgradePreflight(
-      superCredentials,
-      { targetRelease: "v5.1.0", targetVersion: "5.1.0", targetBuiltins: { builtins: [] } },
-      [ldapV1.bytes],
-      {
-        currentVersion: () => "5.1.0",
-        readInventory: async () => ({
-          scope: { kind: "deployment" },
-          installations: [installations[0]!],
-          deploymentDependencies: [],
-        }),
-        readPluginRuntime: async () => ({
-          readable: true,
-          plugins: [{
-            kind: "identity-plugin",
-            pluginId: "standard-ldap",
-            instanceId: installations[0]!.instanceId,
-            runtimeStatus: "loaded",
-            loadedVersion: "1.0.0",
-            loadedChecksum: `sha256:${"f".repeat(64)}`,
-            declaredApiVersion: "1",
-            expectedApiVersion: 1,
-            pendingStatus: "active",
-            diskPresent: true,
-            diskChecksum: `sha256:${"f".repeat(64)}`,
-            restartRequired: false,
-          }],
-        }),
-        sourceDeps: { env: {} },
-      },
-    );
-    expect(driftedDigestSameCore.rows[0]).toMatchObject({
-      verdict: "candidate_unconfirmed",
-      unconfirmedFacts: ["runtime_facts"],
-    });
-
-    // 4. P1-8: Multi-JAR data-adapter with one incompatible JAR (a-bad.jar v2, b-good.jar v1) MUST be flagged platform_incompatible
-    const mixedBadJar = buildJar({
-      manifestLines: [`${JAVA_ADAPTER_MANIFEST_HEADER}: 2`],
-      spiResource: JAVA_ADAPTER_SPI_RESOURCE,
-      providers: ["com.example.mix.BadSpi"],
-    });
-    const mixedGoodJar = buildJar({
-      manifestLines: [`${JAVA_ADAPTER_MANIFEST_HEADER}: 1`],
-      spiResource: JAVA_ADAPTER_SPI_RESOURCE,
-      providers: ["com.example.mix.GoodSpi"],
-    });
-    const mixedBytes = createMarketPackage(new Map([
-      ["a-bad.jar", mixedBadJar],
-      ["b-good.jar", mixedGoodJar],
-    ]), {
-      id: "example:data-adapter:mixed",
-      kind: "data-adapter",
-      version: "1.0.0",
-      platformRange: "^5.0.0",
-      title: "Mixed Adapter",
-      description: "One bad JAR and one good JAR",
-      provides: ["mixed-a", "mixed-b"],
-      inputs: [],
-      maintainer,
-    }, "public");
-    const mixedPack = readMarketPackage(mixedBytes);
-    const mixedPreflight = await runPlatformUpgradePreflight(
-      superCredentials,
-      { targetRelease: "v5.1.0", targetVersion: "5.1.0", targetBuiltins: { builtins: [] } },
-      [mixedBytes],
-      {
-        currentVersion: () => "5.1.0",
-        readInventory: async () => ({
-          scope: { kind: "deployment" },
-          installations: [{
-            instanceId: "44444444-4444-4444-8444-444444444444",
-            id: mixedPack.manifest.id,
-            title: "Mixed Adapter",
-            version: "1.0.0",
-            platformRange: "^5.0.0",
-            checksum: mixedPack.manifest.checksum,
-            sourceLevel: "public",
-            acquisition: "file",
-            scope: { kind: "deployment" },
-            inputs: {},
-            products: [{ kind: "DATA_ADAPTER", id: "mixed", version: "1.0.0", ownership: "installed" }],
-            grants: [],
-          }],
-          deploymentDependencies: [],
-        }),
-        readPluginRuntime: async () => ({ readable: true, plugins: [] }),
-        sourceDeps: { env: {} },
-      },
-    );
-    expect(mixedPreflight.rows[0]).toMatchObject({ verdict: "platform_incompatible" });
-
-    // 5. P1-8: Explicit targetPluginSpi detects cross-version SPI incompatibility cleanly
+    // 4. Explicit top-level targetPluginSpi overrides and detects cross-version SPI incompatibility
     const targetSpiBump = await runPlatformUpgradePreflight(
       superCredentials,
       {
         targetRelease: "v6.0.0",
         targetVersion: "6.0.0",
-        targetBuiltins: { builtins: [] },
+        targetBuiltins: { builtins: [], targetPluginSpi: { identityApiVersion: 1 } },
         targetPluginSpi: { identityApiVersion: 2 },
       },
       [],
       {
         currentVersion: () => "5.1.0",
-        readInventory: async () => ({
-          scope: { kind: "deployment" },
-          installations: [{ ...installations[0]!, platformRange: ">=5.0.0 <7.0.0" }],
-          deploymentDependencies: [],
-        }),
-        readPluginRuntime: async () => ({
-          readable: true,
-          plugins: [{
-            kind: "identity-plugin",
-            pluginId: "standard-ldap",
-            instanceId: installations[0]!.instanceId,
-            runtimeStatus: "loaded",
-            loadedVersion: "1.0.0",
-            loadedChecksum: installations[0]!.checksum,
-            declaredApiVersion: "1",
-            expectedApiVersion: 1,
-            pendingStatus: "active",
-            diskPresent: true,
-            diskChecksum: installations[0]!.checksum,
-            restartRequired: false,
-          }],
+        readInventory: emptyDbInventory,
+        readDiskPlugins: async () => ({
+          installations: [diskInstallations[0]!],
+          pluginRuntime: {
+            readable: true,
+            plugins: [{
+              kind: "identity-plugin", pluginId: "standard-ldap", instanceId: ldapInstanceId,
+              runtimeStatus: "loaded", declaredApiVersion: "1", expectedApiVersion: 1,
+              pendingStatus: "active", diskPresent: true, restartRequired: false, restartService: "data-engine",
+            }],
+          },
         }),
         sourceDeps: { env: {} },
       },
@@ -901,7 +764,7 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       grants: [],
     };
 
-    // 1. Data-adapter uninstall preflight (single with params + multi without params falling back to reference)
+    // 1. Data-adapter uninstall preflight (single and multi with structured params)
     mocks.postStorage.mockResolvedValueOnce({
       pluginDir: "dm",
       providerTypes: ["dm"],
@@ -918,6 +781,7 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
           message: "Domain 'domain-ops' multi-source data source 'erp' (ERP Primary) uses adapter type 'dm'.",
           reference: "domain-ops/multi/erp",
           resolution: "Delete, migrate, or reconfigure data source 'erp' in domain 'domain-ops' under Domain Settings -> Data Sources before uninstalling adapter type 'dm'.",
+          params: { mode: "multi", domainId: "domain-ops", sourceId: "erp", sourceLabel: "ERP Primary", adapterType: "dm", operation: "uninstall" },
         },
         {
           code: "CUSTOM_UNKNOWN_CODE",
@@ -1046,7 +910,7 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       return true;
     });
 
-    // 4. Identity-plugin uninstall preflight (password, redirect, directory with cron+domains, enabled, modified)
+    // 4. Identity-plugin uninstall preflight (password, redirect, directory with cron+domains, enabled)
     mocks.postStorage.mockResolvedValueOnce({
       pluginId: "standard-ldap",
       configuredInYaml: true,
@@ -1091,13 +955,6 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
           resolution: "Set enabled: false...",
           params: { pluginId: "standard-ldap", capability: "enabled", activeInMemory: "false" },
         },
-        {
-          code: "MARKET_DIRECTORY_MODIFIED",
-          message: "Live identity plugin directory 'standard-ldap' was modified outside the market.",
-          reference: "standard-ldap",
-          resolution: "Inspect identity-plugins/standard-ldap...",
-          params: { kind: "identity-plugin", pluginId: "standard-ldap", reason: "modified" },
-        },
       ],
       impacts: [],
     });
@@ -1110,44 +967,14 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       expect.stringContaining("单点跳转登录与回调（/sso/identity-plugins/standard-ldap/callback）"),
       expect.stringContaining("组织目录同步（cron: 0 0 * * * *, domain-a, domain-b）"),
       expect.stringContaining("处于启用状态"),
-      expect.stringContaining("身份插件目录“standard-ldap”"),
     ]);
     for (const issue of zhIdentityPreflight.issues) {
       expect(issue.message).not.toContain("Identity plugin 'standard-ldap'");
       expect(issue.resolution).not.toContain("Disable ");
       expect(issue.resolution).not.toContain("Set enabled: false");
-      expect(issue.resolution).not.toContain("Inspect ");
     }
 
-    // 5. Commit-time 409 MARKET_DIRECTORY_MODIFIED on identity plugin uninstall
-    mocks.postStorage.mockRejectedValueOnce(new BackendResponseError(409, JSON.stringify({
-      code: "MARKET_DIRECTORY_MODIFIED",
-      message: "Live identity plugin directory 'standard-ldap' was modified outside the market.",
-      issues: [
-        {
-          code: "MARKET_DIRECTORY_MODIFIED",
-          message: "Live identity plugin directory 'standard-ldap' was modified outside the market.",
-          reference: "standard-ldap",
-          resolution: "Inspect identity-plugins/standard-ldap...",
-          params: { kind: "identity-plugin", pluginId: "standard-ldap", reason: "modified" },
-        },
-      ],
-    })));
-    await expect(identityPluginMarketOwner.uninstall({
-      actor: zhActor,
-      installation: ldapInstallation,
-    })).rejects.toSatisfy((error: unknown) => {
-      expect(error).toBeInstanceOf(HttpError);
-      const httpErr = error as HttpError;
-      expect(httpErr.status).toBe(409);
-      expect(httpErr.code).toBe("MARKET_DIRECTORY_MODIFIED");
-      expect(httpErr.message).toContain("拒绝盲删");
-      const details = httpErr.details as { issues: Array<{ resolution?: string }> };
-      expect(details.issues[0]!.resolution).toContain("现场目录");
-      return true;
-    });
-
-    // 6. Uninstall guidance uses plugin-unload restart hint instead of adapter JDBC driver load copy
+    // 5. Uninstall guidance uses plugin-unload restart hint instead of adapter JDBC driver load copy
     mocks.postStorage.mockResolvedValueOnce({ deleted: true });
     const zhIdentityUninstall = await identityPluginMarketOwner.uninstall({
       actor: zhActor,
@@ -1173,7 +1000,7 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
     );
     expect(enAdapterUninstall.guidance?.restartHint).not.toContain("JDBC");
 
-    // 7. Preflight impacts for install/upgrade/uninstall/adopt are localized in zh-CN, and domainName takes precedence over domainId
+    // 6. Preflight impacts for install/upgrade/uninstall are localized in zh-CN, and domainName takes precedence over domainId
     const dmInstallPack = buildDataAdapterMarketZip({ pluginDir: "dm", version: "1.0.0", provides: ["dm"] });
     mocks.postStorage.mockResolvedValueOnce({
       pluginDir: "dm",
@@ -1189,12 +1016,6 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
         },
       ],
       impacts: [
-        {
-          code: "MARKET_LOCAL_REPLACE",
-          message: "Existing unmanaged data adapter directory 'dm' will be replaced.",
-          reference: "dm",
-          params: { kind: "data-adapter", pluginId: "dm" },
-        },
         {
           code: "DATA_ADAPTER_RESTART_REQUIRED",
           message: "Adapter files will be written to adapters/dm/. Restart data-engine...",
@@ -1212,13 +1033,9 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
     expect(zhDmInstall.issues[0]!.message).toContain("域“销售域”");
     expect(zhDmInstall.issues[0]!.resolution).toContain("域“销售域”");
     expect(zhDmInstall.impacts.map(i => i.message)).toEqual([
-      expect.stringContaining("现有未纳管的数据适配器目录“dm”将被替换"),
       expect.stringContaining("适配器文件将写入 adapters/dm/"),
     ]);
-    for (const impact of zhDmInstall.impacts) {
-      expect(impact.message).not.toContain("Existing unmanaged");
-      expect(impact.message).not.toContain("Adapter files will be written");
-    }
+    expect(zhDmInstall.impacts[0]!.message).not.toContain("Adapter files will be written");
 
     mocks.postStorage.mockResolvedValueOnce({
       pluginDir: "dm",
@@ -1250,12 +1067,6 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       issues: [],
       impacts: [
         {
-          code: "MARKET_LOCAL_REPLACE",
-          message: "Existing unmanaged identity plugin directory 'standard-ldap' will be replaced.",
-          reference: "standard-ldap",
-          params: { kind: "identity-plugin", pluginId: "standard-ldap" },
-        },
-        {
           code: "IDENTITY_PLUGIN_CONFIG_PRESERVED",
           message: "Existing identity-plugins.yaml entry for 'standard-ldap' will be preserved.",
           reference: "standard-ldap",
@@ -1276,7 +1087,6 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       available: [ldapInstallPack.pack.manifest],
     });
     expect(zhLdapInstall.impacts.map(i => i.message)).toEqual([
-      expect.stringContaining("现有未纳管的身份插件目录“standard-ldap”将被替换"),
       expect.stringContaining("已保留 identity-plugins.yaml 中“standard-ldap”的现有配置"),
       expect.stringContaining("插件文件将写入 identity-plugins/standard-ldap/"),
     ]);
@@ -1299,52 +1109,6 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
     });
     expect(zhLdapUninstall.impacts[0]!.message).toContain("将移除目录 identity-plugins/standard-ldap/");
     expect(zhLdapUninstall.impacts[0]!.message).not.toContain("will be removed");
-
-    mocks.postStorage.mockResolvedValueOnce({
-      asset: {
-        assetId: "dm",
-        label: "Dameng Data Adapter",
-        version: "1.0.0",
-        digest: dmInstallPack.pack.manifest.checksum,
-        members: ["dm"],
-        expectedApiVersion: 1,
-        spiCompatible: true,
-      },
-      issues: [],
-      impacts: [
-        {
-          code: "MARKET_ADOPT_READY",
-          message: "Matched live data adapter 'dm' with example:data-adapter:dm@1.0.0.",
-          reference: "dm",
-          params: { kind: "data-adapter", assetId: "dm", marketId: "example:data-adapter:dm", version: "1.0.0" },
-        },
-      ],
-    });
-    const zhDmAdopt = await preflightAdoptJavaPlugin(zhActor, "data-adapter", "dm", dmInstallPack.pack);
-    expect(zhDmAdopt.impacts[0]!.message).toContain("已核对现网数据适配器“dm”与制品 example:data-adapter:dm@1.0.0 一致");
-
-    mocks.postStorage.mockResolvedValueOnce({
-      asset: {
-        assetId: "standard-ldap",
-        label: "Standard LDAP",
-        version: "1.0.0",
-        digest: ldapInstallPack.pack.manifest.checksum,
-        members: ["password"],
-        expectedApiVersion: 1,
-        spiCompatible: true,
-      },
-      issues: [],
-      impacts: [
-        {
-          code: "MARKET_ADOPT_READY",
-          message: "Matched live identity plugin 'standard-ldap' with example:identity-plugin:standard-ldap@1.0.0.",
-          reference: "standard-ldap",
-          params: { kind: "identity-plugin", assetId: "standard-ldap", marketId: "example:identity-plugin:standard-ldap", version: "1.0.0" },
-        },
-      ],
-    });
-    const zhLdapAdopt = await preflightAdoptJavaPlugin(zhActor, "identity-plugin", "standard-ldap", ldapInstallPack.pack);
-    expect(zhLdapAdopt.impacts[0]!.message).toContain("已核对现网身份插件“standard-ldap”与制品 example:identity-plugin:standard-ldap@1.0.0 一致");
   });
 
   it("keeps all 8 locales in marketCatalogMessages aligned with identical keys and placeholders", () => {

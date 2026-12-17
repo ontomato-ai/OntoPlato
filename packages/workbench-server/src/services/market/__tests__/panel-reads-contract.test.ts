@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ZodError } from "zod";
 import { MARKET, type MarketInstallation } from "@ontomato/contracts/market";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { panelReadParameterSchemas, type PanelRecord, type PanelRecordQuery } from "@ontomato/contracts/panel-projection";
@@ -350,58 +349,6 @@ describe("platform:Market read-owner response contract validation", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("validates platform:Market.adoptable as panelRecordQuery for kind='all', specific kinds, and empty results", async () => {
-    // Regression guard: adoptable must declare panelRecordQuery (matching marketAdoptableRows), not panelRecordList.
-    expect(platformObjectTypes[MARKET]!.reads!.adoptable!.result).toBe("panelRecordQuery");
-
-    const allResult = await executeValidatedMarketRead({ method: "adoptable", params: { kind: "all" } });
-    expect(allResult.resultShapeId).toBe("panelRecordQuery");
-    expect(allResult.response.status).toBe("ready");
-    const allQuery = (allResult.response as Extract<ProductPanelReadResponse, { status: "ready" }>).value as PanelRecordQuery;
-    expect(allQuery.total).toBe(3);
-    expect(allQuery.rows.map(row => row.primaryKey)).toEqual([
-      "application:local-app",
-      "component-package:@tenant/charts",
-      "skill:local-skill",
-    ]);
-
-    // Proves the pre-fix panelRecordList shape rejects the exact adoptable payload with ZodError
-    // (which runtime translates to PANEL_READ_OWNER_RESPONSE_INVALID).
-    expect(() => projectionDataReadOutcome(platformReadResultShapes.get("panelRecordList")!, allResult.payload)).toThrow(ZodError);
-
-    const omittedKind = await executeValidatedMarketRead({ method: "adoptable" });
-    expect(omittedKind.response.status).toBe("ready");
-    expect(((omittedKind.response as Extract<ProductPanelReadResponse, { status: "ready" }>).value as PanelRecordQuery).total).toBe(3);
-
-    const compOnly = await executeValidatedMarketRead({ method: "adoptable", params: { kind: "component-package" } });
-    expect(compOnly.response.status).toBe("ready");
-    const compQuery = (compOnly.response as Extract<ProductPanelReadResponse, { status: "ready" }>).value as PanelRecordQuery;
-    expect(compQuery.rows.map(row => row.primaryKey)).toEqual(["component-package:@tenant/charts"]);
-    expect(compQuery.rows[0]!.fields).toMatchObject({
-      kind: "component-package",
-      assetId: "@tenant/charts",
-      version: "1.2.0",
-      members: ["@tenant/charts:BarChart"],
-      canChange: true,
-    });
-
-    const skillOnly = await executeValidatedMarketRead({ method: "adoptable", params: { kind: "skill" } });
-    expect(skillOnly.response.status).toBe("ready");
-    const skillQuery = (skillOnly.response as Extract<ProductPanelReadResponse, { status: "ready" }>).value as PanelRecordQuery;
-    expect(skillQuery.rows.map(row => row.primaryKey)).toEqual(["skill:local-skill"]);
-    expect(skillQuery.rows[0]!.fields).toMatchObject({ kind: "skill", assetId: "local-skill", revision: 3 });
-
-    const appOnly = await executeValidatedMarketRead({ method: "adoptable", params: { kind: "application" } });
-    expect(appOnly.response.status).toBe("ready");
-    const appQuery = (appOnly.response as Extract<ProductPanelReadResponse, { status: "ready" }>).value as PanelRecordQuery;
-    expect(appQuery.rows.map(row => row.primaryKey)).toEqual(["application:local-app"]);
-
-    // Empty adoptable list still conforms to panelRecordQuery.
-    vi.spyOn(domainComponentRead, "listDomainComponentPackages").mockResolvedValueOnce([]);
-    const emptyComp = await executeValidatedMarketRead({ method: "adoptable", params: { kind: "component-package" } });
-    expect(emptyComp.response).toEqual({ status: "ready", value: { rows: [], total: 0 } });
-  });
-
   it("validates every declared platform:Market read and platform:Application.marketExport through runtime read-owner schemas", async () => {
     const validatedMarketMethods: string[] = [];
     const runMarket = async (method: string, options: { primaryKey?: string; params?: Record<string, unknown> } = {}) => {
@@ -483,41 +430,6 @@ describe("platform:Market read-owner response contract validation", () => {
     expect(uninstallPreflight.response.status).toBe("ready");
     expect(((uninstallPreflight.response as Extract<ProductPanelReadResponse, { status: "ready" }>).value as PanelRecordQuery).rows.length)
       .toBeGreaterThan(0);
-
-    const adoptable = await runMarket("adoptable", { params: { kind: "all" } });
-    expect(adoptable.resultShapeId).toBe("panelRecordQuery");
-    expect(adoptable.response.status).toBe("ready");
-
-    const prepareAdopt = await runMarket("prepareAdopt", {
-      params: {
-        kind: "skill",
-        assetId: "local-skill",
-        packages: {
-          references: [{ kind: "upload", uploadId: UPLOAD_ID }],
-          files: [{ bytes: helperSkill.bytes, uploadId: UPLOAD_ID, filename: "skill.zip", mime: "application/zip", size: helperSkill.bytes.length }],
-        },
-        values: {},
-      },
-    });
-    expect(prepareAdopt.resultShapeId).toBe("panelFormDescription");
-    expect(prepareAdopt.response.status).toBe("ready");
-
-    const prepareAdoptSource = await runMarket("prepareAdoptSource", {
-      params: { kind: "skill", assetId: "local-skill", values: {} },
-    });
-    expect(prepareAdoptSource.resultShapeId).toBe("panelFormDescription");
-    expect(prepareAdoptSource.response.status).toBe("ready");
-
-    // Also verify prepareAdoptSource when a catalog coordinate is selected and preflight runs.
-    const prepareAdoptSourceSelected = await executeValidatedMarketRead({
-      method: "prepareAdoptSource",
-      params: {
-        kind: "skill",
-        assetId: "local-skill",
-        values: { coordinate: { source: "public", id: "example:skill:helper", version: "1.0.0" } },
-      },
-    });
-    expect(prepareAdoptSourceSelected.response.status).toBe("ready");
 
     // Also verify empty inventory resolves cleanly through panelRecordList's empty predicate.
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValueOnce({

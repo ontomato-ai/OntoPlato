@@ -3,21 +3,9 @@ package io.ontomato.dataengine.controller;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.PlatformRefusalException;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.AdoptInput;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.AdoptPreflightInput;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.AdoptPreflightResult;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.Failure;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.PreflightInput;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.PreflightResult;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.RuntimeReport;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.SaveInput;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.SaveResult;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.UninstallPreflightResult;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory;
-import io.ontomato.dataengine.plugins.MarketPluginDirectory.AdoptableDirectory;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory.PluginFailure;
 import io.ontomato.dataengine.productstorage.MarketInstallationController;
-import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
@@ -25,6 +13,13 @@ import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.PreflightInput;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.PreflightResult;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.RuntimeReport;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.SaveInput;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.SaveResult;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.UninstallPreflightResult;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -32,7 +27,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -75,22 +69,13 @@ public class MarketDataAdapterController {
         this.json = json;
     }
 
-    public record InstanceRequest(UUID instanceId) {}
-
-    public record AdoptableResponse(List<AdoptableDirectory> assets) {}
+    public record PluginRequest(String pluginDir) {}
 
     @ManagementEndpoint(value = MarketInstallationController.READ, enforced = false)
     @PostMapping("/runtime")
     public RuntimeReport runtime(HttpServletRequest request) {
         requireDeploymentMarket(request, MarketInstallationController.READ);
         return service.runtimeReport();
-    }
-
-    @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
-    @PostMapping("/adoptable")
-    public AdoptableResponse adoptable(HttpServletRequest request) {
-        requireDeploymentMarket(request, MarketInstallationController.CHANGE);
-        return new AdoptableResponse(service.listAdoptable());
     }
 
     @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
@@ -119,37 +104,21 @@ public class MarketDataAdapterController {
     @PostMapping("/uninstall-preflight")
     public UninstallPreflightResult uninstallPreflight(
             HttpServletRequest request,
-            @RequestBody InstanceRequest body) {
+            @RequestBody PluginRequest body) {
         requireDeploymentMarket(request, MarketInstallationController.CHANGE);
-        return service.preflightUninstall(body == null ? null : body.instanceId());
+        return service.preflightUninstall(body == null ? null : body.pluginDir());
     }
 
     @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
     @PostMapping("/delete")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(HttpServletRequest request, @RequestBody InstanceRequest body) {
+    public void delete(HttpServletRequest request, @RequestBody PluginRequest body) {
         requireDeploymentMarket(request, MarketInstallationController.CHANGE);
-        service.marketDelete(body == null ? null : body.instanceId());
+        service.marketDelete(body == null ? null : body.pluginDir());
     }
 
-    @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
-    @PostMapping("/adopt-preflight")
-    public AdoptPreflightResult adoptPreflight(
-            HttpServletRequest request,
-            @RequestBody AdoptPreflightInput input) {
-        requireDeploymentMarket(request, MarketInstallationController.CHANGE);
-        return service.preflightAdopt(input);
-    }
-
-    @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
-    @PostMapping("/adopt")
-    public Installation adopt(HttpServletRequest request, @RequestBody AdoptInput input) {
-        requireDeploymentMarket(request, MarketInstallationController.CHANGE);
-        return service.marketAdopt(input);
-    }
-
-    @ExceptionHandler(Failure.class)
-    ResponseEntity<Map<String, Object>> pluginFailure(Failure failure) {
+    @ExceptionHandler(PluginFailure.class)
+    ResponseEntity<Map<String, Object>> pluginFailure(PluginFailure failure) {
         return ResponseEntity.status(failure.status).body(failure.body());
     }
 

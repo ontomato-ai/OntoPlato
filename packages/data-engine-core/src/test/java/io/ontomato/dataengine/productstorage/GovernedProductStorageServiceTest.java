@@ -435,7 +435,7 @@ class GovernedProductStorageServiceTest {
     }
 
     @Test
-    void marketSkillSaveDeleteAdoptAndOrdinarySyncRunInTransactions() throws Exception {
+    void marketSkillSaveDeleteAndOrdinarySyncRunInTransactions() throws Exception {
         String skillMd = java.util.Base64.getEncoder().encodeToString("---\nname: demo-skill\ndescription: Demo\n---\n# Demo\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var definition = JSON.readTree("{\"files\":[{\"path\":\"SKILL.md\",\"content\":\"" + skillMd + "\"}]}");
         var key = key(Kind.SKILL, "demo-skill");
@@ -480,12 +480,6 @@ class GovernedProductStorageServiceTest {
         storage.delete(new DeleteInput(DOMAIN, Kind.SKILL, "demo-skill", 1, false, null, null, List.of(), false), null);
         verify(marketInstallations, times(2)).deleteByProduct(DOMAIN, "SKILL", "demo-skill");
         verify(marketInstallations, never()).requireProductWrite(eq(DOMAIN), eq("SKILL"), eq("demo-skill"), any());
-
-        // Adopt existing unmanaged domain skill in-place
-        var adopted = storage.marketAdoptSkill(new GovernedProductStorageService.MarketSkillAdoptInput(
-                DOMAIN, "demo-skill", 1, artifact));
-        assertEquals(instanceId, adopted.instanceId());
-        assertEquals("1", adopted.facts().products().getFirst().version());
     }
 
     private static Key key(Kind kind, String id) {

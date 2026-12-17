@@ -18,6 +18,7 @@ import { createDeploymentMarketRouter } from "../market-deployment";
 import { overrideContentPaths } from "../../../content/layout";
 import { HttpError } from "../../../utils/errors";
 import { createMarketPackage, readMarketPackage } from "../../../services/market/manifest";
+import { diskPluginInstanceId } from "../../../services/market/disk-plugin-id";
 import {
   JAVA_ADAPTER_MANIFEST_HEADER,
   JAVA_ADAPTER_SPI_RESOURCE,
@@ -153,28 +154,25 @@ describe("Deployment market HTTP routes for Java plugins", () => {
     }
   });
 
-  it("installs, uninstalls, adopts, and serves two-column pluginRuntime via /api/market/deployment/*", async () => {
+  it("installs, uninstalls, synthesizes disk installations, and serves two-column pluginRuntime via /api/market/deployment/*", async () => {
     const ldap = buildIdentityPluginMarketZip({
       exampleYaml: 'plugins:\n  - id: standard-ldap\n    enabled: true\n    allowedCapabilities: [password]\n    settings:\n      bindPassword: "${LDAP_BIND_PASSWORD}"\n',
     });
     const dm = buildDataAdapterMarketZip();
-    const installations: Array<{ instanceId: string; domainId: null; facts: Record<string, unknown> }> = [];
+    const dbInstallations: Array<{ instanceId: string; domainId: null; facts: Record<string, unknown> }> = [];
     let runtimeReadable = true;
     const identityRuntimePlugins: Array<Record<string, unknown>> = [];
     const adapterRuntimePlugins: Array<Record<string, unknown>> = [];
 
     mocks.postStorage.mockImplementation(async (_op: string, endpoint: string, body: unknown) => {
       if (endpoint === "/internal/product-storage/market-installations/access") {
-        return { domainId: null, canRead: true, canChange: true, installations };
+        return { domainId: null, canRead: true, canChange: true, installations: dbInstallations };
       }
       if (endpoint === "/internal/product-storage/market-installations/list") {
-        return { domainId: null, installations };
+        return { domainId: null, installations: dbInstallations };
       }
       if (endpoint.startsWith("/internal/product-storage/market-installations/") && endpoint.endsWith("/get")) {
-        const id = endpoint.split("/")[4];
-        const found = installations.find(item => item.instanceId === id);
-        if (!found) throw new HttpError(404, "Not found", "MARKET_INSTANCE_NOT_FOUND");
-        return found;
+        throw new HttpError(404, "Not found", "MARKET_INSTANCE_NOT_FOUND");
       }
       if (endpoint === JAVA_IDENTITY_PLUGIN_MARKET_PATHS.runtime) {
         if (!runtimeReadable) throw new HttpError(503, "data-engine unavailable", "BACKEND_UNAVAILABLE");
@@ -200,20 +198,12 @@ describe("Deployment market HTTP routes for Java plugins", () => {
       if (endpoint === JAVA_IDENTITY_PLUGIN_MARKET_PATHS.save) {
         const form = body as FormData;
         const meta = JSON.parse(await (form.get("metadata") as Blob).text()) as {
-          pluginId: string; artifact: Record<string, unknown>;
+          pluginId: string; marketId: string; version: string; checksum: string; manifestJson: string;
         };
-        const { instanceId, ...artifactFacts } = meta.artifact;
-        const record = {
-          instanceId: String(instanceId),
-          domainId: null,
-          facts: {
-            ...artifactFacts,
-            products: [{ kind: "IDENTITY_PLUGIN", id: meta.pluginId, version: artifactFacts.version, ownership: "installed", sourceId: meta.pluginId }],
-            grants: [],
-          },
+        const manifest = JSON.parse(meta.manifestJson) as {
+          title: string; platformRange: string; sourceLevel: string; provides: string[];
         };
-        installations.push(record);
-        identityRuntimePlugins.push({
+        const runtime = {
           kind: "identity-plugin",
           pluginId: meta.pluginId,
           runtimeStatus: "not_found",
@@ -222,12 +212,17 @@ describe("Deployment market HTTP routes for Java plugins", () => {
           capabilities: [],
           pendingStatus: "pending_enable",
           diskPresent: true,
-          diskMarketId: artifactFacts.id,
-          diskVersion: artifactFacts.version,
-          diskChecksum: artifactFacts.checksum,
+          diskMarketId: meta.marketId,
+          diskTitle: manifest.title,
+          diskVersion: meta.version,
+          diskPlatformRange: manifest.platformRange,
+          diskSourceLevel: manifest.sourceLevel,
+          diskProvides: manifest.provides,
+          diskChecksum: meta.checksum,
           restartRequired: true,
-        });
-        return { installation: record, restartRequired: true };
+        };
+        identityRuntimePlugins.push(runtime);
+        return { runtime, restartRequired: true };
       }
       if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.preflight) {
         return {
@@ -243,108 +238,57 @@ describe("Deployment market HTTP routes for Java plugins", () => {
       if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.save) {
         const form = body as FormData;
         const meta = JSON.parse(await (form.get("metadata") as Blob).text()) as {
-          pluginDir: string; artifact: Record<string, unknown>;
+          pluginDir: string; marketId: string; version: string; checksum: string; manifestJson: string;
         };
-        const { instanceId, ...artifactFacts } = meta.artifact;
-        const record = {
-          instanceId: String(instanceId),
-          domainId: null,
-          facts: {
-            ...artifactFacts,
-            products: [
-              { kind: "DATA_ADAPTER", id: meta.pluginDir, version: artifactFacts.version, ownership: "installed", sourceId: meta.pluginDir },
-              { kind: "DATA_ADAPTER_TYPE", id: "dm", version: artifactFacts.version, ownership: "installed", sourceId: meta.pluginDir },
-            ],
-            grants: [],
-          },
+        const manifest = JSON.parse(meta.manifestJson) as {
+          title: string; platformRange: string; sourceLevel: string; provides: string[];
         };
-        installations.push(record);
-        adapterRuntimePlugins.push({
+        const runtime = {
           kind: "data-adapter",
           pluginId: meta.pluginDir,
           runtimeStatus: "loaded",
           nativeStatus: "LOADED",
-          loadedMarketId: artifactFacts.id,
-          loadedVersion: artifactFacts.version,
-          loadedChecksum: artifactFacts.checksum,
+          loadedMarketId: meta.marketId,
+          loadedVersion: meta.version,
+          loadedChecksum: meta.checksum,
           jarName: "dm-adapter.jar",
           declaredApiVersion: "1",
           expectedApiVersion: 1,
           adapterTypes: ["dm"],
           pendingStatus: "active",
           diskPresent: true,
-          diskMarketId: artifactFacts.id,
-          diskVersion: artifactFacts.version,
-          diskChecksum: artifactFacts.checksum,
+          diskMarketId: meta.marketId,
+          diskTitle: manifest.title,
+          diskVersion: meta.version,
+          diskPlatformRange: manifest.platformRange,
+          diskSourceLevel: manifest.sourceLevel,
+          diskProvides: manifest.provides,
+          diskChecksum: meta.checksum,
           restartRequired: false,
-        });
-        return { installation: record, providerTypes: ["dm"], restartRequired: true };
+        };
+        adapterRuntimePlugins.push(runtime);
+        return { runtime, providerTypes: ["dm"], restartRequired: true };
       }
       if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.uninstallPreflight) {
         return { pluginDir: "dm", providerTypes: ["dm"], issues: [], impacts: [] };
       }
       if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.delete) {
-        const { instanceId } = body as { instanceId: string };
-        const idx = installations.findIndex(item => item.instanceId === instanceId);
-        if (idx >= 0) installations.splice(idx, 1);
+        const { pluginDir } = body as { pluginDir: string };
+        expect(pluginDir).toBe("dm");
         adapterRuntimePlugins[0] = {
           ...adapterRuntimePlugins[0],
           pendingStatus: "pending_remove",
           diskPresent: false,
+          diskMarketId: undefined,
+          diskTitle: undefined,
+          diskVersion: undefined,
+          diskPlatformRange: undefined,
+          diskSourceLevel: undefined,
+          diskProvides: undefined,
+          diskChecksum: undefined,
           restartRequired: true,
         };
         return undefined;
-      }
-      if (endpoint === JAVA_IDENTITY_PLUGIN_MARKET_PATHS.adoptable) {
-        return {
-          assets: [{
-            assetId: "wecom",
-            label: "WeCom",
-            version: "1.0.0",
-            digest: ldap.pack.manifest.checksum,
-            members: ["redirect"],
-            jarName: "wecom.jar",
-            declaredApiVersion: "1",
-            expectedApiVersion: 1,
-            spiCompatible: true,
-          }],
-        };
-      }
-      if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.adoptable) {
-        return { assets: [] };
-      }
-      if (endpoint === JAVA_IDENTITY_PLUGIN_MARKET_PATHS.adoptPreflight) {
-        const req = body as { assetId: string; marketId: string; version: string; checksum: string };
-        return {
-          asset: {
-            assetId: req.assetId,
-            label: "WeCom",
-            version: req.version,
-            digest: req.checksum,
-            members: ["redirect"],
-            jarName: "wecom.jar",
-            declaredApiVersion: "1",
-            expectedApiVersion: 1,
-            spiCompatible: true,
-          },
-          issues: [],
-          impacts: [{ code: "MARKET_ADOPT_READY", message: "Matched live identity plugin", reference: req.assetId }],
-        };
-      }
-      if (endpoint === JAVA_IDENTITY_PLUGIN_MARKET_PATHS.adopt) {
-        const req = body as { assetId: string; artifact: Record<string, unknown> };
-        const { instanceId, ...artifactFacts } = req.artifact;
-        const record = {
-          instanceId: String(instanceId),
-          domainId: null,
-          facts: {
-            ...artifactFacts,
-            products: [{ kind: "IDENTITY_PLUGIN", id: req.assetId, version: artifactFacts.version, ownership: "installed", sourceId: req.assetId }],
-            grants: [],
-          },
-        };
-        installations.push(record);
-        return record;
       }
       if (endpoint === "/internal/product-storage/platform-component-packages/list") {
         return { releases: [] };
@@ -410,16 +354,31 @@ describe("Deployment market HTTP routes for Java plugins", () => {
       completed: Array<{ installation: MarketInstallation; restartRequired: boolean; guidance: Record<string, unknown> }>;
     };
     const dmInstanceId = dmApplied.completed[0]!.installation.instanceId;
+    expect(dmInstanceId).toBe(diskPluginInstanceId("data-adapter", "dm"));
     expect(dmApplied.completed[0]!.restartRequired).toBe(true);
     expect(dmApplied.completed[0]!.guidance).toMatchObject({
       restartService: "data-engine",
       verifyPath: "/settings/system-config/data-adapters",
     });
 
-    // GET /api/market/deployment/installations returns two-column pluginRuntime
+    // GET /api/market/deployment/installations synthesizes disk Java plugins + two-column pluginRuntime
     const invRes = await fetch(`${base}/api/market/deployment/installations`);
     expect(invRes.status).toBe(200);
     const inv = marketInventorySchema.parse(await invRes.json());
+    expect(inv.installations).toEqual([
+      expect.objectContaining({
+        instanceId: dmInstanceId,
+        id: "example:data-adapter:dm",
+        version: "1.0.0",
+        products: [{ kind: "data-adapter", id: "dm", version: "1.0.0", ownership: "installed" }],
+      }),
+      expect.objectContaining({
+        instanceId: diskPluginInstanceId("identity-plugin", "standard-ldap"),
+        id: "example:identity-plugin:standard-ldap",
+        version: "1.0.0",
+        products: [{ kind: "identity-plugin", id: "standard-ldap", version: "1.0.0", ownership: "installed" }],
+      }),
+    ]);
     expect(inv.pluginRuntime?.readable).toBe(true);
     expect(inv.pluginRuntime?.plugins).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -428,6 +387,7 @@ describe("Deployment market HTTP routes for Java plugins", () => {
         runtimeStatus: "not_found",
         pendingStatus: "pending_enable",
         restartRequired: true,
+        restartService: "data-engine",
       }),
       expect.objectContaining({
         kind: "data-adapter",
@@ -437,10 +397,11 @@ describe("Deployment market HTTP routes for Java plugins", () => {
         loadedVersion: "1.0.0",
         pendingStatus: "active",
         restartRequired: false,
+        restartService: "data-engine",
       }),
     ]));
 
-    // Uninstall data adapter -> returns restartRequired: true + guidance, and pluginRuntime still shows pending_remove until restart
+    // Uninstall data adapter -> returns restartRequired: true + guidance, removes disk installation, and pluginRuntime shows pending_remove until restart
     const delRes = await fetch(`${base}/api/market/deployment/installations/${dmInstanceId}`, { method: "DELETE" });
     expect(delRes.status).toBe(200);
     expect(await delRes.json()).toMatchObject({
@@ -449,6 +410,7 @@ describe("Deployment market HTTP routes for Java plugins", () => {
       guidance: expect.objectContaining({ restartService: "data-engine" }),
     });
     const invAfterDel = marketInventorySchema.parse(await (await fetch(`${base}/api/market/deployment/installations`)).json());
+    expect(invAfterDel.installations?.map(item => item.id)).toEqual(["example:identity-plugin:standard-ldap"]);
     expect(invAfterDel.pluginRuntime?.plugins).toEqual(expect.arrayContaining([
       expect.objectContaining({
         kind: "data-adapter",
@@ -461,44 +423,11 @@ describe("Deployment market HTTP routes for Java plugins", () => {
       }),
     ]));
 
-    // When data-engine runtime endpoint is unreachable -> honestly reports readable: false & runtimeStatus: "unavailable"
+    // When data-engine runtime endpoint is unreachable -> honestly reports readable: false & empty plugins
     runtimeReadable = false;
     const invOffline = marketInventorySchema.parse(await (await fetch(`${base}/api/market/deployment/installations`)).json());
     expect(invOffline.pluginRuntime?.readable).toBe(false);
-    expect(invOffline.pluginRuntime?.plugins).toEqual([
-      expect.objectContaining({
-        kind: "identity-plugin",
-        pluginId: "standard-ldap",
-        runtimeStatus: "unavailable",
-        pendingStatus: null,
-      }),
-    ]);
-
-    // GET /api/market/deployment/adoptable includes unmanaged Java plugins
-    const adoptableRes = await fetch(`${base}/api/market/deployment/adoptable?kind=identity-plugin`);
-    expect(adoptableRes.status).toBe(200);
-    const adoptableBody = await adoptableRes.json() as { assets: Array<{ kind: string; assetId: string; spiCompatible: boolean }> };
-    expect(adoptableBody.assets).toEqual([
-      expect.objectContaining({ kind: "identity-plugin", assetId: "wecom", spiCompatible: true }),
-    ]);
-
-    // POST /api/market/deployment/adopt/preflight & /adopt for identity-plugin
-    const wecom = buildIdentityPluginMarketZip({ pluginId: "wecom", provides: ["redirect"] });
-    const adoptPreForm = new FormData();
-    adoptPreForm.set("request", JSON.stringify({ kind: "identity-plugin", assetId: "wecom" }));
-    adoptPreForm.append("packages", new Blob([new Uint8Array(wecom.bytes)]), "wecom.zip");
-    const adoptPreRes = await fetch(`${base}/api/market/deployment/adopt/preflight`, { method: "POST", body: adoptPreForm });
-    expect(adoptPreRes.status).toBe(200);
-    expect(await adoptPreRes.json()).toMatchObject({ ok: true, asset: expect.objectContaining({ kind: "identity-plugin", assetId: "wecom" }) });
-
-    const adoptApplyForm = new FormData();
-    adoptApplyForm.set("request", JSON.stringify({ kind: "identity-plugin", assetId: "wecom" }));
-    adoptApplyForm.append("packages", new Blob([new Uint8Array(wecom.bytes)]), "wecom.zip");
-    const adoptApplyRes = await fetch(`${base}/api/market/deployment/adopt`, { method: "POST", body: adoptApplyForm });
-    expect(adoptApplyRes.status).toBe(200);
-    expect(await adoptApplyRes.json()).toMatchObject({
-      installation: expect.objectContaining({ id: "example:identity-plugin:wecom", scope: { kind: "deployment" } }),
-    });
+    expect(invOffline.pluginRuntime?.plugins).toEqual([]);
 
     // P1-5: When the entire data-engine Java backend is unreachable (503/ECONNREFUSED) after deployment superAdmin
     // auth has already passed, GET /api/market/deployment/installations maps to readable: false instead of 502!

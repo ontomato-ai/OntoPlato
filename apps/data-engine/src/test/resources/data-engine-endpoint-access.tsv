@@ -257,7 +257,6 @@ POST /internal/platform/applications/panel-operation/{operation:save|addEntry|up
 POST /internal/platform/applications/panel-operation/{operation:save|addEntry|updateEntry|deleteEntry}/prepare	login-or-service-token	service-token-and-user
 POST /internal/platform/applications/{id}/entry-resolution	login-or-service-token	service-token-and-user
 POST /internal/platform/applications/{id}/local-write	login-or-service-token	handler-owned
-POST /internal/platform/applications/{id}/market/adopt	login-or-service-token	handler-owned
 POST /internal/platform/applications/{id}/market/export-dependencies	login-or-service-token	handler-owned
 POST /internal/platform/applications/{id}/market/local-maintenance	login-or-service-token	handler-owned
 POST /internal/platform/applications/{id}/market/prepare	login-or-service-token	handler-owned
@@ -267,17 +266,11 @@ POST /internal/platform/applications/{id}/market/uninstall	login-or-service-toke
 POST /internal/platform/applications/{id}/market/uninstall-preflight	login-or-service-token	handler-owned
 POST /internal/platform/applications/{id}/relocate	login-or-service-token	service-token-and-user
 POST /internal/platform/applications/{id}/source-publication	login-or-service-token	service-token-and-user
-POST /internal/platform/data-adapters/market/adopt	login-or-service-token	handler-owned
-POST /internal/platform/data-adapters/market/adopt-preflight	login-or-service-token	handler-owned
-POST /internal/platform/data-adapters/market/adoptable	login-or-service-token	handler-owned
 POST /internal/platform/data-adapters/market/delete	login-or-service-token	handler-owned
 POST /internal/platform/data-adapters/market/preflight	login-or-service-token	handler-owned
 POST /internal/platform/data-adapters/market/runtime	login-or-service-token	handler-owned
 POST /internal/platform/data-adapters/market/save	login-or-service-token	handler-owned
 POST /internal/platform/data-adapters/market/uninstall-preflight	login-or-service-token	handler-owned
-POST /internal/platform/identity-plugins/market/adopt	login-or-service-token	handler-owned
-POST /internal/platform/identity-plugins/market/adopt-preflight	login-or-service-token	handler-owned
-POST /internal/platform/identity-plugins/market/adoptable	login-or-service-token	handler-owned
 POST /internal/platform/identity-plugins/market/delete	login-or-service-token	handler-owned
 POST /internal/platform/identity-plugins/market/preflight	login-or-service-token	handler-owned
 POST /internal/platform/identity-plugins/market/runtime	login-or-service-token	handler-owned
@@ -292,7 +285,6 @@ POST /internal/product-storage/batch-upsert	login-or-service-token	service-token
 POST /internal/product-storage/component-packages/asset	login-or-service-token	service-token-and-user
 POST /internal/product-storage/component-packages/delete	login-or-service-token	service-token-and-user
 POST /internal/product-storage/component-packages/list	login-or-service-token	service-token-and-user
-POST /internal/product-storage/component-packages/market/adopt	login-or-service-token	handler-owned
 POST /internal/product-storage/component-packages/market/delete	login-or-service-token	handler-owned
 POST /internal/product-storage/component-packages/market/save	login-or-service-token	handler-owned
 POST /internal/product-storage/component-packages/prepare	login-or-service-token	service-token-and-user
@@ -312,7 +304,6 @@ POST /internal/product-storage/market-installations/{instanceId}/get	login-or-se
 POST /internal/product-storage/platform-component-packages/delete	login-or-service-token	service-token
 POST /internal/product-storage/platform-component-packages/get	login-or-service-token	service-token
 POST /internal/product-storage/platform-component-packages/list	login-or-service-token	service-token
-POST /internal/product-storage/platform-component-packages/market/adopt	login-or-service-token	handler-owned
 POST /internal/product-storage/platform-component-packages/market/delete	login-or-service-token	handler-owned
 POST /internal/product-storage/platform-component-packages/market/save	login-or-service-token	handler-owned
 POST /internal/product-storage/platform-component-packages/save	login-or-service-token	service-token
@@ -320,7 +311,6 @@ POST /internal/product-storage/policy-catalog	login-or-service-token	service-tok
 POST /internal/product-storage/product-graph	login-or-service-token	service-token-and-user
 POST /internal/product-storage/references/used-by	login-or-service-token	service-token
 POST /internal/product-storage/revisions	login-or-service-token	service-token
-POST /internal/product-storage/skills/market/adopt	login-or-service-token	handler-owned
 POST /internal/product-storage/skills/market/delete	login-or-service-token	handler-owned
 POST /internal/product-storage/skills/market/save	login-or-service-token	handler-owned
 POST /internal/product-storage/upsert	login-or-service-token	service-token-and-conditional-user
