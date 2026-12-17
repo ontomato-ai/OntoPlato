@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "Sur disque : {version}",
       "pendingDiskMarketId": "ID de marketplace sur disque {id}",
       "pendingDiskChecksum": "Somme de contrôle sur disque {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} présente un état d’exécution en échec ou illisible",
       "pendingRemoveHint": "Redémarrez {service} pour que la suppression prenne effet ; cette entrée disparaîtra ensuite.",
       "pendingRemoveTitle": "{name} sera supprimé après le redémarrage",
       "pendingStatusActive": "Aucun changement en attente",
@@ -465,6 +466,11 @@ export default {
       "runtimeStatusUnconfigured": "Non configuré",
       "runtimeUnreadableFallback": "L’état d’exécution de data-engine est indisponible.",
       "runtimeUnreadableTitle": "Impossible de lire l’état d’exécution des plug-ins Java",
+      "executionEngineRuntimeUnreadableFallback": "L’état des moteurs d’exécution d’agent-runtime est indisponible.",
+      "executionEngineRuntimeUnreadableTitle": "Impossible de lire l’état d’exécution des moteurs d’exécution",
+      "runtimeArchitectures": "Architectures déclarées : {values}",
+      "runtimeHostArchitecture": "Architecture d’exécution : {arch}",
+      "pendingDiskArchitectures": "Architectures sur disque : {values}",
       "version": "Version"
     },
     "identityPlugins": {

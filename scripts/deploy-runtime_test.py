@@ -159,6 +159,9 @@ class RuntimeDeployment(unittest.TestCase):
         settings = runtime["environment"]
         hosts = json.loads(settings["AGENT_RUNTIME_HOSTS"])
         self.assertEqual(hosts[0]["token"], workbench["environment"]["AGENT_RUNTIME_SERVICE_TOKEN"])
+        hosts_by_id = {host["id"]: host for host in hosts}
+        self.assertIs(hosts_by_id["workbench"].get("enginePlugins"), True)
+        self.assertNotIn("enginePlugins", hosts_by_id["ontology"])
         for host in hosts:
             self.assertEqual(host["providers"], ["platform"])
             self.assertEqual(host["publishProviders"], ["platform"])

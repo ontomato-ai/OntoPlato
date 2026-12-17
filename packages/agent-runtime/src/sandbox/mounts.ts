@@ -1,6 +1,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { chmod, chown, lstat, mkdir, readlink, rm, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, posix } from "node:path";
+import { ENGINE_PLUGIN_SANDBOX_DIR } from "@ontomato/contracts/execution-engine-plugins";
 import type { HarnessDirectories } from "../adapters/contract";
 
 export const sandboxPolicyDirectory = "/usr/local/lib/ontomato-sandbox";
@@ -15,11 +16,17 @@ export interface SandboxSkill {
   readonly directory: string;
 }
 
+export interface SandboxEngineMount {
+  readonly hostDir: string;
+  readonly sandboxDir: string;
+}
+
 export interface SandboxFiles {
   readonly sessionDirectory: string;
   readonly projectTree?: string;
   readonly skills: readonly SandboxSkill[];
   readonly caBundlePath?: string;
+  readonly engineMount?: SandboxEngineMount;
 }
 
 export interface CodeSandboxFiles {
@@ -55,6 +62,21 @@ async function writableDirectory(directory: string, uid: number) {
     throw new Error(`Sandbox directory must be a directory: ${directory}`);
   }
   await chown(directory, uid, uid);
+}
+
+export async function resolveEngineSandboxMountLine(engineMount: SandboxEngineMount): Promise<string> {
+  const { hostDir, sandboxDir } = engineMount;
+  if (!isAbsolute(hostDir) || !posix.isAbsolute(sandboxDir)) {
+    throw new Error("Engine sandbox mount paths must be absolute");
+  }
+  if (sandboxDir !== ENGINE_PLUGIN_SANDBOX_DIR) {
+    throw new Error(`Engine sandbox mount target must be ${ENGINE_PLUGIN_SANDBOX_DIR}`);
+  }
+  const stat = await lstat(hostDir);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(`Engine mount source must be a non-symlink directory: ${hostDir}`);
+  }
+  return bind(hostDir, sandboxDir, false);
 }
 
 export async function prepareSandboxMounts(files: SandboxFiles, temporary: string, uid: number) {
@@ -93,6 +115,8 @@ export async function prepareSandboxMounts(files: SandboxFiles, temporary: strin
     skills: files.skills.map(({ name }) => ({ name, directory: `/skills/${name}` })),
   };
 
+  const engineMountLine = files.engineMount ? await resolveEngineSandboxMountLine(files.engineMount) : null;
+
   const mounts = [
     ...baseSystemMounts(system, files.caBundlePath),
     bind(join(temporary, "relay"), "/relay"),
@@ -100,6 +124,7 @@ export async function prepareSandboxMounts(files: SandboxFiles, temporary: strin
     bind(state, directories.state, true),
     ...(files.projectTree ? [bind(files.projectTree, "/workspace/work", true)] : []),
     ...files.skills.map(({ directory }, index) => bind(directory, directories.skills[index]!.directory)),
+    ...(engineMountLine ? [engineMountLine] : []),
   ];
   return { directories, workspace, state, mounts };
 }

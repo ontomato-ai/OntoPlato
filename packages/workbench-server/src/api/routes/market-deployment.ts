@@ -96,7 +96,7 @@ export function createDeploymentMarketRouter(deps: MarketSourceFetchDeps = {}) {
   router.use(requireDeploymentMaintenance);
 
   router.get(MARKET_DEPLOYMENT_ROUTES.sources, handle(async ({ credentials }, _req, res) => {
-    await marketReaderAccess(credentials);
+    await marketReaderAccess(credentials, { includeDiskPlugins: false });
     const { publicConfigured, privateConfigured } = marketSourcesAvailability(deps.env);
     const platformVersion = readBuildInfo().version;
     const response: MarketDeploymentSourcesResponse = {

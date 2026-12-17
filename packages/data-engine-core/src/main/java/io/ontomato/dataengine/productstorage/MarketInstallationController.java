@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -33,6 +34,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class MarketInstallationController {
     public static final String READ = "market.read";
     public static final String CHANGE = "market.change";
+    private static final Pattern EXECUTION_ENGINE_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}$");
 
     @Component
     static final class Operations implements ManagementOperations.Contributor {
@@ -63,6 +65,11 @@ public class MarketInstallationController {
                          List<MarketInstallationStore.Installation> installations) {}
 
     public record UpgradeInventory(String domainId, List<MarketInstallationStore.Installation> installations) {}
+
+    public record ExecutionEngineUsageRequest(String engineId) {}
+
+    public record ExecutionEngineUsageResponse(String engineId,
+                                               List<MarketInstallationStore.ExecutionEngineAgentUsage> agents) {}
 
     @PostMapping("/access")
     public Access access(HttpServletRequest request) {
@@ -114,6 +121,27 @@ public class MarketInstallationController {
             return new UpgradeInventory(null, storage.listAll());
         }
         return new UpgradeInventory(domainId, storage.list(domainId));
+    }
+
+    /**
+     * Cross-domain read-only lookup of agents explicitly configured to use a given execution engine.
+     * Restricted strictly to domainless super-administrators; returns only identifiers and readable names.
+     */
+    @ManagementEndpoint(value = READ, enforced = false)
+    @PostMapping("/execution-engine-usage")
+    public ExecutionEngineUsageResponse executionEngineUsage(HttpServletRequest request,
+            @RequestBody ExecutionEngineUsageRequest body) {
+        var domainId = requireScope(request, READ);
+        if (domainId != null) {
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Deployment-level administrator access is required");
+        }
+        var engineId = body != null ? body.engineId() : null;
+        if (engineId == null || !EXECUTION_ENGINE_ID.matcher(engineId).matches()) {
+            throw new PlatformRefusalException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",
+                    "A valid execution engine identifier is required");
+        }
+        return new ExecutionEngineUsageResponse(engineId, storage.findAgentsUsingExecutionEngine(engineId));
     }
 
     @ManagementEndpoint(value = READ, enforced = false)
