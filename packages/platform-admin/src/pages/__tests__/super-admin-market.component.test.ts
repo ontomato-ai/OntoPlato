@@ -1275,11 +1275,14 @@ describe("super admin deployment market", () => {
         restartRequired: true,
         guidance: {
           message: "Restart agent-runtime to enable Spark Agent",
-          settingsPath: "Agent Settings → Execution Engine",
+          settingsPath: "Agent Builder → open the target agent → Model → Execution Engine",
           targets: [],
           restartService: "agent-runtime",
           restartHint: "Restart agent-runtime for the execution engine plugin to take effect.",
-          steps: ["Restart agent-runtime", "Select Spark Agent under Agent Settings → Execution Engine"],
+          steps: [
+            "Restart agent-runtime",
+            "Select Spark Agent under Agent Builder → open the target agent → Model → Execution Engine",
+          ],
         },
       }],
     });
@@ -1315,7 +1318,7 @@ describe("super admin deployment market", () => {
       restartRequired: false,
       guidance: {
         message: "Removed immediately with no agent-runtime restart required",
-        settingsPath: "Agent Settings → Execution Engine",
+        settingsPath: "Agent Builder → open the target agent → Model → Execution Engine",
         targets: [],
       },
     });

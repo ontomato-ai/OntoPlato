@@ -668,7 +668,7 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     expect(installed.restartRequired).toBe(true);
     expect(installed.guidance).toMatchObject({
       restartService: "agent-runtime",
-      settingsPath: "智能体设置 → 执行引擎",
+      settingsPath: "智能体构建 → 打开目标智能体 → 模型 → 执行引擎",
     });
 
     const installation: MarketInstallation = {
@@ -696,7 +696,7 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     expect(blocked.issues.map(i => i.code)).toEqual(["ENGINE_PLUGIN_AGENT_IN_USE", "ENGINE_PLUGIN_IN_USE"]);
     expect(blocked.issues[0]!.message).toContain("Finance (dom-1)");
     expect(blocked.issues[0]!.message).toContain("Analyst (ag-1)");
-    expect(blocked.issues[0]!.resolution).toContain("智能体设置 → 执行引擎");
+    expect(blocked.issues[0]!.resolution).toContain("智能体构建 → 打开目标智能体 → 模型 → 执行引擎");
     expect(blocked.issues[1]!.message).toContain("3");
     expect(blocked.issues[1]!.message).not.toContain("active or queued");
 
