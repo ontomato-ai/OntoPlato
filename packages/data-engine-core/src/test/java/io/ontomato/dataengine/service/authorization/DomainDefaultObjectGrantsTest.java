@@ -49,6 +49,7 @@ class DomainDefaultObjectGrantsTest {
         assertTrue(DomainDefaultObjectGrants.memberEntries().containsAll(Set.of(
                 "home/home",
                 "home/home-object-detail-body",
+                "home/home-share-links",
                 "agents/agents",
                 "agents/agents-agent-settings",
                 "agents/agents-agent-detail",
