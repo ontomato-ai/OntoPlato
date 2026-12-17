@@ -100,16 +100,32 @@ class ApplicationShareLinksTest {
     @Test
     void memberCanListAndRevokeOwnLinkWithoutAccessToItsApplication() {
         var request = signedInAs("creator", false);
-        when(repository.list("domain", "creator", 0, 51)).thenReturn(List.of(link(null, null)));
+        long futureExpiry = 4_102_444_800_123L;
+        long lastVisit = 1_765_958_400_000L;
+        var dated = new ApplicationShareLinkRepository.Link("share-dated", "domain", "app-a", "/applications/app-a",
+                "reader", "creator", futureExpiry, null, 1L, 3L, lastVisit);
+        when(repository.list("domain", "creator", 0, 51)).thenReturn(List.of(link(null, null), dated));
         when(catalog.namesInDomain("domain", Set.of("app-a"), Locale.ENGLISH)).thenReturn(Map.of("app-a", "Orders"));
         when(directory.displayNamesInDomain("domain", Set.of("reader", "creator")))
                 .thenReturn(Map.of("reader", "Reader", "creator", "Creator"));
         when(repository.revoke(eq("share-id"), eq("domain"), eq("creator"), eq(false), anyLong())).thenReturn(true);
 
         var rows = links.prepareManagementList(request, Map.of(), Locale.ENGLISH).get().getJSONArray("rows");
-        assertEquals("share-id", rows.getJSONObject(0).getString("primaryKey"));
-        assertEquals("Orders", rows.getJSONObject(0).getJSONObject("fields").getString("applicationName"));
-        assertEquals("Permanent", rows.getJSONObject(0).getJSONObject("valueLabels").getString("expiresAt"));
+        var permanentRow = rows.getJSONObject(0);
+        assertEquals("share-id", permanentRow.getString("primaryKey"));
+        assertEquals("Orders", permanentRow.getJSONObject("fields").getString("applicationName"));
+        assertNull(permanentRow.getJSONObject("fields").get("expiresAt"));
+        assertNull(permanentRow.getJSONObject("fields").get("lastAccessAt"));
+        assertEquals("active", permanentRow.getJSONObject("fields").getString("status"));
+        assertEquals("Active (Permanent)", permanentRow.getJSONObject("valueLabels").getString("status"));
+        assertFalse(permanentRow.getJSONObject("valueLabels").containsKey("expiresAt"));
+
+        var datedRow = rows.getJSONObject(1);
+        assertEquals("2100-01-01T00:00:00.123Z", datedRow.getJSONObject("fields").getString("expiresAt"));
+        assertEquals("2025-12-17T08:00:00.000Z", datedRow.getJSONObject("fields").getString("lastAccessAt"));
+        assertEquals("Active", datedRow.getJSONObject("valueLabels").getString("status"));
+        assertFalse(datedRow.getJSONObject("valueLabels").containsKey("expiresAt"));
+
         revokeFromPanel(request, "share-id");
 
         verify(catalog, never()).shareablePanelUses(anyString(), anyString());

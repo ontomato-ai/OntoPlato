@@ -47890,7 +47890,7 @@
               "key": "status",
               "labelKey": "col.status",
               "kind": "tag",
-              "width": 110
+              "width": 160
             },
             {
               "key": "accessCount",
@@ -48019,7 +48019,7 @@
               "key": "status",
               "labelKey": "col.status",
               "kind": "tag",
-              "width": 110
+              "width": 160
             },
             {
               "key": "accessCount",

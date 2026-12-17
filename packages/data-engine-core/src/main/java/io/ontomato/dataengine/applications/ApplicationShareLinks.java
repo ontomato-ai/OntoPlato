@@ -27,6 +27,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -124,6 +127,8 @@ public class ApplicationShareLinks {
                 Long.parseLong(offset), limit, locale);
     }
 
+    private static final DateTimeFormatter TIMESTAMP = new DateTimeFormatterBuilder().appendInstant(3).toFormatter();
+
     private JSONObject managementList(String domainId, String creatorId, long offset, int size, Locale locale) {
         var page = links.list(domainId, creatorId, offset, size + 1);
         var copy = PanelOperationBundles.bundle("application_share_links", locale);
@@ -147,10 +152,12 @@ public class ApplicationShareLinks {
             String status = link.revokedAt() != null ? "revoked"
                     : link.expiresAt() != null && link.expiresAt() <= now ? "expired" : "active";
             var fields = JSONObject.of("applicationName", applicationName, "startAddress", link.startAddress(),
-                    "executionMember", executionMember, "creator", creator, "expiresAt", link.expiresAt(),
-                    "status", status, "accessCount", link.accessCount(), "lastAccessAt", link.lastAccessAt());
-            var valueLabels = JSONObject.of("status", copy.getString(status));
-            if (link.expiresAt() == null) valueLabels.put("expiresAt", copy.getString("permanent"));
+                    "executionMember", executionMember, "creator", creator, "expiresAt", formatTime(link.expiresAt()),
+                    "status", status, "accessCount", link.accessCount(), "lastAccessAt", formatTime(link.lastAccessAt()));
+            String statusLabel = "active".equals(status) && link.expiresAt() == null
+                    ? copy.getString("activePermanent")
+                    : copy.getString(status);
+            var valueLabels = JSONObject.of("status", statusLabel);
             return JSONObject.of("className", TYPE, "primaryKey", link.id(),
                     "label", applicationName, "fields", fields, "valueLabels", valueLabels);
         }).toList();
@@ -282,6 +289,10 @@ public class ApplicationShareLinks {
         event.setParamter(JSONObject.of("shareId", id).toJSONString());
         event.setOperateTime(now);
         audit.save(event, actor.getDomainId());
+    }
+
+    private static String formatTime(Long epochMillis) {
+        return epochMillis == null ? null : TIMESTAMP.format(Instant.ofEpochMilli(epochMillis));
     }
 
     private static String hash(String token) {
