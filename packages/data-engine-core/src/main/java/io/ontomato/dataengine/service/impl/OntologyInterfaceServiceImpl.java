@@ -493,7 +493,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
             values.put("desc", Objects.toString(definition.get("desc"), ""));
             values.putAll(rawValues);
             List<ObjectNode> fields = new ArrayList<>();
-            fields.add(field("/name", msg(lang, "Admin.form.apiName"), true,
+            fields.add(field("/name", msg(lang, "Admin.interface.name"), true,
                     PanelFormFields.text(false), PanelFormFields.schema("string"), true));
             fields.add(field("/showName", msg(lang, "Admin.form.showName"), true,
                     PanelFormFields.text(false, 80), PanelFormFields.stringSchema(80), false));
@@ -514,7 +514,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         values.put("attributeRequired", true);
         values.putAll(rawValues);
         List<ObjectNode> fields = new ArrayList<>();
-        fields.add(field("/name", msg(lang, "Admin.form.apiName"), true,
+        fields.add(field("/name", msg(lang, "Admin.interface.name"), true,
                 PanelFormFields.text(false, 80), PanelFormFields.stringSchema(80), false));
         fields.add(field("/showName", msg(lang, "Admin.form.showName"), true,
                 PanelFormFields.text(false, 80), PanelFormFields.stringSchema(80), false));
