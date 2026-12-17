@@ -1366,6 +1366,8 @@ export class RuntimeStore {
     const runs = this.table("runs");
     const sessions = this.table("sessions");
     const admissions = this.table("admissions");
+    // Already-admitted runs are authoritative in `runs` (crash recovery stops `runs` without rewriting `running`
+    // intents); `admissions` only tracks uncancelled `starting` intents that have not yet created a `runs` row.
     const blockingResult = await this.pool.query<{ count: number }>(
       `SELECT COUNT(*)::int AS count FROM (
          SELECT r.host_id, r.domain_id, r.id AS run_id
@@ -1381,7 +1383,7 @@ export class RuntimeStore {
            ON s.host_id = a.host_id AND s.domain_id = a.domain_id AND s.id = a.session_id
          WHERE NOT a.deleted
            AND a.intent IS NOT NULL
-           AND a.intent->>'status' IN ('starting', 'running')
+           AND a.intent->>'status' = 'starting'
            AND COALESCE((a.intent->>'cancelled')::boolean, false) = false
            AND COALESCE(s.engine, CASE WHEN s.latest_run_id IS NOT NULL THEN $2 ELSE NULL END) = $1
        ) blocking`,
@@ -1402,7 +1404,7 @@ export class RuntimeStore {
            SELECT 1 FROM ${admissions} a
            WHERE a.host_id = s.host_id AND a.domain_id = s.domain_id AND a.session_id = s.id
              AND NOT a.deleted AND a.intent IS NOT NULL
-             AND a.intent->>'status' IN ('starting', 'running')
+             AND a.intent->>'status' = 'starting'
              AND COALESCE((a.intent->>'cancelled')::boolean, false) = false
          )`,
       [engineId, defaultEngineId],

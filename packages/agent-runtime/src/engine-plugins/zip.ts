@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
-import { chmod, mkdir, open, stat, writeFile } from "node:fs/promises";
+import { createWriteStream, type WriteStream } from "node:fs";
+import { chmod, mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { crc32, createInflateRaw } from "node:zlib";
+import { crc32 } from "node:zlib";
+import yauzl, { type Entry as YauzlEntry, type ZipFile } from "yauzl";
 import { z } from "zod";
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
 import {
@@ -16,57 +17,16 @@ import {
 import {
   MARKET_MANIFEST_NAME,
   marketIdSchema,
+  marketSemverRangeSchema,
+  marketSemverSchema,
   marketSourceLevelSchema,
 } from "@ontomato/contracts/market";
 import { RuntimeError } from "../errors";
 
-const EOCD_SIGNATURE = 0x06054b50;
-const CENTRAL_DIR_SIGNATURE = 0x02014b50;
-const LOCAL_HEADER_SIGNATURE = 0x04034b50;
 const MAX_JSON_ENTRY_BYTES = 1024 * 1024;
 const UNIX_FILE_TYPE_MASK = 0o170000;
 const UNIX_SYMLINK_TYPE = 0o120000;
 const UNIX_DIR_TYPE = 0o040000;
-
-const CANONICAL_SEMVER_RE =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/u;
-const PART_NUM = "(?:0|[1-9]\\d*)";
-const WILDCARD = "(?:x|X|\\*)";
-const PRERELEASE = "(?:-(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*)";
-const BUILD = "(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)";
-const PARTIAL_VERSION_RE = new RegExp(
-  `^v?(?:${WILDCARD}|${PART_NUM}(?:\\.(?:${WILDCARD}|${PART_NUM}(?:\\.(?:${WILDCARD}|${PART_NUM}${PRERELEASE}?${BUILD}?))?))?)$`,
-  "u",
-);
-const COMPARATOR_OP_RE = /^(<=|>=|<|>|=|\^|~>|~)?(.+)$/u;
-
-export function isCanonicalSemver(value: string): boolean {
-  return CANONICAL_SEMVER_RE.test(value);
-}
-
-export function isValidSemverRange(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed || trimmed !== value) return false;
-  const clauses = trimmed.split("||");
-  for (const rawClause of clauses) {
-    const clause = rawClause.trim();
-    if (!clause) return false;
-    const hyphenParts = clause.split(/\s+-\s+/u);
-    if (hyphenParts.length > 2) return false;
-    if (hyphenParts.length === 2) {
-      if (!PARTIAL_VERSION_RE.test(hyphenParts[0]!.trim()) || !PARTIAL_VERSION_RE.test(hyphenParts[1]!.trim())) {
-        return false;
-      }
-      continue;
-    }
-    const normalized = clause.replace(/(<=|>=|<|>|=|\^|~>|~)\s+/gu, "$1");
-    for (const token of normalized.split(/\s+/u)) {
-      const match = COMPARATOR_OP_RE.exec(token);
-      if (!match || !PARTIAL_VERSION_RE.test(match[2]!)) return false;
-    }
-  }
-  return true;
-}
 
 const trimmedText = z.string().min(1).refine((value) => value.trim() === value && value.length > 0);
 
@@ -74,8 +34,8 @@ export const enginePluginManifestSchema = z
   .object({
     id: marketIdSchema,
     kind: z.literal("execution-engine-adapter"),
-    version: trimmedText.refine(isCanonicalSemver, "Expected a canonical SemVer version"),
-    platformRange: trimmedText.refine(isValidSemverRange, "Expected a valid SemVer range"),
+    version: marketSemverSchema,
+    platformRange: marketSemverRangeSchema,
     title: trimmedText,
     description: trimmedText,
     provides: z.array(trimmedText),
@@ -110,16 +70,12 @@ export interface VerifiedEnginePluginPackage {
   readonly totalExpandedBytes: number;
 }
 
-interface ZipEntry {
+interface ScannedEntry {
+  readonly entry: YauzlEntry;
   readonly archivePath: string;
   readonly relativePath: string;
   readonly isDirectory: boolean;
   readonly executable: boolean;
-  readonly method: number;
-  readonly expectedCrc: number;
-  readonly compressedSize: number;
-  readonly uncompressedSize: number;
-  readonly localHeaderOffset: number;
 }
 
 function invalidPackage(message: string): never {
@@ -128,6 +84,10 @@ function invalidPackage(message: string): never {
 
 function tooLargePackage(message: string): never {
   throw new RuntimeError(413, "ENGINE_PLUGIN_TOO_LARGE", message);
+}
+
+function isAppleDoublePath(archivePath: string): boolean {
+  return archivePath.split("/").some((segment) => segment === "__MACOSX" || segment.startsWith("._"));
 }
 
 function parseUtf8Json(bytes: Buffer, label: string): unknown {
@@ -170,254 +130,151 @@ async function closeWriter(writer: WriteStream): Promise<void> {
   });
 }
 
-async function readCentralDirectory(
-  zipPath: string,
+async function scanArchiveEntries(
+  zipfile: ZipFile,
   maxBytes: number,
 ): Promise<{
-  fileSize: number;
-  manifestEntry: ZipEntry;
-  declarationEntry: ZipEntry;
-  payloadFiles: ZipEntry[];
-  directories: ZipEntry[];
+  manifestEntry: ScannedEntry;
+  declarationEntry: ScannedEntry;
+  payloadFiles: ScannedEntry[];
+  directories: ScannedEntry[];
 }> {
-  const fileStat = await stat(zipPath);
-  if (!fileStat.isFile()) invalidPackage("Engine plugin package must be a regular ZIP file");
-  if (fileStat.size > maxBytes) tooLargePackage("Engine plugin ZIP exceeds the maximum package size");
-  if (fileStat.size < 22) invalidPackage("Engine plugin ZIP archive is truncated");
+  const rawEntries: Omit<ScannedEntry, "relativePath">[] = [];
+  const seenPaths = new Set<string>();
+  const filePaths = new Set<string>();
+  let declaredExpandedBytes = 0;
 
-  const handle = await open(zipPath, "r");
   try {
-    const tailLength = Math.min(fileStat.size, 65557);
-    const tail = Buffer.allocUnsafe(tailLength);
-    await handle.read(tail, 0, tailLength, fileStat.size - tailLength);
-
-    let eocdOffset = -1;
-    for (let pos = tailLength - 22; pos >= 0; pos--) {
-      if (tail.readUInt32LE(pos) === EOCD_SIGNATURE && pos + 22 + tail.readUInt16LE(pos + 20) === tailLength) {
-        eocdOffset = pos;
-        break;
+    for await (const entry of zipfile.eachEntry()) {
+      if (entry.isEncrypted()) invalidPackage("Encrypted ZIP entries are not supported");
+      if (!entry.canDecodeFileData()) {
+        invalidPackage(`Unsupported ZIP compression method: ${entry.compressionMethod}`);
       }
-    }
-    if (eocdOffset < 0) invalidPackage("Not a valid ZIP archive (missing end of central directory)");
-
-    const diskNumber = tail.readUInt16LE(eocdOffset + 4);
-    const cdDisk = tail.readUInt16LE(eocdOffset + 6);
-    const entriesOnDisk = tail.readUInt16LE(eocdOffset + 8);
-    const totalEntries = tail.readUInt16LE(eocdOffset + 10);
-    const cdSize = tail.readUInt32LE(eocdOffset + 12);
-    const cdOffset = tail.readUInt32LE(eocdOffset + 16);
-
-    if (
-      diskNumber !== 0 ||
-      cdDisk !== 0 ||
-      entriesOnDisk !== totalEntries ||
-      totalEntries === 0xffff ||
-      cdSize === 0xffffffff ||
-      cdOffset === 0xffffffff
-    ) {
-      invalidPackage("Unsupported multi-disk or ZIP64 archive format");
-    }
-    if (cdOffset + cdSize > fileStat.size) {
-      invalidPackage("ZIP central directory extends past end of file");
-    }
-
-    const cd = Buffer.allocUnsafe(cdSize);
-    await handle.read(cd, 0, cdSize, cdOffset);
-
-    const rawEntries: Omit<ZipEntry, "relativePath">[] = [];
-    const seenPaths = new Set<string>();
-    const filePaths = new Set<string>();
-    let declaredExpandedBytes = 0;
-    let cursor = 0;
-
-    for (let i = 0; i < totalEntries; i++) {
-      if (cursor + 46 > cd.length || cd.readUInt32LE(cursor) !== CENTRAL_DIR_SIGNATURE) {
-        invalidPackage("Corrupt ZIP central directory entry");
-      }
-      const flags = cd.readUInt16LE(cursor + 8);
-      const method = cd.readUInt16LE(cursor + 10);
-      const expectedCrc = cd.readUInt32LE(cursor + 16);
-      const compressedSize = cd.readUInt32LE(cursor + 20);
-      const uncompressedSize = cd.readUInt32LE(cursor + 24);
-      const nameLength = cd.readUInt16LE(cursor + 28);
-      const extraLength = cd.readUInt16LE(cursor + 30);
-      const commentLength = cd.readUInt16LE(cursor + 32);
-      const externalAttrs = cd.readUInt32LE(cursor + 38);
-      const localHeaderOffset = cd.readUInt32LE(cursor + 42);
-      const entryEnd = cursor + 46 + nameLength + extraLength + commentLength;
-      if (entryEnd > cd.length) invalidPackage("Truncated ZIP central directory entry");
-
-      if ((flags & 0x0001) !== 0) invalidPackage("Encrypted ZIP entries are not supported");
-      if (method !== 0 && method !== 8) invalidPackage(`Unsupported ZIP compression method: ${method}`);
-      if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localHeaderOffset === 0xffffffff) {
-        invalidPackage("ZIP64 entries are not supported");
-      }
-
-      const rawName = cd.subarray(cursor + 46, cursor + 46 + nameLength).toString("utf8");
-      const unixMode = (externalAttrs >>> 16) & 0o177777;
+      const unixMode = (entry.externalFileAttributes >>> 16) & 0o177777;
       if ((unixMode & UNIX_FILE_TYPE_MASK) === UNIX_SYMLINK_TYPE) {
-        invalidPackage(`Symbolic link entry is not allowed in package: ${rawName}`);
+        invalidPackage(`Symbolic link entry is not allowed in package: ${entry.fileName}`);
       }
-      const isDirectory = rawName.endsWith("/") || (unixMode & UNIX_FILE_TYPE_MASK) === UNIX_DIR_TYPE;
-      const archivePath = isDirectory ? rawName.replace(/\/+$/u, "") : rawName;
-      if (!runtimeRelativePathSchema.safeParse(archivePath).success) {
-        invalidPackage(`Invalid ZIP entry path: ${rawName}`);
+      const isDirectory = entry.fileName.endsWith("/") || (unixMode & UNIX_FILE_TYPE_MASK) === UNIX_DIR_TYPE;
+      const archivePath = isDirectory ? entry.fileName.replace(/\/+$/u, "") : entry.fileName;
+      if (!runtimeRelativePathSchema.safeParse(archivePath).success || isAppleDoublePath(archivePath)) {
+        invalidPackage(`Invalid ZIP entry path: ${entry.fileName}`);
       }
       if (seenPaths.has(archivePath)) invalidPackage(`Duplicate ZIP entry: ${archivePath}`);
       seenPaths.add(archivePath);
 
       if (!isDirectory) {
         filePaths.add(archivePath);
-        declaredExpandedBytes += uncompressedSize;
+        declaredExpandedBytes += entry.uncompressedSize;
         if (declaredExpandedBytes > maxBytes) {
           tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
         }
       }
 
       rawEntries.push({
+        entry,
         archivePath,
         isDirectory,
         executable: (unixMode & 0o111) !== 0,
-        method,
-        expectedCrc,
-        compressedSize,
-        uncompressedSize,
-        localHeaderOffset,
       });
-      cursor = entryEnd;
     }
-
-    for (const entryPath of seenPaths) {
-      let slash = entryPath.lastIndexOf("/");
-      while (slash !== -1) {
-        if (filePaths.has(entryPath.slice(0, slash))) {
-          invalidPackage(`ZIP path is both a file and a directory: ${entryPath.slice(0, slash)}`);
-        }
-        slash = entryPath.lastIndexOf("/", slash - 1);
-      }
-    }
-
-    const manifests = rawEntries.filter(
-      (entry) => !entry.isDirectory && entry.archivePath.split("/").at(-1) === MARKET_MANIFEST_NAME,
-    );
-    if (manifests.length !== 1) {
-      invalidPackage(`Expected exactly one top-level ${MARKET_MANIFEST_NAME} in the ZIP`);
-    }
-    const rawManifest = manifests[0]!;
-    const prefix = rawManifest.archivePath.slice(0, rawManifest.archivePath.lastIndexOf("/") + 1);
-    if (prefix && prefix.split("/").length !== 2) {
-      invalidPackage(`Unexpected location for ${MARKET_MANIFEST_NAME}: ${rawManifest.archivePath}`);
-    }
-    const wrapperDir = prefix ? prefix.slice(0, -1) : null;
-
-    const entries: ZipEntry[] = [];
-    for (const entry of rawEntries) {
-      if (wrapperDir && entry.isDirectory && entry.archivePath === wrapperDir) continue;
-      if (!entry.archivePath.startsWith(prefix)) {
-        invalidPackage(`ZIP entry is outside the package root: ${entry.archivePath}`);
-      }
-      entries.push({ ...entry, relativePath: entry.archivePath.slice(prefix.length) });
-    }
-
-    const manifestEntry = entries.find((entry) => !entry.isDirectory && entry.relativePath === MARKET_MANIFEST_NAME)!;
-    const declarationEntry = entries.find(
-      (entry) => !entry.isDirectory && entry.relativePath === ENGINE_PLUGIN_DECLARATION_PATH,
-    );
-    if (!declarationEntry) invalidPackage(`Missing required ${ENGINE_PLUGIN_DECLARATION_PATH}`);
-    const hasEntrypoint = entries.some((entry) => !entry.isDirectory && entry.relativePath === ENGINE_PLUGIN_ENTRY_PATH);
-    if (!hasEntrypoint) invalidPackage(`Missing required ${ENGINE_PLUGIN_ENTRY_PATH}`);
-
-    const payloadFiles = entries
-      .filter((entry) => !entry.isDirectory && entry.relativePath !== MARKET_MANIFEST_NAME)
-      .sort((a, b) => Buffer.compare(Buffer.from(a.relativePath, "utf8"), Buffer.from(b.relativePath, "utf8")));
-    const directories = entries.filter((entry) => entry.isDirectory && entry.relativePath.length > 0);
-
-    return { fileSize: fileStat.size, manifestEntry, declarationEntry, payloadFiles, directories };
-  } finally {
-    await handle.close();
+  } catch (error) {
+    if (error instanceof RuntimeError) throw error;
+    invalidPackage(`Cannot read engine plugin ZIP: ${error instanceof Error ? error.message : String(error)}`);
   }
+
+  for (const entryPath of seenPaths) {
+    let slash = entryPath.lastIndexOf("/");
+    while (slash !== -1) {
+      if (filePaths.has(entryPath.slice(0, slash))) {
+        invalidPackage(`ZIP path is both a file and a directory: ${entryPath.slice(0, slash)}`);
+      }
+      slash = entryPath.lastIndexOf("/", slash - 1);
+    }
+  }
+
+  const manifests = rawEntries.filter(
+    (item) => !item.isDirectory && item.archivePath.split("/").at(-1) === MARKET_MANIFEST_NAME,
+  );
+  if (manifests.length !== 1) {
+    invalidPackage(`Expected exactly one top-level ${MARKET_MANIFEST_NAME} in the ZIP`);
+  }
+  const rawManifest = manifests[0]!;
+  const prefix = rawManifest.archivePath.slice(0, rawManifest.archivePath.lastIndexOf("/") + 1);
+  if (prefix && prefix.split("/").length !== 2) {
+    invalidPackage(`Unexpected location for ${MARKET_MANIFEST_NAME}: ${rawManifest.archivePath}`);
+  }
+  const wrapperDir = prefix ? prefix.slice(0, -1) : null;
+
+  const entries: ScannedEntry[] = [];
+  for (const item of rawEntries) {
+    if (wrapperDir && item.isDirectory && item.archivePath === wrapperDir) continue;
+    if (!item.archivePath.startsWith(prefix)) {
+      invalidPackage(`ZIP entry is outside the package root: ${item.archivePath}`);
+    }
+    entries.push({ ...item, relativePath: item.archivePath.slice(prefix.length) });
+  }
+
+  const manifestEntry = entries.find((item) => !item.isDirectory && item.relativePath === MARKET_MANIFEST_NAME)!;
+  const declarationEntry = entries.find(
+    (item) => !item.isDirectory && item.relativePath === ENGINE_PLUGIN_DECLARATION_PATH,
+  );
+  if (!declarationEntry) invalidPackage(`Missing required ${ENGINE_PLUGIN_DECLARATION_PATH}`);
+  if (!entries.some((item) => !item.isDirectory && item.relativePath === ENGINE_PLUGIN_ENTRY_PATH)) {
+    invalidPackage(`Missing required ${ENGINE_PLUGIN_ENTRY_PATH}`);
+  }
+
+  const payloadFiles = entries
+    .filter((item) => !item.isDirectory && item.relativePath !== MARKET_MANIFEST_NAME)
+    .sort((a, b) => Buffer.compare(Buffer.from(a.relativePath, "utf8"), Buffer.from(b.relativePath, "utf8")));
+  const directories = entries.filter((item) => item.isDirectory && item.relativePath.length > 0);
+  return { manifestEntry, declarationEntry, payloadFiles, directories };
 }
 
-async function resolveDataStart(zipPath: string, fileSize: number, entry: ZipEntry): Promise<number> {
-  if (entry.localHeaderOffset + 30 > fileSize) {
-    invalidPackage(`Truncated local header for ZIP entry: ${entry.archivePath}`);
-  }
-  const handle = await open(zipPath, "r");
-  try {
-    const header = Buffer.allocUnsafe(30);
-    await handle.read(header, 0, 30, entry.localHeaderOffset);
-    if (header.readUInt32LE(0) !== LOCAL_HEADER_SIGNATURE) {
-      invalidPackage(`Invalid local header signature for ZIP entry: ${entry.archivePath}`);
-    }
-    const nameLength = header.readUInt16LE(26);
-    const extraLength = header.readUInt16LE(28);
-    const dataStart = entry.localHeaderOffset + 30 + nameLength + extraLength;
-    if (dataStart + entry.compressedSize > fileSize) {
-      invalidPackage(`ZIP entry data extends past end of file: ${entry.archivePath}`);
-    }
-    return dataStart;
-  } finally {
-    await handle.close();
-  }
-}
-
-async function streamZipEntry(
-  zipPath: string,
-  fileSize: number,
-  entry: ZipEntry,
+async function streamEntry(
+  zipfile: ZipFile,
+  scanned: ScannedEntry,
   onChunk: (chunk: Buffer) => Promise<void> | void,
 ): Promise<void> {
-  const dataStart = await resolveDataStart(zipPath, fileSize, entry);
+  const { entry } = scanned;
+  let stream;
+  try {
+    stream = await zipfile.openReadStreamPromise(entry);
+  } catch (error) {
+    invalidPackage(`Failed to open ZIP entry ${scanned.archivePath}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
   let crc = 0;
   let actualBytes = 0;
-
-  if (entry.compressedSize === 0) {
-    if (entry.method === 8) {
-      invalidPackage(`Corrupt deflated ZIP entry: ${entry.archivePath}`);
-    }
-  } else {
-    const rawStream = createReadStream(zipPath, {
-      start: dataStart,
-      end: dataStart + entry.compressedSize - 1,
-    });
-    const inflate = entry.method === 8 ? createInflateRaw() : null;
-    if (inflate) {
-      rawStream.on("error", (error) => inflate.destroy(error));
-      rawStream.pipe(inflate);
-    }
-    const source = inflate ?? rawStream;
-    try {
-      for await (const part of source) {
-        const chunk = Buffer.isBuffer(part) ? part : Buffer.from(part as Uint8Array);
-        actualBytes += chunk.byteLength;
-        if (actualBytes > entry.uncompressedSize) {
-          invalidPackage(`ZIP entry expanded past declared size: ${entry.archivePath}`);
-        }
-        crc = crc32(chunk, crc);
-        await onChunk(chunk);
+  try {
+    for await (const part of stream) {
+      const chunk = Buffer.isBuffer(part) ? part : Buffer.from(part as Uint8Array);
+      actualBytes += chunk.byteLength;
+      if (actualBytes > entry.uncompressedSize) {
+        invalidPackage(`ZIP entry expanded past declared size: ${scanned.archivePath}`);
       }
-    } catch (error) {
-      rawStream.destroy();
-      source.destroy();
-      if (error instanceof RuntimeError) throw error;
-      invalidPackage(`Failed to decompress ZIP entry ${entry.archivePath}`);
+      crc = crc32(chunk, crc);
+      await onChunk(chunk);
     }
+  } catch (error) {
+    stream.destroy();
+    if (error instanceof RuntimeError) throw error;
+    invalidPackage(`Failed to decompress ZIP entry ${scanned.archivePath}`);
   }
 
   if (actualBytes !== entry.uncompressedSize) {
-    invalidPackage(`ZIP entry size mismatch for ${entry.archivePath}`);
+    invalidPackage(`ZIP entry size mismatch for ${scanned.archivePath}`);
   }
-  if ((crc >>> 0) !== (entry.expectedCrc >>> 0)) {
-    invalidPackage(`ZIP CRC32 mismatch for ${entry.archivePath}`);
+  if ((crc >>> 0) !== (entry.crc32 >>> 0)) {
+    invalidPackage(`ZIP CRC32 mismatch for ${scanned.archivePath}`);
   }
 }
 
-async function readSmallEntryBuffer(zipPath: string, fileSize: number, entry: ZipEntry): Promise<Buffer> {
-  if (entry.uncompressedSize > MAX_JSON_ENTRY_BYTES) {
-    invalidPackage(`Metadata entry exceeds 1 MiB limit: ${entry.relativePath}`);
+async function readSmallEntryBuffer(zipfile: ZipFile, scanned: ScannedEntry): Promise<Buffer> {
+  if (scanned.entry.uncompressedSize > MAX_JSON_ENTRY_BYTES) {
+    invalidPackage(`Metadata entry exceeds 1 MiB limit: ${scanned.relativePath}`);
   }
   const chunks: Buffer[] = [];
-  await streamZipEntry(zipPath, fileSize, entry, (chunk) => {
+  await streamEntry(zipfile, scanned, (chunk) => {
     chunks.push(chunk);
   });
   return Buffer.concat(chunks);
@@ -428,113 +285,139 @@ async function processEnginePluginZip(
   extractDir?: string,
   maxBytes = ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
 ): Promise<VerifiedEnginePluginPackage> {
-  const { fileSize, manifestEntry, declarationEntry, payloadFiles, directories } = await readCentralDirectory(
-    zipPath,
-    maxBytes,
-  );
+  const fileStat = await stat(zipPath);
+  if (!fileStat.isFile()) invalidPackage("Engine plugin package must be a regular ZIP file");
+  if (fileStat.size > maxBytes) tooLargePackage("Engine plugin ZIP exceeds the maximum package size");
 
-  const manifestBytes = await readSmallEntryBuffer(zipPath, fileSize, manifestEntry);
-  const manifestParsed = enginePluginManifestSchema.safeParse(parseUtf8Json(manifestBytes, MARKET_MANIFEST_NAME));
-  if (!manifestParsed.success) {
-    const detail = manifestParsed.error.issues
-      .map((issue) => `${issue.path.join(".") || MARKET_MANIFEST_NAME}: ${issue.message}`)
-      .join("; ");
-    invalidPackage(`Invalid ${MARKET_MANIFEST_NAME}: ${detail}`);
-  }
-  const manifest = manifestParsed.data;
-
-  const declarationBytes = await readSmallEntryBuffer(zipPath, fileSize, declarationEntry);
-  const declarationParsed = executionEngineAdapterDeclarationSchema.safeParse(
-    parseUtf8Json(declarationBytes, ENGINE_PLUGIN_DECLARATION_PATH),
-  );
-  if (!declarationParsed.success) {
-    const detail = declarationParsed.error.issues
-      .map((issue) => `${issue.path.join(".") || ENGINE_PLUGIN_DECLARATION_PATH}: ${issue.message}`)
-      .join("; ");
-    invalidPackage(`Invalid ${ENGINE_PLUGIN_DECLARATION_PATH}: ${detail}`);
-  }
-  const declaration = declarationParsed.data;
-
-  if (manifest.provides.length !== 1 || manifest.provides[0] !== declaration.engineId) {
-    invalidPackage(
-      `Manifest provides must be exactly [${JSON.stringify(declaration.engineId)}], matching ${ENGINE_PLUGIN_DECLARATION_PATH}`,
-    );
-  }
-  if (payloadFiles.length === 0) {
-    invalidPackage("Engine plugin package payload is empty");
-  }
-
-  if (extractDir) {
-    await mkdir(extractDir, { recursive: true, mode: 0o755 });
-    for (const dir of directories) {
-      await mkdir(path.join(extractDir, dir.relativePath), { recursive: true, mode: 0o755 });
-    }
-  }
-
-  const payloadHash = createHash("sha256");
-  const lengthPrefix = Buffer.alloc(8);
-  let totalExpandedBytes = manifestBytes.byteLength;
-  if (totalExpandedBytes > maxBytes) {
-    tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
-  }
-
-  for (const entry of payloadFiles) {
-    const pathBytes = Buffer.from(entry.relativePath, "utf8");
-    lengthPrefix.writeBigUInt64BE(BigInt(pathBytes.byteLength));
-    payloadHash.update(lengthPrefix).update(pathBytes);
-    lengthPrefix.writeBigUInt64BE(BigInt(entry.uncompressedSize));
-    payloadHash.update(lengthPrefix);
-
-    if (!extractDir) {
-      await streamZipEntry(zipPath, fileSize, entry, (chunk) => {
-        totalExpandedBytes += chunk.byteLength;
-        if (totalExpandedBytes > maxBytes) {
-          tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
-        }
-        payloadHash.update(chunk);
-      });
-      continue;
-    }
-
-    const destination = path.join(extractDir, entry.relativePath);
-    await mkdir(path.dirname(destination), { recursive: true, mode: 0o755 });
-    const mode = entry.executable ? 0o755 : 0o644;
-    const writer = createWriteStream(destination, { flags: "wx", mode });
-    let writeError: Error | null = null;
-    writer.on("error", (error) => {
-      writeError = error;
+  let zipfile: ZipFile;
+  try {
+    zipfile = await yauzl.openPromise(zipPath, {
+      autoClose: false,
+      lazyEntries: true,
+      decodeStrings: true,
+      validateEntrySizes: true,
+      strictFileNames: true,
     });
-    try {
-      await streamZipEntry(zipPath, fileSize, entry, async (chunk) => {
-        if (writeError) throw writeError;
-        totalExpandedBytes += chunk.byteLength;
-        if (totalExpandedBytes > maxBytes) {
-          tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
-        }
-        payloadHash.update(chunk);
-        await writeChunk(writer, chunk);
-      });
-      if (writeError) throw writeError;
-      await closeWriter(writer);
-      await chmod(destination, mode);
-    } catch (error) {
-      writer.destroy();
-      throw error;
+  } catch (error) {
+    invalidPackage(`Not a valid ZIP archive: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  try {
+    const { manifestEntry, declarationEntry, payloadFiles, directories } = await scanArchiveEntries(zipfile, maxBytes);
+
+    const manifestBytes = await readSmallEntryBuffer(zipfile, manifestEntry);
+    const manifestParsed = enginePluginManifestSchema.safeParse(parseUtf8Json(manifestBytes, MARKET_MANIFEST_NAME));
+    if (!manifestParsed.success) {
+      const detail = manifestParsed.error.issues
+        .map((issue) => `${issue.path.join(".") || MARKET_MANIFEST_NAME}: ${issue.message}`)
+        .join("; ");
+      invalidPackage(`Invalid ${MARKET_MANIFEST_NAME}: ${detail}`);
     }
-  }
+    const manifest = manifestParsed.data;
 
-  const computedChecksum = `sha256:${payloadHash.digest("hex")}`;
-  if (computedChecksum !== manifest.checksum) {
-    invalidPackage("Engine plugin package payload checksum does not match manifest.checksum");
-  }
+    const declarationBytes = await readSmallEntryBuffer(zipfile, declarationEntry);
+    const declarationParsed = executionEngineAdapterDeclarationSchema.safeParse(
+      parseUtf8Json(declarationBytes, ENGINE_PLUGIN_DECLARATION_PATH),
+    );
+    if (!declarationParsed.success) {
+      const detail = declarationParsed.error.issues
+        .map((issue) => `${issue.path.join(".") || ENGINE_PLUGIN_DECLARATION_PATH}: ${issue.message}`)
+        .join("; ");
+      invalidPackage(`Invalid ${ENGINE_PLUGIN_DECLARATION_PATH}: ${detail}`);
+    }
+    const declaration = declarationParsed.data;
 
-  if (extractDir) {
-    const manifestDest = path.join(extractDir, MARKET_MANIFEST_NAME);
-    await writeFile(manifestDest, manifestBytes, { flag: "wx", mode: 0o644 });
-    await chmod(manifestDest, 0o644);
-  }
+    if (manifest.provides.length !== 1 || manifest.provides[0] !== declaration.engineId) {
+      invalidPackage(
+        `Manifest provides must be exactly [${JSON.stringify(declaration.engineId)}], matching ${ENGINE_PLUGIN_DECLARATION_PATH}`,
+      );
+    }
+    if (payloadFiles.length === 0) {
+      invalidPackage("Engine plugin package payload is empty");
+    }
 
-  return { manifest, declaration, totalExpandedBytes };
+    if (extractDir) {
+      await mkdir(extractDir, { recursive: true, mode: 0o755 });
+      for (const dir of directories) {
+        await mkdir(path.join(extractDir, dir.relativePath), { recursive: true, mode: 0o755 });
+      }
+    }
+
+    const payloadHash = createHash("sha256");
+    const lengthPrefix = Buffer.alloc(8);
+    let totalExpandedBytes = manifestBytes.byteLength;
+    if (totalExpandedBytes > maxBytes) {
+      tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
+    }
+
+    for (const item of payloadFiles) {
+      const pathBytes = Buffer.from(item.relativePath, "utf8");
+      lengthPrefix.writeBigUInt64BE(BigInt(pathBytes.byteLength));
+      payloadHash.update(lengthPrefix).update(pathBytes);
+      lengthPrefix.writeBigUInt64BE(BigInt(item.entry.uncompressedSize));
+      payloadHash.update(lengthPrefix);
+
+      if (!extractDir) {
+        await streamEntry(zipfile, item, (chunk) => {
+          totalExpandedBytes += chunk.byteLength;
+          if (totalExpandedBytes > maxBytes) {
+            tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
+          }
+          payloadHash.update(chunk);
+        });
+        continue;
+      }
+
+      const destination = path.join(extractDir, item.relativePath);
+      await mkdir(path.dirname(destination), { recursive: true, mode: 0o755 });
+      const mode = item.executable ? 0o755 : 0o644;
+      const writer = createWriteStream(destination, { flags: "wx", mode });
+      let writeError: Error | null = null;
+      writer.on("error", (error) => {
+        writeError = error;
+      });
+      try {
+        await streamEntry(zipfile, item, async (chunk) => {
+          if (writeError) throw writeError;
+          totalExpandedBytes += chunk.byteLength;
+          if (totalExpandedBytes > maxBytes) {
+            tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
+          }
+          payloadHash.update(chunk);
+          await writeChunk(writer, chunk);
+        });
+        if (writeError) throw writeError;
+        await closeWriter(writer);
+        await chmod(destination, mode);
+      } catch (error) {
+        writer.destroy();
+        throw error;
+      }
+    }
+
+    const computedChecksum = `sha256:${payloadHash.digest("hex")}`;
+    if (computedChecksum !== manifest.checksum) {
+      invalidPackage("Engine plugin package payload checksum does not match manifest.checksum");
+    }
+
+    if (extractDir) {
+      const manifestDest = path.join(extractDir, MARKET_MANIFEST_NAME);
+      const canonicalManifest: EnginePluginManifest = {
+        ...manifest,
+        checksum: computedChecksum,
+        sourceLevel: manifest.sourceLevel,
+      };
+      await writeFile(manifestDest, `${JSON.stringify(canonicalManifest, null, 2)}\n`, {
+        flag: "wx",
+        mode: 0o644,
+      });
+      await chmod(manifestDest, 0o644);
+    }
+
+    return { manifest, declaration, totalExpandedBytes };
+  } finally {
+    zipfile.close();
+  }
 }
 
 /** Stream-verify an external execution engine plugin ZIP without extracting or executing any code. */

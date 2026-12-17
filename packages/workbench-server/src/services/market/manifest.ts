@@ -10,6 +10,8 @@ import {
   marketIdSchema,
   marketKindSchema,
   marketScopeKindSchema,
+  marketSemverRangeSchema,
+  marketSemverSchema,
   marketSourceLevelSchema,
 } from "@ontomato/contracts/market";
 
@@ -19,11 +21,8 @@ const slug = "[a-z0-9]+(?:[-_.][a-z0-9]+)*";
 const marketId = marketIdSchema;
 const text = z.string().min(1).refine(value => value.trim() === value && value.length > 0);
 const textList = z.array(text).min(1);
-const version = z.string().refine(value => {
-  const parsed = semver.parse(value);
-  return parsed !== null && value === parsed.version + (parsed.build.length ? "+" + parsed.build.join(".") : "");
-}, "Expected a canonical SemVer version");
-const versionRange = text.refine(value => semver.validRange(value) !== null, "Expected a SemVer range");
+const version = marketSemverSchema;
+const versionRange = marketSemverRangeSchema;
 const checksum = z.string().regex(/^sha256:[a-f0-9]{64}$/u);
 
 const input = z.object({

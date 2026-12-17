@@ -31,7 +31,7 @@ import {
   type EnginePluginUninstallPreflightResult,
   type EnginePluginUninstallRequest,
   type EnginePluginUninstallResult,
-  type EnginePluginVersionRecord,
+  type ExecutionEngineAdapterDeclaration,
 } from "@ontomato/contracts/execution-engine-plugins";
 import {
   MARKET_MANIFEST_NAME,
@@ -55,6 +55,7 @@ import {
   enginePluginManifestSchema,
   extractEnginePluginZip,
   inspectEnginePluginZip,
+  type EnginePluginManifest,
   type VerifiedEnginePluginPackage,
 } from "./zip";
 
@@ -165,6 +166,11 @@ type SlotReadResult =
   | { readonly status: "ok"; readonly slot: EnginePluginSlot }
   | { readonly status: "corrupt"; readonly reason: string };
 
+type SlotsDirectoryScan =
+  | { readonly status: "absent" }
+  | { readonly status: "ok"; readonly entries: Map<string, SlotReadResult> }
+  | { readonly status: "error"; readonly reason: string };
+
 async function readSlot(root: string, engineId: string): Promise<SlotReadResult> {
   const file = slotFilePath(root, engineId);
   try {
@@ -180,16 +186,27 @@ async function readSlot(root: string, engineId: string): Promise<SlotReadResult>
   }
 }
 
-async function readAllSlots(root: string): Promise<Map<string, SlotReadResult>> {
-  const results = new Map<string, SlotReadResult>();
-  let entries;
+async function scanSlotsDirectory(root: string): Promise<SlotsDirectoryScan> {
   try {
-    entries = await readdir(slotsDir(root), { withFileTypes: true });
+    await assertRegularDirectory(pluginsRoot(root), "Engine plugins directory");
   } catch (error) {
-    if (isEnoent(error)) return results;
-    throw error;
+    if (isEnoent(error)) return { status: "absent" };
+    return { status: "error", reason: safeMessage(error) };
   }
-  const files = entries
+  try {
+    await assertRegularDirectory(slotsDir(root), "Engine plugin slots directory");
+  } catch (error) {
+    if (isEnoent(error)) return { status: "absent" };
+    return { status: "error", reason: safeMessage(error) };
+  }
+  let dirEntries;
+  try {
+    dirEntries = await readdir(slotsDir(root), { withFileTypes: true });
+  } catch (error) {
+    return { status: "error", reason: safeMessage(error) };
+  }
+  const results = new Map<string, SlotReadResult>();
+  const files = dirEntries
     .filter((entry) => entry.name.endsWith(".json"))
     .map((entry) => entry.name)
     .sort((left, right) => left.localeCompare(right));
@@ -198,7 +215,45 @@ async function readAllSlots(root: string): Promise<Map<string, SlotReadResult>> 
     if (!executionEngineIdSchema.safeParse(engineId).success) continue;
     results.set(engineId, await readSlot(root, engineId));
   }
-  return results;
+  return { status: "ok", entries: results };
+}
+
+/**
+ * Single source of truth for an on-disk version directory: reads strictly from `<versionDir>/ontoplato-market.json`
+ * and `<versionDir>/payload/adapter.json`, never from a slot file copy.
+ */
+async function readVersionManifestStrict(
+  root: string,
+  engineId: string,
+  revisionId: string,
+): Promise<EnginePluginManifest> {
+  const versionDir = versionDirPath(root, engineId, revisionId);
+  const manifestPath = path.join(versionDir, MARKET_MANIFEST_NAME);
+  await assertRegularFile(manifestPath, MARKET_MANIFEST_NAME);
+  const manifest = enginePluginManifestSchema.parse(JSON.parse(await readFile(manifestPath, "utf8")));
+  if (manifest.provides.length !== 1 || manifest.provides[0] !== engineId) {
+    throw new Error(
+      `On-disk ${MARKET_MANIFEST_NAME} provides [${manifest.provides.join(", ")}] does not match engineId "${engineId}"`,
+    );
+  }
+  return manifest;
+}
+
+async function readVersionDeclarationStrict(
+  root: string,
+  engineId: string,
+  revisionId: string,
+): Promise<ExecutionEngineAdapterDeclaration> {
+  const versionDir = versionDirPath(root, engineId, revisionId);
+  const declarationPath = path.join(versionDir, ENGINE_PLUGIN_DECLARATION_PATH);
+  await assertRegularFile(declarationPath, ENGINE_PLUGIN_DECLARATION_PATH);
+  const declaration = executionEngineAdapterDeclarationSchema.parse(
+    JSON.parse(await readFile(declarationPath, "utf8")),
+  );
+  if (declaration.engineId !== engineId) {
+    throw new Error(`Adapter declaration engineId "${declaration.engineId}" does not match slot "${engineId}"`);
+  }
+  return declaration;
 }
 
 function validateLoadedHarnessPlugin(candidate: unknown, expectedEngineId: string): HarnessPlugin {
@@ -269,8 +324,8 @@ async function pruneOrphanVersionDirectories(
     const slot = validSlots.get(entry.name);
     if (!slot) continue;
     const keep = new Set<string>();
-    if (slot.active) keep.add(slot.active.revisionId);
-    if (slot.next) keep.add(slot.next.revisionId);
+    if (slot.active) keep.add(slot.active);
+    if (slot.next) keep.add(slot.next);
     await pruneEngineRevisions(root, entry.name, keep);
   }
 }
@@ -289,9 +344,17 @@ export async function loadExternalHarnesses({
   const startupSnapshots = new Map<string, EngineStartupSnapshot>();
   const runtimeArch = resolveRuntimeArchitecture(arch);
 
+  const scan = await scanSlotsDirectory(root);
+  if (scan.status === "error") {
+    runtimeLogger.error(
+      `Failed to enumerate engine plugin slots directory: ${scan.reason}; preserving versions directory without orphan cleanup`,
+    );
+    return { loadedPlugins, externalMounts, startupSnapshots };
+  }
+
   await rm(tmpDir(root), { recursive: true, force: true }).catch(() => {});
 
-  const slotEntries = await readAllSlots(root).catch(() => new Map<string, SlotReadResult>());
+  const slotEntries = scan.status === "ok" ? scan.entries : new Map<string, SlotReadResult>();
   const validSlots = new Map<string, EnginePluginSlot | null>();
 
   for (const [engineId, slotRead] of slotEntries) {
@@ -319,11 +382,14 @@ export async function loadExternalHarnesses({
       validSlots.set(engineId, slot);
 
       if (builtInIds.has(engineId)) {
-        const ref = slot.next ?? slot.active;
-        displayName = ref?.displayName;
-        loadedMarketId = ref?.marketId;
-        loadedVersion = ref?.version;
-        loadedChecksum = ref?.checksum;
+        const refRevision = slot.next ?? slot.active;
+        if (refRevision) {
+          const refDisk = await readDiskVersionMetadata(root, engineId, refRevision);
+          displayName = refDisk.displayName;
+          loadedMarketId = refDisk.diskMarketId;
+          loadedVersion = refDisk.diskVersion;
+          loadedChecksum = refDisk.diskChecksum;
+        }
         throw new Error(`External execution engine "${engineId}" conflicts with a built-in execution engine`);
       }
 
@@ -337,23 +403,16 @@ export async function loadExternalHarnesses({
         await writeSlotAtomically(root, promoted);
         slot = promoted;
         validSlots.set(engineId, slot);
-        await pruneEngineRevisions(root, engineId, new Set([slot.active!.revisionId])).catch(() => {});
+        await pruneEngineRevisions(root, engineId, new Set([slot.active!])).catch(() => {});
       }
 
       const active = slot.active;
       if (!active) {
         throw new Error(`Slot "${engineId}" has no active version`);
       }
+      activeRevisionId = active;
 
-      displayName = active.displayName;
-      loadedMarketId = active.marketId;
-      loadedVersion = active.version;
-      loadedChecksum = active.checksum;
-      declaredApiVersion = String(active.apiVersion);
-      architectures = active.architectures;
-      activeRevisionId = active.revisionId;
-
-      const versionDir = versionDirPath(root, engineId, active.revisionId);
+      const versionDir = versionDirPath(root, engineId, active);
       const payloadDir = path.join(versionDir, "payload");
       await assertRegularDirectory(pluginsRoot(root), "Engine plugins directory");
       await assertRegularDirectory(versionsDir(root), "Engine versions directory");
@@ -362,16 +421,13 @@ export async function loadExternalHarnesses({
       await assertRegularDirectory(payloadDir, "Engine payload directory");
       await assertInsideVersionsDir(root, payloadDir);
 
-      const declarationPath = path.join(versionDir, ENGINE_PLUGIN_DECLARATION_PATH);
-      await assertRegularFile(declarationPath, ENGINE_PLUGIN_DECLARATION_PATH);
-      const declaration = executionEngineAdapterDeclarationSchema.parse(
-        JSON.parse(await readFile(declarationPath, "utf8")),
-      );
-      if (declaration.engineId !== engineId) {
-        throw new Error(
-          `Adapter declaration engineId "${declaration.engineId}" does not match slot "${engineId}"`,
-        );
-      }
+      // Both on-disk `ontoplato-market.json` and `payload/adapter.json` are mandatory single sources of truth.
+      const manifest = await readVersionManifestStrict(root, engineId, active);
+      loadedMarketId = manifest.id;
+      loadedVersion = manifest.version;
+      loadedChecksum = manifest.checksum;
+
+      const declaration = await readVersionDeclarationStrict(root, engineId, active);
       displayName = declaration.displayName;
       declaredApiVersion = String(declaration.apiVersion);
       architectures = declaration.architectures;
@@ -389,7 +445,7 @@ export async function loadExternalHarnesses({
 
       const entryPath = path.join(versionDir, ENGINE_PLUGIN_ENTRY_PATH);
       await assertRegularFile(entryPath, ENGINE_PLUGIN_ENTRY_PATH);
-      await ensureTraversalParents(root, engineId, active.revisionId);
+      await ensureTraversalParents(root, engineId, active);
       await ensureWorkerReadableTree(payloadDir);
 
       const mod = (await import(pathToFileURL(entryPath).href)) as { default?: unknown };
@@ -406,8 +462,11 @@ export async function loadExternalHarnesses({
         }),
         engineId,
       );
-      if (!(await plugin.installed())) {
-        throw new Error(`Execution engine "${engineId}" installed() check returned false`);
+      const installedResult: unknown = await plugin.installed();
+      if (installedResult !== true) {
+        throw new Error(
+          `Execution engine "${engineId}" installed() check must return boolean true (received ${typeof installedResult})`,
+        );
       }
 
       loadedPlugins.push(plugin);
@@ -464,10 +523,10 @@ interface DiskVersionMetadata {
 async function readDiskVersionMetadata(
   root: string,
   engineId: string,
-  record: EnginePluginVersionRecord | null,
+  revisionId: string | null,
 ): Promise<DiskVersionMetadata> {
-  if (!record) return { diskPresent: false };
-  const versionDir = versionDirPath(root, engineId, record.revisionId);
+  if (!revisionId) return { diskPresent: false };
+  const versionDir = versionDirPath(root, engineId, revisionId);
   const payloadDir = path.join(versionDir, "payload");
   try {
     await assertRegularDirectory(versionDir, "Engine version directory");
@@ -484,17 +543,13 @@ async function readDiskVersionMetadata(
   let diskChecksum: string | undefined;
   let diskTitle: string | undefined;
   try {
-    const manifestPath = path.join(versionDir, MARKET_MANIFEST_NAME);
-    await assertRegularFile(manifestPath, MARKET_MANIFEST_NAME);
-    const parsed = enginePluginManifestSchema.safeParse(JSON.parse(await readFile(manifestPath, "utf8")));
-    if (parsed.success && parsed.data.provides.length === 1 && parsed.data.provides[0] === engineId) {
-      diskMarketId = parsed.data.id;
-      diskVersion = parsed.data.version;
-      diskPlatformRange = parsed.data.platformRange;
-      diskSourceLevel = parsed.data.sourceLevel;
-      diskChecksum = parsed.data.checksum;
-      diskTitle = parsed.data.title;
-    }
+    const manifest = await readVersionManifestStrict(root, engineId, revisionId);
+    diskMarketId = manifest.id;
+    diskVersion = manifest.version;
+    diskPlatformRange = manifest.platformRange;
+    diskSourceLevel = manifest.sourceLevel;
+    diskChecksum = manifest.checksum;
+    diskTitle = manifest.title;
   } catch {
     // Missing or malformed on-disk manifest leaves diskMarketId unset so callers never synthesize invalid records.
   }
@@ -503,16 +558,10 @@ async function readDiskVersionMetadata(
   let diskArchitectures: MarketArchitecture[] | undefined;
   let displayName: string | undefined;
   try {
-    const declarationPath = path.join(versionDir, ENGINE_PLUGIN_DECLARATION_PATH);
-    await assertRegularFile(declarationPath, ENGINE_PLUGIN_DECLARATION_PATH);
-    const parsed = executionEngineAdapterDeclarationSchema.safeParse(
-      JSON.parse(await readFile(declarationPath, "utf8")),
-    );
-    if (parsed.success && parsed.data.engineId === engineId) {
-      diskDeclaredApiVersion = String(parsed.data.apiVersion);
-      diskArchitectures = parsed.data.architectures;
-      displayName = parsed.data.displayName;
-    }
+    const declaration = await readVersionDeclarationStrict(root, engineId, revisionId);
+    diskDeclaredApiVersion = String(declaration.apiVersion);
+    diskArchitectures = declaration.architectures;
+    displayName = declaration.displayName;
   } catch {
     // Missing or malformed adapter declaration leaves disk SPI metadata unset.
   }
@@ -572,8 +621,20 @@ export class EnginePluginManager {
     }
   }
 
+  private async requireSlotsMap(): Promise<Map<string, SlotReadResult>> {
+    const scan = await scanSlotsDirectory(this.root);
+    if (scan.status === "error") {
+      throw new RuntimeError(
+        500,
+        "ENGINE_PLUGINS_STORAGE_ERROR",
+        `Cannot read engine plugin slots directory: ${scan.reason}`,
+      );
+    }
+    return scan.status === "ok" ? scan.entries : new Map();
+  }
+
   async runtimeReport(): Promise<EnginePluginRuntimeReport> {
-    const diskSlots = await readAllSlots(this.root);
+    const diskSlots = await this.requireSlotsMap();
     const engineIds = [...new Set([...this.startupSnapshots.keys(), ...diskSlots.keys()])].sort((left, right) =>
       left.localeCompare(right),
     );
@@ -588,8 +649,8 @@ export class EnginePluginManager {
         continue;
       }
 
-      const diskTarget = slot && !slot.pendingRemove ? (slot.next ?? slot.active) : null;
-      const disk = await readDiskVersionMetadata(this.root, engineId, diskTarget);
+      const diskRevisionId = slot && !slot.pendingRemove ? (slot.next ?? slot.active) : null;
+      const disk = await readDiskVersionMetadata(this.root, engineId, diskRevisionId);
 
       let pendingStatus: MarketPluginPendingStatus | null;
       let restartRequired: boolean;
@@ -599,7 +660,7 @@ export class EnginePluginManager {
           restartRequired = true;
         } else if (
           slot.next !== null ||
-          (slot.active !== null && snapshot.activeRevisionId !== undefined && slot.active.revisionId !== snapshot.activeRevisionId)
+          (slot.active !== null && snapshot.activeRevisionId !== undefined && slot.active !== snapshot.activeRevisionId)
         ) {
           pendingStatus = "pending_replace";
           restartRequired = true;
@@ -628,7 +689,7 @@ export class EnginePluginManager {
         }
       }
 
-      const displayName = snapshot?.displayName ?? disk.displayName ?? diskTarget?.displayName;
+      const displayName = snapshot?.displayName ?? disk.displayName;
       plugins.push({
         kind: "execution-engine-adapter",
         engineId,
@@ -735,7 +796,7 @@ export class EnginePluginManager {
       });
     }
 
-    const allSlots = await readAllSlots(this.root);
+    const allSlots = await this.requireSlotsMap();
     const existingRead = allSlots.get(engineId);
     if (existingRead?.status === "corrupt") {
       issues.push({
@@ -753,18 +814,25 @@ export class EnginePluginManager {
           params: { engineId },
         });
       } else {
-        const ownerRecord = existingSlot.next ?? existingSlot.active;
-        if (ownerRecord && ownerRecord.marketId !== manifest.id) {
+        const ownerRevision = existingSlot.next ?? existingSlot.active;
+        const ownerMeta = await readDiskVersionMetadata(this.root, engineId, ownerRevision);
+        if (!ownerMeta.diskPresent || !ownerMeta.diskMarketId) {
+          issues.push({
+            code: "ENGINE_PLUGIN_SLOT_CORRUPT",
+            message: `Existing slot for execution engine "${engineId}" is missing a valid on-disk ${MARKET_MANIFEST_NAME}`,
+            params: { engineId },
+          });
+        } else if (ownerMeta.diskMarketId !== manifest.id) {
           issues.push({
             code: "ENGINE_PLUGIN_SLOT_CONFLICT",
-            message: `Execution engine "${engineId}" is already occupied by market package ${ownerRecord.marketId}`,
-            params: { engineId, existingMarketId: ownerRecord.marketId, marketId: manifest.id },
+            message: `Execution engine "${engineId}" is already occupied by market package ${ownerMeta.diskMarketId}`,
+            params: { engineId, existingMarketId: ownerMeta.diskMarketId, marketId: manifest.id },
           });
         } else if (query.operation === "install") {
           issues.push({
             code: "ENGINE_PLUGIN_ALREADY_INSTALLED",
             message: `Execution engine "${engineId}" is already installed; use upgrade to replace it`,
-            params: { engineId, existingMarketId: ownerRecord?.marketId ?? manifest.id },
+            params: { engineId, existingMarketId: ownerMeta.diskMarketId },
           });
         }
       }
@@ -780,8 +848,8 @@ export class EnginePluginManager {
       if (otherEngineId === engineId || otherRead.status !== "ok") continue;
       const otherSlot = otherRead.slot;
       if (otherSlot.pendingRemove) continue;
-      const otherRecord = otherSlot.next ?? otherSlot.active;
-      if (otherRecord?.marketId === manifest.id) {
+      const otherMeta = await readDiskVersionMetadata(this.root, otherEngineId, otherSlot.next ?? otherSlot.active);
+      if (otherMeta.diskMarketId === manifest.id) {
         issues.push({
           code: "ENGINE_PLUGIN_ENGINE_ID_CHANGED",
           message: `Market package ${manifest.id} is already bound to execution engine "${otherEngineId}" and cannot switch to "${engineId}"`,
@@ -855,32 +923,18 @@ export class EnginePluginManager {
         await ensureTraversalParents(this.root, engineId, revisionId);
         await ensureWorkerReadableTree(path.join(destination, "payload"));
 
-        const record: EnginePluginVersionRecord = {
-          revisionId,
-          marketId: manifest.id,
-          version: manifest.version,
-          platformRange: manifest.platformRange,
-          sourceLevel: manifest.sourceLevel,
-          checksum: manifest.checksum,
-          title: manifest.title,
-          apiVersion: declaration.apiVersion,
-          displayName: declaration.displayName,
-          ...(declaration.architectures ? { architectures: declaration.architectures } : {}),
-          stagedAt: new Date().toISOString(),
-        };
-
         const nextSlot: EnginePluginSlot = {
           engineId,
           active: existingSlot?.active ?? null,
-          next: record,
+          next: revisionId,
           pendingRemove: false,
         };
         await writeSlotAtomically(this.root, nextSlot);
         committed = true;
 
         const supersededNext = existingSlot?.next;
-        if (supersededNext && supersededNext.revisionId !== existingSlot?.active?.revisionId) {
-          await rm(versionDirPath(this.root, engineId, supersededNext.revisionId), {
+        if (supersededNext && supersededNext !== existingSlot?.active) {
+          await rm(versionDirPath(this.root, engineId, supersededNext), {
             recursive: true,
             force: true,
           }).catch(() => {});
@@ -922,7 +976,8 @@ export class EnginePluginManager {
         `Built-in execution engine "${engineId}" cannot be uninstalled`,
       );
     }
-    const slotRead = await readSlot(this.root, engineId);
+    const allSlots = await this.requireSlotsMap();
+    const slotRead = allSlots.get(engineId) ?? { status: "missing" as const };
     if (slotRead.status === "corrupt") {
       throw new RuntimeError(
         409,
@@ -935,7 +990,15 @@ export class EnginePluginManager {
     if (!slot && snapshot?.runtimeStatus !== "loaded") {
       throw new RuntimeError(404, "ENGINE_PLUGIN_NOT_FOUND", `External execution engine "${engineId}" is not installed`);
     }
-    const currentMarketId = (slot?.next ?? slot?.active)?.marketId ?? snapshot?.loadedMarketId;
+
+    // Ownership comes strictly from the on-disk `<versionDir>/ontoplato-market.json` (never from a slot copy).
+    const revisionId = slot ? (slot.pendingRemove ? slot.active : (slot.next ?? slot.active)) : null;
+    const diskMeta = revisionId ? await readDiskVersionMetadata(this.root, engineId, revisionId) : undefined;
+    const currentMarketId = slot
+      ? diskMeta?.diskMarketId
+      : snapshot?.runtimeStatus === "loaded"
+        ? snapshot.loadedMarketId
+        : undefined;
     if (expectedMarketId && currentMarketId !== expectedMarketId) {
       throw new RuntimeError(
         409,
@@ -1018,8 +1081,8 @@ export class EnginePluginManager {
           pendingRemove: true,
         };
         await writeSlotAtomically(this.root, nextSlot);
-        if (slot?.next && slot.next.revisionId !== slot.active?.revisionId) {
-          await rm(versionDirPath(this.root, request.engineId, slot.next.revisionId), {
+        if (slot?.next && slot.next !== slot.active) {
+          await rm(versionDirPath(this.root, request.engineId, slot.next), {
             recursive: true,
             force: true,
           }).catch(() => {});

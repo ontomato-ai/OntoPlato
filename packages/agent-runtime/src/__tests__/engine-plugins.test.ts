@@ -14,6 +14,7 @@ import {
   RUNTIME_ENGINE_PLUGIN_PATHS,
   enginePluginPreflightResultSchema,
   enginePluginRuntimeReportSchema,
+  enginePluginSlotSchema,
   enginePluginStageResultSchema,
   enginePluginUninstallPreflightResultSchema,
   enginePluginUninstallResultSchema,
@@ -28,16 +29,11 @@ import {
 import { discoverHarnessesWithPlugins } from "../adapters/installed";
 import { HarnessRegistry } from "../adapters/registry";
 import { EnginePluginManager } from "../engine-plugins/manager";
-import {
-  extractEnginePluginZip,
-  inspectEnginePluginZip,
-  isCanonicalSemver,
-  isValidSemverRange,
-} from "../engine-plugins/zip";
+import { extractEnginePluginZip, inspectEnginePluginZip } from "../engine-plugins/zip";
 import { createRuntimeHttp } from "../http";
 import type { AgentRuntime } from "../runtime";
 import { prepareCodeSandboxMounts, resolveEngineSandboxMountLine } from "../sandbox/mounts";
-import type { EngineUsageSummary, RuntimeStore } from "../store";
+import { RuntimeStore, type EngineUsageSummary } from "../store";
 
 interface ZipInputEntry {
   name: string;
@@ -263,24 +259,7 @@ describe("slim execution engine plugins", () => {
     }
   });
 
-  it("validates canonical SemVer versions and SemVer ranges", () => {
-    expect(isCanonicalSemver("1.2.3")).toBe(true);
-    expect(isCanonicalSemver("1.2.3-rc.1+build.4")).toBe(true);
-    expect(isCanonicalSemver("v1.2.3")).toBe(false);
-    expect(isCanonicalSemver("01.2.3")).toBe(false);
-
-    expect(isValidSemverRange(">=5.0.0 <6.0.0")).toBe(true);
-    expect(isValidSemverRange("^5.1.0 || ~6.0.0")).toBe(true);
-    expect(isValidSemverRange("5.0.0 - 6.0.0")).toBe(true);
-    expect(isValidSemverRange("5.x")).toBe(true);
-    expect(isValidSemverRange("*")).toBe(true);
-    expect(isValidSemverRange("")).toBe(false);
-    expect(isValidSemverRange("not-a-range")).toBe(false);
-    expect(isValidSemverRange(">=5.0.0 ||")).toBe(false);
-    expect(isValidSemverRange("1.2.3.4")).toBe(false);
-  });
-
-  it("stream-validates and extracts ZIP packages while preserving +x bits and rejecting malformed archives", async () => {
+  it("stream-validates and extracts ZIP packages via yauzl while preserving +x bits and rejecting malformed archives", async () => {
     const work = await makeTempDir();
     const markerFile = path.join(work, "should-not-execute.txt");
     const pkg = buildEnginePluginZip({
@@ -301,38 +280,61 @@ describe("slim execution engine plugins", () => {
     expect(existsSync(markerFile)).toBe(false);
     expect((await stat(path.join(extracted, "payload/bin/runner"))).mode & 0o111).not.toBe(0);
     expect(await readFile(path.join(extracted, "payload/stored.txt"), "utf8")).toBe("plain-stored");
-    expect(existsSync(path.join(extracted, MARKET_MANIFEST_NAME))).toBe(true);
+    const writtenManifest = JSON.parse(await readFile(path.join(extracted, MARKET_MANIFEST_NAME), "utf8")) as {
+      checksum: string;
+      sourceLevel: string;
+    };
+    expect(writtenManifest.checksum).toBe(pkg.checksum);
+    expect(writtenManifest.sourceLevel).toBe("public");
 
-    // Rejects path traversal
-    const traversalZip = path.join(work, "traversal.zip");
-    await writeFile(traversalZip, buildZip([{ name: "../escape.txt", content: "bad" }]));
-    await expect(inspectEnginePluginZip(traversalZip)).rejects.toMatchObject({ status: 400 });
+    // Rejects path traversal, symlinks, AppleDouble, backslashes, duplicate entries, and CRC32 mismatch
+    const malformedCases: Array<[string, ZipInputEntry[]]> = [
+      ["traversal.zip", [{ name: "../escape.txt", content: "bad" }]],
+      ["backslash.zip", [{ name: "payload\\index.mjs", content: "bad" }]],
+      ["symlink.zip", [{ name: "payload/link", content: "/etc/passwd", mode: 0o120777 }]],
+      [
+        "appledouble.zip",
+        [
+          { name: MARKET_MANIFEST_NAME, content: "{}" },
+          { name: "__MACOSX/._ontoplato-market.json", content: "meta" },
+        ],
+      ],
+      [
+        "appledouble-dotunderscore.zip",
+        [
+          { name: MARKET_MANIFEST_NAME, content: "{}" },
+          { name: "payload/._adapter.json", content: "meta" },
+        ],
+      ],
+      [
+        "duplicate.zip",
+        [
+          { name: MARKET_MANIFEST_NAME, content: "{}" },
+          { name: MARKET_MANIFEST_NAME, content: "{}" },
+        ],
+      ],
+      [
+        "badcrc.zip",
+        [
+          { name: MARKET_MANIFEST_NAME, content: "{}", overrideCrc: 0xdeadbeef },
+          { name: ENGINE_PLUGIN_DECLARATION_PATH, content: "{}" },
+          { name: ENGINE_PLUGIN_ENTRY_PATH, content: "" },
+        ],
+      ],
+    ];
+    for (const [fileName, entries] of malformedCases) {
+      const badZipPath = path.join(work, fileName);
+      await writeFile(badZipPath, buildZip(entries));
+      await expect(inspectEnginePluginZip(badZipPath)).rejects.toMatchObject({ status: 400 });
+    }
 
-    // Rejects symlinks
-    const symlinkZip = path.join(work, "symlink.zip");
-    await writeFile(
-      symlinkZip,
-      buildZip([{ name: "payload/link", content: "/etc/passwd", mode: 0o120777 }]),
-    );
-    await expect(inspectEnginePluginZip(symlinkZip)).rejects.toMatchObject({ status: 400 });
-
-    // Rejects CRC32 mismatch
-    const badCrcZip = path.join(work, "badcrc.zip");
-    await writeFile(
-      badCrcZip,
-      buildZip([
-        { name: MARKET_MANIFEST_NAME, content: "{}", overrideCrc: 0xdeadbeef },
-        { name: ENGINE_PLUGIN_DECLARATION_PATH, content: "{}" },
-        { name: ENGINE_PLUGIN_ENTRY_PATH, content: "" },
-      ]),
-    );
-    await expect(inspectEnginePluginZip(badCrcZip)).rejects.toMatchObject({ status: 400 });
-
-    // Rejects tampered payload checksum, non-empty inputs, and provides mismatch
+    // Rejects tampered checksum, non-empty inputs, provides mismatch, and invalid SemVer / SemVer range
     for (const broken of [
       buildEnginePluginZip({ tamperChecksum: `sha256:${"0".repeat(64)}` }),
       buildEnginePluginZip({ inputs: [{ key: "k" }] }),
       buildEnginePluginZip({ provides: ["wrong-engine"] }),
+      buildEnginePluginZip({ version: "v1.0.0" }),
+      buildEnginePluginZip({ platformRange: "not-a-semver-range" }),
     ]) {
       const brokenPath = path.join(work, `broken-${Math.random().toString(16).slice(2)}.zip`);
       await writeFile(brokenPath, broken.zip);
@@ -372,7 +374,7 @@ describe("slim execution engine plugins", () => {
     expect(codePrepared.mounts.join("\n")).not.toContain(ENGINE_PLUGIN_SANDBOX_DIR);
   });
 
-  it("runs full HTTP lifecycle: auth, preflight, stage, startup load, upgrade, conflict guards, and uninstall", async () => {
+  it("runs full HTTP lifecycle: auth, preflight, stage, pure-pointer slots, startup load, upgrade, conflict guards, and uninstall", async () => {
     const root = await makeTempDir();
     let usage: EngineUsageSummary = { blockingRunCount: 0, historicalSessionCount: 0 };
     const fakeStore = {
@@ -470,13 +472,20 @@ describe("slim execution engine plugins", () => {
     expect(stageBody.pendingStatus).toBe("pending_enable");
     expect(stageBody.restartRequired).toBe(true);
     expect(stageBody.slot.active).toBeNull();
-    expect(stageBody.slot.next?.version).toBe("1.0.0");
+    expect(typeof stageBody.slot.next).toBe("string");
+
+    // Slot file on disk stores pure revision pointers only (no duplicated market metadata)
+    const rawSlotOnDisk = JSON.parse(
+      await readFile(path.join(root, "engine-plugins/slots/kimi-cli.json"), "utf8"),
+    ) as Record<string, unknown>;
+    expect(Object.keys(rawSlotOnDisk).sort()).toEqual(["active", "engineId", "next", "pendingRemove"]);
+    expect(enginePluginSlotSchema.parse(rawSlotOnDisk)).toEqual(stageBody.slot);
 
     // Temp upload files must be cleaned up
     const tmpLeft = await readdir(path.join(root, "engine-plugins/.tmp")).catch(() => []);
     expect(tmpLeft).toEqual([]);
 
-    // Runtime report before restart exposes full disk metadata for Workbench MarketInstallation synthesis
+    // Runtime report before restart exposes full disk metadata read directly from `<versionDir>/ontoplato-market.json`
     const beforeRestartReport = enginePluginRuntimeReportSchema.parse(
       await (await fetch(`${booted.base}${RUNTIME_ENGINE_PLUGIN_PATHS.runtime}`, { headers: wbHeaders() })).json(),
     );
@@ -520,7 +529,7 @@ describe("slim execution engine plugins", () => {
       expect(errJson.error.code).toBe(expectedCode);
     }
 
-    // Also verify uninstalling a pending_enable plugin removes it immediately with restartRequired: false
+    // Uninstalling a pending_enable plugin removes it immediately with restartRequired: false
     const immediatePkg = buildEnginePluginZip({ engineId: "temp-engine", version: "0.1.0" });
     expect(
       (
@@ -543,7 +552,7 @@ describe("slim execution engine plugins", () => {
     expect(existsSync(path.join(root, "engine-plugins/slots/temp-engine.json"))).toBe(false);
     expect(existsSync(path.join(root, "engine-plugins/versions/temp-engine"))).toBe(false);
 
-    // Leave an orphan directory to verify startup cleanup
+    // Leave an orphan directory to verify startup cleanup when slots/ is a valid directory
     await mkdir(path.join(root, "engine-plugins/versions/orphan-engine/rev-old"), { recursive: true });
 
     // Boot #2 (simulated restart): v1 promoted to active, loaded into registry, orphan pruned
@@ -551,7 +560,6 @@ describe("slim execution engine plugins", () => {
     expect(existsSync(path.join(root, "engine-plugins/versions/orphan-engine"))).toBe(false);
     expect(booted.registry.ids()).toEqual(["pi", "kimi-cli"]);
     expect(booted.registry.sandboxMount("kimi-cli")?.sandboxDir).toBe(ENGINE_PLUGIN_SANDBOX_DIR);
-    // Verify shared error classes preserve instanceof across external plugin boundary
     await expect(booted.registry.get("kimi-cli").open({} as never)).rejects.toBeInstanceOf(NativeSessionMissing);
     expect(NativeSessionRebuildRequired).toBeDefined();
 
@@ -677,7 +685,7 @@ describe("slim execution engine plugins", () => {
     expect(afterRemoveReport.plugins).toEqual([]);
   });
 
-  it("isolates failing external plugins at startup so PI and healthy external plugins still start", async () => {
+  it("isolates failing plugins and rejects non-boolean truthy installed() return values at startup", async () => {
     const root = await makeTempDir();
     const fakeStore = { engineUsage: vi.fn(async () => ({ blockingRunCount: 0, historicalSessionCount: 0 })) } as unknown as RuntimeStore;
     const builtIns = [stubBuiltIn("pi", "PI", true)];
@@ -695,8 +703,18 @@ describe("slim execution engine plugins", () => {
       version: "1.0.0",
       indexSource: `export default function () { return { id: "absent-bin", displayName: "Absent", installed: async () => false, importsHistory: true, nativeTools: [], describeTool: () => ({ kind: "other" }), open: async () => { throw new Error("unused"); } }; }\n`,
     });
+    const stringFalseInstalled = buildEnginePluginZip({
+      engineId: "string-false",
+      version: "1.0.0",
+      indexSource: `export default function () { return { id: "string-false", displayName: "String False", installed: async () => "false", importsHistory: true, nativeTools: [], describeTool: () => ({ kind: "other" }), open: async () => { throw new Error("unused"); } }; }\n`,
+    });
+    const numberTruthyInstalled = buildEnginePluginZip({
+      engineId: "num-truthy",
+      version: "1.0.0",
+      indexSource: `export default function () { return { id: "num-truthy", displayName: "Num Truthy", installed: async () => 1, importsHistory: true, nativeTools: [], describeTool: () => ({ kind: "other" }), open: async () => { throw new Error("unused"); } }; }\n`,
+    });
 
-    for (const pkg of [healthy, throwing, notInstalled]) {
+    for (const pkg of [healthy, throwing, notInstalled, stringFalseInstalled, numberTruthyInstalled]) {
       const zipFile = path.join(root, `${pkg.engineId}.zip`);
       await writeFile(zipFile, pkg.zip);
       await manager.stage(zipFile, { operation: "install" });
@@ -711,7 +729,264 @@ describe("slim execution engine plugins", () => {
     });
     expect(discovered.startupSnapshots.get("absent-bin")).toMatchObject({
       runtimeStatus: "failed",
-      failureReason: expect.stringContaining("installed() check returned false"),
+      failureReason: expect.stringContaining("installed() check must return boolean true"),
     });
+    expect(discovered.startupSnapshots.get("string-false")).toMatchObject({
+      runtimeStatus: "failed",
+      failureReason: expect.stringContaining("received string"),
+    });
+    expect(discovered.startupSnapshots.get("num-truthy")).toMatchObject({
+      runtimeStatus: "failed",
+      failureReason: expect.stringContaining("received number"),
+    });
+  });
+
+  it("refuses to load, report ownership, or match expectedMarketId when <versionDir>/ontoplato-market.json is missing", async () => {
+    const root = await makeTempDir();
+    const fakeStore = { engineUsage: vi.fn(async () => ({ blockingRunCount: 0, historicalSessionCount: 0 })) } as unknown as RuntimeStore;
+    const builtIns = [stubBuiltIn("pi", "PI", true)];
+    const initialRegistry = new HarnessRegistry(builtIns, builtIns);
+    const initialManager = new EnginePluginManager(root, fakeStore, initialRegistry, new Map(), "arm64");
+
+    const pkgV1 = buildEnginePluginZip({ engineId: "kimi-cli", version: "1.0.0" });
+    const zipV1 = path.join(root, "v1.zip");
+    await writeFile(zipV1, pkgV1.zip);
+    const staged = await initialManager.stage(zipV1, { operation: "install" });
+    const rev1 = staged.slot.next!;
+
+    // First boot loads cleanly
+    const firstBoot = await discoverHarnessesWithPlugins({ plugins: builtIns, root, arch: "arm64" });
+    expect(firstBoot.registry.ids()).toEqual(["pi", "kimi-cli"]);
+
+    // Simulate broken backup restore that drops `<versionDir>/ontoplato-market.json`
+    await rm(path.join(root, "engine-plugins/versions/kimi-cli", rev1, MARKET_MANIFEST_NAME));
+
+    // Restart must isolate and FAIL this slot (never load from a slot metadata copy)
+    const secondBoot = await discoverHarnessesWithPlugins({ plugins: builtIns, root, arch: "arm64" });
+    expect(secondBoot.registry.ids()).toEqual(["pi"]);
+    expect(secondBoot.startupSnapshots.get("kimi-cli")).toMatchObject({
+      runtimeStatus: "failed",
+      failureReason: expect.stringContaining(MARKET_MANIFEST_NAME),
+    });
+
+    const managerAfterBrokenRestore = new EnginePluginManager(
+      root,
+      fakeStore,
+      secondBoot.registry,
+      secondBoot.startupSnapshots,
+      "arm64",
+    );
+    const report = await managerAfterBrokenRestore.runtimeReport();
+    expect(report.plugins).toHaveLength(1);
+    expect(report.plugins[0]).toMatchObject({
+      engineId: "kimi-cli",
+      runtimeStatus: "failed",
+      diskPresent: true,
+      pendingStatus: "active",
+      restartRequired: false,
+    });
+    expect(report.plugins[0]!.diskMarketId).toBeUndefined();
+    expect(report.plugins[0]!.loadedMarketId).toBeUndefined();
+
+    // Upgrade preflight must report corrupt slot rather than guessing owner from slot JSON
+    const pkgV2 = buildEnginePluginZip({ engineId: "kimi-cli", version: "2.0.0" });
+    const zipV2 = path.join(root, "v2.zip");
+    await writeFile(zipV2, pkgV2.zip);
+    const preflightV2 = await managerAfterBrokenRestore.preflight(zipV2, { operation: "upgrade" });
+    expect(preflightV2.issues.map((item) => item.code)).toContain("ENGINE_PLUGIN_SLOT_CORRUPT");
+
+    // Uninstall with expectedMarketId must fail 409 because on-disk ownership is missing (no slot fallback)
+    await expect(
+      managerAfterBrokenRestore.uninstall({ engineId: "kimi-cli", expectedMarketId: pkgV1.marketId }),
+    ).rejects.toMatchObject({ status: 409, code: "ENGINE_PLUGIN_MARKET_ID_MISMATCH" });
+
+    // Uninstall without expectedMarketId removes the broken unloaded slot immediately
+    const removed = await managerAfterBrokenRestore.uninstall({ engineId: "kimi-cli" });
+    expect(removed.slot).toBeNull();
+    expect(removed.restartRequired).toBe(false);
+    expect(existsSync(path.join(root, "engine-plugins/versions/kimi-cli"))).toBe(false);
+  });
+
+  it("preserves versions/ and surfaces storage error when slots/ path is a regular file instead of a directory", async () => {
+    const root = await makeTempDir();
+    const fakeStore = { engineUsage: vi.fn(async () => ({ blockingRunCount: 0, historicalSessionCount: 0 })) } as unknown as RuntimeStore;
+    const builtIns = [stubBuiltIn("pi", "PI", true)];
+    const initialRegistry = new HarnessRegistry(builtIns, builtIns);
+    const initialManager = new EnginePluginManager(root, fakeStore, initialRegistry, new Map(), "arm64");
+
+    const pkg = buildEnginePluginZip({ engineId: "kimi-cli", version: "1.0.0" });
+    const zipFile = path.join(root, "kimi.zip");
+    await writeFile(zipFile, pkg.zip);
+    const staged = await initialManager.stage(zipFile, { operation: "install" });
+    const rev = staged.slot.next!;
+    const preservedEntry = path.join(root, "engine-plugins/versions/kimi-cli", rev, ENGINE_PLUGIN_ENTRY_PATH);
+    expect(existsSync(preservedEntry)).toBe(true);
+
+    // Replace `slots/` directory with a regular file (triggers non-directory / ENOTDIR on scan)
+    await rm(path.join(root, "engine-plugins/slots"), { recursive: true, force: true });
+    await writeFile(path.join(root, "engine-plugins/slots"), "not-a-directory");
+
+    const discovered = await discoverHarnessesWithPlugins({ plugins: builtIns, root, arch: "arm64" });
+    expect(discovered.registry.ids()).toEqual(["pi"]);
+    expect(existsSync(preservedEntry)).toBe(true);
+
+    const manager = new EnginePluginManager(root, fakeStore, discovered.registry, discovered.startupSnapshots, "arm64");
+    await expect(manager.runtimeReport()).rejects.toMatchObject({
+      status: 500,
+      code: "ENGINE_PLUGINS_STORAGE_ERROR",
+    });
+
+    // Also verify symlinked `slots` preserves `versions/`
+    await rm(path.join(root, "engine-plugins/slots"), { force: true });
+    const outsideDir = await makeTempDir("outside-slots-");
+    await symlink(outsideDir, path.join(root, "engine-plugins/slots"));
+    await discoverHarnessesWithPlugins({ plugins: builtIns, root, arch: "arm64" });
+    expect(existsSync(preservedEntry)).toBe(true);
+    await expect(manager.runtimeReport()).rejects.toMatchObject({
+      status: 500,
+      code: "ENGINE_PLUGINS_STORAGE_ERROR",
+    });
+  });
+
+  it("does not block uninstall or hide historical sessions when runs.status is stopped and admissions.intent remains running after crash recovery", async () => {
+    const queries: Array<{ sql: string; params: unknown[] }> = [];
+    const sessionsTable = [
+      {
+        host_id: "workbench",
+        domain_id: "d1",
+        id: "s-recovered",
+        engine: "kimi-cli",
+        active_run_id: null,
+        preparing_run_id: null,
+        latest_run_id: "r-recovered",
+      },
+      {
+        host_id: "workbench",
+        domain_id: "d1",
+        id: "s-starting",
+        engine: "other-engine",
+        active_run_id: null,
+        preparing_run_id: "r-starting",
+        latest_run_id: null,
+      },
+    ];
+    const runsTable = [
+      {
+        host_id: "workbench",
+        domain_id: "d1",
+        id: "r-recovered",
+        session_id: "s-recovered",
+        status: "stopped",
+        definition_engine: "kimi-cli",
+      },
+    ];
+    const admissionsTable = [
+      // Left behind by crash recovery: run is stopped, but channel intent stayed `running`.
+      {
+        host_id: "workbench",
+        domain_id: "d1",
+        key: "r-recovered",
+        session_id: "s-recovered",
+        deleted: false,
+        intent_status: "running",
+        intent_cancelled: false,
+      },
+      // Active preparing intent on a different engine must still block that engine.
+      {
+        host_id: "workbench",
+        domain_id: "d1",
+        key: "r-starting",
+        session_id: "s-starting",
+        deleted: false,
+        intent_status: "starting",
+        intent_cancelled: false,
+      },
+    ];
+
+    const extractAdmissionStatuses = (sql: string): Set<string> => {
+      const inMatch = /a\.intent->>'status'\s+IN\s*\(([^)]+)\)/i.exec(sql);
+      if (inMatch) {
+        return new Set([...inMatch[1]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!));
+      }
+      const eqMatch = /a\.intent->>'status'\s*=\s*'([^']+)'/i.exec(sql);
+      if (eqMatch) return new Set([eqMatch[1]!]);
+      throw new Error(`Unexpected admissions status predicate in SQL: ${sql}`);
+    };
+
+    const store = Object.assign(Object.create(RuntimeStore.prototype) as RuntimeStore, {
+      schema: "agent_runtime",
+      pool: {
+        async query(sql: string, params: unknown[] = []) {
+          queries.push({ sql, params });
+          const [targetEngine, defaultEngine] = params as [string, string];
+          const admissionStatuses = extractAdmissionStatuses(sql);
+          if (sql.includes("UNION")) {
+            const ids = new Set<string>();
+            for (const r of runsTable) {
+              const s = sessionsTable.find((item) => item.id === r.session_id);
+              const engine = s?.engine ?? r.definition_engine ?? defaultEngine;
+              if (r.status !== "stopped" && engine === targetEngine) ids.add(r.id);
+            }
+            for (const a of admissionsTable) {
+              const s = sessionsTable.find((item) => item.id === a.session_id);
+              const engine = s?.engine ?? (s?.latest_run_id ? defaultEngine : null);
+              if (!a.deleted && !a.intent_cancelled && admissionStatuses.has(a.intent_status) && engine === targetEngine) {
+                ids.add(a.key);
+              }
+            }
+            return { rows: [{ count: ids.size }] };
+          }
+          let historical = 0;
+          for (const s of sessionsTable) {
+            const engine = s.engine ?? (s.latest_run_id ? defaultEngine : null);
+            if (engine !== targetEngine || s.active_run_id !== null || s.preparing_run_id !== null) continue;
+            const hasRunningRun = runsTable.some((r) => r.session_id === s.id && r.status !== "stopped");
+            const hasActiveAdmission = admissionsTable.some(
+              (a) =>
+                a.session_id === s.id &&
+                !a.deleted &&
+                !a.intent_cancelled &&
+                admissionStatuses.has(a.intent_status),
+            );
+            if (!hasRunningRun && !hasActiveAdmission) historical += 1;
+          }
+          return { rows: [{ count: historical }] };
+        },
+      },
+    });
+
+    const recoveredUsage = await store.engineUsage("kimi-cli");
+    expect(recoveredUsage).toEqual({ blockingRunCount: 0, historicalSessionCount: 1 });
+    // Verify emitted SQL only checks `starting` admissions (never `running`) in both queries
+    expect(queries).toHaveLength(2);
+    for (const q of queries) {
+      expect(q.sql).toContain("a.intent->>'status' = 'starting'");
+      expect(q.sql).not.toContain("'running'");
+    }
+
+    // Starting intent on `other-engine` still blocks uninstall
+    const startingUsage = await store.engineUsage("other-engine");
+    expect(startingUsage).toEqual({ blockingRunCount: 1, historicalSessionCount: 0 });
+
+    // Confirm uninstallPreflight + uninstall proceed cleanly on the crash-recovered engine
+    const root = await makeTempDir();
+    const builtIns = [stubBuiltIn("pi", "PI", true)];
+    const initialRegistry = new HarnessRegistry(builtIns, builtIns);
+    const stageManager = new EnginePluginManager(root, store, initialRegistry, new Map(), "arm64");
+    const pkg = buildEnginePluginZip({ engineId: "kimi-cli", version: "1.0.0" });
+    const zipPath = path.join(root, "kimi.zip");
+    await writeFile(zipPath, pkg.zip);
+    await stageManager.stage(zipPath, { operation: "install" });
+    const booted = await discoverHarnessesWithPlugins({ plugins: builtIns, root, arch: "arm64" });
+    const loadedManager = new EnginePluginManager(root, store, booted.registry, booted.startupSnapshots, "arm64");
+
+    const preflight = await loadedManager.uninstallPreflight({ engineId: "kimi-cli", expectedMarketId: pkg.marketId });
+    expect(preflight.blockingRunCount).toBe(0);
+    expect(preflight.historicalSessionCount).toBe(1);
+    expect(preflight.issues).toEqual([]);
+
+    const uninstalled = await loadedManager.uninstall({ engineId: "kimi-cli", expectedMarketId: pkg.marketId });
+    expect(uninstalled.pendingStatus).toBe("pending_remove");
+    expect(uninstalled.restartRequired).toBe(true);
   });
 });

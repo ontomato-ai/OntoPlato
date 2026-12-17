@@ -65,24 +65,10 @@ export const enginePluginIssueSchema = z.object({
   params: z.record(z.string()).nullish(),
 }).strict();
 
-export const enginePluginVersionRecordSchema = z.object({
-  revisionId: executionEngineRevisionIdSchema,
-  marketId: marketIdSchema,
-  version: text,
-  platformRange: text,
-  sourceLevel: marketSourceLevelSchema,
-  checksum: enginePluginChecksumSchema,
-  title: text,
-  apiVersion: z.number().int().positive(),
-  displayName: text,
-  architectures: z.array(marketArchitectureSchema).min(1).optional(),
-  stagedAt: z.string().datetime({ offset: true }),
-}).strict();
-
 export const enginePluginSlotSchema = z.object({
   engineId: executionEngineIdSchema,
-  active: enginePluginVersionRecordSchema.nullable(),
-  next: enginePluginVersionRecordSchema.nullable(),
+  active: executionEngineRevisionIdSchema.nullable(),
+  next: executionEngineRevisionIdSchema.nullable(),
   pendingRemove: z.boolean(),
 }).strict();
 
@@ -184,7 +170,6 @@ export const enginePluginUninstallResultSchema = z.object({
 
 export type ExecutionEngineAdapterDeclaration = z.infer<typeof executionEngineAdapterDeclarationSchema>;
 export type EnginePluginIssue = z.infer<typeof enginePluginIssueSchema>;
-export type EnginePluginVersionRecord = z.infer<typeof enginePluginVersionRecordSchema>;
 export type EnginePluginSlot = z.infer<typeof enginePluginSlotSchema>;
 export type EnginePluginRuntimeStatus = z.infer<typeof enginePluginRuntimeStatusSchema>;
 export type EnginePluginRuntimeReport = z.infer<typeof enginePluginRuntimeReportSchema>;

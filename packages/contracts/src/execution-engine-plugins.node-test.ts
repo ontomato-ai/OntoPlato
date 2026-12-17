@@ -19,11 +19,17 @@ import {
   executionEngineIdSchema,
   resolveRuntimeArchitecture,
 } from "./execution-engine-plugins";
-import { MARKET_PACKAGE_BYTE_LIMIT, marketPluginRuntimeFactSchema } from "./market";
+import {
+  MARKET_PACKAGE_BYTE_LIMIT,
+  isCanonicalMarketSemver,
+  isValidMarketSemverRange,
+  marketPluginRuntimeFactSchema,
+  marketSemverRangeSchema,
+  marketSemverSchema,
+} from "./market";
 
 const SAMPLE_CHECKSUM = `sha256:${"a".repeat(64)}`;
 const SAMPLE_MARKET_ID = "acme:execution-engine-adapter:kimi-cli";
-const SAMPLE_TIMESTAMP = "2026-12-17T10:00:00.000Z";
 
 test("exports slim constants and exactly five internal management endpoints", () => {
   assert.equal(ENGINE_PLUGIN_DECLARATION_PATH, "payload/adapter.json");
@@ -99,28 +105,41 @@ test("executionEngineIdSchema and adapter declaration validate strictly", () => 
   );
 });
 
-test("slot, runtime report, transfer, preflight, stage, and uninstall schemas round-trip cleanly", () => {
-  const versionRecord = {
-    revisionId: "rev-20261217-1",
-    marketId: SAMPLE_MARKET_ID,
-    version: "1.2.0",
-    platformRange: ">=5.0.0 <6.0.0",
-    sourceLevel: "public" as const,
-    checksum: SAMPLE_CHECKSUM,
-    title: "Kimi CLI Adapter",
-    apiVersion: 1,
-    displayName: "Kimi CLI",
-    architectures: ["amd64" as const],
-    stagedAt: SAMPLE_TIMESTAMP,
-  };
+test("shared market SemVer helpers validate canonical versions and ranges", () => {
+  assert.equal(isCanonicalMarketSemver("1.2.3"), true);
+  assert.equal(isCanonicalMarketSemver("1.2.3-rc.1+build.4"), true);
+  assert.equal(isCanonicalMarketSemver("v1.2.3"), false);
+  assert.equal(isCanonicalMarketSemver("01.2.3"), false);
+  assert.equal(marketSemverSchema.parse("2.0.0"), "2.0.0");
+  assert.throws(() => marketSemverSchema.parse("v2.0.0"));
 
+  assert.equal(isValidMarketSemverRange(">=5.0.0 <6.0.0"), true);
+  assert.equal(isValidMarketSemverRange("^5.1.0 || ~6.0.0"), true);
+  assert.equal(isValidMarketSemverRange("5.0.0 - 6.0.0"), true);
+  assert.equal(isValidMarketSemverRange("*"), true);
+  assert.equal(isValidMarketSemverRange(""), false);
+  assert.equal(isValidMarketSemverRange("not-a-range"), false);
+  assert.equal(isValidMarketSemverRange(" >=5.0.0 "), false);
+  assert.equal(marketSemverRangeSchema.parse(">=5.0.0 <6.0.0"), ">=5.0.0 <6.0.0");
+  assert.throws(() => marketSemverRangeSchema.parse("not-a-range"));
+});
+
+test("slot, runtime report, transfer, preflight, stage, and uninstall schemas round-trip cleanly", () => {
   const slot = enginePluginSlotSchema.parse({
     engineId: "kimi-cli",
-    active: versionRecord,
+    active: "rev-20261217-1",
     next: null,
     pendingRemove: false,
   });
-  assert.equal(slot.active?.marketId, SAMPLE_MARKET_ID);
+  assert.equal(slot.active, "rev-20261217-1");
+  assert.throws(() =>
+    enginePluginSlotSchema.parse({
+      engineId: "kimi-cli",
+      active: { revisionId: "rev-1", marketId: SAMPLE_MARKET_ID },
+      next: null,
+      pendingRemove: false,
+    }),
+  );
 
   const report = enginePluginRuntimeReportSchema.parse({
     expectedApiVersion: 1,
