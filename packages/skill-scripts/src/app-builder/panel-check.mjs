@@ -164,21 +164,6 @@ export async function checkBuiltinPanelSource(
   return { panelId, assigned: Object.fromEntries(assigned) };
 }
 
-const UNCONFIRMED_IMPORT_PREFIX = "unconfirmed:";
-
-function assertConfirmedReference(location, value, kind, checks) {
-  if (typeof value !== "string" || !value.startsWith(UNCONFIRMED_IMPORT_PREFIX)) return;
-  const original = value.slice(UNCONFIRMED_IMPORT_PREFIX.length);
-  const isDomainRef = kind === "package"
-    ? checks.componentPackageRefSchema.safeParse(original).success
-      && checks.parseComponentPackageRef(original).scope === "domain"
-    : checks.componentReferenceIdSchema.safeParse(original).success
-      && ["domain-package", "domain-component"].includes(checks.parseComponentReference(original).source);
-  if (isDomainRef) {
-    throw new Error(`${location}: unconfirmed imported reference '${value}'. Run 'component list' to choose a target-domain entry and replace it before checking.`);
-  }
-}
-
 function assertScopedReferenceChecks(checks) {
   if (
     typeof checks?.parseComponentReference !== "function"
@@ -329,7 +314,6 @@ export async function expandInlineProjections(
   const declared = Object.entries(manifest?.members ?? {}).filter(([, member]) => member?.component !== undefined);
   if (!declared.length) return { manifest, inline: [], charts: new Map() };
   for (const [member, item] of declared) {
-    assertConfirmedReference(`${descriptorFile}: manifest.members.${member}.component`, item.component, "component", checks);
     if (item.id !== undefined) requireDomainProductId(`Member ${member} id ${item.id}`, item.id, checks);
   }
   const [[first]] = declared;
@@ -413,9 +397,6 @@ async function workspaceDefinition(
     throw new Error(`${descriptorFile}: expected an object with a manifest`);
   }
   const { content = {}, manifest, ...descriptor } = document;
-  for (const [tag, compId] of Object.entries(manifest?.components ?? {})) {
-    assertConfirmedReference(`${descriptorFile}: manifest.components.${tag}`, compId, "component", checks);
-  }
   if (appSource) {
     const inline = Object.entries(manifest?.members ?? {}).find(([, member]) => member?.component !== undefined);
     if (inline) {
@@ -766,9 +747,6 @@ async function sourceEntries(directory) {
 async function readApplicationWorkspace(directory, checks) {
   const file = resolve(directory, "application.json");
   const rawApplication = await readJson(file);
-  for (const pkgRef of rawApplication?.delivery?.packages ?? []) {
-    assertConfirmedReference(`${file}: delivery.packages`, pkgRef, "package", checks);
-  }
   const result = checks.applicationSourceManifestSchema.safeParse(rawApplication);
   if (!result.success) throw new Error(`${file}: ${result.error.message}`);
   const application = result.data;
@@ -813,7 +791,6 @@ async function readApplicationWorkspace(directory, checks) {
       );
     }
     const rawProjection = await readJson(file);
-    assertConfirmedReference(`${file}: componentId`, rawProjection?.componentId, "component", checks);
     const result = checks.productProjectionInputSchema.safeParse(rawProjection);
     if (!result.success) {
       throw new Error(`${file}: ${result.error.message}`);
@@ -1059,6 +1036,11 @@ async function checkWorkspacePanel(workspace, applications, records, {
       for (const [id, decl] of fetched) resolvedDomainMembers.set(id, decl);
     }
   }
+
+  checks.validatePanelStagedReads(manifest.members, member => {
+    const target = manifest.members[member]?.target;
+    return target?.projectionId && resolvedReferences.get(`projection:${target.projectionId}`);
+  });
 
   const resolverCtx = {
     checks,

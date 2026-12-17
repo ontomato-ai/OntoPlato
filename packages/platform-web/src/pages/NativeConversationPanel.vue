@@ -22,7 +22,10 @@ import type { PanelSessionFeed } from "@ontomato/panel-runtime";
 const props = defineProps<{
   display: ConversationDisplay;
   feed: PanelSessionFeed;
-  chat: Pick<PanelChatHost, "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions">;
+  chat: Pick<
+    PanelChatHost,
+    "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "registerSendErrorOwner" | "interceptSend"
+  >;
   /** The application whose frame conversation this panel serves; absent, the agent platform's registered entry. */
   applicationId?: string;
   conversationEntry?: FrameConversationEntry;
@@ -94,7 +97,10 @@ if (props.conversationEntry && props.applicationId) {
     defaultAgent: entry.defaultAgent,
     pageComposer: "none",
   };
-  const conversationChat: Pick<PanelChatHost, "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "showStarterPrompts"> = {
+  const conversationChat: Pick<
+    PanelChatHost,
+    "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "registerSendErrorOwner" | "interceptSend" | "showStarterPrompts"
+  > = {
     ...props.chat,
     showStarterPrompts: () => props.display.target.value === null,
   };

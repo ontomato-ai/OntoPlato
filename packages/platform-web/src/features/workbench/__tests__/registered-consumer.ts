@@ -79,6 +79,8 @@ type Options = {
   directory?: () => ProductPanelReadResponse | Promise<ProductPanelReadResponse>;
   listWait?: Promise<void>;
   operationsWait?: Promise<void>;
+  /** When set, chat.send dispatches wait for it and answer with this failure outcome, once unless `times` says more. */
+  sendFailure?: { wait?: Promise<void>; outcome?: Record<string, unknown>; times?: number };
   fromDashboard?: boolean;
 };
 
@@ -98,7 +100,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
   const chat = content.projections?.["builtin-product-agents-conversation-chat"];
   if (chat?.status !== "ready") throw new Error("The registered conversation projection is unavailable");
   const descriptors = Object.fromEntries(Object.entries(chat.projection.operations ?? {}).map(([name, binding]) => [name, {
-    kind: "action", effect: "write", batch: false, label: name, handlerRef: binding.operation.id,
+    kind: "action", effect: "write", batch: false, label: name, handlerRef: "operation" in binding ? binding.operation.id : binding.unmappedInput,
     target: { source: "input", input: binding.target && "input" in binding.target ? binding.target.input : "" },
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
   }]));
@@ -110,6 +112,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
     message: { role: "user", content: session.title, timestamp: 1 },
   }]);
   const intentMap = new Map<string, OperationCall>();
+  let sendDispatches = 0;
   const created: AgentHostSession[] = [];
   type MemberDatum = Extract<ReturnType<typeof productPanelReadRequestSchema.parse>, { dataName: string }>;
   const panelReads: MemberDatum[] = [];
@@ -185,6 +188,14 @@ export async function mountRegisteredConsumer(options: Options = {}) {
         return Response.json({ kind: "dispatched", intentId, outcome: { kind: "success", data: { sessionId: row.id } } });
       }
       if (operationId === "chat.send") {
+        if (options.sendFailure && sendDispatches < (options.sendFailure.times ?? 1)) {
+          sendDispatches++;
+          await options.sendFailure.wait;
+          return Response.json({ kind: "dispatched", intentId, outcome: options.sendFailure.outcome ?? {
+            kind: "failure", code: "SEND_FAILED", message: "The message was not sent. Try sending it again.",
+            error: { code: "UPSTREAM_UNAVAILABLE", detail: "upstream connect error or disconnect/reset before headers" },
+          } });
+        }
         const sessionId = call.target.primaryKey;
         const row = sessions.get(sessionId)!;
         const messageId = randomUUID(), runId = randomUUID();
@@ -239,7 +250,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
   const reads = (name: string) => panelReads.filter(read => read.dataName === name || name === "candidates" && read.dataName === "rows");
   const directoryReads = () => reads("candidates").length + sent.filter(req => req.path === "/api/assistant/agents").length;
   const publicState = () => app.getComponent(NativeConversationPanel)
-    .emitted<{ agentTarget?: { primaryKey: string }; status?: string; draft?: string; sessionId?: string }[]>("state")?.at(-1)?.[0];
+    .emitted<{ agentTarget?: { primaryKey: string }; status?: string; draft?: string; sessionId?: string; sendError?: unknown }[]>("state")?.at(-1)?.[0];
   const selectedAgent = () => publicState()?.agentTarget?.primaryKey;
   function trace() {
     return JSON.stringify({ state: publicState(), query: router.currentRoute.value.query,

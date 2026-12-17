@@ -712,6 +712,8 @@ test("cross-type collection reads declare rowType so ObjectList state.selected b
   assert.equal(appTable.objectTypes[applicationType].reads?.usedPanels?.rowType, panelType);
   assert.deepEqual(appTable.objectTypes[applicationType].reads?.record?.outputs, {
     canMaintain: { kind: "scalar", type: "boolean" },
+    managed: { kind: "scalar", type: "boolean" },
+    managedReason: { kind: "scalar", type: "string" },
     canEditEntries: { kind: "scalar", type: "boolean" },
     canCopy: { kind: "scalar", type: "boolean" },
     openPath: { kind: "scalar", type: "string" },
@@ -928,7 +930,9 @@ test("operation params support declarative formField and formFields wiring for c
     customer_name: { formField: "/name" },
     payload: { formFields: { level: "/grade", note: "/remark" } },
   });
-  assert.equal(expanded.projection.operations?.approveKnowledge?.operation.kind, "PlatformOperation");
+  const approveBinding = expanded.projection.operations?.approveKnowledge;
+  assert.ok(approveBinding && "operation" in approveBinding);
+  assert.equal(approveBinding.operation.kind, "PlatformOperation");
   assert.equal(hasDeclaredPlatformFormSave(expanded.projection.operations), false);
   assert.equal(declaredCustomerFormSaveName(expanded.projection.operations, false), "save");
   assert.doesNotThrow(() => productProjectionInputSchema.parse({

@@ -1139,7 +1139,8 @@ const saveOperationName = computed<string | null>(() => {
     return declaredCustomerFormSaveName(member.projection.operations, target.value?.kind === "draft") ?? null;
   }
   const platformSave = Object.entries(member.projection.operations ?? {}).find(
-    ([name, binding]) => binding.operation.kind === "PlatformOperation"
+    ([name, binding]) => "operation" in binding
+      && binding.operation.kind === "PlatformOperation"
       && (binding.operation.id.endsWith(".save") || name === "save"),
   );
   return platformSave?.[0] ?? null;

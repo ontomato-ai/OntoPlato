@@ -88,7 +88,8 @@
           "type": "string"
         },
         "external": true
-      }
+      },
+      "sendError": { "type": { "kind": "json" } }
     },
     "members": {
       "agentPicker": {

@@ -115,6 +115,17 @@ public class OntologyQueryController {
     return result;
   }
 
+  @PostMapping("/internal/ontology/query/vector-attachment")
+  public ResponseEntity<Resource> vectorAttachment(@RequestBody JSONObject body, HttpServletRequest request) {
+    if (request.getAttribute(QueryGrantService.ATTRIBUTE) == null)
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A Python execution grant is required");
+    var file = ontology.vectorAttachment(body, access(request));
+    // The relay strips transport Content-Length when forwarding decoded responses.
+    return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
+        .header("X-Ontomato-File-Bytes", Long.toString(file.length()))
+        .body(new org.springframework.core.io.FileSystemResource(file));
+  }
+
   private static void validateSingleTableResult(Map<String, Object> result) {
     Object rawData = result == null ? null : result.get("data");
     if (!(rawData instanceof java.util.List<?> data) || data.size() != 1

@@ -54,6 +54,7 @@ public class EpistemeActions implements NativeActionExecutor {
     @org.springframework.beans.factory.annotation.Autowired private EpistemeSpaceAccess spaceAccess;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeEvolution evolution;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeParser parser;
+    @org.springframework.beans.factory.annotation.Autowired private EpistemeVision vision;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeKnowledgeOperations knowledgeOperations;
     @org.springframework.beans.factory.annotation.Autowired private LangService langService;
 
@@ -254,6 +255,19 @@ public class EpistemeActions implements NativeActionExecutor {
             && body.getBooleanValue("extract") && body.getBooleanValue("optional_enhancement") && !body.getBooleanValue("reextract");
         boolean[] stepEntered = { false };
         try {
+            if ("submit-parsed".equals(operation) && body.getBooleanValue("parse_source") && !body.getBooleanValue("queue_only")) {
+                if (spaceAccess != null) spaceAccess.requireDocumentWrite(user, required(body, "document_id"));
+                var sourceVersion = reads.one(authority.access(user), "version", required(body, "version_id"));
+                if (sourceVersion.getIntValue("parse_revision") == 0) {
+                    stepEntered[0] = true;
+                    // Source conversion is expensive; the short commit below rechecks the version and permissions.
+                    parser.populate(user, body, lang);
+                }
+            }
+            if ("submit-extracted".equals(operation) && body.getBooleanValue("extract") && vision != null) {
+                stepEntered[0] = true;
+                vision.enrich(user, body);
+            }
             return transaction.execute(status -> {
                 jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + receipt);
                 if (spaceAccess != null && "save-space".equals(operation) && body.getString("id") != null
@@ -529,6 +543,15 @@ public class EpistemeActions implements NativeActionExecutor {
         if (documentId == null || documentId.isBlank()) documentId = UUID.randomUUID().toString();
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + documentId);
         var docs = jdbc.queryForList("SELECT * FROM " + table(domain, "document") + " WHERE id=? FOR UPDATE", documentId);
+        if (body.containsKey("edited_from_version_id")) {
+            var latest = jdbc.queryForList("SELECT id FROM " + table(domain, "version") + " WHERE document_id=? ORDER BY version_no DESC LIMIT 1", documentId);
+            if (docs.isEmpty() || latest.isEmpty() || !body.containsKey("expected_document_revision")
+                    || docs.getFirst().get("revision") == null
+                    || ((Number) docs.getFirst().get("revision")).intValue() != body.getIntValue("expected_document_revision")
+                    || !java.util.Objects.toString(docs.getFirst().get("current_version_id"), "").equals(body.getString("expected_current_version_id"))
+                    || !latest.getFirst().get("id").equals(body.getString("edited_from_version_id")))
+                throw refusal(lang, "EPISTEME_DOCUMENT_REVISION_CHANGED");
+        }
         String now = Instant.now().toString();
         boolean existingDocument = !docs.isEmpty();
         if (!existingDocument) {
@@ -611,7 +634,7 @@ public class EpistemeActions implements NativeActionExecutor {
                     jdbc.update("UPDATE " + table(domain, "version") + " SET processing_state='parsed',processing_error_code=NULL WHERE id=?", version);
                 return JSONObject.of("version_id", version, "passages", count);
             }
-            parser.populate(user, body, lang);
+            if (!body.containsKey("parser_version")) throw new IllegalStateException("Parsed evidence is missing");
         }
         if (revision <= ((Number) ver.get("parse_revision")).intValue()) throw new IllegalArgumentException("Parse revision must advance");
         var doc = one(domain, "document", document);
@@ -620,6 +643,14 @@ public class EpistemeActions implements NativeActionExecutor {
         int ordinal = 0;
         for (Object item : rows) {
             var row = JSONObject.from(item); String text = required(row, "text");
+            if (body.getBooleanValue("parse_source") && row.getJSONObject("image") != null) {
+                var image = row.getJSONObject("image");
+                String imageId = required(row, "id") + "_image";
+                jdbc.update("INSERT INTO " + table(domain, "media") + " (id,bytes) VALUES (?,?) ON CONFLICT (id) DO NOTHING",
+                    imageId, java.util.Base64.getDecoder().decode(image.getString("bytes")));
+                row.put("image_ref", imageId); row.put("image_mime", image.getString("mime"));
+                row.put("description_state", "pending");
+            }
             insert(domain, "passage", JSONObject.of("id", required(row, "id"), "space_id", doc.get("space_id"), "document_id", document, "version_id", version,
                 "parse_revision", revision, "ordinal", ordinal++, "text", text, "content_hash", digest(text), "heading_path", JSON.toJSONString(row.getOrDefault("heading_path", List.of())),
                 "location", JSON.toJSONString(row.get("location")), "lineage_id", row.getString("lineage_id"), "kind", row.getOrDefault("kind", "text"), "structure_json", JSON.toJSONString(row.get("structure")),

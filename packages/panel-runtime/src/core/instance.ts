@@ -1,5 +1,5 @@
 import type { PanelOperationConfirmationResult } from "@ontomato/contracts/panel-agent";
-import type { PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
+import type { PanelUploadResponse } from "@ontomato/contracts/panel-upload";
 import type { PanelUploadOptions } from "./operation-uploads";
 import type { PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
 import { computed, reactive, readonly, ref, shallowReactive, shallowRef, type ComputedRef, type DeepReadonly, type Ref } from "vue";
@@ -502,8 +502,8 @@ export interface PanelInstance {
   runHandler(handlerRef: string, call: PanelOperationCall): Promise<unknown>;
   /** The owner's description of one of this panel's operations, by its ID. */
   describeOperation(operationId: string): Promise<PanelOperationDescriptor>;
-  /** Stages a file the reader picked for one of this panel's operations that declares uploads (see `PanelHumanOperations.upload`). */
-  uploadFile(operationId: string, file: File, options?: PanelUploadOptions): Promise<PanelUploadReceipt>;
+  /** Stages one or more files the reader picked for an operation that declares uploads (see `PanelHumanOperations.upload`). */
+  uploadFile(operationId: string, file: File | readonly File[], options?: PanelUploadOptions): Promise<PanelUploadResponse>;
   /** Runs a read-only operation as the reader: what it read, with nothing written and nothing reported changed. */
   readOperation(
     operationId: string,

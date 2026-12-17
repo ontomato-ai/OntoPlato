@@ -356,7 +356,8 @@ type ApplicationReferences = (ApplicationPanelReferencesRequest & { registrant: 
   | (Omit<ApplicationPanelReferencesRequest, "domainId"> & { domainId: null });
 
 /** Validate a domain declaration for its registrant, or a built-in declaration at startup. */
-export async function validateApplicationPanelReferences(request: ApplicationReferences, locale?: string, client?: PoolClient) {
+export async function validateApplicationPanelReferences(request: ApplicationReferences, locale?: string, client?: PoolClient,
+  proposed?: { panels: ReadonlyMap<string, ProductPanelInput>; projections: ReadonlyMap<string, ProductProjectionInput> }) {
   const { domainId, framePanelId, uses, delivery, theme, frameConversationEntryIds } = request;
   const effectiveLocale = locale ?? ("registrant" in request ? request.registrant.locale : undefined);
   if (theme) {
@@ -377,15 +378,16 @@ export async function validateApplicationPanelReferences(request: ApplicationRef
   }
   if (framePanelId === undefined && !uses.length && !delivery.panels.length && !delivery.projections.length
     && !frameConversationEntryIds?.length) return;
-  if (client) return validateApplicationReferences(client, request, effectiveLocale);
+  if (client) return validateApplicationReferences(client, request, effectiveLocale, proposed);
   await transaction(async client => {
     if (domainId !== null) await lockProducts(client, { domainId });
-    await validateApplicationReferences(client, request, effectiveLocale);
+    await validateApplicationReferences(client, request, effectiveLocale, proposed);
   });
 }
 
 async function validateApplicationReferences(client: PoolClient,
-  request: ApplicationReferences, locale?: string) {
+  request: ApplicationReferences, locale?: string,
+  proposed?: { panels: ReadonlyMap<string, ProductPanelInput>; projections: ReadonlyMap<string, ProductProjectionInput> }) {
   const { domainId, framePanelId, uses, delivery } = request;
   const panels = new Map<string, Pick<ProductPanel, "manifest" | "content">>();
   const projections = new Set<string>();
@@ -393,8 +395,9 @@ async function validateApplicationReferences(client: PoolClient,
   const pending = new Set(uses.map(use => use.panelId));
   if (framePanelId !== undefined) pending.add(framePanelId);
   if (frameConversationEntryIds.length) pending.add(PLATFORM_CONVERSATION_PANEL_ID);
-  const roots = await findCurrentProducts(domainId, "panel", [...pending]);
-  const rootRows = [...pending].map(panelId => {
+  const storedRoots = [...pending].filter(id => !proposed?.panels.has(id));
+  const roots = await findCurrentProducts(domainId, "panel", storedRoots);
+  const rootRows = storedRoots.map(panelId => {
     const row = roots.get(panelId);
     if (!row) throw missingApplicationPanel(panelId, locale);
     return row;
@@ -415,17 +418,20 @@ async function validateApplicationReferences(client: PoolClient,
     }
   }
   for (const panelId of pending) {
-    const row = roots.get(panelId) ?? await findCurrentProduct(domainId, "panel", panelId);
-    if (!row) throw missingApplicationPanel(panelId, locale);
-    const definition = storedPanelAuthoringDefinition(row.definition);
-    const panel = (row.domainId === null ? builtinProductPanelInputSchema : productPanelInputSchema).parse(definition);
+    let panel: Pick<ProductPanel, "manifest" | "content" | "name"> | undefined = proposed?.panels.get(panelId);
+    if (!panel) {
+      const row = roots.get(panelId) ?? await findCurrentProduct(domainId, "panel", panelId);
+      if (!row) throw missingApplicationPanel(panelId, locale);
+      const definition = storedPanelAuthoringDefinition(row.definition);
+      panel = (row.domainId === null ? builtinProductPanelInputSchema : productPanelInputSchema).parse(definition);
+    }
     panels.set(panelId, panel);
     for (const { target } of collectReferences(panel, new Map())) {
       (target.kind === "panel" ? pending : projections).add(target.id);
     }
   }
 
-  const projectionRows = await findCurrentProducts(domainId, "projection", [...projections]);
+  const projectionRows = await findCurrentProducts(domainId, "projection", [...projections].filter(id => !proposed?.projections.has(id)));
   const chatProjectionIds = new Set(
     [...projectionRows.values()]
       .filter(row => {
@@ -435,6 +441,9 @@ async function validateApplicationReferences(client: PoolClient,
       })
       .map(row => row.id),
   );
+  for (const [id, definition] of proposed?.projections ?? []) {
+    if (definition.componentId === AGENT_CHAT_COMPONENT) chatProjectionIds.add(id);
+  }
   function panelContainsAgentChat(panelId: string, seen = new Set<string>()): boolean {
     if (seen.has(panelId)) return false;
     seen.add(panelId);
@@ -506,7 +515,7 @@ async function validateApplicationReferences(client: PoolClient,
         );
       }
     }
-    if (domainId !== null && use.inputs && Object.keys(use.inputs).length) {
+    if (!proposed && domainId !== null && use.inputs && Object.keys(use.inputs).length) {
       await readCandidateEntryDependencies(domainId, [{
         entryId: use.id,
         roots: {

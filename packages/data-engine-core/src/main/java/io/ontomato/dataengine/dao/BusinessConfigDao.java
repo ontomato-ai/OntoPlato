@@ -5,11 +5,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONReader;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.dataAdapter.ConnectionSecretCodec;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -96,6 +100,65 @@ public class BusinessConfigDao {
 			connectionSecretCodec.decryptInPlace(businessConfig);
 		}
 		return businessConfig;
+	}
+
+	/** Active datasource reference to a data adapter type (never exposes connection credentials). */
+	public record AdapterTypeUsage(
+			String domainId,
+			String domainName,
+			String mode,
+			String sourceId,
+			String sourceLabel,
+			String adapterType) {}
+
+	/**
+	 * Scans all domains in {@code business_config} for active single-source or multi-source
+	 * datasources using any of the given adapter types.
+	 */
+	public List<AdapterTypeUsage> findAdapterTypeUsages(Set<String> adapterTypes) {
+		if (adapterTypes == null || adapterTypes.isEmpty()) {
+			return List.of();
+		}
+		List<AdapterTypeUsage> usages = new ArrayList<>();
+		jdbcTemplate.query(
+				"SELECT bc.id, d.name AS domain_name, bc.content FROM " + TABLE_NAME
+						+ " bc LEFT JOIN sys_domain d ON d.id = bc.id ORDER BY bc.id",
+				rs -> {
+					String domainId = rs.getString("id");
+					String domainName = rs.getString("domain_name");
+					String content = rs.getString("content");
+					if (content == null || content.isBlank()) {
+						return;
+					}
+					JSONObject config = JSON.parseObject(content);
+					if (config == null) {
+						return;
+					}
+					String activeAdapter = config.getString("dataAdapter");
+					if ("multi".equals(activeAdapter)) {
+						JSONObject multi = config.getJSONObject("multiDataSource");
+						JSONArray sources = multi == null ? null : multi.getJSONArray("dataSources");
+						if (sources != null) {
+							for (int i = 0; i < sources.size(); i++) {
+								JSONObject source = sources.getJSONObject(i);
+								if (source == null) continue;
+								String type = source.getString("adapterType");
+								if (type != null && adapterTypes.contains(type)) {
+									usages.add(new AdapterTypeUsage(
+											domainId,
+											domainName,
+											"multi",
+											source.getString("id"),
+											source.getString("label"),
+											type));
+								}
+							}
+						}
+					} else if (activeAdapter != null && adapterTypes.contains(activeAdapter)) {
+						usages.add(new AdapterTypeUsage(domainId, domainName, "single", null, null, activeAdapter));
+					}
+				});
+		return List.copyOf(usages);
 	}
 
 }

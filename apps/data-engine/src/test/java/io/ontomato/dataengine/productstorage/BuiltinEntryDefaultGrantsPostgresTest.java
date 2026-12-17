@@ -102,7 +102,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
         builtinProducts = new BuiltinProductCatalog(json);
         productStore = new GovernedProductStore(jdbc, json);
         var platformPackages = new PlatformComponentPackageStore(jdbc, json);
-        var access = new ApplicationAccess(null, new ApplicationRegistry(), authStore, null);
+        var access = new ApplicationAccess(null, new ApplicationRegistry(), authStore, null, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
         applicationCatalog = new ApplicationCatalog(jdbc, transactions, access, "{}",
                 new ApplicationIconCatalog(json), mock(SaTokenIdentityService.class),
                 mock(MemberPrincipalDirectory.class), null,

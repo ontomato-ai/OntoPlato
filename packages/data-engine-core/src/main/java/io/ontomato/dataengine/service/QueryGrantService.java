@@ -142,6 +142,10 @@ public class QueryGrantService {
       binding.put("ancestors", ancestors);
       binding.put("requiresQueryAccess", parent.getBooleanValue("requiresQueryAccess"));
     }
+    // Only a derived Python execution can read bytes. The parent retains its query-only surface.
+    if (("user-read".equals(purpose) || ACTION_EXECUTION.equals(purpose) || "sandbox-write".equals(purpose))
+        && operations.contains(QueryGrantOperation.DATA_QUERY))
+      operations.add(QueryGrantOperation.DATA_VECTOR_READ);
     return issue(authority.userId(), authority.domainId(), purpose, run, expiresAt,
         readMode, classes, sandbox, binding, operations, true);
   }

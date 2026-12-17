@@ -252,8 +252,10 @@ final class DataAdapterPanelOperations {
     Prepared prepareSave(BusinessConfig stored, JSONObject values, List<String> submitted) {
         String current = Objects.requireNonNullElse(stored.getDataAdapter(), "");
         String mode = string(merge(JSONObject.of("adapterMode", current), values, submitted), "adapterMode").trim();
-        if (!registry.isInstalled(mode)) {
-            return rejected("INVALID_DATA_ADAPTER", JSONArray.of(fieldError("/adapterMode", "invalid_option", adapterUnavailable(mode))));
+        if (!registry.isAvailableForConfiguration(mode)) {
+            String message = registry.isPendingRemoval(mode)
+                    ? registry.pendingRemovalMessage(mode) : adapterUnavailable(mode);
+            return rejected("INVALID_DATA_ADAPTER", JSONArray.of(fieldError("/adapterMode", "invalid_option", message)));
         }
         var multi = stored.getMultiDataSource();
         var errors = new JSONArray();
@@ -290,8 +292,10 @@ final class DataAdapterPanelOperations {
 
             JSONObject adapter = adapterDraft(row);
             String type = string(adapter, "adapterType");
-            if (MULTI.equals(type) || !registry.isInstalled(type)) {
-                errors.add(fieldError(path + "/adapter/adapterType", "invalid_option", adapterUnavailable(type)));
+            if (MULTI.equals(type) || !registry.isAvailableForConfiguration(type)) {
+                String message = registry.isPendingRemoval(type)
+                        ? registry.pendingRemovalMessage(type) : adapterUnavailable(type);
+                errors.add(fieldError(path + "/adapter/adapterType", "invalid_option", message));
                 continue;
             }
             JSONObject connection = connection(registry.provider(type), object(adapter, "connection"),

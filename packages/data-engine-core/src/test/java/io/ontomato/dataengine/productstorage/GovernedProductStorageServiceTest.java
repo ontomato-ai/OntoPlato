@@ -38,6 +38,7 @@ class GovernedProductStorageServiceTest {
     private final AuthorizationPolicies policies = mock(AuthorizationPolicies.class);
     private final ApplicationCatalog apps = mock(ApplicationCatalog.class);
     private final AuditLogDao audit = mock(AuditLogDao.class);
+    private final MarketInstallationStore marketInstallations = mock(MarketInstallationStore.class);
     private final BuiltinProductCatalog builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(
             new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-example", "Fixed", true,
                     List.of(new Reference(TargetKind.OBJECT_TYPE, "Example", "panel.object-detail-class")), null),
@@ -45,12 +46,35 @@ class GovernedProductStorageServiceTest {
                     List.of(), null))));
     private final PlatformComponentPackageStore platformPackages = mock(PlatformComponentPackageStore.class);
     private final GovernedProductStorageService storage = new GovernedProductStorageService(store,
-            new TransactionTemplate(manager), builtins, platformPackages, authorization, policies, apps, audit);
+            new TransactionTemplate(manager), builtins, platformPackages, authorization, policies, apps, audit, marketInstallations);
     private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "editor",
             CredentialLimit.UNRESTRICTED), null, Map.of(), Set.of(), Set.of());
 
     GovernedProductStorageServiceTest() {
         when(manager.getTransaction(any())).thenReturn(tx);
+    }
+
+    @Test
+    void ordinaryProductWritesAndDeletesCannotBypassMarketAdmission() {
+        var key = key(Kind.PANEL, "panel");
+        var managed = new io.ontomato.dataengine.config.PlatformRefusalException(
+                org.springframework.http.HttpStatus.CONFLICT, "MARKET_INSTALLATION_MANAGED", "Managed");
+        doThrow(managed).when(marketInstallations).requireProductWrite(DOMAIN, "PANEL", "panel", null);
+        var input = write(Kind.PANEL, "panel", 7, null, false);
+
+        assertSame(managed, assertThrows(ResponseStatusException.class, () -> storage.upsert(input, null)));
+        assertSame(managed, assertThrows(ResponseStatusException.class,
+                () -> storage.batchUpsert(new BatchInput(DOMAIN, List.of(input), false), null)));
+        var deletion = new DeleteInput(DOMAIN, Kind.PANEL, "panel", 7, false, null, null, List.of(), false);
+        assertSame(managed, assertThrows(ResponseStatusException.class, () -> storage.delete(deletion, null)));
+        verify(store, never()).find(eq(key), anyBoolean(), anyBoolean());
+
+        var instanceId = java.util.UUID.randomUUID();
+        when(store.find(key, false, false)).thenReturn(row(Kind.PANEL, "panel", 7));
+        when(store.find(key, true, true)).thenReturn(row(Kind.PANEL, "panel", 8));
+        var updated = storage.batchUpsertForMarket(new BatchInput(DOMAIN, List.of(input), false), null, instanceId);
+        assertEquals(8, updated.records().getFirst().revision());
+        verify(marketInstallations).requireProductWrite(DOMAIN, "PANEL", "panel", instanceId);
     }
 
     @Test
@@ -408,6 +432,60 @@ class GovernedProductStorageServiceTest {
                 new PolicyCatalogItem("domain-package:@acme/local:Card", "domain-package:@acme/local:Card", null, "owner-4"),
                 new PolicyCatalogItem("domain-component:badge", "Status Badge", "Custom badge", "owner-3")),
                 withDistribution.components());
+    }
+
+    @Test
+    void marketSkillSaveDeleteAdoptAndOrdinarySyncRunInTransactions() throws Exception {
+        String skillMd = java.util.Base64.getEncoder().encodeToString("---\nname: demo-skill\ndescription: Demo\n---\n# Demo\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var definition = JSON.readTree("{\"files\":[{\"path\":\"SKILL.md\",\"content\":\"" + skillMd + "\"}]}");
+        var key = key(Kind.SKILL, "demo-skill");
+        var storedV1 = new StoredRecord(DOMAIN, Kind.SKILL, "demo-skill", "editor", "Demo", "ACTIVE", 1,
+                "101", TIME, TIME, definition, List.of());
+        var instanceId = java.util.UUID.randomUUID();
+        var artifact = new MarketInstallationStore.PackageFacts(instanceId, "example:skill:demo", "Demo Skill",
+                "1.0.0", "^5.0.0", "sha256:" + "a".repeat(64), "public", "file", Map.of());
+
+        when(store.find(key, false, false)).thenReturn(null);
+        when(store.find(key, true, true)).thenReturn(storedV1);
+        when(marketInstallations.findByProduct(DOMAIN, "SKILL", "demo-skill")).thenReturn(List.of());
+        when(marketInstallations.findByMarketId(DOMAIN, artifact.id())).thenReturn(List.of());
+        when(marketInstallations.create(any())).thenAnswer(call -> call.getArgument(0));
+
+        var saved = storage.marketSaveSkill(new GovernedProductStorageService.MarketSkillSaveInput(
+                DOMAIN, "demo-skill", "editor", "Demo", 0, definition, artifact), subject);
+        assertEquals(instanceId, saved.installation().instanceId());
+        assertEquals("SKILL", saved.installation().facts().products().getFirst().kind());
+        assertEquals("demo-skill", saved.installation().facts().products().getFirst().id());
+
+        // Deleting a market skill referenced by an agent is blocked with 409 OBJECT_IN_USE
+        when(marketInstallations.get(DOMAIN, instanceId)).thenReturn(saved.installation());
+        when(store.find(key, false, false)).thenReturn(storedV1);
+        var agentRow = new StoredRecord(DOMAIN, Kind.AGENT, "agent-1", "owner", "Analyst", "ACTIVE", 1,
+                "102", TIME, TIME, null, List.of());
+        when(store.referring(new UsedByInput(DOMAIN, TargetKind.SKILL, "demo-skill", false))).thenReturn(List.of(agentRow));
+        var inUse = assertThrows(GovernedProductStorageService.Conflict.class, () -> storage.marketDeleteSkill(
+                new GovernedProductStorageService.MarketSkillDeleteInput(DOMAIN, instanceId, "demo-skill", 1), subject));
+        assertEquals("OBJECT_IN_USE", inUse.code);
+        assertEquals("agent-1", inUse.usedBy.agents().getFirst().id());
+        verify(marketInstallations, never()).delete(DOMAIN, instanceId);
+
+        // Once unreferenced, marketDeleteSkill removes skill and installation in the same transaction
+        when(store.referring(new UsedByInput(DOMAIN, TargetKind.SKILL, "demo-skill", false))).thenReturn(List.of());
+        storage.marketDeleteSkill(new GovernedProductStorageService.MarketSkillDeleteInput(DOMAIN, instanceId, "demo-skill", 1), subject);
+        verify(marketInstallations).delete(DOMAIN, instanceId);
+
+        // Ordinary management-page upsert and delete of a SKILL synchronize by clearing any stale market installation
+        storage.upsert(new UpsertInput(DOMAIN, Kind.SKILL, "demo-skill", "editor", "Demo", "ACTIVE", 1,
+                definition, List.of(), null, false), null);
+        storage.delete(new DeleteInput(DOMAIN, Kind.SKILL, "demo-skill", 1, false, null, null, List.of(), false), null);
+        verify(marketInstallations, times(2)).deleteByProduct(DOMAIN, "SKILL", "demo-skill");
+        verify(marketInstallations, never()).requireProductWrite(eq(DOMAIN), eq("SKILL"), eq("demo-skill"), any());
+
+        // Adopt existing unmanaged domain skill in-place
+        var adopted = storage.marketAdoptSkill(new GovernedProductStorageService.MarketSkillAdoptInput(
+                DOMAIN, "demo-skill", 1, artifact));
+        assertEquals(instanceId, adopted.instanceId());
+        assertEquals("1", adopted.facts().products().getFirst().version());
     }
 
     private static Key key(Kind kind, String id) {

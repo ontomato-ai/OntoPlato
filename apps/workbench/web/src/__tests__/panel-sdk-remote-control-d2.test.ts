@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorView } from "../../../../../packages/foundation-ui/node_modules/@codemirror/view";
 import { createApp, h, nextTick, provide, ref } from "vue";
@@ -133,7 +134,7 @@ describe("D2 regression suite: unified usePanelOperation, ObjectForm & ObjectLis
         typeTable: { objectTypes },
         components: catalogue,
       });
-      projections.set(definition.id!, {
+      projections.set(definition.id!, productProjectionSchema.parse({
         ...projection,
         id: definition.id!,
         name,
@@ -145,7 +146,7 @@ describe("D2 regression suite: unified usePanelOperation, ObjectForm & ObjectLis
         revision: 1,
         createdAt: "2026-11-24T00:00:00Z",
         updatedAt: "2026-11-24T00:00:00Z",
-      });
+      }));
       return [name, { ...placement, target: { projectionId: definition.id! } }];
     }));
     const panel = {

@@ -13,6 +13,8 @@ public final class ProgramExecutionException extends IllegalArgumentException {
     DOMAIN_REQUIRED("Python execution requires the owning domain", "程序执行缺少所属域"),
     AUTHORITY_EXPIRED("Parent query grant expired", "程序执行授权已过期"),
     INPUT_CONFLICT("Input shadows an execution-owned file", "程序输入与执行器保留文件冲突"),
+    VECTOR_FILE_TOO_LARGE("This attachment exceeds the memory available for this execution.",
+        "这份原件超出本次执行可容纳的大小。"),
     TIMED_OUT("Python execution timed out", "程序执行超时"),
     CANCELLED("Program execution was cancelled", "程序执行已取消"),
     RUNTIME_UNAVAILABLE("The program runtime could not be reached", "暂时无法连接程序运行服务"),

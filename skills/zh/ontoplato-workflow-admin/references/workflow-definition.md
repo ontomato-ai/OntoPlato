@@ -9,7 +9,7 @@
 - **创建型 Action 绑定契约**：创建新业务对象的发起动作不应声明 `target`，必须 `print(json.dumps({...}, ensure_ascii=False))` 并返回 `targetClass` 与 `run_id`（或 `id`），供 Praxis 自动绑定新业务对象；仅返回 `{"completed": true}` 会导致后续 `$business.*` 派单和审批全部断链。
 - **声明参数全部必填**：`function.parameters` 中声明的每个参数都是必填，Python 中的 `or 默认值` 不能将其变为可选。人工 WorkItem 办理无法临时补声明参数，页面流程须通过节点输入预先绑定，或省略声明由脚本内部生成。
 - **申请单与任职/事实历史分离**：岗位、职称、职务晋升等审批不得在发起时预写历史事实表（如 `tech_gwdj` 仅保存真实生效的现任与历任记录），应单独建申请类（如 `tech_gwdj_apply`）作为 `runClassName`，在最终审批通过的 Action 中再关闭旧历史并新增真实现任记录；规则派单绑定申请类字段（如 `$business.target_hj_dj`）。
-- **Action 内调用 Praxis**：必须使用运行时注入的 `query_runtime` 中 `praxis_*` 脚手架，严禁手写端口或拼接 URL，严禁把 `ONTOMATO_CALLER_TK` 声明为参数或输出到业务对象与日志中。承办主体参数须传 `praxis_step_candidates()` 返回的 `principal`（通常为 `loginCode`）。沙箱试跑携带真实调用人 token，调用 Praxis 可能产生外部副作用，重试前先按业务 ID 查重。完整函数契约见[Action 中的 Praxis 脚手架](praxis-helpers.md)。
+- **Action 内调用 Praxis**：必须使用运行时注入的 `query_runtime` 中 `praxis_*` 脚手架，严禁手写端口或拼接 URL，严禁把 `ONTOMATO_CALLER_TK` 声明为参数或输出到业务对象与日志中。承办主体参数须传 `praxis_step_candidates()` 返回的 `principal`（通常为 `loginCode`）。沙箱试跑携带真实调用人凭据，调用 Praxis 可能产生外部副作用，重试前先按业务 ID 查重。完整函数契约见[Action 中的 Praxis 脚手架](praxis-helpers.md)。
 
 ## 固定流程
 

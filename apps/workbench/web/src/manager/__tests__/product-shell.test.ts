@@ -106,16 +106,13 @@ function stubFetch() {
     if (parsedUrl.pathname.endsWith("/api/data-query/model-options")) {
       return Response.json({ success: true, data: { models: [], defaultModel: null, embeddingModel: null } });
     }
-    const data = url.includes("/data-governance/sso-url")
-      ? { redirect_url: "https://governance.example/sso?sig=1" }
-      : [];
     // The agent platform's Node answers in its own shapes: no agents, no conversations.
     const node = parsedUrl.pathname.endsWith("/wenshu/api/assistant/agents") ? { agents: [] }
       : parsedUrl.pathname.includes("/wenshu/api/assistant/sessions") ? { sessions: [], nextCursor: null }
       : url.endsWith("/wenshu/api/platform/home")
         ? { favorites: favoriteApps.map((id) => ({ kind: "application", id })), dashboardIds: [], railDefaults: [], recentApplications: [], recentConversations: [] }
         : null;
-    const body = node ?? (url.includes("/data-governance/sso-url") ? data : { success: true, data });
+    const body = node ?? { success: true, data: [] };
     return new Response(JSON.stringify(body), { status: statusFor(url), headers: { "Content-Type": "application/json" } });
   }));
 }
@@ -331,26 +328,6 @@ describe("本体服务的一条侧栏", () => {
     start("/wenshu/ontology-manager/#/admin/records/audit-log");
     await settle();
     expect(window.location.hash).toBe("#/ops/feedback");
-  });
-
-  it("功能区两条外链都在新标签页打开：智能体平台是部署根，数据治理平台走签名跳转", async () => {
-    signIn();
-    granted.codes = ["ontology-modeling"];
-    // 外部应用收藏后才进平台侧栏（其余在应用发现里）。
-    favoriteApps = ["data-governance"];
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
-    start("/wenshu/ontology-manager/#/playground");
-    await settle();
-    // A pinned external application opens through its signed catalog entry.
-    const governance = [...document.querySelectorAll<HTMLElement>(".rail-row")].find(
-      (row) => row.getAttribute("title") === "Data Governance Platform",
-    )!;
-    expect(governance).toBeDefined();
-    governance.click();
-    await settle();
-    expect(requests.some((request) => request.url.includes("/data-governance/sso-url"))).toBe(true);
-    expect(open).toHaveBeenCalledWith("https://governance.example/sso?sig=1", "_blank", "noopener");
-    open.mockRestore();
   });
 
   it("底部是用户与账号菜单；启动时不自动写偏好键，手动切换语言才写入 app-locale", async () => {

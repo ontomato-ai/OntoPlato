@@ -1,12 +1,15 @@
 import { shallowRef } from "vue";
+import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 
 /** Entry read failures by address path. A failure belongs to the address that failed, never to the whole platform. */
-const failures = shallowRef<ReadonlyMap<string, string>>(new Map());
+const failures = shallowRef<ReadonlyMap<string, PlatformErrorBody>>(new Map());
 
 export function noteEntryResolutionFailure(path: string, error: unknown): void {
   console.error(error);
   const next = new Map(failures.value);
-  next.set(path, error instanceof Error ? error.message : String(error));
+  // The normalized body is kept whole: the collapsed detail and correlation id of this failure are the
+  // reader's only way to tell one failure from the next when they retry.
+  next.set(path, platformErrorBodyFromCaught(error, "ENTRY_RESOLUTION_FAILED"));
   failures.value = next;
 }
 
@@ -17,7 +20,7 @@ export function clearEntryResolutionFailure(path: string): void {
   failures.value = next;
 }
 
-export function entryResolutionFailureFor(path: string): string | null {
+export function entryResolutionFailureFor(path: string): PlatformErrorBody | null {
   return failures.value.get(path) ?? null;
 }
 

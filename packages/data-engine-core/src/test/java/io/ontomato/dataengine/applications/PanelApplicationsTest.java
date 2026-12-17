@@ -286,6 +286,82 @@ class PanelApplicationsTest {
         assertEquals(false, declared.getValue().includePlatformAgentsInChat());
     }
 
+    @Test void reconcileBuiltinsRetiresRemovedBuiltinApplicationsAndTheirGrants() {
+        doAnswer(call -> {
+            call.<java.util.function.Consumer<org.springframework.transaction.TransactionStatus>>getArgument(0).accept(null);
+            return null;
+        }).when(tx).executeWithoutResult(any());
+        when(db.queryForList(contains("SELECT id FROM sys_application"), eq(String.class), eq("data-engine"), anyString()))
+            .thenReturn(List.of("data-governance"));
+        var keep = new ApplicationCatalog.Builtin("ontology", "native", "apps", "build", 1,
+            JSONObject.of("renderer", "panels", "path", "/ontology", "entryKey", "main"), null,
+            new ApplicationCatalog.Declaration(Map.of("en", "Ontology"), Map.of(), "ontology", List.of(), List.of()));
+
+        catalog.reconcileBuiltins("data-engine", List.of(keep));
+
+        verify(db).update(contains("DELETE FROM sys_application"), eq("data-engine"), contains("ontology"));
+        verify(access).retireBuiltin("data-governance");
+        verify(access, never()).retireBuiltin("ontology");
+    }
+
+    @Test void retireBuiltinDeletesBothApplicationAndEntryGrantsAcrossDomains() {
+        var authStore = mock(io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore.class);
+        var realAccess = new ApplicationAccess(null, null, authStore, null, null);
+
+        realAccess.retireBuiltin("data-governance");
+
+        verify(authStore).retireObjectAllDomains(
+            io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind.APPLICATION, "data-governance");
+        verify(authStore).retireApplicationEntriesAllDomains("data-governance");
+
+        var mockJdbc = mock(JdbcTemplate.class);
+        var realStore = new io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore(mockJdbc, null);
+        realStore.retireApplicationEntriesAllDomains("data-governance");
+        var creator = ArgumentCaptor.forClass(org.springframework.jdbc.core.PreparedStatementCreator.class);
+        verify(mockJdbc).update(creator.capture());
+        var sqlProvider = (org.springframework.jdbc.core.SqlProvider) creator.getValue();
+        assertTrue(sqlProvider.getSql().contains("DELETE FROM object_policy_grant"));
+        assertTrue(sqlProvider.getSql().contains("target_kind = 'ENTRY'"));
+        assertFalse(sqlProvider.getSql().contains("domain_id ="));
+    }
+
+    @Test void sourcePublicationStoresOptionalGalleryCategoryAndDefaultsToBusiness() {
+        var id = "app-panel-a";
+        doReturn(app(id, "panels", List.of(use("main", null)))).when(catalog).require(id);
+        when(icons.contains("governance")).thenReturn(true);
+        var governanceMeta = new ApplicationCatalog.Declaration(Map.of("en", "Data Governance"), Map.of(), "governance", List.of(), List.of());
+
+        var withBuild = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/" + id, "panels"),
+            List.of(use("main", null)), governanceMeta, List.of(), null, null, null, null, "build");
+        publish(id, withBuild, user);
+
+        var sql = ArgumentCaptor.forClass(String.class);
+        var args = ArgumentCaptor.forClass(Object[].class);
+        verify(db, atLeastOnce()).update(sql.capture(), args.capture());
+        var saveIdx = sql.getAllValues().indexOf(sql.getAllValues().stream().filter(s -> s.contains("INSERT INTO sys_application")).findFirst().orElseThrow());
+        assertEquals("build", args.getAllValues().get(saveIdx)[9]);
+
+        var invalid = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/" + id, "panels"),
+            List.of(use("main", null)), governanceMeta, List.of(), null, null, null, null, "agents");
+        var bad = assertThrows(ResponseStatusException.class, () -> publish(id, invalid, user));
+        assertEquals(400, bad.getStatusCode().value());
+
+        var existing = app(id, "panels", List.of(use("main", null)));
+        existing.put("names", JSONObject.of("en", "Data Governance"));
+        existing.put("descriptions", new JSONObject());
+        existing.put("icon", "governance");
+        existing.put("groups", List.of());
+        existing.put("category", "build");
+        doReturn(existing).when(catalog).require(id);
+        doReturn(List.of(existing)).when(catalog).all();
+        EntryAuthorizationFixture.allowEdit(authorization, user, existing);
+        when(grants.principalNames(any(), anyList())).thenReturn(Map.of());
+        assertEquals("build", catalog.managePanelUses(id, user).getString("category"));
+        assertEquals("build", catalog.catalogueRecord(id, user).getString("category"));
+    }
+
     @Test void rejectsDomainPathsOutsideTheAssignedSpaceAndNormalizedDuplicatesWithoutWrites() {
         for (var path : List.of("/ontology/agents", "/applications/app-panel-b/tasks", "/applications/app-panel-ab/tasks",
             "/applications/app-panel-a/%2e%2e/app-panel-b/tasks", "/applications/app-panel-a/%2Ftasks",

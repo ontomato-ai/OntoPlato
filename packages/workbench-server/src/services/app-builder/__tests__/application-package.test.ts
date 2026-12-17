@@ -5,9 +5,7 @@ import { HttpError } from "../../../utils/errors";
 import {
   applyPackageRelocation,
   createApplicationPackage,
-  findUnconfirmedImportReferences,
   inspectApplicationPackage,
-  toUnconfirmedImportRef,
   type PackageSource,
 } from "../application-package";
 import { parseApplicationSource, serializeApplicationSource } from "../source-codec";
@@ -179,7 +177,7 @@ describe("portable application package", () => {
     ]));
   });
 
-  it("marks domain-relative references unconfirmed on import relocation while keeping SDK and platform packages bound", () => {
+  it("preserves resolved domain and platform references during relocation", () => {
     const domainCompId = "domain-component:11111111-1111-4111-8111-111111111111";
     const richSource: PackageSource = {
       ...source,
@@ -224,19 +222,11 @@ describe("portable application package", () => {
     const panelDoc = JSON.parse(relocatedFiles.find(f => f.path === "panels/app-import-panel-1/panel.json")!.content);
     const projDoc = JSON.parse(relocatedFiles.find(f => f.path === "projections/app-import-projection-1.json")!.content);
 
-    expect(appDoc.delivery.packages).toEqual(["charts", toUnconfirmedImportRef("domain-package:charts")]);
+    expect(appDoc.delivery.packages).toEqual(["charts", "domain-package:charts"]);
     expect(panelDoc.manifest.components["plat-badge"]).toBe("charts:StatusPill");
-    expect(panelDoc.manifest.components["status-pill"]).toBe(toUnconfirmedImportRef(domainCompId));
-    expect(panelDoc.manifest.components["dom-badge"]).toBe(toUnconfirmedImportRef("domain-package:charts:StatusPill"));
-    expect(projDoc.componentId).toBe(toUnconfirmedImportRef("domain-package:charts:Pie"));
-
-    const unconfirmed = findUnconfirmedImportReferences(relocatedFiles);
-    expect(unconfirmed.map(item => [item.location, item.originalId, item.source])).toEqual([
-      ["application.json#delivery.packages", "domain-package:charts", "domain-package"],
-      ["panels/app-import-panel-1/panel.json#manifest.components.dom-badge", "domain-package:charts:StatusPill", "domain-package"],
-      ["panels/app-import-panel-1/panel.json#manifest.components.status-pill", domainCompId, "domain-component"],
-      ["projections/app-import-projection-1.json", "domain-package:charts:Pie", "domain-package"],
-    ]);
+    expect(panelDoc.manifest.components["status-pill"]).toBe(domainCompId);
+    expect(panelDoc.manifest.components["dom-badge"]).toBe("domain-package:charts:StatusPill");
+    expect(projDoc.componentId).toBe("domain-package:charts:Pie");
   });
 
   it("does not misclassify a platform package named 'unconfirmed' or 'domain-package' as unconfirmed or domain-relative", () => {
@@ -288,7 +278,6 @@ describe("portable application package", () => {
       projectionIdMap: { "inspection-list": "app-edge-projection-1", "second-list": "app-edge-projection-2" },
     };
     const relocatedFiles = applyPackageRelocation(edgeSource, "app-edge", plan);
-    expect(findUnconfirmedImportReferences(relocatedFiles)).toEqual([]);
 
     const appDoc = JSON.parse(relocatedFiles.find(f => f.path === "application.json")!.content);
     const panelDoc = JSON.parse(relocatedFiles.find(f => f.path === "panels/app-edge-panel-1/panel.json")!.content);

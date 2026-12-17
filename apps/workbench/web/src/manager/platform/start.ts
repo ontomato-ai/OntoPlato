@@ -29,8 +29,7 @@ export function platformServicePages(app: App, router: Router) {
   manager?.install(app);
   installAppHost({ credential, preferences, router, onAuthFailure });
   const navigation = manager ? managerNavigation() : { groups: [], pages: [] };
-  // External applications are part of the platform rail; their addresses are signed by this service.
-  installExternalApps(platformExternalRenderers(session.api, (key: string) => i18n.global.t(key)));
+  installExternalApps(platformExternalRenderers());
   return installPlatformAdmin(app, router, {
     auth, session, preferences, home: startPage(), entryAccess: catalogueEntryAccess(),
     themeProperties: platformThemeProperties,

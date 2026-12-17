@@ -157,7 +157,9 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       expect(retryButton.find("svg").exists()).toBe(true);
       await retryButton.trigger("mouseenter");
       await vi.waitFor(() => {
-        expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(failureReason);
+        const tip = document.querySelector('[role="tooltip"]')?.textContent ?? "";
+        expect(tip).toContain(publicEn.platform.errorGenericFallback);
+        expect(tip).not.toContain(failureReason);
       });
 
       await wrapper.get(`${topSection} button[title="Gallery"]`).trigger("click");

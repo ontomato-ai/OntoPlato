@@ -57,6 +57,7 @@ public enum DomainDataTable {
     SYS_DOMAIN_MEMBERSHIP,
     SYS_API_KEY,
     SYS_APPLICATION,
+    MARKET_INSTALLATION,
     DOMAIN_COMPONENT_PACKAGE_MEMBER,
     DOMAIN_COMPONENT_PACKAGE_FILE,
     DOMAIN_COMPONENT_PACKAGE,
@@ -138,6 +139,7 @@ public enum DomainDataTable {
             SYS_API_KEY,
             SYS_DOMAIN_MEMBERSHIP,
             // Applications and entry dependency publication state
+            MARKET_INSTALLATION,
             ENTRY_DEPENDENCY_PUBLICATION_CURSOR,
             SYS_APPLICATION,
             DOMAIN_COMPONENT_PACKAGE_MEMBER,

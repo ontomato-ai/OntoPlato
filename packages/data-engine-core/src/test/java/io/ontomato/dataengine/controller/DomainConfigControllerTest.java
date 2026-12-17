@@ -58,7 +58,7 @@ class DomainConfigControllerTest {
             null, identity, null, policyOwner, null, null, null, null, null, null);
     private final DomainConfigImportService imports = new DomainConfigImportService(
             jdbc, transactions, json, null, null, null, vectors, null, policies, policyOwner,
-            null, null, null, null, null, null, null, null, null, runtime);
+            null, null, null, null, null, null, null, null, null, runtime, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
     private final MockMvc mvc = MockMvcBuilders
             .standaloneSetup(new DomainConfigController(identity, memberships, imports))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();

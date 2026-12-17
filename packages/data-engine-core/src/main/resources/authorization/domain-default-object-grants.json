@@ -134,7 +134,6 @@
     "domain-member": {
       "audience": "DOMAIN",
       "keys": [
-        "data-governance/main",
         "application-gallery/application-gallery",
         "home/home",
         "home/home-object-detail-body",

@@ -33,6 +33,7 @@ import io.ontomato.dataengine.controller.WorkflowController;
 import io.ontomato.dataengine.controller.GovernanceDirectoryController;
 import io.ontomato.dataengine.controller.sys.GovernancePanelController;
 import io.ontomato.dataengine.controller.sys.PolicyConfigurationController;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.SessionRegistryDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
@@ -435,7 +436,7 @@ class ManagementRequestAccessTest {
         var result = new io.ontomato.dataengine.bean.PythonExecuteResult();
         result.setResult("{\"completed\":true}");
         when(actionService.execute(eq("a"), any(), eq("en"), eq(current), any(), eq(1), any(), any(),
-                eq(testSessionToken)))
+                eq(ActionCallerCredential.ofToken(testSessionToken))))
                 .thenReturn(result).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Action permission denied"));
         var request = post("/action/execute").header("Accept-Language", "en").param("id", "a").param("param", "{}");
         assertTrue(com.alibaba.fastjson2.JSON.parseObject(body(request, 200)).getBooleanValue("success"));
@@ -443,7 +444,7 @@ class ManagementRequestAccessTest {
         assertEquals(403, denied.getIntValue("code"));
         assertFalse(denied.getBooleanValue("success"));
         verify(actionService, times(2)).execute(eq("a"), any(), eq("en"), eq(current), any(), eq(1), any(), any(),
-                eq(testSessionToken));
+                eq(ActionCallerCredential.ofToken(testSessionToken)));
     }
 
     @Test
@@ -453,7 +454,7 @@ class ManagementRequestAccessTest {
         config.setDslCookerTimeout(60_000L);
         when(businessConfigService.get("d1")).thenReturn(config);
         when(actionTrials.trialSavedAction(eq("a"), eq(null), eq(null), eq("en"), eq(current), eq(null), eq(1),
-                eq(testSessionToken)))
+                eq(ActionCallerCredential.ofToken(testSessionToken))))
                 .thenReturn(com.alibaba.fastjson2.JSONObject.of("trialId", "trial", "status", "PASSED"))
                 .thenThrow(new OwnerRefusal("ACTION_TRIAL_FORBIDDEN", "Action execution permission is required"));
 
@@ -466,7 +467,7 @@ class ManagementRequestAccessTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("ACTION_TRIAL_FORBIDDEN"));
         verify(actionTrials, times(2)).trialSavedAction(eq("a"), eq(null), eq(null), eq("en"), eq(current), eq(null),
-                eq(1), eq(testSessionToken));
+                eq(1), eq(ActionCallerCredential.ofToken(testSessionToken)));
     }
 
     @Test

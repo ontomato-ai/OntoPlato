@@ -30,6 +30,10 @@ public final class ApplicationRelocation {
             Map<String, String> pathMap,
             Map<String, String> pageKeyMap) {}
 
+    record Existing(List<ApplicationPanelUse> entries, Map<String, String> panels, Map<String, String> projections) {
+        static final Existing EMPTY = new Existing(List.of(), Map.of(), Map.of());
+    }
+
     public static Plan relocate(
             String targetAppId,
             String sourceEntryPath,
@@ -38,35 +42,21 @@ public final class ApplicationRelocation {
             ApplicationCatalog.Delivery delivery,
             List<String> ownedPanelIds,
             List<String> ownedProjectionIds) {
+        return relocate(targetAppId, sourceEntryPath, sourceUses, framePanelId, delivery, ownedPanelIds,
+                ownedProjectionIds, Existing.EMPTY);
+    }
+
+    static Plan relocate(String targetAppId, String sourceEntryPath, List<ApplicationPanelUse> sourceUses,
+            String framePanelId, ApplicationCatalog.Delivery delivery, List<String> ownedPanelIds,
+            List<String> ownedProjectionIds, Existing existing) {
         ApplicationCatalog.validateId(targetAppId);
         if (!targetAppId.startsWith("app-")) {
             throw ApplicationCatalog.bad("A domain application requires an app- ID");
         }
         var root = ApplicationCatalog.assignedPanelRoot(targetAppId);
 
-        var panelIdMap = new LinkedHashMap<String, String>();
-        if (ownedPanelIds != null) {
-            int index = 0;
-            for (var panelId : ownedPanelIds) {
-                if (panelId == null || panelId.isBlank() || panelIdMap.containsKey(panelId)) {
-                    throw ApplicationCatalog.bad("Owned panel IDs must be unique and nonblank");
-                }
-                panelIdMap.put(panelId, targetAppId + "-panel-" + (++index));
-            }
-        }
-
-        var projectionIdMap = new LinkedHashMap<String, String>();
-        if (ownedProjectionIds != null) {
-            int index = 0;
-            for (var projectionId : ownedProjectionIds) {
-                if (projectionId == null || projectionId.isBlank()
-                        || projectionIdMap.containsKey(projectionId)
-                        || panelIdMap.containsKey(projectionId)) {
-                    throw ApplicationCatalog.bad("Owned projection IDs must be unique and nonblank");
-                }
-                projectionIdMap.put(projectionId, targetAppId + "-projection-" + (++index));
-            }
-        }
+        var panelIdMap = relocateIds(targetAppId + "-panel-", ownedPanelIds, existing.panels(), Map.of());
+        var projectionIdMap = relocateIds(targetAppId + "-projection-", ownedProjectionIds, existing.projections(), panelIdMap);
 
         var pathMap = new LinkedHashMap<String, String>();
         if (sourceEntryPath != null && !sourceEntryPath.isBlank()) {
@@ -75,7 +65,9 @@ public final class ApplicationRelocation {
 
         var pageKeyMap = new LinkedHashMap<String, String>();
         var relocatedUses = new ArrayList<ApplicationPanelUse>();
-        var usedPaths = new HashSet<String>();
+        var entriesById = new LinkedHashMap<String, ApplicationPanelUse>();
+        existing.entries().forEach(use -> entriesById.put(use.id(), use));
+        var usedPaths = new HashSet<String>(existing.entries().stream().map(ApplicationPanelUse::path).toList());
         var usedPageKeys = new HashSet<String>();
 
         if (sourceUses != null) {
@@ -83,9 +75,11 @@ public final class ApplicationRelocation {
                 if (!ApplicationCatalog.validEntryKey(use.id())) {
                     throw ApplicationRefusals.entryInvalid();
                 }
+                var prior = entriesById.get(use.id());
                 var suffix = relativeEntrySuffix(use.path(), sourceEntryPath, use.id());
-                var candidatePath = ApplicationPanelUse.canonicalPath(suffix.isEmpty() ? root : root + "/" + suffix);
-                if (!usedPaths.add(candidatePath)) {
+                var candidatePath = prior != null ? prior.path()
+                        : ApplicationPanelUse.canonicalPath(suffix.isEmpty() ? root : root + "/" + suffix);
+                if (prior == null && !usedPaths.add(candidatePath)) {
                     var encodedId = UriUtils.encodePathSegment(use.id(), StandardCharsets.UTF_8);
                     candidatePath = ApplicationPanelUse.canonicalPath(root + "/" + encodedId);
                     var attempt = 2;
@@ -97,7 +91,7 @@ public final class ApplicationRelocation {
                     pathMap.put(use.path(), candidatePath);
                 }
 
-                var newPageKey = targetAppId + ":" + use.id();
+                var newPageKey = prior != null ? prior.pageKey() : targetAppId + ":" + use.id();
                 if (!usedPageKeys.add(newPageKey)) {
                     throw ApplicationRefusals.entryIdDuplicate(use.id());
                 }
@@ -148,6 +142,27 @@ public final class ApplicationRelocation {
                 Map.copyOf(projectionIdMap),
                 Map.copyOf(pathMap),
                 Map.copyOf(pageKeyMap));
+    }
+
+    private static Map<String, String> relocateIds(String prefix, List<String> source, Map<String, String> prior,
+            Map<String, String> other) {
+        var ids = new LinkedHashMap<String, String>();
+        if (source == null) return ids;
+        var taken = new HashSet<>(prior.values());
+        var next = 0;
+        for (var id : source) {
+            if (id == null || id.isBlank() || ids.containsKey(id) || other.containsKey(id)) {
+                throw ApplicationCatalog.bad("Owned product IDs must be unique and nonblank");
+            }
+            var local = prior.get(id);
+            if (local == null) {
+                do {
+                    local = prefix + (++next);
+                } while (!taken.add(local));
+            }
+            ids.put(id, local);
+        }
+        return ids;
     }
 
     static String relativeEntrySuffix(String path, String sourceRoot, String fallbackId) {

@@ -230,7 +230,7 @@ describe("AgentChat registered conversation rendering", () => {
     const artifact = ref<AgentArtifactTarget | null>(null);
     const artifacts = artifactPort();
     const app = createApp(() => h(AgentChat, {
-      conversation, actions, artifacts, agent: null, labels: LABELS, artifact: artifact.value,
+      conversation, actions, artifacts, agent: null, labels: LABELS, draftScope: "test", artifact: artifact.value,
       "onUpdate:artifact": target => { artifact.value = target; },
     }));
     app.mount(root);
@@ -251,7 +251,7 @@ describe("AgentChat registered conversation rendering", () => {
     const useEmpty = ref(true);
     const artifacts = artifactPort();
     const app = createApp(() => h(AgentChat, {
-      conversation: conversation.value, actions, artifacts, agent: null, labels: LABELS,
+      conversation: conversation.value, actions, artifacts, agent: null, labels: LABELS, draftScope: "test",
       inlineArtifactAlreadyShown: (_runId, path) => path === "outputs/report.md",
       customInput: text => text.startsWith("CUSTOM:"),
     }, {
@@ -280,7 +280,7 @@ describe("AgentChat registered conversation rendering", () => {
     const received: MessageActionContext[] = [];
     const app = createApp(() => h(AgentChat, {
       conversation, actions, artifacts: artifactPort(), agent: null,
-      labels: { ...LABELS, copy: "Copy" },
+      labels: { ...LABELS, copy: "Copy" }, draftScope: "test",
     }, {
       "message-actions": (scope: MessageActionContext) => {
         received.push(scope);

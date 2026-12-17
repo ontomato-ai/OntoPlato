@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, provide, ref } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -529,7 +530,7 @@ describe("C2-1: mounted custom panel operation entries (usePanelOperation) & sch
         typeTable: { objectTypes },
         components: catalogue,
       });
-      projections.set(definition.id!, {
+      projections.set(definition.id!, productProjectionSchema.parse({
         ...projection,
         id: definition.id!,
         name,
@@ -541,7 +542,7 @@ describe("C2-1: mounted custom panel operation entries (usePanelOperation) & sch
         revision: 1,
         createdAt: "2026-11-21T00:00:00Z",
         updatedAt: "2026-11-21T00:00:00Z",
-      });
+      }));
       return [name, { ...placement, target: { projectionId: definition.id! } }];
     }));
     const panel = {

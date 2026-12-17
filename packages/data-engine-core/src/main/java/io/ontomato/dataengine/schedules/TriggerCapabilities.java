@@ -26,7 +26,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -181,10 +180,7 @@ class TriggerCapabilities {
       throw new ScheduleException(401, "UNAUTHENTICATED", text(body, "error"));
     if (response.statusCode() >= 300) return failed("start_failed", text(body, "error"));
     String runId = dispatchedPraxisId(praxisId, body);
-    var running = ScheduleForms.execution("running");
-    running.set("handle", object("workflowRunId", runId));
-    running.set("executionDetails", object("workflowRunId", runId));
-    return running;
+    return workflowRunState(runId, body);
   }
 
   private static String dispatchedPraxisId(UUID expected, JsonNode body) {
@@ -258,20 +254,57 @@ class TriggerCapabilities {
       throw new ScheduleException(404, "WORKFLOW_RUN_NOT_FOUND", "Workflow run was not found");
     if (response.statusCode() >= 300)
       throw new ScheduleException(503, "DEPENDENCY_UNAVAILABLE", text(body, "error"));
+    return workflowRunState(runId, body);
+  }
+
+  /**
+   * A workflow start and a status read return the same Praxis RunRecord. A synchronously executed
+   * first step may already have failed before the start response arrives, so both paths classify
+   * the returned state with the same terminal rules.
+   */
+  private static JsonNode workflowRunState(String runId, JsonNode body) {
     String status = body.path("status").asText();
-    if (Set.of("completed", "failed", "cancelled").contains(status)) {
-      var state = switch (status) {
-        case "completed" -> ScheduleForms.execution("completed");
-        case "cancelled" -> ScheduleForms.execution("cancelled");
-        default -> failed("workflow_failed", text(body, "error"));
-      };
-      state.set("executionDetails", object("workflowRunId", runId));
-      return state;
-    }
-    var state = ScheduleForms.execution("running");
-    state.set("handle", object("workflowRunId", runId));
+    var state = switch (status) {
+      case "completed" -> ScheduleForms.execution("completed");
+      case "cancelled" -> ScheduleForms.execution("cancelled");
+      case "failed" -> failed("workflow_failed", failureMessage(body, "Workflow run failed"));
+      default -> ScheduleForms.execution("running");
+    };
+    if (!List.of("completed", "failed", "cancelled").contains(status))
+      state.set("handle", object("workflowRunId", runId));
     state.set("executionDetails", object("workflowRunId", runId));
     return state;
+  }
+
+  /**
+   * Praxis records a failed service step on its WorkItem while the Run-level error stays null.
+   * Prefer the Run error when present, then use failed execution details and a stable fallback.
+   */
+  private static String failureMessage(JsonNode body, String fallback) {
+    String message = errorMessage(body.get("error"));
+    if (message != null) return message;
+    for (String field : List.of("workItems", "nodes", "steps")) {
+      for (JsonNode item : body.path(field)) {
+        if ("failed".equals(item.path("status").asText())) {
+          message = errorMessage(item.get("error"));
+          if (message != null) return message;
+        }
+      }
+    }
+    return fallback;
+  }
+
+  private static String errorMessage(JsonNode error) {
+    if (error == null || error.isNull()) return null;
+    if (error.isTextual()) {
+      String text = error.asText().trim();
+      return text.isEmpty() ? null : text;
+    }
+    if (error.isObject()) {
+      String message = errorMessage(error.get("message"));
+      return message != null ? message : errorMessage(error.get("code"));
+    }
+    return null;
   }
 
   JsonNode agentMailboxStatus(
@@ -304,7 +337,7 @@ class TriggerCapabilities {
     var state = switch (status) {
       case "completed" -> ScheduleForms.execution("completed");
       case "cancelled" -> ScheduleForms.execution("cancelled");
-      default -> failed("agent_mailbox_failed", text(body, "error"));
+      default -> failed("agent_mailbox_failed", failureMessage(body, "Agent mailbox execution failed"));
     };
     state.set("executionDetails", object("agentMailboxItemId", itemId, "status", status));
     return state;

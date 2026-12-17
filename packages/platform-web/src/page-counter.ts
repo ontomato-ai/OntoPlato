@@ -1,4 +1,4 @@
-import { provide, ref } from "vue";
+import { onScopeDispose, provide, ref } from "vue";
 import type { Router } from "vue-router";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import { pageCounterKey, type PageCounter } from "@ontomato/agent-shell-ui";
@@ -14,6 +14,43 @@ import { readRememberedAgent, readRememberedSession } from "./features/workbench
 export function providePlatformPageCounter(router: Router) {
   /** Read when a page shows its composer, once per page load: the platform's own pages do not read agents at startup. */
   let counterAgents: Promise<readonly AgentHostAgent[]> | null = null;
+  let handoffEpoch = 0;
+  let stopPendingNavigation: (() => void) | null = null;
+  onScopeDispose(() => {
+    stopPendingNavigation?.();
+    stopPendingNavigation = null;
+  });
+
+  /**
+   * Pushes the chat route only while `epoch` remains the latest handoff, including right before commit
+   * (after async route admission guards pass) via `router.beforeResolve`.
+   */
+  async function pushIfCurrent(
+    epoch: number,
+    query: Record<string, string>,
+    matches: (to: { path: string; query: Record<string, unknown> }) => boolean,
+  ): Promise<{ aborted: boolean; failure: unknown }> {
+    if (epoch !== handoffEpoch) return { aborted: true, failure: undefined };
+    stopPendingNavigation?.();
+    let aborted = false;
+    const stop = typeof router.beforeResolve === "function"
+      ? router.beforeResolve((to) => {
+        if (epoch !== handoffEpoch && matches(to)) {
+          aborted = true;
+          return false;
+        }
+      })
+      : null;
+    stopPendingNavigation = stop;
+    try {
+      const failure = await router.push({ path: platformRoutes.chat.path, query });
+      return { aborted: aborted || epoch !== handoffEpoch, failure };
+    } finally {
+      stop?.();
+      if (stopPendingNavigation === stop) stopPendingNavigation = null;
+    }
+  }
+
   provide(pageCounterKey, {
     agents: () =>
       (counterAgents ??= createAssistantClient()
@@ -23,28 +60,57 @@ export function providePlatformPageCounter(router: Router) {
     // (no mapping for this reader, or a registered default that is gone) goes back to the page as what it is.
     pageAgents: (page) => createAssistantClient().listPageAgents(page),
     preferredAgentId: ref(readRememberedAgent()),
+    supersede() {
+      handoffEpoch++;
+    },
     async ask(agentId, text, page, requested, attachments) {
+      const epoch = ++handoffEpoch;
       // Files cannot travel in the address: a message carrying them is sent from here, in a new conversation.
-      const entry = requested ?? (attachments ? { submit: true as const, newSession: true } : undefined);
+      const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
+      const entry = requested ?? (submittedIds ? { submit: true as const, newSession: true } : undefined);
       if (entry?.submit) {
         // A preview's entry opens a conversation of its own, as the preview's, so every run in it runs as the preview.
         const client = entry.preview ? createPreviewAssistantClient() : createAssistantClient();
         const held = entry.newSession || entry.preview ? null : readRememberedSession(agentId);
-        const sessionId = held && await client.listSessions(agentId, null).then(result => result.sessions.some(session => session.id === held))
-          ? held
-          : (await client.createSession(agentId)).id;
-        const files = attachments && await attachments.upload((file, name) => client.uploadInput(sessionId, file, name));
+        let sessionId: string | null = null;
+        if (held) {
+          const exists = await client.listSessions(agentId, null).then(result => result.sessions.some(session => session.id === held));
+          if (epoch !== handoffEpoch) return false;
+          if (exists) sessionId = held;
+        }
+        if (!sessionId) {
+          sessionId = (await client.createSession(agentId)).id;
+          if (epoch !== handoffEpoch) return false;
+        }
+        const files = submittedIds
+          ? await attachments!.upload((file, name) => client.uploadInput(sessionId, file, name), sessionId, submittedIds)
+          : undefined;
+        if (epoch !== handoffEpoch) return false;
         await client.send(sessionId, {
           message: text, ...(files && { attachments: files }), ...(entry.pageSkill ? { pageSkillContext: entry.pageSkill } : {}),
         });
-        attachments?.clear();
-        await router.push({ path: platformRoutes.chat.path, query: { agentId, sessionId, ...(page ? { page } : {}) } });
-        return;
+        if (submittedIds) attachments!.clear(submittedIds);
+        // Once the conversation accepted the message, navigation failure no longer decides whether the input may clear,
+        // unless a newer entry superseded this handoff before navigation committed.
+        const { aborted } = await pushIfCurrent(
+          epoch,
+          { agentId, sessionId, ...(page ? { page } : {}) },
+          (to) => to.path === platformRoutes.chat.path && to.query.sessionId === sessionId,
+        ).catch(() => ({ aborted: epoch !== handoffEpoch }));
+        return !aborted;
       }
-      void router.push({
-        path: platformRoutes.chat.path,
-        query: page ? { agentId, prompt: text, page } : { agentId, prompt: text },
-      });
+      const { aborted, failure } = await pushIfCurrent(
+        epoch,
+        page ? { agentId, prompt: text, page } : { agentId, prompt: text },
+        (to) => to.path === platformRoutes.chat.path && to.query.prompt === text,
+      );
+      if (aborted || failure) return false;
+      const current = router.currentRoute.value;
+      const single = (value: unknown) => Array.isArray(value) ? value[0] : value;
+      return current.path === platformRoutes.chat.path
+        && single(current.query.agentId) === agentId
+        && single(current.query.prompt) === text
+        && (page ? single(current.query.page) === page : current.query.page === undefined);
     },
   } satisfies PageCounter);
 }

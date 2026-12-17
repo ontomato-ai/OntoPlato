@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { Plus, ArrowRight, Link2 } from "lucide-vue-next";
 import type { KnowledgeDocumentRelation } from "@ontomato/contracts/episteme";
 import { useKnowledgeLabels } from "./knowledge-links";
-const props = defineProps<{ documentId: string; spaceId: string; request: (path: string, body?: unknown) => Promise<any> }>();
+const props = defineProps<{ documentId: string; spaceId: string; editable?: boolean; request: (path: string, body?: unknown) => Promise<any> }>();
 const emit = defineEmits<{ open: [id: string] }>();
 const { text } = useKnowledgeLabels();
 const relations = ref<KnowledgeDocumentRelation[]>([]), documents = ref<{ id: string; title: string }[]>([]);
@@ -28,7 +28,7 @@ async function create() {
   catch (reason) { error.value = reason instanceof Error ? reason.message : String(reason); }
 }
 async function save(relation?: KnowledgeDocumentRelation) {
-  if (busy.value) return;
+  if (busy.value || !props.editable) return;
   busy.value = true; error.value = "";
   try {
     await props.request("/actions/save-document-relation", {
@@ -42,11 +42,11 @@ async function save(relation?: KnowledgeDocumentRelation) {
 </script>
 <template>
   <section v-loading="loading" class="direct-relations" :aria-label="text('文档间关系', 'Document relationships')">
-    <header><div><h3><Link2 :size="16" />{{ text('文档间关系', 'Document relationships') }}</h3><p>{{ text('手动关联同一知识空间中的文档，引用方向按来源 → 目标记录。', 'Link documents in this knowledge space. Direction is recorded from source to target.') }}</p></div><el-button :disabled="busy" @click="create"><Plus :size="14" />{{ text('添加关系', 'Add relationship') }}</el-button></header>
+    <header><div><h3><Link2 :size="16" />{{ text('文档间关系', 'Document relationships') }}</h3><p>{{ text('手动关联同一知识空间中的文档，引用方向按来源 → 目标记录。', 'Link documents in this knowledge space. Direction is recorded from source to target.') }}</p></div><el-button v-if="editable" :disabled="busy" @click="create"><Plus :size="14" />{{ text('添加关系', 'Add relationship') }}</el-button></header>
     <el-alert v-if="error && !open" :title="error" type="error" :closable="false" />
     <div v-for="relation in relations" :key="relation.id" class="relation-row">
       <div class="relation-path"><button @click="emit('open', relation.sourceId)">{{ relation.sourceTitle }}</button><el-tag size="small" effect="plain">{{ kinds[relation.kind] }}</el-tag><ArrowRight :size="14" /><button @click="emit('open', relation.targetId)">{{ relation.targetTitle }}</button><p v-if="relation.note">{{ relation.note }}</p></div>
-      <el-button v-if="relation.sourceId === documentId" text :disabled="busy" @click="save(relation)">{{ text('移除', 'Remove') }}</el-button>
+      <el-button v-if="editable && relation.sourceId === documentId" text :disabled="busy" @click="save(relation)">{{ text('移除', 'Remove') }}</el-button>
     </div>
     <p v-if="!loading && !relations.length" class="relation-empty">{{ text('暂无手动关联，可添加引用、补充、替代或相关文档。', 'No manual links yet. Add references, supplements, replacements or related documents.') }}</p>
     <el-dialog v-model="open" :title="text('添加文档关系', 'Add document relationship')" width="min(520px, 95vw)" append-to-body :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">

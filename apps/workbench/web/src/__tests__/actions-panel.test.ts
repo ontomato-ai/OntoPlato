@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { nextTick, ref } from "vue";
@@ -133,7 +134,7 @@ function buildPanelFixture(rawManifest: unknown) {
         typeTable: { objectTypes: { [ACTION]: actionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
         components: catalogue,
       });
-      projections.set(definition.id!, {
+      projections.set(definition.id!, productProjectionSchema.parse({
         ...projection,
         id: definition.id!,
         name,
@@ -145,7 +146,7 @@ function buildPanelFixture(rawManifest: unknown) {
         revision: 1,
         createdAt: "2026-11-24T00:00:00Z",
         updatedAt: "2026-11-24T00:00:00Z",
-      });
+      }));
       return [name, { ...placement, target: { projectionId: definition.id! } }];
     }),
   );

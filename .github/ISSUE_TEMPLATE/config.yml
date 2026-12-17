@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security reports / 安全漏洞
+    url: https://github.com/ontomato-ai/OntoPlato/security/advisories/new
+    about: Please report vulnerabilities privately. 请勿在公开 Issue 中提交漏洞信息。
+  - name: Public plugins / 公开插件
+    url: https://github.com/ontomato-ai/ontoplato-plugins/issues
+    about: For a specific plugin. If unsure, use the main feedback form. 仅限具体插件问题，分不清可使用主仓反馈表。

@@ -11,6 +11,9 @@
  * `pageContextLine` writes the line and `pageLineAddress` reads it back: the shell recognises in a reopened
  * conversation's history the page its messages named without knowing the language's brackets itself.
  */
+import { writtenText } from "@ontomato/contracts/page-context";
+import type { ShellLabels } from "./types";
+
 export {
   CLOSED_TARGET,
   carriedTargetIn,
@@ -35,3 +38,16 @@ export {
   type PageLinePrompts,
   type PageSelection,
 } from "@ontomato/contracts/page-context";
+
+export function writtenUserText(text: string, labels: ShellLabels): string {
+  return writtenText(text, {
+    page: labels.pageContext,
+    pageAddress: labels.pageContextAddress,
+    selection: labels.selectionContext,
+    highlight: labels.highlightContext,
+    state: labels.stateContext,
+    forms: labels.formsContext,
+    file: labels.fileContext,
+    closed: labels.pageContextClosed,
+  });
+}

@@ -76,7 +76,7 @@ function registerConversation(router: Router) {
   router.beforeEach(to => { to.meta.openedPanelEntry = opened; });
 
   const descriptors = Object.fromEntries(Object.entries(chat.projection.operations ?? {}).map(([name, binding]) => [name, {
-    kind: "action", effect: "write", batch: false, label: name, handlerRef: binding.operation.id,
+    kind: "action", effect: "write", batch: false, label: name, handlerRef: "operation" in binding ? binding.operation.id : binding.unmappedInput,
     target: { source: "input", input: binding.target && "input" in binding.target ? binding.target.input : "" },
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
   }]));

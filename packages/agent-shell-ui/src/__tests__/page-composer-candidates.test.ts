@@ -15,10 +15,17 @@ vi.mock("../components/AgentPicker.vue", () => ({
     name: "AgentPicker",
     props: ["agents", "agentId", "label"],
     emits: ["select"],
-    setup(props: { agents: readonly AgentHostAgent[]; agentId: string | null }) {
+    setup(props: { agents: readonly AgentHostAgent[]; agentId: string | null }, { emit }: { emit: (event: string, id: string) => void }) {
       return () => {
         seen.push({ agents: props.agents, agentId: props.agentId });
-        return h("span", { class: "picker" }, String(props.agentId));
+        return h("span", { class: "picker" }, [
+          String(props.agentId),
+          ...props.agents.map((one) => h("button", {
+            type: "button",
+            "data-agent-pick": one.id,
+            onClick: () => emit("select", one.id),
+          }, one.id)),
+        ]);
       };
     },
   },
@@ -33,7 +40,19 @@ vi.mock("../components/AgentPicker.vue", () => ({
 const labels = {
   placeholder: "Ask", send: "Send", stop: "Stop", agent: "Agent",
   pageAgentUnavailable: "This page's agent is unavailable", collapseComposer: "Hide", expandComposer: "Ask about this page",
-} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments">;
+  sendFailed: "The message was not sent. Try sending it again.",
+  sendNetworkUnreachable: "Could not connect to the service. Try again later.",
+  sendOutcomeUnknown: "The gateway timed out before confirming whether the message was received.",
+  errorDetails: {
+    genericMessage: "Request failed. Please try again.",
+    codeLabel: "Error code",
+    correlationIdLabel: "Correlation ID",
+    showDetails: "Technical details",
+    hideDetails: "Hide technical details",
+    copyDetails: "Copy details",
+    copied: "Copied",
+  },
+} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed" | "sendNetworkUnreachable" | "sendOutcomeUnknown" | "errorDetails">;
 
 const agent = (id: string, name: string): AgentHostAgent => ({ id, name, description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } });
 const pageContext = (applicationId: string, entryKey: string, pageKey: string, memberPath: PageSkillContext["memberPath"] = []): PageSkillContext => ({
@@ -83,12 +102,13 @@ function draw(
       onError: (message: string) => errors.push(message),
     }),
   });
-  app.provide(pageCounterKey as symbol, { pageAgents, agents, ask, preferredAgentId: ref<string | null>("remembered") } satisfies PageCounter);
+  const supersede = vi.fn();
+  app.provide(pageCounterKey as symbol, { pageAgents, agents, ask, supersede, preferredAgentId: ref<string | null>("remembered") } satisfies PageCounter);
   app.provide(servePageComposerKey, serve);
   app.mount(root);
   apps.push(app);
   const shown = () => seen.at(-1)!;
-  return { app, root, pageAgents, agents, ask, errors, shown, skillRef, served };
+  return { app, root, pageAgents, agents, ask, supersede, errors, shown, skillRef, served };
 }
 
 it("offers only the page's candidates and starts from its registered default", async () => {
@@ -415,6 +435,106 @@ it("hands a declared submission and its fresh-session choice to the counter on c
   });
 });
 
+it("keeps the entry's submission parameters when its failed send is retried from the box", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+  const options = { submit: true, newSession: false, pageSkill: dashboardSkill };
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Entry text", submit: true });
+  expect(drawn.ask).toHaveBeenCalledWith("assistant", "Entry text", "/dashboards?dashboardId=board-a", options);
+  // The failed text sits in the box, retryable.
+  expect(box(drawn.root)?.value).toBe("Entry text");
+
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  // A retry of the entry's own text is still the entry's direct submission, not a degraded route handoff.
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Entry text", "/dashboards?dashboardId=board-a", options);
+});
+
+it("drops the entry's submission parameters once a send is accepted", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Entry text", submit: true });
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Entry text", "/dashboards?dashboardId=board-a", {
+    submit: true, newSession: false, pageSkill: dashboardSkill,
+  });
+
+  // The next message the reader writes is their own: a plain handoff, the entry's parameters spent.
+  const textarea = box(drawn.root)!;
+  textarea.value = "My own next message";
+  textarea.dispatchEvent(new Event("input"));
+  await settle();
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "My own next message", "/dashboards?dashboardId=board-a");
+});
+
+it("drops the entry's submission parameters when the reader replaces its text with their own", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Entry text", submit: true });
+  expect(box(drawn.root)?.value).toBe("Entry text");
+
+  // The reader throws the entry's text away and writes their own: nothing of the entry survives in this send.
+  const textarea = box(drawn.root)!;
+  textarea.value = "Unrelated question";
+  textarea.dispatchEvent(new Event("input"));
+  await settle();
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Unrelated question", "/dashboards?dashboardId=board-a");
+});
+
+it("drops the entry's submission parameters when the reader aims at another agent", async () => {
+  const drawn = draw({
+    pageAgents: async () => ({ agents: [agent("assistant", "Assistant"), agent("analyst", "Analyst")], defaultAgentId: "assistant" }),
+  });
+  await settle();
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "id", id: "assistant" }, prefill: "Entry text", submit: true, newSession: true });
+  expect(drawn.ask).toHaveBeenCalledWith("assistant", "Entry text", "/dashboards?dashboardId=board-a", {
+    submit: true, newSession: true, pageSkill: dashboardSkill,
+  });
+  expect(box(drawn.root)?.value).toBe("Entry text");
+
+  // The reader picks another agent and sends the same text there: it is their message now, not the entry's retry —
+  // above all it must not drag the entry's fresh-session execution onto the other agent.
+  drawn.root.querySelector<HTMLButtonElement>("[data-agent-pick='analyst']")!.click();
+  await settle();
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("analyst", "Entry text", "/dashboards?dashboardId=board-a");
+});
+
+it("joins the entry's failed text into a handwritten draft instead of losing either", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  const textarea = box(drawn.root)!;
+  textarea.value = "My handwritten draft";
+  textarea.dispatchEvent(new Event("input"));
+  await settle();
+
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Entry text", submit: true });
+  await settle();
+  // Neither text is lost: the handwritten draft stays and the failed entry text joins it, retryable from the box.
+  expect(box(drawn.root)?.value).toBe("My handwritten draft\n\nEntry text");
+});
+
 it("hands a preview's entry to the counter as a new conversation of the preview's own", async () => {
   const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
   await new Promise((resolve) => setTimeout(resolve));
@@ -422,4 +542,210 @@ it("hands a preview's entry to the counter as a new conversation of the preview'
   expect(drawn.ask).toHaveBeenCalledWith("assistant", "Check the current selection", "/dashboards?dashboardId=board-a", {
     submit: true, newSession: true, pageSkill: dashboardSkill, preview: true,
   });
+});
+
+it("keeps the written text through a gateway failure and clears it only after the counter accepts it", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+  const text = "Check the current selection";
+  const textarea = box(drawn.root)!;
+  textarea.value = text;
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+
+  const failure = Object.assign(new Error("Request failed. Please try again."), {
+    problem: { code: "UPSTREAM_UNAVAILABLE", detail: "<html><body>nginx</body></html>" },
+  });
+  drawn.ask.mockRejectedValueOnce(failure);
+  drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
+  await vi.waitFor(() => expect(drawn.root.querySelector('[data-error-code="UPSTREAM_UNAVAILABLE"]')).not.toBeNull());
+  expect(drawn.errors).toEqual([]);
+  expect(box(drawn.root)!.value).toBe(text);
+  expect(drawn.root.querySelectorAll("[data-error-display]")).toHaveLength(1);
+  expect(drawn.root.querySelector(".fui-error-display-headline")?.textContent).toBe(labels.sendFailed);
+  expect(drawn.root.querySelector("[data-error-detail-body]")).toBeNull();
+
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
+  await vi.waitFor(() => expect(box(drawn.root)!.value).toBe(""));
+  expect(drawn.ask).toHaveBeenCalledTimes(2);
+  expect(drawn.ask.mock.calls[1]).toEqual(drawn.ask.mock.calls[0]);
+  expect(drawn.ask.mock.calls[1]![1]).toBe(text);
+  expect(drawn.root.querySelector("[data-error-display]")).toBeNull();
+});
+
+it("keeps an edit made while a send is waiting when that send succeeds", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+  const text = "Check the current selection";
+  const edited = `${text} and the totals`;
+  const textarea = box(drawn.root)!;
+  textarea.value = text;
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+
+  let release: () => void = () => {};
+  drawn.ask.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
+  drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
+  await vi.waitFor(() => expect(drawn.ask).toHaveBeenCalledTimes(1));
+
+  textarea.value = edited;
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+  release();
+  await vi.waitFor(() => expect(drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.disabled).toBe(false));
+  expect(box(drawn.root)!.value).toBe(edited);
+});
+
+it("does not write an in-flight failed entry's error or draft into another agent's composer", async () => {
+  const drawn = draw({
+    pageAgents: async () => ({ agents: [agent("assistant", "Assistant"), agent("analyst", "Analyst")], defaultAgentId: "assistant" }),
+  });
+  await settle();
+
+  let rejectFirst!: (reason: unknown) => void;
+  drawn.ask.mockImplementationOnce(() => new Promise<boolean>((_resolve, reject) => { rejectFirst = reject; }));
+  const pending = drawn.served.at(-1)!({
+    target: { kind: "id", id: "assistant" }, prefill: "Assistant entry text", submit: true, newSession: true,
+  });
+  await settle();
+
+  drawn.root.querySelector<HTMLButtonElement>("[data-agent-pick='analyst']")!.click();
+  await settle();
+  expect(drawn.shown().agentId).toBe("analyst");
+
+  rejectFirst(new TypeError("Failed to fetch"));
+  await pending;
+  await settle();
+
+  expect(drawn.root.querySelector("[data-error-display]")).toBeNull();
+  expect(box(drawn.root)?.value).toBe("");
+
+  const textarea = box(drawn.root)!;
+  textarea.value = "Analyst question";
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("analyst", "Analyst question", "/dashboards?dashboardId=board-a");
+});
+
+it("shows the unknown-outcome headline rather than safe-to-resend copy on a direct 504 gateway timeout", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+  const textarea = box(drawn.root)!;
+  textarea.value = "Create the monthly report";
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+
+  const timeout = Object.assign(new Error("Gateway timeout"), {
+    status: 504,
+    problem: {
+      code: "GATEWAY_TIMEOUT",
+      detail: "<html><body>504 Gateway Time-out</body></html>",
+      correlationId: "req-page-504",
+    },
+  });
+  drawn.ask.mockRejectedValueOnce(timeout);
+  drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
+
+  await vi.waitFor(() => expect(drawn.root.querySelector('[data-error-code="GATEWAY_TIMEOUT"]')).not.toBeNull());
+  expect(drawn.root.querySelector(".fui-error-display-headline")?.textContent).toBe(labels.sendOutcomeUnknown);
+  expect(drawn.root.querySelector(".fui-error-display-headline")?.textContent).not.toBe(labels.sendFailed);
+  expect(drawn.root.textContent).not.toContain("504 Gateway Time-out");
+  expect(drawn.root.textContent).not.toContain("req-page-504");
+  expect(box(drawn.root)!.value).toBe("Create the monthly report");
+});
+
+it("keeps newSession and preview options when submitting an unchanged prefill with surrounding whitespace", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  await drawn.served.at(-1)!({
+    target: { kind: "page-default" }, prefill: " Review this ", newSession: true, preview: true,
+  });
+  await settle();
+  expect(box(drawn.root)?.value).toBe(" Review this ");
+
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", " Review this ", "/dashboards?dashboardId=board-a", {
+    submit: true, newSession: true, preview: true, pageSkill: dashboardSkill,
+  });
+});
+
+it("does not merge a late failed preview auto-submit into a newer live entry opened for the same agent", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  let rejectPreview!: (reason: unknown) => void;
+  drawn.ask.mockImplementationOnce(() => new Promise<boolean>((_resolve, reject) => { rejectPreview = reject; }));
+  const pendingPreview = drawn.served.at(-1)!({
+    target: { kind: "page-default" }, prefill: "Preview question", submit: true, preview: true,
+  });
+  await settle();
+
+  // Opening a newer live entry for the same agent supersedes the in-flight preview submission and its navigation handoff.
+  await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Live question" });
+  await settle();
+  expect(drawn.supersede).toHaveBeenCalledTimes(1);
+  expect(box(drawn.root)?.value).toBe("Live question");
+
+  rejectPreview(new TypeError("Failed to fetch"));
+  await pendingPreview;
+  await settle();
+
+  expect(drawn.root.querySelector("[data-error-display]")).toBeNull();
+  expect(box(drawn.root)?.value).toBe("Live question");
+
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Live question", "/dashboards?dashboardId=board-a");
+});
+
+it("keeps user-written draft matching a failed preview prompt and sends it as a normal live message after switching to a live entry", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+
+  // Rule 1: user-written text identical to a failed preview prompt stays intact across entry switches.
+  const textarea = box(drawn.root)!;
+  textarea.value = "Same prompt";
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await drawn.served.at(-1)!({
+    target: { kind: "page-default" }, prefill: "Same prompt", submit: true, preview: true,
+  });
+  await settle();
+  await drawn.served.at(-1)!({ target: { kind: "page-default" } });
+  await settle();
+  expect(box(drawn.root)?.value).toBe("Same prompt");
+
+  // Rule 2: switching to a live entry drops the hidden preview flag, so submitting sends a plain live message.
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Same prompt", "/dashboards?dashboardId=board-a");
+
+  // Also covers manual submission of a preview prefill that fails before switching to a live entry without prefill.
+  await drawn.served.at(-1)!({
+    target: { kind: "page-default" }, prefill: "Preview prefill", preview: true,
+  });
+  await settle();
+  drawn.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(box(drawn.root)?.value).toBe("Preview prefill");
+
+  await drawn.served.at(-1)!({ target: { kind: "page-default" } });
+  await settle();
+  expect(box(drawn.root)?.value).toBe("Preview prefill");
+
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("assistant", "Preview prefill", "/dashboards?dashboardId=board-a");
 });

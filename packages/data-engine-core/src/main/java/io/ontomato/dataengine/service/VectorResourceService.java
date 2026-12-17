@@ -39,9 +39,9 @@ public interface VectorResourceService {
 	 */
 	public void deleteAndDetach(String className, String attrName, String objectId, String path, String domainId);
 
-	public File getFile(String indexName, String fileName);
+	VectorResource.StoredFile download(String indexName, String fileId) throws Exception;
 
-	/** Original filename recorded for a resource file, or {@code null} when absent. */
-	public String storedFileName(String indexName, String fileName);
-	
+	File readAttachment(String domainId, String sandboxId, String className, String attrName,
+			String objectId, String fileId, Object currentReferences);
+
 }

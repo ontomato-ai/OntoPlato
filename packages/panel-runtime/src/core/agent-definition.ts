@@ -22,7 +22,7 @@ async function definitionRequest(requests: PlatformRequests, path: string, init:
       error?: unknown;
       errors?: { field: string; message?: string; code?: string }[];
     } | undefined;
-    const problem = parsePlatformErrorBody(payload?.error);
+    const problem = parsePlatformErrorBody((error as { problem?: unknown }).problem) ?? parsePlatformErrorBody(payload?.error);
     if (problem) {
       const fields = Object.fromEntries(
         (problem.fieldErrors ?? payload?.errors ?? []).map(field => [field.field, field.message ?? field.code ?? ""]),

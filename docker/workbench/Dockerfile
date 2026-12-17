@@ -43,18 +43,19 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
       || { cat /tmp/npm-licenses.json >&2; exit 1; }; }
 
 COPY workspace/ /build/workspace/
-COPY inputs.json /inputs.json
-COPY tools/ /tmp/tools/
-COPY launch.sh /tmp/launch.sh
-
 WORKDIR /build/workspace/apps/workbench
 # The web bundle needs close to 2 GB of heap. Node's default limit follows host
 # memory and is about 2.2 GB on a 16 GB build host, so set it explicitly.
 RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm build:web
 # The current apps SDK release is staged beside the web bundle in the Workbench image.
 RUN pnpm build:sdk
-# Build runtime-only binaries for ontoplato-report into /build/workspace/skills before staging.
+
+# These resources are staged at runtime and do not affect the Web or SDK builds.
+COPY assembly/ /build/workspace/
 RUN pnpm --filter @ontomato/skill-scripts build:binaries
+COPY inputs.json /inputs.json
+COPY tools/ /tmp/tools/
+COPY launch.sh /tmp/launch.sh
 RUN TARGETPLATFORM=${TARGETPLATFORM} node /tmp/tools/workbench/stage-app.mjs
 RUN cp /tmp/launch.sh /stage/launch.sh \
  && chmod 0755 /stage/launch.sh \
@@ -147,6 +148,7 @@ FROM runtime-base AS final
 
 COPY --from=app-builder /stage/ /app/
 COPY build-info.json /app/build-info.json
+COPY market-builtins.json /app/market-builtins.json
 COPY --from=app-builder /stage/licenses/THIRD_PARTY_NOTICES.txt /licenses/WEB_THIRD_PARTY_NOTICES.txt
 
 COPY tools/workbench/runtime-layout.mjs /tmp/tools/workbench/runtime-layout.mjs

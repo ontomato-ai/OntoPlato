@@ -3,17 +3,16 @@
 # (.github/workflows/images.yml) only decides when and on which runner each step runs.
 #
 #   scripts/registry.sh guard           validate a release/rc tag shape, doc links, and branch ancestry
-#   scripts/registry.sh build <arch>    build the five final images for one architecture
+#   scripts/registry.sh build <arch>    build the final images for one architecture
 #   scripts/registry.sh license <arch>  verify every image carries LICENSE/NOTICE and OCI labels
 #   scripts/registry.sh smoke <arch>    start the whole stack from those images and probe the entry points
 #   scripts/registry.sh push <arch>     push <build>-<arch> for every image; prints image=build lines
-#   scripts/registry.sh index <file>    publish channel/version and <build> tags for the target arches
-#                                       (<file> holds the image=build lines printed by push)
+#   scripts/registry.sh index           publish from push output on stdin, or promote the final RC
 #
 # Channels:
 #   develop push / manual run      -> dev (linux/amd64 only)
 #   v<major>.<minor>.<patch>-rc.<N> on release/* -> <version>, rc (amd64 + arm64)
-#   v<major>.<minor>.<patch>        on main      -> <version>, latest (amd64 + arm64)
+#   v<major>.<minor>.<patch>        on main      -> <version>, latest from the final RC
 #   ci/** rehearsal                -> immutable <build> only (amd64 + arm64)
 # Other v* tag shapes do not publish images.
 # Runs from the repository root: the public quick-start files are in deploy/.
@@ -93,7 +92,7 @@ guard() {
   if [ "$kind" = unsupported ]; then
     echo "tag $name does not match v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-rc.<N>; skipping image build and publish"
     if [ -n "${GITHUB_OUTPUT:-}" ]; then
-      printf 'publish=false\nkind=unsupported\n' >> "$GITHUB_OUTPUT"
+      printf 'kind=unsupported\n' >> "$GITHUB_OUTPUT"
     fi
     echo "CI_TAG_GUARD=skipped tag=$name"
     return 0
@@ -104,48 +103,9 @@ guard() {
   fi
   verify_tag_branch "$kind" HEAD || return 1
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
-    printf 'publish=true\nkind=%s\n' "$kind" >> "$GITHUB_OUTPUT"
+    printf 'kind=%s\n' "$kind" >> "$GITHUB_OUTPUT"
   fi
   echo "CI_TAG_GUARD=passed kind=$kind tag=$name"
-}
-
-publish_tags() {
-  local ref_type=${GITHUB_REF_TYPE:-} ref_name=${GITHUB_REF_NAME:-} kind version
-  if [ "$ref_type" = tag ]; then
-    kind=$(tag_kind "$ref_name") || return 1
-    case "$kind" in
-      release)
-        verify_tag_branch release HEAD || return 1
-        version=${ref_name#v}
-        printf '%s\n%s\n' "$version" latest
-        ;;
-      rc)
-        verify_tag_branch rc HEAD || return 1
-        version=${ref_name#v}
-        printf '%s\n%s\n' "$version" rc
-        ;;
-      *)
-        echo "tag $ref_name does not match v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-rc.<N>; refusing to publish" >&2
-        return 1
-        ;;
-    esac
-  elif [ "$ref_name" = develop ]; then
-    printf '%s\n' dev
-  elif [[ "$ref_name" == ci/* ]]; then
-    :
-  else
-    echo "only develop, ci/**, v<major>.<minor>.<patch> and v<major>.<minor>.<patch>-rc.<N> publish" >&2
-    return 1
-  fi
-}
-
-publish_arches() {
-  local ref_type=${GITHUB_REF_TYPE:-} ref_name=${GITHUB_REF_NAME:-}
-  if [ "$ref_type" = branch ] && [ "$ref_name" = develop ]; then
-    printf '%s\n' amd64
-  else
-    printf '%s\n' "${ARCHES[@]}"
-  fi
 }
 
 build() {
@@ -273,56 +233,108 @@ EOF
 
 push() {
   local arch=$1 entry local_name image build
+  local -a tags=() builds=()
   for entry in "${IMAGES[@]}"; do
     read -r _ local_name image <<< "$entry"
     build=$(docker image inspect --format '{{index .Config.Labels "io.ontomato.build"}}' "$local_name:deploy-$arch")
     docker tag "$local_name:deploy-$arch" "$REGISTRY/$image:$build-$arch"
-    "${RETRY[@]}" docker push --quiet "$REGISTRY/$image:$build-$arch" > /dev/null
-    echo "$image=$build"
+    tags+=("$REGISTRY/$image:$build-$arch")
+    builds+=("$image=$build")
   done
+  printf '%s\n' "${tags[@]}" | xargs -n 1 -P 3 "${RETRY[@]}" docker push --quiet >&2
+  printf '%s\n' "${builds[@]}"
+}
+
+# Select the last numbered candidate for this version, never the floating rc tag
+# or an older candidate that happens to match the release commit.
+last_rc() {
+  local tag
+  for tag in $(git tag --sort=-version:refname --list "$GITHUB_REF_NAME-rc.*"); do
+    [ "$(tag_kind "$tag")" = rc ] || continue
+    if [ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
+      echo "$tag and $GITHUB_REF_NAME must point to the same commit" >&2
+      return 1
+    fi
+    verify_tag_branch rc HEAD || return 1
+    echo "${tag#v}"
+    return
+  done
+  echo "No release candidate found for $GITHUB_REF_NAME" >&2
+  return 1
 }
 
 index() {
-  # Two passes so a partial publish never leaves a mixed set: first every image gets its
-  # immutable <build> tag (contains "-ci", so registry mirrors excluding CI build tags
-  # ignore it); only then the moving/version tags (dev for develop, <version> plus rc for
-  # release/* RC tags, or <version> plus latest for main release tags) move for all five
-  # images within seconds. develop publishes linux/amd64 only; release/RC tags and ci/**
-  # rehearsals combine both amd64 and arm64.
-  local builds=${1:?needs the image=build lines from push} tag_lines arch_lines image build arch tag sources moving arches
-  tag_lines=$(publish_tags)
-  arch_lines=$(publish_arches)
-  moving=()
-  while IFS= read -r tag; do
-    [ -n "$tag" ] || continue
-    moving+=("$tag")
-  done <<< "$tag_lines"
-  arches=()
-  while IFS= read -r arch; do
-    [ -n "$arch" ] || continue
-    arches+=("$arch")
-  done <<< "$arch_lines"
-  while IFS='=' read -r image build; do
-    [ -n "$image" ] || continue
-    sources=()
-    for arch in "${arches[@]}"; do sources+=("$REGISTRY/$image:$build-$arch"); done
-    # The per-architecture images are Docker manifests, so a multi-arch list cannot carry
-    # OCI annotations; source and licenses come from each image's OCI labels.
-    "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$build" "${sources[@]}"
-  done < "$builds"
-  while IFS='=' read -r image build; do
-    [ -n "$image" ] || continue
-    for tag in ${moving[@]+"${moving[@]}"}; do
-      "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$tag" "$REGISTRY/$image:$build"
+  local name=$GITHUB_REF_NAME kind version candidate entry image build tag arch i digest metadata stamp
+  local -a arches=("${ARCHES[@]}") tags=() images=() sources=() inputs=()
+  case "$GITHUB_REF_TYPE:$name" in
+    branch:develop) arches=(amd64); tags=(dev) ;;
+    branch:ci/*) ;;
+    tag:*)
+      kind=$(tag_kind "$name")
+      verify_tag_branch "$kind" HEAD
+      version=${name#v}
+      if [ "$kind" = release ]; then
+        candidate=$(last_rc)
+        tags=("$version" latest)
+      else
+        tags=("$version" rc)
+      fi
+      ;;
+    *) echo "Refusing to publish $name" >&2; return 1 ;;
+  esac
+
+  # Resolve every index before publishing any version or channel tag.
+  if [ "${candidate:-}" ]; then
+    local rev first second other_build
+    rev=$(git rev-parse HEAD)
+    for entry in "${IMAGES[@]}"; do
+      read -r _ _ image <<< "$entry"
+      # Go templates iterate string keys in order. Read the digest and both
+      # platform build IDs in one registry inspection.
+      metadata=$(docker buildx imagetools inspect --format \
+        '{{.Manifest.Digest}} {{range $arch, $cfg := .Image}}{{$arch}} {{index $cfg.Config.Labels "io.ontomato.build"}} {{end}}' \
+        "$REGISTRY/$image:$candidate")
+      read -r digest first build second other_build <<< "$metadata"
+      if [[ "$digest" != sha256:* || "$first $second" != "linux/amd64 linux/arm64" || "$build" != "$other_build" ]]; then
+        echo "Missing or inconsistent dual-architecture index for $image:$candidate" >&2
+        return 1
+      fi
+      if [[ "$build" != "$version-ci"*"-g${rev:0:12}" || "$build" != "${stamp:-$build}" ]]; then
+        echo "Unexpected build $build for $image:$candidate at $rev" >&2
+        return 1
+      fi
+      stamp=$build
+      images+=("$image")
+      sources+=("$REGISTRY/$image@$digest")
     done
-    if [ "${#moving[@]}" -eq 0 ]; then echo "CI_PUBLISH_RESULT=rehearsed image=$image tags=$build"
-    else echo "CI_PUBLISH_RESULT=published image=$image tags=$(IFS=,; echo "${moving[*]}"),$build"; fi
-  done < "$builds"
+  else
+    while IFS='=' read -r image build; do
+      [ -n "$image" ] || continue
+      inputs=()
+      for arch in "${arches[@]}"; do inputs+=("$REGISTRY/$image:$build-$arch"); done
+      "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$build" "${inputs[@]}"
+      images+=("$image")
+      sources+=("$REGISTRY/$image:$build")
+      if [ "${#tags[@]}" -eq 0 ]; then echo "CI_PUBLISH_RESULT=rehearsed image=$image tags=$build"; fi
+    done
+  fi
+
+  # Publish the full set of fixed versions before moving a channel.
+  for tag in ${tags[@]+"${tags[@]}"}; do
+    for i in "${!images[@]}"; do
+      "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/${images[i]}:$tag" "${sources[i]}"
+    done
+  done
+  if [ "${#tags[@]}" -gt 0 ]; then
+    for i in "${!images[@]}"; do
+      echo "CI_PUBLISH_RESULT=published image=${images[i]} tags=$(IFS=,; echo "${tags[*]}"),${candidate:-${sources[i]##*:}}"
+    done
+  fi
 }
 
 case "${1:-}" in
   guard) guard ;;
   build | license | smoke | push) require_arch "${2:-}"; "$1" "$2" ;;
-  index) index "${2:-}" ;;
-  *) echo "usage: $0 guard | build|license|smoke|push <amd64|arm64> | index <builds-file>" >&2; exit 2 ;;
+  index) index ;;
+  *) echo "usage: $0 guard | build|license|smoke|push <amd64|arm64> | index" >&2; exit 2 ;;
 esac

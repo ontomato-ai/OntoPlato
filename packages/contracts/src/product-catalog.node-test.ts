@@ -613,6 +613,40 @@ test("application contracts accept optional allowStandalone toggle and route it 
   assert.equal(record.allowStandalone, false);
 });
 
+test("application declaration and registration contracts accept optional gallery category matching built-in values", async () => {
+  const {
+    applicationCatalogueCreateSchema, applicationCatalogueRecordSchema, applicationEntriesUpdateSchema,
+    applicationSourceManifestSchema,
+  } = await import("./application-catalogue");
+  const { applicationPanelUsesManagementSchema, registerApplicationPanelUsesRequestSchema } = await import("./product-panels");
+
+  const base = {
+    entry: { path: "/applications/app-gov", renderer: "panels" as const },
+    panelUses: [],
+    declaration: { names: { en: "Data Governance" }, descriptions: {}, icon: "governance", groups: [] },
+    initialOpenEntryIds: [],
+  };
+
+  assert.equal(applicationSourceManifestSchema.parse(base).category, undefined);
+  for (const category of ["business", "build", "admin"] as const) {
+    assert.equal(applicationSourceManifestSchema.parse({ ...base, category }).category, category);
+    assert.equal(applicationCatalogueCreateSchema.parse({ ...base, category }).category, category);
+    assert.equal(registerApplicationPanelUsesRequestSchema.parse({ ...base, category }).category, category);
+    assert.equal(applicationPanelUsesManagementSchema.parse({
+      applicationId: "app-gov", entry: base.entry, panelUses: [], declaration: base.declaration, category,
+    }).category, category);
+    assert.equal(applicationCatalogueRecordSchema.parse({
+      id: "app-gov", names: { en: "Data Governance" }, descriptions: {}, icon: "governance", source: "domain",
+      canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 0, allowStandalone: true, category,
+      entry: base.entry, panelUses: [], groups: [],
+    }).category, category);
+  }
+  assert.equal(applicationSourceManifestSchema.safeParse({ ...base, category: "agents" }).success, false);
+  assert.equal(applicationEntriesUpdateSchema.safeParse({
+    entry: base.entry, panelUses: [], category: "build",
+  }).success, false);
+});
+
 test("built-in native entries validate in catalog and menu schemas while domain write contracts reject them", async () => {
   const { applicationCatalogSchema } = await import("./platform-identity");
   const {

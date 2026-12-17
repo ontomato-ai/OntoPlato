@@ -161,9 +161,9 @@ function mountDirect(
       // A member's operations are its owners' (here a form's save of the chosen object); the data reads are the test's.
       if (request.operations) {
         const projection = projections[memberProjectionId(manifest, request.memberPath[0]!.member)]!;
-        return ready(Object.fromEntries(Object.entries(projection.operations ?? {}).flatMap(([name, { operation, target }]) =>
-          target && "input" in target && request.inputs[target.input]
-            ? [[name, { kind: "form.save", handlerRef: operation.id, label: "Save", effect: "write", target: { source: "input", input: target.input },
+        return ready(Object.fromEntries(Object.entries(projection.operations ?? {}).flatMap(([name, binding]) =>
+          "operation" in binding && binding.target && "input" in binding.target && request.inputs[binding.target.input]
+            ? [[name, { kind: "form.save", handlerRef: binding.operation.id, label: "Save", effect: "write", target: { source: "input", input: binding.target.input },
               inputSchema: {}, resultSchema: {}, batch: false }]]
             : [])));
       }

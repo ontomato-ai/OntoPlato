@@ -65,14 +65,13 @@ import {
 } from "./project-store";
 import {
   APPLICATION_SOURCE_FILE, PANELS_SOURCE_DIR, applicationDirectPanelIds, computeLiveFingerprint,
-  detectConflictMarkers, diffFingerprints, panelDirectReferences, parseApplicationSource, serializeApplicationSource,
-  sha256Canonical,
+  detectConflictMarkers, diffFingerprints, panelDirectReferences, parseApplicationSource, readStoredApplicationSource,
+  serializeApplicationSource, sha256Canonical,
   type ApplicationSourceManifest, type DriftReport,
 } from "./source-codec";
 import { tForLocale as builderOperationText } from "../../i18n";
 import { threeWayMergeFiles } from "./three-way-merge";
 import {
-  assertNoUnconfirmedImportReferences,
   verifyApplicationComponentDependencies,
 } from "./component-dependencies";
 
@@ -137,6 +136,8 @@ export interface BuilderPreviewEntry {
 export interface BuilderProjectDetail extends BuilderProjectSummary {
   sourceKind: "panel" | "empty";
   materialized: boolean;
+  managed?: boolean;
+  managedReason?: string;
   headCommit: string | null;
   openPath: string | null;
   managePath: string | null;
@@ -148,6 +149,22 @@ export interface BuilderProjectDetail extends BuilderProjectSummary {
   foreignProjectionIds: string[];
   currentReleaseId: string | null;
 }
+
+export interface BuilderPublishEntryChoice {
+  id: string;
+  label: string;
+  path: string;
+}
+
+export type BuilderPublishEntryChoices =
+  | {
+      kind: "entries";
+      commit: string;
+      entries: BuilderPublishEntryChoice[];
+      initialOpenEntryIds?: string[];
+    }
+  | { kind: "missing" }
+  | { kind: "invalid"; reason: string };
 
 /** Why the publish form cannot submit. Publishing reads committed history and is not blocked by active runs. */
 export function builderPublishBlock(detail: BuilderProjectDetail) {
@@ -197,13 +214,15 @@ export async function authorizeBuilderProject(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
-  options: { skipLiveRead?: boolean } = {},
+  options: { skipLiveRead?: boolean; localWrite?: boolean } = {},
 ): Promise<AuthorizedProjectContext> {
   const project = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
   const runtime = appRuntimeClient(owner, appId);
 
   const draft = draftMetadata(owner, project);
   if (draft) return { domainId: owner.domainId, appId, published: false, project, live: null, metadata: draft, runtime };
+
+  if (options.localWrite) await applicationCatalogueClient(credentials).requireLocalWrite(appId);
 
   if (options.skipLiveRead) {
     const metadata = await readBuilderApplicationMetadata(appId, credentials);
@@ -375,8 +394,13 @@ function previewEntriesFromManifest(manifest: ApplicationSourceManifest, locale?
 }
 
 /** Reads application identity and workspace status without traversing source files or live definitions. */
-export async function getBuilderProjectStatus(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
-  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+export async function getBuilderProjectStatus(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+  options: { localWrite?: boolean } = {},
+) {
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true, ...options });
   return readBuilderProjectStatus(ctx, credentials.locale);
 }
 
@@ -466,6 +490,8 @@ export async function readBuilderProjectDetail(
     canEditEntries: live?.applicationMeta.canEditEntries ?? false,
     sourceKind,
     materialized: project !== null,
+    ...(live?.applicationMeta.managed && { managed: true }),
+    ...(live?.applicationMeta.managedReason !== undefined && { managedReason: live.applicationMeta.managedReason }),
     headCommit: workspace?.headCommit ?? null,
     openPath: live ? (live.applicationMeta.entryHome ?? live.applicationMeta.entryPath) : null,
     managePath: live ? `/ontology/applications/detail?selected=${encodeURIComponent(appId)}&tab=permissions` : null,
@@ -627,7 +653,7 @@ export async function ensureMaterializedWorkspace(
   credentials: AssistantCredentials,
   appId: string,
 ): Promise<AppBuilderProjectRow> {
-  const { project, runtime } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  const { project, runtime } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true, localWrite: true });
   if (project) return project;
 
   return appBuilderProjectStore.withMaterializationLock(owner.domainId, appId, async client => {
@@ -707,6 +733,52 @@ export async function readBuilderCommitPage(ctx: AuthorizedProjectContext, offse
   return { items: page.items.slice(0, limit), hasMore: page.items.length > limit };
 }
 
+export async function readBuilderCommitEntryChoices(
+  ctx: AuthorizedProjectContext,
+  commit: string | null,
+  locale?: string,
+): Promise<BuilderPublishEntryChoices> {
+  if (!ctx.project || !commit) return { kind: "missing" };
+  const tree = (await ctx.runtime.request(
+    `/v1/workspaces/${ctx.project.workspaceId}/tree?${new URLSearchParams({ commit })}`,
+  )) as WorkspaceTree;
+  if (!tree.files.some(file => file.path === APPLICATION_SOURCE_FILE)) {
+    return { kind: "missing" };
+  }
+  const params = new URLSearchParams({ path: APPLICATION_SOURCE_FILE, commit });
+  const bytes = await ctx.runtime.bytes(`/v1/workspaces/${ctx.project.workspaceId}/files/content?${params}`);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(bytes.toString("utf8"));
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return { kind: "invalid", reason: tForLocale(locale, "panels.appBuilder.sourceInvalidJson", { path: APPLICATION_SOURCE_FILE }) };
+    }
+    throw error;
+  }
+  let parsed: ApplicationSourceManifest;
+  try {
+    parsed = readStoredApplicationSource(raw);
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return { kind: "invalid", reason: tForLocale(locale, "panels.appBuilder.sourceInvalidSchema") };
+    }
+    throw error;
+  }
+  const resolvedLocale = resolveLocale(locale);
+  const entries = parsed.panelUses.map(use => ({
+    id: use.id,
+    label: localizedApplicationText(use.names, resolvedLocale) ?? use.id,
+    path: use.path,
+  }));
+  return {
+    kind: "entries",
+    commit,
+    entries,
+    ...(parsed.initialOpenEntryIds !== undefined && { initialOpenEntryIds: parsed.initialOpenEntryIds }),
+  };
+}
+
 export async function readBuilderSourceDiff(ctx: AuthorizedProjectContext, target: string) {
   if (!ctx.project) return { patch: "", from: null, to: "working", commit: null, materialized: false };
   return workspaceSourceDiffResultSchema.parse(await ctx.runtime.request(
@@ -733,7 +805,7 @@ export async function restoreApplicationSourceCommit(
   commit: string,
   confirmedDiscard: readonly string[],
 ): Promise<{ commit: string }> {
-  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true, localWrite: true });
   if (!ctx.project) throw new HttpError(409, "No source history to restore", "SOURCE_NOT_MATERIALIZED");
   await assertConfirmedDiscard(ctx.runtime, ctx.project.workspaceId, credentials.locale, confirmedDiscard);
   const saved = z.object({ commit: workspaceCommitSchema }).parse(
@@ -798,7 +870,7 @@ export async function syncApplicationBuilderSource(
   appId: string,
   confirmedDiscard: readonly string[],
 ): Promise<{ commit: string; mergedPaths: string[]; conflictFiles: string[]; hasConflicts: boolean }> {
-  const { project: existing, runtime, published } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  const { project: existing, runtime, published } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true, localWrite: true });
   if (!published) {
     throw new HttpError(409, "Unpublished application has no live platform definition to sync", "APPLICATION_NOT_PUBLISHED");
   }
@@ -852,7 +924,7 @@ export async function syncApplicationBuilderSource(
   };
 }
 
-function assertNoForeignResourceOwnership(
+export function assertNoForeignResourceOwnership(
   appId: string,
   panelOwners: ReadonlyMap<string, string>,
   projectionOwners: ReadonlyMap<string, string>,
@@ -952,10 +1024,10 @@ async function applyPanelSourceToPlatform(
   panels: Array<{ id: string; input: ProductPanelInput }>,
   projections: Array<{ id: string; input: ProductProjectionInput }>,
   assets: readonly ApplicationAssetRecord[],
-  overrides?: { name?: string; icon?: string },
+  overrides?: { name?: string; icon?: string; initialOpenEntryIds?: string[] },
 ): Promise<BuilderPublication> {
-  const { initialOpenEntryIds: requestedOpenEntries, ...definition } = manifest;
-  const initialOpenEntryIds = isPublished ? null : requestedOpenEntries;
+  const { initialOpenEntryIds: manifestOpenEntries, ...definition } = manifest;
+  const initialOpenEntryIds = isPublished ? null : (overrides?.initialOpenEntryIds ?? manifestOpenEntries);
   if (initialOpenEntryIds === undefined) {
     throw new HttpError(
       400,
@@ -1155,7 +1227,7 @@ export async function publishApplicationBuilderSource(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
-  input: { commit?: string | null; name?: string; icon?: string },
+  input: { commit?: string | null; name?: string; icon?: string; initialOpenEntryIds?: string[] },
 ): Promise<BuilderPublication> {
   if (credentials.headers?.[AGENT_EXECUTION_HEADER] !== undefined) {
     if (credentials.executionKind === "preview") {
@@ -1163,7 +1235,7 @@ export async function publishApplicationBuilderSource(
     }
     throw new HttpError(403, "Application publication requires user confirmation", "FORBIDDEN");
   }
-  const ctx = await authorizeBuilderProject(owner, credentials, appId);
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { localWrite: true });
   if (!ctx.project) {
     throw new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED");
   }
@@ -1205,7 +1277,6 @@ export async function publishApplicationBuilderSource(
     );
   }
 
-  assertNoUnconfirmedImportReferences(exported.files, credentials.locale);
 
   let parsed: ReturnType<typeof parseApplicationSource>;
   try {
@@ -1236,7 +1307,11 @@ export async function publishApplicationBuilderSource(
     parsed.panels,
     parsed.projections,
     parsed.assets,
-    { name: input.name, icon: input.icon },
+    {
+      name: input.name,
+      icon: input.icon,
+      ...(input.initialOpenEntryIds !== undefined && { initialOpenEntryIds: input.initialOpenEntryIds }),
+    },
   );
 }
 
@@ -1299,8 +1374,7 @@ export async function deletePublishedApplication(owner: AssistantOwner, credenti
   const catalogue = applicationCatalogueClient(credentials);
   const project = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
   if (project) {
-    const application = await catalogue.record(appId);
-    if (!application.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
+    await catalogue.requireLocalWrite(appId);
     await deleteBuilderWorkspace(owner, credentials, project, "busyDeleteApp");
     await deleteBuilderRecords(owner.domainId, appId);
   }
@@ -1353,7 +1427,7 @@ async function deleteBuilderWorkspace(
   await assistantService.deleteWorkspaceSessions(owner.domainId, project.workspaceId);
 }
 
-async function deleteBuilderRecords(domainId: string, appId: string): Promise<void> {
+export async function deleteBuilderRecords(domainId: string, appId: string): Promise<void> {
   await transaction(async client => {
     await applicationAssetsStore.deleteAll(domainId, appId, client);
     await appBuilderProjectStore.deleteProject(domainId, appId, client);

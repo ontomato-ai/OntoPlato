@@ -2,6 +2,18 @@ import { nextTick, type VNode } from "vue";
 import { ElMessageBox, type ElMessageBoxOptions } from "element-plus";
 
 const CANCEL_CLASS = "ontomato-danger-confirm-cancel";
+let confirmationSequence = 0;
+
+export type DangerConfirmation = Promise<boolean> & {
+  cancel: () => void;
+};
+
+function confirmationHost(appendTo: ElMessageBoxOptions["appendTo"]): ParentNode | null {
+  if (typeof document === "undefined") return null;
+  if (appendTo && typeof appendTo !== "string") return appendTo;
+  if (typeof appendTo === "string") return document.querySelector(appendTo) ?? document.body;
+  return document.body;
+}
 
 /**
  * Prompts the reader to confirm a destructive or lossy action (such as leaving unsaved edits or running an inspected
@@ -12,18 +24,24 @@ export function confirmDanger(
   message: string | VNode,
   title: string,
   options: Omit<ElMessageBoxOptions, "message" | "title"> = {},
-): Promise<boolean> {
+): DangerConfirmation {
   let settled = false;
+  let cancelRequested = false;
+  const instanceClass = `${CANCEL_CLASS}-${++confirmationSequence}`;
+  const host = confirmationHost(options.appendTo);
   const confirmButtonClass = ["el-button--danger", options.confirmButtonClass].filter(Boolean).join(" ");
   const cancelButtonClass = [CANCEL_CLASS, options.cancelButtonClass].filter(Boolean).join(" ");
+  const customClass = [instanceClass, options.customClass].filter(Boolean).join(" ");
   const result = ElMessageBox.confirm(message, title, {
     type: "warning",
     // Hash-router browser Back fires `hashchange` right after `popstate`; Element Plus's default `closeOnHashChange`
     // calls `doClose()` without emitting an action, hiding the prompt and leaving its Promise unsettled forever.
     closeOnHashChange: false,
     ...options,
+    confirmButtonType: "danger",
     confirmButtonClass,
     cancelButtonClass,
+    customClass,
     autofocus: false,
   }).then(
     () => {
@@ -40,12 +58,35 @@ export function confirmDanger(
   void nextTick()
     .then(() => nextTick())
     .then(() => {
-      if (settled || typeof document === "undefined") return;
+      if (settled || cancelRequested || typeof document === "undefined") return;
       const buttons = document.querySelectorAll<HTMLButtonElement>(`.${CANCEL_CLASS}`);
       const cancel = buttons[buttons.length - 1];
       if (cancel && !cancel.disabled) cancel.focus();
     });
-  return result;
+  let cancelAttempts = 0;
+  const clickCancel = () => {
+    if (settled) return;
+    const button = host?.querySelector<HTMLButtonElement>(`.${instanceClass} .${CANCEL_CLASS}`);
+    if (!button) {
+      if (++cancelAttempts < 4) void nextTick().then(clickCancel);
+      return;
+    }
+    const elementHost = typeof HTMLElement !== "undefined" && host instanceof HTMLElement ? host : null;
+    const restoreInert = elementHost?.inert === true;
+    if (restoreInert) elementHost.inert = false;
+    try {
+      button.click();
+    } finally {
+      if (restoreInert) elementHost.inert = true;
+    }
+  };
+  return Object.assign(result, {
+    cancel: () => {
+      if (settled || cancelRequested) return;
+      cancelRequested = true;
+      void nextTick().then(clickCancel);
+    },
+  });
 }
 
 export type UnsavedSwitchDecision = "save" | "discard" | "cancel";

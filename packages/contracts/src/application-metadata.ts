@@ -25,6 +25,10 @@ export function localizedApplicationText(
   return undefined;
 }
 
+/** Gallery category shared by built-in and domain applications. */
+export const applicationCategorySchema = z.enum(["business", "build", "admin"]);
+export type ApplicationCategory = z.infer<typeof applicationCategorySchema>;
+
 /** Java-owned application metadata, shared by source and panel registration requests. */
 export const applicationMetadataSchema = z.object({
   names,

@@ -38,7 +38,6 @@ import {
   type ParsedApplicationSource,
 } from "./source-codec";
 import {
-  assertNoUnconfirmedImportReferences,
   verifyApplicationComponentDependencies,
 } from "./component-dependencies";
 
@@ -87,7 +86,6 @@ async function loadPreviewSource(
   if (ctx.project) {
     const workspaceId = ctx.project.workspaceId;
     const files = await readAllWorkingFiles(ctx.runtime, workspaceId, ref);
-    assertNoUnconfirmedImportReferences(files, credentials.locale);
     return {
       appId,
       materialized: true,

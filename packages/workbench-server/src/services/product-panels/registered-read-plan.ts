@@ -12,7 +12,7 @@ import { createLogger } from "../../logging/logger";
 import { personalEntry, withPanelReadRegistration } from "./application-use";
 import {
   effectiveInputs, panelMemberReadRefusal, panelReadUseCollector, prepareProjectionDataRead, projectionDataReadOutcome, resolveReadMember,
-  rowFallbackClassName,
+  resolveStagedReadParameters, rowFallbackClassName,
 } from "./data-reads";
 import { locateViaJava, readViaJava, stableJson, type JavaBatchRead, type JavaPanelLocateRef } from "./java-panel-reads";
 import { PanelReadBatchCache } from "./member-path";
@@ -163,6 +163,7 @@ export async function prepareRegisteredDataReads(
       const prepared = await prepareProjectionDataRead(credentials, placement, request.dataName, resolved.inputs,
         request.runtimeParams, "component" in resolved ? resolved.component : undefined);
       const { selection, params, inputs, declaration } = prepared;
+      await resolveStagedReadParameters(viewer, credentials, request, placement, declaration, params);
       const registration = registrationFor(selection);
       const resultShape = platformReadResultShapes.get(declaration.result);
       if (!resultShape) {

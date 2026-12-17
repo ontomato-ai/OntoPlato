@@ -40,6 +40,8 @@ export interface LiveSnapshotResult {
     source: "builtin" | "domain";
     canMaintain: boolean;
     canEditEntries: boolean;
+    managed?: boolean;
+    managedReason?: string;
     entryPath: string;
     entryHome?: string;
     renderer?: string;
@@ -122,11 +124,11 @@ type ApplicationRecord = z.infer<typeof applicationCatalogueRecordSchema>;
 
 export async function readAdmittedLiveApplicationSnapshot(domainId: string, appId: string, payload: unknown, ownedOnly: boolean) {
   const record = applicationCatalogueRecordSchema.parse(payload);
-  const { entry, panelUses, names, descriptions, icon, groups, includePlatformAgentsInChat, allowStandalone, framePanelId, theme, delivery } = record;
+  const { entry, panelUses, names, descriptions, icon, groups, includePlatformAgentsInChat, allowStandalone, category, framePanelId, theme, delivery } = record;
   const management = applicationPanelUsesManagementSchema.parse({
     applicationId: record.id, entry, panelUses,
     declaration: { names, descriptions, icon, groups, ...(includePlatformAgentsInChat !== undefined && { includePlatformAgentsInChat }) },
-    allowStandalone, framePanelId, theme, delivery,
+    allowStandalone, ...(category !== undefined && { category }), framePanelId, theme, delivery,
   });
   return assembleLiveApplicationSnapshot(domainId, appId, record, management, { ownedOnly });
 }
@@ -255,6 +257,8 @@ async function assembleLiveApplicationSnapshot(
       source: record.source,
       canMaintain: record.canMaintain,
       canEditEntries: record.canEditEntries,
+      ...(record.managed !== undefined && { managed: record.managed }),
+      ...(record.managedReason !== undefined && { managedReason: record.managedReason }),
       entryPath: record.entry.path,
       entryHome: record.entry.home,
       renderer: record.entry.renderer,

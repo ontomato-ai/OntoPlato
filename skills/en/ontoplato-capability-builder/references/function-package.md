@@ -16,10 +16,11 @@ Functions and Actions run inside a network-isolated sandbox: any external or
 private-network HTTP/HTTPS call must honor the injected `HTTP_PROXY` /
 `HTTPS_PROXY` environment variables (never disable proxies via
 `urllib.request.ProxyHandler({})`, `requests` `trust_env=False`, or
-`proxies={}`), and must be permitted by Sandbox egress policy (private IPs
-require `allowPrivateNetworks` at deployment level; rules without HTTP method
-restrictions forward HTTPS verbatim over `CONNECT`, preserving custom private
-CA verification).
+`proxies={}`), and must be permitted by Sandbox egress policy (private IPs outside the
+deployment's own container subnets require `allowPrivateNetworks` at deployment
+level, while the deployment's own container subnets remain permanently blocked;
+rules without HTTP method restrictions forward HTTPS verbatim over `CONNECT`,
+preserving custom private CA verification).
 
 For a parameterless DSL query, submit a single `.json` file with one DSL object
 and a nonempty `answer.steps` array. Java stores it as `query.json` and adds
@@ -50,6 +51,25 @@ supplies the caller's authority and evaluates query input and row permissions.
 Java uses the accepted column source graph to mask the final output and checks
 that the output column keys match. Query truncation is recorded through the
 runtime so the caller can report a partial result.
+
+## Read an existing attachment
+
+Use `query_runtime.readVectorFile(className, attrName, objectId, fileId)` in a
+Python Function or Action to get the original bytes of an attached file. Choose
+the entry from the object's vector attribute and pass its stored path's last
+segment, including the original suffix. All four arguments are required.
+
+```python
+from query_runtime import readVectorFile
+
+file_id = selected["path"].rsplit("/", 1)[-1]
+data = readVectorFile("Document", "files", document_id, file_id)
+```
+
+The execution must be able to read the row and the attribute in detail. The file
+must still belong to that object in the current domain or trial sandbox. The
+helper uses an internal callback, so it needs no site address, browser token or
+sandbox egress rule. The bytes must fit in the execution's memory.
 
 ## Testing, delivery and explanation
 

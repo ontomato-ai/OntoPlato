@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, expect, it } from "vitest";
 import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -66,7 +67,7 @@ const members = Object.fromEntries(
       typeTable: { objectTypes },
       components: catalogue,
     });
-    projections.set(definition.id!, {
+    projections.set(definition.id!, productProjectionSchema.parse({
       ...projection,
       id: definition.id!,
       name: memberName,
@@ -78,7 +79,7 @@ const members = Object.fromEntries(
       revision: 1,
       createdAt: "2026-12-10T00:00:00Z",
       updatedAt: "2026-12-10T00:00:00Z",
-    });
+    }));
     return [memberName, { ...placement, target: { projectionId: definition.id! } }];
   }),
 );
@@ -274,13 +275,15 @@ it("renders healthy, 403/404 unavailable (by primaryKey and removable), and per-
   expect(rowErrorDisplay).toBeTruthy();
   expect(rowErrorDisplay!.dataset.errorCode).toBe("CUSTOMER_OBJECT_READ_FAILED");
   expect(rowErrorDisplay!.dataset.errorTier).toBe("fallback");
-  expect(rowErrorDisplay!.textContent).toContain("CUSTOMER_OBJECT_READ_FAILED");
-  expect(rowErrorDisplay!.textContent).toContain("req-fav-500");
+  expect(rowErrorDisplay!.textContent).not.toContain("CUSTOMER_OBJECT_READ_FAILED");
+  expect(rowErrorDisplay!.textContent).not.toContain("req-fav-500");
   expect(rowErrorDisplay!.textContent).not.toContain("HTTP 500: upstream query timeout");
   const detailsToggle = rowErrorDisplay!.querySelector<HTMLButtonElement>("[data-error-details-toggle]");
   expect(detailsToggle).toBeTruthy();
   detailsToggle!.click();
   await until(() => rowErrorDisplay!.querySelector("[data-error-detail-body]")?.textContent?.includes("HTTP 500: upstream query timeout"), "expanded technical details");
+  expect(rowErrorDisplay!.textContent).toContain("CUSTOMER_OBJECT_READ_FAILED");
+  expect(rowErrorDisplay!.textContent).toContain("req-fav-500");
   expect(rows[2]!.querySelector('[data-operation="unfavorite"]')).toBeTruthy();
 
   // Removing the 403/404 unavailable item dispatches favorites.remove with its real identity

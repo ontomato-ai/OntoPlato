@@ -37,7 +37,7 @@ const manifestRows = [
   ["components", "No", "Vue tag name → author-registered component ID (`domain-component:<uuid>`), for components used inside Vue slots without being projections."],
 ];
 const stateRows = [
-  ["type", "Yes", "The value's type: `{ \"kind\": \"scalar\", \"type\": \"string\" \\| \"number\" \\| \"boolean\" \\| \"date\" }`, `{ \"kind\": \"object\", \"objectType\" }`, `{ \"kind\": \"object-union\", \"objectTypes\"?, \"layers\"? }`, `{ \"kind\": \"child-object\", \"parentType\", \"collection\" }`, `{ \"kind\": \"list\", \"items\" }` (items: scalar, object or object-union), `{ \"kind\": \"json\" }`, `{ \"kind\": \"placement\", \"candidates\" }` or `{ \"kind\": \"grid-layout\" }`."],
+  ["type", "Yes", "The value's type: `{ \"kind\": \"scalar\", \"type\": \"string\" \\| \"number\" \\| \"boolean\" \\| \"date\" }`, `{ \"kind\": \"object\", \"objectType\" }`, `{ \"kind\": \"object-union\", \"objectTypes\"?, \"layers\"? }`, `{ \"kind\": \"child-object\", \"parentType\", \"collection\" }`, `{ \"kind\": \"list\", \"items\" }` (items: scalar, object or object-union), `{ \"kind\": \"json\" }`, `{ \"kind\": \"placement\", \"candidates\" }` or `{ \"kind\": \"grid-layout\" }`. The `upload-receipts` type is reserved for upload output wiring without a panel state field."],
   ["default", "No", "Initial value; it must match `type`. Without it the field starts as `null`."],
   ["deepLink", "No (`false`)", "`true` carries the field in the page address as its own query parameter. Which fields may set it: [URL parameters](recipes/url-parameters.md)."],
   ["external", "No (`false`)", "`true` exposes the field as an input and output port of this panel: a panel that places it with `target: { panelId }` wires it in `inputs`/`outputs`, and an application entry sets it through `panelUses[].inputs` (`{ literal }` or `{ frameState }`)."],
@@ -54,6 +54,7 @@ const projectionRows = [
   ["data", "No (`{}`)", "Datum name (from the component page) → `{ source, read, params }`. `source` is `{ \"type\": { \"kind\": \"PlatformObjectType\" \\| \"ObjectType\" \\| \"Relationship\", \"id\" } }` or `{ \"object\": { \"input\": \"<port>\" } }` (or `{ \"object\": { \"literal\": { className, primaryKey } } }`); `read` is a read name from `panel type`; each `params` value is `{ \"literal\": value }` or `{ \"input\": \"<port>\" }`."],
   ["operations", "No", "Local operation name → `{ operation, target?, params? }`. `operation` is `{ \"kind\": \"PlatformOperation\" \\| \"Action\", \"id\" }`; `target` is `{ \"input\" }`, `{ \"literal\" }`, `{ \"row\": true }` or `{ \"rowField\" }` (omit it for a targetless Action); each `params` value is `{ \"literal\" }`, `{ \"input\" }`, `{ \"row\": \"primaryKey\" \\| \"label\" }`, `{ \"rowField\" }`, `{ \"formField\": \"/pointer\" }` or `{ \"formFields\": { key: \"/pointer\" } }`."],
   ["config", "Yes", "The component's fixed configuration: only keys its page (`sdk read docs/components/<Name>.md`) lists. Write `{}` when none."],
+  ["marketInputNames", "Owner supplied", "Input titles and localized names the installing application records for unmapped inputs."],
   ["conversationEntry", "No", "For `ConversationEntry` and `AgentChat`: `{ target, prefill? or prefillKey?, submit?, newSession? }` with `target` `{ \"kind\": \"page-default\" }`, `{ \"kind\": \"id\", \"id\" }` or `{ \"kind\": \"preset\", \"agentKind\" }`."],
 ];
 const placementRows = [
@@ -61,6 +62,7 @@ const placementRows = [
   ["inputs", "No", "Port name → `{ \"state\" }`, `{ \"state\", \"field\": \"primaryKey\" \\| \"objectType\" }`, `{ \"literal\": value }` or `{ \"output\": { \"member\", \"name\", \"path\"? } }`. The port is an input the projection declares, a read parameter its `params` leave unmapped, or an `external` state field of a nested panel."],
   ["outputs", "No", "Port name → `{ \"state\" }`: writes the value back to that state field. The projection must declare the port in its `outputs` (or the nested panel as an `external` field), and the state field's `type` must accept the port's type."],
   ["theme", "No", "`{ light?, dark? }` `--sdk-*` token overrides for this placement."],
+  ["upload", "No", "Stage-only FileUploadControl: `{ member, operation, input }` identifies the sibling member, local operation name and upload input pointer. It publishes `receipts` without running the operation."],
   ["readOperationInputs", "No", "Read operation name → `{ parameters, draft?, bindingId? }` for an operation that reads a form draft; `draft` is `{ \"slot\": \"<form member>\" }`."],
   ["operationDrafts", "No", "Write operation local name → `{ \"slot\": \"<form member>\" }`: the form member in this panel whose draft the operation submits."],
 ];
@@ -70,7 +72,7 @@ const portKinds = new Set();
   if (node.properties?.kind?.const) portKinds.add(node.properties.kind.const);
   for (const option of node.anyOf ?? []) collect(option);
 })(zodToJsonSchema(directPanelPortTypeSchema));
-assert.deepEqual([...portKinds].sort(), ["child-object", "grid-layout", "json", "list", "object", "object-union", "placement", "scalar"],
+assert.deepEqual([...portKinds].sort(), ["child-object", "grid-layout", "json", "list", "object", "object-union", "placement", "scalar", "upload-receipts"],
   "Document every state type kind");
 
 const customerListId = "3f6d2c1a-8b4e-4a7f-9c2d-5e1b0a9f8c71";
@@ -179,6 +181,9 @@ const contents = [
   "- A component's read-only outputs (`readOnlyOutputs` on its page, such as `ObjectList` `listed` and `total`) are not",
   "  declared in the projection: read them in `panel.mjs` with `usePanelOutput(member, name)`, or pass one to another",
   "  member as `inputs.<port>: { \"output\": { \"member\", \"name\", \"path\"? } }` (`path` is a JSON Pointer into the value).",
+  "",
+  "- Declare the uploader's `receipts` output and the receiving input as `upload-receipts`. Bind the whole output",
+  "  to a `stagedFiles` read parameter. Reading preserves the same staged selection for later submission.",
   "",
   "## Where a member's value is written",
   "",

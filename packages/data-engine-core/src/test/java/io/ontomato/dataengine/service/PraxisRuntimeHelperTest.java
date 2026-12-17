@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class PraxisRuntimeHelperTest {
   @Test
-  void helpersUseTheServerInjectedPraxisUrlAndCallerToken() throws Exception {
+  void helpersUseTheServerInjectedPraxisUrlAndLocalCallbackToken() throws Exception {
     Path workspace = Files.createTempDirectory("praxis-runtime-helper");
     try (InputStream helper = getClass().getResourceAsStream("/python/query_runtime.py")) {
       assertNotNull(helper);
@@ -21,6 +21,7 @@ class PraxisRuntimeHelperTest {
     }
     Files.writeString(workspace.resolve("helper_test.py"), """
         import json
+        import os
         import sys
         import types
 
@@ -90,7 +91,8 @@ class PraxisRuntimeHelperTest {
         assert calls[0]["method"] == "POST"
         assert calls[0]["url"] == "http://workbench:3000/api/praxis/runs"
         assert calls[0]["headers"]["tk"] == "caller-token"
-        assert calls[0]["headers"]["Authorization"] == "Bearer caller-token"
+        assert "Authorization" not in calls[0]["headers"]
+        assert "X-API-Key" not in calls[0]["headers"]
         assert calls[0]["headers"]["x-ontomato-domain-id"] == "domain-1"
         assert calls[0]["body"]["requester"] == "xg.pangchao"
         assert calls[0]["body"]["assignments"]["s2"] == "xg.pangchao"
@@ -116,6 +118,13 @@ class PraxisRuntimeHelperTest {
         assert calls[9]["body"]["verdict"] == "approve"
         assert calls[10]["url"].endswith("/runs/run-1/work-items/item-1/answer")
         assert calls[10]["body"] == {"message": "answered", "selectedOption": 1}
+
+        os.environ.pop("ONTOMATO_CALLER_TK")
+        try:
+            q.praxis_list_runs()
+            raise AssertionError("missing caller credential must fail")
+        except RuntimeError as error:
+            assert "caller credential" in str(error)
         print("ok")
         """, StandardCharsets.UTF_8);
 

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore;
 import io.ontomato.dataengine.productstorage.RailDefaults;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.bean.function.Function;
@@ -235,6 +236,9 @@ public class DomainConfigImportService {
             )
             SELECT jsonb_build_object(
                 'removedGrants', (SELECT count(*) FROM removed),
+                'removedGrantKeys', (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                    'policyId', value->>'policy_id', 'targetKind', value->>'target_kind', 'targetId', value->>'target_key',
+                    'verb', value->>'verb')), '[]'::jsonb) FROM removed),
                 'removedWorkflowGrants', (SELECT count(*) FROM removed r WHERE (r.value->>'target_kind', r.value->>'target_key') IN
                     (SELECT target_kind, target_key FROM excluded_targets WHERE metric_id IS NOT NULL)),
                 'removedProductGrants', (SELECT count(*) FROM removed r WHERE (r.value->>'target_kind', r.value->>'target_key') IN
@@ -299,6 +303,7 @@ public class DomainConfigImportService {
     private final GovernedProductStorageService products;
     private final EpistemeStartupReconciler episteme;
     private final AgentRuntimeClient runtime;
+    private final MarketInstallationStore installations;
     @Autowired
     private RailDefaults railDefaults;
 
@@ -308,7 +313,7 @@ public class DomainConfigImportService {
             OntologyScheduleReferences schedules, AuthorizationPolicyGovernanceController registrations,
             AuthorizationPolicies policies, AdminService admin, ActionService actions, KnowledgeService knowledge,
             OrganizationSvc organizations, PostSvc posts, RoleSvc roles, PostPermissionSvc permissions,
-            GovernedProductStorageService products, EpistemeStartupReconciler episteme, AgentRuntimeClient runtime) {
+            GovernedProductStorageService products, EpistemeStartupReconciler episteme, AgentRuntimeClient runtime, MarketInstallationStore installations) {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.json = json;
@@ -329,6 +334,7 @@ public class DomainConfigImportService {
         this.products = products;
         this.episteme = episteme;
         this.runtime = runtime;
+        this.installations = installations;
     }
 
     public record ImportRequest(String targetDomainId, JsonNode bundle, JsonNode expectedTables) {}
@@ -336,13 +342,18 @@ public class DomainConfigImportService {
     public record IdMapping(String from, String to) {}
     public record SkippedGrant(String table, int row, String policyId, Kind targetKind, String targetKey, Verb verb, JsonNode scope) {}
     private record GrantDiff(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
-            long preservedGrants, long restoredGrants, List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions) {}
+            long preservedGrants, long restoredGrants, List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions,
+            List<MarketInstallationStore.Grant> removedGrantKeys) {}
     public record GrantImpact(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
             List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions,
             long preservedGrants, long restoredGrants, List<SkippedGrant> skippedGrants) {}
     public record SkippedRailDefault(String kind, String id, String reason) {}
+    public record MarketInputImpact(String key, String targetId, String mappedTargetId, List<String> usePoints) {}
+    public record MarketImpact(java.util.UUID instanceId, String id, List<MarketInputImpact> inputsToConfirm,
+            List<MarketInstallationStore.Grant> grantsToRestore) {}
     public record ImportResult(Map<String, Integer> counts, Map<String, List<IdMapping>> idMap,
-            GrantImpact authorizationChanges, List<SkippedRailDefault> skippedRailDefaults) {}
+            GrantImpact authorizationChanges, List<SkippedRailDefault> skippedRailDefaults,
+            List<MarketImpact> marketInstallations) {}
 
     public JsonNode snapshot(String domain, String kind) throws JsonProcessingException {
         return snapshot(domain, kind, Locale.SIMPLIFIED_CHINESE);
@@ -730,6 +741,8 @@ public class DomainConfigImportService {
 
         String previousGrants = dryRun ? null : jdbc.queryForObject(OBJECT_ROWS, String.class, domain);
         var ids = mapIds(bundle, domain);
+        var installed = dryRun ? List.<MarketInstallationStore.Installation>of() : installations.list(domain);
+        var before = marketInputSnapshots(domain, installed);
         var memberIds = restoreMembers(bundle, actor);
         remapRows(bundle, domain, ids, memberIds);
         deleteReplacedRows(bundle, domain);
@@ -767,7 +780,9 @@ public class DomainConfigImportService {
                 throw new ServiceException("Failed to restore domain sandbox egress policy", error);
             }
         }
-        return new ImportResult(counts, report, impact, skippedRailDefaults);
+        var market = marketImpact(installed, before, marketInputSnapshots(domain, installed), ids,
+                Set.copyOf(diff.removedGrantKeys()));
+        return new ImportResult(counts, report, impact, skippedRailDefaults, market);
     }
 
     private void requireNoScheduleReferences(JsonNode snapshot) {
@@ -776,6 +791,76 @@ public class DomainConfigImportService {
         if (snapshot.get(ACTION.key()).valueStream().map(row -> row.get("id").textValue()).anyMatch(schedules::referencesAction)
                 || schedules.referencedFunctions().stream().anyMatch(functionIds::contains))
             throw new ResponseStatusException(HttpStatus.CONFLICT, EXTERNAL_REFERENCE);
+    }
+
+    private Map<java.util.UUID, Map<String, JsonNode>> marketInputSnapshots(String domain,
+            List<MarketInstallationStore.Installation> installed) {
+        var snapshots = new HashMap<java.util.UUID, Map<String, JsonNode>>();
+        JsonNode schema = null;
+        for (var installation : installed) {
+            var values = new HashMap<String, JsonNode>();
+            for (var entry : installation.facts().inputs().entrySet()) {
+                var input = entry.getValue();
+                if (!domain.equals(input.path("scope").path("domainId").asText())) continue;
+                String type = input.path("inputType").asText();
+                String id = input.path("id").asText();
+                var table = marketInputTable(type);
+                if (table != null) {
+                    var rows = jdbc.queryForList("SELECT to_jsonb(t)::text FROM " + table.sql()
+                            + " t WHERE domain_id = ? AND id = ?", String.class, domain, id);
+                    values.put(entry.getKey(), rows.isEmpty() ? null : json.valueToTree(JSON.parseObject(rows.getFirst())));
+                } else if (type.equals("OBJECT_TYPE") || type.equals("FIELD")) {
+                    if (schema == null) schema = json.valueToTree(admin.getJSONRule(domain));
+                    var objectType = type.equals("FIELD") ? input.path("objectType").asText() : id;
+                    JsonNode value = null;
+                    for (var definition : schema.path("classDef")) {
+                        if (!objectType.equals(definition.path("className").asText())) continue;
+                        if (type.equals("OBJECT_TYPE")) value = definition;
+                        else for (var field : definition.path("attrs")) {
+                            if (id.equals(field.path("name").asText())) value = field;
+                        }
+                        break;
+                    }
+                    values.put(entry.getKey(), value);
+                }
+            }
+            snapshots.put(installation.instanceId(), values);
+        }
+        return snapshots;
+    }
+
+    private static DomainDataTable marketInputTable(String type) {
+        return switch (type) {
+            case "ACTION" -> ACTION;
+            case "METRIC" -> METRIC_VIEW;
+            case "READ_FUNCTION", "WRITE_FUNCTION" -> FUNCTION;
+            default -> null;
+        };
+    }
+
+    private List<MarketImpact> marketImpact(List<MarketInstallationStore.Installation> installed,
+            Map<java.util.UUID, Map<String, JsonNode>> before, Map<java.util.UUID, Map<String, JsonNode>> after,
+            Map<DomainDataTable, Map<String, String>> ids, Set<MarketInstallationStore.Grant> removedGrants) {
+        var impacts = new ArrayList<MarketImpact>();
+        for (var record : installed) {
+            var inputs = new ArrayList<MarketInputImpact>();
+            for (var entry : before.get(record.instanceId()).entrySet()) {
+                String key = entry.getKey();
+                var input = record.facts().inputs().get(key);
+                String target = input.path("id").asText();
+                var table = marketInputTable(input.path("inputType").asText());
+                String mapped = table == null ? null : ids.getOrDefault(table, Map.of()).get(target);
+                if (!Objects.equals(entry.getValue(), after.get(record.instanceId()).get(key))
+                        || mapped != null && !target.equals(mapped)) {
+                    var points = new ArrayList<String>();
+                    input.path("usePoints").forEach(point -> points.add(point.asText()));
+                    inputs.add(new MarketInputImpact(key, target, mapped, points));
+                }
+            }
+            var grants = record.facts().grants().stream().filter(removedGrants::contains).toList();
+            if (!inputs.isEmpty() || !grants.isEmpty()) impacts.add(new MarketImpact(record.instanceId(), record.facts().id(), inputs, grants));
+        }
+        return impacts;
     }
 
     private Map<DomainDataTable, Map<String, String>> mapIds(DomainConfigPackage bundle, String domain) {

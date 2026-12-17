@@ -63,18 +63,20 @@ public class ActionTrialService {
   public JSONObject trialSavedAction(String actionId, JSONObject sampleInput, JSONObject parameterValues,
       String lang, User user, UserDataPermission permission, int timeoutMinutes) throws Exception {
     return trialSavedAction(actionId, sampleInput, parameterValues, lang, user, permission,
-        timeoutMinutes, null);
+        timeoutMinutes, ActionCallerCredential.none());
   }
 
   public JSONObject trialSavedAction(String actionId, JSONObject sampleInput, JSONObject parameterValues,
-      String lang, User user, UserDataPermission permission, int timeoutMinutes, String callerToken)
+      String lang, User user, UserDataPermission permission, int timeoutMinutes,
+      ActionCallerCredential callerCredential)
       throws Exception {
     return trialSavedAction(actionId, sampleInput, parameterValues, lang, user, permission,
-        timeoutMinutes, callerToken, List.of());
+        timeoutMinutes, callerCredential, List.of());
   }
 
   public JSONObject trialSavedAction(String actionId, JSONObject sampleInput, JSONObject parameterValues,
-      String lang, User user, UserDataPermission permission, int timeoutMinutes, String callerToken,
+      String lang, User user, UserDataPermission permission, int timeoutMinutes,
+      ActionCallerCredential callerCredential,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles)
       throws Exception {
     if (actionId == null || actionId.isBlank()) throw invalid("id: expected a nonempty action id");
@@ -153,7 +155,7 @@ public class ActionTrialService {
       var admission = authorization.requireExecution(subject, action,
           new io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone(), sandboxTarget);
       var execution = execute(trialId, action, bound, params, lang, user, permission, timeoutMinutes,
-          sandboxTarget, admission, callerToken, uploadedFiles);
+          sandboxTarget, admission, callerCredential, uploadedFiles);
       var trial = trials.record(trialId, domain, action.getId(), digest, execution.result(), user.getId(),
           execution.errorCode(), execution.errorDetail());
       String status = trials.statusCode(trial);
@@ -190,7 +192,7 @@ public class ActionTrialService {
 
   private TrialExecution execute(String trialId, Action action, Function function, JSONObject params,
       String lang, User user, UserDataPermission permission, int timeoutMinutes, ExecutionTarget target,
-      MemberCapabilityGrantLookup.Admission admission, String callerToken,
+      MemberCapabilityGrantLookup.Admission admission, ActionCallerCredential callerCredential,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
     long started = System.currentTimeMillis();
     try {
@@ -212,7 +214,8 @@ public class ActionTrialService {
           new io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone());
       Object[] execution = programs.execute(trialId, function, user.getId(), permission, target.sandboxId(),
           lang, timeoutMinutes, user.getDomainId(),
-          new ABCProgramService.ExecutionContext(null, snapshot, target, grant, callerToken, uploadedFiles));
+          new ABCProgramService.ExecutionContext(null, snapshot, target, grant,
+              callerCredential, uploadedFiles));
       PythonExecuteResult result = (PythonExecuteResult) execution[1];
       if (ActionTrialStore.passed(result)) {
         if (execution[0] != null)

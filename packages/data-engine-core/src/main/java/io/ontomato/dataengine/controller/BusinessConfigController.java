@@ -246,6 +246,9 @@ public class BusinessConfigController {
     private JSONObject readDataAdapterCatalogue(String currentType) {
 		JSONArray adapters = new JSONArray();
        for (DataAdapterProvider provider : dataAdapterRegistry.installed()) {
+        if (dataAdapterRegistry.isPendingRemoval(provider.type()) && !provider.type().equals(currentType)) {
+            continue;
+        }
         JSONObject item = new JSONObject();
         item.put("type", provider.type());
         item.put("label", provider.label());
@@ -283,7 +286,7 @@ public class BusinessConfigController {
         if (input.containsKey("episteme")) {
               throw new IllegalArgumentException("episteme storage is managed internally and cannot be modified here");
         }
-        DataAdapterProvider provider = dataAdapterRegistry.provider(input.getString("type"));
+        DataAdapterProvider provider = dataAdapterRegistry.requireConfigurableProvider(input.getString("type"));
         if (MULTI.equals(provider.type())) {
               throw new IllegalArgumentException("The multi data adapter is saved through /businessConfig/useMultiDataSource");
         }

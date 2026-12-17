@@ -1068,6 +1068,9 @@ importers:
       playwright:
         specifier: 1.59.1
         version: 1.59.1
+      semver:
+        specifier: 7.7.4
+        version: 7.7.4
       undici:
         specifier: 6.27.0
         version: 6.27.0
@@ -1111,6 +1114,9 @@ importers:
       '@types/pg':
         specifier: 8.20.0
         version: 8.20.0
+      '@types/semver':
+        specifier: 7.7.1
+        version: 7.7.1
       '@types/uuid':
         specifier: 11.0.0
         version: 11.0.0
@@ -3729,6 +3735,9 @@ packages:
 
   '@types/retry@0.12.0':
     resolution: {integrity: sha512-wWKOClTTiizcZhXnPY4wikVAwmdYHp8q6DmC+EJUzAMsycb7HB32Kh9RN4+0gExjmPmZSAQjgURXIGATPegAvA==}
+
+  '@types/semver@7.7.1':
+    resolution: {integrity: sha512-FmgJfu+MOcQ370SD0ev7EI8TlCAfKYU+B4m5T3yXc1CiRN94g/SZPtsCkk506aUDtlMnFZvasDwHHUcZUEaYuA==}
 
   '@types/send@0.17.6':
     resolution: {integrity: sha512-Uqt8rPBE8SY0RK8JB1EzVOIZ32uqy8HwdxCnoCOsYrvnswqmFZ/k+9Ikidlk/ImhsdvBsloHbAlewb2IEBV/Og==}
@@ -9625,6 +9634,8 @@ snapshots:
       '@types/node': 22.19.15
 
   '@types/retry@0.12.0': {}
+
+  '@types/semver@7.7.1': {}
 
   '@types/send@0.17.6':
     dependencies:

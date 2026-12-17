@@ -43,6 +43,7 @@ public final class ApplicationCatalogueForm {
         "path", STRING, "renderer", JSONObject.of("const", "panels")), List.of("path", "renderer"));
     private static final JSONObject PAGE_COMPOSER = JSONObject.of("type", "string", "enum", List.of(
         ApplicationPanelUse.PAGE_COMPOSER_BOTTOM, ApplicationPanelUse.PAGE_COMPOSER_NONE));
+    private static final JSONObject CATEGORY_SCHEMA = JSONObject.of("type", "string", "enum", ApplicationCatalog.CATEGORIES);
     private static final JSONObject USE_SCHEMA = objectSchema(JSONObject.of(
         "id", STRING, "pageKey", STRING, "panelId", STRING, "path", STRING,
         "names", STRING_MAP, "descriptions", STRING_MAP, "icon", STRING, "groupKey", STRING, "inputs", INPUTS,
@@ -221,7 +222,8 @@ public final class ApplicationCatalogueForm {
     private static JSONObject registrationSchema(boolean create) {
         var props = JSONObject.of("entry", ENTRY_SCHEMA, "panelUses", PanelFormFields.arraySchema(USE_SCHEMA),
             "declaration", DECLARATION_SCHEMA,
-            "framePanelId", STRING, "theme", OBJECT, "delivery", OBJECT, "allowStandalone", BOOLEAN);
+            "framePanelId", STRING, "theme", OBJECT, "delivery", OBJECT, "allowStandalone", BOOLEAN,
+            "category", CATEGORY_SCHEMA);
         if (create) {
             props.put("initialOpenEntryIds", STRING_ARRAY);
         }
@@ -309,6 +311,10 @@ public final class ApplicationCatalogueForm {
                 errors.invalidArray("/initialOpenEntryIds", "Expected an array of entry IDs");
         }
         validateAllowStandalone(values, errors);
+        if (values.containsKey("category") && values.get("category") != null
+                && (!(values.get("category") instanceof String category) || !ApplicationCatalog.validCategory(category))) {
+            errors.invalidOption("/category", "Application category must be business, build or admin");
+        }
         validateUses(values, root, declaration, existing == null, conflicts, errors);
         return errors.list();
     }

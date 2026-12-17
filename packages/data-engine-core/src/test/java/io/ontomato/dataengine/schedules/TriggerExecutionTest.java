@@ -7,15 +7,19 @@ import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
+import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.WorkflowStartAuthorization;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -79,6 +83,102 @@ class TriggerExecutionTest {
     var actor = actor("a-clicker", "clicker-login");
     var request = capabilities.praxisRunRequest(execution(def, actor, "manual", null), actor, UUID.randomUUID());
     assertEquals("clicker-login", parse(requestBody(request)).path("requester").asText());
+  }
+
+  @Test void workflowStartSettlesAnAlreadyFailedPraxisRunAsFailed() throws Exception {
+    var praxisId = UUID.randomUUID();
+    var failure = "ValueError at main.py line 18";
+    var server = praxisServer(201, failedRun(praxisId, failure));
+    try {
+      var workflows = mock(WorkflowService.class);
+      var workflowStart = mock(WorkflowStartAuthorization.class);
+      var workflow = new Workflow();
+      workflow.setId("review-case");
+      when(workflows.queryActiveById("review-case", "domain")).thenReturn(workflow);
+      when(workflowStart.decide("actual-executor", workflow, "en"))
+          .thenReturn(WorkflowStartAuthorization.Decision.ALLOWED);
+      var client = new TriggerCapabilities(actions, mock(ActionAuthorization.class), workflows, workflowStart,
+          "http://127.0.0.1:" + server.getAddress().getPort(), "praxis-test-token");
+      var def = definition("Review", "workflow", "review-case", object());
+      var actor = actor("actual-executor", "executor-login");
+
+      var state = client.start(execution(def, actor, "manual", null), actor, praxisId);
+
+      assertEquals("failed", state.path("status").asText());
+      assertEquals("workflow_failed", state.at("/error/code").asText());
+      assertEquals(failure, state.at("/error/message").asText());
+      assertEquals(praxisId.toString(), state.at("/executionDetails/workflowRunId").asText());
+      assertTrue(state.path("handle").isNull());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test void workflowStatusSettlesFailedRunWhoseErrorIsOnlyOnItsWorkItem() throws Exception {
+    var runId = UUID.randomUUID();
+    var failure = "ValueError at main.py line 18";
+    var server = praxisServer(200, failedRun(runId, failure));
+    try {
+      var def = definition("Review", "workflow", "review-case", object());
+      var actor = actor("actual-executor", "executor-login");
+      var client = new TriggerCapabilities(actions, mock(ActionAuthorization.class), mock(WorkflowService.class),
+          mock(WorkflowStartAuthorization.class), "http://127.0.0.1:" + server.getAddress().getPort(),
+          "praxis-test-token");
+
+      var state = client.workflowStatus(execution(def, actor, "manual", null), actor,
+          object("workflowRunId", runId.toString()));
+
+      assertEquals("failed", state.path("status").asText());
+      assertEquals("workflow_failed", state.at("/error/code").asText());
+      assertEquals(failure, state.at("/error/message").asText());
+      assertEquals(runId.toString(), state.at("/executionDetails/workflowRunId").asText());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test void workflowStatusUsesStableFallbackWhenFailedRunHasNoErrorMessage() throws Exception {
+    var runId = UUID.randomUUID();
+    var body = object("id", runId.toString(), "status", "failed", "error", null,
+        "nodes", array(), "workItems", array(), "steps", array());
+    var server = praxisServer(200, body);
+    try {
+      var def = definition("Review", "workflow", "review-case", object());
+      var actor = actor("actual-executor", "executor-login");
+      var client = new TriggerCapabilities(actions, mock(ActionAuthorization.class), mock(WorkflowService.class),
+          mock(WorkflowStartAuthorization.class), "http://127.0.0.1:" + server.getAddress().getPort(),
+          "praxis-test-token");
+
+      var state = client.workflowStatus(execution(def, actor, "manual", null), actor,
+          object("workflowRunId", runId.toString()));
+
+      assertEquals("failed", state.path("status").asText());
+      assertEquals("workflow_failed", state.at("/error/code").asText());
+      assertEquals("Workflow run failed", state.at("/error/message").asText());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test void workflowStatusKeepsThePraxisHandleWhileTheRunIsStillActive() throws Exception {
+    var runId = UUID.randomUUID();
+    var server = praxisServer(200, object("id", runId.toString(), "status", "running"));
+    try {
+      var def = definition("Review", "workflow", "review-case", object());
+      var actor = actor("actual-executor", "executor-login");
+      var client = new TriggerCapabilities(actions, mock(ActionAuthorization.class), mock(WorkflowService.class),
+          mock(WorkflowStartAuthorization.class), "http://127.0.0.1:" + server.getAddress().getPort(),
+          "praxis-test-token");
+
+      var state = client.workflowStatus(execution(def, actor, "manual", null), actor,
+          object("workflowRunId", runId.toString()));
+
+      assertEquals("running", state.path("status").asText());
+      assertEquals(runId.toString(), state.at("/handle/workflowRunId").asText());
+      assertEquals(runId.toString(), state.at("/executionDetails/workflowRunId").asText());
+    } finally {
+      server.stop(0);
+    }
   }
 
   @Test void eventTriggerAcceptsAnEventPayloadAndUsesEventFrequency() {
@@ -330,5 +430,27 @@ class TriggerExecutionTest {
       @Override public void onComplete() { body.complete(bytes.toString(StandardCharsets.UTF_8)); }
     });
     return body.join();
+  }
+
+  private static ObjectNode failedRun(UUID runId, String failure) {
+    return object("id", runId.toString(), "status", "failed", "error", null,
+        "nodes", array().add(object("id", "submit", "status", "failed", "error", null)),
+        "workItems", array().add(object("id", UUID.randomUUID().toString(), "status", "failed", "error", failure)));
+  }
+
+  private static HttpServer praxisServer(int status, ObjectNode response) throws IOException {
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/runs", exchange -> {
+      byte[] bytes = response.toString().getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().set("Content-Type", "application/json");
+      exchange.sendResponseHeaders(status, bytes.length);
+      try (var body = exchange.getResponseBody()) {
+        body.write(bytes);
+      } finally {
+        exchange.close();
+      }
+    });
+    server.start();
+    return server;
   }
 }

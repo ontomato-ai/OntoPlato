@@ -65,6 +65,51 @@ class VectorResourceServiceImplTest {
 	}
 
 	@Test
+	void bothReadPathsRequireTheExactCurrentAttachmentIncludingMigratedEntries() throws Exception {
+		String index = "vector-_Product-photos-d1";
+		String path = index + "/b.xls";
+		var file = new java.io.File("b.xls");
+		var record = new VectorResource.StoredFile(file, null, "/Product", "photos", "P1", path);
+		when(vectorResourceDao.browserFile(index, "b.xls")).thenReturn(record);
+		when(vectorResourceDao.storedFile(index, "b.xls", false)).thenReturn(record);
+		var config = new io.ontomato.dataengine.config.DataRagConfig();
+		config.setCardBaseUrl("https://example.org/api");
+		ReflectionTestUtils.setField(service, "dataRagConfig", config);
+		var refs = com.alibaba.fastjson2.JSONArray.of(JSONObject.of("path", index + "/a.pdf"),
+				JSONObject.of("path", path).toJSONString());
+		when(adapter.queryVectorAttr(PRODUCT, "photos", "P1")).thenReturn(refs);
+		assertEquals(record, service.download(index, "b.xls"));
+		assertEquals(file, service.readAttachment("d1", null, "/Product", "photos", "P1", "b.xls", refs));
+		assertEquals(file, service.readAttachment("d1", null, "/Product", "photos", "P1", "b.xls",
+				List.of(Map.of("path", "https://example.org/api/vectorResource/resource/" + path))));
+		org.junit.jupiter.api.Assertions.assertNull(service.readAttachment("d1", null, "/Product", "photos", "P2", "b.xls", refs));
+		refs.remove(1);
+		refs.add(JSONObject.of("path", "vector-_Product-photos-d2/b.xls"));
+		org.junit.jupiter.api.Assertions.assertNull(service.download(index, "b.xls"));
+		org.junit.jupiter.api.Assertions.assertNull(service.readAttachment("d1", null, "/Product", "photos", "P1", "b.xls", refs));
+	}
+
+	@Test
+	void trialLooksUpTheBoundSandboxObjectAndNeverUsesLiveStorage() throws Exception {
+		var target = new io.ontomato.dataengine.dataAdapter.SandboxTarget("sample", "abcdef", "0001",
+				Map.of("/Product", "trial_product"), Map.of(),
+				Map.of(io.ontomato.dataengine.dataAdapter.SandboxTarget.vectorKey("/Product", "photos"), "trial_files"));
+		var sandboxes = mock(io.ontomato.dataengine.service.DataSandboxService.class);
+		ReflectionTestUtils.setField(service, "dataSandboxes", sandboxes);
+		when(sandboxes.resolveTarget("sample", "d1")).thenReturn(target);
+		var trial = mock(DataAdapter.class);
+		when(adapter.forSandbox(target)).thenReturn(trial);
+		when(trial.sandboxObjectId("sample", "/Product", "P1")).thenReturn("trial_P1");
+		when(trial.sandboxClassName("sample", "/Product")).thenReturn("trial_product");
+		var file = new java.io.File("sample.xls");
+		when(vectorResourceDao.storedFile("trial_files", "sample.xls", true)).thenReturn(
+				new VectorResource.StoredFile(file, null, "trial_product", "photos", "trial_P1", "trial_files/sample.xls"));
+		assertEquals(file, service.readAttachment("d1", "sample", "/Product", "photos", "P1", "sample.xls",
+				List.of(Map.of("path", "trial_files/sample.xls"))));
+		verify(vectorResourceDao, never()).storedFile(any(), any(), eq(false));
+	}
+
+	@Test
 	void uploadAppendsTheOriginalTextUnderTheRelationalPrimaryKey() throws Exception {
 		InputStream file = new ByteArrayInputStream(new byte[] {1});
 		when(vectorResourceDao.insert(any(), eq(file), eq("png"), eq("d1"), isNull())).thenAnswer(call -> {

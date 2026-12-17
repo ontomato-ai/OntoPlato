@@ -104,6 +104,19 @@ public class EpistemeController {
         return result;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private io.ontomato.dataengine.service.authorization.ManagementRequestAccess management;
+
+    @PostMapping("/episteme/access")
+    public Map<String, Object> access() {
+        identity.requireQueryAccess();
+        boolean installed = schema.isInstalled(identity.getCurrentUser().getDomainId());
+        boolean canManage = management.systemOrDomainDecisions(List.of("episteme.install"))
+            .operations().get("episteme.install").allowed();
+        return Map.of("installed", installed, "canManage", canManage,
+            "actions", installed ? capabilities() : Map.of());
+    }
+
     @GetMapping("/episteme/configuration")
     public Map<String, Object> configuration() {
         identity.requireQueryAccess();
@@ -157,6 +170,25 @@ public class EpistemeController {
     @PostMapping("/episteme/recycle-bin")
     public Object recycleBin(@RequestBody Map<String, Object> input, HttpServletRequest request) {
         return reads.deletedDocuments(queryAccess.access(request), EpistemeReadService.eq("space_id", JSONObject.from(input).getString("space_id")), true);
+    }
+
+    @PostMapping("/episteme/document-edit-context")
+    public Object documentEditContext(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var access = queryAccess.access(request);
+        var user = access.user();
+        var body = JSONObject.from(input);
+        String id = body.getString("document_id");
+        var document = reads.one(access, "document", id);
+        spaceAccess.requireDocumentWrite(user, id);
+        var version = reads.one(access, "version", body.getString("version_id"));
+        if (!id.equals(version.getString("document_id"))) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        String latest = jdbc.queryForObject("SELECT id FROM " + EpistemeSchema.table(user.getDomainId(), "episteme_version")
+            + " WHERE document_id=? ORDER BY version_no DESC LIMIT 1", String.class, id);
+        if ((body.getBooleanValue("latest_required") && !latest.equals(version.getString("id"))) || "offline".equals(document.getString("state")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Open the latest online document version before editing");
+        Integer length = jdbc.queryForObject("SELECT octet_length(bytes) FROM " + EpistemeSchema.table(user.getDomainId(), "episteme_media")
+            + " WHERE id=?", Integer.class, version.getString("media_ref"));
+        return Map.of("document", document, "version", version, "byte_length", length);
     }
 
     @PostMapping("/episteme/document-deletion-preview")
@@ -324,6 +356,7 @@ public class EpistemeController {
         for (Object item : visible) { var row = JSONObject.from(item); texts.put(row.getString("id"), row.getString("text")); }
         if (raw.stream().anyMatch(row -> !java.util.Objects.equals(row.get("text"), texts.get(row.get("id")))))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The source contains passages outside your permissions");
+        if ("HEAD".equals(request.getMethod())) return ResponseEntity.ok().build();
         byte[] bytes = jdbc.queryForObject("SELECT bytes FROM " + EpistemeSchema.table(access.user().getDomainId(), "episteme_media") + " WHERE id=?", byte[].class, version.getString("media_ref"));
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
             .header("Content-Disposition", org.springframework.http.ContentDisposition.attachment().filename(version.getString("filename"), java.nio.charset.StandardCharsets.UTF_8).build().toString())
