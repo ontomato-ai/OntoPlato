@@ -66,6 +66,8 @@ interface PreparedDataAdapterInstall {
 interface IssueLocalizationContext {
   kind?: JavaPluginMarketKind;
   pluginId?: string;
+  marketId?: string;
+  version?: string;
   operation?: "install" | "upgrade" | "uninstall" | "adopt";
 }
 
@@ -105,25 +107,26 @@ function localizeJavaPluginIssue(
       }
     }
     const adapterType = params?.adapterType ?? parseAdapterTypeFromMessage(issue.message) ?? context.pluginId;
-    if (mode === "multi" && domainId && sourceId && adapterType) {
+    const domainDisplay = params?.domainName?.trim() || domainId;
+    if (mode === "multi" && domainDisplay && sourceId && adapterType) {
       const sourceLabel = params?.sourceLabel ?? parseMultiLabelFromMessage(issue.message);
       const source = sourceLabel ? `${sourceId} (${sourceLabel})` : sourceId;
       return {
-        message: marketText(locale, "dataAdapterInUseMulti", { domainId, source, adapterType }),
+        message: marketText(locale, "dataAdapterInUseMulti", { domainId: domainDisplay, source, adapterType }),
         resolution: marketText(
           locale,
           isUpgrade ? "dataAdapterInUseMultiUpgradeResolution" : "dataAdapterInUseMultiUninstallResolution",
-          { domainId, sourceId, adapterType, settingsPath },
+          { domainId: domainDisplay, sourceId, adapterType, settingsPath },
         ),
       };
     }
-    if (mode === "single" && domainId && adapterType) {
+    if (mode === "single" && domainDisplay && adapterType) {
       return {
-        message: marketText(locale, "dataAdapterInUseSingle", { domainId, adapterType }),
+        message: marketText(locale, "dataAdapterInUseSingle", { domainId: domainDisplay, adapterType }),
         resolution: marketText(
           locale,
           isUpgrade ? "dataAdapterInUseSingleUpgradeResolution" : "dataAdapterInUseSingleUninstallResolution",
-          { domainId, adapterType, settingsPath },
+          { domainId: domainDisplay, adapterType, settingsPath },
         ),
       };
     }
@@ -202,6 +205,86 @@ function localizeJavaPluginIssue(
       return {
         message: marketText(locale, "dataAdapterTypeConflictExternal", { adapterType, otherDir: params.otherDir }),
         ...(issue.resolution ? { resolution: issue.resolution } : {}),
+      };
+    }
+  }
+
+  if (issue.code === "MARKET_LOCAL_REPLACE") {
+    const pluginId = params?.pluginId ?? params?.pluginDir ?? ref ?? context.pluginId;
+    const kindValue = params?.kind === "identity-plugin" || params?.kind === "data-adapter"
+      ? params.kind : context.kind;
+    if (pluginId && kindValue === "data-adapter") {
+      return {
+        message: marketText(locale, "dataAdapterLocalReplaceImpact", { pluginDir: pluginId }),
+      };
+    }
+    if (pluginId && kindValue === "identity-plugin") {
+      return {
+        message: marketText(locale, "identityPluginLocalReplaceImpact", { pluginId }),
+      };
+    }
+  }
+
+  if (issue.code === "DATA_ADAPTER_RESTART_REQUIRED") {
+    const pluginDir = params?.pluginDir ?? ref ?? context.pluginId;
+    if (pluginDir) {
+      const settingsPath = marketText(locale, "dataAdapterSettingsPath");
+      return {
+        message: marketText(locale, "dataAdapterRestartRequiredImpact", { pluginDir, settingsPath }),
+      };
+    }
+  }
+
+  if (issue.code === "DATA_ADAPTER_REMOVE_DIRECTORY") {
+    const pluginDir = params?.pluginDir ?? ref ?? context.pluginId;
+    if (pluginDir) {
+      return {
+        message: marketText(locale, "dataAdapterRemoveDirectoryImpact", { pluginDir }),
+      };
+    }
+  }
+
+  if (issue.code === "IDENTITY_PLUGIN_CONFIG_PRESERVED") {
+    const pluginId = params?.pluginId ?? ref ?? context.pluginId;
+    if (pluginId) {
+      return {
+        message: marketText(locale, "identityPluginConfigPreservedImpact", { pluginId }),
+      };
+    }
+  }
+
+  if (issue.code === "IDENTITY_PLUGIN_RESTART_REQUIRED") {
+    const pluginId = params?.pluginId ?? ref ?? context.pluginId;
+    if (pluginId) {
+      return {
+        message: marketText(locale, "identityPluginRestartRequiredImpact", { pluginId }),
+      };
+    }
+  }
+
+  if (issue.code === "IDENTITY_PLUGIN_REMOVE_DIRECTORY") {
+    const pluginId = params?.pluginId ?? ref ?? context.pluginId;
+    if (pluginId) {
+      return {
+        message: marketText(locale, "identityPluginRemoveDirectoryImpact", { pluginId }),
+      };
+    }
+  }
+
+  if (issue.code === "MARKET_ADOPT_READY") {
+    const assetId = params?.assetId ?? ref ?? context.pluginId;
+    const marketId = params?.marketId ?? context.marketId;
+    const version = params?.version ?? context.version;
+    const kindValue = params?.kind === "identity-plugin" || params?.kind === "data-adapter"
+      ? params.kind : context.kind;
+    if (assetId && marketId && version && kindValue) {
+      const artifact = `${marketId}@${version}`;
+      return {
+        message: marketText(
+          locale,
+          kindValue === "data-adapter" ? "dataAdapterAdoptReadyImpact" : "identityPluginAdoptReadyImpact",
+          { assetId, artifact },
+        ),
       };
     }
   }
@@ -391,7 +474,7 @@ function buildPluginUninstallGuidance(
 ): MarketPostInstallGuidance {
   const isIdentity = kind === "identity-plugin";
   const settingsPath = marketText(locale, isIdentity ? "identityPluginSettingsPath" : "dataAdapterSettingsPath");
-  const restartHint = marketText(locale, "dataAdapterRestartHint");
+  const restartHint = marketText(locale, "javaPluginUninstallRestartHint");
   const message = marketText(locale, "javaPluginUninstallGuidance", {
     kind: marketText(locale, isIdentity ? "kindIdentityPlugin" : "kindDataAdapter"),
     pluginId,
@@ -862,7 +945,13 @@ export async function preflightAdoptJavaPlugin(
         checksum: pack.manifest.checksum,
         provides: pack.manifest.provides,
       };
-  const issueContext: IssueLocalizationContext = { kind, pluginId: assetId, operation: "adopt" };
+  const issueContext: IssueLocalizationContext = {
+    kind,
+    pluginId: assetId,
+    marketId: pack.manifest.id,
+    version: pack.manifest.version,
+    operation: "adopt",
+  };
   const raw = await postStorage(`${kind}-market-adopt-preflight`, path, body, actor.credentials)
     .catch(err => mapJavaPluginError(err, locale, issueContext));
   const parsed = javaPluginAdoptPreflightResultSchema.parse(raw);
@@ -892,7 +981,13 @@ export async function commitAdoptJavaPlugin(
   const body = kind === "identity-plugin"
     ? { assetId, expectedChecksum, artifact }
     : { assetId, expectedChecksum, provides: pack.manifest.provides, artifact };
-  const issueContext: IssueLocalizationContext = { kind, pluginId: assetId, operation: "adopt" };
+  const issueContext: IssueLocalizationContext = {
+    kind,
+    pluginId: assetId,
+    marketId: pack.manifest.id,
+    version: pack.manifest.version,
+    operation: "adopt",
+  };
   const raw = await postStorage(`${kind}-market-adopt`, path, body, actor.credentials)
     .catch(err => mapJavaPluginError(err, actor.credentials.locale, issueContext));
   return fromJavaMarketInstallation(javaMarketInstallationSchema.parse(raw));

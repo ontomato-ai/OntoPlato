@@ -184,9 +184,9 @@ class DataAdapterMarketServiceTest {
                     MarketPluginDirectory.computePayloadChecksum(otherFiles), List.of("custom-a"), null), otherFiles);
             assertEquals("DATA_ADAPTER_TYPE_CONFLICT", extConflict.issues().getFirst().code());
 
-            // 4. Active datasources use custom-a (single) and custom-legacy (multi)
-            activeUsages.add(new AdapterTypeUsage("domain-sales", "single", null, null, "custom-a"));
-            activeUsages.add(new AdapterTypeUsage("domain-finance", "multi", "erp-legacy", "Legacy ERP", "custom-legacy"));
+            // 4. Active datasources use custom-a (single with domain display name) and custom-legacy (multi without display name)
+            activeUsages.add(new AdapterTypeUsage("domain-sales", "Sales Domain", "single", null, null, "custom-a"));
+            activeUsages.add(new AdapterTypeUsage("domain-finance", null, "multi", "erp-legacy", "Legacy ERP", "custom-legacy"));
 
             // Upgrade to v2.0.0 that drops "custom-legacy" MUST be blocked and name the exact multi-source datasource!
             byte[] v2Jar = compileAdapterJar(tempDir, "com.example.custom2", "CustomV2",
@@ -200,12 +200,21 @@ class DataAdapterMarketServiceTest {
             assertTrue(upgradeBlocked.issues().getFirst().message().contains("domain-finance"));
             assertTrue(upgradeBlocked.issues().getFirst().message().contains("erp-legacy"));
             assertTrue(upgradeBlocked.issues().getFirst().message().contains("custom-legacy"));
+            assertEquals("custom", upgradeBlocked.impacts().getFirst().params().get("pluginDir"));
 
-            // Uninstall MUST be blocked and enumerate BOTH affected datasources (single + multi)
+            // Uninstall MUST be blocked and enumerate BOTH affected datasources (preferring domain display name when present)
             var uninstallBlocked = service.preflightUninstall(instanceId);
             assertEquals(2, uninstallBlocked.issues().size());
-            assertTrue(uninstallBlocked.issues().stream().anyMatch(i -> i.message().contains("domain-sales") && i.message().contains("custom-a")));
-            assertTrue(uninstallBlocked.issues().stream().anyMatch(i -> i.message().contains("domain-finance") && i.message().contains("erp-legacy")));
+            assertTrue(uninstallBlocked.issues().stream().anyMatch(i ->
+                    i.message().contains("Sales Domain")
+                            && i.message().contains("custom-a")
+                            && "Sales Domain".equals(i.params().get("domainName"))
+                            && "domain-sales".equals(i.params().get("domainId"))));
+            assertTrue(uninstallBlocked.issues().stream().anyMatch(i ->
+                    i.message().contains("domain-finance")
+                            && i.message().contains("erp-legacy")
+                            && !i.params().containsKey("domainName")));
+            assertEquals("custom", uninstallBlocked.impacts().getFirst().params().get("pluginDir"));
             assertThrows(DataAdapterMarketService.Failure.class, () -> service.marketDelete(instanceId));
 
             // Clear usages -> upgrade & uninstall now succeed
@@ -273,10 +282,12 @@ class DataAdapterMarketServiceTest {
             ResultSet rs = mock(ResultSet.class);
             // Row 1: single-source domain using "dm"
             when(rs.getString("id")).thenReturn("domain-a");
+            when(rs.getString("domain_name")).thenReturn("Alpha Domain");
             when(rs.getString("content")).thenReturn("{\"dataAdapter\":\"dm\"}");
             handler.processRow(rs);
             // Row 2: multi-source domain using "dm" and "postgresql"
             when(rs.getString("id")).thenReturn("domain-b");
+            when(rs.getString("domain_name")).thenReturn(null);
             when(rs.getString("content")).thenReturn("""
                     {
                       "dataAdapter": "multi",
@@ -291,6 +302,7 @@ class DataAdapterMarketServiceTest {
             handler.processRow(rs);
             // Row 3: switched away to postgresql (saved dm connection in dataAdapterConnections must NOT block)
             when(rs.getString("id")).thenReturn("domain-c");
+            when(rs.getString("domain_name")).thenReturn("Gamma Domain");
             when(rs.getString("content")).thenReturn("""
                     {"dataAdapter":"postgresql","dataAdapterConnections":{"dm":{"url":"jdbc:dm://x"}}}
                     """);
@@ -302,8 +314,8 @@ class DataAdapterMarketServiceTest {
         ReflectionTestUtils.setField(dao, "jdbcTemplate", jdbc);
         List<AdapterTypeUsage> usages = dao.findAdapterTypeUsages(Set.of("dm"));
         assertEquals(2, usages.size());
-        assertEquals(new AdapterTypeUsage("domain-a", "single", null, null, "dm"), usages.get(0));
-        assertEquals(new AdapterTypeUsage("domain-b", "multi", "dm-erp", "ERP Dameng", "dm"), usages.get(1));
+        assertEquals(new AdapterTypeUsage("domain-a", "Alpha Domain", "single", null, null, "dm"), usages.get(0));
+        assertEquals(new AdapterTypeUsage("domain-b", null, "multi", "dm-erp", "ERP Dameng", "dm"), usages.get(1));
     }
 
     @Test

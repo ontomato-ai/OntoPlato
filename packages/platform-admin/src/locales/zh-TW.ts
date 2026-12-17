@@ -509,6 +509,7 @@ export default {
       "statusIncompatible": "不相容",
       "statusFailed": "失敗",
       "statusMissing": "缺失",
+      "statusNotFound": "未載入",
       "statusUnknown": "未知狀態",
       "syncStatusSuccess": "成功",
       "syncStatusPartial": "部分成功",

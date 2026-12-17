@@ -96,6 +96,7 @@ function pluginStatusLabel(status: string): string {
     INCOMPATIBLE: "superAdmin.identityPlugins.statusIncompatible",
     FAILED: "superAdmin.identityPlugins.statusFailed",
     MISSING: "superAdmin.identityPlugins.statusMissing",
+    NOT_FOUND: "superAdmin.identityPlugins.statusNotFound",
   };
   return t(keys[status] ?? "superAdmin.identityPlugins.statusUnknown");
 }

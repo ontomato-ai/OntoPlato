@@ -509,6 +509,7 @@ export default {
       "statusIncompatible": "互換性なし",
       "statusFailed": "失敗",
       "statusMissing": "未検出",
+      "statusNotFound": "未ロード",
       "statusUnknown": "不明な状態",
       "syncStatusSuccess": "成功",
       "syncStatusPartial": "一部成功",

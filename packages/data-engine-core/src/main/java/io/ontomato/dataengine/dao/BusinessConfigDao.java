@@ -105,6 +105,7 @@ public class BusinessConfigDao {
 	/** Active datasource reference to a data adapter type (never exposes connection credentials). */
 	public record AdapterTypeUsage(
 			String domainId,
+			String domainName,
 			String mode,
 			String sourceId,
 			String sourceLabel,
@@ -120,9 +121,11 @@ public class BusinessConfigDao {
 		}
 		List<AdapterTypeUsage> usages = new ArrayList<>();
 		jdbcTemplate.query(
-				"SELECT id, content FROM " + TABLE_NAME + " ORDER BY id",
+				"SELECT bc.id, d.name AS domain_name, bc.content FROM " + TABLE_NAME
+						+ " bc LEFT JOIN sys_domain d ON d.id = bc.id ORDER BY bc.id",
 				rs -> {
 					String domainId = rs.getString("id");
+					String domainName = rs.getString("domain_name");
 					String content = rs.getString("content");
 					if (content == null || content.isBlank()) {
 						return;
@@ -143,6 +146,7 @@ public class BusinessConfigDao {
 								if (type != null && adapterTypes.contains(type)) {
 									usages.add(new AdapterTypeUsage(
 											domainId,
+											domainName,
 											"multi",
 											source.getString("id"),
 											source.getString("label"),
@@ -151,7 +155,7 @@ public class BusinessConfigDao {
 							}
 						}
 					} else if (activeAdapter != null && adapterTypes.contains(activeAdapter)) {
-						usages.add(new AdapterTypeUsage(domainId, "single", null, null, activeAdapter));
+						usages.add(new AdapterTypeUsage(domainId, domainName, "single", null, null, activeAdapter));
 					}
 				});
 		return List.copyOf(usages);

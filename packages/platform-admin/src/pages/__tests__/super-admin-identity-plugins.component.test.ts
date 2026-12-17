@@ -148,7 +148,7 @@ describe("super admin identity plugins", () => {
   });
 
   it("localizes every known plugin load status and falls back safely in Chinese and English", async () => {
-    const statuses = ["READY", "DISABLED", "UNCONFIGURED", "INCOMPATIBLE", "FAILED", "MISSING", "FUTURE"];
+    const statuses = ["READY", "DISABLED", "UNCONFIGURED", "INCOMPATIBLE", "FAILED", "MISSING", "NOT_FOUND", "FUTURE"];
     adminApi.listIdentityPlugins.mockResolvedValue({
       success: true,
       data: statuses.map((status, index) => ({
@@ -162,8 +162,8 @@ describe("super admin identity plugins", () => {
     });
 
     const expectations = [
-      ["zh-CN", ["就绪", "已停用", "未登记", "不兼容", "失败", "缺失", "未知状态"]],
-      ["en", ["Ready", "Disabled", "Unregistered", "Incompatible", "Failed", "Missing", "Unknown status"]],
+      ["zh-CN", ["就绪", "已停用", "未登记", "不兼容", "失败", "缺失", "未加载", "未知状态"]],
+      ["en", ["Ready", "Disabled", "Unregistered", "Incompatible", "Failed", "Missing", "Not loaded", "Unknown status"]],
     ] as const;
     for (const [locale, expected] of expectations) {
       const wrapper = await mountPage({ i18n: platformAdminI18n(locale) });
@@ -376,6 +376,47 @@ describe("super admin identity plugins", () => {
     expect(text).toContain(t("superAdmin.identityPlugins.artifactChecksum", { checksum: "sha256:artifact-checksum" }));
     expect(text).toContain(t("superAdmin.identityPlugins.pendingStatus"));
     expect(text).toContain(t("superAdmin.identityPlugins.pendingReplace"));
+  });
+
+  it("renders a pending_enable NOT_FOUND plugin with localized status and pending tag without directory actions", async () => {
+    adminApi.listIdentityPlugins.mockResolvedValue({
+      success: true,
+      data: [{
+        id: "fresh-wecom",
+        enabled: false,
+        order: 0,
+        status: "NOT_FOUND",
+        allowedCapabilities: [],
+        effectiveCapabilities: [],
+        pluginVersion: null,
+        displayName: {},
+        pluginDir: "fresh-wecom",
+        jarName: "fresh-wecom-1.0.0.jar",
+        declaredApiVersion: "1",
+        expectedApiVersion: 1,
+        lastError: null,
+        authPolicy: null,
+        directoryPolicy: null,
+        latestRun: null,
+        artifactVersion: "1.0.0",
+        artifactChecksum: "sha256:abcdef",
+        pendingStatus: "pending_enable",
+      }],
+    });
+
+    const zhI18n = platformAdminI18n("zh-CN");
+    const wrapper = await mountPage({ i18n: zhI18n });
+    const text = wrapper.text();
+    expect(text).toContain("fresh-wecom");
+    expect(text).toContain("未加载");
+    expect(text).toContain("待启用");
+    expect(text).toContain("fresh-wecom-1.0.0.jar");
+    expect(text).toContain("1.0.0");
+    expect(text).toContain("sha256:abcdef");
+    expect(text).not.toContain("NOT_FOUND");
+    expect(wrapper.findAll("button").some((button) => button.text() === zhI18n.global.t("superAdmin.identityPlugins.previewSync"))).toBe(false);
+    expect(wrapper.findAll("button").some((button) => button.text() === zhI18n.global.t("superAdmin.identityPlugins.syncNow"))).toBe(false);
+    expect(wrapper.findAll("button").some((button) => button.text() === zhI18n.global.t("superAdmin.identityPlugins.syncHistory"))).toBe(false);
   });
 
 });

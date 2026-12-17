@@ -27,6 +27,7 @@ import {
 import {
   dataAdapterMarketOwner,
   identityPluginMarketOwner,
+  preflightAdoptJavaPlugin,
   readJavaPluginRuntimes,
 } from "../java-plugin-owners";
 import { stageMarketSource } from "../publishing";
@@ -1145,6 +1146,205 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       expect(details.issues[0]!.resolution).toContain("现场目录");
       return true;
     });
+
+    // 6. Uninstall guidance uses plugin-unload restart hint instead of adapter JDBC driver load copy
+    mocks.postStorage.mockResolvedValueOnce({ deleted: true });
+    const zhIdentityUninstall = await identityPluginMarketOwner.uninstall({
+      actor: zhActor,
+      installation: ldapInstallation,
+    });
+    expect(zhIdentityUninstall.restartRequired).toBe(true);
+    expect(zhIdentityUninstall.guidance?.restartHint).toBe(
+      marketCatalogMessages["zh-CN"]["panels.market.javaPluginUninstallRestartHint"],
+    );
+    expect(zhIdentityUninstall.guidance?.restartHint).not.toContain("JDBC");
+    expect(zhIdentityUninstall.guidance?.steps).toEqual([
+      marketCatalogMessages["zh-CN"]["panels.market.javaPluginUninstallRestartHint"],
+    ]);
+
+    mocks.postStorage.mockResolvedValueOnce({ deleted: true });
+    const enAdapterUninstall = await dataAdapterMarketOwner.uninstall({
+      actor: deploymentActor,
+      installation: dmInstallation,
+    });
+    expect(enAdapterUninstall.restartRequired).toBe(true);
+    expect(enAdapterUninstall.guidance?.restartHint).toBe(
+      marketCatalogMessages.en["panels.market.javaPluginUninstallRestartHint"],
+    );
+    expect(enAdapterUninstall.guidance?.restartHint).not.toContain("JDBC");
+
+    // 7. Preflight impacts for install/upgrade/uninstall/adopt are localized in zh-CN, and domainName takes precedence over domainId
+    const dmInstallPack = buildDataAdapterMarketZip({ pluginDir: "dm", version: "1.0.0", provides: ["dm"] });
+    mocks.postStorage.mockResolvedValueOnce({
+      pluginDir: "dm",
+      expectedApiVersion: 1,
+      providerTypes: ["dm"],
+      issues: [
+        {
+          code: "DATA_ADAPTER_IN_USE",
+          message: "Domain '销售域' uses adapter type 'dm' as its active data source.",
+          reference: "domain-sales/single",
+          resolution: "Delete, migrate, or reconfigure...",
+          params: { mode: "single", domainId: "domain-sales", domainName: "销售域", adapterType: "dm", operation: "uninstall" },
+        },
+      ],
+      impacts: [
+        {
+          code: "MARKET_LOCAL_REPLACE",
+          message: "Existing unmanaged data adapter directory 'dm' will be replaced.",
+          reference: "dm",
+          params: { kind: "data-adapter", pluginId: "dm" },
+        },
+        {
+          code: "DATA_ADAPTER_RESTART_REQUIRED",
+          message: "Adapter files will be written to adapters/dm/. Restart data-engine...",
+          reference: "dm",
+          params: { pluginDir: "dm" },
+        },
+      ],
+    });
+    const zhDmInstall = await dataAdapterMarketOwner.preflight({
+      actor: zhActor,
+      package: dmInstallPack.pack,
+      choices: {},
+      available: [dmInstallPack.pack.manifest],
+    });
+    expect(zhDmInstall.issues[0]!.message).toContain("域“销售域”");
+    expect(zhDmInstall.issues[0]!.resolution).toContain("域“销售域”");
+    expect(zhDmInstall.impacts.map(i => i.message)).toEqual([
+      expect.stringContaining("现有未纳管的数据适配器目录“dm”将被替换"),
+      expect.stringContaining("适配器文件将写入 adapters/dm/"),
+    ]);
+    for (const impact of zhDmInstall.impacts) {
+      expect(impact.message).not.toContain("Existing unmanaged");
+      expect(impact.message).not.toContain("Adapter files will be written");
+    }
+
+    mocks.postStorage.mockResolvedValueOnce({
+      pluginDir: "dm",
+      providerTypes: ["dm"],
+      issues: [],
+      impacts: [
+        {
+          code: "DATA_ADAPTER_REMOVE_DIRECTORY",
+          message: "Directory adapters/dm/ will be removed. Restart data-engine to unload the adapter.",
+          reference: "dm",
+          params: { pluginDir: "dm" },
+        },
+      ],
+    });
+    const zhDmUninstall = await dataAdapterMarketOwner.preflightUninstall({
+      actor: zhActor,
+      installation: dmInstallation,
+    });
+    expect(zhDmUninstall.impacts[0]!.message).toContain("将移除目录 adapters/dm/");
+    expect(zhDmUninstall.impacts[0]!.message).not.toContain("will be removed");
+
+    const ldapInstallPack = buildIdentityPluginMarketZip({ pluginId: "standard-ldap", version: "1.0.0" });
+    mocks.postStorage.mockResolvedValueOnce({
+      pluginId: "standard-ldap",
+      expectedApiVersion: 1,
+      providerClasses: ["com.example.ldap.StandardLdapPlugin"],
+      configuredInYaml: true,
+      configuredCapabilities: ["password"],
+      issues: [],
+      impacts: [
+        {
+          code: "MARKET_LOCAL_REPLACE",
+          message: "Existing unmanaged identity plugin directory 'standard-ldap' will be replaced.",
+          reference: "standard-ldap",
+          params: { kind: "identity-plugin", pluginId: "standard-ldap" },
+        },
+        {
+          code: "IDENTITY_PLUGIN_CONFIG_PRESERVED",
+          message: "Existing identity-plugins.yaml entry for 'standard-ldap' will be preserved.",
+          reference: "standard-ldap",
+          params: { pluginId: "standard-ldap" },
+        },
+        {
+          code: "IDENTITY_PLUGIN_RESTART_REQUIRED",
+          message: "Plugin files will be written to identity-plugins/standard-ldap/.",
+          reference: "standard-ldap",
+          params: { pluginId: "standard-ldap" },
+        },
+      ],
+    });
+    const zhLdapInstall = await identityPluginMarketOwner.preflight({
+      actor: zhActor,
+      package: ldapInstallPack.pack,
+      choices: {},
+      available: [ldapInstallPack.pack.manifest],
+    });
+    expect(zhLdapInstall.impacts.map(i => i.message)).toEqual([
+      expect.stringContaining("现有未纳管的身份插件目录“standard-ldap”将被替换"),
+      expect.stringContaining("已保留 identity-plugins.yaml 中“standard-ldap”的现有配置"),
+      expect.stringContaining("插件文件将写入 identity-plugins/standard-ldap/"),
+    ]);
+
+    mocks.postStorage.mockResolvedValueOnce({
+      pluginId: "standard-ldap",
+      issues: [],
+      impacts: [
+        {
+          code: "IDENTITY_PLUGIN_REMOVE_DIRECTORY",
+          message: "Directory identity-plugins/standard-ldap/ will be removed.",
+          reference: "standard-ldap",
+          params: { pluginId: "standard-ldap" },
+        },
+      ],
+    });
+    const zhLdapUninstall = await identityPluginMarketOwner.preflightUninstall({
+      actor: zhActor,
+      installation: ldapInstallation,
+    });
+    expect(zhLdapUninstall.impacts[0]!.message).toContain("将移除目录 identity-plugins/standard-ldap/");
+    expect(zhLdapUninstall.impacts[0]!.message).not.toContain("will be removed");
+
+    mocks.postStorage.mockResolvedValueOnce({
+      asset: {
+        assetId: "dm",
+        label: "Dameng Data Adapter",
+        version: "1.0.0",
+        digest: dmInstallPack.pack.manifest.checksum,
+        members: ["dm"],
+        expectedApiVersion: 1,
+        spiCompatible: true,
+      },
+      issues: [],
+      impacts: [
+        {
+          code: "MARKET_ADOPT_READY",
+          message: "Matched live data adapter 'dm' with example:data-adapter:dm@1.0.0.",
+          reference: "dm",
+          params: { kind: "data-adapter", assetId: "dm", marketId: "example:data-adapter:dm", version: "1.0.0" },
+        },
+      ],
+    });
+    const zhDmAdopt = await preflightAdoptJavaPlugin(zhActor, "data-adapter", "dm", dmInstallPack.pack);
+    expect(zhDmAdopt.impacts[0]!.message).toContain("已核对现网数据适配器“dm”与制品 example:data-adapter:dm@1.0.0 一致");
+
+    mocks.postStorage.mockResolvedValueOnce({
+      asset: {
+        assetId: "standard-ldap",
+        label: "Standard LDAP",
+        version: "1.0.0",
+        digest: ldapInstallPack.pack.manifest.checksum,
+        members: ["password"],
+        expectedApiVersion: 1,
+        spiCompatible: true,
+      },
+      issues: [],
+      impacts: [
+        {
+          code: "MARKET_ADOPT_READY",
+          message: "Matched live identity plugin 'standard-ldap' with example:identity-plugin:standard-ldap@1.0.0.",
+          reference: "standard-ldap",
+          params: { kind: "identity-plugin", assetId: "standard-ldap", marketId: "example:identity-plugin:standard-ldap", version: "1.0.0" },
+        },
+      ],
+    });
+    const zhLdapAdopt = await preflightAdoptJavaPlugin(zhActor, "identity-plugin", "standard-ldap", ldapInstallPack.pack);
+    expect(zhLdapAdopt.impacts[0]!.message).toContain("已核对现网身份插件“standard-ldap”与制品 example:identity-plugin:standard-ldap@1.0.0 一致");
   });
 
   it("keeps all 8 locales in marketCatalogMessages aligned with identical keys and placeholders", () => {

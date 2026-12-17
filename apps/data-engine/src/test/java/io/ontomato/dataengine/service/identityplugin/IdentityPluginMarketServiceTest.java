@@ -204,6 +204,8 @@ class IdentityPluginMarketServiceTest {
             assertTrue(okPreflight.issues().isEmpty(), okPreflight.issues().toString());
             assertTrue(okPreflight.configuredInYaml());
             assertEquals(List.of("directory", "redirect"), okPreflight.configuredCapabilities());
+            assertEquals("IDENTITY_PLUGIN_CONFIG_PRESERVED", okPreflight.impacts().getFirst().code());
+            assertEquals("corp-sso", okPreflight.impacts().getFirst().params().get("pluginId"));
             assertFalse(Files.exists(root.resolve("corp-sso")));
 
             // Save writes directory + ontoplato-market.json, preserves identity-plugins.yaml verbatim
@@ -237,6 +239,8 @@ class IdentityPluginMarketServiceTest {
             Files.writeString(yamlFile, disabledYaml);
             var uninstallReady = service.preflightUninstall(instanceId);
             assertTrue(uninstallReady.issues().isEmpty(), uninstallReady.issues().toString());
+            assertEquals("IDENTITY_PLUGIN_REMOVE_DIRECTORY", uninstallReady.impacts().getFirst().code());
+            assertEquals("corp-sso", uninstallReady.impacts().getFirst().params().get("pluginId"));
             service.marketDelete(instanceId);
             assertFalse(Files.exists(root.resolve("corp-sso")));
             assertEquals(disabledYaml, Files.readString(yamlFile));

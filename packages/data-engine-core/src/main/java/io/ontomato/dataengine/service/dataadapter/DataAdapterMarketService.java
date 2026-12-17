@@ -307,14 +307,14 @@ public class DataAdapterMarketService {
             impacts.add(new PluginIssue("MARKET_LOCAL_REPLACE",
                     "Existing unmanaged data adapter directory '" + pluginDir + "' will be replaced. "
                             + "Existing domain datasource configurations and credentials will be preserved.",
-                    pluginDir, null));
+                    pluginDir, null, Map.of("kind", MARKET_KIND, "pluginId", pluginDir)));
         }
 
         impacts.add(new PluginIssue("DATA_ADAPTER_RESTART_REQUIRED",
                 "Adapter files will be written to adapters/" + pluginDir
                         + "/. Restart data-engine for the adapter and its JDBC driver to load, "
                         + "then configure connections under Domain Settings -> Data Sources.",
-                pluginDir, null));
+                pluginDir, null, Map.of("pluginDir", pluginDir)));
 
         return new PreflightResult(
                 pluginDir,
@@ -421,7 +421,7 @@ public class DataAdapterMarketService {
                 "DATA_ADAPTER_REMOVE_DIRECTORY",
                 "Directory adapters/" + pluginDir
                         + "/ will be removed. Restart data-engine to unload the adapter.",
-                pluginDir, null));
+                pluginDir, null, Map.of("pluginDir", pluginDir)));
         return new UninstallPreflightResult(pluginDir, List.copyOf(types), List.copyOf(issues), impacts);
     }
 
@@ -550,7 +550,8 @@ public class DataAdapterMarketService {
             impacts.add(new PluginIssue("MARKET_ADOPT_READY",
                     "Matched live data adapter '" + assetId + "' with " + input.marketId() + "@" + input.version()
                             + ". Existing plugin directory and domain datasources will be preserved.",
-                    assetId, null));
+                    assetId, null,
+                    Map.of("kind", MARKET_KIND, "assetId", assetId, "marketId", input.marketId(), "version", input.version())));
         }
         return new AdoptPreflightResult(asset, List.copyOf(issues), List.copyOf(impacts));
     }
@@ -842,12 +843,17 @@ public class DataAdapterMarketService {
     private static PluginIssue inUseIssue(AdapterTypeUsage usage, boolean upgrading) {
         String action = upgrading ? "upgrading to a version that removes" : "uninstalling";
         String operation = upgrading ? "upgrade" : "uninstall";
+        String domainName = usage.domainName() != null && !usage.domainName().isBlank() ? usage.domainName().trim() : null;
+        String domainDisplay = domainName != null ? domainName : usage.domainId();
         if ("multi".equals(usage.mode())) {
             String labelSuffix = usage.sourceLabel() != null && !usage.sourceLabel().isBlank()
                     ? " (" + usage.sourceLabel() + ")" : "";
             Map<String, String> params = new LinkedHashMap<>();
             params.put("mode", "multi");
             params.put("domainId", usage.domainId());
+            if (domainName != null) {
+                params.put("domainName", domainName);
+            }
             params.put("sourceId", usage.sourceId());
             if (usage.sourceLabel() != null && !usage.sourceLabel().isBlank()) {
                 params.put("sourceLabel", usage.sourceLabel());
@@ -856,24 +862,31 @@ public class DataAdapterMarketService {
             params.put("operation", operation);
             return new PluginIssue(
                     "DATA_ADAPTER_IN_USE",
-                    "Domain '" + usage.domainId() + "' multi-source data source '" + usage.sourceId() + "'"
+                    "Domain '" + domainDisplay + "' multi-source data source '" + usage.sourceId() + "'"
                             + labelSuffix + " uses adapter type '" + usage.adapterType() + "'.",
                     usage.domainId() + "/multi/" + usage.sourceId(),
                     "Delete, migrate, or reconfigure data source '" + usage.sourceId() + "' in domain '"
-                            + usage.domainId() + "' under Domain Settings -> Data Sources before " + action
+                            + domainDisplay + "' under Domain Settings -> Data Sources before " + action
                             + " adapter type '" + usage.adapterType() + "'.",
                     Map.copyOf(params));
         }
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("mode", "single");
+        params.put("domainId", usage.domainId());
+        if (domainName != null) {
+            params.put("domainName", domainName);
+        }
+        params.put("adapterType", usage.adapterType());
+        params.put("operation", operation);
         return new PluginIssue(
                 "DATA_ADAPTER_IN_USE",
-                "Domain '" + usage.domainId() + "' uses adapter type '" + usage.adapterType()
+                "Domain '" + domainDisplay + "' uses adapter type '" + usage.adapterType()
                         + "' as its active data source.",
                 usage.domainId() + "/single",
-                "Delete, migrate, or reconfigure the data source in domain '" + usage.domainId()
+                "Delete, migrate, or reconfigure the data source in domain '" + domainDisplay
                         + "' under Domain Settings -> Data Sources before " + action
                         + " adapter type '" + usage.adapterType() + "'.",
-                Map.of("mode", "single", "domainId", usage.domainId(),
-                        "adapterType", usage.adapterType(), "operation", operation));
+                Map.copyOf(params));
     }
 
     private static Facts buildFacts(PackageFacts artifact, String pluginDir, List<String> providerTypes) {

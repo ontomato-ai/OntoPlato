@@ -1333,7 +1333,7 @@ function localeList(values: readonly string[]): string {
           :empty-text="t('superAdmin.market.catalogEmpty')"
           @row-click="openCatalogEntry"
         >
-          <el-table-column :label="t('superAdmin.market.package')" min-width="250">
+          <el-table-column :label="t('superAdmin.market.package')" min-width="280">
             <template #default="{ row }">
               <div class="market-package-cell">
                 <strong>{{ row.title }}</strong>
@@ -1425,7 +1425,7 @@ function localeList(values: readonly string[]): string {
           class="admin-table market-installations-table"
           :empty-text="t('superAdmin.market.installationsEmpty')"
         >
-          <el-table-column :label="t('superAdmin.market.package')" min-width="230">
+          <el-table-column :label="t('superAdmin.market.package')" min-width="260">
             <template #default="{ row }">
               <div class="market-package-cell">
                 <strong>{{ installationTitle(row.installation) }}</strong>
@@ -1491,9 +1491,11 @@ function localeList(values: readonly string[]): string {
                 </div>
               </div>
               <div v-else-if="runtimeUnreadableForInstallation(row.installation)" class="runtime-fact">
-                <el-tag size="small" :type="runtimeStatusTagType('unavailable')" effect="plain">
-                  {{ runtimeStatusLabel('unavailable') }}
-                </el-tag>
+                <div class="runtime-status-line">
+                  <el-tag size="small" :type="runtimeStatusTagType('unavailable')" effect="plain">
+                    {{ runtimeStatusLabel('unavailable') }}
+                  </el-tag>
+                </div>
               </div>
               <span v-else class="cell-placeholder">—</span>
             </template>
@@ -1501,9 +1503,11 @@ function localeList(values: readonly string[]): string {
           <el-table-column :label="t('superAdmin.market.pendingChangesColumn')" min-width="220">
             <template #default="{ row }">
               <div v-if="row.runtimeFact" class="pending-fact" :data-test="`pending-fact-${runtimeFactKey(row.runtimeFact)}`">
-                <el-tag size="small" :type="pendingStatusTagType(row.runtimeFact.pendingStatus)" effect="plain">
-                  {{ pendingStatusLabel(row.runtimeFact.pendingStatus) }}
-                </el-tag>
+                <div class="pending-status-line">
+                  <el-tag size="small" :type="pendingStatusTagType(row.runtimeFact.pendingStatus)" effect="plain">
+                    {{ pendingStatusLabel(row.runtimeFact.pendingStatus) }}
+                  </el-tag>
+                </div>
                 <span v-if="row.runtimeFact.diskMarketId" class="mono-value">
                   {{ t('superAdmin.market.pendingDiskMarketId', { id: row.runtimeFact.diskMarketId }) }}
                 </span>
@@ -1527,9 +1531,11 @@ function localeList(values: readonly string[]): string {
                 </span>
               </div>
               <div v-else-if="runtimeUnreadableForInstallation(row.installation)" class="pending-fact">
-                <el-tag size="small" :type="pendingStatusTagType(null)" effect="plain">
-                  {{ pendingStatusLabel(null) }}
-                </el-tag>
+                <div class="pending-status-line">
+                  <el-tag size="small" :type="pendingStatusTagType(null)" effect="plain">
+                    {{ pendingStatusLabel(null) }}
+                  </el-tag>
+                </div>
               </div>
               <span v-else class="cell-placeholder">—</span>
             </template>
@@ -2032,6 +2038,38 @@ function localeList(values: readonly string[]): string {
   display: grid;
   gap: 3px;
   min-width: 0;
+  max-width: 100%;
+  justify-items: start;
+  white-space: normal;
+}
+
+.market-package-cell > strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.market-package-cell :deep(.copyable-id) {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+
+.market-package-cell :deep(.copyable-id-value) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.market-package-cell .cell-subtitle {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .cell-subtitle,
@@ -2043,7 +2081,10 @@ function localeList(values: readonly string[]): string {
 .mono-value {
   font-family: var(--el-font-family-monospace, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
   word-break: break-all;
+  max-width: 100%;
 }
 
 .market-guidance-list {
@@ -2053,7 +2094,15 @@ function localeList(values: readonly string[]): string {
 }
 
 .market-guidance-alert :deep(.el-alert__content) {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+
+.market-guidance-alert :deep(.el-alert__title) {
+  display: block;
+  padding-right: 28px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .guidance-body {
@@ -2171,13 +2220,28 @@ function localeList(values: readonly string[]): string {
   display: grid;
   gap: 5px;
   min-width: 0;
+  max-width: 100%;
+  justify-items: start;
+  white-space: normal;
 }
 
-.runtime-status-line {
+.runtime-status-line,
+.pending-status-line {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+  max-width: 100%;
+}
+
+.runtime-fact > span,
+.pending-fact > span,
+.runtime-meta > span {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 
 .runtime-failure,
@@ -2185,7 +2249,9 @@ function localeList(values: readonly string[]): string {
   font-size: 12px;
   line-height: 1.45;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
+  max-width: 100%;
 }
 
 .runtime-failure {
@@ -2199,9 +2265,14 @@ function localeList(values: readonly string[]): string {
 .runtime-meta {
   display: grid;
   gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  justify-items: start;
   color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 
@@ -2233,6 +2304,54 @@ function localeList(values: readonly string[]): string {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.product-tags :deep(.el-tag) {
+  max-width: 100%;
+  height: auto;
+  min-height: 20px;
+  padding-block: 2px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.product-tags :deep(.el-tag__content) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.market-catalog-table :deep(td.el-table__cell),
+.market-installations-table :deep(td.el-table__cell) {
+  height: auto;
+}
+
+.market-catalog-table :deep(td.el-table__cell .cell),
+.market-installations-table :deep(td.el-table__cell .cell) {
+  overflow: hidden;
+  padding-block: 8px;
+}
+
+.super-admin-market :deep(.el-table th.el-table__cell.el-table-fixed-column--right) {
+  background-color: var(--el-table-header-bg-color, var(--el-fill-color));
+  z-index: 3;
+}
+
+.super-admin-market :deep(.el-table td.el-table__cell.el-table-fixed-column--right) {
+  background-color: var(--el-bg-color);
+  z-index: 3;
+}
+
+.super-admin-market :deep(.el-table .el-table__body tr:hover > td.el-table__cell.el-table-fixed-column--right) {
+  background: linear-gradient(
+    var(--ui-fill-tertiary, var(--el-fill-color-light)),
+    var(--ui-fill-tertiary, var(--el-fill-color-light))
+  ) var(--el-bg-color) !important;
 }
 
 .market-detail-body {

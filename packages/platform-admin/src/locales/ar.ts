@@ -509,6 +509,7 @@ export default {
       "statusIncompatible": "غير متوافق",
       "statusFailed": "فشل",
       "statusMissing": "مفقود",
+      "statusNotFound": "غير محمّل",
       "statusUnknown": "حالة غير معروفة",
       "syncStatusSuccess": "نجح",
       "syncStatusPartial": "نجاح جزئي",

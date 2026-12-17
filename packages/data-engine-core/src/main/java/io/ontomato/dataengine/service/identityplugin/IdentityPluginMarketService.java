@@ -277,7 +277,7 @@ public class IdentityPluginMarketService {
             impacts.add(new PluginIssue("MARKET_LOCAL_REPLACE",
                     "Existing unmanaged identity plugin directory '" + pluginId + "' will be replaced. "
                             + "Existing identity-plugins.yaml configuration will be preserved.",
-                    pluginId, null));
+                    pluginId, null, Map.of("kind", MARKET_KIND, "pluginId", pluginId)));
         }
 
         Optional<ConfiguredPluginSummary> configured = findEffectiveConfigEntry(pluginId);
@@ -289,12 +289,12 @@ public class IdentityPluginMarketService {
             impacts.add(new PluginIssue("IDENTITY_PLUGIN_CONFIG_PRESERVED",
                     "Existing identity-plugins.yaml entry for '" + pluginId
                             + "' will be preserved. Restart data-engine for the new plugin files to take effect.",
-                    pluginId, null));
+                    pluginId, null, Map.of("pluginId", pluginId)));
         } else {
             impacts.add(new PluginIssue("IDENTITY_PLUGIN_RESTART_REQUIRED",
                     "Plugin files will be written to identity-plugins/" + pluginId
                             + "/. Register the plugin in identity-plugins.yaml and restart data-engine to activate it.",
-                    pluginId, null));
+                    pluginId, null, Map.of("pluginId", pluginId)));
         }
 
         return new PreflightResult(
@@ -371,7 +371,7 @@ public class IdentityPluginMarketService {
                 "Directory identity-plugins/" + pluginId
                         + "/ will be removed. identity-plugins.yaml and .env credentials are left untouched; "
                         + "restart data-engine to unload the plugin.",
-                pluginId, null));
+                pluginId, null, Map.of("pluginId", pluginId)));
         return new UninstallPreflightResult(pluginId, List.copyOf(issues), impacts);
     }
 
@@ -469,7 +469,8 @@ public class IdentityPluginMarketService {
             impacts.add(new PluginIssue("MARKET_ADOPT_READY",
                     "Matched live identity plugin '" + assetId + "' with " + input.marketId() + "@" + input.version()
                             + ". Existing plugin directory and identity-plugins.yaml configuration will be preserved.",
-                    assetId, null));
+                    assetId, null,
+                    Map.of("kind", MARKET_KIND, "assetId", assetId, "marketId", input.marketId(), "version", input.version())));
         }
         return new AdoptPreflightResult(asset, List.copyOf(issues), List.copyOf(impacts));
     }
