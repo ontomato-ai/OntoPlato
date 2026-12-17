@@ -4,7 +4,6 @@ DELETE /ontology/ai/sessions/{id}	login-or-service-token	handler-owned
 DELETE /ontology/retrievals/{id}	login-or-service-token	handler-owned
 DELETE /platform/applications/entry-cookie	public	handler-owned
 DELETE /platform/applications/{id}	login-or-service-token	handler-owned
-DELETE /platform/share-links/{id}	login-or-service-token	login
 DELETE /platform/triggers/{id}	login-or-service-token	handler-owned
 GET /action/export	login-or-service-token	handler-owned
 GET /action/sandboxCapability	login-or-service-token	handler-owned
@@ -98,7 +97,6 @@ GET /platform/governance/policy-configuration/management-catalog	login-or-servic
 GET /platform/identity-plugins	login-or-service-token	super-admin
 GET /platform/identity-plugins/{pluginId}/directory/runs	login-or-service-token	super-admin
 GET /platform/rail-defaults	login-or-service-token	handler-owned
-GET /platform/share-links	login-or-service-token	login
 GET /platform/share-links/options	login-or-service-token	login
 GET /platform/site-appearance	public	handler-owned
 GET /platform/triggers	login-or-service-token	handler-owned
@@ -243,6 +241,7 @@ POST /internal/agent-execution/prepare-setting	login-or-service-token	service-to
 POST /internal/agent-execution/resolve	login-or-service-token	service-token
 POST /internal/agent-execution/validate-setting	login-or-service-token	service-token
 POST /internal/ontology/query/vector-attachment	login-or-service-token	python-execution-grant:read/write/trial+DETAIL+row+current-scope-attachment
+POST /internal/panel/application-share-links/revoke	login-or-service-token	service-token-and-user
 POST /internal/panel/business-knowledge/approve	login-or-service-token	domain-operation:business-knowledge.change
 POST /internal/panel/business-knowledge/inspect-delete	login-or-service-token	domain-operation:business-knowledge.read
 POST /internal/panel/business-knowledge/record	login-or-service-token	domain-operation:business-knowledge.read

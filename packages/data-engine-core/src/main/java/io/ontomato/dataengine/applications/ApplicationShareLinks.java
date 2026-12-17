@@ -9,6 +9,7 @@ import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.AuditLogDao;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
@@ -19,6 +20,7 @@ import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.util.ApiKeyRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
@@ -28,9 +30,13 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,6 +46,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @RequiredArgsConstructor
 public class ApplicationShareLinks {
+    public static final String TYPE = "platform:ApplicationShareLink";
     public static final String HEADER = "X-Ontomato-Share";
     private static final int REQUESTS_PER_MINUTE = 600;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -48,6 +55,7 @@ public class ApplicationShareLinks {
     private final ApplicationCatalog catalog;
     private final AuditLogDao audit;
     private final DomainMembershipSvc memberships;
+    private final MemberSubjectDirectory members;
     private final UserSvc users;
     private final SaTokenIdentityService identity;
     private final AuthorizationSubjects subjects;
@@ -99,11 +107,57 @@ public class ApplicationShareLinks {
         return new Options(true, eligible, page < candidates.getTotalPages());
     }
 
-    public List<Link> list(HttpServletRequest request, boolean domain, int page, int size) {
+    public Supplier<JSONObject> prepareManagementList(HttpServletRequest request, Map<String, Object> parameters, Locale locale) {
         var creator = currentCreator(request);
-        if (domain) requireAdministrator(creator);
-        requirePage(page, size);
-        return links.list(creator.getDomainId(), domain ? null : creator.getId(), page, size);
+        var scope = parameters.getOrDefault("scope", "mine");
+        if ("domain".equals(scope)) requireAdministrator(creator);
+        else if (!"mine".equals(scope)) throw ApplicationCatalog.bad("Invalid share link scope");
+
+        var cursor = parameters.getOrDefault("cursor", "0");
+        if (!(cursor instanceof String offset) || !offset.matches("[0-9]{1,12}"))
+            throw ApplicationCatalog.bad("Invalid share link cursor");
+        var size = parameters.getOrDefault("size", 50);
+        if (!(size instanceof Integer limit) || limit < 1 || limit > 100)
+            throw ApplicationCatalog.bad("Invalid share link page size");
+
+        return () -> managementList(creator.getDomainId(), "mine".equals(scope) ? creator.getId() : null,
+                Long.parseLong(offset), limit, locale);
+    }
+
+    private JSONObject managementList(String domainId, String creatorId, long offset, int size, Locale locale) {
+        var page = links.list(domainId, creatorId, offset, size + 1);
+        var copy = PanelOperationBundles.bundle("application_share_links", locale);
+        var fieldLabels = new JSONObject();
+        for (String field : List.of("applicationName", "startAddress", "executionMember", "creator", "expiresAt",
+                "status", "accessCount", "lastAccessAt")) {
+            fieldLabels.put(field, copy.getString(field));
+        }
+
+        var visible = page.stream().limit(size).toList();
+        var appIds = visible.stream().map(Link::applicationId).collect(Collectors.toSet());
+        var names = catalog.namesInDomain(domainId, appIds, locale);
+        var memberIds = visible.stream().flatMap(link -> Stream.of(link.executionUserId(), link.creatorId()))
+                .collect(Collectors.toSet());
+        var memberNames = members.displayNamesInDomain(domainId, memberIds);
+        long now = System.currentTimeMillis();
+        var rows = visible.stream().map(link -> {
+            String applicationName = names.getOrDefault(link.applicationId(), link.applicationId());
+            String executionMember = memberNames.getOrDefault(link.executionUserId(), link.executionUserId());
+            String creator = memberNames.getOrDefault(link.creatorId(), link.creatorId());
+            String status = link.revokedAt() != null ? "revoked"
+                    : link.expiresAt() != null && link.expiresAt() <= now ? "expired" : "active";
+            var fields = JSONObject.of("applicationName", applicationName, "startAddress", link.startAddress(),
+                    "executionMember", executionMember, "creator", creator, "expiresAt", link.expiresAt(),
+                    "status", status, "accessCount", link.accessCount(), "lastAccessAt", link.lastAccessAt());
+            var valueLabels = JSONObject.of("status", copy.getString(status));
+            if (link.expiresAt() == null) valueLabels.put("expiresAt", copy.getString("permanent"));
+            return JSONObject.of("className", TYPE, "primaryKey", link.id(),
+                    "label", applicationName, "fields", fields, "valueLabels", valueLabels);
+        }).toList();
+        boolean hasMore = page.size() > size;
+        var result = JSONObject.of("rows", rows, "fieldLabels", fieldLabels, "hasMore", hasMore);
+        if (hasMore) result.put("nextCursor", Long.toString(offset + size));
+        return result;
     }
 
     @Transactional
@@ -149,7 +203,11 @@ public class ApplicationShareLinks {
     }
 
     private User currentCreator(HttpServletRequest request) {
-        if (request.getHeader(HEADER) != null || !identity.isInteractiveLogin())
+        if (request.getHeader(HEADER) != null
+                || request.getHeader(OntologyAgentAccess.AGENT_EXECUTION_HEADER) != null
+                || request.getHeader(AgentExecutionScope.CALLER_HEADER) != null
+                || request.getAttribute(QueryGrantService.ATTRIBUTE) != null
+                || !identity.isInteractiveLogin())
             throw new PlatformRefusalException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "A signed-in domain member is required");
         var user = identity.verifyWorkbenchPanelViewer();
         if (user == null || user.getDomainId() == null) throw unavailable();
