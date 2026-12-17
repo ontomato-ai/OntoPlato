@@ -1,0 +1,379 @@
+{
+  "manifest": {
+    "state": {
+      "scope": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "mine",
+        "deepLink": true
+      }
+    },
+    "members": {
+      "mineLinks": {
+        "component": "ObjectList",
+        "type": "platform:ApplicationShareLink",
+        "data": {
+          "rows": {
+            "read": "list",
+            "params": {
+              "scope": {
+                "literal": "mine"
+              }
+            }
+          }
+        },
+        "operations": {
+          "revoke": {
+            "operation": "applicationShareLink.revoke",
+            "params": {
+              "id": {
+                "row": "primaryKey"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "pageSize": 20,
+          "emptyText": "list.emptyMine",
+          "noMatchText": "list.emptyMine",
+          "columns": [
+            {
+              "key": "applicationName",
+              "labelKey": "col.application",
+              "minWidth": 160
+            },
+            {
+              "key": "startAddress",
+              "labelKey": "col.startAddress",
+              "minWidth": 180
+            },
+            {
+              "key": "executionMember",
+              "labelKey": "col.executionMember",
+              "width": 140
+            },
+            {
+              "key": "expiresAt",
+              "labelKey": "col.expiresAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            },
+            {
+              "key": "status",
+              "labelKey": "col.status",
+              "kind": "tag",
+              "width": 110
+            },
+            {
+              "key": "accessCount",
+              "labelKey": "col.accessCount",
+              "kind": "number",
+              "width": 110
+            },
+            {
+              "key": "lastAccessAt",
+              "labelKey": "col.lastAccessAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            }
+          ],
+          "rowActions": {
+            "labelKey": "col.actions",
+            "maxVisible": 1,
+            "width": 100,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "revoke",
+                "labelKey": "action.revoke",
+                "tone": "danger",
+                "when": {
+                  "field": "status",
+                  "equals": "active"
+                }
+              }
+            ]
+          }
+        },
+        "name": "My share links",
+        "description": "Application share links created by the signed-in member in the current domain",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000001"
+      },
+      "domainLinks": {
+        "component": "ObjectList",
+        "type": "platform:ApplicationShareLink",
+        "data": {
+          "rows": {
+            "read": "list",
+            "params": {
+              "scope": {
+                "literal": "domain"
+              }
+            }
+          }
+        },
+        "operations": {
+          "revoke": {
+            "operation": "applicationShareLink.revoke",
+            "params": {
+              "id": {
+                "row": "primaryKey"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "pageSize": 20,
+          "emptyText": "list.emptyDomain",
+          "noMatchText": "list.emptyDomain",
+          "columns": [
+            {
+              "key": "applicationName",
+              "labelKey": "col.application",
+              "minWidth": 160
+            },
+            {
+              "key": "startAddress",
+              "labelKey": "col.startAddress",
+              "minWidth": 180
+            },
+            {
+              "key": "executionMember",
+              "labelKey": "col.executionMember",
+              "width": 140
+            },
+            {
+              "key": "creator",
+              "labelKey": "col.creator",
+              "width": 140
+            },
+            {
+              "key": "expiresAt",
+              "labelKey": "col.expiresAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            },
+            {
+              "key": "status",
+              "labelKey": "col.status",
+              "kind": "tag",
+              "width": 110
+            },
+            {
+              "key": "accessCount",
+              "labelKey": "col.accessCount",
+              "kind": "number",
+              "width": 110
+            },
+            {
+              "key": "lastAccessAt",
+              "labelKey": "col.lastAccessAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            }
+          ],
+          "rowActions": {
+            "labelKey": "col.actions",
+            "maxVisible": 1,
+            "width": 100,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "revoke",
+                "labelKey": "action.revoke",
+                "tone": "danger",
+                "when": {
+                  "field": "status",
+                  "equals": "active"
+                }
+              }
+            ]
+          }
+        },
+        "name": "All domain share links",
+        "description": "All application share links in the current domain, visible only to effective domain administrators",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000002"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.name": "My shares",
+        "panel.description": "Manage sign-in-free application share links in this domain",
+        "scope.label": "Share link scope",
+        "scope.mine": "My shares",
+        "scope.domain": "All in domain",
+        "action.refresh": "Refresh",
+        "action.revoke": "Revoke",
+        "col.application": "Application",
+        "col.startAddress": "Starting page",
+        "col.executionMember": "Viewing identity",
+        "col.creator": "Created by",
+        "col.expiresAt": "Expires",
+        "col.status": "Status",
+        "col.accessCount": "Visits",
+        "col.lastAccessAt": "Last visited",
+        "col.actions": "Actions",
+        "list.emptyMine": "You have not created any share links yet",
+        "list.emptyDomain": "No share links in this domain yet"
+      },
+      "zh-CN": {
+        "panel.name": "我的分享",
+        "panel.description": "查看并撤销当前域的应用免登录分享链接",
+        "scope.label": "分享链接范围",
+        "scope.mine": "我的分享",
+        "scope.domain": "本域全部",
+        "action.refresh": "刷新",
+        "action.revoke": "撤销",
+        "col.application": "应用",
+        "col.startAddress": "起始页",
+        "col.executionMember": "执行成员",
+        "col.creator": "创建人",
+        "col.expiresAt": "有效期",
+        "col.status": "状态",
+        "col.accessCount": "访问次数",
+        "col.lastAccessAt": "最后访问",
+        "col.actions": "操作",
+        "list.emptyMine": "暂无你创建的分享链接",
+        "list.emptyDomain": "本域暂无分享链接"
+      },
+      "zh-TW": {
+        "panel.name": "我的分享",
+        "panel.description": "檢視並撤銷目前域的應用免登入分享連結",
+        "scope.label": "分享連結範圍",
+        "scope.mine": "我的分享",
+        "scope.domain": "本域全部",
+        "action.refresh": "重新整理",
+        "action.revoke": "撤銷",
+        "col.application": "應用",
+        "col.startAddress": "起始頁",
+        "col.executionMember": "執行成員",
+        "col.creator": "建立者",
+        "col.expiresAt": "有效期限",
+        "col.status": "狀態",
+        "col.accessCount": "存取次數",
+        "col.lastAccessAt": "最後存取",
+        "col.actions": "操作",
+        "list.emptyMine": "尚無你建立的分享連結",
+        "list.emptyDomain": "本域尚無分享連結"
+      },
+      "ja": {
+        "panel.name": "マイ共有",
+        "panel.description": "このドメインのサインイン不要なアプリ共有リンクを管理します",
+        "scope.label": "共有リンクの範囲",
+        "scope.mine": "マイ共有",
+        "scope.domain": "ドメイン全体",
+        "action.refresh": "更新",
+        "action.revoke": "失効",
+        "col.application": "アプリケーション",
+        "col.startAddress": "開始ページ",
+        "col.executionMember": "実行メンバー",
+        "col.creator": "作成者",
+        "col.expiresAt": "有効期限",
+        "col.status": "状態",
+        "col.accessCount": "アクセス数",
+        "col.lastAccessAt": "最終アクセス",
+        "col.actions": "操作",
+        "list.emptyMine": "作成した共有リンクはまだありません",
+        "list.emptyDomain": "このドメインに共有リンクはまだありません"
+      },
+      "de": {
+        "panel.name": "Meine Freigaben",
+        "panel.description": "Anmeldefreie Anwendungs-Freigabelinks in dieser Domäne verwalten",
+        "scope.label": "Freigabelink-Bereich",
+        "scope.mine": "Meine Freigaben",
+        "scope.domain": "Alle in dieser Domäne",
+        "action.refresh": "Aktualisieren",
+        "action.revoke": "Widerrufen",
+        "col.application": "Anwendung",
+        "col.startAddress": "Startseite",
+        "col.executionMember": "Ausführendes Mitglied",
+        "col.creator": "Erstellt von",
+        "col.expiresAt": "Läuft ab",
+        "col.status": "Status",
+        "col.accessCount": "Aufrufe",
+        "col.lastAccessAt": "Letzter Aufruf",
+        "col.actions": "Aktionen",
+        "list.emptyMine": "Sie haben noch keine Freigabelinks erstellt",
+        "list.emptyDomain": "Noch keine Freigabelinks in dieser Domäne"
+      },
+      "fr": {
+        "panel.name": "Mes partages",
+        "panel.description": "Gérer les liens de partage d'application sans connexion dans ce domaine",
+        "scope.label": "Portée des liens de partage",
+        "scope.mine": "Mes partages",
+        "scope.domain": "Tout le domaine",
+        "action.refresh": "Actualiser",
+        "action.revoke": "Révoquer",
+        "col.application": "Application",
+        "col.startAddress": "Page de départ",
+        "col.executionMember": "Membre d'exécution",
+        "col.creator": "Créé par",
+        "col.expiresAt": "Expiration",
+        "col.status": "Statut",
+        "col.accessCount": "Visites",
+        "col.lastAccessAt": "Dernière visite",
+        "col.actions": "Actions",
+        "list.emptyMine": "Vous n'avez encore créé aucun lien de partage",
+        "list.emptyDomain": "Aucun lien de partage dans ce domaine"
+      },
+      "it": {
+        "panel.name": "Le mie condivisioni",
+        "panel.description": "Gestisci i link di condivisione delle applicazioni senza accesso in questo dominio",
+        "scope.label": "Ambito dei link di condivisione",
+        "scope.mine": "Le mie condivisioni",
+        "scope.domain": "Tutto il dominio",
+        "action.refresh": "Aggiorna",
+        "action.revoke": "Revoca",
+        "col.application": "Applicazione",
+        "col.startAddress": "Pagina iniziale",
+        "col.executionMember": "Membro di esecuzione",
+        "col.creator": "Creato da",
+        "col.expiresAt": "Scadenza",
+        "col.status": "Stato",
+        "col.accessCount": "Visite",
+        "col.lastAccessAt": "Ultima visita",
+        "col.actions": "Azioni",
+        "list.emptyMine": "Non hai ancora creato alcun link di condivisione",
+        "list.emptyDomain": "Nessun link di condivisione in questo dominio"
+      },
+      "ar": {
+        "panel.name": "مشاركاتي",
+        "panel.description": "إدارة روابط مشاركة التطبيقات دون تسجيل دخول في هذا المجال",
+        "scope.label": "نطاق روابط المشاركة",
+        "scope.mine": "مشاركاتي",
+        "scope.domain": "الكل في المجال",
+        "action.refresh": "تحديث",
+        "action.revoke": "إلغاء",
+        "col.application": "التطبيق",
+        "col.startAddress": "صفحة البداية",
+        "col.executionMember": "عضو التنفيذ",
+        "col.creator": "المنشئ",
+        "col.expiresAt": "تاريخ الانتهاء",
+        "col.status": "الحالة",
+        "col.accessCount": "عدد الزيارات",
+        "col.lastAccessAt": "آخر زيارة",
+        "col.actions": "الإجراءات",
+        "list.emptyMine": "لم تنشئ أي روابط مشاركة بعد",
+        "list.emptyDomain": "لا توجد روابط مشاركة في هذا المجال بعد"
+      }
+    }
+  }
+}

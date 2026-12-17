@@ -1480,6 +1480,7 @@ export default {
       "feedbackRecord": "Feedback",
       "opsKnowledge": "Operations knowledge",
       "serviceLog": "Service log",
+      "applicationShareLink": "Application share link",
       "turnEvidence": "Turn evidence",
       "autotestCaseSet": "Test case set",
       "autotestRun": "Autotest run",
@@ -1672,6 +1673,7 @@ export default {
   },
   "share": {
     "action": "Share",
+    "myShares": "My shares",
     "dialogTitle": "Share application",
     "identityLabel": "View as",
     "identitySelf": "Myself",

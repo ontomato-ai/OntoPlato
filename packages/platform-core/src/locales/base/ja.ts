@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "サービスログ",
+      "applicationShareLink": "アプリ共有リンク",
     },
   },
   "platform": {
@@ -1238,6 +1239,7 @@ export default {
   },
   "share": {
     "action": "共有",
+    "myShares": "マイ共有",
     "dialogTitle": "アプリを共有",
     "identityLabel": "閲覧権限",
     "identitySelf": "自分",

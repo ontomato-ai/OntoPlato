@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "服务日志",
+      "applicationShareLink": "应用分享链接",
     },
   },
   "platform": {
@@ -1238,6 +1239,7 @@ export default {
   },
   "share": {
     "action": "分享",
+    "myShares": "我的分享",
     "dialogTitle": "分享应用",
     "identityLabel": "访问身份",
     "identitySelf": "本人",

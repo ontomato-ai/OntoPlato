@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "Log di servizio",
+      "applicationShareLink": "Link di condivisione applicazione",
     },
   },
   "platform": {
@@ -1238,6 +1239,7 @@ export default {
   },
   "share": {
     "action": "Condividi",
+    "myShares": "Le mie condivisioni",
     "dialogTitle": "Condividi applicazione",
     "identityLabel": "Visualizza come",
     "identitySelf": "Me stesso",

@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "سجل الخدمة",
+      "applicationShareLink": "رابط مشاركة التطبيق",
     },
   },
   "platform": {
@@ -1238,6 +1239,7 @@ export default {
   },
   "share": {
     "action": "مشاركة",
+    "myShares": "مشاركاتي",
     "dialogTitle": "مشاركة التطبيق",
     "identityLabel": "العرض بصلاحيات",
     "identitySelf": "نفسي",
