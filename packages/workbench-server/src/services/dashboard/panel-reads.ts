@@ -32,7 +32,10 @@ import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { favoriteTargetKey, readFavoriteKeySet } from "../platform-home/service";
 import { requireChartReadRegistration } from "../product-panels/chart-sources";
-import { localReadRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
+import {
+  localReadRegistration, ownerReadRegistration, RegisteredDataReadFailure,
+  type RegisteredDataReadContext, type RegisteredDataReadRegistration,
+} from "../product-panels/registered-data-read";
 import { getOwnedDashboard } from "./access";
 import { tForLocale as dashboardOperationText } from "../../i18n";
 import { createDashboardCardReadSource } from "./chart-sources";
@@ -399,6 +402,34 @@ function chartSourceRegistration(projection: ProductProjection, primaryKey: stri
     : undefined;
 }
 
+/** Read a source card only through its published projection in a share context. */
+async function readChartSource<T>(
+  { owner, projection, selection, shared }: RegisteredDataReadContext,
+  readRegistered: (primaryKey: string, registration: ReturnType<typeof requireChartReadRegistration>) => Promise<T>,
+  readOwned: (primaryKey: string) => Promise<T>,
+) {
+  const primaryKey = selection.primaryKey!;
+  if (!shared) {
+    const registration = chartSourceRegistration(projection, primaryKey);
+    return {
+      value: await (registration ? readRegistered(primaryKey, registration) : readOwned(primaryKey)),
+      registered: registration !== undefined,
+    };
+  }
+  try {
+    const registration = requireChartReadRegistration(projection, primaryKey, owner.domainId);
+    const facts = metricSourceFacts.parse(await shared.readFact({
+      type: METRIC_VIEW, name: "describe", parameters: { primaryKey: registration.metricId },
+    }));
+    if (facts.status !== "available") throw new HttpError(404, "Chart metric unavailable");
+    return { value: await readRegistered(primaryKey, registration), registered: true };
+  } catch (error) {
+    if (error instanceof HttpError && [400, 403, 404, 409].includes(error.status))
+      throw new RegisteredDataReadFailure({ status: "forbidden", reason: "The chart is unavailable on shared links" });
+    throw error;
+  }
+}
+
 export function createDashboardCardOwnerReadAdapter(owner: ProductOwner, viewer: AssistantCredentials) {
   const { userId, domainId } = owner;
   const { locale } = viewer;
@@ -433,25 +464,19 @@ export const dashboardDataReadRegistrations: RegisteredDataReadRegistration[] = 
   localReadRegistration(DASHBOARD, "cards", {
     read: (owner, _ranges, _facts, credentials, primaryKey) => createDashboardReadAdapter(owner, credentials).cards(primaryKey!),
   }),
-  ownerReadRegistration(DASHBOARD_CARD, "chartTemplate", async ({ owner, projection, selection }) => {
-    const primaryKey = selection.primaryKey!;
-    const source = createDashboardCardReadSource(owner);
-    const registration = chartSourceRegistration(projection, primaryKey);
-    const template = registration
-      ? await source.chartTemplate(primaryKey, registration)
-      : await source.ownedChartTemplate(primaryKey);
-    return { present: () => template };
+  ownerReadRegistration(DASHBOARD_CARD, "chartTemplate", async context => {
+    const source = createDashboardCardReadSource(context.owner);
+    const { value } = await readChartSource(context, source.chartTemplate, source.ownedChartTemplate);
+    return { present: () => value };
   }),
-  ownerReadRegistration(DASHBOARD_CARD, "result", async ({ owner, projection, selection, params }) => {
-    const primaryKey = selection.primaryKey!;
-    const source = createDashboardCardReadSource(owner);
-    const registration = chartSourceRegistration(projection, primaryKey);
-    const parameters = runtimeJsonObjectSchema.parse(params);
-    const card = await (registration ? source.registeredCard(primaryKey, registration) : source.ownedCard(primaryKey));
+  ownerReadRegistration(DASHBOARD_CARD, "result", async context => {
+    const source = createDashboardCardReadSource(context.owner);
+    const parameters = runtimeJsonObjectSchema.parse(context.params);
+    const { value: card, registered } = await readChartSource(context, source.registeredCard, source.ownedCard);
     return {
       call: metricCall({ metricId: card.query.metricId, parameters: dashboardCardMetricParameters(card.query.parameters, parameters) }),
       present(payload) {
-        if (!registration) requireMatchingOutput(card, dashboardMetricOutputSchema.parse(payload));
+        if (!registered) requireMatchingOutput(card, dashboardMetricOutputSchema.parse(payload));
         return payload;
       },
     };

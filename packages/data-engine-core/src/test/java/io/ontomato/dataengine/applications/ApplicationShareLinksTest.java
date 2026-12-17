@@ -104,6 +104,12 @@ class ApplicationShareLinksTest {
             assertFalse(limit.permits(new PublishedObjectRead(kind, Verb.VIEW)));
             assertFalse(limit.permits(new PublishedObjectRead(kind, Verb.EDIT)));
         }
+        var metric = new ObjectTarget("domain", Kind.METRIC, "metric-id");
+        var published = new OwnerFacts("author", DefinitionState.PUBLISHED);
+        assertTrue(limit.permits(new ObjectAccess(metric, Verb.USE, published)));
+        assertFalse(limit.permits(new ObjectAccess(metric, Verb.VIEW, published)));
+        assertFalse(limit.permits(new ObjectAccess(metric, Verb.USE, new OwnerFacts("author", DefinitionState.DRAFT))));
+        assertFalse(limit.permits(new PublishedObjectRead(Kind.METRIC, Verb.USE)));
         assertFalse(limit.permits(new PublishedObjectRead(Kind.AGENT, Verb.USE)));
         assertFalse(limit.permits(new Management("trigger.lifecycle.change")));
         assertFalse(limit.permits(new Action(new ObjectTarget("domain", Kind.ACTION, "action"), null, null, null)));

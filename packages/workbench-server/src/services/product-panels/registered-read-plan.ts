@@ -98,10 +98,10 @@ function planOwnerDataRead(
 /** Build the execution plan only after the entry owner has authenticated this request and returned its facts. */
 export async function prepareRegisteredDataReads(
   credentials: AssistantCredentials, reads: readonly ProductPanelReadRequest[],
-  { location, owner, admitDataRead, placementPolicy, includeRowOperations = true }: {
+  { location, owner, shared = false, placementPolicy, includeRowOperations = true }: {
     location?: RegisteredReadLocation;
     owner?: ProductOwner;
-    admitDataRead?: (declaration: PlatformReadDeclaration) => void;
+    shared?: boolean;
     includeRowOperations?: boolean;
     placementPolicy?: PanelPlacementPolicy;
   } = {},
@@ -153,6 +153,7 @@ export async function prepareRegisteredDataReads(
         previewScope = stableJson([source, panelId, resolved.projection.id]);
       }
     } catch (error) {
+      if (shared && error instanceof HttpError && error.status === 401) throw error;
       return { ok: false as const, result: preparationFailure(error, direct), ...(direct ? {} : { read: path() }) };
     }
     try {
@@ -168,9 +169,8 @@ export async function prepareRegisteredDataReads(
         };
       }
       const prepared = await prepareProjectionDataRead(credentials, placement, request.dataName, resolved.inputs,
-        request.runtimeParams, "component" in resolved ? resolved.component : undefined);
+        request.runtimeParams, "component" in resolved ? resolved.component : undefined, shared);
       const { selection, params, inputs, declaration } = prepared;
-      admitDataRead?.(declaration);
       await resolveStagedReadParameters(viewer, credentials, request, placement, declaration, params);
       const registration = registrationFor(selection);
       const resultShape = platformReadResultShapes.get(declaration.result);
@@ -195,6 +195,12 @@ export async function prepareRegisteredDataReads(
       const application = "entryApplication" in resolved ? resolved.entryApplication : entryApplication;
       const readContext: RegisteredDataReadContext = {
         owner: viewer, credentials, selection, params, inputs,
+        ...(shared && { shared: {
+          async readFact(call) {
+            const batch = await readViaJava(viewer, [{ ...admittedPath, ...javaReadItem({ call }) }], credentials);
+            return readyPayload(batch.results[0]).payload;
+          },
+        } }),
         entryApplication: application,
         projection: placement.projection, ...(location && { location }),
         // This cache belongs to one viewer and execution identity; scope the owner's key to its admitted placement.
@@ -208,6 +214,9 @@ export async function prepareRegisteredDataReads(
         rows: rows && { ...rows, rowType: rowFallbackClassName(placement.projection, request.dataName, declaration) },
       };
     } catch (error) {
+      if (shared && error instanceof HttpError && error.status === 401) throw error;
+      if (shared && error instanceof RegisteredDataReadFailure)
+        return { ok: false as const, result: error.response };
       // A path error must not disclose a definition that the reader cannot use.
       return { ok: false as const, result: preparationFailure(error), ...(direct ? {} : { read: path() }) };
     }

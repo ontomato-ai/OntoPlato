@@ -198,10 +198,7 @@ export function createApplicationShareRouter(parseBody: RequestHandler) {
       options: {
         includeRowOperations: false,
         placementPolicy,
-        admitDataRead() {
-          // A read owner must explicitly authorize this context before the shared route can dispatch the read.
-          throw new HttpError(403, "The read is unavailable on shared links", "SHARED_READ_FORBIDDEN");
-        },
+        shared: true,
       },
     };
   }));

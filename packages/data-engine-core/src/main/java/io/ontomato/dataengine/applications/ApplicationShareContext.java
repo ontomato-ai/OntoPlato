@@ -25,7 +25,8 @@ public record ApplicationShareContext(String applicationId, User user, SubjectCo
                 case Entry entry -> domainId.equals(entry.target().domainId()) && entryIds.contains(entry.target().id());
                 case PublishedObjectRead read -> PRODUCTS.contains(read.kind()) && read.verb() == Verb.USE;
                 case ObjectAccess access -> domainId.equals(access.target().domainId())
-                        && PRODUCTS.contains(access.target().kind()) && access.verb() == Verb.USE
+                        && (PRODUCTS.contains(access.target().kind()) || access.target().kind() == Kind.METRIC)
+                        && access.verb() == Verb.USE
                         && access.ownerFacts().state() == DefinitionState.PUBLISHED;
                 case Data ignored -> true;
                 case Management ignored -> false;

@@ -126,8 +126,8 @@ export function createProductPanelReadRouter(authenticate: RequestHandler, forma
         closers.delete(index);
         send({ kind: "status", index, response });
       };
-      const open = async () => {
-        const { prepared, admissions } = await admitted();
+      const open = async (initial: Awaited<ReturnType<typeof admitted>> | undefined) => {
+        const { prepared, admissions } = initial ?? await admitted();
         await Promise.all(admissions.map(async (admission, index) => {
           if (admission.status !== "ready") {
             send({ kind: "status", index, response: admission });
@@ -254,6 +254,7 @@ export function createProductPanelReadRouter(authenticate: RequestHandler, forma
           rechecking = false;
         });
       };
+      const initial = access ? await admitted() : undefined;
       const lifecycle = openSseResponse(res, {
         intervalMs: 15000,
         cacheControl: access?.cacheControl,
@@ -265,7 +266,7 @@ export function createProductPanelReadRouter(authenticate: RequestHandler, forma
           pending.clear();
         },
       });
-      await open();
+      await open(initial);
     };
     const run = () => start().catch(next);
     if (scopedRequest) scopedAccess(req, res, error => error ? next(error) : run());
