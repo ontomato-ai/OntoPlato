@@ -1,6 +1,6 @@
 # OntoPlato Agent Skills
 
-This directory is the single canonical source of OntoPlato's 23 official Agent Skills, maintained with strict Chinese (`skills/zh/`) and English (`skills/en/`) parity. Both the platform runtime (`workbench-server`) and external Agent Skills clients consume this same tree.
+This directory is the single canonical source of OntoPlato's official Agent Skills, maintained with strict Chinese (`skills/zh/`) and English (`skills/en/`) parity. Both the platform runtime (`workbench-server`) and external Agent Skills clients consume this same tree.
 
 ## Installing Skills
 
@@ -35,7 +35,7 @@ npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --sk
 
 Installed skills follow the OntoPlato instance they connect to, so updating the server is enough. Each time a skill script connects with credentials (`ONTOMATO_API_KEY`, `ONTOMATO_TK`, or `application.yml`), it compares every built-in skill installed beside it with the instance's copy (`GET /api/platform-skills`) and replaces each one that differs as a whole package, keeping that skill's own `application.yml`. Skills that are not installed are not added. When the skill running the command was replaced, the command stops and asks the Agent to read its `SKILL.md` again and rerun. Platform-hosted runs, skills inside a source checkout of this repository, and instances without that endpoint are left alone. Keep each skill in a directory named after its ID (for example `ontoplato-query`) so it can be matched.
 
-## Skill Catalog (23 Official Skills)
+## Skill Catalog
 
 | Skill ID | Chinese Title | English Title | Layer / Purpose | Host Callbacks / Scope (`ontoplato.json`) |
 | --- | --- | --- | --- | --- |
@@ -45,6 +45,7 @@ Installed skills follow the OntoPlato instance they connect to, so updating the 
 | `ontoplato-chart` | 图表制作 | OntoPlato Chart | Generate `.chart.json` charts, WGS-84 point maps, and China province choropleths | — |
 | `ontoplato-report` | 分析报告 | OntoPlato Report | Produce evidence-based Markdown reports and on-demand PPTX decks | — |
 | `ontoplato-feedback` | 产品反馈 | Product Feedback | Organize and anonymously submit product issues or feature requests after user confirmation | — |
+| `ontoplato-product-guide` | 产品说明 | Product guide | Answer product capability, usage, deployment, configuration, and release-note questions from bundled docs | — |
 | `ontoplato-knowledge-submit` | 知识提交 | OntoPlato Knowledge Submit | Submit user-confirmed business scope as pending business knowledge | `callbacks: ["knowledge-submit"]`, `selectionScope: "all"` |
 | `ontoplato-knowledge-governance` | 知识治理 | OntoPlato Knowledge Governance | Audit ontology/knowledge, extract source-backed knowledge, and track work records | `callbacks: ["governance"]`, `selectionScope: "all"` |
 | `ontoplato-model-builder` | 本体建模 | OntoPlato Model Builder | Connect data sources, build/update ontomap definitions, and import business/vector data | — |
@@ -66,7 +67,7 @@ Installed skills follow the OntoPlato instance they connect to, so updating the 
 
 ## Maintenance and Parity Checks
 
-All bundled scripts (`scripts/*.mjs`), mirrored language-neutral assets (`ontoplato.json`, `application.yml`, template assets), and contract references are built from `packages/skill-scripts/`:
+All bundled scripts (`scripts/*.mjs`), mirrored language-neutral assets (`ontoplato.json`, `application.yml`, template assets), contract references, and bundled product documentation (`ontoplato-product-guide/references/docs/`, generated from `docs/{zh,en}/`) are built from `packages/skill-scripts/`:
 
 ```bash
 # Rebuild all git-tracked scripts and mirrored assets (skipping heavy report binaries)
