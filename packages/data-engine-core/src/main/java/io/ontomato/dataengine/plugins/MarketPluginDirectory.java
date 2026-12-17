@@ -111,7 +111,16 @@ public final class MarketPluginDirectory {
             boolean restartRequired) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record PluginIssue(String code, String message, String reference, String resolution) {}
+    public record PluginIssue(
+            String code,
+            String message,
+            String reference,
+            String resolution,
+            Map<String, String> params) {
+        public PluginIssue(String code, String message, String reference, String resolution) {
+            this(code, message, reference, resolution, null);
+        }
+    }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record AdoptableDirectory(

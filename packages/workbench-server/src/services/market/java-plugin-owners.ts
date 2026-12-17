@@ -10,6 +10,7 @@ import {
   javaIdentityPluginUninstallPreflightSchema,
   javaPluginAdoptableResponseSchema,
   javaPluginAdoptPreflightResultSchema,
+  javaPluginIssueSchema,
   type JavaPluginAdoptableDirectory,
   type JavaPluginIssue,
   type JavaPluginRuntimeStatus,
@@ -62,12 +63,166 @@ interface PreparedDataAdapterInstall {
   providerTypes: readonly string[];
 }
 
-function toMarketIssue(issue: JavaPluginIssue): MarketIssue {
+interface IssueLocalizationContext {
+  kind?: JavaPluginMarketKind;
+  pluginId?: string;
+  operation?: "install" | "upgrade" | "uninstall" | "adopt";
+}
+
+function parseAdapterTypeFromMessage(message: string): string | undefined {
+  const match = /adapter type '([^']+)'/u.exec(message);
+  return match?.[1];
+}
+
+function parseMultiLabelFromMessage(message: string): string | undefined {
+  const match = /multi-source data source '[^']+' \(([^)]+)\)/u.exec(message);
+  return match?.[1];
+}
+
+function localizeJavaPluginIssue(
+  issue: JavaPluginIssue,
+  locale?: string,
+  context: IssueLocalizationContext = {},
+): { message: string; resolution?: string } {
+  const params = issue.params ?? undefined;
+  const ref = issue.reference ?? undefined;
+
+  if (issue.code === "DATA_ADAPTER_IN_USE") {
+    const settingsPath = marketText(locale, "dataAdapterSettingsPath");
+    const isUpgrade = (params?.operation ?? context.operation) === "upgrade";
+    let mode = params?.mode;
+    let domainId = params?.domainId;
+    let sourceId = params?.sourceId;
+    if (!mode && ref) {
+      const multiIndex = ref.indexOf("/multi/");
+      if (multiIndex > 0) {
+        mode = "multi";
+        domainId ??= ref.slice(0, multiIndex);
+        sourceId ??= ref.slice(multiIndex + "/multi/".length);
+      } else if (ref.endsWith("/single")) {
+        mode = "single";
+        domainId ??= ref.slice(0, -"/single".length);
+      }
+    }
+    const adapterType = params?.adapterType ?? parseAdapterTypeFromMessage(issue.message) ?? context.pluginId;
+    if (mode === "multi" && domainId && sourceId && adapterType) {
+      const sourceLabel = params?.sourceLabel ?? parseMultiLabelFromMessage(issue.message);
+      const source = sourceLabel ? `${sourceId} (${sourceLabel})` : sourceId;
+      return {
+        message: marketText(locale, "dataAdapterInUseMulti", { domainId, source, adapterType }),
+        resolution: marketText(
+          locale,
+          isUpgrade ? "dataAdapterInUseMultiUpgradeResolution" : "dataAdapterInUseMultiUninstallResolution",
+          { domainId, sourceId, adapterType, settingsPath },
+        ),
+      };
+    }
+    if (mode === "single" && domainId && adapterType) {
+      return {
+        message: marketText(locale, "dataAdapterInUseSingle", { domainId, adapterType }),
+        resolution: marketText(
+          locale,
+          isUpgrade ? "dataAdapterInUseSingleUpgradeResolution" : "dataAdapterInUseSingleUninstallResolution",
+          { domainId, adapterType, settingsPath },
+        ),
+      };
+    }
+  }
+
+  if (issue.code === "IDENTITY_PLUGIN_IN_USE") {
+    let capability = params?.capability;
+    let pluginId = params?.pluginId ?? context.pluginId;
+    let callbackPath = params?.callbackPath;
+    if (!capability && ref) {
+      if (ref === "identity-plugins.yaml:password") capability = "password";
+      else if (ref === "identity-plugins.yaml:directory") capability = "directory";
+      else if (ref.startsWith("/sso/identity-plugins/") && ref.endsWith("/callback")) {
+        capability = "redirect";
+        callbackPath ??= ref;
+        pluginId ??= ref.slice("/sso/identity-plugins/".length, -"/callback".length);
+      } else if (ref === "identity-plugins.yaml") {
+        capability = "enabled";
+      }
+    }
+    if (pluginId && capability === "password") {
+      return {
+        message: marketText(locale, "identityPluginInUsePassword", { pluginId }),
+        resolution: marketText(locale, "identityPluginInUsePasswordResolution", { pluginId }),
+      };
+    }
+    if (pluginId && capability === "redirect") {
+      const resolvedCallback = callbackPath ?? `/sso/identity-plugins/${pluginId}/callback`;
+      return {
+        message: marketText(locale, "identityPluginInUseRedirect", { pluginId, callbackPath: resolvedCallback }),
+        resolution: marketText(locale, "identityPluginInUseRedirectResolution", { pluginId }),
+      };
+    }
+    if (pluginId && capability === "directory") {
+      const detailParts: string[] = [];
+      if (params?.cron) detailParts.push(`cron: ${params.cron}`);
+      if (params?.targetDomains) detailParts.push(params.targetDomains);
+      const message = detailParts.length > 0
+        ? marketText(locale, "identityPluginInUseDirectoryDetail", { pluginId, detail: detailParts.join(", ") })
+        : marketText(locale, "identityPluginInUseDirectory", { pluginId });
+      return {
+        message,
+        resolution: marketText(locale, "identityPluginInUseDirectoryResolution", { pluginId }),
+      };
+    }
+    if (pluginId && capability === "enabled") {
+      return {
+        message: marketText(locale, "identityPluginInUseEnabled", { pluginId }),
+        resolution: marketText(locale, "identityPluginInUseEnabledResolution", { pluginId }),
+      };
+    }
+  }
+
+  if (issue.code === "MARKET_DIRECTORY_MODIFIED") {
+    const pluginId = params?.pluginId ?? ref ?? context.pluginId;
+    const kindValue = params?.kind === "identity-plugin" || params?.kind === "data-adapter"
+      ? params.kind : context.kind;
+    if (pluginId && kindValue) {
+      const kind = marketText(locale, kindValue === "identity-plugin" ? "kindIdentityPlugin" : "kindDataAdapter");
+      return {
+        message: marketText(locale, "pluginDirectoryModified", { kind, pluginId }),
+        resolution: marketText(locale, "pluginDirectoryModifiedResolution", { pluginId }),
+      };
+    }
+  }
+
+  if (issue.code === "DATA_ADAPTER_TYPE_CONFLICT") {
+    const adapterType = params?.adapterType ?? ref;
+    if (adapterType && params?.conflictKind === "builtin") {
+      return {
+        message: marketText(locale, "dataAdapterTypeConflictBuiltIn", { adapterType }),
+        ...(issue.resolution ? { resolution: issue.resolution } : {}),
+      };
+    }
+    if (adapterType && params?.conflictKind === "external" && params.otherDir) {
+      return {
+        message: marketText(locale, "dataAdapterTypeConflictExternal", { adapterType, otherDir: params.otherDir }),
+        ...(issue.resolution ? { resolution: issue.resolution } : {}),
+      };
+    }
+  }
+
+  return {
+    message: issue.message,
+    ...(issue.resolution ? { resolution: issue.resolution } : {}),
+  };
+}
+
+function toMarketIssue(
+  issue: JavaPluginIssue,
+  locale?: string,
+  context: IssueLocalizationContext = {},
+): MarketIssue {
+  const localized = localizeJavaPluginIssue(issue, locale, context);
   return {
     code: issue.code,
-    message: issue.message,
+    message: localized.message,
     ...(issue.reference ? { reference: issue.reference } : {}),
-    ...(issue.resolution ? { resolution: issue.resolution } : {}),
+    ...(localized.resolution ? { resolution: localized.resolution } : {}),
   };
 }
 
@@ -90,7 +245,11 @@ function buildPluginMultipart(metadata: unknown, files: ReadonlyMap<string, Uint
   return form;
 }
 
-function mapJavaPluginError(error: unknown): never {
+function mapJavaPluginError(
+  error: unknown,
+  locale?: string,
+  context: IssueLocalizationContext = {},
+): never {
   if (error instanceof BackendResponseError) {
     let parsed: Record<string, unknown> | undefined;
     try {
@@ -102,8 +261,17 @@ function mapJavaPluginError(error: unknown): never {
       // Fall back to BackendResponseError message/code.
     }
     const code = typeof parsed?.code === "string" && parsed.code ? parsed.code : error.code ?? "JAVA_PLUGIN_ERROR";
-    const message = typeof parsed?.message === "string" && parsed.message ? parsed.message : error.message;
-    const details = parsed?.issues ? { issues: parsed.issues } : undefined;
+    const parsedIssues = Array.isArray(parsed?.issues)
+      ? javaPluginIssueSchema.array().safeParse(parsed.issues)
+      : undefined;
+    const localizedIssues = parsedIssues?.success
+      ? parsedIssues.data.map(issue => toMarketIssue(issue, locale, context))
+      : undefined;
+    const rawMessage = typeof parsed?.message === "string" && parsed.message ? parsed.message : error.message;
+    const message = localizedIssues?.[0]?.message ?? rawMessage;
+    const details = localizedIssues
+      ? { issues: localizedIssues }
+      : parsed?.issues ? { issues: parsed.issues } : undefined;
     throw new HttpError(error.status, message, code, details);
   }
   throw error;
@@ -264,12 +432,17 @@ export const identityPluginMarketOwner: MarketOwner = {
       checksum: pack.manifest.checksum,
       replacingInstanceId: previous?.instanceId ?? null,
     }, pack.files);
+    const issueContext: IssueLocalizationContext = {
+      kind: "identity-plugin",
+      pluginId: inspected.pluginId,
+      operation: previous ? "upgrade" : "install",
+    };
     const raw = await postStorage(
       "identity-plugin-market-preflight",
       JAVA_IDENTITY_PLUGIN_MARKET_PATHS.preflight,
       form,
       actor.credentials,
-    ).catch(mapJavaPluginError);
+    ).catch(err => mapJavaPluginError(err, actor.credentials.locale, issueContext));
     const result = javaIdentityPluginPreflightResultSchema.parse(raw);
     const prepared: PreparedIdentityPluginInstall = {
       inspected,
@@ -279,8 +452,8 @@ export const identityPluginMarketOwner: MarketOwner = {
     return {
       prepared,
       candidates: new Map(),
-      issues: result.issues.map(toMarketIssue),
-      impacts: result.impacts.map(toMarketIssue),
+      issues: result.issues.map(issue => toMarketIssue(issue, actor.credentials.locale, issueContext)),
+      impacts: result.impacts.map(issue => toMarketIssue(issue, actor.credentials.locale, issueContext)),
     };
   },
 
@@ -295,12 +468,17 @@ export const identityPluginMarketOwner: MarketOwner = {
       replacing: command.previous !== undefined,
       artifact,
     }, command.package.files);
+    const issueContext: IssueLocalizationContext = {
+      kind: "identity-plugin",
+      pluginId: prepared.inspected.pluginId,
+      operation: command.previous ? "upgrade" : "install",
+    };
     const raw = await postStorage(
       "identity-plugin-market-save",
       JAVA_IDENTITY_PLUGIN_MARKET_PATHS.save,
       form,
       command.actor.credentials,
-    ).catch(mapJavaPluginError);
+    ).catch(err => mapJavaPluginError(err, command.actor.credentials.locale, issueContext));
     const saved = javaIdentitySaveResultSchema.parse(raw);
     const record = fromJavaMarketInstallation(saved.installation);
     return {
@@ -319,28 +497,40 @@ export const identityPluginMarketOwner: MarketOwner = {
 
   async preflightUninstall({ actor, installation }) {
     requireDeploymentScope(actor);
+    const pluginId = installedJavaPluginId(installation);
+    const issueContext: IssueLocalizationContext = {
+      kind: "identity-plugin",
+      pluginId,
+      operation: "uninstall",
+    };
     const raw = await postStorage(
       "identity-plugin-market-uninstall-preflight",
       JAVA_IDENTITY_PLUGIN_MARKET_PATHS.uninstallPreflight,
       { instanceId: installation.instanceId },
       actor.credentials,
-    ).catch(mapJavaPluginError);
+    ).catch(err => mapJavaPluginError(err, actor.credentials.locale, issueContext));
     const parsed = javaIdentityPluginUninstallPreflightSchema.parse(raw);
+    const resolvedContext: IssueLocalizationContext = { ...issueContext, pluginId: parsed.pluginId };
     return {
-      issues: parsed.issues.map(toMarketIssue),
-      impacts: parsed.impacts.map(toMarketIssue),
+      issues: parsed.issues.map(issue => toMarketIssue(issue, actor.credentials.locale, resolvedContext)),
+      impacts: parsed.impacts.map(issue => toMarketIssue(issue, actor.credentials.locale, resolvedContext)),
     };
   },
 
   async uninstall({ actor, installation }) {
     requireDeploymentScope(actor);
     const pluginId = installedJavaPluginId(installation) ?? installation.id;
+    const issueContext: IssueLocalizationContext = {
+      kind: "identity-plugin",
+      pluginId,
+      operation: "uninstall",
+    };
     await postStorage(
       "identity-plugin-market-delete",
       JAVA_IDENTITY_PLUGIN_MARKET_PATHS.delete,
       { instanceId: installation.instanceId },
       actor.credentials,
-    ).catch(mapJavaPluginError);
+    ).catch(err => mapJavaPluginError(err, actor.credentials.locale, issueContext));
     return {
       restartRequired: true,
       guidance: buildPluginUninstallGuidance("identity-plugin", pluginId, actor.credentials.locale),
@@ -363,12 +553,17 @@ export const dataAdapterMarketOwner: MarketOwner = {
       provides: pack.manifest.provides,
       replacingInstanceId: previous?.instanceId ?? null,
     }, pack.files);
+    const issueContext: IssueLocalizationContext = {
+      kind: "data-adapter",
+      pluginId: inspected.pluginId,
+      operation: previous ? "upgrade" : "install",
+    };
     const raw = await postStorage(
       "data-adapter-market-preflight",
       JAVA_DATA_ADAPTER_MARKET_PATHS.preflight,
       form,
       actor.credentials,
-    ).catch(mapJavaPluginError);
+    ).catch(err => mapJavaPluginError(err, actor.credentials.locale, issueContext));
     const result = javaDataAdapterPreflightResultSchema.parse(raw);
     const prepared: PreparedDataAdapterInstall = {
       inspected,
@@ -377,8 +572,8 @@ export const dataAdapterMarketOwner: MarketOwner = {
     return {
       prepared,
       candidates: new Map(),
-      issues: result.issues.map(toMarketIssue),
-      impacts: result.impacts.map(toMarketIssue),
+      issues: result.issues.map(issue => toMarketIssue(issue, actor.credentials.locale, issueContext)),
+      impacts: result.impacts.map(issue => toMarketIssue(issue, actor.credentials.locale, issueContext)),
     };
   },
 
@@ -394,12 +589,17 @@ export const dataAdapterMarketOwner: MarketOwner = {
       replacing: command.previous !== undefined,
       artifact,
     }, command.package.files);
+    const issueContext: IssueLocalizationContext = {
+      kind: "data-adapter",
+      pluginId: prepared.inspected.pluginId,
+      operation: command.previous ? "upgrade" : "install",
+    };
     const raw = await postStorage(
       "data-adapter-market-save",
       JAVA_DATA_ADAPTER_MARKET_PATHS.save,
       form,
       command.actor.credentials,
-    ).catch(mapJavaPluginError);
+    ).catch(err => mapJavaPluginError(err, command.actor.credentials.locale, issueContext));
     const saved = javaAdapterSaveResultSchema.parse(raw);
     const record = fromJavaMarketInstallation(saved.installation);
     return {
@@ -417,28 +617,40 @@ export const dataAdapterMarketOwner: MarketOwner = {
 
   async preflightUninstall({ actor, installation }) {
     requireDeploymentScope(actor);
+    const pluginId = installedJavaPluginId(installation);
+    const issueContext: IssueLocalizationContext = {
+      kind: "data-adapter",
+      pluginId,
+      operation: "uninstall",
+    };
     const raw = await postStorage(
       "data-adapter-market-uninstall-preflight",
       JAVA_DATA_ADAPTER_MARKET_PATHS.uninstallPreflight,
       { instanceId: installation.instanceId },
       actor.credentials,
-    ).catch(mapJavaPluginError);
+    ).catch(err => mapJavaPluginError(err, actor.credentials.locale, issueContext));
     const parsed = javaDataAdapterUninstallPreflightSchema.parse(raw);
+    const resolvedContext: IssueLocalizationContext = { ...issueContext, pluginId: parsed.pluginDir };
     return {
-      issues: parsed.issues.map(toMarketIssue),
-      impacts: parsed.impacts.map(toMarketIssue),
+      issues: parsed.issues.map(issue => toMarketIssue(issue, actor.credentials.locale, resolvedContext)),
+      impacts: parsed.impacts.map(issue => toMarketIssue(issue, actor.credentials.locale, resolvedContext)),
     };
   },
 
   async uninstall({ actor, installation }) {
     requireDeploymentScope(actor);
     const pluginId = installedJavaPluginId(installation) ?? installation.id;
+    const issueContext: IssueLocalizationContext = {
+      kind: "data-adapter",
+      pluginId,
+      operation: "uninstall",
+    };
     await postStorage(
       "data-adapter-market-delete",
       JAVA_DATA_ADAPTER_MARKET_PATHS.delete,
       { instanceId: installation.instanceId },
       actor.credentials,
-    ).catch(mapJavaPluginError);
+    ).catch(err => mapJavaPluginError(err, actor.credentials.locale, issueContext));
     return {
       restartRequired: true,
       guidance: buildPluginUninstallGuidance("data-adapter", pluginId, actor.credentials.locale),
@@ -587,11 +799,11 @@ export async function listAdoptableJavaPlugins(
   const [identityRaw, adapterRaw] = await Promise.all([
     wantIdentity
       ? postStorage("identity-plugin-market-adoptable", JAVA_IDENTITY_PLUGIN_MARKET_PATHS.adoptable, {}, credentials)
-        .catch(mapJavaPluginError)
+        .catch(err => mapJavaPluginError(err, credentials.locale, { kind: "identity-plugin", operation: "adopt" }))
       : Promise.resolve(null),
     wantAdapter
       ? postStorage("data-adapter-market-adoptable", JAVA_DATA_ADAPTER_MARKET_PATHS.adoptable, {}, credentials)
-        .catch(mapJavaPluginError)
+        .catch(err => mapJavaPluginError(err, credentials.locale, { kind: "data-adapter", operation: "adopt" }))
       : Promise.resolve(null),
   ]);
   if (identityRaw !== null) {
@@ -650,16 +862,17 @@ export async function preflightAdoptJavaPlugin(
         checksum: pack.manifest.checksum,
         provides: pack.manifest.provides,
       };
+  const issueContext: IssueLocalizationContext = { kind, pluginId: assetId, operation: "adopt" };
   const raw = await postStorage(`${kind}-market-adopt-preflight`, path, body, actor.credentials)
-    .catch(mapJavaPluginError);
+    .catch(err => mapJavaPluginError(err, locale, issueContext));
   const parsed = javaPluginAdoptPreflightResultSchema.parse(raw);
   const asset = toAdoptableAsset(kind, parsed.asset);
-  const javaIssues = parsed.issues.map(toMarketIssue);
+  const javaIssues = parsed.issues.map(issue => toMarketIssue(issue, locale, issueContext));
   const combinedIssues = issues.length > 0 ? issues : javaIssues;
   return {
     asset,
     issues: combinedIssues,
-    impacts: combinedIssues.length === 0 ? parsed.impacts.map(toMarketIssue) : [],
+    impacts: combinedIssues.length === 0 ? parsed.impacts.map(issue => toMarketIssue(issue, locale, issueContext)) : [],
     liveChecksum: parsed.asset.digest ?? undefined,
   };
 }
@@ -679,7 +892,8 @@ export async function commitAdoptJavaPlugin(
   const body = kind === "identity-plugin"
     ? { assetId, expectedChecksum, artifact }
     : { assetId, expectedChecksum, provides: pack.manifest.provides, artifact };
+  const issueContext: IssueLocalizationContext = { kind, pluginId: assetId, operation: "adopt" };
   const raw = await postStorage(`${kind}-market-adopt`, path, body, actor.credentials)
-    .catch(mapJavaPluginError);
+    .catch(err => mapJavaPluginError(err, actor.credentials.locale, issueContext));
   return fromJavaMarketInstallation(javaMarketInstallationSchema.parse(raw));
 }

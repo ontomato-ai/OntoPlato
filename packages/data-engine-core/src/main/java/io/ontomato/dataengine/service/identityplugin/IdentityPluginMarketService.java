@@ -508,7 +508,8 @@ public class IdentityPluginMarketService {
                     "MARKET_DIRECTORY_MODIFIED",
                     "Live identity plugin path '" + pluginId + "' is a symbolic link and does not match the recorded market installation.",
                     pluginId,
-                    "Inspect identity-plugins/" + pluginId + " on disk and reconcile the stale market association before uninstalling."));
+                    "Inspect identity-plugins/" + pluginId + " on disk and reconcile the stale market association before uninstalling.",
+                    Map.of("kind", MARKET_KIND, "pluginId", pluginId, "reason", "symlink")));
             return;
         }
         DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(rawDir, IdentityPluginRegistry.CONTRACT);
@@ -518,7 +519,8 @@ public class IdentityPluginMarketService {
                     "Cannot verify live identity plugin directory '" + pluginId + "' against the recorded market installation: "
                             + disk.problem(),
                     pluginId,
-                    "Inspect permissions and contents of identity-plugins/" + pluginId + " before uninstalling."));
+                    "Inspect permissions and contents of identity-plugins/" + pluginId + " before uninstalling.",
+                    Map.of("kind", MARKET_KIND, "pluginId", pluginId, "reason", "unreadable")));
             return;
         }
         if (!disk.exists()) {
@@ -532,7 +534,9 @@ public class IdentityPluginMarketService {
                             + "(does not match recorded installation " + installation.facts().id() + "@"
                             + installation.facts().version() + "); refusing to delete it blindly.",
                     pluginId,
-                    "Inspect identity-plugins/" + pluginId + " on disk and reconcile or replace the stale market association before uninstalling."));
+                    "Inspect identity-plugins/" + pluginId + " on disk and reconcile or replace the stale market association before uninstalling.",
+                    Map.of("kind", MARKET_KIND, "pluginId", pluginId, "reason", "modified",
+                            "marketId", installation.facts().id(), "version", installation.facts().version())));
         }
     }
 
@@ -587,7 +591,8 @@ public class IdentityPluginMarketService {
                 issues.add(new PluginIssue("IDENTITY_PLUGIN_IN_USE",
                         "Identity plugin '" + pluginId + "' is actively loaded and enabled.",
                         "identity-plugins.yaml",
-                        "Set enabled: false or remove this entry in identity-plugins.yaml and restart data-engine before uninstalling."));
+                        "Set enabled: false or remove this entry in identity-plugins.yaml and restart data-engine before uninstalling.",
+                        Map.of("pluginId", pluginId, "capability", "enabled", "activeInMemory", "true")));
             }
         }
 
@@ -600,7 +605,8 @@ public class IdentityPluginMarketService {
                     issues.add(new PluginIssue("IDENTITY_PLUGIN_IN_USE",
                             "Identity plugin '" + pluginId + "' is enabled in identity-plugins.yaml.",
                             "identity-plugins.yaml",
-                            "Set enabled: false or remove '" + pluginId + "' from identity-plugins.yaml and restart data-engine before uninstalling."));
+                            "Set enabled: false or remove '" + pluginId + "' from identity-plugins.yaml and restart data-engine before uninstalling.",
+                            Map.of("pluginId", pluginId, "capability", "enabled", "activeInMemory", "false")));
                 }
             } else {
                 for (Capability cap : entry.allowedCapabilities()) {
@@ -622,29 +628,41 @@ public class IdentityPluginMarketService {
             return;
         }
         String suffix = activeInMemory ? " (active in running data-engine)" : " (enabled in identity-plugins.yaml)";
+        String activeFlag = Boolean.toString(activeInMemory);
         switch (cap) {
             case "password" -> issues.add(new PluginIssue(
                     "IDENTITY_PLUGIN_IN_USE",
                     "Identity plugin '" + pluginId + "' is in use for system password login" + suffix + ".",
                     "identity-plugins.yaml:password",
-                    "Disable password login for '" + pluginId + "' or switch to another login method in identity-plugins.yaml, then restart data-engine before uninstalling."));
-            case "redirect" -> issues.add(new PluginIssue(
-                    "IDENTITY_PLUGIN_IN_USE",
-                    "Identity plugin '" + pluginId + "' is in use for SSO redirect login and callback ("
-                            + IdentityPluginRegistry.REDIRECT_PATH + "/" + pluginId + "/callback)" + suffix + ".",
-                    IdentityPluginRegistry.REDIRECT_PATH + "/" + pluginId + "/callback",
-                    "Disable redirect login for '" + pluginId + "' and remove external portal redirect links in identity-plugins.yaml, then restart data-engine before uninstalling."));
+                    "Disable password login for '" + pluginId + "' or switch to another login method in identity-plugins.yaml, then restart data-engine before uninstalling.",
+                    Map.of("pluginId", pluginId, "capability", "password", "activeInMemory", activeFlag)));
+            case "redirect" -> {
+                String callbackPath = IdentityPluginRegistry.REDIRECT_PATH + "/" + pluginId + "/callback";
+                issues.add(new PluginIssue(
+                        "IDENTITY_PLUGIN_IN_USE",
+                        "Identity plugin '" + pluginId + "' is in use for SSO redirect login and callback ("
+                                + callbackPath + ")" + suffix + ".",
+                        callbackPath,
+                        "Disable redirect login for '" + pluginId + "' and remove external portal redirect links in identity-plugins.yaml, then restart data-engine before uninstalling.",
+                        Map.of("pluginId", pluginId, "capability", "redirect", "callbackPath", callbackPath, "activeInMemory", activeFlag)));
+            }
             case "directory" -> {
+                Map<String, String> params = new LinkedHashMap<>();
+                params.put("pluginId", pluginId);
+                params.put("capability", "directory");
+                params.put("activeInMemory", activeFlag);
                 StringBuilder detail = new StringBuilder("Identity plugin '").append(pluginId)
                         .append("' is in use for directory synchronization");
                 if (config != null && config.directoryPolicy() != null) {
                     String cron = config.directoryPolicy().cron();
                     if (cron != null && !cron.isBlank() && !"-".equals(cron)) {
                         detail.append(" (cron: ").append(cron).append(")");
+                        params.put("cron", cron);
                     }
                     if (!config.directoryPolicy().targetDomainIds().isEmpty()) {
-                        detail.append(" targeting domains ")
-                                .append(String.join(", ", config.directoryPolicy().targetDomainIds()));
+                        String domains = String.join(", ", config.directoryPolicy().targetDomainIds());
+                        detail.append(" targeting domains ").append(domains);
+                        params.put("targetDomains", domains);
                     }
                 }
                 detail.append(suffix).append(".");
@@ -653,13 +671,15 @@ public class IdentityPluginMarketService {
                         detail.toString(),
                         "identity-plugins.yaml:directory",
                         "Disable directory synchronization for '" + pluginId
-                                + "' in identity-plugins.yaml and restart data-engine before uninstalling."));
+                                + "' in identity-plugins.yaml and restart data-engine before uninstalling.",
+                        Map.copyOf(params)));
             }
             default -> issues.add(new PluginIssue(
                     "IDENTITY_PLUGIN_IN_USE",
                     "Identity plugin '" + pluginId + "' is enabled with capability '" + cap + "'" + suffix + ".",
                     "identity-plugins.yaml",
-                    "Disable '" + pluginId + "' in identity-plugins.yaml and restart data-engine before uninstalling."));
+                    "Disable '" + pluginId + "' in identity-plugins.yaml and restart data-engine before uninstalling.",
+                    Map.of("pluginId", pluginId, "capability", cap, "activeInMemory", activeFlag)));
         }
     }
 
@@ -677,21 +697,33 @@ public class IdentityPluginMarketService {
                     "IDENTITY_PLUGIN_IN_USE",
                     "Identity plugin '" + pluginId + "' is enabled in identity-plugins.yaml for system password login.",
                     "identity-plugins.yaml:password",
-                    "Disable password login for '" + pluginId + "' or switch to another login method in identity-plugins.yaml, then restart data-engine before uninstalling."));
-            case "redirect" -> issues.add(new PluginIssue(
-                    "IDENTITY_PLUGIN_IN_USE",
-                    "Identity plugin '" + pluginId + "' is enabled in identity-plugins.yaml for SSO redirect login and callback ("
-                            + IdentityPluginRegistry.REDIRECT_PATH + "/" + pluginId + "/callback).",
-                    IdentityPluginRegistry.REDIRECT_PATH + "/" + pluginId + "/callback",
-                    "Disable redirect login for '" + pluginId + "' in identity-plugins.yaml and restart data-engine before uninstalling."));
+                    "Disable password login for '" + pluginId + "' or switch to another login method in identity-plugins.yaml, then restart data-engine before uninstalling.",
+                    Map.of("pluginId", pluginId, "capability", "password", "activeInMemory", "false")));
+            case "redirect" -> {
+                String callbackPath = IdentityPluginRegistry.REDIRECT_PATH + "/" + pluginId + "/callback";
+                issues.add(new PluginIssue(
+                        "IDENTITY_PLUGIN_IN_USE",
+                        "Identity plugin '" + pluginId + "' is enabled in identity-plugins.yaml for SSO redirect login and callback ("
+                                + callbackPath + ").",
+                        callbackPath,
+                        "Disable redirect login for '" + pluginId + "' in identity-plugins.yaml and restart data-engine before uninstalling.",
+                        Map.of("pluginId", pluginId, "capability", "redirect", "callbackPath", callbackPath, "activeInMemory", "false")));
+            }
             case "directory" -> {
+                Map<String, String> params = new LinkedHashMap<>();
+                params.put("pluginId", pluginId);
+                params.put("capability", "directory");
+                params.put("activeInMemory", "false");
                 StringBuilder detail = new StringBuilder("Identity plugin '").append(pluginId)
                         .append("' is enabled in identity-plugins.yaml for directory synchronization");
                 if (entry.directoryCron() != null && !entry.directoryCron().isBlank() && !"-".equals(entry.directoryCron())) {
                     detail.append(" (cron: ").append(entry.directoryCron()).append(")");
+                    params.put("cron", entry.directoryCron());
                 }
                 if (!entry.targetDomainIds().isEmpty()) {
-                    detail.append(" targeting domains ").append(String.join(", ", entry.targetDomainIds()));
+                    String domains = String.join(", ", entry.targetDomainIds());
+                    detail.append(" targeting domains ").append(domains);
+                    params.put("targetDomains", domains);
                 }
                 detail.append(".");
                 issues.add(new PluginIssue(
@@ -699,13 +731,15 @@ public class IdentityPluginMarketService {
                         detail.toString(),
                         "identity-plugins.yaml:directory",
                         "Disable directory synchronization for '" + pluginId
-                                + "' in identity-plugins.yaml and restart data-engine before uninstalling."));
+                                + "' in identity-plugins.yaml and restart data-engine before uninstalling.",
+                        Map.copyOf(params)));
             }
             default -> issues.add(new PluginIssue(
                     "IDENTITY_PLUGIN_IN_USE",
                     "Identity plugin '" + pluginId + "' is enabled in identity-plugins.yaml (capability: " + cap + ").",
                     "identity-plugins.yaml",
-                    "Disable '" + pluginId + "' in identity-plugins.yaml and restart data-engine before uninstalling."));
+                    "Disable '" + pluginId + "' in identity-plugins.yaml and restart data-engine before uninstalling.",
+                    Map.of("pluginId", pluginId, "capability", cap, "activeInMemory", "false")));
         }
     }
 

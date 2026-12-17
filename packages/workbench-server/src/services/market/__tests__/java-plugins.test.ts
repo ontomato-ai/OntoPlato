@@ -12,6 +12,7 @@ import {
   type MarketInstallation,
 } from "@ontomato/contracts/market";
 import { marketCatalogMessages } from "../../../i18n/locales/market-catalog";
+import { BackendResponseError } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
 import { createMarketPackage, readMarketPackage, type MarketIndex } from "../manifest";
 import {
@@ -859,6 +860,291 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       },
     );
     expect(targetSpiBump.rows[0]).toMatchObject({ verdict: "platform_incompatible" });
+  });
+
+  it("localizes Java data-adapter and identity-plugin blocker messages and resolutions in zh-CN and en", async () => {
+    const zhActor = {
+      userId: "superAdmin",
+      credentials: { token: "super-token", locale: "zh-CN" },
+      scope: { kind: "deployment" as const },
+    };
+    const dmInstallation: MarketInstallation = {
+      instanceId: "55555555-5555-4555-8555-555555555555",
+      id: "example:data-adapter:dm",
+      title: "Dameng Data Adapter",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      checksum: `sha256:${"a".repeat(64)}`,
+      sourceLevel: "public",
+      acquisition: "file",
+      scope: { kind: "deployment" },
+      inputs: {},
+      products: [
+        { kind: "DATA_ADAPTER", id: "dm", version: "1.0.0", ownership: "installed" },
+        { kind: "DATA_ADAPTER_TYPE", id: "dm", version: "1.0.0", ownership: "installed" },
+      ],
+      grants: [],
+    };
+    const ldapInstallation: MarketInstallation = {
+      instanceId: "66666666-6666-4666-8666-666666666666",
+      id: "example:identity-plugin:standard-ldap",
+      title: "Standard LDAP",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      checksum: `sha256:${"b".repeat(64)}`,
+      sourceLevel: "public",
+      acquisition: "file",
+      scope: { kind: "deployment" },
+      inputs: {},
+      products: [{ kind: "IDENTITY_PLUGIN", id: "standard-ldap", version: "1.0.0", ownership: "installed" }],
+      grants: [],
+    };
+
+    // 1. Data-adapter uninstall preflight (single with params + multi without params falling back to reference)
+    mocks.postStorage.mockResolvedValueOnce({
+      pluginDir: "dm",
+      providerTypes: ["dm"],
+      issues: [
+        {
+          code: "DATA_ADAPTER_IN_USE",
+          message: "Domain 'domain-sales' uses adapter type 'dm' as its active data source.",
+          reference: "domain-sales/single",
+          resolution: "Delete, migrate, or reconfigure the data source in domain 'domain-sales' under Domain Settings -> Data Sources before uninstalling adapter type 'dm'.",
+          params: { mode: "single", domainId: "domain-sales", adapterType: "dm", operation: "uninstall" },
+        },
+        {
+          code: "DATA_ADAPTER_IN_USE",
+          message: "Domain 'domain-ops' multi-source data source 'erp' (ERP Primary) uses adapter type 'dm'.",
+          reference: "domain-ops/multi/erp",
+          resolution: "Delete, migrate, or reconfigure data source 'erp' in domain 'domain-ops' under Domain Settings -> Data Sources before uninstalling adapter type 'dm'.",
+        },
+        {
+          code: "CUSTOM_UNKNOWN_CODE",
+          message: "Raw Java message for unknown code.",
+          reference: "dm",
+          resolution: "Raw Java resolution.",
+        },
+      ],
+      impacts: [],
+    });
+    const zhAdapterPreflight = await dataAdapterMarketOwner.preflightUninstall({
+      actor: zhActor,
+      installation: dmInstallation,
+    });
+    expect(zhAdapterPreflight.issues).toHaveLength(3);
+    expect(zhAdapterPreflight.issues[0]).toMatchObject({
+      code: "DATA_ADAPTER_IN_USE",
+      reference: "domain-sales/single",
+    });
+    expect(zhAdapterPreflight.issues[0]!.message).toContain("域“domain-sales”");
+    expect(zhAdapterPreflight.issues[0]!.message).toContain("dm");
+    expect(zhAdapterPreflight.issues[0]!.message).not.toContain("uses adapter type");
+    expect(zhAdapterPreflight.issues[0]!.resolution).toContain("域设置 → 数据源");
+    expect(zhAdapterPreflight.issues[0]!.resolution).toContain("删除、迁移或改配");
+    expect(zhAdapterPreflight.issues[0]!.resolution).not.toContain("Delete, migrate");
+    expect(zhAdapterPreflight.issues[0]!.resolution).not.toContain("Domain Settings -> Data Sources");
+
+    expect(zhAdapterPreflight.issues[1]!.message).toContain("erp (ERP Primary)");
+    expect(zhAdapterPreflight.issues[1]!.message).toContain("多数据源");
+    expect(zhAdapterPreflight.issues[1]!.resolution).toContain("数据源“erp”");
+    expect(zhAdapterPreflight.issues[1]!.resolution).not.toContain("Delete, migrate");
+
+    // Unknown codes fall back verbatim to Java's text
+    expect(zhAdapterPreflight.issues[2]).toEqual({
+      code: "CUSTOM_UNKNOWN_CODE",
+      message: "Raw Java message for unknown code.",
+      reference: "dm",
+      resolution: "Raw Java resolution.",
+    });
+
+    // English locale emits clean localized English with canonical arrow path
+    mocks.postStorage.mockResolvedValueOnce({
+      pluginDir: "dm",
+      providerTypes: ["dm"],
+      issues: [
+        {
+          code: "DATA_ADAPTER_IN_USE",
+          message: "Domain 'domain-sales' uses adapter type 'dm' as its active data source.",
+          reference: "domain-sales/single",
+          resolution: "Delete, migrate, or reconfigure the data source in domain 'domain-sales' under Domain Settings -> Data Sources before uninstalling adapter type 'dm'.",
+          params: { mode: "single", domainId: "domain-sales", adapterType: "dm", operation: "uninstall" },
+        },
+      ],
+      impacts: [],
+    });
+    const enAdapterPreflight = await dataAdapterMarketOwner.preflightUninstall({
+      actor: deploymentActor,
+      installation: dmInstallation,
+    });
+    expect(enAdapterPreflight.issues[0]!.message).toBe(
+      "Domain 'domain-sales' uses adapter type 'dm' as its active data source.",
+    );
+    expect(enAdapterPreflight.issues[0]!.resolution).toContain("Domain Settings → Data Sources");
+
+    // 2. Data-adapter upgrade preflight (removing an in-use type + type conflict)
+    const dmV2 = buildDataAdapterMarketZip({ version: "2.0.0", provides: ["dm-v2"] });
+    mocks.postStorage.mockResolvedValueOnce({
+      pluginDir: "dm",
+      expectedApiVersion: 1,
+      providerTypes: ["dm-v2"],
+      issues: [
+        {
+          code: "DATA_ADAPTER_IN_USE",
+          message: "Domain 'domain-sales' uses adapter type 'dm' as its active data source.",
+          reference: "domain-sales/single",
+          resolution: "Delete, migrate, or reconfigure...",
+          params: { mode: "single", domainId: "domain-sales", adapterType: "dm", operation: "upgrade" },
+        },
+        {
+          code: "DATA_ADAPTER_TYPE_CONFLICT",
+          message: "Data adapter type 'postgresql' conflicts with a built-in data adapter.",
+          reference: "postgresql",
+          params: { adapterType: "postgresql", conflictKind: "builtin" },
+        },
+      ],
+      impacts: [],
+    });
+    const zhUpgradePreflight = await dataAdapterMarketOwner.preflight({
+      actor: zhActor,
+      package: dmV2.pack,
+      previous: dmInstallation,
+      choices: {},
+      available: [dmV2.pack.manifest],
+    });
+    expect(zhUpgradePreflight.issues[0]!.resolution).toContain("升级到移除适配器类型“dm”的版本前");
+    expect(zhUpgradePreflight.issues[1]!.message).toContain("内置数据适配器冲突");
+
+    // 3. Commit-time 409 OBJECT_IN_USE from data-engine localizes top-level message and details.issues
+    mocks.postStorage.mockRejectedValueOnce(new BackendResponseError(409, JSON.stringify({
+      code: "OBJECT_IN_USE",
+      message: "Domain 'domain-sales' uses adapter type 'dm' as its active data source.",
+      issues: [
+        {
+          code: "DATA_ADAPTER_IN_USE",
+          message: "Domain 'domain-sales' uses adapter type 'dm' as its active data source.",
+          reference: "domain-sales/single",
+          resolution: "Delete, migrate, or reconfigure the data source in domain 'domain-sales' under Domain Settings -> Data Sources before uninstalling adapter type 'dm'.",
+          params: { mode: "single", domainId: "domain-sales", adapterType: "dm", operation: "uninstall" },
+        },
+      ],
+    })));
+    await expect(dataAdapterMarketOwner.uninstall({
+      actor: zhActor,
+      installation: dmInstallation,
+    })).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(HttpError);
+      const httpErr = error as HttpError;
+      expect(httpErr.status).toBe(409);
+      expect(httpErr.code).toBe("OBJECT_IN_USE");
+      expect(httpErr.message).toContain("域“domain-sales”");
+      expect(httpErr.message).not.toContain("uses adapter type");
+      const details = httpErr.details as { issues: Array<{ code: string; message: string; resolution?: string }> };
+      expect(details.issues[0]!.message).toContain("域“domain-sales”");
+      expect(details.issues[0]!.resolution).toContain("域设置 → 数据源");
+      expect(details.issues[0]!.resolution).not.toContain("Delete, migrate");
+      return true;
+    });
+
+    // 4. Identity-plugin uninstall preflight (password, redirect, directory with cron+domains, enabled, modified)
+    mocks.postStorage.mockResolvedValueOnce({
+      pluginId: "standard-ldap",
+      configuredInYaml: true,
+      configuredCapabilities: ["password", "redirect", "directory"],
+      issues: [
+        {
+          code: "IDENTITY_PLUGIN_IN_USE",
+          message: "Identity plugin 'standard-ldap' is in use for system password login.",
+          reference: "identity-plugins.yaml:password",
+          resolution: "Disable password login...",
+          params: { pluginId: "standard-ldap", capability: "password", activeInMemory: "true" },
+        },
+        {
+          code: "IDENTITY_PLUGIN_IN_USE",
+          message: "Identity plugin 'standard-ldap' is in use for SSO redirect login and callback.",
+          reference: "/sso/identity-plugins/standard-ldap/callback",
+          resolution: "Disable redirect login...",
+          params: {
+            pluginId: "standard-ldap",
+            capability: "redirect",
+            callbackPath: "/sso/identity-plugins/standard-ldap/callback",
+            activeInMemory: "true",
+          },
+        },
+        {
+          code: "IDENTITY_PLUGIN_IN_USE",
+          message: "Identity plugin 'standard-ldap' is in use for directory synchronization.",
+          reference: "identity-plugins.yaml:directory",
+          resolution: "Disable directory synchronization...",
+          params: {
+            pluginId: "standard-ldap",
+            capability: "directory",
+            cron: "0 0 * * * *",
+            targetDomains: "domain-a, domain-b",
+            activeInMemory: "false",
+          },
+        },
+        {
+          code: "IDENTITY_PLUGIN_IN_USE",
+          message: "Identity plugin 'standard-ldap' is enabled in identity-plugins.yaml.",
+          reference: "identity-plugins.yaml",
+          resolution: "Set enabled: false...",
+          params: { pluginId: "standard-ldap", capability: "enabled", activeInMemory: "false" },
+        },
+        {
+          code: "MARKET_DIRECTORY_MODIFIED",
+          message: "Live identity plugin directory 'standard-ldap' was modified outside the market.",
+          reference: "standard-ldap",
+          resolution: "Inspect identity-plugins/standard-ldap...",
+          params: { kind: "identity-plugin", pluginId: "standard-ldap", reason: "modified" },
+        },
+      ],
+      impacts: [],
+    });
+    const zhIdentityPreflight = await identityPluginMarketOwner.preflightUninstall({
+      actor: zhActor,
+      installation: ldapInstallation,
+    });
+    expect(zhIdentityPreflight.issues.map(i => i.message)).toEqual([
+      expect.stringContaining("系统密码登录"),
+      expect.stringContaining("单点跳转登录与回调（/sso/identity-plugins/standard-ldap/callback）"),
+      expect.stringContaining("组织目录同步（cron: 0 0 * * * *, domain-a, domain-b）"),
+      expect.stringContaining("处于启用状态"),
+      expect.stringContaining("身份插件目录“standard-ldap”"),
+    ]);
+    for (const issue of zhIdentityPreflight.issues) {
+      expect(issue.message).not.toContain("Identity plugin 'standard-ldap'");
+      expect(issue.resolution).not.toContain("Disable ");
+      expect(issue.resolution).not.toContain("Set enabled: false");
+      expect(issue.resolution).not.toContain("Inspect ");
+    }
+
+    // 5. Commit-time 409 MARKET_DIRECTORY_MODIFIED on identity plugin uninstall
+    mocks.postStorage.mockRejectedValueOnce(new BackendResponseError(409, JSON.stringify({
+      code: "MARKET_DIRECTORY_MODIFIED",
+      message: "Live identity plugin directory 'standard-ldap' was modified outside the market.",
+      issues: [
+        {
+          code: "MARKET_DIRECTORY_MODIFIED",
+          message: "Live identity plugin directory 'standard-ldap' was modified outside the market.",
+          reference: "standard-ldap",
+          resolution: "Inspect identity-plugins/standard-ldap...",
+          params: { kind: "identity-plugin", pluginId: "standard-ldap", reason: "modified" },
+        },
+      ],
+    })));
+    await expect(identityPluginMarketOwner.uninstall({
+      actor: zhActor,
+      installation: ldapInstallation,
+    })).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(HttpError);
+      const httpErr = error as HttpError;
+      expect(httpErr.status).toBe(409);
+      expect(httpErr.code).toBe("MARKET_DIRECTORY_MODIFIED");
+      expect(httpErr.message).toContain("拒绝盲删");
+      const details = httpErr.details as { issues: Array<{ resolution?: string }> };
+      expect(details.issues[0]!.resolution).toContain("现场目录");
+      return true;
+    });
   });
 
   it("keeps all 8 locales in marketCatalogMessages aligned with identical keys and placeholders", () => {

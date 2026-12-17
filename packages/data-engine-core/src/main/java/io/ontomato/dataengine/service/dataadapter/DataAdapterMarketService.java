@@ -1,10 +1,13 @@
-package io.ontomato.dataengine.dataAdapter;
+package io.ontomato.dataengine.service.dataadapter;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dao.BusinessConfigDao;
 import io.ontomato.dataengine.dao.BusinessConfigDao.AdapterTypeUsage;
+import io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi;
+import io.ontomato.dataengine.dataAdapter.DataAdapterPluginLoader;
 import io.ontomato.dataengine.dataAdapter.DataAdapterPluginLoader.LoadedPlugin;
+import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.plugins.ExternalJarLoader;
 import io.ontomato.dataengine.plugins.ExternalJarLoader.DirectoryInspection;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory;
@@ -589,7 +592,8 @@ public class DataAdapterMarketService {
                     "MARKET_DIRECTORY_MODIFIED",
                     "Live data adapter path '" + pluginDir + "' is a symbolic link and does not match the recorded market installation.",
                     pluginDir,
-                    "Inspect adapters/" + pluginDir + " on disk and reconcile the stale market association before uninstalling."));
+                    "Inspect adapters/" + pluginDir + " on disk and reconcile the stale market association before uninstalling.",
+                    Map.of("kind", MARKET_KIND, "pluginId", pluginDir, "reason", "symlink")));
             return;
         }
         DiskSnapshot disk = MarketPluginDirectory.inspectLiveDisk(rawDir, DataAdapterPluginLoader.CONTRACT);
@@ -599,7 +603,8 @@ public class DataAdapterMarketService {
                     "Cannot verify live data adapter directory '" + pluginDir + "' against the recorded market installation: "
                             + disk.problem(),
                     pluginDir,
-                    "Inspect permissions and contents of adapters/" + pluginDir + " before uninstalling."));
+                    "Inspect permissions and contents of adapters/" + pluginDir + " before uninstalling.",
+                    Map.of("kind", MARKET_KIND, "pluginId", pluginDir, "reason", "unreadable")));
             return;
         }
         if (!disk.exists()) {
@@ -613,7 +618,9 @@ public class DataAdapterMarketService {
                             + "(does not match recorded installation " + installation.facts().id() + "@"
                             + installation.facts().version() + "); refusing to delete it blindly.",
                     pluginDir,
-                    "Inspect adapters/" + pluginDir + " on disk and reconcile or replace the stale market association before uninstalling."));
+                    "Inspect adapters/" + pluginDir + " on disk and reconcile or replace the stale market association before uninstalling.",
+                    Map.of("kind", MARKET_KIND, "pluginId", pluginDir, "reason", "modified",
+                            "marketId", installation.facts().id(), "version", installation.facts().version())));
         }
     }
 
@@ -679,12 +686,12 @@ public class DataAdapterMarketService {
             if (registry.builtInTypes().contains(type)) {
                 issues.add(new PluginIssue("DATA_ADAPTER_TYPE_CONFLICT",
                         "Data adapter type '" + type + "' conflicts with a built-in data adapter.",
-                        type, null));
+                        type, null, Map.of("adapterType", type, "conflictKind", "builtin")));
             } else if (claimedByOther.containsKey(type)) {
                 issues.add(new PluginIssue("DATA_ADAPTER_TYPE_CONFLICT",
                         "Data adapter type '" + type + "' is already provided by external data adapter '"
                                 + claimedByOther.get(type) + "'.",
-                        type, null));
+                        type, null, Map.of("adapterType", type, "conflictKind", "external", "otherDir", claimedByOther.get(type))));
             }
         }
     }
@@ -799,7 +806,8 @@ public class DataAdapterMarketService {
             String trimmed = item.trim();
             if ("multi".equals(trimmed)) {
                 issues.add(new PluginIssue("DATA_ADAPTER_TYPE_CONFLICT",
-                        "Data adapter package cannot provide reserved built-in type 'multi'.", trimmed, null));
+                        "Data adapter package cannot provide reserved built-in type 'multi'.", trimmed, null,
+                        Map.of("adapterType", trimmed, "conflictKind", "builtin")));
                 continue;
             }
             if (!seen.add(trimmed)) {
@@ -833,9 +841,19 @@ public class DataAdapterMarketService {
 
     private static PluginIssue inUseIssue(AdapterTypeUsage usage, boolean upgrading) {
         String action = upgrading ? "upgrading to a version that removes" : "uninstalling";
+        String operation = upgrading ? "upgrade" : "uninstall";
         if ("multi".equals(usage.mode())) {
             String labelSuffix = usage.sourceLabel() != null && !usage.sourceLabel().isBlank()
                     ? " (" + usage.sourceLabel() + ")" : "";
+            Map<String, String> params = new LinkedHashMap<>();
+            params.put("mode", "multi");
+            params.put("domainId", usage.domainId());
+            params.put("sourceId", usage.sourceId());
+            if (usage.sourceLabel() != null && !usage.sourceLabel().isBlank()) {
+                params.put("sourceLabel", usage.sourceLabel());
+            }
+            params.put("adapterType", usage.adapterType());
+            params.put("operation", operation);
             return new PluginIssue(
                     "DATA_ADAPTER_IN_USE",
                     "Domain '" + usage.domainId() + "' multi-source data source '" + usage.sourceId() + "'"
@@ -843,7 +861,8 @@ public class DataAdapterMarketService {
                     usage.domainId() + "/multi/" + usage.sourceId(),
                     "Delete, migrate, or reconfigure data source '" + usage.sourceId() + "' in domain '"
                             + usage.domainId() + "' under Domain Settings -> Data Sources before " + action
-                            + " adapter type '" + usage.adapterType() + "'.");
+                            + " adapter type '" + usage.adapterType() + "'.",
+                    Map.copyOf(params));
         }
         return new PluginIssue(
                 "DATA_ADAPTER_IN_USE",
@@ -852,7 +871,9 @@ public class DataAdapterMarketService {
                 usage.domainId() + "/single",
                 "Delete, migrate, or reconfigure the data source in domain '" + usage.domainId()
                         + "' under Domain Settings -> Data Sources before " + action
-                        + " adapter type '" + usage.adapterType() + "'.");
+                        + " adapter type '" + usage.adapterType() + "'.",
+                Map.of("mode", "single", "domainId", usage.domainId(),
+                        "adapterType", usage.adapterType(), "operation", operation));
     }
 
     private static Facts buildFacts(PackageFacts artifact, String pluginDir, List<String> providerTypes) {

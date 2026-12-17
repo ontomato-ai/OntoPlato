@@ -36,6 +36,7 @@ export const javaPluginIssueSchema = z.object({
   message: text,
   reference: text.nullish(),
   resolution: text.nullish(),
+  params: z.record(z.string()).nullish(),
 });
 
 export const javaPluginRuntimeStatusSchema = z.object({

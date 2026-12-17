@@ -1,4 +1,4 @@
-package io.ontomato.dataengine.dataAdapter;
+package io.ontomato.dataengine.service.dataadapter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,10 +18,14 @@ import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
 import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 import io.ontomato.dataengine.dao.BusinessConfigDao;
 import io.ontomato.dataengine.dao.BusinessConfigDao.AdapterTypeUsage;
-import io.ontomato.dataengine.dataAdapter.DataAdapterMarketService.AdoptInput;
-import io.ontomato.dataengine.dataAdapter.DataAdapterMarketService.AdoptPreflightInput;
-import io.ontomato.dataengine.dataAdapter.DataAdapterMarketService.PreflightInput;
-import io.ontomato.dataengine.dataAdapter.DataAdapterMarketService.SaveInput;
+import io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi;
+import io.ontomato.dataengine.dataAdapter.DataAdapterPluginLoader;
+import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.dataAdapter.MultiDataSourceValidator;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.AdoptInput;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.AdoptPreflightInput;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.PreflightInput;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.SaveInput;
 import io.ontomato.dataengine.plugins.ExternalJarLoader;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory.PluginRuntimeStatus;
