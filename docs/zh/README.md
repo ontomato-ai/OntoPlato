@@ -12,7 +12,8 @@
 | 建业务模型、接数据源、调整映射或导入本体 | [模型与数据](capabilities/model-and-data.md) |
 | 为额外数据源安装或开发外部数据适配器插件 | [数据适配器插件](capabilities/data-adapter-plugins.md) |
 | 为外部账密认证、单点跳转登录或目录同步安装、开发身份插件 | [身份插件开发与安装](identity-plugins/development-and-install.md) |
-| 把做好的应用、组件包、技能、身份插件或数据适配器打成市场包并提交到公开或私有来源 | [制作与提交市场包](capabilities/market-packages.md) |
+| 把一种新的编码 Agent 引擎接入平台：开发、安装执行引擎适配器并在智能体里选用 | [执行引擎适配器开发与安装](capabilities/execution-engine-adapters.md) |
+| 把做好的应用、组件包、技能、身份插件、数据适配器或执行引擎适配器打成市场包并提交到公开或私有来源 | [制作与提交市场包](capabilities/market-packages.md) |
 | 查本体结构、自然语言问数、调用已发布指标或交付数据集 | [查询与指标](capabilities/query-and-metrics.md) |
 | 执行业务动作、编排工作流，或按计划自动触发任务 | [动作与工作流](capabilities/actions-and-workflows.md) |
 | 查成员、角色、权限策略和数据权限，或用 Agent 配权限 | [身份与访问](capabilities/identity-and-access.md) |

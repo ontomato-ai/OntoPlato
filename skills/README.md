@@ -63,6 +63,7 @@ Installed skills follow the OntoPlato instance they connect to, so updating the 
 | `ontoplato-ops-diagnosis` | 质量诊断 | OntoPlato Quality Diagnosis | Diagnose service or Q&A faults using authorized read-only evidence | `callbacks: ["diagnosis-evidence"]`, `selectionScope: "system-only"` |
 | `ontoplato-adapter-builder` | 适配器开发 | OntoPlato Adapter Builder | Develop and test standalone data-adapter plugins against the DataAdapter contract | — |
 | `ontoplato-identity-plugin-builder` | 身份插件开发 | OntoPlato Identity Plugin Builder | Develop, test, build, and install identity plugins for external password sign-in, redirect SSO, and directory sync | — |
+| `ontoplato-engine-adapter-builder` | 执行引擎适配器开发 | OntoPlato Engine Adapter Builder | Develop, test, pack, and install execution engine adapters that connect a new coding Agent engine, then select it in an agent | — |
 | `ontoplato-demo` | 示例演练 | OntoPlato Demo | Generate and populate domain demonstration datasets and scenarios | — |
 
 ## Maintenance and Parity Checks

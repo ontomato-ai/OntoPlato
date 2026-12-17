@@ -84,6 +84,7 @@ const FALLBACK_BUILTIN_SKILL_NAMES = [
   "ontoplato-book-modeling",
   "ontoplato-adapter-builder",
   "ontoplato-identity-plugin-builder",
+  "ontoplato-engine-adapter-builder",
   "ontoplato-app-builder",
   "ontoplato-panel-builder",
   "ontoplato-workflow-admin",
