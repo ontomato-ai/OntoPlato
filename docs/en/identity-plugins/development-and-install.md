@@ -77,6 +77,25 @@ After startup, inspect the `data-engine` logs or sign in as `superAdmin` and ope
 | `FAILED` | Corrupted JAR, missing manifest header or SPI entry, reference to an invisible internal class, or startup initialization timed out / threw an error |
 | `MISSING` | The ID is registered in `identity-plugins.yaml`, but no plugin JAR was found under `backend_data/identity-plugins/<id>/` |
 
+The plugin name on this page is the `displayName` returned by the plugin's `describe()` (the plugin ID when `describe()` has not been called); for a plugin installed from the market, the market shows the `title` from the market package manifest, and the two can differ.
+
+### 4. Install and uninstall from the market
+
+When an identity plugin has a market package, a domainless `superAdmin` can install it from a source catalog or with **Install from file** in **Super Admin Console → Market** instead of placing the directory by hand; for making the package, see [Make and submit market packages](../capabilities/market-packages.md). The market manages only the plugin directory: `identity-plugins.yaml` and `.env` are still maintained by hand as described above, and every step takes effect only after `data-engine` restarts, so installing and later uninstalling takes three restarts (or recreations) of `data-engine`: after registering, after disabling, and after uninstalling.
+
+**Install**:
+
+1. Installation writes the plugin files to `backend_data/identity-plugins/<plugin-id>/` together with `ontoplato-market.json`, the package's unified manifest. The market recognizes the directory as an installed market package by this file, so do not delete or edit it.
+2. Adapt the registration example shown on the page (the package's `identity-plugins.example.yaml` when it has one) to the site and add it to `backend_data/identity-plugins.yaml`. Set each `${UPPERCASE_NAME}` in it in the deployment directory's `.env`; do not write the values into `identity-plugins.yaml`. `data-engine` expands the whole registry file at startup and cannot start when any referenced variable is unset or empty; for a test installation without real credentials yet, give these variables placeholder values such as `change-me` in `.env`, and verify the actual effect, such as sign-in or sync, after switching to real credentials.
+3. If `.env` changed, run `docker compose up -d --force-recreate data-engine`; if only the registry file changed, run `docker compose restart data-engine`. Then check the status on the Identity Plugins page.
+
+**Uninstall**: Uninstall from **Super Admin Console → Market → Installed**. Before uninstalling, the platform checks both the running `data-engine` and the current `identity-plugins.yaml` on disk: it refuses, asking you to disable the plugin first, when the plugin is loaded and enabled in the running `data-engine` or its entry in the registry file is still enabled (an entry without `enabled` counts as enabled).
+
+1. In `identity-plugins.yaml`, set the plugin's entry to `enabled: false` or remove the entry. Any `${VARIABLE}` referenced by an entry you keep still needs a value in `.env`.
+2. Run `docker compose restart data-engine`; the Identity Plugins page shows the plugin as `DISABLED` (set to `enabled: false`) or `UNCONFIGURED` (entry removed).
+3. Uninstall it in the market. Uninstalling deletes only `backend_data/identity-plugins/<plugin-id>/` and leaves `identity-plugins.yaml` and `.env` unchanged.
+4. Run `docker compose restart data-engine` once more to unload the plugin. If you kept an `enabled: false` entry, the plugin shows as `MISSING` after the restart; when you no longer need it, remove that entry together with any `.env` variables used only by it.
+
 ---
 
 ## Registry file (`identity-plugins.yaml`)
