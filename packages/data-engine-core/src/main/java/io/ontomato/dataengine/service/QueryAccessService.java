@@ -8,6 +8,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.applications.ApplicationShareContext;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,7 +40,7 @@ public class QueryAccessService {
     var scoped = new Access(access.user(), access.permission(), null, null, access.expiresAt(),
         QueryGrantService.intersectClasses(access.classNames(),
             classScope(access.permission(), body.getList("classNames", String.class))), access.target(),
-        access.executionUserId(), access.initiatorUserId(), access.originSessionToken());
+        access.executionUserId(), access.initiatorUserId(), access.credentialLimit(), access.originSessionToken());
     return grants.issueForTarget(
         "retrieval-exploration", body.getString("runtimeRunId"), expiresAt, scoped,
         JSONObject.of(
@@ -99,6 +100,11 @@ public class QueryAccessService {
         .withOriginSessionToken(identity.getCurrentInteractiveSessionToken(viewer.getId(), viewer.getDomainId()));
   }
 
+  public Access captureSharedPanelAccess(ApplicationShareContext share, Callable<UserDataPermission> livePermission) throws Exception {
+    return new Access(share.user(), livePermission.call(), null, null, share.expiresAt(),
+        java.util.List.of(), ExecutionTarget.LIVE, null, null, share.subject().identity().limit(), null);
+  }
+
   public static java.util.List<String> classScope(UserDataPermission permission, java.util.List<String> requested) {
     java.util.List<String> selected = requested == null ? java.util.List.of() : requested;
     if (permission.isFullData()) return java.util.List.copyOf(selected);
@@ -112,18 +118,27 @@ public class QueryAccessService {
   public record Access(
       User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
       java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId,
-      String originSessionToken) {
-    public Access(
-        User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
+      AuthorizationService.CredentialLimit credentialLimit, String originSessionToken) {
+    public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
         java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId) {
-      this(user, permission, grant, credential, expiresAt, classNames, target, executionUserId, initiatorUserId, null);
+      this(user, permission, grant, credential, expiresAt, classNames, target, executionUserId, initiatorUserId, null, null);
+    }
+    public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
+        java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId,
+        AuthorizationService.CredentialLimit credentialLimit) {
+      this(user, permission, grant, credential, expiresAt, classNames, target, executionUserId, initiatorUserId, credentialLimit, null);
+    }
+    public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
+        java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId,
+        String originSessionToken) {
+      this(user, permission, grant, credential, expiresAt, classNames, target, executionUserId, initiatorUserId, null, originSessionToken);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt, java.util.List<String> classNames, ExecutionTarget target) {
-      this(user,permission,grant,credential,expiresAt,classNames,target,grant==null?null:grant.getString("executionUserId"),grant==null?null:grant.getString("initiatorUserId"), null);
+      this(user,permission,grant,credential,expiresAt,classNames,target,grant==null?null:grant.getString("executionUserId"),grant==null?null:grant.getString("initiatorUserId"), null, null);
     }
     public AuthorizationService.VerifiedIdentity verifiedIdentity() {
       return new AuthorizationService.VerifiedIdentity(
-          user.getDomainId(), user.getId(), QueryGrantService.limit(grant));
+          user.getDomainId(), user.getId(), credentialLimit == null ? QueryGrantService.limit(grant) : credentialLimit);
     }
 
     public boolean canPropagateUpstreamCredentials() {
@@ -132,11 +147,11 @@ public class QueryAccessService {
 
     public Access withOriginSessionToken(String token) {
       return new Access(user, permission, grant, credential, expiresAt, classNames, target,
-          executionUserId, initiatorUserId, canPropagateUpstreamCredentials() ? token : null);
+          executionUserId, initiatorUserId, credentialLimit, canPropagateUpstreamCredentials() ? token : null);
     }
 
     public Access withExecution(String userId, String initiator) {
-      return new Access(user,permission,grant,credential,expiresAt,classNames,target,userId,initiator,
+      return new Access(user,permission,grant,credential,expiresAt,classNames,target,userId,initiator,credentialLimit,
           PythonAuthority.samePrincipal(user == null ? null : user.getId(), userId, initiator) ? originSessionToken : null);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt, java.util.List<String> classNames) {
@@ -146,7 +161,7 @@ public class QueryAccessService {
       String nextExecutor = value.initiatorUserId()!=null?value.executionUserId():executionUserId;
       String nextInitiator = value.initiatorUserId()!=null?value.initiatorUserId():initiatorUserId;
       return new Access(user,permission,grant,credential,expiresAt,value.restricted()?value.classNames():classNames,value,
-          nextExecutor, nextInitiator,
+          nextExecutor, nextInitiator, credentialLimit,
           PythonAuthority.samePrincipal(user == null ? null : user.getId(), nextExecutor, nextInitiator) ? originSessionToken : null);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt) {

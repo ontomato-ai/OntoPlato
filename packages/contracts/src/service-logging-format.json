@@ -50,6 +50,7 @@
       "x-service-token",
       "x-app-credential",
       "x-ontomato-query-service-token",
+      "x-ontomato-share",
       "x-ontopraxis-admin-token",
       "x-ontomato-callback-credential",
       "x-ontomato-case-signature",

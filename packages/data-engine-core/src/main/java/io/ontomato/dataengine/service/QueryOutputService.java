@@ -119,7 +119,7 @@ public class QueryOutputService {
     if (selected.isEmpty()) throw new IllegalArgumentException("No classes remain in the task scope");
     return new QueryAccessService.Access(access.user(), access.permission(), access.grant(), access.credential(),
         access.expiresAt(), selected, access.target(), access.executionUserId(), access.initiatorUserId(),
-        access.originSessionToken());
+        access.credentialLimit(), access.originSessionToken());
   }
 
   public static String hash(String code) {

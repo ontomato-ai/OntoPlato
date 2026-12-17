@@ -6,6 +6,7 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.applications.ApplicationShareContext;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelPlacementAdmission;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelReadRegistration;
@@ -111,10 +112,11 @@ final class WorkbenchPanelReads {
         return new OpenResult(resolved, ranges(subject, request.visibleKinds()), viewer);
     }
 
-    LocateResult locate(Locate request, Viewer viewer) {
+    LocateResult locate(Locate request, Viewer viewer, ApplicationShareContext share) {
         if (request.entries() == null) throw badRequest("An entries array is required");
         if (request.entries().isEmpty()) return new LocateResult(viewer, List.of());
-        var registrations = applications.panelReadRegistrations(viewer.domainId());
+        var registrations = share == null ? applications.panelReadRegistrations(viewer.domainId()) : null;
+        var admissions = share == null ? null : applications.panelPlacementAdmissions(share.subject());
         var locations = new ArrayList<LocatedEntry>();
         for (var key : request.entries()) {
             if (key == null || blank(key.applicationId()) || blank(key.useId())) {
@@ -123,7 +125,19 @@ final class WorkbenchPanelReads {
             }
             PanelReadRegistration entry;
             try {
-                entry = registrations.apply(key.applicationId(), key.useId());
+                if (share == null) {
+                    entry = registrations.apply(key.applicationId(), key.useId());
+                } else {
+                    share.requireApplication(key.applicationId());
+                    var admission = admissions.apply(key.applicationId(), key.useId());
+                    var decision = admission.decision();
+                    if (!decision.allowed()) {
+                        locations.add(new LocatedEntry("error", null, decision.unavailable() ? 404 : 403,
+                                decision.code(), decision.reason()));
+                        continue;
+                    }
+                    entry = admission.registration();
+                }
             } catch (ResponseStatusException e) {
                 locations.add(new LocatedEntry("error", null, e.getStatusCode().value(), null, e.getReason()));
                 continue;
@@ -155,26 +169,42 @@ final class WorkbenchPanelReads {
         return call == null ? null : handlers.get(new ReadKey(call.type(), call.name()));
     }
 
-    ReadResult read(Read batch, SubjectContext subject, Viewer viewer, User user, long start, Locale locale, String language,
+    ReadResult read(Read batch, SubjectContext subject, Viewer viewer, User user, ApplicationShareContext share,
+            long start, Locale locale, String language,
             String caller) {
         var livePermission = new FutureTask<>(() -> dataPermissions.getDataPermission(user.getId(), user.getDomainId()));
         FutureTask<CallerScope> callerScope = caller == null ? null
             : new FutureTask<>(() -> executionScope.captureCallerScope(caller, user));
         var queryAccess = new FutureTask<>(() -> {
-            var access = queries.captureLivePanelAccess(user, () -> capture(livePermission));
+            var access = share == null ? queries.captureLivePanelAccess(user, () -> capture(livePermission))
+                    : queries.captureSharedPanelAccess(share, () -> capture(livePermission));
             return callerScope == null ? access : capture(callerScope).queryAccess(access);
         });
         var placements = batch.reads().stream().anyMatch(item -> item != null && !direct(item))
             ? applications.panelPlacementAdmissions(subject) : null;
         var tasks = batch.reads().stream()
-            .map(item -> plan(subject, item, placements, start, locale, livePermission, queryAccess, language, callerScope, user)).toList();
+            .map(item -> {
+                if (share != null && !sharedReadSource(share, item))
+                    return (Supplier<ItemResult>) () -> failed(Status.FORBIDDEN, "SHARED_READ_FORBIDDEN",
+                            "The read must use a published entry in the shared application without row operations");
+                return plan(subject, item, placements, start, locale, livePermission, queryAccess, language, callerScope, user, share);
+            }).toList();
         return new ReadResult(viewer, tasks.stream().map(Supplier::get).toList());
+    }
+
+    private static boolean sharedReadSource(ApplicationShareContext share, ReadItem item) {
+        if (item == null || item.source() == null) return false;
+        var kind = item.source().kind();
+        var call = item.call();
+        return (kind == SourceKind.REGISTERED || kind == SourceKind.FRAME)
+                && share.applicationId().equals(item.source().applicationId())
+                && (call == null || call.rowOperations() == null || call.rowOperations().isEmpty());
     }
 
     private Supplier<ItemResult> plan(SubjectContext subject, ReadItem item,
             BiFunction<String, String, PanelPlacementAdmission> placements, long start, Locale locale,
             FutureTask<UserDataPermission> livePermission, FutureTask<Access> queryAccess, String language,
-            FutureTask<CallerScope> callerScope, User user) {
+            FutureTask<CallerScope> callerScope, User user, ApplicationShareContext share) {
         if (item == null || item.timeoutMs() != null && (item.timeoutMs() <= 0 || item.timeoutMs() > DEFAULT_TIMEOUT_MS))
             return () -> failed(Status.ERROR, "PANEL_READ_INVALID", "Invalid read item or timeout");
         var handler = registeredHandler(item.call());
@@ -188,7 +218,7 @@ final class WorkbenchPanelReads {
                 || handler instanceof WorkbenchPanelRead metadata && (metadata.requiresLiveData()
                     || scoped && metadata.handler() instanceof WorkbenchPanelRead.CallerScopedHandler))
             return planCapturedMetadata(subject, item, placements, handler, livePermission, queryAccess, locale, language, deadline,
-                callerScope, user);
+                callerScope, user, share);
         var result = executor.submit(deadline,
             () -> readMetadata(subject, item, placements, locale, (WorkbenchPanelRead) handler, scoped, user))
             .exceptionally(failure -> itemFailure(failure, false));
@@ -211,7 +241,7 @@ final class WorkbenchPanelReads {
             BiFunction<String, String, PanelPlacementAdmission> placements,
             WorkbenchReadRegistration handler, FutureTask<UserDataPermission> livePermission, FutureTask<Access> queryAccess,
             Locale locale, String language, long deadline,
-            FutureTask<CallerScope> callerScope, User user) {
+            FutureTask<CallerScope> callerScope, User user, ApplicationShareContext share) {
         boolean queryRead = handler instanceof WorkbenchPanelRead.Query;
         try {
             var admission = admit(subject, item, placements, handler, callerScope != null);
@@ -243,7 +273,9 @@ final class WorkbenchPanelReads {
                 captured = captured.withLiveDataPermission(livePerm);
                 if (adapterQueryContexts != null && user != null) {
                     ExecutionTarget effectiveTarget = scope == null ? null : executionScope.callerTarget(scope, user, livePerm);
-                    AdapterQueryContext liveQueryContext = adapterQueryContexts.fromUser(user, effectiveTarget, null);
+                    AdapterQueryContext liveQueryContext = share != null
+                        ? adapterQueryContexts.fromUserWithSessionToken(user, null, false, null)
+                        : adapterQueryContexts.fromUser(user, effectiveTarget, null);
                     if (liveQueryContext != null) {
                         captured = captured.withLiveQueryContext(liveQueryContext);
                     }

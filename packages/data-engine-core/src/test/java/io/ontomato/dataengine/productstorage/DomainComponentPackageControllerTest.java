@@ -40,7 +40,7 @@ class DomainComponentPackageControllerTest {
     private final DomainComponentPackageService service = mock(DomainComponentPackageService.class);
     private final MockMvc http = MockMvcBuilders.standaloneSetup(
                     new DomainComponentPackageController(new WorkbenchServiceAuthentication(SERVICE_TOKEN),
-                            identity, authorization, service, json))
+                            identity, authorization, service, json, null))
             .setControllerAdvice(new PreviewExecutionErrors())
             .build();
 

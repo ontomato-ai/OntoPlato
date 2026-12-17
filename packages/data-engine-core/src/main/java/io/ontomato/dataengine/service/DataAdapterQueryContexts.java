@@ -135,8 +135,11 @@ public class DataAdapterQueryContexts {
 		SessionLivenessCheck liveness = upstreamCredentials == null
 				? () -> SaTokenSession.isInteractiveToken(sessionToken)
 				: () -> upstreamCredentials.isSessionActive(sessionToken, caller.userId(), domainId);
+		InvocationKind kind = SaTokenSession.isAgentExecutionRequest()
+				? InvocationKind.DELEGATED_USER
+				: InvocationKind.INTERACTIVE_USER;
 		return new AdapterQueryContext(
-				DataAdapterExecutionContext.of(domainId, InvocationKind.INTERACTIVE_USER, caller, null),
+				DataAdapterExecutionContext.of(domainId, kind, caller, null),
 				adapterType,
 				lookup,
 				sessionToken,

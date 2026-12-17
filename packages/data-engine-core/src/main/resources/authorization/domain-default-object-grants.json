@@ -137,6 +137,7 @@
         "application-gallery/application-gallery",
         "home/home",
         "home/home-object-detail-body",
+        "home/home-share-links",
         "agents/agents",
         "dashboards/dashboards-main",
         "schedules/schedules-tasks"

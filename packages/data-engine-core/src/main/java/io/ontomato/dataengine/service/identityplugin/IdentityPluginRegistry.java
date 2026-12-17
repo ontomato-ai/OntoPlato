@@ -217,7 +217,7 @@ public class IdentityPluginRegistry implements AutoCloseable {
             } catch (IOException e) {
                 log.warn("Cannot compute startup checksum for identity plugin directory [{}]: {}", id, e.getMessage());
             }
-            ManifestMetadata manifest = MarketPluginDirectory.readManifestMetadata(sub).orElse(null);
+            ManifestMetadata manifest = MarketPluginDirectory.readMarketManifest(sub, MarketPluginDirectory.marketKindFor(CONTRACT)).orElse(null);
             String implVersion = null;
             if (!Files.isSymbolicLink(sub)) {
                 var inspection = ExternalJarLoader.inspectDirectoryReadOnly(sub, CONTRACT);

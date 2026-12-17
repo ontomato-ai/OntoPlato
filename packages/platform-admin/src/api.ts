@@ -3,10 +3,6 @@ import type { AppHostCredential } from "@ontomato/contracts/app-host";
 import {
   MARKET_DEPLOYMENT_PATH,
   MARKET_DEPLOYMENT_ROUTES,
-  type MarketAdoptableAsset,
-  type MarketAdoptPreflightResponse,
-  type MarketAdoptRequest,
-  type MarketAdoptResponse,
   type MarketApplyRequest,
   type MarketApplyResponse,
   type MarketApplySourceRequest,
@@ -294,10 +290,6 @@ export interface MarketDeploymentInstallationsResponse {
     buttonLabel: string;
     operationLabel: string;
   };
-}
-
-export interface MarketDeploymentAdoptableResponse {
-  assets: MarketAdoptableAsset[];
 }
 
 export interface MarketDeploymentDownload {
@@ -600,20 +592,6 @@ export function platformApi(client: PlatformClient) {
       client.post(deploymentMarketRoute(fillDeploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.uninstallPreflight, { instanceId })), {}, ""),
     uninstallMarketDeploymentInstallation: (instanceId: string): Promise<MarketUninstallReceipt> =>
       client.delete(deploymentMarketRoute(fillDeploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.uninstall, { instanceId })), ""),
-    getMarketDeploymentAdoptable: (): Promise<MarketDeploymentAdoptableResponse> =>
-      client.get(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.adoptable), ""),
-    preflightMarketDeploymentAdopt: (
-      input: MarketAdoptRequest,
-      file?: File,
-    ): Promise<MarketAdoptPreflightResponse> => file
-      ? client.postForm(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.adoptPreflight), deploymentMarketMultipart(input, [file]), "")
-      : client.post(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.adoptPreflight), input, ""),
-    applyMarketDeploymentAdopt: (
-      input: MarketAdoptRequest,
-      file?: File,
-    ): Promise<MarketAdoptResponse> => file
-      ? client.postForm(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.adopt), deploymentMarketMultipart(input, [file]), "")
-      : client.post(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.adopt), input, ""),
 
     // Deployment-wide browser tab appearance.
     getSiteAppearance: async (): Promise<SiteTabAppearance> =>

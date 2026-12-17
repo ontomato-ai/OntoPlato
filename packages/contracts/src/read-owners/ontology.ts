@@ -223,13 +223,14 @@ export const ontologyCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarat
 };
 
 export const customerObjectReadContributions: Readonly<Record<string, OwnerReadDeclaration>> = {
-  query: customerQuery,
-  record: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord },
+  query: { ...customerQuery, shareable: true },
+  record: { shareable: true, source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord },
   form: { source: "object", parameterMode: "fixed", params: definitionFormParams, result: sdkResults.panelFormDescription },
   createForm: { source: "type", parameterMode: "fixed", params: definitionFormParams, result: sdkResults.panelFormDescription },
 };
 export const customerRelationReadContributions: Readonly<Record<string, OwnerReadDeclaration>> = {
   neighbors: {
+    shareable: true,
     source: "type", parameterMode: "fixed", params: { node: "graphNode", relationKinds: "relationKinds", limit: "neighborsLimit", offset: "nonNegativeInt" },
     requiredParams: ["node"], result: relationshipNeighborsShape,
   },

@@ -218,9 +218,20 @@ class AdapterCallerContextReviewFixesTest {
 			request.removeAttribute(ApiKeyRequest.class.getName());
 			assertEquals(session.token(), SaTokenSession.currentInteractiveTokenFor(USER_ID, DOMAIN));
 
-			// Independent agent execution header blocks interactive token inheritance.
+			// Same-user interactive agent callback keeps interactive session and classifies as DELEGATED_USER.
 			request.addHeader(OntologyAgentAccess.AGENT_EXECUTION_HEADER, "agent-run-1");
+			assertEquals(session.token(), SaTokenSession.currentInteractiveTokenFor(USER_ID, DOMAIN));
+			DataAdapterQueryContexts queryContexts = new DataAdapterQueryContexts(null, null);
+			assertEquals(
+					io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext.InvocationKind.DELEGATED_USER,
+					queryContexts.fromUser(alice, null).baseContext().invocationKind());
+
+			// Application share links never inherit an interactive session even when the browser has a tk cookie/header.
+			request.addHeader(io.ontomato.dataengine.applications.ApplicationShareLinks.HEADER, "share-token-1");
 			assertNull(SaTokenSession.currentInteractiveTokenFor(USER_ID, DOMAIN));
+			assertEquals(
+					io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext.InvocationKind.NON_INTERACTIVE_USER,
+					queryContexts.fromUser(alice, null).baseContext().invocationKind());
 		}
 	}
 

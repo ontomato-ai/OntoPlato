@@ -33,7 +33,11 @@ public class CapabilityDefinitions {
     }
 
     public SubjectContext subject(User user) {
-        return authorization.resolveSubject(new VerifiedIdentity(user.getDomainId(), user.getId(), CredentialLimit.UNRESTRICTED));
+        return subject(user, CredentialLimit.UNRESTRICTED);
+    }
+
+    public SubjectContext subject(User user, CredentialLimit limit) {
+        return authorization.resolveSubject(new VerifiedIdentity(user.getDomainId(), user.getId(), limit));
     }
 
     public boolean canRead(SubjectContext subject, ObjectAccess use) {

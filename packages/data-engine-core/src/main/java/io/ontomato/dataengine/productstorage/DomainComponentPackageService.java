@@ -65,7 +65,6 @@ public class DomainComponentPackageService {
 
     public record DeleteInput(String domainId, String name, String expectedDigest) {}
     public record MarketDeleteInput(String domainId, UUID instanceId, String name, String expectedDigest) {}
-    public record MarketAdoptInput(String domainId, String name, String expectedDigest, PackageFacts artifact) {}
 
     public record ResolveInput(String domainId, List<String> componentIds) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -273,53 +272,6 @@ public class DomainComponentPackageService {
             }
             removePackage(domainId, input.name(), input.expectedDigest(), subject);
             installations.delete(domainId, input.instanceId());
-        });
-    }
-
-    public Installation marketAdopt(MarketAdoptInput input, SubjectContext subject) {
-        if (input == null || input.artifact() == null) {
-            throw invalidRequest("Market adopt request and artifact facts are required.");
-        }
-        requireDomain(input.domainId());
-        requirePackageName(input.name());
-        if (!isValidDigest(input.expectedDigest())) {
-            throw invalidRequest("Expected digest must be a 64-character lowercase SHA-256 hex string.");
-        }
-        var artifact = input.artifact();
-
-        return transactions.execute(tx -> {
-            String domainId = input.domainId();
-            products.lockDomain(domainId);
-
-            var existing = packages.findPackage(domainId, input.name());
-            if (existing == null) throw packageNotFound(input.name());
-            if (!input.expectedDigest().equals(existing.digest())) {
-                throw revisionConflict("Package digest has changed: " + input.name());
-            }
-            var members = packages.findMembersByPackage(domainId, input.name());
-            requireEditAll(subject, members);
-
-            String productId = packageProductId(input.name());
-            if (!installations.findByProduct(domainId, PRODUCT_KIND, productId).isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
-                        "Domain component package is already managed by the market: " + input.name());
-            }
-            if (!installations.findByMarketId(domainId, artifact.id()).isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_INSTALLED",
-                        "Market package is already installed in this domain: " + artifact.id());
-            }
-
-            var productRecords = new ArrayList<Product>(members.size() + 1);
-            productRecords.add(new Product(PRODUCT_KIND, productId, existing.version(), "installed", existing.name()));
-            for (var member : members) {
-                productRecords.add(new Product("COMPONENT", member.componentId(), existing.version(), "installed",
-                        member.declarationId()));
-            }
-            var facts = new Facts(artifact.id(), artifact.title(), artifact.version(), artifact.platformRange(),
-                    artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(),
-                    artifact.inputs() == null ? Map.of() : artifact.inputs(),
-                    List.copyOf(productRecords), List.of());
-            return installations.create(new Installation(artifact.instanceId(), domainId, facts));
         });
     }
 

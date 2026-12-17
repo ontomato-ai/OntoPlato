@@ -15,7 +15,6 @@ import { readFirstPublicationOptions } from "../product-governance/authorization
 import { marketBuiltinMap } from "./builtins";
 import { planMarketCatalog, type MarketCatalogPlanRequest } from "./catalog-plan";
 import { marketRequirementRefusal } from "./dependencies";
-import { javaMarketInstallations } from "./installation-store";
 import {
   compareMarketVersions, MARKET_PACKAGE_BYTE_LIMIT, MarketPackageError, MarketPlatformVersionError,
   marketKindOf, marketPlatformCore, supportsMarketPlatform,
@@ -28,8 +27,8 @@ import {
 import { fetchMarketArtifact, fetchMarketIndex, marketSourcesAvailability, type MarketSourceFetchDeps } from "./sources";
 import { marketText } from "./text";
 import {
-  formatMarketPlanProblem, getMarketOwner, hasMarketOwner, installerActor, marketInstaller, marketReaderAccess,
-  type MarketCaller,
+  formatMarketPlanProblem, getMarketOwner, hasMarketOwner, installerActor, marketInstallations, marketInstaller,
+  marketReaderAccess, type MarketCaller,
 } from "./use-cases";
 
 export interface MarketCatalogBrowseQuery {
@@ -729,7 +728,7 @@ async function discoverUpgradeCandidates(
   deps: MarketSourceFetchDeps,
 ) {
   const { locale } = actor.credentials;
-  const installation = await javaMarketInstallations.get(actor.credentials, instanceId);
+  const installation = await marketInstallations.get(actor.credentials, instanceId);
   const availability = marketSourcesAvailability(deps.env);
   const configuredSources: MarketSource[] = [
     ...(availability.publicConfigured ? ["public" as const] : []),

@@ -220,7 +220,7 @@ class DomainComponentPackageServiceTest {
     }
 
     @Test
-    void marketSaveDeleteAdoptAndOrdinarySyncRunInOwnerTransactions() throws Exception {
+    void marketSaveDeleteAndOrdinarySyncRunInOwnerTransactions() throws Exception {
         var release = sampleRelease(DIGEST_1);
         var files = Map.of(
                 "dist/pie.js", "export const Pie = {};".getBytes(StandardCharsets.UTF_8),
@@ -262,13 +262,6 @@ class DomainComponentPackageServiceTest {
         when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
         service.delete(new DomainComponentPackageService.DeleteInput(DOMAIN, "charts", DIGEST_1), subject);
         verify(installations).deleteByProduct(DOMAIN, DomainComponentPackageService.PRODUCT_KIND, "domain-package:charts");
-
-        // Adopt unmanaged existing domain package in-place
-        when(installations.findByProduct(DOMAIN, DomainComponentPackageService.PRODUCT_KIND, "domain-package:charts"))
-                .thenReturn(List.of());
-        var adopted = service.marketAdopt(new MarketAdoptInput(DOMAIN, "charts", DIGEST_1, artifact), subject);
-        assertEquals(instanceId, adopted.instanceId());
-        assertEquals(2, adopted.facts().products().size());
     }
 
     private JsonNode sampleRelease(String digest) throws Exception {

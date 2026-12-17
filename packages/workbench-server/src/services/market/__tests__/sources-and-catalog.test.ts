@@ -705,15 +705,12 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     expect(registered).toEqual(declared);
     expect(declared).toEqual([
       "access",
-      "adoptable",
       "catalog",
       "catalogEntry",
       "catalogPlan",
       "catalogVersions",
       "inventory",
       "prepare",
-      "prepareAdopt",
-      "prepareAdoptSource",
       "prepareSource",
       "prepareUpgrade",
       "uninstallPreflight",
@@ -729,13 +726,6 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       expect(catalogDecl.requiredParams).toBeUndefined();
       expect(catalogDecl.params).not.toHaveProperty("includeArchived");
       expect(catalogDecl.result.id).toBe("panelRecordQuery");
-    }
-    const adoptableDecl = productCatalogueTypes[MARKET]!.reads!.adoptable;
-    expect(adoptableDecl.parameterMode).toBe("fixed");
-    if (adoptableDecl.parameterMode === "fixed") {
-      expect(adoptableDecl.requiredParams).toBeUndefined();
-      expect(adoptableDecl.params).toEqual({ kind: "marketKind" });
-      expect(adoptableDecl.result.id).toBe("panelRecordQuery");
     }
   });
 
