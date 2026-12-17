@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { beforeEach, expect, it, vi } from "vitest";
 import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
 import { dashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
-import { AGENT_SESSION, DASHBOARD, DASHBOARD_CARD, METRIC_VIEW, customerOntologyReads, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { AGENT_SESSION, DASHBOARD, DASHBOARD_CARD, METRIC_VIEW, OBJECT_TYPE, customerOntologyReads, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { METRIC_CHART_COMPONENT } from "@ontomato/contracts/product-panels";
 import type { JavaPanelRead } from "../../../services/product-panels/java-panel-reads";
 import { HttpError } from "../../../utils/errors";
@@ -160,6 +160,26 @@ it("keeps local read permission out of the public signature and refuses conversa
   expect(stream).toMatchObject({ status: 200, body: { kind: "status", response: { status: "forbidden" } } });
   expect(mocks.history).not.toHaveBeenCalled();
   expect(mocks.subscribe).not.toHaveBeenCalled();
+});
+
+it("refuses ObjectType.instances locally while serving the bound business object's query", async () => {
+  const rows = [{ primaryKey: "order-1", label: "Order", fields: {} }];
+  javaReads(item => {
+    expect(item.call).toMatchObject({ type: "customer:ObjectType", name: "query" });
+    return { status: "ready", payload: { rows, hasMore: false } };
+  });
+  placedProjection({ instances: {
+    source: { type: { kind: "PlatformObjectType", id: OBJECT_TYPE } },
+    read: "instances",
+    params: { className: { literal: "Order" } },
+  } });
+  placedProjection({ rows: { source: { type: { kind: "ObjectType", id: "Order" } }, read: "query", params: {} } });
+  const batch = await call("POST", "/product-panels/read-batch", {
+    reads: [{ ...read, dataName: "instances" }, { ...read, dataName: "rows" }],
+  });
+  expect(batch).toMatchObject({ status: 200, body: { results: [
+    { status: "forbidden" }, { status: "ready", value: { rows } },
+  ] } });
 });
 
 it("requires a registered chart, its projection USE and the metric USE before reading the source card", async () => {
