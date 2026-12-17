@@ -225,6 +225,10 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 我维护的 | Maintained by me | `builtin-panels/workspace/application-gallery/panel.json` | Filter in the Gallery view listing applications the current user has maintenance permission for, with export and local-maintenance actions. |
 | 导出安装包 | Export package | `builtin-panels/workspace/application-gallery/panel.json` | Export a maintainable application as a market package ZIP archive. |
 | 市场包 | Market package | `builtin-panels/workspace/application-gallery/panel.json` | Portable ZIP archive distributed for market installation and upgrade. |
+| 统一清单 | Unified manifest | Docs convention (`ontoplato-market.json`) | Market manifest every market package carries next to its original format. |
+| 包标识 | Package ID | `workbench-server` (`en.ts`: `panels.market.packageId`) | Market identifier in `publisher:kind:name` form, without source level. |
+| 公开来源 / 私有来源 | Public source / Private source | `builtin-panels/workspace/application-gallery/panel.json` | Market sources a deployment reads its catalog from. |
+| 来源仓 | Source repository | Docs convention | Reviewed repository whose pipeline runs `market-cli stage` and publishes a market source. |
 | 从文件安装 | Install from file | `builtin-panels/workspace/application-gallery/panel.json` | Upload market package ZIP archive(s), review preflight, map inputs, and publish directly. |
 | 转为本地维护 | Transfer to local maintenance | `builtin-panels/workspace/application-gallery/panel.json` | Irreversibly detach a market-managed application so the current domain maintains it locally. |
 | 市场托管（受管） | Managed by market | `builtin-panels/workspace/application-gallery/panel.json` | Managed state of an application installed from the market; prevents direct local edits until transferred to local maintenance. |
