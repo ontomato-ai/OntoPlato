@@ -1,12 +1,16 @@
 import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
+import { crc32, createInflateRaw, inflateRawSync } from "node:zlib";
 import AdmZip from "adm-zip";
 import semver from "semver";
 import { z } from "zod";
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
+import { ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES } from "@ontomato/contracts/execution-engine-plugins";
 import {
   MARKET_MANIFEST_NAME,
   MARKET_PACKAGE_BYTE_LIMIT,
+  MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT,
   marketIdSchema,
   marketKindSchema,
   marketScopeKindSchema,
@@ -15,7 +19,12 @@ import {
   marketSourceLevelSchema,
 } from "@ontomato/contracts/market";
 
-export { MARKET_MANIFEST_NAME, MARKET_PACKAGE_BYTE_LIMIT, marketSourceLevelSchema } from "@ontomato/contracts/market";
+export {
+  MARKET_MANIFEST_NAME,
+  MARKET_PACKAGE_BYTE_LIMIT,
+  MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT,
+  marketSourceLevelSchema,
+} from "@ontomato/contracts/market";
 
 const slug = "[a-z0-9]+(?:[-_.][a-z0-9]+)*";
 const marketId = marketIdSchema;
@@ -149,7 +158,13 @@ export type MarketPackageInput = Extract<MarketManifest["inputs"][number], { typ
 export interface MarketPackage {
   manifest: MarketManifest;
   files: ReadonlyMap<string, Uint8Array>;
+  fileSizes?: ReadonlyMap<string, number>;
   archiveBytes?: Buffer;
+}
+
+export interface MarketZipLimits {
+  maxPackageBytes?: number;
+  maxExtractedBytes?: number;
 }
 
 export class MarketPackageError extends Error {}
@@ -218,13 +233,14 @@ export function projectMarketIndexEntry(
   };
 }
 
-export function verifyMarketArtifact(
+/** Streaming-verify a downloaded market artifact so large execution engine payloads never inflate whole into RAM. */
+export async function verifyMarketArtifact(
   bytes: Buffer, source: MarketSource, id: string, release: MarketIndexVersion,
-): MarketPackage {
+): Promise<MarketPackage> {
   if (marketArtifactChecksum(bytes) !== release.artifact.sha256) {
     throw new MarketPackageError(`Market artifact download checksum does not match for ${id}@${release.version}`);
   }
-  const pack = readMarketPackage(bytes);
+  const pack = await readMarketPackageAsync(bytes);
   checkSource(pack.manifest, source);
   const { artifact: _artifact, archived: _archived, ...declaration } = release;
   if (pack.manifest.id !== id || !isDeepStrictEqual(indexDeclaration(pack.manifest), declaration)) {
@@ -275,20 +291,44 @@ export function marketPayloadChecksum(files: ReadonlyMap<string, Uint8Array>): s
   return `sha256:${hash.digest("hex")}`;
 }
 
-export function readMarketArchiveWithModes(bytes: Buffer): {
-  files: Map<string, Uint8Array>;
+const ZIP_METHOD_STORED = 0;
+const ZIP_METHOD_DEFLATED = 8;
+const ZIP_FLAG_ENCRYPTED = 0x01;
+const MARKET_RETAINED_BINARY_BYTE_LIMIT = ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES;
+const EMPTY_FILE_PLACEHOLDER = new Uint8Array(0);
+
+interface ScannedMarketZipEntry {
+  path: string;
+  entry: AdmZip.IZipEntry;
+}
+
+function resolveZipLimits(limits?: MarketZipLimits): { maxPackageBytes: number; maxExtractedBytes: number } {
+  return {
+    maxPackageBytes: limits?.maxPackageBytes ?? MARKET_PACKAGE_BYTE_LIMIT,
+    maxExtractedBytes: limits?.maxExtractedBytes ?? MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT,
+  };
+}
+
+function scanMarketZipEntries(bytes: Buffer, limits?: MarketZipLimits): {
+  fileEntries: ScannedMarketZipEntry[];
+  directoryPaths: string[];
   executablePaths: Set<string>;
+  maxExtractedBytes: number;
 } {
-  if (bytes.length > MARKET_PACKAGE_BYTE_LIMIT) throw new MarketPackageError("Market ZIP exceeds the size limit");
-  const files = new Map<string, Uint8Array>();
+  const { maxPackageBytes, maxExtractedBytes } = resolveZipLimits(limits);
+  if (bytes.length > maxPackageBytes) throw new MarketPackageError("Market ZIP exceeds the size limit");
+  const fileEntries: ScannedMarketZipEntry[] = [];
+  const directoryPaths: string[] = [];
+  const filePaths = new Set<string>();
   const executablePaths = new Set<string>();
-  let expandedBytes = 0;
   const paths = new Set<string>();
+  let declaredExpandedBytes = 0;
   try {
     for (const entry of new AdmZip(bytes).getEntries()) {
-      const path = entry.isDirectory ? entry.entryName.replace(/\/$/u, "") : entry.entryName;
       const unixMode = (entry.attr >>> 16) & 0xffff;
       const fileType = unixMode & 0o170000;
+      const isDirectory = entry.isDirectory || fileType === 0o040000;
+      const path = isDirectory ? entry.entryName.replace(/\/+$/u, "") : entry.entryName;
       if (
         !runtimeRelativePathSchema.safeParse(path).success
         || fileType === 0o120000
@@ -296,16 +336,23 @@ export function readMarketArchiveWithModes(bytes: Buffer): {
       ) {
         throw new MarketPackageError(`Invalid ZIP entry: ${path}`);
       }
+      if ((entry.header.flags & ZIP_FLAG_ENCRYPTED) !== 0) {
+        throw new MarketPackageError(`Encrypted ZIP entry is not supported: ${path}`);
+      }
+      if (entry.header.method !== ZIP_METHOD_STORED && entry.header.method !== ZIP_METHOD_DEFLATED) {
+        throw new MarketPackageError(`Unsupported ZIP compression method: ${entry.header.method}`);
+      }
       if (paths.has(path)) throw new MarketPackageError(`Duplicate ZIP entry: ${path}`);
       paths.add(path);
-      if (!entry.isDirectory) {
-        if (expandedBytes + entry.header.size > MARKET_PACKAGE_BYTE_LIMIT) {
+      if (isDirectory) {
+        directoryPaths.push(path);
+      } else {
+        declaredExpandedBytes += entry.header.size;
+        if (declaredExpandedBytes > maxExtractedBytes) {
           throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
         }
-        const payload = entry.getData();
-        expandedBytes += payload.byteLength;
-        if (expandedBytes > MARKET_PACKAGE_BYTE_LIMIT) throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
-        files.set(path, payload);
+        filePaths.add(path);
+        fileEntries.push({ path, entry });
         if ((fileType === 0 || fileType === 0o100000) && (unixMode & 0o111) !== 0) {
           executablePaths.add(path);
         }
@@ -318,15 +365,159 @@ export function readMarketArchiveWithModes(bytes: Buffer): {
   for (const path of paths) {
     let parent = path.lastIndexOf("/");
     while (parent !== -1) {
-      if (files.has(path.slice(0, parent))) throw new MarketPackageError("ZIP path is both a file and a directory");
+      if (filePaths.has(path.slice(0, parent))) throw new MarketPackageError("ZIP path is both a file and a directory");
       parent = path.lastIndexOf("/", parent - 1);
     }
+  }
+  return { fileEntries, directoryPaths, executablePaths, maxExtractedBytes };
+}
+
+function readCheckedCompressedEntry(entry: AdmZip.IZipEntry, remainingBudget: number): {
+  expectedSize: number;
+  compressed: Buffer;
+} {
+  const expectedSize = entry.header.size;
+  if (expectedSize > remainingBudget) {
+    throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
+  }
+  let compressed: Buffer;
+  try {
+    compressed = entry.getCompressedData();
+  } catch (error) {
+    throw new MarketPackageError("Cannot read market package ZIP", { cause: error });
+  }
+  if (compressed.byteLength !== entry.header.compressedSize) {
+    throw new MarketPackageError("Cannot read market package ZIP");
+  }
+  return { expectedSize, compressed };
+}
+
+/**
+ * Decompress a single ZIP entry using a zero-copy compressed slice and native zlib inflate/CRC32,
+ * avoiding AdmZip's double full-entry allocation and pure-JS CRC loop on large engine binaries.
+ */
+function decompressMarketZipEntry(entry: AdmZip.IZipEntry, remainingBudget: number): Buffer {
+  const { expectedSize, compressed } = readCheckedCompressedEntry(entry, remainingBudget);
+  let payload: Buffer;
+  if (entry.header.method === ZIP_METHOD_STORED) {
+    if (compressed.byteLength !== expectedSize) {
+      throw new MarketPackageError("Cannot read market package ZIP");
+    }
+    payload = compressed;
+  } else if (entry.header.method === ZIP_METHOD_DEFLATED) {
+    if (expectedSize === 0 && compressed.byteLength === 0) {
+      payload = Buffer.alloc(0);
+    } else {
+      try {
+        payload = inflateRawSync(compressed, { maxOutputLength: Math.max(1, Math.min(expectedSize, remainingBudget)) });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException | null)?.code === "ERR_BUFFER_TOO_LARGE" && expectedSize >= remainingBudget) {
+          throw new MarketPackageError("Expanded market ZIP exceeds the size limit", { cause: error });
+        }
+        throw new MarketPackageError("Cannot read market package ZIP", { cause: error });
+      }
+      if (payload.byteLength > remainingBudget) {
+        throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
+      }
+      if (payload.byteLength !== expectedSize) {
+        throw new MarketPackageError("Cannot read market package ZIP");
+      }
+    }
+  } else {
+    throw new MarketPackageError("Cannot read market package ZIP");
+  }
+  if ((crc32(payload) >>> 0) !== (entry.header.crc >>> 0)) {
+    throw new MarketPackageError("Cannot read market package ZIP");
+  }
+  return payload;
+}
+
+const STREAM_INFLATE_CHUNK_BYTES = 256 * 1024;
+
+/**
+ * Stream-decompress a single ZIP entry in 256 KiB chunks with native CRC32 verification so large
+ * multi-architecture execution engine binaries are verified in constant memory.
+ */
+async function streamMarketZipEntry(
+  entry: AdmZip.IZipEntry,
+  remainingBudget: number,
+  onChunk: (chunk: Buffer) => void,
+): Promise<number> {
+  const { expectedSize, compressed } = readCheckedCompressedEntry(entry, remainingBudget);
+  if (entry.header.method === ZIP_METHOD_STORED) {
+    if (compressed.byteLength !== expectedSize || (crc32(compressed) >>> 0) !== (entry.header.crc >>> 0)) {
+      throw new MarketPackageError("Cannot read market package ZIP");
+    }
+    if (compressed.byteLength > 0) onChunk(compressed);
+    return compressed.byteLength;
+  }
+  if (entry.header.method !== ZIP_METHOD_DEFLATED) {
+    throw new MarketPackageError("Cannot read market package ZIP");
+  }
+  if (expectedSize === 0 && compressed.byteLength === 0) {
+    if ((entry.header.crc >>> 0) !== 0) {
+      throw new MarketPackageError("Cannot read market package ZIP");
+    }
+    return 0;
+  }
+
+  const maxAllowed = Math.min(expectedSize, remainingBudget);
+  const source = Readable.from((function* () {
+    for (let offset = 0; offset < compressed.byteLength; offset += STREAM_INFLATE_CHUNK_BYTES) {
+      yield compressed.subarray(offset, Math.min(offset + STREAM_INFLATE_CHUNK_BYTES, compressed.byteLength));
+    }
+  })());
+  const inflater = createInflateRaw({ chunkSize: STREAM_INFLATE_CHUNK_BYTES });
+  source.pipe(inflater);
+
+  let actualBytes = 0;
+  let crc = 0;
+  try {
+    for await (const part of inflater) {
+      const chunk = Buffer.isBuffer(part) ? part : Buffer.from(part as Uint8Array);
+      actualBytes += chunk.byteLength;
+      if (actualBytes > maxAllowed) {
+        throw new MarketPackageError(
+          expectedSize >= remainingBudget ? "Expanded market ZIP exceeds the size limit" : "Cannot read market package ZIP",
+        );
+      }
+      crc = crc32(chunk, crc);
+      onChunk(chunk);
+    }
+  } catch (error) {
+    if (error instanceof MarketPackageError) throw error;
+    throw new MarketPackageError("Cannot read market package ZIP", { cause: error });
+  } finally {
+    source.unpipe(inflater);
+    if (!source.destroyed) source.destroy();
+    if (!inflater.destroyed) inflater.destroy();
+  }
+  if (actualBytes !== expectedSize || (crc >>> 0) !== (entry.header.crc >>> 0)) {
+    throw new MarketPackageError("Cannot read market package ZIP");
+  }
+  return actualBytes;
+}
+
+export function readMarketArchiveWithModes(bytes: Buffer, limits?: MarketZipLimits): {
+  files: Map<string, Uint8Array>;
+  executablePaths: Set<string>;
+} {
+  const { fileEntries, executablePaths, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
+  const files = new Map<string, Uint8Array>();
+  let expandedBytes = 0;
+  for (const { path, entry } of fileEntries) {
+    const payload = decompressMarketZipEntry(entry, maxExtractedBytes - expandedBytes);
+    expandedBytes += payload.byteLength;
+    if (expandedBytes > maxExtractedBytes) {
+      throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
+    }
+    files.set(path, payload);
   }
   return { files, executablePaths };
 }
 
-export function readMarketArchive(bytes: Buffer): Map<string, Uint8Array> {
-  return readMarketArchiveWithModes(bytes).files;
+export function readMarketArchive(bytes: Buffer, limits?: MarketZipLimits): Map<string, Uint8Array> {
+  return readMarketArchiveWithModes(bytes, limits).files;
 }
 
 function readManifestJson(bytes: Uint8Array): unknown {
@@ -401,7 +592,10 @@ export function createDeterministicZip(
   const zip = new AdmZip(undefined, { noSort: true });
   const sorted = [...entries].sort(([left], [right]) => compareCodePoint(left, right));
   for (const [path, bytes, mode] of sorted) {
-    const entry = zip.addFile(path, Buffer.from(bytes), "", mode ?? 0o644);
+    const buffer = Buffer.isBuffer(bytes)
+      ? bytes
+      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const entry = zip.addFile(path, buffer, "", mode ?? 0o644);
     const header = entry.header as AdmZip.EntryHeader & { timeval: number };
     header.timeval = DETERMINISTIC_ZIP_DOS_TIME;
     header.made = DETERMINISTIC_ZIP_MADE;
@@ -409,8 +603,12 @@ export function createDeterministicZip(
   return zip.toBuffer();
 }
 
-export function createMarketPackage(payload: ReadonlyMap<string, Uint8Array>, declaration: unknown, source: MarketSource,
-  prefix = "", executablePaths?: ReadonlySet<string>,
+function buildMarketPackageArchive(
+  payload: ReadonlyMap<string, Uint8Array>,
+  declaration: unknown,
+  source: MarketSource,
+  prefix = "",
+  executablePaths?: ReadonlySet<string>,
 ): Buffer<ArrayBuffer> {
   const manifest = {
     ...z.record(z.unknown()).parse(declaration),
@@ -425,15 +623,37 @@ export function createMarketPackage(payload: ReadonlyMap<string, Uint8Array>, de
     ] as const),
     [prefix + MARKET_MANIFEST_NAME, Buffer.from(JSON.stringify(manifest, null, 2)), 0o644],
   ];
-  const bytes = createDeterministicZip(entries);
+  return createDeterministicZip(entries);
+}
+
+export function createMarketPackage(payload: ReadonlyMap<string, Uint8Array>, declaration: unknown, source: MarketSource,
+  prefix = "", executablePaths?: ReadonlySet<string>,
+): Buffer<ArrayBuffer> {
+  const bytes = buildMarketPackageArchive(payload, declaration, source, prefix, executablePaths);
   readMarketPackage(bytes);
   return bytes;
 }
 
+/** Pack and stream-verify a market package in one pass without inflating large binaries back into memory. */
+export async function createMarketPackageAsync(
+  payload: ReadonlyMap<string, Uint8Array>,
+  declaration: unknown,
+  source: MarketSource,
+  prefix = "",
+  executablePaths?: ReadonlySet<string>,
+): Promise<{ bytes: Buffer<ArrayBuffer>; package: MarketPackage }> {
+  const bytes = buildMarketPackageArchive(payload, declaration, source, prefix, executablePaths);
+  const pack = await readMarketPackageAsync(bytes);
+  return { bytes, package: pack };
+}
+
+function isMarketBundlePaths(paths: readonly string[]): boolean {
+  return paths.length > 0
+    && paths.every(path => path.split("/").at(-1) !== MARKET_MANIFEST_NAME && /^[^/]+\.zip$/iu.test(path));
+}
+
 export function isMarketBundleArchive(archive: ReadonlyMap<string, Uint8Array>): boolean {
-  return archive.size > 0
-    && marketManifestEntries(archive).length === 0
-    && [...archive.keys()].every(path => /^[^/]+\.zip$/iu.test(path));
+  return isMarketBundlePaths([...archive.keys()]);
 }
 
 export function parseMarketPackageArchive(
@@ -459,6 +679,184 @@ export function parseMarketPackageArchive(
   return { manifest, files, ...(archiveBytes ? { archiveBytes } : {}) };
 }
 
-export function readMarketPackage(bytes: Buffer): MarketPackage {
-  return parseMarketPackageArchive(readMarketArchive(bytes), bytes);
+function prepareScannedMarketPackage(
+  fileEntries: readonly ScannedMarketZipEntry[],
+  directoryPaths: readonly string[],
+  maxExtractedBytes: number,
+): {
+  manifest: MarketManifest;
+  manifestBytesLength: number;
+  payloadEntries: Array<{ relativePath: string; pathBytes: Buffer; entry: AdmZip.IZipEntry }>;
+  omitLargeBinaries: boolean;
+} {
+  const manifests = fileEntries.filter(({ path }) => path.split("/").at(-1) === MARKET_MANIFEST_NAME);
+  if (manifests.length !== 1) throw new MarketPackageError(`Expected one ${MARKET_MANIFEST_NAME} in the ZIP`);
+  const manifestItem = manifests[0]!;
+  const manifestBytes = decompressMarketZipEntry(manifestItem.entry, maxExtractedBytes);
+  const manifest = parseMarketManifest(readManifestJson(manifestBytes));
+  const prefix = manifestItem.path.slice(0, manifestItem.path.lastIndexOf("/") + 1);
+  if (prefix && (prefix.split("/").length !== 2 || manifest.kind === "component-package" || manifest.kind === "application")) {
+    throw new MarketPackageError(`Unexpected location for ${MARKET_MANIFEST_NAME}: ${manifestItem.path}`);
+  }
+  const wrapperDir = prefix ? prefix.slice(0, -1) : null;
+  for (const dirPath of directoryPaths) {
+    if (wrapperDir && dirPath === wrapperDir) continue;
+    if (!dirPath.startsWith(prefix)) {
+      throw new MarketPackageError(`Directory is outside the package root: ${dirPath}`);
+    }
+  }
+
+  const payloadEntries: Array<{ relativePath: string; pathBytes: Buffer; entry: AdmZip.IZipEntry }> = [];
+  for (const item of fileEntries) {
+    if (!item.path.startsWith(prefix)) throw new MarketPackageError(`File is outside the package root: ${item.path}`);
+    if (item.path === manifestItem.path) continue;
+    const relativePath = item.path.slice(prefix.length);
+    payloadEntries.push({ relativePath, pathBytes: Buffer.from(relativePath, "utf8"), entry: item.entry });
+  }
+  if (!payloadEntries.length) {
+    throw new MarketPackageError("Market package payload checksum does not match");
+  }
+  payloadEntries.sort((left, right) => Buffer.compare(left.pathBytes, right.pathBytes));
+  return {
+    manifest,
+    manifestBytesLength: manifestBytes.byteLength,
+    payloadEntries,
+    // Execution engine adapters can bundle large multi-architecture binaries; keep only metadata/small
+    // files in `files` while preserving `archiveBytes` for zero-copy forwarding to agent-runtime.
+    omitLargeBinaries: manifest.kind === "execution-engine-adapter",
+  };
+}
+
+function readMarketPackageFromScanned(
+  bytes: Buffer,
+  fileEntries: readonly ScannedMarketZipEntry[],
+  directoryPaths: readonly string[],
+  maxExtractedBytes: number,
+): MarketPackage {
+  const { manifest, manifestBytesLength, payloadEntries, omitLargeBinaries } =
+    prepareScannedMarketPackage(fileEntries, directoryPaths, maxExtractedBytes);
+  let expandedBytes = manifestBytesLength;
+  const hash = createHash("sha256");
+  const length = Buffer.alloc(8);
+  const files = new Map<string, Uint8Array>();
+  const fileSizes = new Map<string, number>();
+  for (const { relativePath, pathBytes, entry } of payloadEntries) {
+    const payload = decompressMarketZipEntry(entry, maxExtractedBytes - expandedBytes);
+    expandedBytes += payload.byteLength;
+    if (expandedBytes > maxExtractedBytes) {
+      throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
+    }
+    length.writeBigUInt64BE(BigInt(pathBytes.byteLength));
+    hash.update(length).update(pathBytes);
+    length.writeBigUInt64BE(BigInt(payload.byteLength));
+    hash.update(length).update(payload);
+    fileSizes.set(relativePath, payload.byteLength);
+    files.set(
+      relativePath,
+      omitLargeBinaries && payload.byteLength > MARKET_RETAINED_BINARY_BYTE_LIMIT
+        ? EMPTY_FILE_PLACEHOLDER
+        : payload,
+    );
+  }
+  if (`sha256:${hash.digest("hex")}` !== manifest.checksum) {
+    throw new MarketPackageError("Market package payload checksum does not match");
+  }
+  return { manifest, files, fileSizes, archiveBytes: bytes };
+}
+
+async function readMarketPackageFromScannedAsync(
+  bytes: Buffer,
+  fileEntries: readonly ScannedMarketZipEntry[],
+  directoryPaths: readonly string[],
+  maxExtractedBytes: number,
+): Promise<MarketPackage> {
+  const { manifest, manifestBytesLength, payloadEntries, omitLargeBinaries } =
+    prepareScannedMarketPackage(fileEntries, directoryPaths, maxExtractedBytes);
+  let expandedBytes = manifestBytesLength;
+  const hash = createHash("sha256");
+  const length = Buffer.alloc(8);
+  const files = new Map<string, Uint8Array>();
+  const fileSizes = new Map<string, number>();
+  for (const { relativePath, pathBytes, entry } of payloadEntries) {
+    if (omitLargeBinaries && entry.header.size > MARKET_RETAINED_BINARY_BYTE_LIMIT) {
+      length.writeBigUInt64BE(BigInt(pathBytes.byteLength));
+      hash.update(length).update(pathBytes);
+      length.writeBigUInt64BE(BigInt(entry.header.size));
+      hash.update(length);
+      const actualBytes = await streamMarketZipEntry(entry, maxExtractedBytes - expandedBytes, chunk => {
+        hash.update(chunk);
+      });
+      expandedBytes += actualBytes;
+      if (expandedBytes > maxExtractedBytes) {
+        throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
+      }
+      fileSizes.set(relativePath, actualBytes);
+      files.set(relativePath, EMPTY_FILE_PLACEHOLDER);
+      continue;
+    }
+
+    const payload = decompressMarketZipEntry(entry, maxExtractedBytes - expandedBytes);
+    expandedBytes += payload.byteLength;
+    if (expandedBytes > maxExtractedBytes) {
+      throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
+    }
+    length.writeBigUInt64BE(BigInt(pathBytes.byteLength));
+    hash.update(length).update(pathBytes);
+    length.writeBigUInt64BE(BigInt(payload.byteLength));
+    hash.update(length).update(payload);
+    fileSizes.set(relativePath, payload.byteLength);
+    files.set(
+      relativePath,
+      omitLargeBinaries && payload.byteLength > MARKET_RETAINED_BINARY_BYTE_LIMIT
+        ? EMPTY_FILE_PLACEHOLDER
+        : payload,
+    );
+  }
+  if (`sha256:${hash.digest("hex")}` !== manifest.checksum) {
+    throw new MarketPackageError("Market package payload checksum does not match");
+  }
+  return { manifest, files, fileSizes, archiveBytes: bytes };
+}
+
+export function readMarketPackage(bytes: Buffer, limits?: MarketZipLimits): MarketPackage {
+  const { fileEntries, directoryPaths, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
+  return readMarketPackageFromScanned(bytes, fileEntries, directoryPaths, maxExtractedBytes);
+}
+
+/** Constant-memory streaming variant of `readMarketPackage` for async Workbench and CLI paths. */
+export async function readMarketPackageAsync(bytes: Buffer, limits?: MarketZipLimits): Promise<MarketPackage> {
+  const { fileEntries, directoryPaths, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
+  return readMarketPackageFromScannedAsync(bytes, fileEntries, directoryPaths, maxExtractedBytes);
+}
+
+/**
+ * Inspect an uploaded market ZIP by central-directory metadata first so single large packages
+ * bypass full-archive decompression and flow directly through streaming `readMarketPackageAsync`.
+ */
+export function inspectMarketUploadArchive(bytes: Buffer, limits?: MarketZipLimits):
+  | { kind: "bundle"; entryCount: number; readInnerPackages: () => Generator<Buffer> }
+  | { kind: "package"; readPackage: () => Promise<MarketPackage> } {
+  const { fileEntries, directoryPaths, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
+  if (isMarketBundlePaths(fileEntries.map(item => item.path))) {
+    const sorted = [...fileEntries].sort((left, right) => left.path.localeCompare(right.path));
+    return {
+      kind: "bundle",
+      entryCount: sorted.length,
+      *readInnerPackages() {
+        let expandedBytes = 0;
+        for (const { entry } of sorted) {
+          const innerBytes = decompressMarketZipEntry(entry, maxExtractedBytes - expandedBytes);
+          expandedBytes += innerBytes.byteLength;
+          if (expandedBytes > maxExtractedBytes) {
+            throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
+          }
+          yield innerBytes;
+        }
+      },
+    };
+  }
+  return {
+    kind: "package",
+    readPackage: () => readMarketPackageFromScannedAsync(bytes, fileEntries, directoryPaths, maxExtractedBytes),
+  };
 }

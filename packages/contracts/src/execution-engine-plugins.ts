@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   MARKET_PACKAGE_BYTE_LIMIT,
+  MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT,
   marketArchitectureSchema,
   marketIdSchema,
   marketPluginPendingStatusSchema,
@@ -15,6 +16,7 @@ export const ENGINE_PLUGIN_DECLARATION_PATH = "payload/adapter.json";
 export const ENGINE_PLUGIN_ENTRY_PATH = "payload/index.mjs";
 export const ENGINE_PLUGIN_SANDBOX_DIR = "/opt/ontoplato-engine";
 export const ENGINE_PLUGIN_MAX_PACKAGE_BYTES = MARKET_PACKAGE_BYTE_LIMIT;
+export const ENGINE_PLUGIN_MAX_EXTRACTED_BYTES = MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT;
 export const ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES = 1024 * 1024;
 
 const enginePluginsRoot = "/v1/engine-plugins";

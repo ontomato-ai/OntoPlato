@@ -371,7 +371,7 @@ export default {
       "currentVersion": "{name} 目前版本為 {version}",
       "downloadOfflineBundle": "下載離線組合包",
       "fileInstallTitle": "從檔案安裝",
-      "fileLimitHint": "選擇 1–16 個市場 ZIP，或一個離線組合包 ZIP。",
+      "fileLimitHint": "選擇 1–16 個市場 ZIP 或一個離線組合包 ZIP（合計不超過 512 MiB，單套件解壓不超過 768 MiB）。",
       "fileUpgradeTitle": "從檔案升級",
       "impacts": "影響",
       "install": "安裝",

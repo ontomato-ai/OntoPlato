@@ -371,7 +371,7 @@ export default {
       "currentVersion": "{name} 当前版本为 {version}",
       "downloadOfflineBundle": "下载离线组合包",
       "fileInstallTitle": "从文件安装",
-      "fileLimitHint": "选择 1–16 个市场 ZIP，或一个离线组合包 ZIP。",
+      "fileLimitHint": "选择 1–16 个市场 ZIP 或一个离线组合包 ZIP（合计不超过 512 MiB，单包解压不超过 768 MiB）。",
       "fileUpgradeTitle": "从文件升级",
       "impacts": "影响",
       "install": "安装",

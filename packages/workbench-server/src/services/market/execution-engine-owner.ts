@@ -46,6 +46,7 @@ import { marketText } from "./text";
 const ENGINE_USAGE_PATH = "/internal/product-storage/market-installations/execution-engine-usage";
 
 export const DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS = 10_000;
+export const DEFAULT_EXECUTION_ENGINE_TRANSFER_TIMEOUT_MS = 300_000;
 let executionEngineRuntimeTimeoutMs = DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS;
 
 /** Override the read-only `GET /v1/engine-plugins/runtime` timeout (intended for tests). */
@@ -381,6 +382,7 @@ async function callRuntimeZip<T>(
       method: "POST",
       headers,
       body: bodyView,
+      signal: AbortSignal.timeout(DEFAULT_EXECUTION_ENGINE_TRANSFER_TIMEOUT_MS),
     });
   } catch (error) {
     if (isFetchNetworkOrTimeoutError(error)) {

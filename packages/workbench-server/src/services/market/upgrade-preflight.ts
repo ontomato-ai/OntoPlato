@@ -233,7 +233,7 @@ export async function runPlatformUpgradePreflight(
 ): Promise<MarketPlatformUpgradePreflightResponse> {
   const { locale } = credentials;
   const request = parseUpgradeRequest(rawInput, locale);
-  const preparedPackages = preparedFiles.length > 0 ? marketArchives(preparedFiles, locale) : [];
+  const preparedPackages = preparedFiles.length > 0 ? await marketArchives(preparedFiles, locale) : [];
   const currentVersion = (deps.currentVersion ?? (() => readBuildInfo().version))();
   const effectiveTargetSpi: MarketTargetPluginSpi = {
     ...request.targetBuiltins.targetPluginSpi,

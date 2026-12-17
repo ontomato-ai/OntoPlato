@@ -371,7 +371,7 @@ export default {
       "currentVersion": "{name} の現在のバージョンは {version} です",
       "downloadOfflineBundle": "オフラインバンドルをダウンロード",
       "fileInstallTitle": "ファイルからインストール",
-      "fileLimitHint": "市場 ZIP を 1–16 個、またはオフラインバンドル ZIP を 1 個選択してください。",
+      "fileLimitHint": "市場 ZIP を 1–16 個、またはオフラインバンドル ZIP を 1 個選択してください（合計 512 MiB まで、展開後 1 パッケージあたり 768 MiB まで）。",
       "fileUpgradeTitle": "ファイルからアップグレード",
       "impacts": "影響",
       "install": "インストール",

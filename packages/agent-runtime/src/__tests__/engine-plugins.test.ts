@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createServer, type Server } from "node:http";
+import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
@@ -11,6 +11,8 @@ import {
   ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES,
   ENGINE_PLUGIN_DECLARATION_PATH,
   ENGINE_PLUGIN_ENTRY_PATH,
+  ENGINE_PLUGIN_MAX_EXTRACTED_BYTES,
+  ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
   ENGINE_PLUGIN_SANDBOX_DIR,
   RUNTIME_ENGINE_PLUGIN_PATHS,
   enginePluginPreflightResultSchema,
@@ -1104,7 +1106,7 @@ describe("slim execution engine plugins", () => {
       code: "INVALID_ENGINE_PLUGIN_PACKAGE",
     });
 
-    // A valid ontoplato-market.json larger than 1 MiB (bounded by the 256 MiB package cap) must be accepted cleanly.
+    // A valid ontoplato-market.json larger than 1 MiB (bounded by the 768 MiB extracted cap) must be accepted cleanly.
     const largeManifestTitle = `Engine ${"x".repeat(ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES + 32)}`;
     const largeManifestPkg = buildEnginePluginZip({
       engineId: "large-manifest",
@@ -1115,5 +1117,91 @@ describe("slim execution engine plugins", () => {
     const inspected = await inspectEnginePluginZip(largeManifestZip);
     expect(inspected.manifest.id).toBe(largeManifestPkg.marketId);
     expect(inspected.manifest.title.length).toBeGreaterThan(ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES);
+  });
+
+  it("enforces compressed package size (512 MiB) and extracted total size (768 MiB) independently", async () => {
+    expect(ENGINE_PLUGIN_MAX_PACKAGE_BYTES).toBe(512 * 1024 * 1024);
+    expect(ENGINE_PLUGIN_MAX_EXTRACTED_BYTES).toBe(768 * 1024 * 1024);
+
+    const work = await makeTempDir();
+    // Highly compressible 64 KiB payload compresses to a few KiB so compressed size < maxPackageBytes < extracted size <= maxExtractedBytes.
+    const pkg = buildEnginePluginZip({
+      engineId: "dual-limit-engine",
+      extraFiles: [{ path: "payload/bin/engine-bin", content: Buffer.alloc(64 * 1024, 0x41), mode: 0o100755 }],
+    });
+    const zipPath = path.join(work, "dual-limit.zip");
+    await writeFile(zipPath, pkg.zip);
+    const compressedBytes = pkg.zip.byteLength;
+    expect(compressedBytes).toBeLessThan(8 * 1024);
+
+    // Succeeds when compressed <= maxPackageBytes (16 KiB) and extracted (~65 KiB) > maxPackageBytes but <= maxExtractedBytes (128 KiB).
+    const inspected = await inspectEnginePluginZip(zipPath, 16 * 1024, 128 * 1024);
+    expect(inspected.totalExpandedBytes).toBeGreaterThan(64 * 1024);
+
+    const extractedDir = path.join(work, "extracted");
+    const extracted = await extractEnginePluginZip(zipPath, extractedDir, 16 * 1024, 128 * 1024);
+    expect(extracted.totalExpandedBytes).toBe(inspected.totalExpandedBytes);
+
+    // Fails with 413 when extracted bytes exceed maxExtractedBytes (even when compressed bytes fit inside maxPackageBytes).
+    await expect(inspectEnginePluginZip(zipPath, 16 * 1024, 32 * 1024)).rejects.toMatchObject({
+      status: 413,
+      code: "ENGINE_PLUGIN_TOO_LARGE",
+    });
+
+    // Fails with 413 when compressed bytes exceed maxPackageBytes (even when extracted bytes fit inside maxExtractedBytes).
+    await expect(inspectEnginePluginZip(zipPath, compressedBytes - 1, 128 * 1024)).rejects.toMatchObject({
+      status: 413,
+      code: "ENGINE_PLUGIN_TOO_LARGE",
+    });
+
+    // HTTP upload boundary enforces ENGINE_PLUGIN_MAX_PACKAGE_BYTES (512 MiB) via Content-Length.
+    const fakeStore = { engineUsage: vi.fn(async () => ({ blockingRunCount: 0, historicalSessionCount: 0 })) } as unknown as RuntimeStore;
+    const builtIns = [stubBuiltIn("pi", "PI", true)];
+    const registry = new HarnessRegistry(builtIns, builtIns);
+    const manager = new EnginePluginManager(work, fakeStore, registry, new Map(), "arm64");
+    const fakeRuntime = {
+      options: {
+        root: work,
+        hosts: [{ id: "workbench", token: "wb-token", providers: ["platform"], enginePlugins: true }],
+      },
+      enginePlugins: manager,
+    } as unknown as AgentRuntime;
+    const server = createServer(createRuntimeHttp(fakeRuntime));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const response = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = httpRequest(
+          {
+            host: "127.0.0.1",
+            port,
+            method: "POST",
+            path: `${RUNTIME_ENGINE_PLUGIN_PATHS.preflight}?operation=install`,
+            headers: {
+              authorization: "Bearer wb-token",
+              "x-correlation-id": "test-corr",
+              "content-type": "application/zip",
+              "content-length": String(ENGINE_PLUGIN_MAX_PACKAGE_BYTES + 1),
+            },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (chunk: Buffer) => chunks.push(chunk));
+            res.on("end", () => {
+              req.destroy();
+              resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") });
+            });
+          },
+        );
+        req.on("error", reject);
+        req.flushHeaders();
+      });
+      expect(response.status).toBe(413);
+      expect(JSON.parse(response.body)).toMatchObject({
+        error: { code: "ENGINE_PLUGIN_TOO_LARGE", message: expect.stringContaining("512 MiB") },
+      });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

@@ -371,7 +371,7 @@ export default {
       "currentVersion": "{name} est actuellement en version {version}",
       "downloadOfflineBundle": "Télécharger le lot hors ligne",
       "fileInstallTitle": "Installer depuis des fichiers",
-      "fileLimitHint": "Choisissez 1 à 16 ZIP de marché ou un ZIP de lot hors ligne.",
+      "fileLimitHint": "Choisissez 1 à 16 ZIP de marché ou un ZIP de lot hors ligne (512 MiB au total maximum ; 768 MiB décompressés par package).",
       "fileUpgradeTitle": "Mettre à niveau depuis des fichiers",
       "impacts": "Impacts",
       "install": "Installer",

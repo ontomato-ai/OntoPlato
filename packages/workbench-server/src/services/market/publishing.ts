@@ -11,9 +11,9 @@ import { readRevision } from "../../../../../scripts/build-support.mjs";
 import { runtimeRoot } from "../../content/layout";
 import { conflictingMarketPackageIds, planMarketCatalog } from "./catalog-plan";
 import {
-  compareMarketVersions, createMarketPackage, MARKET_MANIFEST_NAME, marketCoordinateSchema, marketKindOf,
+  compareMarketVersions, createMarketPackageAsync, MARKET_MANIFEST_NAME, marketCoordinateSchema, marketKindOf,
   marketManifestEntries, MarketPackageError, parseMarketIndex, projectMarketIndexEntry, readMarketArchiveWithModes,
-  readMarketPackage,
+  readMarketPackageAsync,
   type MarketIndex, type MarketIndexChanges, type MarketKind, type MarketPackage, type MarketSource,
 } from "./manifest";
 import { inspectMarketPublication } from "./publication-owners";
@@ -109,7 +109,7 @@ export async function scanMarketPackages(packagesDir: string): Promise<ScannedMa
       if (entries.length !== 1) {
         throw new MarketPackageError(`Package directory ${rel} must contain only package.zip`);
       }
-      const pack = readMarketPackage(await readFile(join(directory, "package.zip")));
+      const pack = await readMarketPackageAsync(await readFile(join(directory, "package.zip")));
       if (!SELF_DECLARING_KINDS.has(pack.manifest.kind)) {
         throw new MarketPackageError(
           `Package kind ${pack.manifest.kind} in ${rel} must use market.json with payload.zip or payload/`,
@@ -257,8 +257,7 @@ async function readDirectory(
 
 async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource): Promise<MarketPublication> {
   if (pkg.shape === "archive") {
-    const bytes = createMarketPackage(pkg.package.files, pkg.package.manifest, source);
-    return { package: readMarketPackage(bytes), bytes };
+    return createMarketPackageAsync(pkg.package.files, pkg.package.manifest, source);
   }
   const loaded = pkg.payloadIsDirectory
     ? await readDirectory(pkg.payloadPath)
@@ -318,8 +317,7 @@ async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource
       }
     }
   }
-  const bytes = createMarketPackage(payload, pkg.declaration, source, prefix, executablePaths);
-  return { package: readMarketPackage(bytes), bytes };
+  return createMarketPackageAsync(payload, pkg.declaration, source, prefix, executablePaths);
 }
 
 /**

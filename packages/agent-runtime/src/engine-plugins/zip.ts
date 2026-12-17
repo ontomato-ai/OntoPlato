@@ -10,6 +10,7 @@ import {
   ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES,
   ENGINE_PLUGIN_DECLARATION_PATH,
   ENGINE_PLUGIN_ENTRY_PATH,
+  ENGINE_PLUGIN_MAX_EXTRACTED_BYTES,
   ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
   enginePluginChecksumSchema,
   executionEngineAdapterDeclarationSchema,
@@ -132,7 +133,7 @@ async function closeWriter(writer: WriteStream): Promise<void> {
 
 async function scanArchiveEntries(
   zipfile: ZipFile,
-  maxBytes: number,
+  maxExtractedBytes: number,
 ): Promise<{
   manifestEntry: ScannedEntry;
   declarationEntry: ScannedEntry;
@@ -165,8 +166,8 @@ async function scanArchiveEntries(
       if (!isDirectory) {
         filePaths.add(archivePath);
         declaredExpandedBytes += entry.uncompressedSize;
-        if (declaredExpandedBytes > maxBytes) {
-          tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
+        if (declaredExpandedBytes > maxExtractedBytes) {
+          tooLargePackage("Expanded engine plugin ZIP exceeds the maximum extracted size");
         }
       }
 
@@ -283,11 +284,12 @@ async function readEntryBuffer(zipfile: ZipFile, scanned: ScannedEntry, maxBytes
 async function processEnginePluginZip(
   zipPath: string,
   extractDir?: string,
-  maxBytes = ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
+  maxPackageBytes = ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
+  maxExtractedBytes = ENGINE_PLUGIN_MAX_EXTRACTED_BYTES,
 ): Promise<VerifiedEnginePluginPackage> {
   const fileStat = await stat(zipPath);
   if (!fileStat.isFile()) invalidPackage("Engine plugin package must be a regular ZIP file");
-  if (fileStat.size > maxBytes) tooLargePackage("Engine plugin ZIP exceeds the maximum package size");
+  if (fileStat.size > maxPackageBytes) tooLargePackage("Engine plugin ZIP exceeds the maximum package size");
 
   let zipfile: ZipFile;
   try {
@@ -303,9 +305,12 @@ async function processEnginePluginZip(
   }
 
   try {
-    const { manifestEntry, declarationEntry, payloadFiles, directories } = await scanArchiveEntries(zipfile, maxBytes);
+    const { manifestEntry, declarationEntry, payloadFiles, directories } = await scanArchiveEntries(
+      zipfile,
+      maxExtractedBytes,
+    );
 
-    const manifestBytes = await readEntryBuffer(zipfile, manifestEntry, maxBytes);
+    const manifestBytes = await readEntryBuffer(zipfile, manifestEntry, maxExtractedBytes);
     const manifestParsed = enginePluginManifestSchema.safeParse(parseUtf8Json(manifestBytes, MARKET_MANIFEST_NAME));
     if (!manifestParsed.success) {
       const detail = manifestParsed.error.issues
@@ -346,8 +351,8 @@ async function processEnginePluginZip(
     const payloadHash = createHash("sha256");
     const lengthPrefix = Buffer.alloc(8);
     let totalExpandedBytes = manifestBytes.byteLength;
-    if (totalExpandedBytes > maxBytes) {
-      tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
+    if (totalExpandedBytes > maxExtractedBytes) {
+      tooLargePackage("Expanded engine plugin ZIP exceeds the maximum extracted size");
     }
 
     for (const item of payloadFiles) {
@@ -360,8 +365,8 @@ async function processEnginePluginZip(
       if (!extractDir) {
         await streamEntry(zipfile, item, (chunk) => {
           totalExpandedBytes += chunk.byteLength;
-          if (totalExpandedBytes > maxBytes) {
-            tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
+          if (totalExpandedBytes > maxExtractedBytes) {
+            tooLargePackage("Expanded engine plugin ZIP exceeds the maximum extracted size");
           }
           payloadHash.update(chunk);
         });
@@ -380,8 +385,8 @@ async function processEnginePluginZip(
         await streamEntry(zipfile, item, async (chunk) => {
           if (writeError) throw writeError;
           totalExpandedBytes += chunk.byteLength;
-          if (totalExpandedBytes > maxBytes) {
-            tooLargePackage("Expanded engine plugin ZIP exceeds the maximum package size");
+          if (totalExpandedBytes > maxExtractedBytes) {
+            tooLargePackage("Expanded engine plugin ZIP exceeds the maximum extracted size");
           }
           payloadHash.update(chunk);
           await writeChunk(writer, chunk);
@@ -423,16 +428,18 @@ async function processEnginePluginZip(
 /** Stream-verify an external execution engine plugin ZIP without extracting or executing any code. */
 export async function inspectEnginePluginZip(
   zipPath: string,
-  maxBytes = ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
+  maxPackageBytes = ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
+  maxExtractedBytes = ENGINE_PLUGIN_MAX_EXTRACTED_BYTES,
 ): Promise<VerifiedEnginePluginPackage> {
-  return processEnginePluginZip(zipPath, undefined, maxBytes);
+  return processEnginePluginZip(zipPath, undefined, maxPackageBytes, maxExtractedBytes);
 }
 
 /** Stream-verify and extract an external execution engine plugin ZIP into `extractDir`, preserving `+x` bits. */
 export async function extractEnginePluginZip(
   zipPath: string,
   extractDir: string,
-  maxBytes = ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
+  maxPackageBytes = ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
+  maxExtractedBytes = ENGINE_PLUGIN_MAX_EXTRACTED_BYTES,
 ): Promise<VerifiedEnginePluginPackage> {
-  return processEnginePluginZip(zipPath, extractDir, maxBytes);
+  return processEnginePluginZip(zipPath, extractDir, maxPackageBytes, maxExtractedBytes);
 }
