@@ -156,6 +156,8 @@ async def lifespan(app: FastAPI):
         logger.warning("nginx_access_receiver_start_failed", exc_info=True)
     watchdog_stop = asyncio.Event()
     watchdog_task = None
+    platform_model_sync_stop = asyncio.Event()
+    platform_model_sync_task = None
     await asyncio.to_thread(prepare_database_schema)
     logger.info("Database schema contract verified")
 
@@ -377,9 +379,28 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("AI runtime watchdog startup skipped: %s", e)
 
+    # 平台模型自动投影：融合部署与平台共用 PostgreSQL，直接读取平台模型设置并写入本服务配置，
+    # 不依赖部署者安装 cron；配置缺失或平台库暂未就绪时静默重试。
+    try:
+        from services.platform_model_sync import run_platform_model_sync_loop
+
+        platform_model_sync_task = asyncio.create_task(
+            run_platform_model_sync_loop(platform_model_sync_stop),
+            name="platform-model-sync",
+        )
+        logger.info("Platform model auto-sync started")
+    except Exception as e:
+        logger.warning("Platform model auto-sync startup skipped: %s", e)
+
     yield
     # Shutdown
     logger.info("Shutting down application...")
+    platform_model_sync_stop.set()
+    if platform_model_sync_task is not None:
+        try:
+            await platform_model_sync_task
+        except Exception as e:
+            logger.warning("Platform model auto-sync shutdown failed: %s", e)
     watchdog_stop.set()
     if watchdog_task is not None:
         try:

@@ -17,4 +17,4 @@ DataGov 作为平台应用提供治理工作台和数据同步入口。本文面
 ## 默认应用与模型配置
 
 - 格物（`app-datagov-workbench`）是平台内置应用：`packages/data-engine-core/src/main/resources/applications/app-datagov-workbench.json` 声明应用与原生 `panels` 入口，面板源在 `packages/builtin-panels/governance/datagov-workbench/` 并编入 `builtin-product-catalog.generated.json`。新平台的默认清单由 `RailDefaults.FACTORY_APPLICATIONS` 提供；已有自定义默认清单的域由 `deploy/fusion/ensure_datagov_app.sql` 追加，不覆盖管理员排序。旧版平台可继续用该脚本把应用行的 `rail` 置为 `top`、`sort` 置为 46。
-- 治理侧模型来自平台 `agent_runtime.model_settings`，由 `scripts/fusion/project_platform_model.py` 周期投影：默认模型、轻量模型（未单配时沿用默认）和向量嵌入模型都会同步为治理侧 `llm_configs`。定时任务的 env 文件必须使用 `export KEY=value` 并包含 `export PATH=...`（cron 的默认 PATH 找不到 node/docker），可用 `scripts/fusion/install_model_sync.sh` 安装。
+- 治理侧模型由 `datagov-backend` 启动后的后台任务自动同步：它通过 `deploy/docker-compose.datagov.yml` 注入的 `PLATFORM_DATABASE_URL` 直接读取同一 PostgreSQL 中平台 `agent_runtime.model_settings`，用 `ONTOMATO_MODEL_RUNTIME_TOKEN` 解封连接密钥，把默认模型、轻量模型（未单配时沿用默认）和向量嵌入模型写入治理侧 `llm_configs`；平台库未就绪或密钥缺失时自动重试，部署者无需安装 cron 或执行任何脚本。旧栈仍可选用 `scripts/fusion/install_model_sync.sh` 的定时投影（env 必须 `export KEY=value` 且 `export PATH=...`）。
