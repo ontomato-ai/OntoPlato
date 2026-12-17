@@ -114,7 +114,13 @@ it("admits the first use at its own URL even when it has no menu label", async (
   }
 });
 
-it.each([403, 404, 500])("reports HTTP %i when the foreground snapshot is unavailable", async status => {
+// A legacy 4xx refusal text is owner-readable copy; the same text at 5xx is a technical diagnostic and collapses
+// into detail, so the display falls back to the localized generic sentence.
+it.each([
+  { status: 403, shown: "The panel's owner refused this read" },
+  { status: 404, shown: "The panel's owner refused this read" },
+  { status: 500, shown: "Request failed. Please try again." },
+])("reports HTTP $status when the foreground snapshot is unavailable", async ({ status, shown }) => {
   const foreground = visibility();
   const onDisplayLoaded = vi.fn();
   let refused = false;
@@ -130,7 +136,7 @@ it.each([403, 404, 500])("reports HTTP %i when the foreground snapshot is unavai
     refused = true;
     foreground.set("visible");
     await vi.waitFor(() => expect(onDisplayLoaded).toHaveBeenLastCalledWith({
-      status: "error", error: { code: PANEL_LOAD_ERROR_CODES.panelUnavailable, message: `HTTP ${status}: ${message}` },
+      status: "error", error: { code: PANEL_LOAD_ERROR_CODES.panelUnavailable, message: `HTTP ${status}: ${shown}` },
     }));
   } finally {
     app.unmount();

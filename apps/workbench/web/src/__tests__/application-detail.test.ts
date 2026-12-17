@@ -202,18 +202,24 @@ function mountDetailRoute(
 function appRecord(
   primaryKey: string,
   label: string,
-  outputs: { canMaintain: boolean; canEditEntries: boolean; canCopy?: boolean },
+  outputs: { canMaintain: boolean; canEditEntries: boolean; canCopy?: boolean; managed?: boolean; managedReason?: string },
 ) {
   return {
     primaryKey,
     className: APPLICATION,
     label,
-    fields: { id: primaryKey },
+    fields: {
+      id: primaryKey,
+      ...(outputs.managed !== undefined ? { managed: outputs.managed } : {}),
+      ...(outputs.managedReason !== undefined ? { managedReason: outputs.managedReason } : {}),
+    },
     outputs: {
       canMaintain: outputs.canMaintain,
       canEditEntries: outputs.canEditEntries,
       canCopy: outputs.canCopy ?? true,
       openPath: `/${primaryKey}`,
+      ...(outputs.managed !== undefined ? { managed: outputs.managed } : {}),
+      ...(outputs.managedReason !== undefined ? { managedReason: outputs.managedReason } : {}),
     },
   };
 }
@@ -744,6 +750,58 @@ describe("application-detail panel regressions (#2 nullable totals, #4 cross-app
       expect(domainTr).toBeDefined();
       expect(builtinTr!.textContent).not.toContain("Copy");
       expect(domainTr!.textContent).toContain("Copy");
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("shows a read-only market-managed banner using managedReason on managed applications and hides it on unmanaged ones", async () => {
+    const managedReason = "This application is managed by the market. Transfer it to local maintenance in Application Gallery before editing.";
+    const route = mountDetailRoute(
+      { selected: appRef("app-managed"), tab: "identity" },
+      (body) => {
+        const targetKey = (body.inputs.target as { primaryKey?: string } | undefined)?.primaryKey ?? "";
+        if (body.dataName === "record") {
+          if (targetKey === "app-managed") {
+            return Response.json({
+              status: "ready",
+              value: appRecord("app-managed", "Managed BI", {
+                canMaintain: true,
+                canEditEntries: false,
+                managed: true,
+                managedReason,
+              }),
+            });
+          }
+          return Response.json({
+            status: "ready",
+            value: appRecord("app-local", "Local App", {
+              canMaintain: true,
+              canEditEntries: true,
+              managed: false,
+            }),
+          });
+        }
+        if (body.dataName === "form") {
+          return Response.json({ status: "ready", value: emptyForm(targetKey) });
+        }
+        return Response.json({ status: "empty" });
+      },
+    );
+
+    const { app, element } = await route.open();
+    try {
+      await vi.waitFor(() => {
+        const banner = element.querySelector('[data-member="managedNotice"] .sdk-info-banner');
+        expect(banner).not.toBeNull();
+        expect(banner!.textContent).toContain(managedReason);
+      });
+
+      route.controller()!.applyState({ selected: appRef("app-local") });
+      await vi.waitFor(() => {
+        expect(element.textContent).toContain("Local App");
+        expect(element.querySelector('[data-member="managedNotice"]')).toBeNull();
+      });
     } finally {
       app.unmount();
     }

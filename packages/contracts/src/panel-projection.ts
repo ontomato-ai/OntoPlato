@@ -12,6 +12,7 @@ import {
 } from "./product-catalog-query";
 import { z } from "zod";
 import { PANEL_UPLOAD_RECEIPTS, panelFilesInputSchema } from "./panel-upload";
+import { marketIdSchema, marketKindSchema, marketSourceLevelSchema } from "./market";
 import { workspaceCommitSchema, workspacePathSchema } from "./workspaces";
 import { componentReferenceIdSchema } from "./component-reference";
 import { agentSkillTargetSchema } from "./skills";
@@ -332,6 +333,11 @@ export const recordSortSchema = z.object({ field: z.string().min(1), order: z.en
 export const panelReadParameterSchemas = {
   stagedFiles: panelFilesInputSchema,
   uuid: z.string().uuid(),
+  marketSource: marketSourceLevelSchema,
+  marketCatalogSource: z.enum(["all", "public", "private"]),
+  marketKind: z.union([z.literal("all"), marketKindSchema]),
+  marketPackageId: marketIdSchema,
+  marketVersion: z.string().min(1),
   productScope: productCatalogQuerySchema.shape.scope.removeDefault(),
   productSort: productCatalogQuerySchema.shape.sort.removeDefault(),
   productTemplate: productPanelCatalogQuerySchema.shape.template.unwrap(),
@@ -421,6 +427,11 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     return parameter === "stagedFiles" && input?.kind === "upload-receipts";
   switch (parameter) {
     case "uuid":
+    case "marketSource":
+    case "marketCatalogSource":
+    case "marketKind":
+    case "marketPackageId":
+    case "marketVersion":
     case "changedField":
     case "keyword":
     case "logSource":
@@ -619,6 +630,8 @@ export function validatePanelStagedReads(
       const names = declaration.parameterMode === "fixed" ? Object.keys(declaration.params) : Object.keys(data.params);
       for (const name of names) {
         const source = authoredReadParameterSource(data.params, name, member);
+        const required = declaration.parameterMode === "fixed" && declaration.requiredParams?.includes(name) === true;
+        if (!source && !required) continue;
         const binding = source && "input" in source ? member.inputs?.[source.input] : source;
         const initialType = binding && "output" in binding
           ? projectionOf(binding.output.member)?.outputs[binding.output.name] : undefined;

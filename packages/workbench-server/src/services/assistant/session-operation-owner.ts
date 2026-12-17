@@ -1,8 +1,9 @@
 import { z } from "zod";
 import {
-  agentHostCancelResponseSchema, agentHostErrorSchema, agentHostSendRequestSchema, agentHostSendResultSchema,
+  agentHostCancelResponseSchema, agentHostSendRequestSchema, agentHostSendResultSchema,
 } from "@ontomato/contracts/agent-host";
 import { runtimeIdSchema } from "@ontomato/contracts/agent-runtime-values";
+import { normalizeGatewayTimeoutErrorBody } from "@ontomato/contracts/error-body";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
@@ -14,6 +15,7 @@ import { SESSION_FILE_MAX_BYTES, stagedSessionFileSchema } from "@ontomato/contr
 import { tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../utils/errors";
+import { normalizeUpstreamErrorResponse } from "../../utils/error-normalizer";
 import {
   codeRefusal,
   describeSchemaFields,
@@ -26,6 +28,7 @@ import { panelOperationStore } from "../product-panels/operation-store";
 import type { PanelOwnerReceipt } from "../product-panels/owner-operation";
 import type {
   PanelImpactInspector, PanelOperationHost, PanelOperationTarget, PanelReadServerOperation, PanelRecordTarget, PanelServerOperation,
+  SinglePanelOperationOutcome,
 } from "../product-panels/server-operations";
 import type { PanelUploadedFile } from "../product-panels/upload-store";
 import { reportDashboardInputSchema } from "./report-input";
@@ -66,13 +69,31 @@ export const sessionAction = {
   targetLabel: ownedSessionLabel,
 } as const;
 
-async function refusedSessionOperation(response: Response): Promise<PanelOwnerReceipt> {
-  const { error } = agentHostErrorSchema.pick({ error: true }).strip().parse(await response.json());
-  return { kind: response.status >= 500 ? "failure" : "refusal", ...error };
+/** A dispatch the owner cannot authoritatively answer: success stays unprovable, so it is never released for redispatch. */
+export type SessionUnknownOutcome = Extract<SinglePanelOperationOutcome, { kind: "unknown" }>;
+
+async function refusedSessionOperation(host: PanelOperationHost, response: Response): Promise<PanelOwnerReceipt | SessionUnknownOutcome> {
+  // The upstream body is classified at this boundary: explicit owner copy stays the message, technical
+  // diagnostics move to the structured body's collapsed detail, and its correlation id survives end to end.
+  const error = await normalizeUpstreamErrorResponse(response);
+  // A gateway timeout answers nothing about delivery: the run may already be accepted behind the proxy, so the
+  // outcome stays unknown — never a "not sent, retry" that would double the message. The diagnostic the reader
+  // can unfold carries the detail; the correlation id rides inside it because the unknown shape is text-only.
+  if (response.status === 504) {
+    const normalized = normalizeGatewayTimeoutErrorBody(error);
+    const detail = normalized.detail ?? "504 Gateway Timeout";
+    return { kind: "unknown", message: normalized.correlationId ? `${detail}\ncorrelationId: ${normalized.correlationId}` : detail };
+  }
+  return {
+    kind: response.status >= 500 ? "failure" : "refusal",
+    code: error.code,
+    message: error.message ?? tForLocale(host.locale, "panels.agentSession.operationFailed"),
+    error,
+  };
 }
 
 export async function sendSessionMessage(host: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
-  input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt> {
+  input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt | SessionUnknownOutcome> {
   // The browser dispatches automatic page intents with its own credentials; the frozen intent still identifies the agent.
   const record = await panelOperationStore.get(host.initiator.owner, intentId);
   if (record.kind === "current" && record.intent.source.kind === "agent-page" && record.intent.source.autoMode) {
@@ -82,7 +103,7 @@ export async function sendSessionMessage(host: PanelOperationHost, { primaryKey:
   const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs`, {
     method: "POST", headers: { "Idempotency-Key": intentId }, body: JSON.stringify(input),
   });
-  if (!response.ok) return refusedSessionOperation(response);
+  if (!response.ok) return refusedSessionOperation(host, response);
   const { delivery: { messageId, runId, delivery, status }, replayed } = agentHostSendResultSchema.parse(await response.json());
   // A started run has passed the owner's prepare callback; a queued run publishes run_started when it gets there.
   const refreshSession = !replayed && input.replyTo === undefined && delivery === "run" && status !== "starting";
@@ -127,12 +148,12 @@ async function createReportDashboard({ executor: { owner, credentials } }: Panel
 }
 
 async function cancelSessionRun(host: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
-  input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
+  input: Record<string, unknown>): Promise<PanelOwnerReceipt | SessionUnknownOutcome> {
   const { runId } = input as z.infer<typeof cancelRunInput>;
   const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs/${runId}/cancel`, {
     method: "POST", body: "{}",
   });
-  if (!response.ok) return refusedSessionOperation(response);
+  if (!response.ok) return refusedSessionOperation(host, response);
   agentHostCancelResponseSchema.parse(await response.json());
   return { kind: "success", data: { sessionId, runId, accepted: true } };
 }

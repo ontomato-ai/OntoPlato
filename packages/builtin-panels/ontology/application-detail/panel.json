@@ -64,6 +64,19 @@
         },
         "id": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a08"
       },
+      "managedNotice": {
+        "component": "InfoBanner",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "tone": "info",
+          "field": "managedReason",
+          "hideWhenEmpty": true
+        },
+        "id": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a25"
+      },
       "runtimeSummary": {
         "component": "ObjectSummary",
         "target": "selected",

@@ -104,6 +104,19 @@ public class EpistemeController {
         return result;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private io.ontomato.dataengine.service.authorization.ManagementRequestAccess management;
+
+    @PostMapping("/episteme/access")
+    public Map<String, Object> access() {
+        identity.requireQueryAccess();
+        boolean installed = schema.isInstalled(identity.getCurrentUser().getDomainId());
+        boolean canManage = management.systemOrDomainDecisions(List.of("episteme.install"))
+            .operations().get("episteme.install").allowed();
+        return Map.of("installed", installed, "canManage", canManage,
+            "actions", installed ? capabilities() : Map.of());
+    }
+
     @GetMapping("/episteme/configuration")
     public Map<String, Object> configuration() {
         identity.requireQueryAccess();

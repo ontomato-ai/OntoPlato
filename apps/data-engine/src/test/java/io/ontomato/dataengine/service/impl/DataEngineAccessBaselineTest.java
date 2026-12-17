@@ -348,6 +348,9 @@ class DataEngineAccessBaselineTest {
         if ("OntologyQueryController".equals(controller) && "vectorAttachment".equals(method)) {
             return "python-execution-grant:read/write/trial+DETAIL+row+current-scope-attachment";
         }
+        if ("MarketInstallationController".equals(controller) && "upgradeInventory".equals(method)) {
+            return "service-token-and-user:super-admin-all-or-domain-market.read+no-preview+no-agent+credential-scope-only";
+        }
         if ("OntologyRetrievalController".equals(controller) && "runtimeContext".equals(method)) {
             return "query-grant";
         }

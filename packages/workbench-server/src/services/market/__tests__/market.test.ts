@@ -1,10 +1,15 @@
 import AdmZip from "adm-zip";
 import { describe, expect, it, vi } from "vitest";
 import type { MarketInstallationStore } from "../installation-store";
+import * as installationStore from "../installation-store";
 import { MarketInstaller } from "../installer";
 import type { MarketOwner } from "../owners";
 import { resolveMarketDependencies, type MarketRequirement } from "../dependencies";
-import { marketPayloadChecksum, parseMarketManifest, readMarketPackage, supportsMarketPlatform } from "../manifest";
+import {
+  createMarketPackage, hasMarketManifest, hasTopLevelMarketManifest, marketPayloadChecksum,
+  parseMarketManifest, readMarketPackage, supportsMarketPlatform,
+} from "../manifest";
+import { marketArchives, marketInstaller, prepareMarketForm, resolveMarketRootCandidates } from "../use-cases";
 
 function artifact(name: string, version: string) {
   return {
@@ -146,5 +151,214 @@ describe("market writes", () => {
     });
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith(actor.credentials, expect.objectContaining({ id: dependency.manifest.id }), false);
+  });
+});
+
+describe("offline bundle direct upload and root package resolution", () => {
+  function packageZip(id: string, kind: "application" | "skill", version: string, inputs: unknown[] = []) {
+    const payload = new Map<string, Uint8Array>([["payload.txt", Buffer.from(`${id}@${version}`)]]);
+    return createMarketPackage(payload, {
+      id, kind, version, platformRange: "^5.0.0", title: id, description: `Description ${id}`,
+      provides: ["main"], inputs, maintainer: { name: "Example", contact: "https://example.com" },
+    }, "public");
+  }
+
+  function bundleZip(entries: Array<[string, Buffer]>) {
+    const zip = new AdmZip();
+    for (const [name, bytes] of entries) zip.addFile(name, bytes);
+    return zip.toBuffer();
+  }
+
+  it("unpacks a single-layer offline bundle, verifies inner packages, and rejects nested bundles or over-limit counts", () => {
+    const dep = packageZip("example:skill:dep", "skill", "1.0.0");
+    const app = packageZip("example:application:main", "application", "1.0.0", [{
+      type: "package", key: "dep", title: "Dep", required: true,
+      id: "example:skill:dep", versionRange: "^1.0.0", scopes: ["domain"], uses: ["main"], usePoints: ["run"],
+    }]);
+    const outer = bundleZip([
+      ["01-example-skill-dep-1.0.0.zip", dep],
+      ["02-example-application-main-1.0.0.zip", app],
+    ]);
+
+    const parsed = marketArchives([outer], "en");
+    expect(parsed.map(item => `${item.manifest.id}@${item.manifest.version}`)).toEqual([
+      "example:skill:dep@1.0.0",
+      "example:application:main@1.0.0",
+    ]);
+
+    // Dependency graph identifies the single root package automatically (independent of file names).
+    const resolved = resolveMarketRootCandidates(parsed);
+    expect(resolved.autoRoot?.manifest.id).toBe("example:application:main");
+
+    // Nested outer bundle (2 layers) is rejected.
+    const nested = bundleZip([["01-nested.zip", outer]]);
+    expect(() => marketArchives([nested], "en")).toThrow(/ontoplato-market\.json/u);
+
+    // Bundle exceeding 16 inner packages is rejected.
+    const tooMany = bundleZip(Array.from({ length: 17 }, (_, index) => [
+      `${String(index + 1).padStart(2, "0")}-pkg.zip`,
+      packageZip(`example:skill:pkg-${index}`, "skill", "1.0.0"),
+    ]));
+    expect(() => marketArchives([tooMany], "en")).toThrow(/17/u);
+
+    // Duplicate package across bundle and loose upload is rejected.
+    expect(() => marketArchives([outer, dep], "en")).toThrow(/Duplicate supplied artifact/u);
+
+    // Corrupted inner package fails verification.
+    const badInner = bundleZip([["01-bad.zip", Buffer.from("not-a-zip")]]);
+    expect(() => marketArchives([badInner], "en")).toThrow(/Cannot read market package ZIP/u);
+  });
+
+  it("lists only installable root candidates when multiple independent packages are supplied", () => {
+    const dep = packageZip("example:skill:dep", "skill", "1.0.0");
+    const appA = packageZip("example:application:alpha", "application", "1.0.0", [{
+      type: "package", key: "dep", title: "Dep", required: true,
+      id: "example:skill:dep", versionRange: "^1.0.0", scopes: ["domain"], uses: ["main"], usePoints: ["run"],
+    }]);
+    const appB = packageZip("example:application:beta", "application", "1.0.0");
+    const parsed = marketArchives([dep, appA, appB], "en");
+    const resolved = resolveMarketRootCandidates(parsed);
+    expect(resolved.autoRoot).toBeUndefined();
+    expect(resolved.candidates.map(item => item.manifest.id)).toEqual([
+      "example:application:alpha",
+      "example:application:beta",
+    ]);
+  });
+
+  it("auto-selects the matching package on file upgrade from an offline bundle and rejects mismatched uploads", async () => {
+    const scope = { kind: "domain" as const, domainId: "domain-a" };
+    const instanceId = "00000000-0000-4000-8000-000000000099";
+    const dep = packageZip("example:skill:dep", "skill", "1.0.0");
+    const appV2 = packageZip("example:application:main", "application", "2.0.0", [{
+      type: "package", key: "dep", title: "Dep", required: true,
+      id: "example:skill:dep", versionRange: "^1.0.0", scopes: ["domain"], uses: ["main"], usePoints: ["run"],
+    }]);
+    const otherApp = packageZip("example:application:other", "application", "1.0.0");
+    const outer = bundleZip([
+      ["01-dep.zip", dep],
+      ["02-main.zip", appV2],
+    ]);
+
+    const accessSpy = vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
+      canRead: true, canChange: true, scope, installations: [],
+    });
+    const getSpy = vi.spyOn(installationStore.javaMarketInstallations, "get").mockResolvedValue({
+      instanceId,
+      id: "example:application:main",
+      title: "Main",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      checksum: "sha256:" + "0".repeat(64),
+      sourceLevel: "public",
+      acquisition: "file",
+      scope,
+      inputs: {},
+      products: [{ kind: "APPLICATION", id: "app-main", version: "1.0.0", ownership: "installed" }],
+      grants: [],
+    });
+    const preflightSpy = vi.spyOn(marketInstaller, "preflight").mockResolvedValue([{
+      artifact: { id: "example:application:main", version: "2.0.0" },
+      title: "Main",
+      description: "Description example:application:main",
+      scope,
+      inputs: [],
+      issues: [],
+      impacts: [],
+    }]);
+    try {
+      const refs = [{ kind: "upload" as const, uploadId: "00000000-0000-4000-8000-000000000088" }];
+      const form = await prepareMarketForm(
+        { userId: "admin", credentials: { token: "tok", locale: "en" } },
+        { references: refs, files: [{ uploadId: refs[0]!.uploadId, bytes: outer, filename: "bundle.zip", mime: "application/zip", size: outer.length }] as never },
+        instanceId,
+        {},
+      );
+      expect(form.values.root).toEqual({ id: "example:application:main", version: "2.0.0" });
+      expect(form.fields.find(field => field.path === "/root")?.control.kind).toBe("hidden");
+      expect(preflightSpy).toHaveBeenCalledTimes(1);
+
+      const mismatched = await prepareMarketForm(
+        { userId: "admin", credentials: { token: "tok", locale: "en" } },
+        { references: refs, files: [{ uploadId: refs[0]!.uploadId, bytes: otherApp, filename: "other.zip", mime: "application/zip", size: otherApp.length }] as never },
+        instanceId,
+        {},
+      );
+      expect(mismatched.values.root).toBeNull();
+      expect(mismatched.sections?.[0]?.hint).toContain("installed package ID");
+    } finally {
+      accessSpy.mockRestore();
+      getSpy.mockRestore();
+      preflightSpy.mockRestore();
+    }
+  });
+
+  it("localizes preflight-blocked apply and uninstall refusal messages", async () => {
+    const scope = { kind: "domain" as const, domainId: "domain-a" };
+    const existing = {
+      instanceId: "00000000-0000-4000-8000-000000000042",
+      id: "example:application:base",
+      title: "Base",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      checksum: "sha256:" + "0".repeat(64),
+      sourceLevel: "public" as const,
+      acquisition: "file" as const,
+      scope,
+      inputs: {},
+      products: [],
+      grants: [],
+    };
+    const storage: MarketInstallationStore = {
+      list: async () => ({ scope, installations: [existing] }),
+      get: async () => existing,
+      save: async () => existing,
+      delete: async () => undefined,
+    };
+    const owner: MarketOwner = {
+      recording: "after-owner",
+      preflight: async () => ({ candidates: new Map(), issues: [{ code: "BLOCKED", message: "missing dep" }], impacts: [] }),
+      installOrReplace: async () => { throw new Error("should not install"); },
+      preflightUninstall: async () => ({ issues: [{ code: "IN_USE", message: "in use" }], impacts: [] }),
+      uninstall: async () => { throw new Error("should not uninstall"); },
+    };
+    const installer = new MarketInstaller(new Map([["application", owner]]), storage, () => "5.1.0");
+    const zhActor = { userId: "admin", credentials: { token: "tok", locale: "zh-CN" }, scope };
+    const pkg = readMarketPackage(packageZip("example:application:base", "application", "1.0.0"));
+
+    await expect(installer.apply(zhActor, {
+      operation: "install",
+      artifact: { id: "example:application:base", version: "1.0.0" },
+    }, [pkg], "file")).rejects.toMatchObject({
+      status: 409,
+      code: "MARKET_PREFLIGHT_BLOCKED",
+      message: "请先处理预检中指出的问题，再安装或升级包。",
+    });
+
+    await expect(installer.uninstall(zhActor, existing.instanceId)).rejects.toMatchObject({
+      status: 409,
+      code: "MARKET_PREFLIGHT_BLOCKED",
+      message: "请先解除卸载预检中的阻断引用，再卸载此包。",
+    });
+  });
+
+  it("detects ontoplato-market.json only at archive root or single top-level package folder (P2)", () => {
+    expect(hasTopLevelMarketManifest(["package.json", "ontoplato-market.json"], { allowTopLevelDirectory: false })).toBe(true);
+    expect(hasTopLevelMarketManifest(["package.json", "assets/ontoplato-market.json"], { allowTopLevelDirectory: false })).toBe(false);
+    expect(hasTopLevelMarketManifest(["package.json", "assets/ontoplato-market.json"], { allowTopLevelDirectory: true })).toBe(false);
+    expect(hasTopLevelMarketManifest(["assets/ontoplato-market.json", "package.json"], { allowTopLevelDirectory: true })).toBe(false);
+    expect(hasTopLevelMarketManifest(["my-skill/SKILL.md", "my-skill/ontoplato-market.json"], { allowTopLevelDirectory: true })).toBe(true);
+    expect(hasTopLevelMarketManifest(["my-skill/SKILL.md", "my-skill/ontoplato-market.json"], { allowTopLevelDirectory: false })).toBe(false);
+    expect(hasTopLevelMarketManifest(["my-skill/SKILL.md", "my-skill/assets/ontoplato-market.json"], { allowTopLevelDirectory: true })).toBe(false);
+
+    const nestedPlainSkill = new AdmZip();
+    nestedPlainSkill.addFile("my-skill/SKILL.md", Buffer.from("# Skill\n"));
+    nestedPlainSkill.addFile("my-skill/assets/ontoplato-market.json", Buffer.from("{}"));
+    expect(hasMarketManifest(nestedPlainSkill.toBuffer())).toBe(false);
+
+    const wrappedMarketSkill = new AdmZip();
+    wrappedMarketSkill.addFile("my-skill/SKILL.md", Buffer.from("# Skill\n"));
+    wrappedMarketSkill.addFile("my-skill/ontoplato-market.json", Buffer.from("{}"));
+    expect(hasMarketManifest(wrappedMarketSkill.toBuffer())).toBe(true);
+    expect(hasMarketManifest(wrappedMarketSkill.toBuffer(), { allowTopLevelDirectory: false })).toBe(false);
   });
 });

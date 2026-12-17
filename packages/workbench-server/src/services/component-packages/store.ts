@@ -22,7 +22,7 @@ export type CheckComponentPackageUpgrade = (
   caller: RequestIdentity & { credentials: AssistantCredentials; diagnosticsScope?: "deployment" | "domain" },
 ) => Promise<readonly ComponentPackageUpgradeChange[]>;
 
-function packageRoot(name: string) {
+export function packageRoot(name: string) {
   return runtimeDataDir("component-packages", encodeURIComponent(name));
 }
 
@@ -30,14 +30,14 @@ export function componentPackageArtifactDirectory(name: string, digest: string) 
   return path.join(packageRoot(name), digest);
 }
 
-function toPackageResponse(release: DomainPackageRelease): ComponentPackageResponse {
+export function toPackageResponse(release: DomainPackageRelease): ComponentPackageResponse {
   return componentPackageResponseSchema.parse({
     ...release,
     artifactRoot: platformPackageArtifactRoot(release.name, release.digest),
   });
 }
 
-function mapPlatformPackageError(error: unknown): never {
+export function mapPlatformPackageError(error: unknown): never {
   const conflict = parseProductStorageConflict(error);
   if (conflict?.kind === "OBJECT_IN_USE") {
     throw new HttpError(409, conflict.error.message, conflict.kind, { usedBy: conflict.error.usedBy });
@@ -65,7 +65,7 @@ export async function listComponentPackages(): Promise<ComponentPackageResponse[
 
 const activations = new Map<string, Promise<void>>();
 
-async function stageReleaseAssets(release: ComponentPackageResponse, files: ReadonlyMap<string, Uint8Array>): Promise<boolean> {
+export async function stageReleaseAssets(release: ComponentPackageResponse, files: ReadonlyMap<string, Uint8Array>): Promise<boolean> {
   const root = packageRoot(release.name);
   await mkdir(root, { recursive: true });
   const stage = await mkdtemp(path.join(root, ".stage-"));
@@ -114,7 +114,7 @@ export async function requireCompatibleComponentPackage(
   throw new HttpError(409, rejected.error.message ?? rejected.error.code, rejected.error.code, rejected.details);
 }
 
-async function changeInstalledPackage<T>(name: string, change: () => Promise<T>) {
+export async function changeInstalledPackage<T>(name: string, change: () => Promise<T>) {
   const previousActivation = activations.get(name) ?? Promise.resolve();
   let finish!: () => void;
   const done = new Promise<void>(resolve => { finish = resolve; });
@@ -129,7 +129,7 @@ async function changeInstalledPackage<T>(name: string, change: () => Promise<T>)
   }
 }
 
-async function ensureReleaseAssets(release: ComponentPackageResponse, files: ReadonlyMap<string, Uint8Array>): Promise<void> {
+export async function ensureReleaseAssets(release: ComponentPackageResponse, files: ReadonlyMap<string, Uint8Array>): Promise<void> {
   try {
     await access(componentPackageArtifactDirectory(release.name, release.digest));
   } catch (error) {

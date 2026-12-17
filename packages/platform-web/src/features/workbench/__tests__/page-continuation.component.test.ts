@@ -47,6 +47,53 @@ it("continues the held session for this page once, without closing or remounting
   expect(member.app.get(".page-pane.side [data-paired-dashboard]").attributes("data-paired-dashboard")).toBe(dashboard);
 });
 
+it("sends a page prompt without overwriting a handwritten draft in the held session", async () => {
+  const session = sessionRow();
+  remember(session);
+  const member = await mountRegisteredConsumer({
+    query: { agentId: sales.id, sessionId: session.id }, sessions: [session], fromDashboard: true,
+  });
+  await eventually(() => expect(member.publicState()?.sessionId, member.trace()).toBe(session.id));
+  const handwritten = "My unfinished question";
+  await member.input().setValue(handwritten);
+  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe(handwritten));
+
+  await member.arrive(entry());
+
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  expect(member.operations("send")[0]?.call.target.primaryKey).toBe(session.id);
+  expect(member.operations("send")[0]?.call.input.message).toContain(prompt);
+  expect(member.input().element.value).toBe(handwritten);
+  expect(member.publicState()?.draft).toBe(handwritten);
+});
+
+it("keeps both texts when a page prompt cannot be sent over a handwritten draft", async () => {
+  const session = sessionRow();
+  remember(session);
+  const member = await mountRegisteredConsumer({
+    query: { agentId: sales.id, sessionId: session.id }, sessions: [session], fromDashboard: true,
+  });
+  await eventually(() => expect(member.publicState()?.sessionId, member.trace()).toBe(session.id));
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const path = new URL(String(url), window.location.href).pathname;
+    if (!path.endsWith("/dispatch")) return respond(url, init);
+    return Response.json({ kind: "dispatched", intentId: path.split("/").at(-2), outcome: {
+      kind: "failure", code: "NETWORK_UNREACHABLE", message: "TypeError: Failed to fetch",
+    } });
+  });
+  const handwritten = "My unfinished question";
+  await member.input().setValue(handwritten);
+  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe(handwritten));
+
+  await member.arrive(entry());
+
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  await eventually(() => expect(member.input().element.value, member.trace()).toBe(`${handwritten}\n\n${prompt}`));
+  expect(member.publicState()?.draft).toBe(`${handwritten}\n\n${prompt}`);
+  expect(member.input().element.value).toContain(handwritten);
+});
+
 it.each(["empty", "other agent", "not listed"] as const)(
   "starts exactly one new session while keeping the source page beside it (%s)",
   async reason => {

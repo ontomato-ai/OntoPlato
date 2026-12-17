@@ -21,7 +21,8 @@ describe("DataState", () => {
     expect(show({ status: "forbidden" }).text()).toBe("No permission");
     const error = show({ status: "error", error: { code: "TASK_SERVICE_UNAVAILABLE", message: "The task service did not answer" } });
     expect(error.find('[role="alert"]').text()).toBe("The task service did not answer");
-    expect(error.find("button").exists()).toBe(false);
+    expect(error.findAll("button")).toHaveLength(1);
+    expect(error.find("[data-error-details-toggle]").exists()).toBe(true);
     for (const result of [{ status: "loading" }, { status: "empty" }, { status: "forbidden" }] as const)
       expect(show(result).find("b").exists()).toBe(false);
   });

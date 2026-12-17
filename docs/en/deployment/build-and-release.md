@@ -28,12 +28,12 @@ To build a single image or the complete set locally from source, run the corresp
 
 ## Branch model and installable image channels
 
-Public CI workflows live in `.github/workflows/pr-checks.yml` and `.github/workflows/images.yml`, and image build, smoke-test, tag-guard, and multi-architecture publish steps live in `scripts/registry.sh`. The table below lists version tags and moving channels available for deployment and installation (every publish also produces immutable build tags; `ci/**` rehearsal branches push only `-ci` build tags for dry runs without moving any version tag or channel below):
+The public workflows are `.github/workflows/pr-checks.yml` and `.github/workflows/images.yml`. Build and publish commands live in `scripts/registry.sh`. Each build produces immutable build tags. Rehearsals on `ci/**` branches publish only build tags containing `-ci`.
 
 | Trigger | Installable image tags / channels | CI guards and release notes |
 | --- | --- | --- |
 | Push to `develop` | `dev` (moving) | Regular PRs merge into `develop`; builds `linux/amd64` only and publishes as soon as the build, license checks, and smoke tests pass (post-merge checks run independently in `.github/workflows/pr-checks.yml`), and automatic builds can be paused via repository variable `IMAGES_AUTO_BUILD=false`. |
 | Push `v<major>.<minor>.<patch>-rc.<N>` tag | `<version>` (fixed), `rc` (moving) | CI guard verifies that the tagged commit is an ancestor of any `origin/release/*` branch (otherwise the workflow fails), builds and publishes multi-architecture (`linux/amd64`, `linux/arm64`) images, without touching `latest` or `main`. Release policy requires fixes merged into `release/*` to merge back into `develop` via merge commits (no squash). |
-| Push `v<major>.<minor>.<patch>` tag | `<version>` (fixed), `latest` (moving) | `main` carries formal releases only (fast-forwarded from `release/<major>.<minor>`); CI guard verifies that the tagged commit is on `origin/main` (otherwise the workflow fails), and builds and publishes multi-architecture (`linux/amd64`, `linux/arm64`) images. |
+| Push `v<major>.<minor>.<patch>` tag | `<version>` (fixed), `latest` (moving) | After accepting the highest-numbered RC for this version, fast-forward `main` from `release/<major>.<minor>`. The formal tag must point to the same commit as that RC on `origin/main`. CI verifies the full set of dual-architecture images and reuses the RC indexes by digest, preserving the build ID. A missing candidate or inconsistent build fails publication. |
 
 Other `v*` tag shapes neither build nor publish images, and no `<major>.<minor>` moving tag is published. PRs targeting `develop`, `release/*`, or `main`—and pushes to `develop`—trigger `.github/workflows/pr-checks.yml` to run checks without publishing images.

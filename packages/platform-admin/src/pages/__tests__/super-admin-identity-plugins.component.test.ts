@@ -358,4 +358,24 @@ describe("super admin identity plugins", () => {
     expect(text).toContain("superAdmin");
     expect(text).toContain("PARTIAL_SYNC: one domain failed");
   });
+
+  it("shows market artifact version, checksum and pending disk status when supplied", async () => {
+    adminApi.listIdentityPlugins.mockResolvedValue({
+      success: true,
+      data: [{
+        ...plugin,
+        artifactVersion: "1.2.0+market.3",
+        artifactChecksum: "sha256:artifact-checksum",
+        pendingStatus: "pending_replace",
+      }],
+    });
+
+    const wrapper = await mountPage();
+    const text = wrapper.text();
+    expect(text).toContain(t("superAdmin.identityPlugins.artifactVersion", { version: "1.2.0+market.3" }));
+    expect(text).toContain(t("superAdmin.identityPlugins.artifactChecksum", { checksum: "sha256:artifact-checksum" }));
+    expect(text).toContain(t("superAdmin.identityPlugins.pendingStatus"));
+    expect(text).toContain(t("superAdmin.identityPlugins.pendingReplace"));
+  });
+
 });

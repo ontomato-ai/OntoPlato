@@ -39,6 +39,7 @@ import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.ABCProgramService;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.ActionExecutionFiles;
 import io.ontomato.dataengine.service.ActionForm;
 import io.ontomato.dataengine.service.ActionPreconditionService;
@@ -915,22 +916,23 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Override
   public PythonExecuteResult execute(String id, JSONObject param, String lang, User user, UserDataPermission permission, int timeoutMinutes, ExecutionTarget target, ActionPath path) throws Exception {
-    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, null);
+    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, ActionCallerCredential.none());
   }
 
   @Override
   public PythonExecuteResult execute(String id, JSONObject param, String lang, User user, UserDataPermission permission,
-      int timeoutMinutes, ExecutionTarget target, ActionPath path, String callerToken) throws Exception {
-    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, callerToken, List.of());
+      int timeoutMinutes, ExecutionTarget target, ActionPath path, ActionCallerCredential callerCredential) throws Exception {
+    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, callerCredential, List.of());
   }
 
   @Override
   public PythonExecuteResult execute(String id, JSONObject param, String lang, User user, UserDataPermission permission,
-      int timeoutMinutes, ExecutionTarget target, ActionPath path, String callerToken,
+      int timeoutMinutes, ExecutionTarget target, ActionPath path, ActionCallerCredential callerCredential,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
     Action action = queryById(id);
     requireExecutable(action, lang, user, target);
-    Object[] o = executeAction(action, param, lang, user, permission, timeoutMinutes, target, null, path, callerToken, uploadedFiles);
+    Object[] o = executeAction(action, param, lang, user, permission, timeoutMinutes, target, null, path,
+        callerCredential, uploadedFiles);
     PythonExecuteResult result = (PythonExecuteResult)o[1];
     if (result.getError() != null && !result.getError().isBlank()) { result.setResult(null); }
     else if (o[0] != null) {
@@ -952,7 +954,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     }
     try {
       return (PythonExecuteResult) executeAction(action, param, lang, creator, permission, timeoutMinutes,
-          ExecutionTarget.LIVE, runId, new Standalone(), null, List.of())[1];
+          ExecutionTarget.LIVE, runId, new Standalone(), ActionCallerCredential.none(), List.of())[1];
     } catch (ActionAuthorization.Denied denied) {
       throw denied;
     } catch (OwnerRefusal refusal) {
@@ -963,7 +965,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   }
 
   private Object[] executeAction(Action action, JSONObject param, String lang, User user, UserDataPermission permission,
-      int timeoutMinutes, ExecutionTarget target, UUID runId, ActionPath path, String callerToken,
+      int timeoutMinutes, ExecutionTarget target, UUID runId, ActionPath path,
+      ActionCallerCredential callerCredential,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
     requireActiveWorkflowStep(action, path, target);
     if (path instanceof WorkflowStep && Parameter.hasFileParameter(action.getFunction().getParameters()))
@@ -987,7 +990,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       }
     }
     Object[] execution = abcProgramService.execute((runId == null ? UUID.randomUUID() : runId).toString(), function, user.getId(), permission, target.testing() ? target.sandboxId() : ServiceConst.NOT_SANDBOX, lang, timeoutMinutes, user.getDomainId(),
-        new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant, callerToken, uploadedFiles));
+        new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant,
+            callerCredential, uploadedFiles));
     PythonExecuteResult result = (PythonExecuteResult) execution[1];
     if (result.getError() == null || result.getError().isBlank()) {
       result.setAffects(affectedTypes == null ? List.of() : affectedTypes);

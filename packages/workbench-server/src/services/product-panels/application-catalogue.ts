@@ -152,6 +152,7 @@ export function toApplicationPanelRecord(
     entryCount: row.entryCount,
     canMaintain: row.canMaintain,
     ...(row.managed !== undefined && { managed: row.managed }),
+    ...("managedReason" in row && row.managedReason !== undefined && { managedReason: row.managedReason }),
     canEditEntries: row.canEditEntries,
     canCopy: row.canCopy,
     allowStandalone: row.allowStandalone,
@@ -227,6 +228,8 @@ export function toApplicationPanelRecord(
   const outputs: PanelRecord["outputs"] = "entry" in row
     ? {
         canMaintain: row.canMaintain,
+        ...(row.managed !== undefined && { managed: row.managed }),
+        ...(row.managedReason !== undefined && { managedReason: row.managedReason }),
         canEditEntries: row.canEditEntries,
         canCopy: row.canCopy,
         openPath: row.entry.home ?? row.entry.path,

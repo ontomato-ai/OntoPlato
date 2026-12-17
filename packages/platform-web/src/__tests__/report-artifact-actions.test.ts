@@ -112,4 +112,29 @@ describe("ReportArtifactActions", () => {
       en.conversationResults.pptRequest.replace("{source}", "outputs/reports/q4/report.md"),
     );
   });
+
+  it("surfaces pre-send working rejections and localizes standalone network rejections without rendering a duplicate toolbar error", async () => {
+    const notify = vi.fn();
+    const createPpt = vi.fn()
+      .mockRejectedValueOnce(new Error("Working"))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const report = mount(ReportArtifactActions, {
+      props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", createPpt },
+      global: {
+        plugins: [i18n],
+        provide: { [panelContextKey as symbol]: { notify } },
+      },
+    });
+
+    const pptButton = report.findAll("button").at(-1)!;
+    await pptButton.trigger("click");
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ kind: "error", text: "Working" }));
+
+    await pptButton.trigger("click");
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ kind: "error", text: en.assistant.sendNetworkUnreachable }));
+
+    expect(report.findAll("[data-error-display]")).toHaveLength(0);
+    expect(report.text()).not.toContain("Failed to fetch");
+  });
+
 });

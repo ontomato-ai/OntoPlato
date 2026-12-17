@@ -152,7 +152,8 @@ class PlatformComponentDefaultGrantsPostgresTest {
                 domainMemberPolicy, authStore, postSvc, rolePostDao, dependencies,
                 presetAgents, jdbc, transactions, builtinProducts, platformPackages);
         platformPackageService = new PlatformComponentPackageService(
-                platformPackages, productStorage, policies, entryPolicies, jdbc, transactions, json);
+                platformPackages, productStorage, policies, entryPolicies,
+                new MarketInstallationStore(jdbc, json), jdbc, transactions, json);
     }
 
     @AfterEach

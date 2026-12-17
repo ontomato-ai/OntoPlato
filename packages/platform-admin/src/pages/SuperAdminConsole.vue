@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Activity, AppWindow, Building2, KeyRound, Languages, LogOut, Moon, Sun, Users } from "lucide-vue-next";
+import { Activity, AppWindow, Building2, KeyRound, Languages, LogOut, Moon, Package, Sun, Users } from "lucide-vue-next";
 import { useI18n } from "vue-i18n";
 import { getUserInfo } from "@ontomato/platform-auth";
 import { PlatformPageHeader, providePageActions } from "@ontomato/platform-shell";
@@ -12,12 +12,14 @@ import { promptPasswordReset } from "./reset-password";
 import SuperAdminAccounts from "./SuperAdminAccounts.vue";
 import SuperAdminDomains from "./SuperAdminDomains.vue";
 import SuperAdminIdentityPlugins from "./SuperAdminIdentityPlugins.vue";
+import SuperAdminMarket from "./SuperAdminMarket.vue";
 import SuperAdminSystemMonitor from "./SuperAdminSystemMonitor.vue";
 import SuperAdminTabAppearance from "./SuperAdminTabAppearance.vue";
 
 /**
- * 控制台左侧五个入口；当前入口记在 ?section=，刷新后保留。五页用平台同一个页头：页名、一句说明、本页操作在右。系统监控
- * 复用系统设置里的同一页，名字与说明也取那一页的声明，并在顶部补充版本与构建号展示。
+ * The console has six entries on the left; the current entry is kept in ?section= so it survives refresh. All pages use
+ * the shared platform header: title, one-line description, and page actions on the right. System Monitor reuses the same
+ * page as system settings, including its declared title and description, with version and build information added on top.
  */
 const sections = [
   {
@@ -47,6 +49,13 @@ const sections = [
     descriptionKey: "superAdmin.descriptions.identityPlugins",
     icon: KeyRound,
     component: SuperAdminIdentityPlugins,
+  },
+  {
+    name: "market",
+    labelKey: "superAdmin.marketSection",
+    descriptionKey: "superAdmin.descriptions.market",
+    icon: Package,
+    component: SuperAdminMarket,
   },
   {
     name: "services",
@@ -173,7 +182,7 @@ function localeLabel(locale: string) {
             v-if="activeSection.name === 'identity-plugins'"
             :domain-names="domainNames"
           />
-          <component v-else :is="activeSection.component" />
+          <component :is="activeSection.component" v-else />
         </div>
       </main>
     </div>

@@ -868,12 +868,14 @@ describe("the panel host", () => {
     expect(wrapper.get(".panel-host-error [role='alert']").text())
       .toBe("The panel could not be loaded. Refresh the page and try again.");
     expect(wrapper.get(".panel-host-error").attributes("data-error-tier")).toBe("fallback");
-    expect(wrapper.get("[data-error-meta-code]").text()).toContain("panel_script_rejected");
+    expect(wrapper.find("[data-error-meta-code]").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("panel_script_rejected");
     expect(wrapper.text()).not.toContain("TypeError");
     expect(wrapper.text()).not.toContain(detail);
     expect(wrapper.find("[data-error-detail-body]").exists()).toBe(false);
 
     await wrapper.get("[data-error-details-toggle]").trigger("click");
+    expect(wrapper.get("[data-error-meta-code]").text()).toContain("panel_script_rejected");
     expect(wrapper.get("[data-error-detail-body]").text()).toContain(detail);
     wrapper.unmount();
   });

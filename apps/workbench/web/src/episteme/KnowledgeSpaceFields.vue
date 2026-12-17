@@ -66,6 +66,7 @@ onMounted(async () => {
         <KnowledgeMemberPicker v-if="grant.kind === 'user'" v-model="grant.id" />
         <el-select v-else v-model="grant.id" filterable :aria-label="text('共享部门', 'Shared organization')"><el-option v-for="org in organizations" :key="org.id" :value="org.id" :label="org.name" /></el-select>
         <el-select v-model="grant.role" :aria-label="text('共享权限', 'Access role')"><el-option value="reader" :label="text('可查看', 'Reader')" /><el-option value="contributor" :label="text('可维护', 'Contributor')" /><el-option value="manager" :label="text('可管理', 'Manager')" /></el-select>
+        <el-checkbox v-if="grant.kind === 'organization'" v-model="grant.include_descendants" class="sharing-descendants">{{ text('包含下级部门成员', 'Include descendant members') }}</el-checkbox>
         <el-button text :icon="Trash2" :aria-label="text('移除共享', 'Remove access')" @click="model.access_json.splice(index, 1)" />
       </div>
     </section>
@@ -80,6 +81,12 @@ onMounted(async () => {
 .space-sharing { border-top: 1px solid var(--el-border-color-lighter); padding-top: var(--spacing-md); }
 .sharing-heading { display: flex; align-items: center; justify-content: space-between; }
 .sharing-heading strong { font-size: var(--text-sm); font-weight: var(--font-medium); }
+.sharing-row > .el-button { grid-column: 4; grid-row: 1; }
+.sharing-descendants { grid-column: 2 / 4; }
 .sharing-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) 108px 28px; gap: var(--spacing-sm); align-items: start; margin-top: var(--spacing-sm); }
-@media (max-width: 540px) { .sharing-row { grid-template-columns: 80px minmax(0, 1fr); } }
+@media (max-width: 540px) {
+  .sharing-row { grid-template-columns: 80px minmax(0, 1fr); }
+  .sharing-row > .el-button { grid-column: 1; grid-row: auto; }
+  .sharing-descendants { grid-column: 1 / -1; }
+}
 </style>

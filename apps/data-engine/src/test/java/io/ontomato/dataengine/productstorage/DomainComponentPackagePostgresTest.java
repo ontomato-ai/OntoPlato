@@ -116,12 +116,14 @@ class DomainComponentPackagePostgresTest {
         var apps = mock(ApplicationCatalog.class);
         when(apps.panelUsesByPanel(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new ApplicationCatalog.PanelUsers(List.of(), List.of()));
+        var marketInstallations = new MarketInstallationStore(jdbc, json);
         productStorage = new GovernedProductStorageService(
                 productStore, transactions, builtins, new PlatformComponentPackageStore(jdbc, json),
-                authorization, policies, apps, auditLogDao, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
+                authorization, policies, apps, auditLogDao, marketInstallations);
         packageStore = new DomainComponentPackageStore(jdbc, json);
         packageService = new DomainComponentPackageService(
-                packageStore, productStore, productStorage, transactions, authorization, policies, auditLogDao, json);
+                packageStore, productStore, productStorage, transactions, authorization, policies,
+                authStore, marketInstallations, auditLogDao, json);
     }
 
     @AfterEach

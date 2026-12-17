@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import statistics
 import tempfile
@@ -17,20 +18,33 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from zipfile import ZipFile
 
-VERSION = "episteme-parser/6"
+VERSION = "episteme-parser/7"
 MAX_BYTES = 256 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024
 MAX_PAGES = 1000
 MAX_EMBEDDED_IMAGE_OCR = 64
+OFFICE_TIMEOUT_SECONDS = 300
 
 
-def run(args):
+def run(args, timeout=120):
     try:
-        completed = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   timeout=120, check=True)
-        if len(completed.stdout) > MAX_BYTES:
+        with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              start_new_session=True) as process:
+            try:
+                output, errors = process.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired as error:
+                # Office launches descendants; kill the whole conversion before removing its profile.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.communicate()
+                raise ValueError("PARSER_TIMEOUT: " + Path(args[0]).name) from error
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, args, output, errors)
+        if len(output) > MAX_BYTES:
             raise ValueError("PARSER_OUTPUT_TOO_LARGE")
-        return completed.stdout
+        return output
     except FileNotFoundError as error:
         raise ValueError("PARSER_DEPENDENCY_MISSING: " + args[0]) from error
     except subprocess.CalledProcessError as error:
@@ -412,7 +426,7 @@ def office(path, extension):
 
 def office_pdf(path, temporary):
     run([os.environ.get("EPISTEME_OFFICE_COMMAND", "libreoffice"), "-env:UserInstallation=file://" + temporary + "/profile",
-         "--headless", "--convert-to", "pdf", "--outdir", temporary, str(path.resolve())])
+         "--headless", "--convert-to", "pdf", "--outdir", temporary, str(path.resolve())], timeout=OFFICE_TIMEOUT_SECONDS)
     return Path(temporary) / (path.stem + ".pdf")
 
 
@@ -481,7 +495,7 @@ def parse(path, name):
         elif extension in {".doc", ".ppt", ".xls"}:
             modern = {".doc": ".docx", ".ppt": ".pptx", ".xls": ".xlsx"}[extension]
             run([os.environ.get("EPISTEME_OFFICE_COMMAND", "libreoffice"), "-env:UserInstallation=file://" + temporary + "/profile",
-                 "--headless", "--convert-to", modern[1:], "--outdir", temporary, str(path.resolve())])
+                 "--headless", "--convert-to", modern[1:], "--outdir", temporary, str(path.resolve())], timeout=OFFICE_TIMEOUT_SECONDS)
             converted = Path(temporary) / (path.stem + modern)
             blocks, pages = office(converted, modern)
             rendered, pages = pdf(office_pdf(path, temporary), temporary)

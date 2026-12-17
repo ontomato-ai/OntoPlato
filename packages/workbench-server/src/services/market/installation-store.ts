@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
-  marketInstallationSchema, type MarketAccess, type MarketInstallation, type MarketInstallationsResponse, type MarketScope,
+  marketIdSchema, marketInstallationSchema, marketSourceLevelSchema,
+  type MarketAccess, type MarketInstallation, type MarketInstallationsResponse, type MarketScope,
 } from "@ontomato/contracts/market";
 import { postStorage } from "../../infrastructure/product-storage-client";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
@@ -12,7 +13,20 @@ export const javaMarketInstallationSchema = z.object({
   domainId: javaDomain,
   facts: marketInstallationSchema.omit({ instanceId: true, scope: true }),
 });
+const javaDeploymentDependencySchema = z.object({
+  instanceId: marketInstallationSchema.shape.instanceId,
+  id: marketIdSchema,
+  version: z.string().min(1),
+  platformRange: z.string().min(1),
+  checksum: z.string().min(1),
+  sourceLevel: marketSourceLevelSchema,
+});
 const javaInventory = z.object({ domainId: javaDomain, installations: z.array(javaMarketInstallationSchema) });
+const javaUpgradeInventory = z.object({
+  domainId: javaDomain,
+  installations: z.array(javaMarketInstallationSchema),
+  deploymentDependencies: z.array(javaDeploymentDependencySchema),
+});
 
 function scopeOf(domainId: string | null): MarketScope {
   return domainId === null ? { kind: "deployment" } : { kind: "domain", domainId };
@@ -39,6 +53,32 @@ export async function marketDependencyInventory(credentials: AssistantCredential
   const answer = z.array(javaMarketInstallationSchema).parse(
     await postStorage("market-dependency-inventory", `${PATH}/dependency-inventory`, {}, credentials));
   return answer.map(fromJavaMarketInstallation);
+}
+
+export interface MarketDeploymentDependencyFact {
+  instanceId: string;
+  id: string;
+  version: string;
+  platformRange: string;
+  checksum: string;
+  sourceLevel: MarketInstallation["sourceLevel"];
+  scope: { kind: "deployment" };
+}
+
+export interface MarketUpgradeInventory {
+  scope: MarketScope;
+  installations: MarketInstallation[];
+  deploymentDependencies: MarketDeploymentDependencyFact[];
+}
+
+export async function readMarketUpgradeInventory(credentials: AssistantCredentials): Promise<MarketUpgradeInventory> {
+  const answer = javaUpgradeInventory.parse(
+    await postStorage("market-upgrade-inventory", `${PATH}/upgrade-inventory`, {}, credentials));
+  return {
+    scope: scopeOf(answer.domainId),
+    installations: answer.installations.map(fromJavaMarketInstallation),
+    deploymentDependencies: answer.deploymentDependencies.map(item => ({ ...item, scope: { kind: "deployment" as const } })),
+  };
 }
 
 export interface MarketInstallationStore {

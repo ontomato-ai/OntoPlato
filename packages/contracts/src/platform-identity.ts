@@ -2,6 +2,7 @@ import type { AgentHostAgent } from "./agent-host";
 import { z } from "zod";
 import { applicationCategorySchema, applicationMetadataSchema } from "./application-metadata";
 import { applicationEntryRootsChangedSchema } from "./entry-dependencies";
+import { marketApplicationBuiltinSchema } from "./market";
 import { applicationMenuEntrySchema, panelApplicationEntryUseSchema } from "./product-panels";
 
 const names = applicationMetadataSchema.shape.names;
@@ -30,6 +31,7 @@ export const builtinApplicationSchema = z.object({
   scheduleAdapter: z.string().nullable(), declaration: builtinApplicationDeclarationSchema,
   framePanelId: z.string().min(1).optional(),
   allowStandalone: z.boolean().optional(),
+  market: marketApplicationBuiltinSchema.optional(),
 });
 export type BuiltinApplication = z.infer<typeof builtinApplicationSchema>;
 export const applicationCatalogSchema = z.array(z.object({

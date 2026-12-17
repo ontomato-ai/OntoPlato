@@ -4,6 +4,7 @@ import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-value
 import { panelDownloadBasenameSchema, panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
+import { MARKET } from "@ontomato/contracts/market";
 import {
   AGENT_DEFINITION,
   DELETE_SKILL,
@@ -33,6 +34,9 @@ import type {
   PanelImpactInspector, PanelOperationActor, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelServerOperation,
 } from "../product-panels/server-operations";
 import type { PanelUploadedFile } from "../product-panels/upload-store";
+import { hasMarketManifest } from "../market/manifest";
+import { marketInstaller } from "../market/use-cases";
+import { importMarketSkillArchive } from "./market-owner";
 import {
   canSelfIssueApiKey,
   defaultPlatformSkillLanguage,
@@ -205,9 +209,20 @@ export const skillOperations: readonly PanelServerOperation[] = [
         const locale = host.locale ?? credentials.locale;
         const manager = await loadSkillManager();
         let data: z.infer<typeof importResult>;
+        let message: string | undefined;
+        let marketManaged = false;
         try {
-          const { id, title } = await manager.importSkill(owner.domainId, file.bytes, credentials, overwrite === true, owner.userId);
-          data = importResult.parse({ id, title });
+          if (hasMarketManifest(file.bytes)) {
+            const imported = await importMarketSkillArchive(
+              marketInstaller, owner.domainId, owner.userId, file.bytes, credentials, overwrite === true,
+            );
+            data = importResult.parse({ id: imported.skill.id, title: imported.skill.title });
+            message = imported.guidance?.message;
+            marketManaged = true;
+          } else {
+            const { id, title } = await manager.importSkill(owner.domainId, file.bytes, credentials, overwrite === true, owner.userId);
+            data = importResult.parse({ id, title });
+          }
         } catch (error) {
           if (error instanceof InvalidSkillPackageError) {
             throw new HttpError(error.status, formatInvalidSkillPackageMessage(error, locale), error.code);
@@ -217,8 +232,11 @@ export const skillOperations: readonly PanelServerOperation[] = [
         return {
           kind: "success",
           data,
-          message: text(locale, "panels.skill.imported", { skill: data.title }),
-          affected: { objects: [{ objectType: SKILL, primaryKey: data.id }], objectTypes: [SKILL] },
+          message: message ?? text(locale, "panels.skill.imported", { skill: data.title }),
+          affected: {
+            objects: [{ objectType: SKILL, primaryKey: data.id }],
+            objectTypes: marketManaged ? [SKILL, MARKET] : [SKILL],
+          },
         };
       }, error => importRefusal(error, host));
     },

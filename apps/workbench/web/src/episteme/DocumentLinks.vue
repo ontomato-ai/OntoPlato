@@ -8,7 +8,7 @@ import { KnowledgeEvidence, groupBacklinks, useKnowledgeLabels } from "./knowled
 import type { KnowledgeBacklink, KnowledgeBacklinks, KnowledgeLinkedObject } from "@ontomato/contracts/episteme";
 import { useEpistemeText } from "./text";
 
-const props = defineProps<{ documentId: string; documentTitle: string; versionId: string; spaceId: string; request: (path: string, body?: unknown) => Promise<any> }>();
+const props = defineProps<{ documentId: string; documentTitle: string; versionId: string; spaceId: string; editable?: boolean; request: (path: string, body?: unknown) => Promise<any> }>();
 const emit = defineEmits<{ openDocument: [id: string]; open: [value: { documentId: string; passageId: string; versionId: string }] }>();
 const t = useEpistemeText(), { text, typeLabel } = useKnowledgeLabels();
 const objects = ref<KnowledgeLinkedObject[]>([]), selected = ref<KnowledgeLinkedObject>();
@@ -61,7 +61,7 @@ onBeforeUnmount(() => { generation++; expansion++; });
 </script>
 <template>
   <section v-loading="loading" class="document-links" :aria-busy="loading || expanding">
-    <DocumentRelations :document-id="documentId" :space-id="spaceId" :request="request" @open="emit('openDocument', $event)" />
+    <DocumentRelations :document-id="documentId" :space-id="spaceId" :editable="editable" :request="request" @open="emit('openDocument', $event)" />
     <header class="connections-heading">
       <div><h2>{{ text('通过对象发现关联', 'Discover connections through objects') }}</h2><p class="hint">{{ t('localGraphHint') }}</p></div>
       <PlatformTabs class="connection-views" :active-id="layout" :label="text('关系展示方式', 'Connection view')" variant="segmented" :tabs="[{ id: 'graph', label: text('关系图', 'Graph'), icon: Network }, { id: 'list', label: text('列表', 'List'), icon: List }]" @select="layout = $event" />

@@ -19,6 +19,7 @@ import { test } from "node:test";
 import { checkBuiltinPanelSource } from "../../skills/en/ontoplato-panel-builder/scripts/panel-check.mjs";
 import { buildStamp, sourceIdentity } from "../build-support.mjs";
 import { buildWorkbenchImage, isFormalSdkRelease } from "./build-images.mjs";
+import { collectMarketBuiltins } from "./market-builtins.mjs";
 import { assembleAppStage, stageDirectory } from "./stage-app.mjs";
 import { javaBuiltinApplications, stageBuiltinPanels } from "./builtin-panels.mjs";
 
@@ -221,6 +222,8 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
   const info = JSON.parse(readFileSync(join(root, ".build/contexts/workbench/amd64/image/build-info.json"), "utf8"));
   assert.equal(info.version, versionTag.slice("workbench:".length, -"-amd64".length));
   assert.deepEqual(info.sources, [{ id: "ontoplato", revision: head(root) }]);
+  const builtins = JSON.parse(readFileSync(join(root, ".build/contexts/workbench/amd64/image/market-builtins.json"), "utf8"));
+  assert.deepEqual(builtins, { builtins: [] });
 
   // Staging context verification
   const ctx = join(root, ".build/contexts/workbench/amd64/image");
@@ -229,6 +232,8 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
     "sources/apps/workbench/package.json",
     "workspace/apps/workbench/package.json",
     "inputs.json",
+    "build-info.json",
+    "market-builtins.json",
     "tools/workbench/install-runtime.mjs",
     "tools/workbench/runtime-layout.mjs",
     "tools/workbench/stage-app.mjs",
@@ -245,6 +250,39 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
   for (const path of Object.keys(ownerOperationCatalogs)) {
     assert.deepEqual(readFileSync(join(ctx, "assembly", path)), readFileSync(join(root, path)), path);
   }
+});
+
+test("collectMarketBuiltins gathers application market identities and rejects duplicates", async (t) => {
+  const root = repo(t, "@ontomato/workbench");
+  const applications = join(root, "packages/data-engine-core/src/main/resources/applications");
+  writeFileSync(join(applications, "sample.json"), JSON.stringify({
+    id: "sample",
+    market: {
+      id: "example:application:sample",
+      handoff: "Use built-in Sample; existing entries continue on /applications/sample.",
+    },
+  }));
+  assert.deepEqual(collectMarketBuiltins(root), {
+    builtins: [{
+      id: "example:application:sample",
+      kind: "application",
+      builtinId: "sample",
+      handoff: "Use built-in Sample; existing entries continue on /applications/sample.",
+    }],
+  });
+
+  const docker = fakeDocker(t, root);
+  await withDocker({ ...docker, mode: "ok" }, async () => {
+    await buildWorkbenchImage(descriptor(root), ["--arch", "amd64"]);
+  });
+  const staged = JSON.parse(readFileSync(join(root, ".build/contexts/workbench/amd64/image/market-builtins.json"), "utf8"));
+  assert.deepEqual(staged.builtins.map(item => item.id), ["example:application:sample"]);
+
+  writeFileSync(join(applications, "duplicate.json"), JSON.stringify({
+    id: "duplicate",
+    market: { id: "example:application:sample", handoff: "Duplicate entry." },
+  }));
+  assert.throws(() => collectMarketBuiltins(root), /Duplicate built-in market identifier/);
 });
 
 test("an early Docker failure rejects without writing output", async (t) => {

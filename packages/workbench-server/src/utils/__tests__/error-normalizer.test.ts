@@ -162,4 +162,36 @@ describe("normalizeErrorBody", () => {
       correlationId: "corr-dsl-1",
     });
   });
+  it("preserves an explicit owner message in canonical upstream 5xx bodies and uses response correlation headers", async () => {
+    const response = new Response(JSON.stringify({
+      code: "UPSTREAM_UNAVAILABLE",
+      message: "The workflow service is temporarily unavailable.",
+      detail: "502 Bad Gateway",
+    }), {
+      status: 502,
+      headers: { "content-type": "application/json", "x-request-id": "upstream-502-json" },
+    });
+    const body = await normalizeUpstreamErrorResponse(response, { source: "praxis" });
+    expect(body).toEqual({
+      code: "UPSTREAM_UNAVAILABLE",
+      message: "The workflow service is temporarily unavailable.",
+      correlationId: "upstream-502-json",
+      detail: "502 Bad Gateway",
+    });
+  });
+
+  it("treats malformed upstream JSON as technical detail instead of reader copy", async () => {
+    const response = new Response("{not json", {
+      status: 400,
+      headers: { "content-type": "application/json", "x-request-id": "upstream-bad-json" },
+    });
+    const body = await normalizeUpstreamErrorResponse(response, { source: "java" });
+    expect(body).toEqual({
+      code: "BAD_REQUEST",
+      correlationId: "upstream-bad-json",
+      detail: "{not json",
+    });
+    expect(body.message).toBeUndefined();
+  });
+
 });

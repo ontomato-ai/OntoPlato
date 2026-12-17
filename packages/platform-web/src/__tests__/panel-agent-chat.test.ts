@@ -569,6 +569,22 @@ describe("AgentChat registered member", () => {
     }
   });
 
+  it("keeps an unrelated handwritten draft when a page entry programmatically sends another message", async () => {
+    const chat = await mountRegisteredChat({ sessionId: registeredSession, invoke: () => sent() });
+    await vi.waitFor(() => expect(chat.composer()).toBeTruthy());
+    const handwritten = "Draft the reader is still writing";
+    const textarea = chat.composer();
+    textarea.value = handwritten;
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    await flushPromises();
+
+    await chat.trigger({ target: { kind: "id", id: DEPT_AGENT.id }, prefill: "Send this page instruction", submit: true });
+    await flushPromises();
+
+    expect(chat.calls).toMatchObject([{ name: "send", call: { input: { message: "Send this page instruction" } } }]);
+    expect(chat.composer().value).toBe(handwritten);
+  });
+
   it("keeps a draft when the reader cancels the prepared send", async () => {
     const invoke = vi.fn((): PanelOperationOutcome => sent());
     const chat = await mountRegisteredChat({ sessionId: registeredSession, cancelConfirmation: name => name === "send", invoke });
@@ -836,6 +852,7 @@ describe("AgentChat registered member", () => {
       return exposed!;
     });
     await expect(api.requestArtifactAction(action)).rejects.toThrow("This artifact action is not allowed");
+    expect(selected.member().querySelector('[data-error-code="SEND_REFUSED"]')).not.toBeNull();
     expect(display.target.value).toMatchObject({ kind: "artifact", open: { key: "report" } });
     await expect(api.requestArtifactAction(action)).rejects.toThrow();
     expect(selected.calls).toEqual(["send", "send"].map(name => ({ name,

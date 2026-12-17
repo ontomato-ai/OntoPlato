@@ -187,11 +187,11 @@ it("does not retry on owner refusal and emits refused with the staged file recei
 it("names a file of the wrong kind or size at once and sends nothing", async () => {
   const { element, uploads, prepared, unmount } = open(false);
   await pick(element, new File(["notes"], "notes.txt", { type: "text/plain" }));
-  await vi.waitFor(() => expect(element.querySelector(".sdk-file-upload-error")?.textContent).toBe("Only .zip files are supported"));
+  await vi.waitFor(() => expect(element.querySelector(".sdk-file-upload-error")?.textContent).toContain("Only .zip files are supported"));
   const large = new File(["x"], "large.zip");
   Object.defineProperty(large, "size", { value: 20 * 1024 * 1024 + 1 });
   await pick(element, large);
-  await vi.waitFor(() => expect(element.querySelector(".sdk-file-upload-error")?.textContent).toBe("The file must be at most 20 MB"));
+  await vi.waitFor(() => expect(element.querySelector(".sdk-file-upload-error")?.textContent).toContain("The file must be at most 20 MB"));
   expect(uploads).toEqual([]);
   expect(prepared).toEqual([]);
   unmount();
@@ -277,13 +277,15 @@ it("renders tier-3 upload refusal with localized generic headline, error code, a
     const display = element.querySelector<HTMLElement>("[data-error-display]")!;
     expect(display.dataset.errorCode).toBe("APPLICATION_PACKAGE_INVALID");
     expect(display.dataset.errorTier).toBe("fallback");
-    expect(display.textContent).toContain("APPLICATION_PACKAGE_INVALID");
-    expect(display.textContent).toContain("corr-upload-3");
+    expect(display.textContent).not.toContain("APPLICATION_PACKAGE_INVALID");
+    expect(display.textContent).not.toContain("corr-upload-3");
     expect(display.textContent).not.toContain("Invalid or unsupported zip format");
     display.querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
     await vi.waitFor(() =>
       expect(display.querySelector("[data-error-detail-body]")?.textContent).toContain("Invalid or unsupported zip format"),
     );
+    expect(display.textContent).toContain("APPLICATION_PACKAGE_INVALID");
+    expect(display.textContent).toContain("corr-upload-3");
   } finally {
     app.unmount();
   }

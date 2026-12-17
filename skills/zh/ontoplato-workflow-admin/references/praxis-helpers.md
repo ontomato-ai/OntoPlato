@@ -5,9 +5,8 @@
 
 ## 身份与失败
 
-- 运行时注入 `ONTOMATO_PRAXIS_URL`、当前用户的 `ONTOMATO_CALLER_TK` 和域请求头。
-- `requester`、`assignedBy`、`decider` 和 Case actor 都来自当前登录人。不要把
-  caller token 声明成 Action 参数，也不要冒充其他主体。
+- 运行时在宿主侧自动绑定交互登录令牌或后台 API Key，并向沙箱注入 `ONTOMATO_PRAXIS_URL`、域请求头和当次执行专用的 `ONTOMATO_CALLER_TK` 回调令牌；上游 Praxis 认证头由宿主回调桥自动补齐。
+- `requester`、`assignedBy`、`decider` 和 Case actor 都来自当前调用主体。不要把调用凭据声明成 Action 参数，也不要冒充其他主体。
 - helper 成功时直接返回 Praxis 的 JSON 对象或数组，没有 `{success, data}` 包装。
 - 非 2xx、`{error: ...}` 或 `{success: false}` 会抛出 `RuntimeError`。
 

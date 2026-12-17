@@ -62,6 +62,12 @@ describe("knowledge Action transport", () => {
     expect(uncoded.code).toBeUndefined();
   });
 
+  it("localizes space permission refusals inside a successful HTTP action envelope", async () => {
+    responses(Response.json({ success: false, message: '403 FORBIDDEN "Knowledge space permission denied"' }));
+    await expect(knowledgeAction({ ...caller, credentials: { ...caller.credentials, locale: "zh-CN" } }, "register", {}, "request-1"))
+      .rejects.toMatchObject({ status: 403, code: "KNOWLEDGE_SPACE_FORBIDDEN", message: expect.stringContaining("操作权限") });
+  });
+
   it("preserves upstream authorization failures without requiring JSON", async () => {
     responses(new Response("Forbidden", { status: 403 }));
     await expect(knowledgeAction(caller, "register", {}, "request-1")).rejects.toMatchObject({ status: 403 });

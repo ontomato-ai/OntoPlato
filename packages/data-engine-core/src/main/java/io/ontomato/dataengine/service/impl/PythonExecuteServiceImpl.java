@@ -135,6 +135,8 @@ public class PythonExecuteServiceImpl implements PythonExecuteService {
     Map<String, String> secrets = new java.util.HashMap<>();
     if (token != null) secrets.put("ONTOMATO_TK", token);
     if (authority.callerToken() != null) secrets.put("ONTOMATO_CALLER_TK", authority.callerToken());
+    if (authority.callerApiKey() != null)
+      secrets.put("ONTOMATO_CALLER_APIKEY", authority.callerApiKey());
     Map<String, Object> request = new java.util.LinkedHashMap<>();
     request.put("language", "python");
     request.put("locale", lang == null ? "en" : lang);

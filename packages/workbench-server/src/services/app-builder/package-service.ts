@@ -41,5 +41,5 @@ export async function readApplicationExport(owner: AssistantOwner, credentials: 
     }
     files = serializeApplicationSource({ ...ctx.live!.snapshot, assets: await applicationAssetsStore.listAll(owner.domainId, appId) });
   }
-  return { name, files, sdk: await packageSdk() };
+  return { name, files, sdk: await packageSdk(), published: ctx.published };
 }

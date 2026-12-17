@@ -19,18 +19,21 @@ const requests = vi.hoisted(() => ({
   bodies: [] as unknown[],
   confirmation: { kind: "none" } as PanelHumanOperationConfirmation,
   outcome: { kind: "success", data: {} } as Record<string, unknown>,
+  dispatchError: undefined as unknown,
 }));
 vi.mock("@ontomato/platform-core", async original => ({
   ...await original<object>(),
   nodeApiRequest: async (path: string, init?: RequestInit) => {
     if (path.includes("/dispatch")) {
       requests.bodies.push(JSON.parse(String(init?.body)));
+      if (requests.dispatchError !== undefined) throw requests.dispatchError;
       return Response.json({ kind: "dispatched", intentId, outcome: requests.outcome });
     }
     return Response.json({ intentId, operationId: "delete", label: "Delete", confirmation: requests.confirmation });
   },
 }));
 
+const { ApiRequestError } = await import("@ontomato/platform-core");
 const { confirmPanelIntent } = await import("../app-host");
 installWorkbenchI18n();
 const intentId = "00000000-0000-4000-8000-000000000001";
@@ -44,6 +47,7 @@ const withOption: PanelHumanOperationConfirmation = {
 beforeEach(() => {
   requests.bodies.length = 0;
   requests.outcome = { kind: "success", data: {} };
+  requests.dispatchError = undefined;
   dialog.message = undefined;
   dialog.decide = async () => true;
 });
@@ -97,4 +101,34 @@ it("hands the dispatched answer to the page before the changes it reports reach 
     onDispatched: (response) => heard.push(`dispatched:${response.kind}`),
   });
   expect(heard).toEqual(["dispatched:dispatched", "changed"]);
+});
+
+it("classifies a browser-facing HTTP 504 on dispatch POST as an unknown outcome with upstream diagnostics", async () => {
+  requests.confirmation = { kind: "none" };
+  requests.dispatchError = new ApiRequestError(
+    "Gateway timeout",
+    504,
+    {},
+    {
+      code: "GATEWAY_TIMEOUT",
+      detail: "<html><body>504 Gateway Time-out</body></html>",
+      correlationId: "req-dispatch-504",
+    },
+  );
+  const dispatched: unknown[] = [];
+  const result = await confirmPanelIntent(scope, intentId, undefined, undefined, {
+    onDispatched: (response) => dispatched.push(response),
+  });
+  expect(result).toEqual({
+    decision: "confirm",
+    response: {
+      kind: "dispatched",
+      intentId,
+      outcome: {
+        kind: "unknown",
+        message: "<html><body>504 Gateway Time-out</body></html>\ncorrelationId: req-dispatch-504",
+      },
+    },
+  });
+  expect(dispatched).toEqual([result.decision === "confirm" ? result.response : null]);
 });

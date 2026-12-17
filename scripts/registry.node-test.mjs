@@ -46,6 +46,12 @@ function createFixtureRepo(t, { docContent = "Clean documentation.\n" } = {}) {
     dockerStub,
     `#!/usr/bin/env bash
 set -euo pipefail
+if [[ "$3" == inspect ]]; then
+  [[ "$6" == *:5.0.0-rc.10 && "$6" != *"$MISSING_IMAGE:"* ]] || exit 1
+  build="5.0.0-ci101.1-g$(git rev-parse HEAD | cut -c1-12)"
+  echo "sha256:${"a".repeat(64)} linux/amd64 $build linux/arm64 $build"
+  exit
+fi
 printf '%s\\n' "$*" >> "${logFile}"
 `,
   );
@@ -75,23 +81,19 @@ printf '%s\\n' "$*" >> "${logFile}"
   const developSha = git(repo, ["rev-parse", "HEAD"]);
   git(repo, ["update-ref", "refs/remotes/origin/develop", developSha]);
 
-  function runScript(subcommand, { refType, refName, checkout = developSha, builds, expectStatus = 0 }) {
+  function runScript(subcommand, { refType, refName, checkout = developSha, builds = [], missingImage = "none", expectStatus = 0 }) {
     git(repo, ["checkout", "-q", "--detach", checkout]);
     rmSync(logFile, { force: true });
-    const args = [join(repo, "scripts", "registry.sh"), subcommand];
-    if (builds) {
-      const buildsFile = join(temp, "builds.txt");
-      writeFileSync(buildsFile, `${builds.join("\n")}\n`);
-      args.push(buildsFile);
-    }
     const outputFile = join(temp, "github-output.txt");
     rmSync(outputFile, { force: true });
-    const result = spawnSync("bash", args, {
+    const result = spawnSync("bash", [join(repo, "scripts", "registry.sh"), subcommand], {
+      input: builds.join("\n") + "\n",
       cwd: repo,
       encoding: "utf8",
       env: {
         ...process.env,
         PATH: `${binDir}:${process.env.PATH ?? ""}`,
+        MISSING_IMAGE: missingImage,
         GITHUB_REF_TYPE: refType,
         GITHUB_REF_NAME: refName,
         GITHUB_OUTPUT: outputFile,
@@ -181,7 +183,7 @@ test("vX.Y.Z-rc.N tags on release/* pass guard and publish <version> + rc withou
     refName: "v5.0.0-rc.1",
     checkout: releaseSha,
   });
-  assert.deepEqual(guarded.outputs, { publish: "true", kind: "rc" });
+  assert.deepEqual(guarded.outputs, { kind: "rc" });
 
   const published = runScript("index", {
     refType: "tag",
@@ -214,45 +216,28 @@ test("vX.Y.Z-rc.N tags on release/* pass guard and publish <version> + rc withou
   );
 });
 
-test("vX.Y.Z release tags on main pass guard and publish <version> + latest without minor rolling tags", (t) => {
-  const { baseSha, runScript } = createFixtureRepo(t);
-  const build = "5.0.0-ci102.1-gabcdef123456";
+test("formal tags promote the last numbered RC on the same commit by digest", (t) => {
+  const { repo, baseSha, releaseSha, runScript } = createFixtureRepo(t);
+  const release = { refType: "tag", refName: "v5.0.0", checkout: baseSha };
+  git(repo, ["tag", "v5.0.0-rc.9", releaseSha]);
+  git(repo, ["tag", "-a", "v5.0.0-rc.10", baseSha, "-m", "candidate"]);
 
-  const guarded = runScript("guard", {
-    refType: "tag",
-    refName: "v5.0.0",
-    checkout: baseSha,
-  });
-  assert.deepEqual(guarded.outputs, { publish: "true", kind: "release" });
-
-  const published = runScript("index", {
-    refType: "tag",
-    refName: "v5.0.0",
-    checkout: baseSha,
-    builds: [`ontoplato-workbench=${build}`],
-  });
-  assert.deepEqual(published.invocations, [
-    {
-      target: `ghcr.io/ontomato-ai/ontoplato-workbench:${build}`,
-      sources: [
-        `ghcr.io/ontomato-ai/ontoplato-workbench:${build}-amd64`,
-        `ghcr.io/ontomato-ai/ontoplato-workbench:${build}-arm64`,
-      ],
-    },
-    {
-      target: "ghcr.io/ontomato-ai/ontoplato-workbench:5.0.0",
-      sources: [`ghcr.io/ontomato-ai/ontoplato-workbench:${build}`],
-    },
-    {
-      target: "ghcr.io/ontomato-ai/ontoplato-workbench:latest",
-      sources: [`ghcr.io/ontomato-ai/ontoplato-workbench:${build}`],
-    },
+  assert.deepEqual(runScript("guard", release).outputs, { kind: "release" });
+  const { invocations } = runScript("index", release);
+  const workbench = "ghcr.io/ontomato-ai/ontoplato-workbench";
+  const sources = [`${workbench}@sha256:${"a".repeat(64)}`];
+  assert.deepEqual(invocations.filter(({ target }) => target.startsWith(workbench)), [
+    { target: `${workbench}:5.0.0`, sources },
+    { target: `${workbench}:latest`, sources },
   ]);
-  assert.ok(!published.createdTags.some((tag) => tag.endsWith(":5.0")), "formal release must not publish minor rolling tag");
-  assert.match(
-    published.stdout,
-    new RegExp(`CI_PUBLISH_RESULT=published image=ontoplato-workbench tags=5\\.0\\.0,latest,${build}`),
-  );
+  assert.ok(invocations.every(({ target }) => /:(5\.0\.0|latest)$/.test(target)));
+
+  const incomplete = runScript("index", { ...release, missingImage: "ontoplato-gateway", expectStatus: 1 });
+  assert.deepEqual(incomplete.createdTags, []);
+  git(repo, ["tag", "v5.0.0-rc.11", releaseSha]);
+  const stale = runScript("index", { ...release, expectStatus: 1 });
+  assert.match(stale.stderr, /v5\.0\.0-rc\.11/);
+  assert.deepEqual(stale.createdTags, []);
 });
 
 test("release and rc tags on the wrong branch fail both guard and index without pushing tags", (t) => {
@@ -307,7 +292,7 @@ test("unsupported v* tag shapes (including -preview.*) skip in guard and are ref
       checkout: baseSha,
       expectStatus: 0,
     });
-    assert.deepEqual(guarded.outputs, { publish: "false", kind: "unsupported" });
+    assert.deepEqual(guarded.outputs, { kind: "unsupported" });
 
     const refused = runScript("index", {
       refType: "tag",
