@@ -564,7 +564,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
   it("enforces offline bundle boundaries (max 16 files and 256 MiB total at the single response boundary) and reports cross-scope prerequisites", async () => {
     const depInputs = Array.from({ length: 16 }, (_, index) => ({
       type: "package", key: `dep-${index}`, title: `Dep ${index}`, required: true,
-      id: `example:skill:dep-${index}`, versionRange: "^1.0.0",
+      id: index === 0 ? "example:component-package:dep-0" : `example:skill:dep-${index}`, versionRange: "^1.0.0",
       scopes: index === 0 ? ["deployment"] : ["domain"],
       uses: ["main"], usePoints: ["run"],
     }));
@@ -572,7 +572,12 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       id: "example:application:large", kind: "application", version: "1.0.0", source: "public", inputs: depInputs,
     });
     const deps = Array.from({ length: 16 }, (_, index) =>
-      buildArtifact({ id: `example:skill:dep-${index}`, kind: "skill", version: "1.0.0", source: "public" }));
+      buildArtifact({
+        id: index === 0 ? "example:component-package:dep-0" : `example:skill:dep-${index}`,
+        kind: index === 0 ? "component-package" : "skill",
+        version: "1.0.0",
+        source: "public",
+      }));
     const index: MarketIndex = { source: "public", entries: [root.entry, ...deps.map(item => item.entry)] };
     const fetchMock = mockFetch(async () => new Response(JSON.stringify(index), { status: 200 }));
 
@@ -581,7 +586,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     }, { env: makeEnv({ includePrivate: false }), fetch: fetchMock });
     expect(plan.steps).toHaveLength(17);
     expect(plan.tooManyFiles).toBe(true);
-    expect(plan.crossScopeSteps).toEqual([{ id: "example:skill:dep-0", version: "1.0.0", scope: "deployment" }]);
+    expect(plan.crossScopeSteps).toEqual([{ id: "example:component-package:dep-0", version: "1.0.0", scope: "deployment" }]);
 
     await expect(downloadMarketBundle(readerCreds, {
       source: "public", id: "example:application:large", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",

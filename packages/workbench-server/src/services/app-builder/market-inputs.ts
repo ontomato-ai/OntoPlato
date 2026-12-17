@@ -177,17 +177,54 @@ function referenceKey(type: SiteReference["type"], path: readonly Segment[], par
   }
 }
 
-function isFieldReferencePath(path: readonly Segment[]): boolean {
+function datumObjectType(datum: Row | undefined, inputs: Row | undefined): string | undefined {
+  const source = object(datum?.source);
+  const sourceType = object(source?.type);
+  const typeId = sourceType && sourceType.kind !== "Relationship" && sourceType.kind !== "PlatformObjectType"
+    ? sourceType.id
+    : undefined;
+  const literalClassName = object(object(source?.object)?.literal)?.className;
+  const inputName = object(source?.object)?.input;
+  const inputPort = typeof inputName === "string" ? object(inputs?.[inputName]) : undefined;
+  const inputObjectType = inputPort?.kind === "object" && typeof inputPort.objectType === "string" && inputPort.objectType !== "@any"
+    ? inputPort.objectType
+    : undefined;
+  const type = typeId ?? literalClassName ?? inputObjectType;
+  return typeof type === "string" && !type.startsWith("platform:") ? type : undefined;
+}
+
+function fieldReferenceObjectType(
+  path: readonly Segment[],
+  datumSourceTypes: ReadonlyMap<string, string>,
+  singleSourceType: string | undefined,
+): string | undefined {
   const leaf = path.at(-1);
-  // Explicit field keys: e.g. config `{ field }`, operation `{ rowField }`,
-  // `params.filters.literal[i].field`, `params.sort.literal.field`, `params.sort.literal[i].field`.
-  if (leaf === "field" || leaf === "rowField") return true;
-  // Literal field lists in `data.<datum>.params.fields`, excluding `{ input }` port names and
-  // filter/sort operators, directions, or comparison values.
-  if (path[0] === "data" && path[2] === "params" && path[3] === "fields" && path[4] === "literal") {
-    return path.length === 5 || (path.length === 6 && typeof leaf === "number");
+  if (path[0] === "data") {
+    if (typeof path[1] !== "string" || path[2] !== "params") return undefined;
+    const datumType = datumSourceTypes.get(path[1]);
+    if (!datumType) return undefined;
+    // Literal field lists in `data.<datum>.params.fields`, excluding `{ input }` port names.
+    if (path[3] === "fields" && path[4] === "literal") {
+      return path.length === 5 || (path.length === 6 && typeof leaf === "number") ? datumType : undefined;
+    }
+    // Filter and sort field keys: `params.filters.literal[i].field`, `params.sort.literal.field`, `params.sort.literal[i].field`.
+    if ((path[3] === "filters" || path[3] === "sort") && path[4] === "literal" && leaf === "field") {
+      return datumType;
+    }
+    return undefined;
   }
-  return false;
+  if (!singleSourceType) return undefined;
+  // Operation bindings reference row ontology fields only via `{ rowField }`.
+  if (path[0] === "operations") {
+    return leaf === "rowField" ? singleSourceType : undefined;
+  }
+  // Display/config field references (e.g. `config.field`, `config.items[i].field`, `rowActions.items[i].when.field`),
+  // excluding `columns[].resultFrom.field` which picks a key from an operation result JSON.
+  if (path[0] === "config") {
+    if (leaf === "rowField") return singleSourceType;
+    if (leaf === "field" && path.at(-2) !== "resultFrom") return singleSourceType;
+  }
+  return undefined;
 }
 
 function references(pack: Pick<InspectedApplicationPackage, "files" | "source">): SiteReference[] {
@@ -197,20 +234,25 @@ function references(pack: Pick<InspectedApplicationPackage, "files" | "source">)
   const refs: SiteReference[] = [];
   for (const [file, root] of documents(pack.files)) {
     const data = object(root.data);
-    const sourceTypes = new Set(Object.values(data ?? {}).flatMap(value => {
-      const datum = object(value);
-      const source = object(datum?.source);
-      const type = object(source?.type)?.id ?? object(object(source?.object)?.literal)?.className;
-      return typeof type === "string" && !type.startsWith("platform:") ? [type] : [];
-    }));
-    const [objectType] = sourceTypes;
+    const inputs = object(root.inputs);
+    const datumSourceTypes = new Map<string, string>();
+    const sourceTypes = new Set<string>();
+    for (const [datumKey, value] of Object.entries(data ?? {})) {
+      const type = datumObjectType(object(value), inputs);
+      if (type) {
+        datumSourceTypes.set(datumKey, type);
+        sourceTypes.add(type);
+      }
+    }
+    const singleSourceType = sourceTypes.size === 1 ? [...sourceTypes][0] : undefined;
     function visit(value: unknown, path: Segment[], parents: Row[]) {
       if (typeof value === "string") {
         for (const dep of byId.get(value) ?? []) {
           if (referenceKey(dep.kind, path, parents)) refs.push({ type: dep.kind, source: value, file, path });
         }
-        if (sourceTypes.size === 1 && objectType && isFieldReferencePath(path)) {
-          refs.push({ type: "FIELD", source: value, file, path, objectType });
+        const fieldObjectType = fieldReferenceObjectType(path, datumSourceTypes, singleSourceType);
+        if (fieldObjectType) {
+          refs.push({ type: "FIELD", source: value, file, path, objectType: fieldObjectType });
         }
         return;
       }

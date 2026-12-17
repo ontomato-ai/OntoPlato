@@ -1584,4 +1584,69 @@ describe("super admin deployment market", () => {
     }
   });
 
+  it("enables Install from file from sources canChange without waiting on slow installations loading", async () => {
+    let resolveInstallations!: (value: unknown) => void;
+    adminApi.getMarketDeploymentSources.mockResolvedValue({
+      publicConfigured: true,
+      privateConfigured: false,
+      platformVersion: "5.1.0-dev.1",
+      platformCoreVersion: "5.1.0",
+      canChange: true,
+    });
+    adminApi.getMarketDeploymentInstallations.mockImplementation(() => new Promise(resolve => {
+      resolveInstallations = resolve;
+    }));
+
+    await mountPage();
+
+    // Even while /installations is still pending (e.g., slow agent-runtime), Install from file is immediately enabled.
+    const installFromFileBtn = document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!;
+    expect(installFromFileBtn.disabled).toBe(false);
+
+    // If /installations later resolves with degraded canChange: false (e.g., data-engine outage), the button disables.
+    resolveInstallations({
+      canRead: true,
+      canChange: false,
+      scope: { kind: "deployment" },
+      installations: null,
+      firstPublicationOptions: null,
+      pluginRuntime: { readable: false, error: "data-engine unavailable", plugins: [] },
+    });
+    await flushPromises();
+    expect(installFromFileBtn.disabled).toBe(true);
+  });
+
+  it("does not schedule background retries when an in-flight degraded installations response settles after unmount", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveInstallations!: (value: unknown) => void;
+      adminApi.getMarketDeploymentInstallations.mockImplementation(() => new Promise(resolve => {
+        resolveInstallations = resolve;
+      }));
+
+      const wrapper = await mountPage();
+      expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(1);
+
+      // Unmount while the initial installations request is still in flight.
+      wrapper.unmount();
+
+      // Resolve with a degraded response after unmount; stale serial must ignore it and arm no retry timer.
+      resolveInstallations({
+        canRead: true,
+        canChange: false,
+        scope: { kind: "deployment" },
+        installations: null,
+        firstPublicationOptions: null,
+        pluginRuntime: { readable: false, error: "data-engine restarting", plugins: [] },
+      });
+      await flushPromises();
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      await flushPromises();
+      expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
 });

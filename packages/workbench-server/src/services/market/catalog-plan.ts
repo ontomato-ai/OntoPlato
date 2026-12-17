@@ -5,7 +5,7 @@ import {
 import { HttpError } from "../../utils/errors";
 import { resolveMarketDependencies, type MarketRequirement } from "./dependencies";
 import {
-  MarketPackageError, type MarketCoordinate, type MarketIndex, type MarketIndexVersion,
+  MarketPackageError, marketKindOf, type MarketCoordinate, type MarketIndex, type MarketIndexVersion,
   type MarketPackageInput, type MarketSource,
 } from "./manifest";
 
@@ -104,7 +104,15 @@ export async function planMarketCatalog(indexes: readonly MarketIndex[], request
   const scopes = [scope, ...marketScopeKindSchema.options.filter(kind => kind !== scope)];
   const eligible = candidates.filter(candidate => !conflictingIds.has(candidate.manifest.id));
   const graph = await resolveMarketDependencies(rootCandidate, eligible, scope, platformVersion, requirements, undefined,
-    demands => scopes.find(kind => demands.every(demand => demand.scopes.includes(kind)))).catch((error: unknown) => {
+    demands => {
+      const depKind = demands[0] ? marketKindOf(demands[0].id) : undefined;
+      return scopes.find(candidateScope =>
+        depKind !== undefined
+        && Object.hasOwn(MARKET_KIND_SCOPES, depKind)
+        && marketKindSupportsScope(depKind, candidateScope)
+        && demands.every(demand => demand.scopes.includes(candidateScope)),
+      );
+    }).catch((error: unknown) => {
     if (!(error instanceof HttpError) || error.code !== "MARKET_DEPENDENCY_CONFLICT") throw error;
     const details = error.details as MarketDependencyConflictDetails;
     if (!conflictingIds.has(details.id)) throw error;

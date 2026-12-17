@@ -728,6 +728,17 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
     expect(engineRuntimeCalls).toBe(0);
     expect(storageEndpoints).toEqual(["/internal/product-storage/market-installations/access"]);
 
+    // 0. GET /sources returns canChange quickly without waiting on hung agent-runtime or disk plugin runtimes.
+    storageEndpoints.length = 0;
+    const sourcesStart = Date.now();
+    const sourcesRes = await fetch(`${base}/api/market/deployment/sources`);
+    expect(sourcesRes.status).toBe(200);
+    expect(await sourcesRes.json()).toMatchObject({ canChange: true });
+    expect(Date.now() - sourcesStart).toBeLessThan(1000);
+    expect(engineRuntimeCalls).toBe(0);
+    expect(storageEndpoints).not.toContain(JAVA_IDENTITY_PLUGIN_MARKET_PATHS.runtime);
+    expect(storageEndpoints).not.toContain(JAVA_DATA_ADAPTER_MARKET_PATHS.runtime);
+
     // 1. identity-plugin install & upgrade preflight resolve fast while agent-runtime is hung,
     // touching only identity-plugin endpoints (never agent-runtime, data-adapter, or DB list/get).
     for (const req of [

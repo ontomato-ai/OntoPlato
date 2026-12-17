@@ -16,6 +16,7 @@ import {
 const rootId = "example:application:root";
 const dependencyId = "vendor:skill:dependency";
 const sharedId = "common:skill:shared";
+const sharedComponentId = "common:component-package:shared";
 const version = "1.0.0";
 
 type PackageInput = Extract<MarketIndexVersion["inputs"][number], { type: "package" }>;
@@ -117,29 +118,68 @@ describe("market catalog dependency plan", () => {
   it.each([
     { scopes: ["domain", "deployment"], expected: "domain" },
     { scopes: ["deployment"], expected: "deployment" },
-  ] as const)("selects $expected when the second requirement accepts $scopes", async ({ scopes, expected }) => {
+  ] as const)("selects $expected for a dual-scope component-package when the second requirement accepts $scopes", async ({ scopes, expected }) => {
     await expect(planMarketCatalog([{
       source: "public",
       entries: [
-        entry("public", rootId, [{ inputs: [demand(dependencyId), demand(sharedId, ["domain", "deployment"])] }]),
-        entry("public", dependencyId, [{ inputs: [demand(sharedId, [...scopes])] }]),
-        entry("public", sharedId),
+        entry("public", rootId, [{ inputs: [demand(dependencyId), demand(sharedComponentId, ["domain", "deployment"])] }]),
+        entry("public", dependencyId, [{ inputs: [demand(sharedComponentId, [...scopes])] }]),
+        entry("public", sharedComponentId),
       ],
-    }], request("public"))).resolves.toMatchObject([{ id: sharedId, scope: expected }, { id: dependencyId }, { id: rootId }]);
+    }], request("public"))).resolves.toMatchObject([{ id: sharedComponentId, scope: expected }, { id: dependencyId }, { id: rootId }]);
   });
 
-  it("reports both scope constraints when a required dependency has no common scope", async () => {
+  it("intersects dependency scopes with MARKET_KIND_SCOPES, rejecting skill@deployment while allowing component-package@deployment", async () => {
     await expect(planMarketCatalog([{
       source: "public",
       entries: [
-        entry("public", rootId, [{ inputs: [demand(dependencyId), demand(sharedId, ["deployment"])] }]),
-        entry("public", dependencyId, [{ inputs: [demand(sharedId, ["domain"])] }]),
+        entry("public", rootId, [{ inputs: [demand(sharedId, ["deployment"])] }]),
         entry("public", sharedId),
       ],
     }], request("public"))).rejects.toMatchObject({
       code: "MARKET_DEPENDENCY_CONFLICT",
       details: {
         id: sharedId,
+        constraints: [expect.objectContaining({ from: { id: rootId, version }, scopes: ["deployment"] })],
+      },
+    });
+
+    await expect(planMarketCatalog([{
+      source: "public",
+      entries: [
+        entry("public", rootId, [{ inputs: [demand(sharedComponentId, ["deployment"])] }]),
+        entry("public", sharedComponentId),
+      ],
+    }], request("public"))).resolves.toMatchObject([
+      { id: sharedComponentId, scope: "deployment" },
+      { id: rootId, scope: "domain" },
+    ]);
+
+    const adapterId = "vendor:data-adapter:warehouse";
+    await expect(planMarketCatalog([{
+      source: "public",
+      entries: [
+        entry("public", rootId, [{ inputs: [demand(adapterId, ["domain"])] }]),
+        entry("public", adapterId),
+      ],
+    }], request("public"))).rejects.toMatchObject({
+      code: "MARKET_DEPENDENCY_CONFLICT",
+      details: { id: adapterId },
+    });
+  });
+
+  it("reports both scope constraints when a required dependency has no common scope", async () => {
+    await expect(planMarketCatalog([{
+      source: "public",
+      entries: [
+        entry("public", rootId, [{ inputs: [demand(dependencyId), demand(sharedComponentId, ["deployment"])] }]),
+        entry("public", dependencyId, [{ inputs: [demand(sharedComponentId, ["domain"])] }]),
+        entry("public", sharedComponentId),
+      ],
+    }], request("public"))).rejects.toMatchObject({
+      code: "MARKET_DEPENDENCY_CONFLICT",
+      details: {
+        id: sharedComponentId,
         constraints: expect.arrayContaining([
           expect.objectContaining({ from: { id: rootId, version }, scopes: ["deployment"] }),
           expect.objectContaining({ from: { id: dependencyId, version }, scopes: ["domain"] }),

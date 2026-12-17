@@ -708,3 +708,228 @@ it("extracts only ontology field names from projection params.filters, params.so
     sort: { literal: { field: "emp_name", order: "asc" } },
   });
 });
+
+it("scopes FIELD slots per data binding on multi-object-type projections and excludes column resultFrom.field", async () => {
+  const multiFiles = serializeApplicationSource({
+    kind: "panel",
+    appId: "app-multi-and-result-from",
+    assets: [],
+    application: {
+      declaration: { names: { en: "Multi And ResultFrom" }, descriptions: {}, icon: "app-window", groups: [] },
+      entry: { path: "/multi", renderer: "panels" },
+      initialOpenEntryIds: [],
+      panelUses: [{ id: "main", pageKey: "main", path: "/multi/main", panelId: "main-panel", names: { en: "Main" } }],
+    },
+    panels: [{
+      id: "main-panel",
+      revision: 1,
+      input: {
+        name: "Main",
+        description: "",
+        visibility: "domain",
+        manifest: {
+          components: {},
+          state: {},
+          members: {
+            joined: { target: { projectionId: "multi-binding-list" } },
+            probed: { target: { projectionId: "result-from-list" } },
+          },
+        },
+        content: { html: '<Projection slot="joined" /><Projection slot="probed" />' },
+      },
+    }],
+    projections: [
+      {
+        id: "multi-binding-list",
+        revision: 1,
+        input: {
+          name: "Multi Binding List",
+          description: "",
+          visibility: "domain",
+          componentId: "@ontomato/sdk:ObjectList",
+          inputs: {},
+          outputs: {},
+          config: {},
+          data: {
+            staffRows: {
+              source: { type: { kind: "ObjectType", id: "staff" } },
+              read: "query",
+              params: {
+                filters: { literal: [{ field: "staff_status", operator: "eq", value: "active" }] },
+                sort: { literal: { field: "full_name", order: "asc" } },
+              },
+            },
+            departmentRows: {
+              source: { type: { kind: "ObjectType", id: "department" } },
+              read: "query",
+              params: {
+                filters: { literal: [{ field: "dept_code", operator: "eq", value: "ENG" }] },
+                sort: { literal: { field: "dept_name", order: "desc" } },
+              },
+            },
+            platformInstances: {
+              source: { type: { kind: "PlatformObjectType", id: "platform:ObjectType" } },
+              read: "instances",
+              params: {
+                className: { literal: "platform:ObjectType" },
+                filters: { literal: [{ field: "platform_only_field", operator: "eq", value: "x" }] },
+              },
+            },
+          },
+          operations: {},
+        },
+      },
+      {
+        id: "result-from-list",
+        revision: 1,
+        input: {
+          name: "ResultFrom List",
+          description: "",
+          visibility: "domain",
+          componentId: "@ontomato/sdk:ObjectList",
+          inputs: {},
+          outputs: {},
+          config: {
+            columns: [
+              { key: "full_name" },
+              { key: "probeStatus", resultFrom: { operation: "probe", field: "probe_result_status" } },
+            ],
+            rowActions: {
+              items: [
+                {
+                  kind: "operation",
+                  operation: "probe",
+                  when: { field: "active_flag", equals: true },
+                },
+              ],
+            },
+          },
+          data: {
+            rows: {
+              source: { type: { kind: "ObjectType", id: "staff" } },
+              read: "query",
+              params: {},
+            },
+          },
+          operations: {
+            probe: {
+              operation: { kind: "PlatformOperation", id: "platform:Object.probe" },
+              target: { rowField: "owner_id" },
+              params: {
+                payload: { literal: { field: "not_an_ontology_field" } },
+              },
+            },
+          },
+        },
+      },
+    ],
+  });
+
+  const inspected = inspectApplicationPackage(createApplicationPackage("Multi And ResultFrom", multiFiles, sdk), sdk);
+  const slots = applicationInputSlots(inspected);
+
+  const objectTypeKeys = new Map(
+    slots
+      .filter(slot => slot.inputType === "OBJECT_TYPE")
+      .map(slot => [String(slot.constraints.sourceId), slot.key]),
+  );
+  expect([...objectTypeKeys.keys()].sort()).toEqual(["department", "staff"]);
+
+  const fieldSlots = slots
+    .filter(slot => slot.inputType === "FIELD")
+    .map(slot => ({
+      objectType: slot.constraints.objectType,
+      sourceId: slot.constraints.sourceId,
+      dependsOn: slot.dependsOn,
+    }))
+    .sort((a, b) => `${String(a.objectType)}:${String(a.sourceId)}`.localeCompare(`${String(b.objectType)}:${String(b.sourceId)}`));
+
+  expect(fieldSlots).toEqual([
+    { objectType: "department", sourceId: "dept_code", dependsOn: [objectTypeKeys.get("department")] },
+    { objectType: "department", sourceId: "dept_name", dependsOn: [objectTypeKeys.get("department")] },
+    { objectType: "staff", sourceId: "active_flag", dependsOn: [objectTypeKeys.get("staff")] },
+    { objectType: "staff", sourceId: "full_name", dependsOn: [objectTypeKeys.get("staff")] },
+    { objectType: "staff", sourceId: "owner_id", dependsOn: [objectTypeKeys.get("staff")] },
+    { objectType: "staff", sourceId: "staff_status", dependsOn: [objectTypeKeys.get("staff")] },
+  ]);
+
+  const extractedFieldNames = fieldSlots.map(item => item.sourceId);
+  expect(extractedFieldNames).not.toContain("probe_result_status");
+  expect(extractedFieldNames).not.toContain("not_an_ontology_field");
+  expect(extractedFieldNames).not.toContain("platform_only_field");
+
+  // Also verify params.fields.literal on a multi-object-type projection binds each datum's fields to its own objectType.
+  const multiWithFieldsProj = {
+    path: "projections/multi-binding-list.json",
+    encoding: "utf8" as const,
+    content: JSON.stringify({
+      name: "Multi Binding List",
+      description: "",
+      visibility: "domain",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      config: {},
+      data: {
+        staffRows: {
+          source: { type: { kind: "ObjectType", id: "staff" } },
+          read: "query",
+          params: { fields: { literal: ["email"] } },
+        },
+        departmentRows: {
+          source: { type: { kind: "ObjectType", id: "department" } },
+          read: "query",
+          params: { fields: { literal: ["cost_center"] } },
+        },
+      },
+      operations: {},
+    }),
+  };
+  const multiWithFieldsSlots = applicationInputSlots({
+    files: multiFiles.map(file => file.path === "projections/multi-binding-list.json" ? multiWithFieldsProj : file),
+    source: inspected.source,
+  });
+  expect(
+    multiWithFieldsSlots
+      .filter(slot => slot.inputType === "FIELD")
+      .map(slot => `${String(slot.constraints.objectType)}.${String(slot.constraints.sourceId)}`)
+      .sort(),
+  ).toEqual(["department.cost_center", "staff.active_flag", "staff.email", "staff.owner_id"]);
+
+  // Export preview succeeds when ontology defines only the real staff & department fields (never looking up resultFrom.field).
+  mocks.ontologyObjectTypeOptions.mockResolvedValue({
+    options: [
+      { primaryKey: "staff", value: "staff", label: "Staff" },
+      { primaryKey: "department", value: "department", label: "Department" },
+    ],
+  });
+  mocks.ontologyAttributes.mockResolvedValue([
+    ...["staff_status", "full_name", "active_flag", "owner_id"].map(name => ({
+      primaryKey: JSON.stringify(["staff", name]),
+      label: `staff ${name}`,
+      fields: { className: "staff", name, type: "varchar" },
+    })),
+    ...["dept_code", "dept_name"].map(name => ({
+      primaryKey: JSON.stringify(["department", name]),
+      label: `department ${name}`,
+      fields: { className: "department", name, type: "varchar" },
+    })),
+  ]);
+  mocks.request.mockImplementation(async (path: string) =>
+    path.endsWith("/export") ? { commit: workspace.headCommit, files: multiFiles } : workspace);
+
+  const preview = await previewMarketApplicationExport(owner, credentials, "app-multi-and-result-from");
+  expect(
+    preview.slots
+      .filter(slot => slot.inputType === "FIELD")
+      .map(slot => `${String(slot.constraints.objectType)}.${String(slot.constraints.sourceId)}`)
+      .sort(),
+  ).toEqual([
+    "department.dept_code",
+    "department.dept_name",
+    "staff.active_flag",
+    "staff.full_name",
+    "staff.owner_id",
+    "staff.staff_status",
+  ]);
+});

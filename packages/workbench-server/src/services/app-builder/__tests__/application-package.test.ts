@@ -401,4 +401,56 @@ describe("portable application package", () => {
     }
     expect(first.equals(second)).toBe(true);
   });
+
+  it("sorts manifest dependencies deterministically by code point and accepts legacy locale-ordered packages", () => {
+    const buildMixedCaseFiles = (agents: string[], packages: string[]) => serializeApplicationSource({
+      ...source,
+      kind: "panel",
+      appId: "app-mixed-deps",
+      application: {
+        ...source.application,
+        delivery: {
+          panels: [],
+          projections: [],
+          packages,
+          agents,
+          skills: [],
+        },
+      },
+      panels: source.panels.map(p => ({ ...p, revision: 1 })),
+      projections: source.projections.map(p => ({ ...p, revision: 1 })),
+      assets: [],
+    });
+
+    // Under English localeCompare "alpha" sorts before "Beta", whereas UTF-16 code-point order places "Beta" before "alpha".
+    const first = createApplicationPackage("Mixed", buildMixedCaseFiles(["alpha", "Beta", "zeta", "Alpha"], ["zebra", "alpha-pkg"]), sdk);
+    const second = createApplicationPackage("Mixed", buildMixedCaseFiles(["Alpha", "zeta", "Beta", "alpha"], ["alpha-pkg", "zebra"]), sdk);
+
+    const firstManifest = JSON.parse(new AdmZip(first).readAsText("ontoplato-package.json")) as {
+      dependencies: Array<{ kind: string; id: string; locations?: string[] }>;
+    };
+    const secondManifest = JSON.parse(new AdmZip(second).readAsText("ontoplato-package.json")) as {
+      dependencies: Array<{ kind: string; id: string; locations?: string[] }>;
+    };
+    expect(firstManifest.dependencies).toEqual(secondManifest.dependencies);
+
+    const agentIds = firstManifest.dependencies.filter(dep => dep.kind === "AGENT").map(dep => dep.id);
+    expect(agentIds).toEqual(["Alpha", "Beta", "alpha", "zeta"]);
+    const pkgIds = firstManifest.dependencies.filter(dep => dep.kind === "COMPONENT_PACKAGE").map(dep => dep.id);
+    expect(pkgIds).toEqual(["alpha-pkg", "zebra"]);
+
+    // Legacy packages whose manifest.dependencies were serialized in localeCompare order still inspect cleanly.
+    const legacyZip = new AdmZip(first);
+    const legacyManifest = JSON.parse(legacyZip.readAsText("ontoplato-package.json")) as {
+      dependencies: Array<{ kind: string; id: string; locations?: string[] }>;
+    };
+    legacyManifest.dependencies = [...legacyManifest.dependencies].sort((a, b) =>
+      `${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`, "en"),
+    );
+    expect(legacyManifest.dependencies).not.toEqual(firstManifest.dependencies);
+    legacyZip.updateFile("ontoplato-package.json", Buffer.from(JSON.stringify(legacyManifest, null, 2)));
+
+    const inspectedLegacy = inspectApplicationPackage(legacyZip.toBuffer(), sdk);
+    expect(inspectedLegacy.dependencies).toEqual(firstManifest.dependencies);
+  });
 });

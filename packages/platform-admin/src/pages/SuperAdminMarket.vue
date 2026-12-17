@@ -53,7 +53,7 @@ const catalogItems = ref<MarketDeploymentCatalogItem[]>([]);
 const catalogDiagnostics = ref<string[]>([]);
 const catalogCanChange = ref(false);
 const installations = ref<MarketInstallation[]>([]);
-const installationsCanChange = ref(false);
+const installationsCanChange = ref<boolean | null>(null);
 const installationsUnavailable = ref(false);
 const pluginRuntime = ref<MarketPluginRuntimeReport | null>(null);
 const guidanceNotices = ref<GuidanceNotice[]>([]);
@@ -76,6 +76,10 @@ const refreshLoading = computed(() =>
     : (sourcesLoading.value || catalogLoading.value || installationsLoading.value),
 );
 
+const effectiveInstallationsCanChange = computed(() =>
+  installationsCanChange.value ?? (sources.value?.canChange === true),
+);
+
 usePageActions(() => ({
   actions: [
     {
@@ -83,7 +87,7 @@ usePageActions(() => ({
       label: t("superAdmin.market.installFromFile"),
       icon: Upload,
       primary: true,
-      disabled: !installationsCanChange.value,
+      disabled: !effectiveInstallationsCanChange.value,
       onClick: () => actionDialogsRef.value?.openFileDialog("install"),
     },
     {
@@ -96,7 +100,7 @@ usePageActions(() => ({
   ],
 }));
 
-const marketCanChange = computed(() => catalogCanChange.value && installationsCanChange.value);
+const marketCanChange = computed(() => catalogCanChange.value && effectiveInstallationsCanChange.value);
 const showSourceFilter = computed(() => sources.value?.privateConfigured === true);
 const diagnosticsLine = computed(() => catalogDiagnostics.value.join(" · "));
 const platformCoreVersion = computed(() => sources.value?.platformCoreVersion ?? null);
@@ -119,6 +123,8 @@ watch(() => catalogFilters.search, () => {
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer);
   clearInstallationsRetry();
+  catalogRequestSerial += 1;
+  installationsRequestSerial += 1;
 });
 
 onMounted(() => {
@@ -446,7 +452,7 @@ function handlePartialFailure(completed: readonly MarketInstallReceipt[], operat
           :installations="installations"
           :plugin-runtime="pluginRuntime"
           :loading="installationsLoading"
-          :market-can-change="installationsCanChange"
+          :market-can-change="effectiveInstallationsCanChange"
           :installations-unavailable="installationsUnavailable"
           @upgrade-online="actionDialogsRef?.openUpgradeDialog($event)"
           @upgrade-file="actionDialogsRef?.openFileDialog('upgrade', $event)"

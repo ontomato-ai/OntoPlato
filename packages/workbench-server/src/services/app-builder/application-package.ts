@@ -78,6 +78,19 @@ function packageRefusal(
   });
 }
 
+function normalizeDependencies<K extends string>(
+  dependencies: readonly { kind: K; id: string; source?: ComponentDependencySource; locations?: readonly string[] }[],
+): Array<{ kind: K; id: string; source?: ComponentDependencySource; locations?: string[] }> {
+  return dependencies
+    .map(({ kind, id, source, locations }) => ({
+      kind,
+      id,
+      ...(source !== undefined ? { source } : {}),
+      ...(locations !== undefined ? { locations: [...locations].sort(compareCodePoint) } : {}),
+    }))
+    .sort((a, b) => compareCodePoint(`${a.kind}:${a.id}`, `${b.kind}:${b.id}`));
+}
+
 export function packageDependencies(source: PackageSource): PackageDependency[] {
   const included = new Set([...source.panels.map(row => `PANEL:${row.id}`), ...source.projections.map(row => `PROJECTION:${row.id}`)]);
   const dependencies = new Map<string, { kind: PackageDependencyKind; id: string; source?: ComponentDependencySource; locations: Set<string> }>();
@@ -130,14 +143,13 @@ export function packageDependencies(source: PackageSource): PackageDependency[] 
   for (const id of source.application.delivery?.projections ?? []) add("PROJECTION", id);
   for (const id of source.application.delivery?.agents ?? []) add("AGENT", id);
   for (const skill of source.application.delivery?.skills ?? []) add("SKILL", typeof skill === "string" ? skill : JSON.stringify(skill));
-  return [...dependencies.values()]
+  return normalizeDependencies([...dependencies.values()]
     .map(({ kind, id, source: depSource, locations }): PackageDependency => ({
       kind,
       id,
       ...(depSource ? { source: depSource } : {}),
-      ...(locations.size > 0 ? { locations: [...locations].sort() } : {}),
-    }))
-    .sort((a, b) => `${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`));
+      ...(locations.size > 0 ? { locations: [...locations] } : {}),
+    })));
 }
 
 function sourceOf(files: WorkspaceFile[], locale?: string): PackageSource {
@@ -277,7 +289,7 @@ export function inspectApplicationPayload(payload: ReadonlyMap<string, Uint8Arra
       "MARKET_INPUT_UNMAPPED");
   }
   const dependencies = packageDependencies(source);
-  if (JSON.stringify(manifest.dependencies) !== JSON.stringify(dependencies)) {
+  if (JSON.stringify(normalizeDependencies(manifest.dependencies)) !== JSON.stringify(dependencies)) {
     packageRefusal(locale, "APPLICATION_PACKAGE_DEPENDENCIES_MISMATCH", "packageDependenciesMismatch");
   }
   return { manifest, files, source, dependencies };

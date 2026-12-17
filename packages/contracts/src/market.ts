@@ -612,6 +612,7 @@ export interface MarketDeploymentSourcesResponse {
   privateConfigured: boolean;
   platformVersion: string;
   platformCoreVersion: string | null;
+  canChange?: boolean;
 }
 
 export interface MarketUpgradeCandidateSummary {
