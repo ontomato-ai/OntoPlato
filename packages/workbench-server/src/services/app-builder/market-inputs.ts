@@ -177,11 +177,17 @@ function referenceKey(type: SiteReference["type"], path: readonly Segment[], par
   }
 }
 
-function datumObjectType(datum: Row | undefined, inputs: Row | undefined): string | undefined {
+function datumObjectType(
+  datum: Row | undefined,
+  inputs: Row | undefined,
+): { objectType: string; fromInstancesClassName: boolean } | undefined {
   const source = object(datum?.source);
   const sourceType = object(source?.type);
   const typeId = sourceType && sourceType.kind !== "Relationship" && sourceType.kind !== "PlatformObjectType"
     ? sourceType.id
+    : undefined;
+  const instancesClassName = sourceType?.id === "platform:ObjectType" && datum?.read === "instances"
+    ? object(object(datum?.params)?.className)?.literal
     : undefined;
   const literalClassName = object(object(source?.object)?.literal)?.className;
   const inputName = object(source?.object)?.input;
@@ -189,8 +195,9 @@ function datumObjectType(datum: Row | undefined, inputs: Row | undefined): strin
   const inputObjectType = inputPort?.kind === "object" && typeof inputPort.objectType === "string" && inputPort.objectType !== "@any"
     ? inputPort.objectType
     : undefined;
-  const type = typeId ?? literalClassName ?? inputObjectType;
-  return typeof type === "string" && !type.startsWith("platform:") ? type : undefined;
+  const type = typeId ?? instancesClassName ?? literalClassName ?? inputObjectType;
+  if (typeof type !== "string" || type.startsWith("platform:")) return undefined;
+  return { objectType: type, fromInstancesClassName: typeId === undefined && type === instancesClassName };
 }
 
 function fieldReferenceObjectType(
@@ -214,9 +221,11 @@ function fieldReferenceObjectType(
     return undefined;
   }
   if (!singleSourceType) return undefined;
-  // Operation bindings reference row ontology fields only via `{ rowField }`.
+  // Operation bindings reference row ontology fields only via `target.rowField` or `params.<name>.rowField`.
   if (path[0] === "operations") {
-    return leaf === "rowField" ? singleSourceType : undefined;
+    const isTargetRowField = path.length === 4 && typeof path[1] === "string" && path[2] === "target" && path[3] === "rowField";
+    const isParamRowField = path.length === 5 && typeof path[1] === "string" && path[2] === "params" && typeof path[3] === "string" && path[4] === "rowField";
+    return isTargetRowField || isParamRowField ? singleSourceType : undefined;
   }
   // Display/config field references (e.g. `config.field`, `config.items[i].field`, `rowActions.items[i].when.field`),
   // excluding `columns[].resultFrom.field` which picks a key from an operation result JSON.
@@ -236,12 +245,14 @@ function references(pack: Pick<InspectedApplicationPackage, "files" | "source">)
     const data = object(root.data);
     const inputs = object(root.inputs);
     const datumSourceTypes = new Map<string, string>();
+    const instancesClassDatums = new Set<string>();
     const sourceTypes = new Set<string>();
     for (const [datumKey, value] of Object.entries(data ?? {})) {
-      const type = datumObjectType(object(value), inputs);
-      if (type) {
-        datumSourceTypes.set(datumKey, type);
-        sourceTypes.add(type);
+      const resolved = datumObjectType(object(value), inputs);
+      if (resolved) {
+        datumSourceTypes.set(datumKey, resolved.objectType);
+        if (resolved.fromInstancesClassName) instancesClassDatums.add(datumKey);
+        sourceTypes.add(resolved.objectType);
       }
     }
     const singleSourceType = sourceTypes.size === 1 ? [...sourceTypes][0] : undefined;
@@ -249,6 +260,18 @@ function references(pack: Pick<InspectedApplicationPackage, "files" | "source">)
       if (typeof value === "string") {
         for (const dep of byId.get(value) ?? []) {
           if (referenceKey(dep.kind, path, parents)) refs.push({ type: dep.kind, source: value, file, path });
+        }
+        if (
+          path.length === 5
+          && path[0] === "data"
+          && typeof path[1] === "string"
+          && path[2] === "params"
+          && path[3] === "className"
+          && path[4] === "literal"
+          && instancesClassDatums.has(path[1])
+          && datumSourceTypes.get(path[1]) === value
+        ) {
+          refs.push({ type: "OBJECT_TYPE", source: value, file, path });
         }
         const fieldObjectType = fieldReferenceObjectType(path, datumSourceTypes, singleSourceType);
         if (fieldObjectType) {

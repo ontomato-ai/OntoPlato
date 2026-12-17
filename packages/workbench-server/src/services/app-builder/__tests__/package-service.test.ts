@@ -933,3 +933,259 @@ it("scopes FIELD slots per data binding on multi-object-type projections and exc
     "staff.staff_status",
   ]);
 });
+
+it("extracts OBJECT_TYPE and FIELD slots from platform:ObjectType.instances static business className while excluding platform className", async () => {
+  const instancesFiles = serializeApplicationSource({
+    kind: "panel",
+    appId: "app-instances-read",
+    assets: [],
+    application: {
+      declaration: { names: { en: "Instances Read" }, descriptions: {}, icon: "app-window", groups: [] },
+      entry: { path: "/instances", renderer: "panels" },
+      initialOpenEntryIds: [],
+      panelUses: [{ id: "main", pageKey: "main", path: "/instances/main", panelId: "main-panel", names: { en: "Main" } }],
+    },
+    panels: [{
+      id: "main-panel",
+      revision: 1,
+      input: {
+        name: "Main",
+        description: "",
+        visibility: "domain",
+        manifest: {
+          components: {},
+          state: {},
+          members: {
+            list: { target: { projectionId: "instances-list" } },
+          },
+        },
+        content: { html: '<Projection slot="list" />' },
+      },
+    }],
+    projections: [{
+      id: "instances-list",
+      revision: 1,
+      input: {
+        name: "Instances List",
+        description: "",
+        visibility: "domain",
+        componentId: "@ontomato/sdk:ObjectList",
+        inputs: { dynamicClass: { kind: "scalar", type: "string" } },
+        outputs: {},
+        config: {},
+        data: {
+          staffInstances: {
+            source: { type: { kind: "PlatformObjectType", id: "platform:ObjectType" } },
+            read: "instances",
+            params: {
+              className: { literal: "staff" },
+              filters: { literal: [{ field: "status", operator: "eq", value: "active" }] },
+              sort: { literal: { field: "full_name", order: "asc" } },
+            },
+          },
+          platformInstances: {
+            source: { type: { kind: "PlatformObjectType", id: "platform:ObjectType" } },
+            read: "instances",
+            params: {
+              className: { literal: "platform:ObjectType" },
+              filters: { literal: [{ field: "platform_only_field", operator: "eq", value: "x" }] },
+            },
+          },
+          dynamicInstances: {
+            source: { type: { kind: "PlatformObjectType", id: "platform:ObjectType" } },
+            read: "instances",
+            params: {
+              className: { input: "dynamicClass" },
+              filters: { literal: [{ field: "dynamic_only_field", operator: "eq", value: "y" }] },
+            },
+          },
+        },
+        operations: {},
+      },
+    }],
+  });
+
+  const inspected = inspectApplicationPackage(createApplicationPackage("Instances Read", instancesFiles, sdk), sdk);
+  const slots = applicationInputSlots(inspected);
+  const objectTypeSlot = slots.find(slot => slot.inputType === "OBJECT_TYPE");
+  expect(objectTypeSlot).toMatchObject({
+    inputType: "OBJECT_TYPE",
+    constraints: { sourceId: "staff" },
+    usePoints: ["projections/instances-list.json#/data/staffInstances/params/className/literal"],
+  });
+  expect(
+    slots
+      .filter(slot => slot.inputType === "FIELD")
+      .map(slot => ({
+        objectType: slot.constraints.objectType,
+        sourceId: slot.constraints.sourceId,
+        dependsOn: slot.dependsOn,
+      }))
+      .sort((a, b) => String(a.sourceId).localeCompare(String(b.sourceId))),
+  ).toEqual([
+    { objectType: "staff", sourceId: "full_name", dependsOn: [objectTypeSlot!.key] },
+    { objectType: "staff", sourceId: "status", dependsOn: [objectTypeSlot!.key] },
+  ]);
+
+  mocks.ontologyObjectTypeOptions.mockResolvedValue({
+    options: [{ primaryKey: "staff", value: "staff", label: "Staff" }],
+  });
+  mocks.ontologyAttributes.mockResolvedValue(["status", "full_name"].map(name => ({
+    primaryKey: JSON.stringify(["staff", name]),
+    label: `Staff ${name}`,
+    fields: { className: "staff", name, type: "varchar" },
+  })));
+  mocks.request.mockImplementation(async (path: string) =>
+    path.endsWith("/export") ? { commit: workspace.headCommit, files: instancesFiles } : workspace);
+
+  const exportedBytes = await exportMarketApplication(owner, credentials, "app-instances-read", {
+    ...metadata,
+    id: "example:application:instances-read",
+  });
+  const exported = readMarketPackage(exportedBytes);
+  const bindings: Record<string, { id: string; scope: { kind: "domain"; domainId: string } }> = {};
+  for (const input of exported.manifest.inputs) {
+    if (input.type !== "site") continue;
+    const sourceId = String(input.constraints.sourceId);
+    bindings[input.key] = {
+      id: input.inputType === "OBJECT_TYPE" ? "employee" : `emp_${sourceId}`,
+      scope: { kind: "domain", domainId: owner.domainId },
+    };
+  }
+  const rebound = parseApplicationSource(bindApplicationInputs(
+    inspectApplicationPayload(exported.files, sdk),
+    exported.manifest.inputs,
+    bindings,
+    new Map(),
+  )) as PackageSource;
+  expect(rebound.projections[0]!.input.data.staffInstances?.params).toEqual({
+    className: { literal: "employee" },
+    filters: { literal: [{ field: "emp_status", operator: "eq", value: "active" }] },
+    sort: { literal: { field: "emp_full_name", order: "asc" } },
+  });
+  expect(rebound.projections[0]!.input.data.platformInstances?.params).toEqual({
+    className: { literal: "platform:ObjectType" },
+    filters: { literal: [{ field: "platform_only_field", operator: "eq", value: "x" }] },
+  });
+});
+
+it("extracts operation rowField only from target.rowField and params.<name>.rowField, ignoring literal JSON rowField keys", async () => {
+  const opFiles = serializeApplicationSource({
+    kind: "panel",
+    appId: "app-op-rowfield",
+    assets: [],
+    application: {
+      declaration: { names: { en: "Op RowField" }, descriptions: {}, icon: "app-window", groups: [] },
+      entry: { path: "/op-rowfield", renderer: "panels" },
+      initialOpenEntryIds: [],
+      panelUses: [{ id: "main", pageKey: "main", path: "/op-rowfield/main", panelId: "main-panel", names: { en: "Main" } }],
+    },
+    panels: [{
+      id: "main-panel",
+      revision: 1,
+      input: {
+        name: "Main",
+        description: "",
+        visibility: "domain",
+        manifest: {
+          components: {},
+          state: {},
+          members: {
+            list: { target: { projectionId: "op-list" } },
+          },
+        },
+        content: { html: '<Projection slot="list" />' },
+      },
+    }],
+    projections: [{
+      id: "op-list",
+      revision: 1,
+      input: {
+        name: "Op List",
+        description: "",
+        visibility: "domain",
+        componentId: "@ontomato/sdk:ObjectList",
+        inputs: {},
+        outputs: {},
+        config: {},
+        data: {
+          rows: {
+            source: { type: { kind: "ObjectType", id: "staff" } },
+            read: "query",
+            params: {},
+          },
+        },
+        operations: {
+          approve: {
+            operation: { kind: "PlatformOperation", id: "platform:Object.approve" },
+            target: { rowField: "owner_id" },
+            params: {
+              reviewer: { rowField: "reviewer_id" },
+              payload: {
+                literal: {
+                  rowField: "literal_top_row_field",
+                  nested: { rowField: "literal_nested_row_field" },
+                },
+              },
+            },
+          },
+        },
+      },
+    }],
+  });
+
+  const inspected = inspectApplicationPackage(createApplicationPackage("Op RowField", opFiles, sdk), sdk);
+  const fieldSlots = applicationInputSlots(inspected).filter(slot => slot.inputType === "FIELD");
+  expect(fieldSlots.map(slot => ({
+    sourceId: slot.constraints.sourceId,
+    usePoints: slot.usePoints,
+  })).sort((a, b) => String(a.sourceId).localeCompare(String(b.sourceId)))).toEqual([
+    { sourceId: "owner_id", usePoints: ["projections/op-list.json#/operations/approve/target/rowField"] },
+    { sourceId: "reviewer_id", usePoints: ["projections/op-list.json#/operations/approve/params/reviewer/rowField"] },
+  ]);
+
+  mocks.ontologyObjectTypeOptions.mockResolvedValue({
+    options: [{ primaryKey: "staff", value: "staff", label: "Staff" }],
+  });
+  mocks.ontologyAttributes.mockResolvedValue(["owner_id", "reviewer_id"].map(name => ({
+    primaryKey: JSON.stringify(["staff", name]),
+    label: `Staff ${name}`,
+    fields: { className: "staff", name, type: "varchar" },
+  })));
+  mocks.request.mockImplementation(async (path: string) =>
+    path.endsWith("/export") ? { commit: workspace.headCommit, files: opFiles } : workspace);
+
+  const exportedBytes = await exportMarketApplication(owner, credentials, "app-op-rowfield", {
+    ...metadata,
+    id: "example:application:op-rowfield",
+  });
+  const exported = readMarketPackage(exportedBytes);
+  const bindings: Record<string, { id: string; scope: { kind: "domain"; domainId: string } }> = {};
+  for (const input of exported.manifest.inputs) {
+    if (input.type !== "site") continue;
+    const sourceId = String(input.constraints.sourceId);
+    bindings[input.key] = {
+      id: input.inputType === "OBJECT_TYPE" ? "employee" : `emp_${sourceId}`,
+      scope: { kind: "domain", domainId: owner.domainId },
+    };
+  }
+  const rebound = parseApplicationSource(bindApplicationInputs(
+    inspectApplicationPayload(exported.files, sdk),
+    exported.manifest.inputs,
+    bindings,
+    new Map(),
+  )) as PackageSource;
+  expect(rebound.projections[0]!.input.operations?.approve).toEqual({
+    operation: { kind: "PlatformOperation", id: "platform:Object.approve" },
+    target: { rowField: "emp_owner_id" },
+    params: {
+      reviewer: { rowField: "emp_reviewer_id" },
+      payload: {
+        literal: {
+          rowField: "literal_top_row_field",
+          nested: { rowField: "literal_nested_row_field" },
+        },
+      },
+    },
+  });
+});
