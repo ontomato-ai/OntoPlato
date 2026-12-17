@@ -156,7 +156,7 @@ plugins:
 
 - **唯一账密插件**：整个部署中最多只能有一个已启用插件在 `allowedCapabilities` 中包含 `password`，同时启用多个会直接阻止后端启动并报出冲突的插件 ID。
 - **启用插件必须声明能力**：`enabled: true` 且 `allowedCapabilities` 为空时，后端启动报错。
-- **环境变量引用**：`${ENV_VAR}` 的变量名须匹配 `[A-Z_][A-Z0-9_]*`；引用的变量未设置或为空白时，后端启动报错。
+- **环境变量引用**：`${ENV_VAR}` 的变量名须匹配 `[A-Z_][A-Z0-9_]*`；引用的变量未设置或为空白时，后端启动报错。不符合该格式的 `${...}`（如 LDAP 插件的 `${username}`）不做替换，原样传给插件。
 - **目录缺失不阻断启动**：清单登记了某 `id` 但目录下暂无 JAR 时，状态记为 `MISSING` 并打印告警日志，不影响后端和其他插件启动。
 
 ### 缺省时限（`timeoutsMs`）
@@ -261,6 +261,8 @@ plugins:
 
 ## 插件开发指南（Java SPI）
 
+由 Agent 开发、构建和安装身份插件时，读本仓 `skills/zh/ontoplato-identity-plugin-builder/SKILL.md` 技能。
+
 ### 1. 清单头、接口版本与 SPI 声明
 
 身份插件不绑定产品小版本号，而是按**身份插件接口版本号**（唯一定义在 `io.ontomato.dataengine.identity.spi.IdentityPluginApi.VERSION`，当前为 **`1`**）做兼容校验：
@@ -293,7 +295,7 @@ docker inspect --format '{{ index .Config.Labels "io.ontomato.identity-api-versi
 
 ### 2. 类加载器隔离边界
 
-数据引擎为每个通过版本检查的插件子目录创建独立类加载器，**仅向插件开放 JDK 标准库、`io.ontomato.dataengine.identity.spi.*` 和 `org.slf4j.*`**；数据引擎的内部服务类、DAO、Spring Bean、第三方库均不可见（引用会在加载时直接报错并标记 `FAILED`）。插件自有第三方依赖（如 LDAP 客户端、HTTP 客户端、JSON 库等）全部以普通 JAR 放在同一插件子目录下。
+数据引擎为每个通过版本检查的插件子目录创建独立类加载器，**仅向插件开放 JDK 标准库和 `io.ontomato.dataengine.identity.spi` 包**；数据引擎的内部服务类、DAO、Spring Bean 以及它自带的第三方库（包括 `org.slf4j`）均不可见。这些类经 `provided` 范围的 `data-engine-core` 传递进插件工程，编译能通过，但运行到引用处会抛出 `NoClassDefFoundError`：发生在类初始化、`describe()` 或 `create()` 中时插件标记为 `FAILED`，发生在处理器调用中时该次调用失败。插件自有第三方依赖（如 LDAP 客户端、HTTP 客户端、JSON 库、日志库等）全部以普通 JAR 放在同一插件子目录下。平台调用插件的线程以插件类加载器作为线程上下文类加载器。
 
 ### 3. 公开接口与三类处理器
 
@@ -404,6 +406,8 @@ interface DirectoryHandler {
 
 公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 托管官方标准 LDAP（`standard-ldap`）与企业微信自建应用（`wecom`）身份插件，其构建方式与该仓数据适配器一致：以目标 OntoPlato 的 tag 或提交编译安装公开 SPI，再用 Java 21 编译插件并输出独立插件目录。开发自定义插件时可直接参照它的工程结构。
 
+该仓的 `scripts/build-plugin.sh <插件工程目录> --product-ref <OntoPlato 标签>` 也能构建仓外的自定义插件工程，一次完成下面三步并打出离线 `.tar.gz`（用法见该仓 README）。用它构建时，插件 `pom.xml` 须在工程根部显式写出 `<artifactId>` 与 `<version>`，并按第 2 步设置 `<finalName>`；插件 ID 取属性 `ontoplato.plugin.id`，未设置时取工程目录名。
+
 ### 1. 按目标标签编译安装公开 SPI
 
 环境要求：Java 21+、Git，以及 OntoPlato 仓库自带的 `./mvnw`（无需预先安装全局 Maven）。
@@ -418,12 +422,24 @@ cd OntoPlato
 
 记下该标签根目录 `pom.xml` 中 `<revision>` 的实际版本号（例如 `v5.0.0` 为 `5.0.0`，`develop` 上可能为 `5.1.0-dev`），供下一步插件 `pom.xml` 使用。
 
+Maven 安装到本地仓库的 POM 保留了 `${revision}` 占位符，插件工程解析依赖时会报 `Could not collect dependencies` 和 `io.ontomato:ontomato:pom:${revision}`。安装后把这两个 POM 中的占位符替换为实际版本号（`REVISION` 填上面记下的值；使用自定义本地仓库时相应修改 `M2`）：
+
+```bash
+REVISION=5.0.0
+M2="$HOME/.m2/repository"
+for pom in "$M2/io/ontomato/ontomato/$REVISION/ontomato-$REVISION.pom" \
+           "$M2/io/ontomato/data-engine-core/$REVISION/data-engine-core-$REVISION.pom"; do
+  sed -i.bak "s/\${revision}/$REVISION/g" "$pom" && rm "$pom.bak"
+done
+```
+
 ### 2. 配置插件 Maven 工程
 
 在插件模块的 `pom.xml` 中：
 
 - 以 `<scope>provided</scope>` 依赖 `io.ontomato:data-engine-core`（`<ontomato.core.version>` **必须与第 1 步实际安装到本地 Maven 仓库的 OntoPlato `<revision>` 完全一致**，否则编译会找不到依赖）；
 - 在 `maven-jar-plugin` 中写入清单头 `OntoPlato-Identity-Api-Version: 1`；
+- 用 `<finalName>` 把插件主 JAR 命名为 `<artifactId>-<version>-api<接口版本>.jar`，与官方插件一致，从文件名即可看出接口版本；
 - 用 `maven-dependency-plugin` 把 `runtime` 范围的第三方私有依赖复制到独立目录（`provided` 范围的 `data-engine-core` 不会被复制）。
 
 关键配置片段示例（示例按 `v5.0.0` 填写 `<ontomato.core.version>`；如第 1 步安装的是其他标签或分支，请改为对应 `<revision>`）：
@@ -446,6 +462,7 @@ cd OntoPlato
 </dependencies>
 
 <build>
+  <finalName>${project.artifactId}-${project.version}-api${identity.api.version}</finalName>
   <plugins>
     <plugin>
       <groupId>org.apache.maven.plugins</groupId>
@@ -513,7 +530,7 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
    COPYFILE_DISABLE=1 tar -czf dist/standard-ldap.tar.gz -C dist standard-ldap
    ```
 
-3. 把 `standard-ldap/` 放进部署目录的 `backend_data/identity-plugins/`，配好 `backend_data/identity-plugins.yaml` 和 `.env`，执行 `docker compose up -d --force-recreate data-engine`，在启动日志和 **超管控制台 → 身份插件** 确认插件状态为 `READY` 后，到登录页验证实际登录效果。
+3. 把 `standard-ldap/` 放进部署目录的 `backend_data/identity-plugins/`，配好 `backend_data/identity-plugins.yaml` 和 `.env`，执行 `docker compose up -d --force-recreate data-engine`，在启动日志和 **超管控制台 → 身份插件** 确认插件状态为 `READY` 后，按能力验证实际效果：账密和跳转插件到登录页实际登录一次；目录插件先在身份插件页点 **预览同步** 核对计划新建、删除的组织与成员，确认后再点 **立即同步**。
 
 ---
 
