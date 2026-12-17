@@ -52,6 +52,13 @@
               "kind": "provider",
               "provider": "platform"
             },
+            "name": "ontoplato-product-guide"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
             "name": "ontoplato-feedback"
           },
           {
@@ -136,6 +143,13 @@
               "provider": "platform"
             },
             "name": "ontoplato-report"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-product-guide"
           },
           {
             "namespace": {
