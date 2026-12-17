@@ -98,6 +98,8 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 域 | Domains | `platform-admin` (`en.ts`: `superAdmin.accountDomains`) | Isolated data and governance space; singular: `domain`. |
 | 账号（全局账号） | Accounts / Global accounts | `platform-admin` (`en.ts`: `superAdmin.accountsSection`) | Platform-wide user accounts managed in Super Admin Console. |
 | 身份插件 | Identity Plugins | `platform-admin` (`en.ts`: `superAdmin.identityPluginsSection`) | Use lowercase `identity plugin` in running prose. |
+| 预览同步 | Preview Sync | `platform-admin` (`en.ts`: `superAdmin.identityPlugins.previewSync`) | Read-only directory sync preview on **Super Admin Console → Identity Plugins**. |
+| 立即同步 | Sync Now | `platform-admin` (`en.ts`: `superAdmin.identityPlugins.syncNow`) | Runs directory sync on **Super Admin Console → Identity Plugins**. |
 | Turn 取证 | Turn evidence | `workbench-server` (`builtins.ts`) | Evidence inspection view in Quality diagnosis. |
 | 发现问题 | Find issues | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **User feedback** (`用户反馈`), **Test results** (`测试结果`). |
 | 查原因 | Find the cause | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **Turn evidence**, **Operations knowledge**, **Live logs**, **DSL execution**. |
