@@ -152,8 +152,11 @@ public class ApplicationShareLinks {
             String status = link.revokedAt() != null ? "revoked"
                     : link.expiresAt() != null && link.expiresAt() <= now ? "expired" : "active";
             var fields = JSONObject.of("applicationName", applicationName, "startAddress", link.startAddress(),
-                    "executionMember", executionMember, "creator", creator, "expiresAt", formatTime(link.expiresAt()),
-                    "status", status, "accessCount", link.accessCount(), "lastAccessAt", formatTime(link.lastAccessAt()));
+                    "executionMember", executionMember, "creator", creator,
+                    "status", status, "accessCount", link.accessCount());
+            // Record fields omit empty values instead of carrying null.
+            if (link.expiresAt() != null) fields.put("expiresAt", formatTime(link.expiresAt()));
+            if (link.lastAccessAt() != null) fields.put("lastAccessAt", formatTime(link.lastAccessAt()));
             String statusLabel = "active".equals(status) && link.expiresAt() == null
                     ? copy.getString("activePermanent")
                     : copy.getString(status);
@@ -291,8 +294,8 @@ public class ApplicationShareLinks {
         audit.save(event, actor.getDomainId());
     }
 
-    private static String formatTime(Long epochMillis) {
-        return epochMillis == null ? null : TIMESTAMP.format(Instant.ofEpochMilli(epochMillis));
+    private static String formatTime(long epochMillis) {
+        return TIMESTAMP.format(Instant.ofEpochMilli(epochMillis));
     }
 
     private static String hash(String token) {
