@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "على القرص: {version}",
       "pendingDiskMarketId": "معرّف السوق على القرص {id}",
       "pendingDiskChecksum": "المجموع الاختباري على القرص {checksum}",
+      "orphanRuntimeDiagnosticTitle": "توجد حالة وقت تشغيل فاشلة أو غير قابلة للقراءة للمكوّن {name}",
       "pendingRemoveHint": "أعد تشغيل {service} حتى يسري الحذف؛ وسيختفي هذا الإدخال بعد ذلك.",
       "pendingRemoveTitle": "سيُحذف {name} بعد إعادة التشغيل",
       "pendingStatusActive": "لا توجد تغييرات معلقة",

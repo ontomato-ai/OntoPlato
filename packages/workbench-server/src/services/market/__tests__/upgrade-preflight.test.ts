@@ -524,7 +524,96 @@ describe("platform upgrade preflight", () => {
       },
     )).rejects.toMatchObject({ status: 503, code: "MARKET_PLUGIN_RUNTIME_UNAVAILABLE" });
 
-    // 2c. Normal pending_remove (no diskProblem) still passes cleanly without 503
+    // 2c. Valid ontoplato-market.json (synthesized installation exists) with ONLY payload/adapter.json corrupt
+    // -> does NOT abort preflight with 503; marks that row candidate_unconfirmed(["owner_engine"]) with diskProblem
+    // while healthy plugins receive normal verdicts.
+    const healthyEngineId = "healthy-engine";
+    const healthyMarketId = `example:execution-engine-adapter:${healthyEngineId}`;
+    const healthyInstanceId = diskPluginInstanceId("execution-engine-adapter", healthyEngineId, healthyMarketId);
+    const healthyInstall = makeInstallation({
+      instanceId: healthyInstanceId,
+      id: healthyMarketId,
+      title: "Healthy Engine",
+      version: "1.0.0",
+      platformRange: ">=5.0.0 <7.0.0",
+      scope: { kind: "deployment" },
+      products: [{ kind: "execution-engine-adapter", id: healthyEngineId, version: "1.0.0", ownership: "installed" }],
+    });
+    const partialCorrupt = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: {
+          builtins: [],
+          builtinExecutionEngines: ["pi"],
+          targetPluginSpi: { executionEngineApiVersion: 1 },
+        },
+        targetArchitecture: "amd64",
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [engineInstall, healthyInstall],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            runtimeArchitecture: "amd64",
+            plugins: [
+              {
+                kind: "execution-engine-adapter",
+                pluginId: engineId,
+                instanceId: engineInstanceId,
+                runtimeStatus: "loaded",
+                loadedMarketId: engineMarketId,
+                loadedVersion: "1.0.0",
+                expectedApiVersion: 1,
+                pendingStatus: null,
+                diskPresent: true,
+                diskMarketId: engineMarketId,
+                diskVersion: "1.0.0",
+                diskProblem: "Invalid or missing payload/adapter.json: Unexpected token",
+                restartRequired: false,
+                restartService: "agent-runtime",
+              },
+              {
+                kind: "execution-engine-adapter",
+                pluginId: healthyEngineId,
+                instanceId: healthyInstanceId,
+                runtimeStatus: "loaded",
+                loadedMarketId: healthyMarketId,
+                loadedVersion: "1.0.0",
+                declaredApiVersion: "1",
+                diskDeclaredApiVersion: "1",
+                diskArchitectures: ["amd64"],
+                expectedApiVersion: 1,
+                pendingStatus: "active",
+                diskPresent: true,
+                restartRequired: false,
+                restartService: "agent-runtime",
+              },
+            ],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(marketPlatformUpgradePreflightResponseSchema.parse(partialCorrupt)).toEqual(partialCorrupt);
+    const brokenRow = partialCorrupt.rows.find(row => row.id === engineMarketId);
+    const healthyRow = partialCorrupt.rows.find(row => row.id === healthyMarketId);
+    expect(brokenRow).toMatchObject({
+      verdict: "candidate_unconfirmed",
+      unconfirmedFacts: ["owner_engine"],
+      reason: "Invalid or missing payload/adapter.json: Unexpected token",
+    });
+    expect(healthyRow).toMatchObject({
+      verdict: "compatible",
+      unconfirmedFacts: [],
+    });
+
+    // 2d. Normal pending_remove (no diskProblem) still passes cleanly without 503
     const pendingRemoveOnly = await runPlatformUpgradePreflight(
       superCredentials,
       {

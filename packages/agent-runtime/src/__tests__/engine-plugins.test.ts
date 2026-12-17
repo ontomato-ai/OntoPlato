@@ -1054,9 +1054,37 @@ describe("slim execution engine plugins", () => {
     expect(corruptSlotReport.plugins[0]?.pendingStatus).toBeNull();
     expect(corruptSlotReport.plugins[0]?.restartRequired).toBe(false);
     expect(corruptSlotReport.plugins[0]?.diskProblem).toBeTruthy();
+
+    // 4. Delete slot JSON while engine is loaded -> uninstall MUST NOT fall back to startup snapshot or write pendingRemove
+    await rm(slotPath);
+    const missingSlotReport = enginePluginRuntimeReportSchema.parse(await loadedManager.runtimeReport());
+    expect(missingSlotReport.plugins[0]?.pendingStatus).toBeNull();
+    expect(missingSlotReport.plugins[0]?.diskProblem).toContain("missing on disk");
+    await expect(
+      loadedManager.uninstallPreflight({ engineId: "kimi-cli", expectedMarketId: pkg.marketId }),
+    ).rejects.toMatchObject({ status: 409, code: "ENGINE_PLUGIN_SLOT_CORRUPT" });
+    await expect(
+      loadedManager.uninstall({ engineId: "kimi-cli", expectedMarketId: pkg.marketId }),
+    ).rejects.toMatchObject({ status: 409, code: "ENGINE_PLUGIN_SLOT_CORRUPT" });
+    await expect(
+      loadedManager.uninstall({ engineId: "kimi-cli" }),
+    ).rejects.toMatchObject({ status: 409, code: "ENGINE_PLUGIN_SLOT_CORRUPT" });
+    expect(existsSync(slotPath)).toBe(false);
   });
 
-  it("rejects valid JSON payload/adapter.json larger than ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES", async () => {
+  it("preserves versions/ without global orphan pruning when slots/ directory is absent", async () => {
+    const root = await makeTempDir();
+    const builtIns = [stubBuiltIn("pi", "PI", true)];
+    const restoredEntry = path.join(root, "engine-plugins/versions/recovered-engine/rev-1", ENGINE_PLUGIN_ENTRY_PATH);
+    await mkdir(path.dirname(restoredEntry), { recursive: true });
+    await writeFile(restoredEntry, "export default () => ({});\n");
+
+    const discovered = await discoverHarnessesWithPlugins({ plugins: builtIns, root, arch: "arm64" });
+    expect(discovered.registry.ids()).toEqual(["pi"]);
+    expect(existsSync(restoredEntry)).toBe(true);
+  });
+
+  it("enforces ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES only on payload/adapter.json and accepts >1 MiB ontoplato-market.json", async () => {
     const work = await makeTempDir();
     // Valid JSON exceeding 1 MiB using harmless whitespace padding.
     const baseDecl = JSON.stringify({
@@ -1075,5 +1103,17 @@ describe("slim execution engine plugins", () => {
       status: 400,
       code: "INVALID_ENGINE_PLUGIN_PACKAGE",
     });
+
+    // A valid ontoplato-market.json larger than 1 MiB (bounded by the 256 MiB package cap) must be accepted cleanly.
+    const largeManifestTitle = `Engine ${"x".repeat(ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES + 32)}`;
+    const largeManifestPkg = buildEnginePluginZip({
+      engineId: "large-manifest",
+      title: largeManifestTitle,
+    });
+    const largeManifestZip = path.join(work, "large-manifest.zip");
+    await writeFile(largeManifestZip, largeManifestPkg.zip);
+    const inspected = await inspectEnginePluginZip(largeManifestZip);
+    expect(inspected.manifest.id).toBe(largeManifestPkg.marketId);
+    expect(inspected.manifest.title.length).toBeGreaterThan(ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES);
   });
 });

@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "Auf Datenträger: {version}",
       "pendingDiskMarketId": "Marketplace-ID auf Datenträger {id}",
       "pendingDiskChecksum": "Prüfsumme auf Datenträger {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} weist einen fehlerhaften oder unlesbaren Laufzeitzustand auf",
       "pendingRemoveHint": "Starten Sie {service} neu, damit die Entfernung wirksam wird; danach verschwindet dieser Eintrag.",
       "pendingRemoveTitle": "{name} wird nach dem Neustart entfernt",
       "pendingStatusActive": "Keine ausstehende Änderung",

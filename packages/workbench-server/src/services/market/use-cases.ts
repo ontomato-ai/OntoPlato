@@ -203,7 +203,7 @@ export async function readDeploymentMarketInventory(
       && isBackendUnavailableForDeploymentInventory(error)
     ) {
       const unavailableMessage = marketText(credentials.locale, "pluginRuntimeUnavailable");
-      // Preserve healthy agent-runtime execution engine facts even when the Java backend is unreachable.
+      // After superAdmin authorization succeeds, preserve healthy agent-runtime execution engine facts when Java market endpoints are unavailable (502/503/504).
       const engine = await readExecutionEngineDiskAndRuntime(credentials);
       return {
         canRead: true,

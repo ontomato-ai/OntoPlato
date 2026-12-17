@@ -228,6 +228,32 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     });
     expect(() => inspectExecutionEnginePackage(oversizedPack.pack)).toThrow(/exceeds the .*byte limit/);
 
+    // Accept valid ontoplato-market.json larger than 1 MiB (parity with agent-runtime zip.ts 256 MiB package cap)
+    const largeManifestBytes = createMarketPackage(
+      new Map<string, Uint8Array>([
+        [ENGINE_PLUGIN_DECLARATION_PATH, Buffer.from(JSON.stringify({
+          apiVersion: EXECUTION_ENGINE_ADAPTER_API_VERSION,
+          engineId: "large-manifest",
+          displayName: "Large Manifest",
+        }))],
+        [ENGINE_PLUGIN_ENTRY_PATH, Buffer.from("export default () => ({});\n")],
+      ]),
+      {
+        id: "example:execution-engine-adapter:large-manifest",
+        kind: "execution-engine-adapter",
+        version: "1.0.0",
+        platformRange: "^5.0.0",
+        title: "Large Manifest",
+        description: "d".repeat(ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES + 32),
+        provides: ["large-manifest"],
+        inputs: [],
+        maintainer,
+      },
+      "public",
+    );
+    const largeManifestPack = readMarketPackage(largeManifestBytes);
+    expect(inspectExecutionEnginePackage(largeManifestPack).engineId).toBe("large-manifest");
+
     // Reject symlink ZIP entry via readMarketArchiveWithModes
     const symlinkZip = new AdmZip();
     symlinkZip.addFile("payload/link", Buffer.from("/etc/passwd"));

@@ -382,7 +382,7 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
       restartService: "agent-runtime",
     })]));
 
-    // 3b. When the entire Java backend is unreachable (503) after superadmin auth, healthy agent-runtime engines are preserved!
+    // 3b. After superAdmin auth succeeds, when Java market endpoints are unavailable (503), healthy agent-runtime engines are preserved!
     mocks.postStorage.mockRejectedValueOnce(new HttpError(503, "data-engine restarting", "BACKEND_UNAVAILABLE"));
     const javaOutageRes = await fetch(`${base}/api/market/deployment/installations`);
     expect(javaOutageRes.status).toBe(200);

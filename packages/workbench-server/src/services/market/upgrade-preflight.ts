@@ -244,32 +244,46 @@ export async function runPlatformUpgradePreflight(
   const diskSnapshot = inventory.scope.kind === "deployment"
     ? await (deps.readDiskPlugins ?? readDeploymentPluginRuntimes)(credentials)
     : undefined;
-  const brokenExecutionEngine = inventory.scope.kind === "deployment"
-    ? diskSnapshot?.pluginRuntime.plugins.find(
-      fact => fact.kind === "execution-engine-adapter" && Boolean(fact.diskProblem),
-    )
-    : undefined;
   if (
     inventory.scope.kind === "deployment"
-    && (
-      !diskSnapshot?.pluginRuntime.readable
-      || diskSnapshot.pluginRuntime.executionEngineReadable === false
-      || brokenExecutionEngine !== undefined
-    )
+    && (!diskSnapshot?.pluginRuntime.readable || diskSnapshot.pluginRuntime.executionEngineReadable === false)
   ) {
     throw new HttpError(
       503,
       !diskSnapshot?.pluginRuntime.readable
         ? (diskSnapshot?.pluginRuntime.error ?? marketText(locale, "pluginRuntimeUnavailable"))
-        : diskSnapshot.pluginRuntime.executionEngineReadable === false
-          ? (diskSnapshot.pluginRuntime.executionEngineError ?? marketText(locale, "executionEngineRuntimeUnavailable"))
-          : `${brokenExecutionEngine!.pluginId}: ${brokenExecutionEngine!.diskProblem!}`,
+        : (diskSnapshot.pluginRuntime.executionEngineError ?? marketText(locale, "executionEngineRuntimeUnavailable")),
       "MARKET_PLUGIN_RUNTIME_UNAVAILABLE",
     );
   }
   const installations = inventory.scope.kind === "deployment" && diskSnapshot
     ? mergeDeploymentInstallations(inventory.installations, diskSnapshot.installations)
     : inventory.installations;
+
+  // Fail closed (503) if an execution engine has a diskProblem that prevented synthesizing a valid installation
+  // (e.g., corrupt/missing slot JSON or missing/corrupt ontoplato-market.json).
+  // When ontoplato-market.json is valid (installation exists) and only payload/adapter.json is corrupt,
+  // handle that single row as candidate_unconfirmed(["owner_engine"]) without blocking healthy plugins.
+  if (inventory.scope.kind === "deployment" && diskSnapshot) {
+    const installationInstanceIds = new Set(installations.map(item => item.instanceId));
+    const installationKeys = new Set(installations.map(item => {
+      const k = marketKindOf(item.id);
+      return `${k}:${installedDiskPluginId(item) ?? ""}`;
+    }));
+    const unidentifiableBrokenEngine = diskSnapshot.pluginRuntime.plugins.find(fact =>
+      fact.kind === "execution-engine-adapter"
+      && Boolean(fact.diskProblem)
+      && !(fact.instanceId && installationInstanceIds.has(fact.instanceId))
+      && !installationKeys.has(`${fact.kind}:${fact.pluginId}`),
+    );
+    if (unidentifiableBrokenEngine) {
+      throw new HttpError(
+        503,
+        `${unidentifiableBrokenEngine.pluginId}: ${unidentifiableBrokenEngine.diskProblem!}`,
+        "MARKET_PLUGIN_RUNTIME_UNAVAILABLE",
+      );
+    }
+  }
 
   const pluginRuntime = diskSnapshot?.pluginRuntime;
   const runtimeByInstance = new Map<string, MarketPluginRuntimeFact>();
@@ -480,6 +494,16 @@ export async function runPlatformUpgradePreflight(
       const engineId = installedExecutionEngineId(installation);
       const runtimeFact = runtimeByInstance.get(installation.instanceId)
         ?? (engineId ? runtimeByKey.get(`${kind}:${engineId}`) : undefined);
+      if (runtimeFact?.diskProblem) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: runtimeFact.diskProblem,
+          candidates: [],
+          unconfirmedFacts: ["owner_engine"],
+        });
+        continue;
+      }
       const targetSpiVersion = effectiveTargetSpi.executionEngineApiVersion;
       const diskUnreadable = pluginRuntime?.executionEngineReadable === false || !runtimeFact
         || runtimeFact.runtimeStatus === "unavailable"

@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "On disk: {version}",
       "pendingDiskMarketId": "Disk market ID {id}",
       "pendingDiskChecksum": "Disk checksum {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} has an unreadable or failed runtime state",
       "pendingRemoveHint": "Restart {service} for the removal to take effect. This entry disappears after that restart.",
       "pendingRemoveTitle": "{name} will be removed after restart",
       "pendingStatusActive": "No pending change",

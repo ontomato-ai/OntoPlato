@@ -351,10 +351,15 @@ export async function loadExternalHarnesses({
     );
     return { loadedPlugins, externalMounts, startupSnapshots };
   }
+  if (scan.status === "absent") {
+    // Only run global orphan pruning when slots/ exists and was read (`status === "ok"`); preserve versions/ on partial restores.
+    await rm(tmpDir(root), { recursive: true, force: true }).catch(() => {});
+    return { loadedPlugins, externalMounts, startupSnapshots };
+  }
 
   await rm(tmpDir(root), { recursive: true, force: true }).catch(() => {});
 
-  const slotEntries = scan.status === "ok" ? scan.entries : new Map<string, SlotReadResult>();
+  const slotEntries = scan.entries;
   const validSlots = new Map<string, EnginePluginSlot | null>();
 
   for (const [engineId, slotRead] of slotEntries) {
@@ -980,7 +985,7 @@ export class EnginePluginManager {
   private async resolveUninstallTarget(
     engineId: string,
     expectedMarketId?: string,
-  ): Promise<{ slot: EnginePluginSlot | null; snapshot: EngineStartupSnapshot | undefined }> {
+  ): Promise<{ slot: EnginePluginSlot; snapshot: EngineStartupSnapshot | undefined }> {
     if (this.builtInIds.has(engineId)) {
       throw new RuntimeError(
         422,
@@ -990,6 +995,7 @@ export class EnginePluginManager {
     }
     const allSlots = await this.requireSlotsMap();
     const slotRead = allSlots.get(engineId) ?? { status: "missing" as const };
+    const snapshot = this.startupSnapshots.get(engineId);
     if (slotRead.status === "corrupt") {
       throw new RuntimeError(
         409,
@@ -997,20 +1003,22 @@ export class EnginePluginManager {
         `Execution engine slot "${engineId}" is corrupt: ${slotRead.reason}`,
       );
     }
-    const slot = slotRead.status === "ok" ? slotRead.slot : null;
-    const snapshot = this.startupSnapshots.get(engineId);
-    if (!slot && snapshot?.runtimeStatus !== "loaded") {
+    if (slotRead.status !== "ok") {
+      if (snapshot?.runtimeStatus === "loaded") {
+        throw new RuntimeError(
+          409,
+          "ENGINE_PLUGIN_SLOT_CORRUPT",
+          `Execution engine slot "${engineId}" is missing on disk while the engine is still loaded`,
+        );
+      }
       throw new RuntimeError(404, "ENGINE_PLUGIN_NOT_FOUND", `External execution engine "${engineId}" is not installed`);
     }
+    const slot = slotRead.slot;
 
-    // Ownership comes strictly from the on-disk `<versionDir>/ontoplato-market.json` (never from a slot copy).
-    const revisionId = slot ? (slot.pendingRemove ? slot.active : (slot.next ?? slot.active)) : null;
+    // Ownership comes strictly from the on-disk slot and `<versionDir>/ontoplato-market.json` (never from startup snapshots).
+    const revisionId = slot.pendingRemove ? slot.active : (slot.next ?? slot.active);
     const diskMeta = revisionId ? await readDiskVersionMetadata(this.root, engineId, revisionId) : undefined;
-    const currentMarketId = slot
-      ? diskMeta?.diskMarketId
-      : snapshot?.runtimeStatus === "loaded"
-        ? snapshot.loadedMarketId
-        : undefined;
+    const currentMarketId = diskMeta?.diskMarketId;
     if (expectedMarketId && currentMarketId !== expectedMarketId) {
       throw new RuntimeError(
         409,
@@ -1088,12 +1096,12 @@ export class EnginePluginManager {
       if (snapshot?.runtimeStatus === "loaded") {
         const nextSlot: EnginePluginSlot = {
           engineId: request.engineId,
-          active: slot?.active ?? null,
+          active: slot.active,
           next: null,
           pendingRemove: true,
         };
         await writeSlotAtomically(this.root, nextSlot);
-        if (slot?.next && slot.next !== slot.active) {
+        if (slot.next && slot.next !== slot.active) {
           await rm(versionDirPath(this.root, request.engineId, slot.next), {
             recursive: true,
             force: true,

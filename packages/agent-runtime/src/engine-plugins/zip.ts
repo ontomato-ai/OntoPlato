@@ -269,9 +269,9 @@ async function streamEntry(
   }
 }
 
-async function readSmallEntryBuffer(zipfile: ZipFile, scanned: ScannedEntry): Promise<Buffer> {
-  if (scanned.entry.uncompressedSize > ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES) {
-    invalidPackage(`Metadata entry exceeds 1 MiB limit: ${scanned.relativePath}`);
+async function readEntryBuffer(zipfile: ZipFile, scanned: ScannedEntry, maxBytes?: number): Promise<Buffer> {
+  if (maxBytes !== undefined && scanned.entry.uncompressedSize > maxBytes) {
+    invalidPackage(`Metadata entry exceeds ${maxBytes}-byte limit: ${scanned.relativePath}`);
   }
   const chunks: Buffer[] = [];
   await streamEntry(zipfile, scanned, (chunk) => {
@@ -305,7 +305,7 @@ async function processEnginePluginZip(
   try {
     const { manifestEntry, declarationEntry, payloadFiles, directories } = await scanArchiveEntries(zipfile, maxBytes);
 
-    const manifestBytes = await readSmallEntryBuffer(zipfile, manifestEntry);
+    const manifestBytes = await readEntryBuffer(zipfile, manifestEntry, maxBytes);
     const manifestParsed = enginePluginManifestSchema.safeParse(parseUtf8Json(manifestBytes, MARKET_MANIFEST_NAME));
     if (!manifestParsed.success) {
       const detail = manifestParsed.error.issues
@@ -315,7 +315,7 @@ async function processEnginePluginZip(
     }
     const manifest = manifestParsed.data;
 
-    const declarationBytes = await readSmallEntryBuffer(zipfile, declarationEntry);
+    const declarationBytes = await readEntryBuffer(zipfile, declarationEntry, ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES);
     const declarationParsed = executionEngineAdapterDeclarationSchema.safeParse(
       parseUtf8Json(declarationBytes, ENGINE_PLUGIN_DECLARATION_PATH),
     );

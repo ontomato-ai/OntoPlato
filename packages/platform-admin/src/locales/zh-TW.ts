@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "磁碟版本：{version}",
       "pendingDiskMarketId": "磁碟市場 ID {id}",
       "pendingDiskChecksum": "磁碟校驗碼 {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} 存在異常或無法讀取的運行態",
       "pendingRemoveHint": "重新啟動 {service} 後移除才會生效；之後此項目會消失。",
       "pendingRemoveTitle": "{name} 將在重新啟動後移除",
       "pendingStatusActive": "無待生效變更",

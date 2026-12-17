@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "Su disco: {version}",
       "pendingDiskMarketId": "ID marketplace su disco {id}",
       "pendingDiskChecksum": "Checksum su disco {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} presenta uno stato runtime non riuscito o illeggibile",
       "pendingRemoveHint": "Riavvia {service} perché la rimozione abbia effetto; questa voce scomparirà dopo.",
       "pendingRemoveTitle": "{name} sarà rimosso dopo il riavvio",
       "pendingStatusActive": "Nessuna modifica in sospeso",

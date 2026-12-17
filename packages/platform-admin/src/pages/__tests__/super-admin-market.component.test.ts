@@ -1385,4 +1385,77 @@ describe("super admin deployment market", () => {
     expect(pendingCell!.querySelector('[data-test="disk-problem"]')?.textContent).toContain("Corrupted adapter declaration");
   });
 
+  it("renders installation-less corrupt or failed runtime facts in dedicated diagnostic cards alongside pending_remove", async () => {
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [],
+        [
+          {
+            kind: "execution-engine-adapter",
+            pluginId: "retiring-engine",
+            displayName: "Retiring Engine",
+            runtimeStatus: "loaded",
+            loadedMarketId: "example:execution-engine-adapter:retiring-engine",
+            loadedVersion: "1.0.0",
+            expectedApiVersion: 1,
+            pendingStatus: "pending_remove",
+            diskPresent: false,
+            restartRequired: true,
+            restartService: "agent-runtime",
+          },
+          {
+            kind: "execution-engine-adapter",
+            pluginId: "corrupt-loaded-engine",
+            displayName: "Corrupt Loaded Engine",
+            runtimeStatus: "loaded",
+            loadedMarketId: "example:execution-engine-adapter:corrupt-loaded-engine",
+            loadedVersion: "2.1.0",
+            expectedApiVersion: 1,
+            pendingStatus: null,
+            diskPresent: false,
+            diskProblem: "Engine plugin slot file is corrupt",
+            restartRequired: false,
+            restartService: "agent-runtime",
+          },
+          {
+            kind: "execution-engine-adapter",
+            pluginId: "failed-orphan-engine",
+            displayName: "Failed Orphan Engine",
+            runtimeStatus: "failed",
+            failureReason: "Missing ontoplato-market.json at startup",
+            expectedApiVersion: 1,
+            pendingStatus: "active",
+            diskPresent: true,
+            diskProblem: "Invalid or missing ontoplato-market.json",
+            restartRequired: false,
+            restartService: "agent-runtime",
+          },
+        ],
+        { executionEngineReadable: true },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    // Normal pending_remove stays in the warning pending-remove list
+    const pendingRemoveList = document.querySelector('[data-test="pending-remove-list"]');
+    expect(pendingRemoveList).toBeTruthy();
+    expect(pendingRemoveList!.textContent).toContain("retiring-engine");
+    expect(pendingRemoveList!.textContent).not.toContain("corrupt-loaded-engine");
+    expect(pendingRemoveList!.textContent).not.toContain("failed-orphan-engine");
+
+    // Installation-less corrupt/failed runtime facts render clearly in orphan-runtime-diagnostics
+    const diagnostics = document.querySelector('[data-test="orphan-runtime-diagnostics"]');
+    expect(diagnostics).toBeTruthy();
+    expect(diagnostics!.textContent).toContain(t("superAdmin.market.orphanRuntimeDiagnosticTitle", { name: "corrupt-loaded-engine" }));
+    expect(diagnostics!.textContent).toContain(t("superAdmin.market.runtimeStatusLoaded"));
+    expect(diagnostics!.textContent).toContain("2.1.0");
+    expect(diagnostics!.textContent).toContain("Engine plugin slot file is corrupt");
+    expect(diagnostics!.textContent).toContain(t("superAdmin.market.orphanRuntimeDiagnosticTitle", { name: "failed-orphan-engine" }));
+    expect(diagnostics!.textContent).toContain(t("superAdmin.market.runtimeStatusFailed"));
+    expect(diagnostics!.textContent).toContain("Missing ontoplato-market.json at startup");
+    expect(diagnostics!.textContent).toContain("Invalid or missing ontoplato-market.json");
+  });
+
 });

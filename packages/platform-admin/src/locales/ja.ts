@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "ディスク上のバージョン: {version}",
       "pendingDiskMarketId": "ディスク上のマーケット ID {id}",
       "pendingDiskChecksum": "ディスク上のチェックサム {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} のランタイム状態にエラーまたは読み取り異常があります",
       "pendingRemoveHint": "{service} を再起動すると削除が有効になり、その後この項目は消えます。",
       "pendingRemoveTitle": "{name} は再起動後に削除されます",
       "pendingStatusActive": "保留変更なし",

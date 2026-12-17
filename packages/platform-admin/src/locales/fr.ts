@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "Sur disque : {version}",
       "pendingDiskMarketId": "ID de marketplace sur disque {id}",
       "pendingDiskChecksum": "Somme de contrôle sur disque {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} présente un état d’exécution en échec ou illisible",
       "pendingRemoveHint": "Redémarrez {service} pour que la suppression prenne effet ; cette entrée disparaîtra ensuite.",
       "pendingRemoveTitle": "{name} sera supprimé après le redémarrage",
       "pendingStatusActive": "Aucun changement en attente",

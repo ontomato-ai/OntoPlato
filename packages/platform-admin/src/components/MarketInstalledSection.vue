@@ -58,14 +58,26 @@ const runtimeFactsByPlugin = computed(() => {
   return facts;
 });
 
-const pendingRemovalFacts = computed(() => (props.pluginRuntime?.plugins ?? []).filter(fact =>
-  fact.instanceId === undefined && fact.pendingStatus === "pending_remove",
-));
-
 const installationRows = computed<InstallationTableRow[]>(() => props.installations.map(installation => ({
   installation,
   runtimeFact: runtimeFactForInstallation(installation),
 })));
+
+const matchedRuntimeFacts = computed(() => new Set(
+  installationRows.value
+    .map(row => row.runtimeFact)
+    .filter((fact): fact is MarketPluginRuntimeFact => Boolean(fact)),
+));
+
+const pendingRemovalFacts = computed(() => (props.pluginRuntime?.plugins ?? []).filter(fact =>
+  !matchedRuntimeFacts.value.has(fact) && fact.pendingStatus === "pending_remove",
+));
+
+const orphanDiagnosticFacts = computed(() => (props.pluginRuntime?.plugins ?? []).filter(fact =>
+  !matchedRuntimeFacts.value.has(fact)
+  && fact.pendingStatus !== "pending_remove"
+  && (Boolean(fact.diskProblem) || fact.runtimeStatus === "failed"),
+));
 
 function runtimeFactForInstallation(installation: MarketInstallation): MarketPluginRuntimeFact | undefined {
   const direct = runtimeFactsByInstance.value.get(installation.instanceId);
@@ -213,6 +225,44 @@ function localeList(values: readonly string[]): string {
             :data-test="fact.runtimeStatus === 'failed' ? 'runtime-failure' : 'runtime-diagnostic'"
           >{{ fact.failureReason }}</span>
           <span>{{ t('superAdmin.market.pendingRemoveHint', { service: fact.restartService ?? defaultRestartServiceForKind(fact.kind) }) }}</span>
+        </div>
+      </el-alert>
+    </div>
+
+    <div v-if="orphanDiagnosticFacts.length" class="pending-remove-list" data-test="orphan-runtime-diagnostics">
+      <el-alert
+        v-for="fact in orphanDiagnosticFacts"
+        :key="`orphan-diagnostic-${runtimeFactKey(fact)}`"
+        class="market-runtime-alert"
+        type="error"
+        show-icon
+        :closable="false"
+        :title="t('superAdmin.market.orphanRuntimeDiagnosticTitle', { name: fact.pluginId })"
+      >
+        <div class="pending-remove-body">
+          <div class="runtime-status-line">
+            <el-tag size="small" :type="runtimeStatusTagType(fact.runtimeStatus)" effect="plain">
+              {{ runtimeStatusLabel(fact.runtimeStatus) }}
+            </el-tag>
+            <el-tag v-if="fact.pendingStatus" size="small" :type="pendingStatusTagType(fact.pendingStatus)" effect="plain">
+              {{ pendingStatusLabel(fact.pendingStatus) }}
+            </el-tag>
+          </div>
+          <span v-if="fact.displayName && fact.displayName !== fact.pluginId">{{ fact.displayName }}</span>
+          <span>{{ kindLabel(fact.kind, t) }}</span>
+          <span v-if="showLoadedExecutionFacts(fact) && fact.loadedVersion">
+            {{ t('superAdmin.market.version') }} {{ fact.loadedVersion }}
+          </span>
+          <span v-if="showLoadedExecutionFacts(fact) && fact.loadedMarketId" class="mono-value">
+            {{ t('superAdmin.market.runtimeLoadedMarketId', { id: fact.loadedMarketId }) }}
+          </span>
+          <span v-if="fact.jarName" class="mono-value">{{ fact.jarName }}</span>
+          <span
+            v-if="fact.failureReason"
+            :class="fact.runtimeStatus === 'failed' ? 'runtime-failure' : 'runtime-diagnostic'"
+            :data-test="fact.runtimeStatus === 'failed' ? 'runtime-failure' : 'runtime-diagnostic'"
+          >{{ fact.failureReason }}</span>
+          <span v-if="fact.diskProblem" class="runtime-failure" data-test="disk-problem">{{ fact.diskProblem }}</span>
         </div>
       </el-alert>
     </div>
