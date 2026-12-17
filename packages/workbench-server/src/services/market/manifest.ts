@@ -10,6 +10,8 @@ import {
   marketIdSchema,
   marketKindSchema,
   marketScopeKindSchema,
+  marketSemverRangeSchema,
+  marketSemverSchema,
   marketSourceLevelSchema,
 } from "@ontomato/contracts/market";
 
@@ -19,11 +21,8 @@ const slug = "[a-z0-9]+(?:[-_.][a-z0-9]+)*";
 const marketId = marketIdSchema;
 const text = z.string().min(1).refine(value => value.trim() === value && value.length > 0);
 const textList = z.array(text).min(1);
-const version = z.string().refine(value => {
-  const parsed = semver.parse(value);
-  return parsed !== null && value === parsed.version + (parsed.build.length ? "+" + parsed.build.join(".") : "");
-}, "Expected a canonical SemVer version");
-const versionRange = text.refine(value => semver.validRange(value) !== null, "Expected a SemVer range");
+const version = marketSemverSchema;
+const versionRange = marketSemverRangeSchema;
 const checksum = z.string().regex(/^sha256:[a-f0-9]{64}$/u);
 
 const input = z.object({
@@ -150,6 +149,7 @@ export type MarketPackageInput = Extract<MarketManifest["inputs"][number], { typ
 export interface MarketPackage {
   manifest: MarketManifest;
   files: ReadonlyMap<string, Uint8Array>;
+  archiveBytes?: Buffer;
 }
 
 export class MarketPackageError extends Error {}
@@ -275,15 +275,25 @@ export function marketPayloadChecksum(files: ReadonlyMap<string, Uint8Array>): s
   return `sha256:${hash.digest("hex")}`;
 }
 
-export function readMarketArchive(bytes: Buffer): Map<string, Uint8Array> {
+export function readMarketArchiveWithModes(bytes: Buffer): {
+  files: Map<string, Uint8Array>;
+  executablePaths: Set<string>;
+} {
   if (bytes.length > MARKET_PACKAGE_BYTE_LIMIT) throw new MarketPackageError("Market ZIP exceeds the size limit");
   const files = new Map<string, Uint8Array>();
+  const executablePaths = new Set<string>();
   let expandedBytes = 0;
   const paths = new Set<string>();
   try {
     for (const entry of new AdmZip(bytes).getEntries()) {
       const path = entry.isDirectory ? entry.entryName.replace(/\/$/u, "") : entry.entryName;
-      if (!runtimeRelativePathSchema.safeParse(path).success || ((entry.attr >>> 16) & 0o170000) === 0o120000) {
+      const unixMode = (entry.attr >>> 16) & 0xffff;
+      const fileType = unixMode & 0o170000;
+      if (
+        !runtimeRelativePathSchema.safeParse(path).success
+        || fileType === 0o120000
+        || (fileType !== 0 && fileType !== 0o100000 && fileType !== 0o040000)
+      ) {
         throw new MarketPackageError(`Invalid ZIP entry: ${path}`);
       }
       if (paths.has(path)) throw new MarketPackageError(`Duplicate ZIP entry: ${path}`);
@@ -296,6 +306,9 @@ export function readMarketArchive(bytes: Buffer): Map<string, Uint8Array> {
         expandedBytes += payload.byteLength;
         if (expandedBytes > MARKET_PACKAGE_BYTE_LIMIT) throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
         files.set(path, payload);
+        if ((fileType === 0 || fileType === 0o100000) && (unixMode & 0o111) !== 0) {
+          executablePaths.add(path);
+        }
       }
     }
   } catch (error) {
@@ -309,7 +322,11 @@ export function readMarketArchive(bytes: Buffer): Map<string, Uint8Array> {
       parent = path.lastIndexOf("/", parent - 1);
     }
   }
-  return files;
+  return { files, executablePaths };
+}
+
+export function readMarketArchive(bytes: Buffer): Map<string, Uint8Array> {
+  return readMarketArchiveWithModes(bytes).files;
 }
 
 function readManifestJson(bytes: Uint8Array): unknown {
@@ -368,7 +385,7 @@ export function hasMarketManifest(
 }
 
 export function createMarketPackage(payload: ReadonlyMap<string, Uint8Array>, declaration: unknown, source: MarketSource,
-  prefix = "",
+  prefix = "", executablePaths?: ReadonlySet<string>,
 ): Buffer {
   const manifest = {
     ...z.record(z.unknown()).parse(declaration),
@@ -376,8 +393,11 @@ export function createMarketPackage(payload: ReadonlyMap<string, Uint8Array>, de
     checksum: marketPayloadChecksum(payload),
   };
   const zip = new AdmZip();
-  for (const [path, bytes] of payload) zip.addFile(prefix + path, Buffer.from(bytes));
-  zip.addFile(prefix + MARKET_MANIFEST_NAME, Buffer.from(JSON.stringify(manifest, null, 2)));
+  for (const [path, bytes] of payload) {
+    const mode = executablePaths?.has(path) ? 0o755 : 0o644;
+    zip.addFile(prefix + path, Buffer.from(bytes), "", mode);
+  }
+  zip.addFile(prefix + MARKET_MANIFEST_NAME, Buffer.from(JSON.stringify(manifest, null, 2)), "", 0o644);
   const bytes = zip.toBuffer();
   readMarketPackage(bytes);
   return bytes;
@@ -389,7 +409,10 @@ export function isMarketBundleArchive(archive: ReadonlyMap<string, Uint8Array>):
     && [...archive.keys()].every(path => /^[^/]+\.zip$/iu.test(path));
 }
 
-export function parseMarketPackageArchive(archive: ReadonlyMap<string, Uint8Array>): MarketPackage {
+export function parseMarketPackageArchive(
+  archive: ReadonlyMap<string, Uint8Array>,
+  archiveBytes?: Buffer,
+): MarketPackage {
   const manifests = marketManifestEntries(archive);
   if (manifests.length !== 1) throw new MarketPackageError(`Expected one ${MARKET_MANIFEST_NAME} in the ZIP`);
   const [[path, manifestBytes]] = manifests;
@@ -406,9 +429,9 @@ export function parseMarketPackageArchive(archive: ReadonlyMap<string, Uint8Arra
   if (!files.size || marketPayloadChecksum(files) !== manifest.checksum) {
     throw new MarketPackageError("Market package payload checksum does not match");
   }
-  return { manifest, files };
+  return { manifest, files, ...(archiveBytes ? { archiveBytes } : {}) };
 }
 
 export function readMarketPackage(bytes: Buffer): MarketPackage {
-  return parseMarketPackageArchive(readMarketArchive(bytes));
+  return parseMarketPackageArchive(readMarketArchive(bytes), bytes);
 }

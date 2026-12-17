@@ -99,7 +99,19 @@ export function isJavaPluginKind(kind: string): kind is "identity-plugin" | "dat
   return kind === "identity-plugin" || kind === "data-adapter";
 }
 
-export function installedJavaPluginId(installation: MarketInstallation): string {
+export function isExecutionEngineKind(kind: string): kind is "execution-engine-adapter" {
+  return kind === "execution-engine-adapter";
+}
+
+export function isDiskPluginKind(kind: string): kind is PluginMarketKind {
+  return isJavaPluginKind(kind) || isExecutionEngineKind(kind);
+}
+
+export function defaultRestartServiceForKind(kind: string): "agent-runtime" | "data-engine" {
+  return isExecutionEngineKind(kind) ? "agent-runtime" : "data-engine";
+}
+
+export function installedPluginId(installation: MarketInstallation): string {
   const kind = installationKind(installation);
   const owned = installation.products.find(
     product => product.ownership === "installed" && PLUGIN_PRODUCT_KIND_ALIASES[product.kind] === kind,
@@ -107,9 +119,16 @@ export function installedJavaPluginId(installation: MarketInstallation): string 
   return owned?.id ?? installation.id.split(":")[2] ?? installation.id;
 }
 
+export const installedJavaPluginId = installedPluginId;
+
+export function pluginKeyForInstallation(installation: MarketInstallation): string | undefined {
+  const kind = installationKind(installation);
+  return isDiskPluginKind(kind) ? `${kind}:${installedPluginId(installation)}` : undefined;
+}
+
 export function javaPluginKeyForInstallation(installation: MarketInstallation): string | undefined {
   const kind = installationKind(installation);
-  return isJavaPluginKind(kind) ? `${kind}:${installedJavaPluginId(installation)}` : undefined;
+  return isJavaPluginKind(kind) ? `${kind}:${installedPluginId(installation)}` : undefined;
 }
 
 export function formatProduct(product: MarketInstallation["products"][number]): string {

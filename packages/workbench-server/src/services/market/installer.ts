@@ -98,8 +98,9 @@ export class MarketInstaller {
         const { restartRequired, guidance, ...facts } = await owner.installOrReplace({ ...context, prepared, installation, dependencies });
         ownerApplied = true;
         const record = { ...installation, ...facts };
-        const saved = owner.recording === "transactional" ? record :
-          await this.storage.save(actor.credentials, record, context.previous !== undefined);
+        const saved = owner.recording === "after-owner"
+          ? await this.storage.save(actor.credentials, record, context.previous !== undefined)
+          : record;
         installed.set(id, saved);
         completed.push({ installation: saved, restartRequired, ...(guidance && { guidance }) });
       } catch (cause) {
@@ -156,11 +157,16 @@ export class MarketInstaller {
     }
     const available = packages.map(item => item.manifest);
     const drafts = new Map<MarketPackage, PlannedPackage>();
-    let scopedInstallations: readonly MarketInstallation[] | undefined;
+    const scopedByKind = new Map<MarketKind, readonly MarketInstallation[]>();
     const findSingleInstancePrevious = async (packageFile: MarketPackage): Promise<MarketInstallation | undefined> => {
       if (packageFile === root && previous) return previous;
-      if (packageFile.manifest.kind === "application") return undefined;
-      scopedInstallations ??= (await this.storage.list(actor.credentials))?.installations ?? [];
+      const kind = packageFile.manifest.kind;
+      if (kind === "application") return undefined;
+      let scopedInstallations = scopedByKind.get(kind);
+      if (!scopedInstallations) {
+        scopedInstallations = (await this.storage.list(actor.credentials, { kind }))?.installations ?? [];
+        scopedByKind.set(kind, scopedInstallations);
+      }
       const existing = scopedInstallations.find(item => item.id === packageFile.manifest.id);
       if (existing && existing.version === packageFile.manifest.version
           && existing.checksum !== packageFile.manifest.checksum) {

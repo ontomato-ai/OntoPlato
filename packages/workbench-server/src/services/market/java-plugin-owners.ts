@@ -416,7 +416,6 @@ export function synthesizeDiskPluginInstallation(raw: JavaPluginRuntimeStatus): 
     platformRange: raw.diskPlatformRange,
     checksum: raw.diskChecksum,
     sourceLevel: raw.diskSourceLevel,
-    acquisition: "source",
     scope: { kind: "deployment" },
     inputs: {},
     products: [{ kind: raw.kind, id: raw.pluginId, version: raw.diskVersion, ownership: "installed" }],

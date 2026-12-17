@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "على القرص: {version}",
       "pendingDiskMarketId": "معرّف السوق على القرص {id}",
       "pendingDiskChecksum": "المجموع الاختباري على القرص {checksum}",
+      "orphanRuntimeDiagnosticTitle": "توجد حالة وقت تشغيل فاشلة أو غير قابلة للقراءة للمكوّن {name}",
       "pendingRemoveHint": "أعد تشغيل {service} حتى يسري الحذف؛ وسيختفي هذا الإدخال بعد ذلك.",
       "pendingRemoveTitle": "سيُحذف {name} بعد إعادة التشغيل",
       "pendingStatusActive": "لا توجد تغييرات معلقة",
@@ -465,6 +466,11 @@ export default {
       "runtimeStatusUnconfigured": "غير مهيأ",
       "runtimeUnreadableFallback": "حالة وقت تشغيل data-engine غير متاحة.",
       "runtimeUnreadableTitle": "تعذر قراءة حالة وقت تشغيل إضافات Java",
+      "executionEngineRuntimeUnreadableFallback": "حالة محرك التنفيذ في agent-runtime غير متاحة.",
+      "executionEngineRuntimeUnreadableTitle": "تعذر قراءة حالة وقت تشغيل محركات التنفيذ",
+      "runtimeArchitectures": "المعماريات المُعلنة: {values}",
+      "runtimeHostArchitecture": "معمارية وقت التشغيل: {arch}",
+      "pendingDiskArchitectures": "المعماريات على القرص: {values}",
       "version": "الإصدار"
     },
     "identityPlugins": {

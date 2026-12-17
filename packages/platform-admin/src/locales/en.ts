@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "On disk: {version}",
       "pendingDiskMarketId": "Disk market ID {id}",
       "pendingDiskChecksum": "Disk checksum {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} has an unreadable or failed runtime state",
       "pendingRemoveHint": "Restart {service} for the removal to take effect. This entry disappears after that restart.",
       "pendingRemoveTitle": "{name} will be removed after restart",
       "pendingStatusActive": "No pending change",
@@ -465,6 +466,11 @@ export default {
       "runtimeStatusUnconfigured": "Not configured",
       "runtimeUnreadableFallback": "The data-engine runtime state is unavailable.",
       "runtimeUnreadableTitle": "Cannot read Java plugin runtime state",
+      "executionEngineRuntimeUnreadableFallback": "The agent-runtime execution engine state is unavailable.",
+      "executionEngineRuntimeUnreadableTitle": "Cannot read execution engine runtime state",
+      "runtimeArchitectures": "Declared architectures: {values}",
+      "runtimeHostArchitecture": "Runtime architecture: {arch}",
+      "pendingDiskArchitectures": "On-disk architectures: {values}",
       "version": "Version"
     },
     "identityPlugins": {

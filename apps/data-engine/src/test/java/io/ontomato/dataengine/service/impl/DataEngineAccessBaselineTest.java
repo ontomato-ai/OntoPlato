@@ -377,6 +377,9 @@ class DataEngineAccessBaselineTest {
         if ("MarketInstallationController".equals(controller) && "upgradeInventory".equals(method)) {
             return "service-token-and-user:super-admin-all-or-domain-market.read+no-preview+no-agent+credential-scope-only";
         }
+        if ("MarketInstallationController".equals(controller) && "executionEngineUsage".equals(method)) {
+            return "service-token-and-user:super-admin-only+no-preview+no-agent";
+        }
         if ("OntologyRetrievalController".equals(controller) && "runtimeContext".equals(method)) {
             return "query-grant";
         }

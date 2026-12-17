@@ -553,6 +553,9 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
         products: [{ kind: "identity-plugin", id: "standard-ldap", version: "1.0.0", ownership: "installed" }],
       }),
     ]);
+    // Disk-synthesized Java plugin installations must not fabricate acquisition: "source".
+    expect(snapshot.installations[0]?.acquisition).toBeUndefined();
+    expect(Object.hasOwn(snapshot.installations[0]!, "acquisition")).toBe(false);
 
     // P1-4: partial or invalid-SemVer manifests (missing fields, garbled platformRange, non-canonical version) are NEVER synthesized
     expect(synthesizeDiskPluginInstallation({

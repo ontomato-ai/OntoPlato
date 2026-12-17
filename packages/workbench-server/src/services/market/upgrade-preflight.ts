@@ -1,5 +1,6 @@
 import {
   marketPlatformUpgradePreflightRequestSchema,
+  type MarketArchitecture,
   type MarketBuiltinEntry,
   type MarketInstallation,
   type MarketPlatformUpgradePreflightResponse,
@@ -16,12 +17,14 @@ import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import { conflictingMarketPackageIds } from "./catalog-plan";
 import { diskPluginInstanceId } from "./disk-plugin-id";
-import { readMarketUpgradeInventory, type MarketUpgradeInventory } from "./installation-store";
 import {
-  installedJavaPluginId,
-  readJavaPluginDiskAndRuntime,
-  type DiskJavaPluginsSnapshot,
-} from "./java-plugin-owners";
+  installedExecutionEngineId,
+  readDeploymentPluginRuntimes,
+  type DeploymentPluginsSnapshot,
+} from "./execution-engine-owner";
+import { inspectExecutionEnginePackage } from "./execution-engine-package";
+import { readMarketUpgradeInventory, type MarketUpgradeInventory } from "./installation-store";
+import { installedJavaPluginId } from "./java-plugin-owners";
 import { inspectJavaPluginPackage } from "./java-plugin-package";
 import {
   compareMarketVersions,
@@ -38,9 +41,15 @@ import { marketArchives, mergeDeploymentInstallations } from "./use-cases";
 
 export interface MarketUpgradePreflightDeps {
   readInventory?: (credentials: AssistantCredentials) => Promise<MarketUpgradeInventory>;
-  readDiskPlugins?: (credentials: AssistantCredentials) => Promise<DiskJavaPluginsSnapshot>;
+  readDiskPlugins?: (credentials: AssistantCredentials) => Promise<DeploymentPluginsSnapshot>;
   currentVersion?: () => string;
   sourceDeps?: MarketSourceFetchDeps;
+}
+
+function installedDiskPluginId(installation: Pick<MarketInstallation, "id" | "products">): string | undefined {
+  return marketKindOf(installation.id) === "execution-engine-adapter"
+    ? installedExecutionEngineId(installation)
+    : installedJavaPluginId(installation);
 }
 
 function parseUpgradeRequest(rawInput: unknown, locale?: string) {
@@ -103,6 +112,7 @@ function findCompatibleCandidates(
   conflictingIds: ReadonlySet<string>,
   targetVersion: string,
   targetPluginSpi: MarketTargetPluginSpi,
+  targetArchitecture?: MarketArchitecture,
 ): MarketUpgradeCandidate[] {
   const kind = marketKindOf(installation.id);
   const candidates: MarketUpgradeCandidate[] = [];
@@ -136,6 +146,36 @@ function findCompatibleCandidates(
       } else {
         matchLevel = "range_only";
         unconfirmedFacts = ["owner_spi"];
+      }
+    } else if (kind === "execution-engine-adapter") {
+      const expectedEngineId = installedExecutionEngineId(installation);
+      const targetSpiVersion = targetPluginSpi.executionEngineApiVersion;
+      let inspected;
+      try {
+        inspected = inspectExecutionEnginePackage(pack, {
+          checkApiCompatibility: false,
+          ...(targetSpiVersion !== undefined ? { expectedApiVersion: targetSpiVersion } : {}),
+        });
+      } catch {
+        continue;
+      }
+      if (expectedEngineId && inspected.engineId !== expectedEngineId) continue;
+      if (targetSpiVersion !== undefined && !inspected.apiCompatible) continue;
+      if (
+        inspected.architectures?.length
+        && targetArchitecture !== undefined
+        && !inspected.architectures.includes(targetArchitecture)
+      ) {
+        continue;
+      }
+      const spiMissing = targetSpiVersion === undefined;
+      const archMissing = Boolean(inspected.architectures?.length) && targetArchitecture === undefined;
+      if (spiMissing || archMissing) {
+        matchLevel = "range_only";
+        ownerConfirmed = false;
+        unconfirmedFacts = ["owner_engine"];
+      } else {
+        ownerConfirmed = true;
       }
     }
 
@@ -202,18 +242,48 @@ export async function runPlatformUpgradePreflight(
 
   const inventory = await (deps.readInventory ?? readMarketUpgradeInventory)(credentials);
   const diskSnapshot = inventory.scope.kind === "deployment"
-    ? await (deps.readDiskPlugins ?? readJavaPluginDiskAndRuntime)(credentials)
+    ? await (deps.readDiskPlugins ?? readDeploymentPluginRuntimes)(credentials)
     : undefined;
-  if (inventory.scope.kind === "deployment" && !diskSnapshot?.pluginRuntime.readable) {
+  if (
+    inventory.scope.kind === "deployment"
+    && (!diskSnapshot?.pluginRuntime.readable || diskSnapshot.pluginRuntime.executionEngineReadable === false)
+  ) {
     throw new HttpError(
       503,
-      diskSnapshot?.pluginRuntime.error ?? marketText(locale, "pluginRuntimeUnavailable"),
+      !diskSnapshot?.pluginRuntime.readable
+        ? (diskSnapshot?.pluginRuntime.error ?? marketText(locale, "pluginRuntimeUnavailable"))
+        : (diskSnapshot.pluginRuntime.executionEngineError ?? marketText(locale, "executionEngineRuntimeUnavailable")),
       "MARKET_PLUGIN_RUNTIME_UNAVAILABLE",
     );
   }
   const installations = inventory.scope.kind === "deployment" && diskSnapshot
     ? mergeDeploymentInstallations(inventory.installations, diskSnapshot.installations)
     : inventory.installations;
+
+  // Fail closed (503) if an execution engine has a diskProblem that prevented synthesizing a valid installation
+  // (e.g., corrupt/missing slot JSON or missing/corrupt ontoplato-market.json).
+  // When ontoplato-market.json is valid (installation exists) and only payload/adapter.json is corrupt,
+  // handle that single row as candidate_unconfirmed(["owner_engine"]) without blocking healthy plugins.
+  if (inventory.scope.kind === "deployment" && diskSnapshot) {
+    const installationInstanceIds = new Set(installations.map(item => item.instanceId));
+    const installationKeys = new Set(installations.map(item => {
+      const k = marketKindOf(item.id);
+      return `${k}:${installedDiskPluginId(item) ?? ""}`;
+    }));
+    const unidentifiableBrokenEngine = diskSnapshot.pluginRuntime.plugins.find(fact =>
+      fact.kind === "execution-engine-adapter"
+      && Boolean(fact.diskProblem)
+      && !(fact.instanceId && installationInstanceIds.has(fact.instanceId))
+      && !installationKeys.has(`${fact.kind}:${fact.pluginId}`),
+    );
+    if (unidentifiableBrokenEngine) {
+      throw new HttpError(
+        503,
+        `${unidentifiableBrokenEngine.pluginId}: ${unidentifiableBrokenEngine.diskProblem!}`,
+        "MARKET_PLUGIN_RUNTIME_UNAVAILABLE",
+      );
+    }
+  }
 
   const pluginRuntime = diskSnapshot?.pluginRuntime;
   const runtimeByInstance = new Map<string, MarketPluginRuntimeFact>();
@@ -257,6 +327,9 @@ export async function runPlatformUpgradePreflight(
 
   const conflictingIds = conflictingMarketPackageIds(indexes);
   const targetBuiltinMap = new Map(request.targetBuiltins.builtins.map(entry => [entry.id, entry]));
+  const targetBuiltinExecutionEngines = request.targetBuiltins.builtinExecutionEngines !== undefined
+    ? new Set(request.targetBuiltins.builtinExecutionEngines)
+    : undefined;
 
   const suppliedById = new Map<string, MarketPackage[]>();
   for (const pack of preparedPackages) {
@@ -300,13 +373,31 @@ export async function runPlatformUpgradePreflight(
       continue;
     }
 
+    // 1b. External execution engine adapter colliding with a target built-in engine slot name (not same-ID absorption).
+    if (kind === "execution-engine-adapter") {
+      const engineId = installedExecutionEngineId(installation);
+      if (engineId && targetBuiltinExecutionEngines?.has(engineId)) {
+        rows.push({
+          ...base,
+          verdict: "platform_incompatible",
+          reason: marketText(locale, "upgradeReasonExecutionEngineBuiltinConflict", {
+            engineId,
+            targetVersion: request.targetVersion,
+          }),
+          candidates: [],
+          unconfirmedFacts: [],
+        });
+        continue;
+      }
+    }
+
     const relevantSourceUnavailable = unavailableSources.has(installation.sourceLevel)
       || (installation.sourceLevel === "private" && unavailableSources.has("public"));
 
     // 2. Installed version's platformRange does not support the target platform version.
     if (!supportsMarketPlatform(installation.platformRange, request.targetVersion)) {
       const candidates = findCompatibleCandidates(
-        installation, suppliedById, indexes, conflictingIds, request.targetVersion, effectiveTargetSpi,
+        installation, suppliedById, indexes, conflictingIds, request.targetVersion, effectiveTargetSpi, request.targetArchitecture,
       );
       const unconfirmedFacts: MarketUpgradeUnconfirmedFact[] =
         relevantSourceUnavailable && candidates.length === 0 ? ["source_unavailable"] : [];
@@ -367,7 +458,7 @@ export async function runPlatformUpgradePreflight(
 
       if (mismatchedApi !== undefined) {
         const candidates = findCompatibleCandidates(
-          installation, suppliedById, indexes, conflictingIds, request.targetVersion, effectiveTargetSpi,
+          installation, suppliedById, indexes, conflictingIds, request.targetVersion, effectiveTargetSpi, request.targetArchitecture,
         );
         rows.push({
           ...base,
@@ -398,6 +489,130 @@ export async function runPlatformUpgradePreflight(
       }
     }
 
+    // 3b. Execution engine adapters: compare on-disk SPI version and architectures against target release facts.
+    if (kind === "execution-engine-adapter") {
+      const engineId = installedExecutionEngineId(installation);
+      const runtimeFact = runtimeByInstance.get(installation.instanceId)
+        ?? (engineId ? runtimeByKey.get(`${kind}:${engineId}`) : undefined);
+      if (runtimeFact?.diskProblem) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: runtimeFact.diskProblem,
+          candidates: [],
+          unconfirmedFacts: ["owner_engine"],
+        });
+        continue;
+      }
+      const targetSpiVersion = effectiveTargetSpi.executionEngineApiVersion;
+      const diskUnreadable = pluginRuntime?.executionEngineReadable === false || !runtimeFact
+        || runtimeFact.runtimeStatus === "unavailable"
+        || runtimeFact.pendingStatus === null
+        || runtimeFact.diskPresent === false;
+
+      if (diskUnreadable) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: runtimeFact?.failureReason ?? marketText(locale, "upgradeReasonPluginRuntimeUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: ["runtime_facts"],
+        });
+        continue;
+      }
+
+      if (
+        targetSpiVersion !== undefined
+        && runtimeFact.diskDeclaredApiVersion !== undefined
+        && runtimeFact.diskDeclaredApiVersion !== String(targetSpiVersion)
+      ) {
+        const candidates = findCompatibleCandidates(
+          installation, suppliedById, indexes, conflictingIds, request.targetVersion, effectiveTargetSpi, request.targetArchitecture,
+        );
+        rows.push({
+          ...base,
+          verdict: "platform_incompatible",
+          reason: marketText(locale, "upgradeReasonPluginSpiIncompatible", {
+            declared: runtimeFact.diskDeclaredApiVersion,
+            expected: String(targetSpiVersion),
+            targetVersion: request.targetVersion,
+          }),
+          candidates,
+          unconfirmedFacts: relevantSourceUnavailable && candidates.length === 0 ? ["source_unavailable"] : [],
+        });
+        continue;
+      }
+
+      if (
+        runtimeFact.diskArchitectures?.length
+        && request.targetArchitecture !== undefined
+        && !runtimeFact.diskArchitectures.includes(request.targetArchitecture)
+      ) {
+        const candidates = findCompatibleCandidates(
+          installation, suppliedById, indexes, conflictingIds, request.targetVersion, effectiveTargetSpi, request.targetArchitecture,
+        );
+        rows.push({
+          ...base,
+          verdict: "platform_incompatible",
+          reason: marketText(locale, "upgradeReasonExecutionEngineArchIncompatible", {
+            engineId: engineId ?? installation.id,
+            supported: runtimeFact.diskArchitectures.join(", "),
+            targetArchitecture: request.targetArchitecture,
+            targetVersion: request.targetVersion,
+          }),
+          candidates,
+          unconfirmedFacts: relevantSourceUnavailable && candidates.length === 0 ? ["source_unavailable"] : [],
+        });
+        continue;
+      }
+
+      if (targetSpiVersion === undefined || runtimeFact.diskDeclaredApiVersion === undefined) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonPluginTargetSpiUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: ["owner_engine"],
+        });
+        continue;
+      }
+
+      if (runtimeFact.diskArchitectures?.length && request.targetArchitecture === undefined) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonExecutionEngineArchUnconfirmed", {
+            engineId: engineId ?? installation.id,
+            architectures: runtimeFact.diskArchitectures.join(", "),
+            targetVersion: request.targetVersion,
+          }),
+          candidates: [],
+          unconfirmedFacts: ["owner_engine"],
+        });
+        continue;
+      }
+
+      if (targetBuiltinExecutionEngines === undefined) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonExecutionEngineBuiltinsUnconfirmed", {
+            engineId: engineId ?? installation.id,
+            targetVersion: request.targetVersion,
+          }),
+          candidates: [],
+          unconfirmedFacts: ["owner_engine"],
+        });
+        continue;
+      }
+    }
+
     // 4. Compatible.
     rows.push({
       ...base,
@@ -408,22 +623,25 @@ export async function runPlatformUpgradePreflight(
     });
   }
 
-  // Never swallow unreadable plugin directories (e.g., symlinks or I/O errors) omitted from synthesized installations.
+  // Never swallow unreadable plugin directories (e.g., symlinks, corrupt slots, or I/O errors) omitted from synthesized installations.
   if (inventory.scope.kind === "deployment" && pluginRuntime) {
     const coveredKeys = new Set(installations.map(item => {
       const k = marketKindOf(item.id);
-      return `${k}:${installedJavaPluginId(item) ?? ""}`;
+      return `${k}:${installedDiskPluginId(item) ?? ""}`;
     }));
     for (const fact of pluginRuntime.plugins) {
       if (coveredKeys.has(`${fact.kind}:${fact.pluginId}`)) continue;
-      if (fact.pendingStatus !== null && fact.runtimeStatus !== "unavailable") continue;
+      const unreadableEngineSlot = fact.kind === "execution-engine-adapter"
+        && fact.diskPresent === true
+        && !fact.diskMarketId;
+      if (!unreadableEngineSlot && fact.pendingStatus !== null && fact.runtimeStatus !== "unavailable") continue;
       if (fact.marketId) {
         rows.push({
           scope: { kind: "deployment" },
           instanceId: fact.instanceId ?? diskPluginInstanceId(fact.kind, fact.pluginId, fact.marketId),
           id: fact.marketId,
           kind: fact.kind,
-          title: fact.pluginId,
+          title: fact.displayName ?? fact.pluginId,
           installedVersion: fact.loadedVersion ?? "unknown",
           platformRange: "*",
           targetVersion: request.targetVersion,

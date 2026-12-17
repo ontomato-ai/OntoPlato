@@ -417,4 +417,610 @@ describe("platform upgrade preflight", () => {
     expect(productCatalogueTypes[MARKET]?.reads?.platformUpgradePreflight).toBeUndefined();
     expect(marketDataReads.some(read => read.typeId === MARKET && read.method === "platformUpgradePreflight")).toBe(false);
   });
+
+  it("checks execution engine built-in absorption, SPI, target architecture, offline candidates, and runtime unavailability", async () => {
+    const engineId = "spark-agent";
+    const engineMarketId = `example:execution-engine-adapter:${engineId}`;
+    const engineInstanceId = diskPluginInstanceId("execution-engine-adapter", engineId, engineMarketId);
+    const engineInstall = makeInstallation({
+      instanceId: engineInstanceId,
+      id: engineMarketId,
+      title: "Spark Agent",
+      version: "1.0.0",
+      platformRange: ">=5.0.0 <7.0.0",
+      scope: { kind: "deployment" },
+      products: [{ kind: "execution-engine-adapter", id: engineId, version: "1.0.0", ownership: "installed" }],
+    });
+    const emptyDeploymentDb = async () => ({ scope: { kind: "deployment" as const }, installations: [] });
+
+    // 1. executionEngineReadable === false throws 503 MARKET_PLUGIN_RUNTIME_UNAVAILABLE
+    await expect(runPlatformUpgradePreflight(
+      superCredentials,
+      { targetRelease: "v6.0.0", targetVersion: "6.0.0", targetBuiltins: { builtins: [] } },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: false,
+            executionEngineError: "agent-runtime unreachable",
+            plugins: [],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    )).rejects.toMatchObject({ status: 503, code: "MARKET_PLUGIN_RUNTIME_UNAVAILABLE" });
+
+    // 2. Corrupt/unreadable disk engine slot without marketId throws 503 MARKET_PLUGIN_RUNTIME_UNAVAILABLE
+    await expect(runPlatformUpgradePreflight(
+      superCredentials,
+      { targetRelease: "v6.0.0", targetVersion: "6.0.0", targetBuiltins: { builtins: [] } },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: "broken-slot",
+              runtimeStatus: "failed",
+              failureReason: "corrupt slot file",
+              pendingStatus: null,
+              diskPresent: false,
+              restartRequired: false,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    )).rejects.toMatchObject({ status: 503, code: "MARKET_PLUGIN_RUNTIME_UNAVAILABLE" });
+
+    // 2b. Corrupt runtime slot/manifest (diskProblem set on execution engine) -> 503 (never folded into pending_remove or 200)
+    await expect(runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: {
+          builtins: [],
+          builtinExecutionEngines: ["pi"],
+          targetPluginSpi: { executionEngineApiVersion: 1 },
+        },
+        targetArchitecture: "amd64",
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: engineId,
+              runtimeStatus: "loaded",
+              loadedMarketId: engineMarketId,
+              loadedVersion: "1.0.0",
+              expectedApiVersion: 1,
+              pendingStatus: null,
+              diskPresent: false,
+              diskProblem: "Invalid or missing ontoplato-market.json",
+              restartRequired: false,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    )).rejects.toMatchObject({ status: 503, code: "MARKET_PLUGIN_RUNTIME_UNAVAILABLE" });
+
+    // 2c. Valid ontoplato-market.json (synthesized installation exists) with ONLY payload/adapter.json corrupt
+    // -> does NOT abort preflight with 503; marks that row candidate_unconfirmed(["owner_engine"]) with diskProblem
+    // while healthy plugins receive normal verdicts.
+    const healthyEngineId = "healthy-engine";
+    const healthyMarketId = `example:execution-engine-adapter:${healthyEngineId}`;
+    const healthyInstanceId = diskPluginInstanceId("execution-engine-adapter", healthyEngineId, healthyMarketId);
+    const healthyInstall = makeInstallation({
+      instanceId: healthyInstanceId,
+      id: healthyMarketId,
+      title: "Healthy Engine",
+      version: "1.0.0",
+      platformRange: ">=5.0.0 <7.0.0",
+      scope: { kind: "deployment" },
+      products: [{ kind: "execution-engine-adapter", id: healthyEngineId, version: "1.0.0", ownership: "installed" }],
+    });
+    const partialCorrupt = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: {
+          builtins: [],
+          builtinExecutionEngines: ["pi"],
+          targetPluginSpi: { executionEngineApiVersion: 1 },
+        },
+        targetArchitecture: "amd64",
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [engineInstall, healthyInstall],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            runtimeArchitecture: "amd64",
+            plugins: [
+              {
+                kind: "execution-engine-adapter",
+                pluginId: engineId,
+                instanceId: engineInstanceId,
+                runtimeStatus: "loaded",
+                loadedMarketId: engineMarketId,
+                loadedVersion: "1.0.0",
+                expectedApiVersion: 1,
+                pendingStatus: null,
+                diskPresent: true,
+                diskMarketId: engineMarketId,
+                diskVersion: "1.0.0",
+                diskProblem: "Invalid or missing payload/adapter.json: Unexpected token",
+                restartRequired: false,
+                restartService: "agent-runtime",
+              },
+              {
+                kind: "execution-engine-adapter",
+                pluginId: healthyEngineId,
+                instanceId: healthyInstanceId,
+                runtimeStatus: "loaded",
+                loadedMarketId: healthyMarketId,
+                loadedVersion: "1.0.0",
+                declaredApiVersion: "1",
+                diskDeclaredApiVersion: "1",
+                diskArchitectures: ["amd64"],
+                expectedApiVersion: 1,
+                pendingStatus: "active",
+                diskPresent: true,
+                restartRequired: false,
+                restartService: "agent-runtime",
+              },
+            ],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(marketPlatformUpgradePreflightResponseSchema.parse(partialCorrupt)).toEqual(partialCorrupt);
+    const brokenRow = partialCorrupt.rows.find(row => row.id === engineMarketId);
+    const healthyRow = partialCorrupt.rows.find(row => row.id === healthyMarketId);
+    expect(brokenRow).toMatchObject({
+      verdict: "candidate_unconfirmed",
+      unconfirmedFacts: ["owner_engine"],
+      reason: "Invalid or missing payload/adapter.json: Unexpected token",
+    });
+    expect(healthyRow).toMatchObject({
+      verdict: "compatible",
+      unconfirmedFacts: [],
+    });
+
+    // 2d. Normal pending_remove (no diskProblem) still passes cleanly without 503
+    const pendingRemoveOnly = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: {
+          builtins: [],
+          builtinExecutionEngines: ["pi"],
+          targetPluginSpi: { executionEngineApiVersion: 1 },
+        },
+        targetArchitecture: "amd64",
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: engineId,
+              runtimeStatus: "loaded",
+              loadedMarketId: engineMarketId,
+              loadedVersion: "1.0.0",
+              expectedApiVersion: 1,
+              pendingStatus: "pending_remove",
+              diskPresent: false,
+              restartRequired: true,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(pendingRemoveOnly.rows).toEqual([]);
+
+    // 3a. Exact full market ID match in targetBuiltins.builtins[] -> builtin_absorbed with handoff
+    const absorbed = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: {
+          builtins: [{
+            id: engineMarketId,
+            kind: "execution-engine-adapter",
+            builtinId: engineId,
+            handoff: "Remove the external Spark Agent package and switch to the built-in Spark Agent engine.",
+          }],
+          builtinExecutionEngines: ["pi", engineId],
+          targetPluginSpi: { executionEngineApiVersion: 1 },
+        },
+        targetArchitecture: "amd64",
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [engineInstall],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            runtimeArchitecture: "amd64",
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: engineId,
+              instanceId: engineInstanceId,
+              runtimeStatus: "loaded",
+              declaredApiVersion: "1",
+              diskDeclaredApiVersion: "1",
+              diskArchitectures: ["amd64"],
+              expectedApiVersion: 1,
+              pendingStatus: "active",
+              diskPresent: true,
+              restartRequired: false,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(marketPlatformUpgradePreflightResponseSchema.parse(absorbed)).toEqual(absorbed);
+    expect(absorbed.rows[0]).toMatchObject({
+      verdict: "builtin_absorbed",
+      handoff: { builtinId: engineId },
+    });
+
+    // 3b. Different-publisher external package colliding with target built-in engineId (not in builtins[]) -> platform_incompatible (NOT builtin_absorbed)
+    const slotConflict = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: {
+          builtins: [],
+          builtinExecutionEngines: ["pi", engineId],
+          targetPluginSpi: { executionEngineApiVersion: 1 },
+        },
+        targetArchitecture: "amd64",
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [engineInstall],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            runtimeArchitecture: "amd64",
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: engineId,
+              instanceId: engineInstanceId,
+              runtimeStatus: "loaded",
+              declaredApiVersion: "1",
+              diskDeclaredApiVersion: "1",
+              diskArchitectures: ["amd64"],
+              expectedApiVersion: 1,
+              pendingStatus: "active",
+              diskPresent: true,
+              restartRequired: false,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(marketPlatformUpgradePreflightResponseSchema.parse(slotConflict)).toEqual(slotConflict);
+    expect(slotConflict.rows[0]).toMatchObject({
+      verdict: "platform_incompatible",
+      candidates: [],
+      unconfirmedFacts: [],
+    });
+    expect(slotConflict.rows[0]?.handoff).toBeUndefined();
+    expect(slotConflict.rows[0]?.reason).toContain(engineId);
+
+    // 3c. Missing targetBuiltins.builtinExecutionEngines (undefined, distinct from []) -> candidate_unconfirmed (["owner_engine"]), not compatible
+    const missingBuiltinList = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: {
+          builtins: [],
+          targetPluginSpi: { executionEngineApiVersion: 1 },
+        },
+        targetArchitecture: "amd64",
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [engineInstall],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            runtimeArchitecture: "amd64",
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: engineId,
+              instanceId: engineInstanceId,
+              runtimeStatus: "loaded",
+              declaredApiVersion: "1",
+              diskDeclaredApiVersion: "1",
+              diskArchitectures: ["amd64"],
+              expectedApiVersion: 1,
+              pendingStatus: "active",
+              diskPresent: true,
+              restartRequired: false,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(missingBuiltinList.rows[0]).toMatchObject({
+      verdict: "candidate_unconfirmed",
+      unconfirmedFacts: ["owner_engine"],
+    });
+
+    // 4. Missing targetArchitecture for architecture-restricted engine -> candidate_unconfirmed (["owner_engine"])
+    const missingArch = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: { builtins: [], targetPluginSpi: { executionEngineApiVersion: 1 } },
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [engineInstall],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: engineId,
+              instanceId: engineInstanceId,
+              runtimeStatus: "loaded",
+              diskDeclaredApiVersion: "1",
+              diskArchitectures: ["amd64"],
+              expectedApiVersion: 1,
+              pendingStatus: "active",
+              diskPresent: true,
+              restartRequired: false,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(missingArch.rows[0]).toMatchObject({
+      verdict: "candidate_unconfirmed",
+      unconfirmedFacts: ["owner_engine"],
+    });
+
+    // 5. Architecture mismatch + offline candidates: filters wrong engineId/SPI/arch and confirms matching arm64 v2
+    const candidateGoodArm64 = buildPackageZip({
+      id: engineMarketId,
+      kind: "execution-engine-adapter",
+      version: "2.0.0",
+      platformRange: "^6.0.0",
+      provides: [engineId],
+      payload: {
+        "payload/adapter.json": JSON.stringify({
+          apiVersion: 2,
+          engineId,
+          displayName: "Spark Agent",
+          architectures: ["arm64"],
+        }),
+        "payload/index.mjs": "export default () => ({});\n",
+      },
+    });
+    const candidateWrongArch = buildPackageZip({
+      id: engineMarketId,
+      kind: "execution-engine-adapter",
+      version: "2.1.0",
+      platformRange: "^6.0.0",
+      provides: [engineId],
+      payload: {
+        "payload/adapter.json": JSON.stringify({
+          apiVersion: 2,
+          engineId,
+          displayName: "Spark Agent",
+          architectures: ["amd64"],
+        }),
+        "payload/index.mjs": "export default () => ({});\n",
+      },
+    });
+    const candidateWrongEngineId = buildPackageZip({
+      id: engineMarketId,
+      kind: "execution-engine-adapter",
+      version: "2.2.0",
+      platformRange: "^6.0.0",
+      provides: ["renamed-engine"],
+      payload: {
+        "payload/adapter.json": JSON.stringify({
+          apiVersion: 2,
+          engineId: "renamed-engine",
+          displayName: "Renamed",
+          architectures: ["arm64"],
+        }),
+        "payload/index.mjs": "export default () => ({});\n",
+      },
+    });
+    const incompatibleWithCandidates = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: { builtins: [], targetPluginSpi: { executionEngineApiVersion: 2 } },
+        targetArchitecture: "arm64",
+      },
+      [candidateGoodArm64.zip, candidateWrongArch.zip, candidateWrongEngineId.zip],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [engineInstall],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: engineId,
+              instanceId: engineInstanceId,
+              runtimeStatus: "loaded",
+              diskDeclaredApiVersion: "1",
+              diskArchitectures: ["amd64"],
+              expectedApiVersion: 1,
+              pendingStatus: "active",
+              diskPresent: true,
+              restartRequired: false,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(incompatibleWithCandidates.rows[0]).toMatchObject({
+      verdict: "platform_incompatible",
+      candidates: [expect.objectContaining({
+        source: "file",
+        id: engineMarketId,
+        version: "2.0.0",
+        matchLevel: "artifact_checked",
+        ownerConfirmed: true,
+        unconfirmedFacts: [],
+      })],
+    });
+
+    // 6. Matching disk SPI + matching targetArchitecture + explicit builtinExecutionEngines -> compatible; missing target SPI -> candidate_unconfirmed (["owner_engine"])
+    const compatibleEngine = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: {
+          builtins: [],
+          builtinExecutionEngines: ["pi"],
+          targetPluginSpi: { executionEngineApiVersion: 1 },
+        },
+        targetArchitecture: "amd64",
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [engineInstall],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            runtimeArchitecture: "amd64",
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: engineId,
+              instanceId: engineInstanceId,
+              runtimeStatus: "loaded",
+              diskDeclaredApiVersion: "1",
+              diskArchitectures: ["amd64"],
+              expectedApiVersion: 1,
+              pendingStatus: "active",
+              diskPresent: true,
+              restartRequired: false,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(compatibleEngine.rows[0]).toMatchObject({ verdict: "compatible", unconfirmedFacts: [] });
+
+    const missingTargetSpi = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: { builtins: [] },
+        targetArchitecture: "amd64",
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDeploymentDb,
+        readDiskPlugins: async () => ({
+          installations: [engineInstall],
+          pluginRuntime: {
+            readable: true,
+            executionEngineReadable: true,
+            plugins: [{
+              kind: "execution-engine-adapter",
+              pluginId: engineId,
+              instanceId: engineInstanceId,
+              runtimeStatus: "loaded",
+              diskDeclaredApiVersion: "1",
+              diskArchitectures: ["amd64"],
+              expectedApiVersion: 1,
+              pendingStatus: "active",
+              diskPresent: true,
+              restartRequired: false,
+              restartService: "agent-runtime",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(missingTargetSpi.rows[0]).toMatchObject({
+      verdict: "candidate_unconfirmed",
+      unconfirmedFacts: ["owner_engine"],
+    });
+  });
 });

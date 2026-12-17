@@ -12,6 +12,7 @@ import type { RuntimeBusinessCallbacks } from "@ontomato/contracts/agent-runtime
 import { SessionEngines, type SessionEngineSandboxFactory } from "./session-engines";
 import { defaultEngineId, type HarnessRegistry } from "./adapters/registry";
 import type { HarnessPlugin, HarnessSession } from "./adapters/contract";
+import { EnginePluginManager, type EngineStartupSnapshot } from "./engine-plugins/manager";
 import { EngineTurn, toolDisplay, type TurnEvent } from "./engine-turn";
 import { mkdir, chmod, readFile, rm } from "node:fs/promises";
 import { CodeExecutor } from "./code";
@@ -150,6 +151,8 @@ export interface RuntimeOptions {
   eventBufferSize?: number;
   agentProviders?: AgentProvider[];
   engineRegistry: HarnessRegistry;
+  enginePluginStartupSnapshots?: ReadonlyMap<string, EngineStartupSnapshot>;
+  enginePluginArch?: string;
   openEngineSandbox: SessionEngineSandboxFactory;
   egressPolicy?: DeploymentEgressPolicy;
   egressProxyOptions?: SandboxEgressProxyOptions;
@@ -175,6 +178,7 @@ export class AgentRuntime {
   readonly egress: RuntimeEgressStore;
   readonly egressApprovals: EgressApprovalCoordinator;
   readonly egressProxy: SandboxEgressProxy;
+  readonly enginePlugins: EnginePluginManager;
   private readonly egressCaBundlePath: string;
   private readonly sessionEngines: SessionEngines;
   private active = new Map<string, Active>();
@@ -204,6 +208,13 @@ export class AgentRuntime {
       this.egress,
       this.egressApprovals,
       options.egressProxyOptions,
+    );
+    this.enginePlugins = new EnginePluginManager(
+      options.root,
+      this.store,
+      options.engineRegistry,
+      options.enginePluginStartupSnapshots,
+      options.enginePluginArch,
     );
     this.sessionEngines = new SessionEngines(
       this.store, options.root, this.gateway, options.engineRegistry,
@@ -258,7 +269,9 @@ export class AgentRuntime {
     runtimeLogging.initialize({ directory: process.env.AGENT_RUNTIME_LOG_DIR || path.join(this.options.root, "logs"), level: process.env.LOG_LEVEL });
     await this.store.initialize();
     await this.store.backfillToolDisplay((engine, name, args) =>
-      toolDisplay(this.options.engineRegistry.describe(engine), name, args),
+      this.options.engineRegistry.hasDescriber(engine)
+        ? toolDisplay(this.options.engineRegistry.describe(engine), name, args)
+        : { kind: "other" },
     );
     await this.models.initialize();
     runtimeLogging.attach(this.logs);

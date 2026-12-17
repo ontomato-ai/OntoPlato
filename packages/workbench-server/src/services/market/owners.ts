@@ -49,8 +49,8 @@ export interface MarketUninstallContext {
 
 /** Owners check native format, supported scope, dependencies, permissions, publication, and live references. */
 export interface MarketOwner {
-  /** Transactional owners commit the record with their writes. Other owners return their actual effects first. */
-  recording: "transactional" | "after-owner";
+  /** Transactional owners commit DB rows with their writes; disk owners persist on disk without DB rows; after-owner writes DB rows after apply. */
+  recording: "transactional" | "after-owner" | "disk";
   /** Optional deterministic instance ID for disk-backed plugins without a DB installation row. */
   instanceIdFor?(pack: MarketPackage): string;
   /** Canonical input target shape produced when another package binds to an installed instance of this owner. */

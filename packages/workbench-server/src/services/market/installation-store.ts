@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   marketInstallationSchema,
-  type MarketAccess, type MarketInstallation, type MarketInstallationsResponse, type MarketScope,
+  type MarketAccess, type MarketInstallation, type MarketInstallationsResponse, type MarketKind, type MarketScope,
 } from "@ontomato/contracts/market";
 import { postStorage } from "../../infrastructure/product-storage-client";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
@@ -58,7 +58,7 @@ export async function readMarketUpgradeInventory(credentials: AssistantCredentia
 }
 
 export interface MarketInstallationStore {
-  list(credentials: AssistantCredentials): Promise<MarketInstallationsResponse>;
+  list(credentials: AssistantCredentials, options?: { kind?: MarketKind }): Promise<MarketInstallationsResponse>;
   get(credentials: AssistantCredentials, instanceId: string): Promise<MarketInstallation>;
   save(credentials: AssistantCredentials, installation: MarketInstallation, replacing: boolean): Promise<MarketInstallation>;
   delete(credentials: AssistantCredentials, instanceId: string): Promise<void>;

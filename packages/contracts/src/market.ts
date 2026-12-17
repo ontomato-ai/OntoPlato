@@ -1,3 +1,4 @@
+import semver from "semver";
 import { z } from "zod";
 import type { PlatformErrorBody } from "./error-body";
 import { firstPublicationAccessSchema, firstPublicationOptionsSchema } from "./object-publication";
@@ -93,6 +94,26 @@ export const marketCatalogPlanRequestSchema = z.object({
 }).strict();
 
 const trimmedText = z.string().min(1).refine(value => value.trim() === value && value.length > 0);
+
+/** Return true iff `value` is a canonical SemVer version (`major.minor.patch[-pre][+build]`). */
+export function isCanonicalMarketSemver(value: string): boolean {
+  const parsed = semver.parse(value);
+  return parsed !== null && value === parsed.version + (parsed.build.length ? `+${parsed.build.join(".")}` : "");
+}
+
+/** Return true iff `value` is a non-empty trimmed valid SemVer range. */
+export function isValidMarketSemverRange(value: string): boolean {
+  return value.trim() === value && value.length > 0 && semver.validRange(value) !== null;
+}
+
+export const marketSemverSchema = z.string().refine(
+  isCanonicalMarketSemver,
+  "Expected a canonical SemVer version",
+);
+export const marketSemverRangeSchema = trimmedText.refine(
+  isValidMarketSemverRange,
+  "Expected a SemVer range",
+);
 export const marketBuiltinDeclarationSchema = z.object({
   id: marketIdSchema,
   handoff: trimmedText,
@@ -319,6 +340,7 @@ export const marketPluginPendingStatusSchema = z.enum([
 export const marketPluginRuntimeFactSchema = z.object({
   kind: z.enum(["identity-plugin", "data-adapter", "execution-engine-adapter"]),
   pluginId: name,
+  displayName: name.optional(),
   instanceId: z.string().uuid().optional(),
   marketId: marketIdSchema.optional(),
   runtimeStatus: marketPluginRuntimeStatusSchema,
@@ -340,6 +362,8 @@ export const marketPluginRuntimeFactSchema = z.object({
   diskDeclaredApiVersion: name.optional(),
   diskDeclaredApiVersions: z.array(name).optional(),
   diskMissingApiVersionHeader: z.boolean().optional(),
+  diskArchitectures: z.array(marketArchitectureSchema).optional(),
+  diskProblem: name.optional(),
   restartRequired: z.boolean(),
   restartService: marketPluginRestartServiceSchema.optional(),
   architectures: z.array(marketArchitectureSchema).optional(),
@@ -395,7 +419,7 @@ export const marketInstallationSchema = marketFactsSchema.extend({
   platformRange: name,
   checksum: name,
   sourceLevel: marketSourceLevelSchema,
-  acquisition: marketAcquisitionSchema,
+  acquisition: marketAcquisitionSchema.optional(),
   scope: marketScopeSchema,
   inputs: z.record(z.string(), marketInputTargetSchema.extend({
     inputType: name.optional(),
