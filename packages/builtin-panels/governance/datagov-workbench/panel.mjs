@@ -4,7 +4,6 @@ import { mountPanel, usePanelContext } from "@ontomato/sdk/panel";
 // The governance entry hosts the fused workbench and relays exactly four
 // messages to it. Everything else stays inside the frame: the platform session,
 // the domain, and the application admission never reach the embedded page.
-const GOVERNANCE_AGENT_ID = "2d8d0066-b9f4-578a-8799-ef10197f931f";
 
 await mountPanel({
   setup() {
@@ -29,35 +28,16 @@ await mountPanel({
       if (!frame.value) return;
       clearTimeout(timer);
       phase.value = "loading";
-      // 平台应用不绑定平台项目：项目由当前域决定，页面带 projectId 时优先，否则由后端解析。
+      // 平台应用不绑定平台项目：项目由当前域决定；缺失时先以 0 打开，由治理前端启动时换票解析并改写地址。
       const projectMatch = /\/project\/(\d+)(?:\/|\?|$)/.exec(location.href)
         || /[?&]projectId=(\d+)/.exec(location.href);
-      let resolvedProject = projectMatch ? projectMatch[1] : null;
-      let platformToken = null;
-      try {
-        const platformSession = window.localStorage.getItem("data_agent_token");
-        if (platformSession) {
-          const query = projectMatch ? `?projectId=${projectMatch[1]}` : "";
-          const response = await fetch(`/api/datagov-session${query}`, {
-            method: "POST",
-            headers: { tk: platformSession },
-          });
-          if (response.ok) {
-            const body = await response.json();
-            platformToken = body && typeof body.accessToken === "string" ? body.accessToken : null;
-            if (!resolvedProject && body && body.projectId) resolvedProject = String(body.projectId);
-          }
-        }
-      } catch {
-        // 换票失败时仍打开页面，由页面自身的登录提示暴露问题。
-      }
+      const resolvedProject = projectMatch && projectMatch[1] !== "0" ? projectMatch[1] : "";
       const template = String(frame.value.dataset.workbenchUrl || "");
-      const url = new URL(template.replace("{projectId}", resolvedProject || "1"), location.origin);
-      if (resolvedProject) url.searchParams.set("projectId", resolvedProject);
+      const url = new URL(template.replace("{projectId}", resolvedProject || "0"), location.origin);
+      url.searchParams.set("projectId", resolvedProject || "0");
       origin = url.origin;
       token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join("-");
       url.searchParams.set("datagovPreviewReady", token);
-      if (platformToken) url.searchParams.set("datagovSession", platformToken);
       frame.value.src = url.href;
       timer = setTimeout(() => { phase.value = "timeout"; }, 20000);
     }

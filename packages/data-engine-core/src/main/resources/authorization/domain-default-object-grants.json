@@ -138,6 +138,7 @@
         "home/home",
         "home/home-object-detail-body",
         "agents/agents",
+        "app-datagov-workbench/datagov-workbench-main",
         "dashboards/dashboards-main",
         "schedules/schedules-tasks"
       ]
