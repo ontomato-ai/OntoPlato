@@ -174,7 +174,7 @@ public class MarketDataAdapterController {
             totalBytes += bytes.length;
             if (totalBytes > MarketPluginDirectory.MAX_PACKAGE_BYTES) {
                 throw new PlatformRefusalException(HttpStatus.PAYLOAD_TOO_LARGE, "UPLOAD_TOO_LARGE",
-                        "Data adapter upload exceeds the 256 MiB market package limit.");
+                        "Data adapter upload exceeds the 512 MiB market package limit.");
             }
             if (files.put(path, bytes) != null) {
                 throw new PlatformRefusalException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",

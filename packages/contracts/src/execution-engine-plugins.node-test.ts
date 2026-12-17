@@ -4,6 +4,7 @@ import {
   ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES,
   ENGINE_PLUGIN_DECLARATION_PATH,
   ENGINE_PLUGIN_ENTRY_PATH,
+  ENGINE_PLUGIN_MAX_EXTRACTED_BYTES,
   ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
   ENGINE_PLUGIN_SANDBOX_DIR,
   EXECUTION_ENGINE_ADAPTER_API_VERSION,
@@ -23,6 +24,7 @@ import {
 } from "./execution-engine-plugins";
 import {
   MARKET_PACKAGE_BYTE_LIMIT,
+  MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT,
   isCanonicalMarketSemver,
   isValidMarketSemverRange,
   marketInstallationSchema,
@@ -40,7 +42,11 @@ test("exports slim constants and exactly five internal management endpoints", ()
   assert.equal(ENGINE_PLUGIN_DECLARATION_PATH, "payload/adapter.json");
   assert.equal(ENGINE_PLUGIN_ENTRY_PATH, "payload/index.mjs");
   assert.equal(ENGINE_PLUGIN_SANDBOX_DIR, "/opt/ontoplato-engine");
+  assert.equal(MARKET_PACKAGE_BYTE_LIMIT, 512 * 1024 * 1024);
+  assert.equal(MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT, 768 * 1024 * 1024);
   assert.equal(ENGINE_PLUGIN_MAX_PACKAGE_BYTES, MARKET_PACKAGE_BYTE_LIMIT);
+  assert.equal(ENGINE_PLUGIN_MAX_EXTRACTED_BYTES, MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT);
+  assert.ok(ENGINE_PLUGIN_MAX_EXTRACTED_BYTES > ENGINE_PLUGIN_MAX_PACKAGE_BYTES);
   assert.deepEqual(Object.keys(RUNTIME_ENGINE_PLUGIN_PATHS).sort(), [
     "preflight",
     "runtime",

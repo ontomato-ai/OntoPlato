@@ -3,7 +3,7 @@ import type { MarketSourceReasonCode } from "@ontomato/contracts/market";
 import { ZodError } from "zod";
 import { HttpError } from "../../utils/errors";
 import {
-  MARKET_PACKAGE_BYTE_LIMIT, MarketPackageError, parseMarketIndex, verifyMarketArtifact,
+  MARKET_PACKAGE_BYTE_LIMIT, MarketPackageError, parseMarketIndex, verifyMarketArtifactAsync,
   type MarketIndex, type MarketIndexVersion, type MarketPackage, type MarketSource,
 } from "./manifest";
 import { marketText } from "./text";
@@ -13,7 +13,7 @@ export const DEFAULT_PUBLIC_ARTIFACT_BASE_URL = "https://github.com/ontomato-ai/
 
 const INDEX_BYTE_LIMIT = 16 * 1024 * 1024;
 const DEFAULT_INDEX_TIMEOUT_MS = 15_000;
-const DEFAULT_ARTIFACT_TIMEOUT_MS = 60_000;
+const DEFAULT_ARTIFACT_TIMEOUT_MS = 300_000;
 const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -291,7 +291,7 @@ export async function fetchMarketArtifact(
     throw new HttpError(502, sourceReasonText(locale, reasonCode), "MARKET_SOURCE_UNAVAILABLE");
   }
   try {
-    return { package: verifyMarketArtifact(bytes, source, id, release), bytes };
+    return { package: await verifyMarketArtifactAsync(bytes, source, id, release), bytes };
   } catch (error) {
     if (error instanceof MarketPackageError) {
       throw new HttpError(502, marketText(locale, "artifactVerificationFailed", { id, version: release.version }), "MARKET_ARTIFACT_INVALID");

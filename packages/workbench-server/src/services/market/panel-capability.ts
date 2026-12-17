@@ -13,7 +13,9 @@ import {
   panelOwnerReceiptSchema,
   type SinglePanelOperationOutcome,
 } from "@ontomato/contracts/panel-agent";
-import { PANEL_UPLOAD_MAX_FILES, type PanelFileInput, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
+import {
+  PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, type PanelFileInput, type PanelUploadDeclaration,
+} from "@ontomato/contracts/panel-upload";
 import { installedApplicationId } from "../app-builder/market-owner";
 import { exportMarketApplication, previewMarketApplicationExport } from "../app-builder/market-export";
 import { selectedTargetSchema } from "../product-panels/local-operations";
@@ -49,7 +51,7 @@ import {
 const packages: PanelUploadDeclaration = {
   input: "/packages",
   accept: [{ mime: "application/zip", extension: ".zip" }],
-  maxBytes: MARKET_PACKAGE_BYTE_LIMIT,
+  maxBytes: Math.min(MARKET_PACKAGE_BYTE_LIMIT, PANEL_UPLOAD_MAX_BYTES),
   maxFiles: PANEL_UPLOAD_MAX_FILES,
   group: "market-packages",
 };

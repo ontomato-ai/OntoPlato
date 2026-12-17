@@ -21,7 +21,7 @@
 | `identity-plugin` | 身份插件 | 部署：**超管控制台 → 市场** | `market.json` 加 `payload.zip` 或 `payload/` | 包标识的名称段就是插件 ID；`provides` 只能写 `password`、`redirect`、`directory` 或插件 ID；不能声明 `inputs`；插件 JAR 的接口版本清单头与目标版本一致，SPI 恰好声明一个实现类 |
 | `data-adapter` | 数据适配器插件 | 部署：**超管控制台 → 市场** | `market.json` 加 `payload.zip` 或 `payload/` | 包标识的名称段就是插件子目录名；`provides` 至少写一个适配器类型，JAR 声明了 `OntoPlato-Adapter-Types` 时两者必须一致；不能声明 `inputs`；接口版本清单头与目标版本一致 |
 
-单个市场包 ZIP 及其解压后的内容各不超过 256 MiB。
+单个市场包 ZIP 不超过 512 MiB，解压后的内容总大小不超过 768 MiB（在业务域应用广场面板中从文件上传受通用面板上传上限约束，合计不超过 256 MiB）。
 
 ## 统一清单的字段
 

@@ -68,7 +68,8 @@ export function inspectExecutionEnginePackage(
   if (!declarationBytes) {
     throw new MarketPackageError(`Missing required ${ENGINE_PLUGIN_DECLARATION_PATH} in execution engine package`);
   }
-  if (declarationBytes.byteLength > ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES) {
+  const declarationSize = pack.fileSizes?.get(ENGINE_PLUGIN_DECLARATION_PATH) ?? declarationBytes.byteLength;
+  if (declarationSize > ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES) {
     throw new MarketPackageError(
       `${ENGINE_PLUGIN_DECLARATION_PATH} exceeds the ${ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES}-byte limit`,
     );

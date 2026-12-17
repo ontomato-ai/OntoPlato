@@ -41,7 +41,7 @@ import org.springframework.http.HttpStatus;
 @Slf4j
 public final class MarketPluginDirectory {
     public static final String MARKET_MANIFEST_NAME = "ontoplato-market.json";
-    public static final long MAX_PACKAGE_BYTES = 256L * 1024L * 1024L;
+    public static final long MAX_PACKAGE_BYTES = 512L * 1024L * 1024L;
     private static final Pattern IDENTITY_ID = Pattern.compile(IdentityPluginConfig.ID_PATTERN);
     private static final Pattern ADAPTER_DIR = Pattern.compile("[a-z0-9][a-z0-9._-]{0,62}");
     private static final Pattern MARKET_SLUG = Pattern.compile("[a-z0-9]+(?:[-_.][a-z0-9]+)*");
@@ -456,7 +456,7 @@ public final class MarketPluginDirectory {
         }
         if (totalBytes > MAX_PACKAGE_BYTES) {
             issues.add(new PluginIssue("UPLOAD_TOO_LARGE",
-                    "Plugin package exceeds the 256 MiB market package limit.", pluginId, null));
+                    "Plugin package exceeds the 512 MiB market package limit.", pluginId, null));
             return false;
         }
         if (!issues.isEmpty()) return false;

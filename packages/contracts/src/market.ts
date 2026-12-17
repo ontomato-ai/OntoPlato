@@ -5,7 +5,8 @@ import { firstPublicationAccessSchema, firstPublicationOptionsSchema } from "./o
 
 export const MARKET = "platform:Market";
 export const MARKET_MANIFEST_NAME = "ontoplato-market.json";
-export const MARKET_PACKAGE_BYTE_LIMIT = 256 * 1024 * 1024;
+export const MARKET_PACKAGE_BYTE_LIMIT = 512 * 1024 * 1024;
+export const MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT = 768 * 1024 * 1024;
 export const MARKET_OPERATIONS = {
   apply: "market.apply",
   applySource: "market.applySource",

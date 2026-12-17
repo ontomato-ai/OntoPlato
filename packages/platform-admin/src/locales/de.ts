@@ -371,7 +371,7 @@ export default {
       "currentVersion": "{name} ist aktuell auf Version {version}",
       "downloadOfflineBundle": "Offline-Bundle herunterladen",
       "fileInstallTitle": "Aus Dateien installieren",
-      "fileLimitHint": "Wählen Sie 1–16 Marktplatz-ZIP-Dateien oder eine Offline-Bundle-ZIP-Datei.",
+      "fileLimitHint": "Wählen Sie 1–16 Marktplatz-ZIP-Dateien oder eine Offline-Bundle-ZIP-Datei (insgesamt bis zu 512 MiB; pro Paket entpackt bis zu 768 MiB).",
       "fileUpgradeTitle": "Aus Dateien aktualisieren",
       "impacts": "Auswirkungen",
       "install": "Installieren",

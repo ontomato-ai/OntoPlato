@@ -561,7 +561,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     });
   });
 
-  it("enforces offline bundle boundaries (max 16 files and 256 MiB total at the single response boundary) and reports cross-scope prerequisites", async () => {
+  it("enforces offline bundle boundaries (max 16 files and 512 MiB total at the single response boundary) and reports cross-scope prerequisites", async () => {
     const depInputs = Array.from({ length: 16 }, (_, index) => ({
       type: "package", key: `dep-${index}`, title: `Dep ${index}`, required: true,
       id: index === 0 ? "example:component-package:dep-0" : `example:skill:dep-${index}`, versionRange: "^1.0.0",
@@ -595,7 +595,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       message: expect.stringContaining("17"),
     });
 
-    // Exceeding 256 MiB via remaining budget reports the total bundle limit in error details.
+    // Exceeding 512 MiB via remaining budget reports the total bundle limit in error details.
     const depOne = buildArtifact({ id: "example:skill:dep-one", kind: "skill", version: "1.0.0", source: "public" });
     const appWithDep = buildArtifact({
       id: "example:application:big", kind: "application", version: "1.0.0", source: "public",

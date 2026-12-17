@@ -22,12 +22,13 @@ import { marketCatalogMessages } from "../../../i18n/locales/market-catalog";
 import { HttpError } from "../../../utils/errors";
 import { diskPluginInstanceId } from "../disk-plugin-id";
 import {
+  DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS,
+  DEFAULT_EXECUTION_ENGINE_TRANSFER_TIMEOUT_MS,
   executionEngineMarketOwner,
   readDeploymentPluginRuntimes,
   readExecutionEngineDiskAndRuntime,
   setExecutionEngineRuntimeTimeoutMsForTest,
   synthesizeDiskExecutionEngineInstallation,
-  DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS,
 } from "../execution-engine-owner";
 import { EXECUTION_ENGINE_API_VERSION, inspectExecutionEnginePackage } from "../execution-engine-package";
 import { MarketInstaller } from "../installer";
@@ -36,9 +37,11 @@ import {
   createMarketPackage,
   readMarketArchiveWithModes,
   readMarketPackage,
+  readMarketPackageAsync,
   type MarketIndex,
 } from "../manifest";
 import { stageMarketSource } from "../publishing";
+import { marketArchives, marketArchivesAsync } from "../use-cases";
 
 const mocks = vi.hoisted(() => ({
   postStorage: vi.fn(),
@@ -162,7 +165,7 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     return url;
   }
 
-  it("validates execution-engine-adapter archives strictly offline without executing payload scripts", () => {
+  it("validates execution-engine-adapter archives strictly offline without executing payload scripts", async () => {
     const valid = buildEngineMarketZip({
       architectures: ["amd64", "arm64"],
       extraFiles: { "payload/bin/runner": { bytes: Buffer.from("#!/bin/sh\n"), executable: true } },
@@ -228,7 +231,7 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     });
     expect(() => inspectExecutionEnginePackage(oversizedPack.pack)).toThrow(/exceeds the .*byte limit/);
 
-    // Accept valid ontoplato-market.json larger than 1 MiB (parity with agent-runtime zip.ts 256 MiB package cap)
+    // Accept valid ontoplato-market.json larger than 1 MiB (parity with agent-runtime zip.ts 768 MiB extracted cap)
     const largeManifestBytes = createMarketPackage(
       new Map<string, Uint8Array>([
         [ENGINE_PLUGIN_DECLARATION_PATH, Buffer.from(JSON.stringify({
@@ -253,6 +256,78 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     );
     const largeManifestPack = readMarketPackage(largeManifestBytes);
     expect(inspectExecutionEnginePackage(largeManifestPack).engineId).toBe("large-manifest");
+
+    // Large binaries (> 1 MiB) in execution-engine-adapter packages are checksum-verified without retaining full
+    // decompressed buffers in pack.files, while preserving archiveBytes and small metadata files.
+    const largeBinary = Buffer.alloc(1024 * 1024 + 4096, 0x7f);
+    const largeBinaryBytes = createMarketPackage(
+      new Map<string, Uint8Array>([
+        [ENGINE_PLUGIN_DECLARATION_PATH, Buffer.from(JSON.stringify({
+          apiVersion: EXECUTION_ENGINE_ADAPTER_API_VERSION,
+          engineId: "big-binary-engine",
+          displayName: "Big Binary Engine",
+          architectures: ["amd64", "arm64"],
+        }))],
+        [ENGINE_PLUGIN_ENTRY_PATH, Buffer.from("export default () => ({});\n")],
+        ["payload/bin/engine", largeBinary],
+      ]),
+      {
+        id: "example:execution-engine-adapter:big-binary-engine",
+        kind: "execution-engine-adapter",
+        version: "1.0.0",
+        platformRange: "^5.0.0",
+        title: "Big Binary Engine",
+        description: "Verifies low-memory execution engine reading",
+        provides: ["big-binary-engine"],
+        inputs: [],
+        maintainer,
+      },
+      "public",
+      "",
+      new Set(["payload/bin/engine"]),
+    );
+    const largeBinaryPack = readMarketPackage(largeBinaryBytes);
+    expect(largeBinaryPack.archiveBytes).toBe(largeBinaryBytes);
+    expect(largeBinaryPack.files.get("payload/bin/engine")?.byteLength).toBe(0);
+    expect(largeBinaryPack.fileSizes?.get("payload/bin/engine")).toBe(largeBinary.byteLength);
+    expect(largeBinaryPack.files.get(ENGINE_PLUGIN_DECLARATION_PATH)?.byteLength).toBeGreaterThan(0);
+    expect(largeBinaryPack.files.get(ENGINE_PLUGIN_ENTRY_PATH)?.byteLength).toBeGreaterThan(0);
+    expect(inspectExecutionEnginePackage(largeBinaryPack)).toMatchObject({
+      engineId: "big-binary-engine",
+      files: ["payload/adapter.json", "payload/bin/engine", "payload/index.mjs"],
+    });
+
+    // Both direct upload and outer offline bundle upload preserve low-memory reading through marketArchives() & marketArchivesAsync().
+    const [directPack] = marketArchives([largeBinaryBytes]);
+    expect(directPack!.files.get("payload/bin/engine")?.byteLength).toBe(0);
+    expect(directPack!.archiveBytes).toBe(largeBinaryBytes);
+    const [directAsyncPack] = await marketArchivesAsync([largeBinaryBytes]);
+    expect(directAsyncPack!.files.get("payload/bin/engine")?.byteLength).toBe(0);
+    expect(directAsyncPack!.fileSizes?.get("payload/bin/engine")).toBe(largeBinary.byteLength);
+    expect(directAsyncPack!.archiveBytes).toBe(largeBinaryBytes);
+    expect(inspectExecutionEnginePackage(directAsyncPack!).engineId).toBe("big-binary-engine");
+
+    const outerBundle = new AdmZip();
+    outerBundle.addFile("01-big-binary-engine-1.0.0.zip", largeBinaryBytes);
+    const outerBundleBytes = outerBundle.toBuffer();
+    const [bundledPack] = marketArchives([outerBundleBytes]);
+    expect(bundledPack!.files.get("payload/bin/engine")?.byteLength).toBe(0);
+    expect(bundledPack!.archiveBytes?.byteLength).toBe(largeBinaryBytes.byteLength);
+    const [bundledAsyncPack] = await marketArchivesAsync([outerBundleBytes]);
+    expect(bundledAsyncPack!.files.get("payload/bin/engine")?.byteLength).toBe(0);
+    expect(bundledAsyncPack!.archiveBytes?.byteLength).toBe(largeBinaryBytes.byteLength);
+
+    // Tampering a single byte inside a > 1 MiB binary must still be rejected by payload checksum verification (sync & async).
+    const tamperedZip = new AdmZip(largeBinaryBytes);
+    const tamperedBinary = Buffer.from(largeBinary);
+    tamperedBinary[tamperedBinary.byteLength - 1] = 0x00;
+    tamperedZip.updateFile("payload/bin/engine", tamperedBinary);
+    const tamperedBytes = tamperedZip.toBuffer();
+    expect(() => readMarketPackage(tamperedBytes)).toThrow(/checksum/u);
+    await expect(readMarketPackageAsync(tamperedBytes)).rejects.toThrow(/checksum/u);
+
+    expect(DEFAULT_EXECUTION_ENGINE_TRANSFER_TIMEOUT_MS).toBe(300_000);
+    expect(DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS).toBe(10_000);
 
     // Reject symlink ZIP entry via readMarketArchiveWithModes
     const symlinkZip = new AdmZip();

@@ -268,7 +268,7 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
         throw new RuntimeError(
           413,
           "ENGINE_PLUGIN_TOO_LARGE",
-          "Execution engine plugin package exceeds the 256 MiB size limit",
+          `Execution engine plugin package exceeds the ${Math.round(ENGINE_PLUGIN_MAX_PACKAGE_BYTES / (1024 * 1024))} MiB size limit`,
         );
       }
     }
@@ -292,7 +292,7 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
           throw new RuntimeError(
             413,
             "ENGINE_PLUGIN_TOO_LARGE",
-            "Execution engine plugin package exceeds the 256 MiB size limit",
+            `Execution engine plugin package exceeds the ${Math.round(ENGINE_PLUGIN_MAX_PACKAGE_BYTES / (1024 * 1024))} MiB size limit`,
           );
         }
         if (!writer.write(chunk)) {

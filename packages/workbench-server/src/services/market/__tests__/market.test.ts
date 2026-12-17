@@ -6,8 +6,9 @@ import { MarketInstaller } from "../installer";
 import type { MarketOwner } from "../owners";
 import { resolveMarketDependencies, type MarketRequirement } from "../dependencies";
 import {
-  createMarketPackage, hasMarketManifest, hasTopLevelMarketManifest, marketPayloadChecksum,
-  parseMarketManifest, readMarketPackage, supportsMarketPlatform,
+  createMarketPackage, hasMarketManifest, hasTopLevelMarketManifest, MARKET_PACKAGE_BYTE_LIMIT,
+  MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT, marketPayloadChecksum, parseMarketManifest, readMarketArchiveWithModes,
+  readMarketPackage, readMarketPackageAsync, supportsMarketPlatform,
 } from "../manifest";
 import { marketArchives, marketInstaller, prepareMarketForm, resolveMarketRootCandidates } from "../use-cases";
 
@@ -58,6 +59,54 @@ describe("market manifest", () => {
     };
     expect(readMarketPackage(archive(data)).files.get("SKILL.md")).toEqual(skill);
     expect(() => readMarketPackage(archive(Buffer.from([0x01, 0x03])))).toThrow(/checksum/u);
+  });
+
+  it("enforces compressed package limit (512 MiB) and extracted limit (768 MiB) independently", async () => {
+    expect(MARKET_PACKAGE_BYTE_LIMIT).toBe(512 * 1024 * 1024);
+    expect(MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT).toBe(768 * 1024 * 1024);
+
+    // Highly compressible 64 KiB payload compresses to a few hundred bytes.
+    const compressible = Buffer.alloc(64 * 1024, 0x61);
+    const bytes = createMarketPackage(
+      new Map<string, Uint8Array>([
+        ["SKILL.md", Buffer.from("---\nname: big\ndescription: Big\n---\n")],
+        ["assets/blob.bin", compressible],
+      ]),
+      {
+        id: "example:skill:big",
+        kind: "skill",
+        version: "1.0.0",
+        platformRange: "^5.0.0",
+        title: "Big Skill",
+        description: "Test independent ZIP limits",
+        provides: ["big"],
+        inputs: [],
+        maintainer: { name: "Example", contact: "https://example.com/contact" },
+      },
+      "public",
+    );
+    expect(bytes.byteLength).toBeLessThan(8 * 1024);
+
+    // Succeeds when compressed <= maxPackageBytes (16 KiB) and extracted (~65 KiB) > maxPackageBytes but <= maxExtractedBytes (128 KiB).
+    const parsed = readMarketPackage(bytes, { maxPackageBytes: 16 * 1024, maxExtractedBytes: 128 * 1024 });
+    expect(parsed.files.get("assets/blob.bin")?.byteLength).toBe(64 * 1024);
+    const parsedAsync = await readMarketPackageAsync(bytes, { maxPackageBytes: 16 * 1024, maxExtractedBytes: 128 * 1024 });
+    expect(parsedAsync.files.get("assets/blob.bin")?.byteLength).toBe(64 * 1024);
+    expect(readMarketArchiveWithModes(bytes, { maxPackageBytes: 16 * 1024, maxExtractedBytes: 128 * 1024 }).files.size).toBe(3);
+
+    // Rejects when extracted size exceeds maxExtractedBytes even though compressed size fits maxPackageBytes.
+    expect(() => readMarketPackage(bytes, { maxPackageBytes: 16 * 1024, maxExtractedBytes: 32 * 1024 }))
+      .toThrow(/Expanded market ZIP exceeds the size limit/u);
+    await expect(readMarketPackageAsync(bytes, { maxPackageBytes: 16 * 1024, maxExtractedBytes: 32 * 1024 }))
+      .rejects.toThrow(/Expanded market ZIP exceeds the size limit/u);
+    expect(() => readMarketArchiveWithModes(bytes, { maxPackageBytes: 16 * 1024, maxExtractedBytes: 32 * 1024 }))
+      .toThrow(/Expanded market ZIP exceeds the size limit/u);
+
+    // Rejects when compressed size exceeds maxPackageBytes even though extracted size fits maxExtractedBytes.
+    expect(() => readMarketPackage(bytes, { maxPackageBytes: bytes.byteLength - 1, maxExtractedBytes: 128 * 1024 }))
+      .toThrow(/Market ZIP exceeds the size limit/u);
+    await expect(readMarketPackageAsync(bytes, { maxPackageBytes: bytes.byteLength - 1, maxExtractedBytes: 128 * 1024 }))
+      .rejects.toThrow(/Market ZIP exceeds the size limit/u);
   });
 });
 

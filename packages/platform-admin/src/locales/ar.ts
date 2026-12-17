@@ -371,7 +371,7 @@ export default {
       "currentVersion": "الإصدار الحالي من {name} هو {version}",
       "downloadOfflineBundle": "تنزيل الحزمة دون اتصال",
       "fileInstallTitle": "التثبيت من ملفات",
-      "fileLimitHint": "اختر من 1 إلى 16 ملف ZIP سوق أو ملف ZIP واحد لحزمة دون اتصال.",
+      "fileLimitHint": "اختر من 1 إلى 16 ملف ZIP سوق أو ملف ZIP واحد لحزمة دون اتصال (بإجمالي لا يتجاوز 512 MiB، وبحد أقصى 768 MiB بعد فك الضغط لكل حزمة).",
       "fileUpgradeTitle": "الترقية من ملفات",
       "impacts": "التأثيرات",
       "install": "تثبيت",

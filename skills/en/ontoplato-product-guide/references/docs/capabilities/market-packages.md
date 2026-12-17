@@ -21,7 +21,7 @@ A market package is a ZIP that keeps the work's original format and adds a unifi
 | `identity-plugin` | Identity plugin | Deployment: **Super Admin Console → Market** | `market.json` plus `payload.zip` or `payload/` | The name segment of the package ID is the plugin ID; `provides` may list only `password`, `redirect`, `directory`, or the plugin ID; no `inputs`; the plugin JAR's API version manifest header matches the target version and its SPI declares exactly one implementation class |
 | `data-adapter` | Data adapter plugin | Deployment: **Super Admin Console → Market** | `market.json` plus `payload.zip` or `payload/` | The name segment of the package ID is the plugin subdirectory name; `provides` lists at least one adapter type and must equal `OntoPlato-Adapter-Types` when the JAR declares it; no `inputs`; the API version manifest header matches the target version |
 
-A single market package ZIP and its expanded content may each be at most 256 MiB.
+A single market package ZIP may be at most 512 MiB, and its expanded content may be at most 768 MiB (file uploads in the domain Application gallery panel remain capped at 256 MiB total by the shared panel upload limit).
 
 ## Unified manifest fields
 
