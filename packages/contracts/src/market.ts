@@ -319,6 +319,7 @@ export const marketPluginPendingStatusSchema = z.enum([
 export const marketPluginRuntimeFactSchema = z.object({
   kind: z.enum(["identity-plugin", "data-adapter", "execution-engine-adapter"]),
   pluginId: name,
+  displayName: name.optional(),
   instanceId: z.string().uuid().optional(),
   marketId: marketIdSchema.optional(),
   runtimeStatus: marketPluginRuntimeStatusSchema,
@@ -340,6 +341,7 @@ export const marketPluginRuntimeFactSchema = z.object({
   diskDeclaredApiVersion: name.optional(),
   diskDeclaredApiVersions: z.array(name).optional(),
   diskMissingApiVersionHeader: z.boolean().optional(),
+  diskArchitectures: z.array(marketArchitectureSchema).optional(),
   restartRequired: z.boolean(),
   restartService: marketPluginRestartServiceSchema.optional(),
   architectures: z.array(marketArchitectureSchema).optional(),

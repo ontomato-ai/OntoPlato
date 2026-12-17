@@ -1,0 +1,249 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  ENGINE_PLUGIN_DECLARATION_PATH,
+  ENGINE_PLUGIN_ENTRY_PATH,
+  ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
+  ENGINE_PLUGIN_SANDBOX_DIR,
+  RUNTIME_ENGINE_PLUGIN_PATHS,
+  enginePluginPreflightResultSchema,
+  enginePluginRuntimeReportSchema,
+  enginePluginSlotSchema,
+  enginePluginStageResultSchema,
+  enginePluginTransferQuerySchema,
+  enginePluginUninstallPreflightRequestSchema,
+  enginePluginUninstallPreflightResultSchema,
+  enginePluginUninstallRequestSchema,
+  enginePluginUninstallResultSchema,
+  executionEngineAdapterDeclarationSchema,
+  executionEngineIdSchema,
+  resolveRuntimeArchitecture,
+} from "./execution-engine-plugins";
+import { MARKET_PACKAGE_BYTE_LIMIT, marketPluginRuntimeFactSchema } from "./market";
+
+const SAMPLE_CHECKSUM = `sha256:${"a".repeat(64)}`;
+const SAMPLE_MARKET_ID = "acme:execution-engine-adapter:kimi-cli";
+const SAMPLE_TIMESTAMP = "2026-12-17T10:00:00.000Z";
+
+test("exports slim constants and exactly five internal management endpoints", () => {
+  assert.equal(ENGINE_PLUGIN_DECLARATION_PATH, "payload/adapter.json");
+  assert.equal(ENGINE_PLUGIN_ENTRY_PATH, "payload/index.mjs");
+  assert.equal(ENGINE_PLUGIN_SANDBOX_DIR, "/opt/ontoplato-engine");
+  assert.equal(ENGINE_PLUGIN_MAX_PACKAGE_BYTES, MARKET_PACKAGE_BYTE_LIMIT);
+  assert.deepEqual(Object.keys(RUNTIME_ENGINE_PLUGIN_PATHS).sort(), [
+    "preflight",
+    "runtime",
+    "stage",
+    "uninstall",
+    "uninstallPreflight",
+  ]);
+  assert.deepEqual(RUNTIME_ENGINE_PLUGIN_PATHS, {
+    runtime: "/v1/engine-plugins/runtime",
+    preflight: "/v1/engine-plugins/preflight",
+    stage: "/v1/engine-plugins/stage",
+    uninstallPreflight: "/v1/engine-plugins/uninstall-preflight",
+    uninstall: "/v1/engine-plugins/uninstall",
+  });
+});
+
+test("resolveRuntimeArchitecture normalizes x64/amd64 and arm64/aarch64 and rejects others", () => {
+  assert.equal(resolveRuntimeArchitecture("x64"), "amd64");
+  assert.equal(resolveRuntimeArchitecture("amd64"), "amd64");
+  assert.equal(resolveRuntimeArchitecture("AMD64"), "amd64");
+  assert.equal(resolveRuntimeArchitecture("arm64"), "arm64");
+  assert.equal(resolveRuntimeArchitecture("aarch64"), "arm64");
+  assert.equal(resolveRuntimeArchitecture("ia32"), null);
+  assert.equal(resolveRuntimeArchitecture("riscv64"), null);
+});
+
+test("executionEngineIdSchema and adapter declaration validate strictly", () => {
+  assert.equal(executionEngineIdSchema.parse("kimi-cli"), "kimi-cli");
+  assert.equal(executionEngineIdSchema.parse("a"), "a");
+  assert.throws(() => executionEngineIdSchema.parse(""));
+  assert.throws(() => executionEngineIdSchema.parse("-leading-dash"));
+  assert.throws(() => executionEngineIdSchema.parse("UpperCase"));
+  assert.throws(() => executionEngineIdSchema.parse("has.dot"));
+  assert.throws(() => executionEngineIdSchema.parse("has_underscore"));
+  assert.throws(() => executionEngineIdSchema.parse("a".repeat(64)));
+
+  const parsed = executionEngineAdapterDeclarationSchema.parse({
+    apiVersion: 1,
+    engineId: "kimi-cli",
+    displayName: "Kimi CLI",
+    architectures: ["amd64", "arm64"],
+  });
+  assert.equal(parsed.engineId, "kimi-cli");
+
+  assert.throws(() =>
+    executionEngineAdapterDeclarationSchema.parse({
+      apiVersion: 1,
+      engineId: "kimi-cli",
+      displayName: "Kimi CLI",
+      architectures: ["amd64", "amd64"],
+    }),
+  );
+  assert.throws(() =>
+    executionEngineAdapterDeclarationSchema.parse({
+      apiVersion: 1,
+      engineId: "kimi-cli",
+      displayName: " Kimi CLI ",
+    }),
+  );
+  assert.throws(() =>
+    executionEngineAdapterDeclarationSchema.parse({
+      apiVersion: 1,
+      engineId: "kimi-cli",
+      displayName: "Kimi CLI",
+      extraField: true,
+    }),
+  );
+});
+
+test("slot, runtime report, transfer, preflight, stage, and uninstall schemas round-trip cleanly", () => {
+  const versionRecord = {
+    revisionId: "rev-20261217-1",
+    marketId: SAMPLE_MARKET_ID,
+    version: "1.2.0",
+    platformRange: ">=5.0.0 <6.0.0",
+    sourceLevel: "public" as const,
+    checksum: SAMPLE_CHECKSUM,
+    title: "Kimi CLI Adapter",
+    apiVersion: 1,
+    displayName: "Kimi CLI",
+    architectures: ["amd64" as const],
+    stagedAt: SAMPLE_TIMESTAMP,
+  };
+
+  const slot = enginePluginSlotSchema.parse({
+    engineId: "kimi-cli",
+    active: versionRecord,
+    next: null,
+    pendingRemove: false,
+  });
+  assert.equal(slot.active?.marketId, SAMPLE_MARKET_ID);
+
+  const report = enginePluginRuntimeReportSchema.parse({
+    expectedApiVersion: 1,
+    runtimeArchitecture: "arm64",
+    builtInEngines: ["claude-code", "codex", "dsh", "opencode", "pi"],
+    plugins: [
+      {
+        kind: "execution-engine-adapter",
+        engineId: "kimi-cli",
+        displayName: "Kimi CLI",
+        runtimeStatus: "loaded",
+        loadedMarketId: SAMPLE_MARKET_ID,
+        loadedVersion: "1.2.0",
+        loadedChecksum: SAMPLE_CHECKSUM,
+        declaredApiVersion: "1",
+        expectedApiVersion: 1,
+        architectures: ["arm64"],
+        pendingStatus: "active",
+        diskPresent: true,
+        diskMarketId: SAMPLE_MARKET_ID,
+        diskVersion: "1.2.0",
+        diskPlatformRange: ">=5.0.0 <6.0.0",
+        diskSourceLevel: "public",
+        diskChecksum: SAMPLE_CHECKSUM,
+        diskTitle: "Kimi CLI Adapter",
+        diskDeclaredApiVersion: "1",
+        diskArchitectures: ["arm64"],
+        restartRequired: false,
+        restartService: "agent-runtime",
+      },
+    ],
+  });
+  assert.equal(report.plugins.length, 1);
+
+  assert.deepEqual(enginePluginTransferQuerySchema.parse({}), { operation: "install" });
+  const query = enginePluginTransferQuerySchema.parse({
+    operation: "upgrade",
+    expectedMarketId: SAMPLE_MARKET_ID,
+    expectedVersion: "1.3.0",
+    expectedChecksum: SAMPLE_CHECKSUM,
+    expectedEngineId: "kimi-cli",
+  });
+  assert.equal(query.operation, "upgrade");
+
+  const preflight = enginePluginPreflightResultSchema.parse({
+    engineId: "kimi-cli",
+    displayName: "Kimi CLI",
+    marketId: SAMPLE_MARKET_ID,
+    version: "1.3.0",
+    platformRange: ">=5.0.0 <6.0.0",
+    sourceLevel: "public",
+    checksum: SAMPLE_CHECKSUM,
+    title: "Kimi CLI Adapter",
+    declaredApiVersion: 1,
+    expectedApiVersion: 1,
+    architectures: ["arm64"],
+    runtimeArchitecture: "arm64",
+    issues: [],
+    impacts: [{ code: "ENGINE_PLUGIN_RESTART_REQUIRED", message: "Restart agent-runtime." }],
+  });
+  assert.equal(preflight.declaredApiVersion, 1);
+
+  const stage = enginePluginStageResultSchema.parse({
+    engineId: "kimi-cli",
+    displayName: "Kimi CLI",
+    marketId: SAMPLE_MARKET_ID,
+    version: "1.3.0",
+    checksum: SAMPLE_CHECKSUM,
+    slot,
+    pendingStatus: "pending_replace",
+    restartRequired: true,
+    restartService: "agent-runtime",
+  });
+  assert.equal(stage.restartRequired, true);
+
+  const uninstallPreflightReq = enginePluginUninstallPreflightRequestSchema.parse({
+    engineId: "kimi-cli",
+    expectedMarketId: SAMPLE_MARKET_ID,
+  });
+  assert.equal(uninstallPreflightReq.expectedMarketId, SAMPLE_MARKET_ID);
+  assert.equal(
+    enginePluginUninstallPreflightResultSchema.parse({
+      engineId: "kimi-cli",
+      blockingRunCount: 0,
+      historicalSessionCount: 3,
+      issues: [],
+      impacts: [],
+    }).historicalSessionCount,
+    3,
+  );
+
+  assert.equal(
+    enginePluginUninstallRequestSchema.parse({ engineId: "kimi-cli" }).engineId,
+    "kimi-cli",
+  );
+  assert.equal(
+    enginePluginUninstallResultSchema.parse({
+      engineId: "kimi-cli",
+      slot: null,
+      pendingStatus: null,
+      restartRequired: false,
+      restartService: "agent-runtime",
+    }).pendingStatus,
+    null,
+  );
+
+  // Verify marketPluginRuntimeFactSchema covers diskArchitectures and displayName for execution engines.
+  const fact = marketPluginRuntimeFactSchema.parse({
+    kind: "execution-engine-adapter",
+    pluginId: "kimi-cli",
+    displayName: "Kimi CLI",
+    runtimeStatus: "loaded",
+    pendingStatus: "pending_replace",
+    diskPresent: true,
+    diskMarketId: SAMPLE_MARKET_ID,
+    diskVersion: "1.3.0",
+    diskChecksum: SAMPLE_CHECKSUM,
+    diskDeclaredApiVersion: "1",
+    diskArchitectures: ["arm64"],
+    architectures: ["amd64", "arm64"],
+    runtimeArchitecture: "arm64",
+    restartRequired: true,
+    restartService: "agent-runtime",
+  });
+  assert.deepEqual(fact.diskArchitectures, ["arm64"]);
+});

@@ -12,6 +12,12 @@ import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values
 import type { CodeLimits } from "@ontomato/contracts/agent-runtime-code";
 
 /**
+ * Single source of truth for the external execution engine plugin SPI version.
+ * Increment whenever a breaking change is made to the HarnessPlugin or factory contract surface.
+ */
+export const HARNESS_PLUGIN_API_VERSION = 1 as const;
+
+/**
  * The one interface between the runtime and an execution engine: the layer that runs the model-and-tool loop and
  * keeps the model's own context. The method "执行引擎适配器的接入与维护" in InfoHub says who owns what; adding,
  * upgrading or fixing an engine changes only that engine's adapter directory.
@@ -92,6 +98,34 @@ export function toolSurfaceSignature(
 ): string {
   return canonicalToolJson({ engineTools, tools: sortToolDeclarations(tools) });
 }
+
+export interface ExternalHarnessPluginErrors {
+  readonly NativeSessionMissing: typeof NativeSessionMissing;
+  readonly NativeSessionRebuildRequired: typeof NativeSessionRebuildRequired;
+}
+
+export interface ExternalHarnessPluginHelpers {
+  readonly sortToolDeclarations: typeof sortToolDeclarations;
+  readonly toolSurfaceSignature: typeof toolSurfaceSignature;
+}
+
+/**
+ * Runtime context passed to an external execution engine plugin's default-exported factory in `payload/index.mjs`.
+ * Shares the runtime's own error classes so `instanceof` checks in `SessionEngines` always match.
+ */
+export interface ExternalHarnessPluginContext {
+  readonly apiVersion: typeof HARNESS_PLUGIN_API_VERSION;
+  /** Host absolute path to the immutable payload directory loaded at this runtime startup. */
+  readonly hostDir: string;
+  /** Fixed read-only mount path of `hostDir` inside the session sandbox. */
+  readonly sandboxDir: string;
+  readonly errors: ExternalHarnessPluginErrors;
+  readonly helpers: ExternalHarnessPluginHelpers;
+}
+
+export type ExternalHarnessPluginFactory = (
+  context: ExternalHarnessPluginContext,
+) => HarnessPlugin | Promise<HarnessPlugin>;
 
 /** Runs a plugin's session: one open native session, one turn at a time. */
 export interface HarnessSession {

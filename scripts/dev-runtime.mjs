@@ -29,6 +29,7 @@ export function runtimeEnvironment(
       providers: ["platform"],
       publishProviders: ["platform"],
       domainSkills: true,
+      enginePlugins: true,
     },
     {
       id: "ontology",
