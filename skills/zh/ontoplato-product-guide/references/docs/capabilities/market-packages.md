@@ -1,17 +1,17 @@
 # 制作与提交市场包
 
-本页面向要把自己做好的应用、组件包、技能、身份插件或数据适配器分享到 OntoPlato 市场的开发者和交付工程师：说明每类成果怎样得到市场包、怎样用 `market-cli` 打包和校验，以及怎样提交到公开来源或私有来源。安装、升级和卸载市场包见[应用与工作台](apps-and-workbench.md)。
+本页面向要把自己做好的应用、组件包、技能、身份插件、数据适配器或执行引擎适配器分享到 OntoPlato 市场的开发者和交付工程师：说明每类成果怎样得到市场包、怎样用 `market-cli` 打包和校验，以及怎样提交到公开来源或私有来源。安装、升级和卸载市场包见[应用与工作台](apps-and-workbench.md)。
 
 ## 前提条件
 
 - **目标版本的 OntoPlato 源码**：`market-cli` 随产品仓发布，打包时按检出源码根目录 `pom.xml` 中 `<revision>` 的版本核对平台兼容范围，所以要检出目标实例的发行标签。开发构建没有发行标签时，检出该实例 `GET /api/health` 返回的 `build.sources` 中 `ontoplato` 一项的 `revision` 提交。
 - **工具**：Node.js 24 及以上与 pnpm 9。打包应用或组件包时还要构建应用 SDK，因为这两类包要按 SDK 核对组件引用（命令见下文“用 `market-cli` 打包并校验”）。
-- **权限**：从应用广场导出应用需要该应用的维护权。在测试实例上试装时，域内成果需要管理操作 `market.change`，身份插件、数据适配器和平台共享组件包需要无域 `superAdmin`。
-- **适用范围**：本版本的 `market-cli` 能检查应用、组件包、技能、身份插件和数据适配器五类成果。执行引擎适配器的市场包格式尚未在本版本提供，以后补充。
+- **权限**：从应用广场导出应用需要该应用的维护权。在测试实例上试装时，域内成果需要管理操作 `market.change`，身份插件、数据适配器、执行引擎适配器和平台共享组件包需要无域 `superAdmin`。
+- **适用范围**：本版本的 `market-cli` 能检查应用、组件包、技能、身份插件、数据适配器和执行引擎适配器六类成果。
 
 ## 市场里的成果类型
 
-市场包是一个 ZIP：保留成果原来的格式，另在根目录（或唯一的顶层目录）放一份统一清单 `ontoplato-market.json`。只有技能、身份插件和数据适配器的包可以带唯一的顶层目录；应用包和组件包的统一清单与内容必须直接放在 ZIP 根目录，组件包载荷不要再套一层目录。每类成果的作者交给 `market-cli` 的形式和平台另做的检查如下。
+市场包是一个 ZIP：保留成果原来的格式，另在根目录（或唯一的顶层目录）放一份统一清单 `ontoplato-market.json`。只有技能、身份插件、数据适配器和执行引擎适配器的包可以带唯一的顶层目录；应用包和组件包的统一清单与内容必须直接放在 ZIP 根目录，组件包载荷不要再套一层目录。每类成果的作者交给 `market-cli` 的形式和平台另做的检查如下。
 
 | 类型（`kind`） | 成果 | 安装位置 | 交给 `market-cli` 的形式 | 本类另做的检查 |
 | --- | --- | --- | --- | --- |
@@ -20,6 +20,7 @@
 | `skill` | 技能 | 业务域：**应用广场 → 市场** | `market.json` 加 `payload.zip` 或 `payload/` | 载荷根目录（或唯一子目录）有 `SKILL.md`；`provides` 只能写该技能的名称（`SKILL.md` 的 `name`）；不能声明 `inputs` |
 | `identity-plugin` | 身份插件 | 部署：**超管控制台 → 市场** | `market.json` 加 `payload.zip` 或 `payload/` | 包标识的名称段就是插件 ID；`provides` 只能写 `password`、`redirect`、`directory` 或插件 ID；不能声明 `inputs`；插件 JAR 的接口版本清单头与目标版本一致，SPI 恰好声明一个实现类 |
 | `data-adapter` | 数据适配器插件 | 部署：**超管控制台 → 市场** | `market.json` 加 `payload.zip` 或 `payload/` | 包标识的名称段就是插件子目录名；`provides` 至少写一个适配器类型，JAR 声明了 `OntoPlato-Adapter-Types` 时两者必须一致；不能声明 `inputs`；接口版本清单头与目标版本一致 |
+| `execution-engine-adapter` | 执行引擎适配器 | 部署：**超管控制台 → 市场** | `market.json` 加 `payload.zip` 或 `payload/` | 载荷根目录有 `adapter.json` 与入口 `index.mjs`，打包后位于 `payload/` 下；`adapter.json` 不超过 1 MiB、只含规定字段，`apiVersion` 与目标版本的执行引擎插件接口版本一致；`provides` 恰好一项，等于 `adapter.json` 的 `engineId`；不能声明 `inputs`；不执行包内任何代码 |
 
 单个市场包 ZIP 不超过 512 MiB，解压后的内容总大小不超过 768 MiB；其中在业务域应用广场面板中从文件上传受通用面板上传上限约束（合计不超过 256 MiB），Java 身份插件与数据适配器的展开载荷仍受 `data-engine` 256 MiB multipart 上限约束。
 
@@ -49,9 +50,9 @@
 2. **确认清单内容**：表单默认给出包标识 `<发布者>:application:<名称>`（发布者段取当前业务域的名称）、版本 `1.0.0`、平台兼容范围 `~<当前平台版本>`，维护人默认是操作者，维护人联系方式没有默认值、必须填写。要提交到来源时，按上文“统一清单的字段”中 `id` 与 `maintainer` 两行改写发布者段和维护人。再逐项确认应用引用的外部输入是必需还是可选，可选输入写明缺失时会停用什么。来源级别默认为私有，提交到公开来源时 `market-cli` 会改写为公开，不需要在这里改。
 3. **导出**：点 **导出安装包**，得到的 ZIP 就是要提交的 `package.zip`。
 
-## 得到组件包、技能、身份插件和数据适配器的市场包
+## 得到组件包、技能、身份插件、数据适配器和执行引擎适配器的市场包
 
-这四类成果的原格式不带统一清单，作者为每个版本准备一个包目录，里面只放 `market.json` 和载荷，由 `market-cli stage` 生成带统一清单的市场包。
+这五类成果的原格式不带统一清单，作者为每个版本准备一个包目录，里面只放 `market.json` 和载荷，由 `market-cli stage` 生成带统一清单的市场包。
 
 1. **建包目录**：每个版本一个目录，建议按 `<类型>/<发布者>/<名称>/<版本>/` 组织。目录里只能有 `market.json` 和 `payload.zip`、`payload/` 二者之一；载荷里不能自带 `ontoplato-market.json`。
 2. **放入载荷**：
@@ -59,6 +60,7 @@
    - **技能**：技能目录，`SKILL.md` 在载荷根目录或唯一的子目录里。
    - **身份插件**：构建出的插件目录 `<插件 ID>/` 里的文件（插件主 JAR 与运行依赖 JAR），构建方法见[身份插件开发与安装](../identity-plugins/development-and-install.md)。可以再放一份 `identity-plugins.example.yaml`，安装后超管控制台会把它作为登记示例展示，其中 `${大写变量名}` 会列为需要设置的环境变量；带变量的示例怎样试装见该文档的“从市场安装与卸载”。
    - **数据适配器**：构建出的插件子目录里的文件（插件 JAR 与未重打包的驱动 JAR），见[数据适配器插件](data-adapter-plugins.md)。
+   - **执行引擎适配器**：适配器的载荷目录，`adapter.json` 与 `index.mjs` 在载荷根下，其余模块、引擎程序和许可证一并放入，不能有符号链接，见[执行引擎适配器开发与安装](execution-engine-adapters.md)。`market-cli` 打包时把载荷放进市场包的 `payload/` 目录并保留文件的可执行位。
    - 身份插件和数据适配器的 JAR 放在载荷根目录，或整体放在唯一的顶层目录里（如 `standard-ldap/`）。用顶层目录时，载荷的全部文件都要在这个目录里，`identity-plugins.example.yaml` 也放进去、与 JAR 同层：平台去掉这一层后只在根目录读取示例，放在其他层的示例不会展示。`market-cli` 生成的市场包保留这一层，把统一清单写在这一层里（`<目录>/ontoplato-market.json`），校验和按层内相对路径计算；平台读取和安装时再去掉这一层。
 3. **写 `market.json`**：按上文“统一清单的字段”填写，不写 `sourceLevel` 与 `checksum`。身份插件示例：
 
@@ -157,7 +159,7 @@ node --import ./packages/contracts/node_modules/tsx/dist/loader.mjs \
 ## 验证
 
 1. `market-cli stage` 退出码为 `0`，标准输出的 `artifacts` 列出本次要发布的每个 `id` 与 `version`。
-2. 在测试实例上用生成的 `artifacts/<制品路径>` 试装：业务域成果在 **应用广场** 页头点 **从文件安装**；身份插件、数据适配器和平台共享组件包在 **超管控制台 → 市场** 点 **从文件安装**。身份插件按[身份插件开发与安装](../identity-plugins/development-and-install.md)的“从市场安装与卸载”登记、重启并核对状态，要试卸载的也按那里的步骤；数据适配器安装后按页面提示重启 `data-engine`。以运行态显示为刚装的版本为准。
+2. 在测试实例上用生成的 `artifacts/<制品路径>` 试装：业务域成果在 **应用广场** 页头点 **从文件安装**；身份插件、数据适配器、执行引擎适配器和平台共享组件包在 **超管控制台 → 市场** 点 **从文件安装**。身份插件按[身份插件开发与安装](../identity-plugins/development-and-install.md)的“从市场安装与卸载”登记、重启并核对状态，要试卸载的也按那里的步骤；数据适配器安装后按页面提示重启 `data-engine`；执行引擎适配器安装后重启 `agent-runtime`，按[执行引擎适配器开发与安装](execution-engine-adapters.md)核对运行态并在智能体里选用。以运行态显示为刚装的版本为准。
 3. 来源发布后，在已连接该来源的实例上打开 **应用广场 → 市场 → 可安装** 或 **超管控制台 → 市场**，能搜到该包标识和新版本。
 
 ## 撤回与排错
@@ -165,16 +167,18 @@ node --import ./packages/contracts/node_modules/tsx/dist/loader.mjs \
 - **撤回**：已发布的版本不能删除或覆写。版本有问题时，在来源仓的 `market/changes.json` 中把它加入 `archive` 归档，再用新版本号发布修正版；归档版本对已安装的部署仍可下载，但不再被默认选中。
 - **排错**：
   - **`The package does not support this platform version`**：`platformRange` 不包含运行 `market-cli` 的源码版本。核对检出的是目标版本，或调整兼容范围。
-  - **`Original format check for <kind> is not registered`**：运行 `market-cli` 的产品版本还不能检查这一类成果，例如执行引擎适配器，或来源仓固定的产品版本较旧。
+  - **`Original format check for <kind> is not registered`**：运行 `market-cli` 的产品版本还不能检查这一类成果，通常是检出的源码或来源仓固定的产品版本较旧。
   - **`Market version is already published: <id>@<version>`**：该版本已在本来源或公开来源发布，改用新的版本号。
   - **`Market package <id> has unarchived versions in both market sources`**：同一个完整包标识在两个来源都有未归档版本。转换来源前先归档原来源的全部版本，步骤见公开插件仓 README。
   - **`Package kind application in <目录> must be submitted as package.zip without market.json`** 或 **`Package kind <kind> in <目录> must use market.json with payload.zip or payload/`**：提交形式与类型不符，应用只放 `package.zip`，其他类型放 `market.json` 与载荷。
   - **`Package directory <目录> must contain only market.json and either payload.zip or payload/`**：包目录里有多余文件，或同时放了 `payload.zip` 和 `payload/`。
   - **`Private market staging requires the public index`**：私有来源打包缺少 `--public-index`。
   - **身份插件或数据适配器的接口版本、SPI 报错**：插件 JAR 的清单头或 SPI 文件不符合目标版本，按[身份插件开发与安装](../identity-plugins/development-and-install.md)或[数据适配器插件](data-adapter-plugins.md)重新构建。
+  - **执行引擎适配器报 `Incompatible execution engine API version`、`Missing required payload/adapter.json`、`Missing required payload/index.mjs` 或 `Manifest provides [...] must strictly equal [...]`**：`adapter.json` 的接口版本不是目标版本的、载荷根下缺少声明或入口，或 `provides` 与 `engineId` 不一致，按[执行引擎适配器开发与安装](execution-engine-adapters.md)修正。
 
 ## 相关文档
 
 - [应用与工作台](apps-and-workbench.md) — 从目录或文件安装、升级、卸载市场包，以及市场来源的读取方式。
 - [身份插件开发与安装](../identity-plugins/development-and-install.md) — 身份插件的开发、构建与登记。
 - [数据适配器插件](data-adapter-plugins.md) — 数据适配器插件的目录布局与接口版本。
+- [执行引擎适配器开发与安装](execution-engine-adapters.md) — 执行引擎适配器的接口、测试、安装与选用。

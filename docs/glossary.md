@@ -233,6 +233,11 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 从文件安装 | Install from file | `builtin-panels/workspace/application-gallery/panel.json` | Upload market package ZIP archive(s), review preflight, map inputs, and publish directly. |
 | 转为本地维护 | Transfer to local maintenance | `builtin-panels/workspace/application-gallery/panel.json` | Irreversibly detach a market-managed application so the current domain maintains it locally. |
 | 市场托管（受管） | Managed by market | `builtin-panels/workspace/application-gallery/panel.json` | Managed state of an application installed from the market; prevents direct local edits until transferred to local maintenance. |
+| 执行引擎 | Execution engine | `workbench-server` (`en.ts`: `panels.agentForm.engine`) | Agent field selecting the engine that runs the model-and-tool loop for new sessions. |
+| 执行引擎适配器 | Execution engine adapter | `platform-admin` (`en.ts`: `kindExecutionEngineAdapter`) | Market kind `execution-engine-adapter`; deployment-level plugin loaded by `agent-runtime`. Lowercase in running prose. |
+| 本次启动运行态 / 磁盘待生效变更 | Runtime this startup / Pending disk changes | `platform-admin` (`en.ts`: `runtimeLoadedColumn`, `pendingChangesColumn`) | Installed deployment plugin columns in Super Admin Console → Market. |
+| 已加载 / 失败 | Loaded / Failed | `platform-admin` (`en.ts`: `runtimeStatusLoaded`, `runtimeStatusFailed`) | Runtime state of an installed deployment plugin at this startup. |
+| 待启用 / 待替换 / 待移除 | Pending enable / Pending replacement / Pending removal | `platform-admin` (`en.ts`: `pendingEnable`, `pendingReplace`, `pendingRemove`) | Disk changes that take effect after the owning service restarts. |
 | 任一等价来源即可 | Accept any equivalent source | `apps/workbench/web/src/episteme/KnowledgeRecordsPanel.vue` | Curator-confirmed alternative evidence. |
 | 失败环节 | Failure stage | `apps/workbench/web/src/episteme/KnowledgeRecordsPanel.vue` | Retrieval, citation, or answer-status failure. |
 | 受策略限制的片段 | Policy-restricted chunks | `apps/workbench/web/src/episteme/EpistemePage.vue` | Chunks blocked from embedding by label policy. |
