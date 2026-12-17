@@ -1,6 +1,6 @@
 ---
 name: ontoplato-query
-description: 查询 OntoPlato 本体目录、对象类与属性结构、关系定义、字段枚举值、业务知识与已发布指标视图，并编写和执行本体查询 DSL。
+description: 查询 OntoPlato 本体目录、对象类与 Interface、属性结构、关系定义、字段枚举值、业务知识与已发布指标视图，并编写和执行本体查询 DSL。
 compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据。
 ---
 
@@ -50,7 +50,72 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 
 ## 本体 DSL 规范
 
-提交给 `execute-dsl` 的请求体为单个 JSON 对象，包含 `problem`（问题描述）和 `answer.steps`（有序查询步骤数组；单步查询也必须放在 `steps` 数组中）。类名、字段名、字段类型和关系名均以 `schema` 返回为准，按声明原样填写，不要添加前导斜杠。
+提交给 `execute-dsl` 的请求体为单个 JSON 对象，包含 `problem`（问题描述）和 `answer.steps`（有序查询步骤数组；单步查询也必须放在 `steps` 数组中）。具体类名、字段名、字段类型和具体关系名均以 `schema` 返回为准；Interface 关系契约名以 Interface 定义或模型结构为准。按声明原样填写，不要添加前导斜杠。
+
+### Interface 查询
+
+- 对象节点 `class` 既可写具体类名，也可写当前查询范围内可见的 Interface 名。Interface 不能实例化为物理对象；写 Interface 名表示查询其所有当前可见实现类的对象集合。
+- 平台按 Interface 定义和 `interfaceImplementations` 把 Interface 节点等价展开为各实现类在同源数据源上的 `UNION ALL`。过滤使用 Interface 声明属性（通过各实现类的属性映射落到具体字段）；分组、HAVING、排序、分页和图连接在同一数据源内对展开结果执行，不需要产品级统一物化层。数据源本身不启用 Interface 读时，保存或查询会明确拒绝。
+- Interface 关系边的 `type` 写 Interface 契约声明的 `relationships[].name`（如果边指向 Interface，则写该 Interface 上的契约名），由每个实现类的关系映射展开为具体类关系。Interface 与具体类可以出现在同一模式中：边连接 Interface 契约和具体类目标，或连接两个 Interface；具体关系名只用于具体类之间的边。
+- Interface 的实现类必须同源，Interface 关系及其映射的具体关系也不可跨源。当前内置适配器中支持 Interface 读的有 PostgreSQL、MySQL、SQL Server、ClickHouse、GaussDB、DuckDB、MongoDB、Neo4j、ArangoDB；M3、Elasticsearch、OpenSearch 不支持。
+- 行级和列级权限按实现类分支分别应用，再把可见结果合并。某实现类不可见或被过滤时，不会因为它实现了同一个 Interface 而绕过权限。
+- Interface 查询结果中，`__ontomato_interface` 是 Interface 名，`__ontomato_class` 是实际实现类名，`__ontomato_key` 是该实现类的主键值。Interface 名不是对象主键；唯一对象身份始终是“具体类名 + 具体主键”。当结果需要区分具体对象或稳定排序、分页时，显式投影这三个身份字段，并优先把 `__ontomato_class`、`__ontomato_key` 加入排序键：
+
+```json
+{
+  "problem": "Facilities with alerts",
+  "answer": {
+    "steps": [
+      {
+        "graph": {
+          "patterns": [
+            {
+              "objects": [
+                {
+                  "idx": 0,
+                  "variable": "facility",
+                  "class": "Facility",
+                  "conditions": {
+                    "properties": {
+                      "operator": "logic",
+                      "and": [{"field": "code", "operator": "like", "value": "PVG"}]
+                    }
+                  }
+                },
+                {"idx": 1, "variable": "alert", "class": "Alert"}
+              ],
+              "relationship": [
+                {"from": 0, "to": 1, "type": ["facility_has_alert"], "min_hops": 1, "max_hops": 1}
+              ]
+            }
+          ],
+          "pattern_logic": "and"
+        },
+        "output": {
+          "to_user": true,
+          "fields": [
+            {"variable": "facility", "field": "__ontomato_interface", "as": "interface_name"},
+            {"variable": "facility", "field": "__ontomato_class", "as": "class_name"},
+            {"variable": "facility", "field": "__ontomato_key", "as": "class_key"},
+            {"variable": "facility", "field": "name", "as": "facility_name"},
+            {"variable": "alert", "field": "id", "as": "alert_id"}
+          ],
+          "sort": {
+            "fields": [
+              {"variable": "facility", "field": "__ontomato_class", "order": "asc"},
+              {"variable": "facility", "field": "__ontomato_key", "order": "asc"}
+            ]
+          },
+          "limit": {"count": 20, "offset": 0}
+        }
+      }
+    ]
+  }
+}
+```
+
+- `classes` 可能列出当前可见的 Interface；`schema <Interface>` 返回其可见字段（包括上述身份字段）。完整 Interface 关系契约和实现类映射属于模型定义，有管理读取权限时用 `ontoplato-model-builder` 查看。
+- DSL 只支持读取 Interface；不能把 Interface 当作 `insert`/`update`/`delete` 的物理写目标。经由 Interface 写 Action 使用 `ontoplato-capability-builder` 的 `callInterface`，不属于 DSL。
 
 ### 图模式与过滤条件
 

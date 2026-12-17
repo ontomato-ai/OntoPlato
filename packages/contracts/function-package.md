@@ -52,6 +52,54 @@ Java uses the accepted column source graph to mask the final output and checks
 that the output column keys match. Query truncation is recorded through the
 runtime so the caller can report a partial result.
 
+## Interface action dispatch
+
+An Interface declares Action contracts in `actionDefs`; each implementing class
+maps those contracts to concrete Action IDs in its `actions` mapping. An Action
+calls the contract with `query_runtime.callInterface` only from an Action
+execution context (not from a MetricView or read Function):
+
+```python
+from query_runtime import callInterface, parameters
+
+result = callInterface(
+    "Facility",
+    "ensureAlert",
+    "airport",
+    object_key=None,
+    arguments={"severity": parameters["severity"]},
+)
+answer = result.get("answer")
+```
+
+- `interface_key`, `action_key`, and `class_name` are required nonempty names.
+  `object_key` is either a string or `None`; whether a null key is valid is
+  decided by the mapped Action's Python logic.
+- `arguments` is a dict containing every remaining contract parameter except
+  `objectKey`. Parameter names, types, and order must match the mapped Action's
+  signature exactly. Values may be `None` when the mapped Action accepts null.
+  Never put `objectKey` inside `arguments`.
+- The mapped Action must be a write Action in the same domain with automatic
+  approval mode, no `TYPE_FILE` parameter, and exact parameter compatibility.
+  Live dispatch requires the mapped Action to be published.
+- The platform resolves `interface_key + action_key + class_name` to the mapped
+  Action and runs it through the normal Action execution path. The nested Action
+  keeps its own execution permission, publication state, preconditions, frozen
+  write scope, sandbox/trial target, timeout, and audit; the outer Action cannot
+  inherit its write permission.
+- Interface Action calls do not share a database transaction. If a later step
+  fails, the whole Action returns failure, but external writes already committed
+  by an earlier step or nested Action are not rolled back. Make creation flows
+  idempotent in the concrete Action.
+- Direct recursion is rejected and nested Interface Action depth is capped at
+  8 calls. Generated code explanations use segment kind `CALL_INTERFACE` with
+  `interfaceKey`, `actionKey`, and optional `className`. Do not attribute the
+  nested Action's concrete write classes to the outer Action's write scope.
+
+The helper returns the nested Action's execution data: `result` (the original
+JSON string), `affects`, and `spendTime`; when `result` is a JSON object with an
+`answer`, that parsed value is also exposed as `answer`.
+
 ## Read an existing attachment
 
 Use `query_runtime.readVectorFile(className, attrName, objectId, fileId)` in a

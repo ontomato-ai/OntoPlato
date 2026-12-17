@@ -7,7 +7,10 @@
 | 字段 | 写法与语义 |
 | --- | --- |
 | `datasetDesc` | 整个数据集的业务说明，写入编程与问题拆分提示词。用模型应答语言写清业务含义、单位和枚举取值。 |
-| `classList` | 该域包含的类名列表，应与 `classDefs` 中的 `name` 一致。 |
+| `classList` | 该域包含的具体类名列表，应与 `classDefs` 中的 `name` 一致；不包含 Interface。 |
+| `interfaceList` | 该域包含的 Interface 名列表，由服务端按 `interfaceDefs` 规范化生成，不应手写为另一套名称来源。 |
+| `interfaceDefs` | Interface 契约数组，字段：`name`、`showName`、`desc`、`attrs`、`relationships`、可选 `actionDefs`。与 `classDefs` 同存于一份 ontomap，但表示独立类型，不是物理表，也不叫 Definition。 |
+| `interfaceImplementations` | 具体类实现 Interface 的映射数组，字段：`interface`、`className`、`attributes`、`relationships`、`actions`。类通过这里实现 Interface，而不是在 `classDefs` 中增加 Interface 名。 |
 | 类的 `name` | SQL 表名或 Elasticsearch/OpenSearch 索引名。ontomap 内部按完整字符串匹配类名；仅当保存的名字本身不含 `/` 时才接受多写一个前导 `/`。关系型适配器将其原样、不加引号地拼进 `FROM`/`JOIN`，不补 schema 前缀也不改大小写（schema 写在 JDBC URL 中，如 PostgreSQL 的 `currentSchema`）。Elasticsearch/OpenSearch 由它推导物理索引：去首尾空白、转小写、`/` 与 `a-z0-9_-` 以外的每个字符改为 `_`，若以 `-`、`_`、`+` 或 `.` 开头则加前缀 `i`；仅名字等于该推导结果的现有索引可被访问。 |
 | 类的 `showName` | 显示名，供界面和问题拆分子图展示；不是 SQL 表名，也不替代类描述。 |
 | 类的 `desc` | 提示词中的类描述，用业务语言写清含义、单位与口径。 |
@@ -28,6 +31,93 @@
 | `linkTableFromField` | 仅 `n:n`：中间表中存 `fromClass` 主键的列。 |
 | `linkTableToField` | 仅 `n:n`：中间表中存 `toClass` 主键的列，必须与 `linkTableFromField` 不同。 |
 | 关系的 `desc` | 关系说明，必须写成从 `fromClass` 到 `toClass` 成立的**谓语**（动词短语），详见下方规范。 |
+
+### Interface 定义与映射
+
+`classList` / `classDefs` 仍只描述具体类及其物理映射。Interface 使用同一份 ontomap 中的独立结构，产品页面将“类”和“Interface”分在两个位置维护，但 `get-ontomap` / `set-ontomap` 读写的是同一个 `json_rule`。
+
+- Interface 名称在同一域内与类名及其他 Interface 名共同保持唯一；使用可读、稳定的业务名，不使用随机 UUID。
+- Interface 是共享契约，不可实例化为物理对象，不支持继承另一个 Interface，也不定义 `methods`、读方法或写方法。
+- 同一 Interface 的全部实现类必须属于同一个 adapter source。Interface 关系及其实现类上映射的具体关系也不能跨 adapter source。
+- Interface 属性契约至少一个；每个属性包含 `name`、`type`、`required`，可带 `showName`、`attrDesc`。`__ontomato_` 前缀为平台身份字段保留，不能用作 Interface 属性名。
+- Interface 关系契约是数组项 `{name, target: {kind: "class" | "interface", name}, cardinality: "one" | "many", required, description}`。`target.kind: "interface"` 表示到另一个 Interface 的关联关系，不是 Interface 继承。
+- `interfaceImplementations[].attributes` 把 Interface 属性名映射到实现类的已启用属性名，类型必须一致；必填属性必须有映射。
+- `interfaceImplementations[].relationships` 把 Interface 关系名映射为 `{relation: 具体关系名, targetClass: 具体目标类名}`。`relation` 必须是从该实现类出发、指向 `targetClass` 的具体关系；若契约目标是 Interface，`targetClass` 必须实现该目标 Interface。
+- `actionDefs` 声明动作契约：`{name, showName, required, description, parameters: [{name, type, description}]}`。`parameters` 至少一项，第一项必须固定为 `{"name":"objectKey","type":"TYPE_STRING"}`；`objectKey` 可以为空值；动作契约不支持 `TYPE_FILE` 参数。
+- `interfaceImplementations[].actions` 是 `interface actionDef name -> 具体 Action ID` 的映射，不是内联代码。映射的 Action 必须在同一域、为写 Action、`approvalMode` 为自动执行、无 `TYPE_FILE` 参数，且参数名称、类型和顺序与 `actionDefs` 完全一致。必填动作在每个实现类上必须有映射。
+- `contractHash` 是服务端根据契约生成的只读校验值，回读结果会带有它；不要把它当作业务配置字段手工维护。
+
+当前内置适配器中，启用 Interface 读能力的包括 PostgreSQL、MySQL、SQL Server、ClickHouse、GaussDB、DuckDB、MongoDB、Neo4j 和 ArangoDB；M3、Elasticsearch 和 OpenSearch 尚未支持，保存实现映射或切换数据源时会被拒绝。其他适配器以数据源能力标记为准。
+
+Interface 定义与实现映射示例（追加到同一 ontomap；`<actionId>` 替换为当前域中已保存的具体 Action ID）：
+
+```json
+{
+  "interfaceDefs": [
+    {
+      "name": "Facility",
+      "showName": "设施",
+      "desc": "机场与工厂共享的设施契约",
+      "attrs": [
+        {
+          "name": "code",
+          "showName": "设施编码",
+          "type": "varchar",
+          "required": true,
+          "attrDesc": "设施业务编码"
+        },
+        {
+          "name": "name",
+          "showName": "设施名称",
+          "type": "varchar",
+          "required": true,
+          "attrDesc": "设施显示名称"
+        }
+      ],
+      "relationships": [
+        {
+          "name": "facility_has_alert",
+          "target": {"kind": "class", "name": "alert"},
+          "cardinality": "many",
+          "required": true,
+          "description": "存在告警"
+        }
+      ],
+      "actionDefs": [
+        {
+          "name": "ensureAlert",
+          "showName": "确保告警",
+          "required": true,
+          "description": "为指定设施确保一条告警",
+          "parameters": [
+            {"name": "objectKey", "type": "TYPE_STRING", "description": "设施具体主键，可为空"},
+            {"name": "severity", "type": "TYPE_STRING", "description": "告警级别"}
+          ]
+        }
+      ]
+    }
+  ],
+  "interfaceImplementations": [
+    {
+      "interface": "Facility",
+      "className": "airport",
+      "attributes": {
+        "code": "airport_code",
+        "name": "airport_name"
+      },
+      "relationships": {
+        "facility_has_alert": {
+          "relation": "airport_has_alert",
+          "targetClass": "alert"
+        }
+      },
+      "actions": {
+        "ensureAlert": "<actionId>"
+      }
+    }
+  ]
+}
+```
 
 ### 三种关系实现：fk、n:n、graph
 

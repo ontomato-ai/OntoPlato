@@ -1,12 +1,12 @@
 ---
 name: ontoplato-capability-builder
-description: "Authoritative guide to OntoPlato capability function packages (Actions and MetricViews): # ontomato-python:2 and pure-DSL authoring, sandbox testing, code explanation, query quality checks, dataset-settlement reuse criteria, and the platform-wide Action 3-step loop (save -> trial -> publish)."
+description: "Authoritative guide to OntoPlato capability function packages (Actions and MetricViews): # ontomato-python:2 and pure-DSL authoring, Interface queries, callInterface dispatch for Interface Action contracts, sandbox testing, code explanation, query quality checks, dataset-settlement reuse criteria, and the platform-wide Action 3-step loop (save -> trial -> publish)."
 compatibility: Node.js 24+
 ---
 
 # Capability Builder
 
-Identify the question, business change and requested stage. Look for a reusable metric with the right grain, population, time window and calculation. Use `ontoplato-query` to answer with an existing metric. For a business write, design an Action around the target, preconditions, expected changes and records that should remain unchanged. Use `ontoplato-workflow-admin` for multi-step approvals.
+Identify the question, business change and requested stage. Look for a reusable metric with the right grain, population, time window and calculation. Use `ontoplato-query` to answer with an existing metric. For a business write, design an Action around the target, preconditions, expected changes and records that should remain unchanged. Use `ontoplato-workflow-admin` for multi-step approvals. Interfaces define no read or write methods: MetricViews query an Interface directly in Functions/DSL, while Actions connect through Interface `actionDefs` and per-implementation `actions` mappings.
 
 ## Choose the tool by task
 
@@ -34,6 +34,10 @@ Follow [Function files](references/function-package.md) and place all final file
   - Run read queries via `query_runtime.query(dsl)` with one nonempty DSL dictionary; for multi-period trends, fetch the full time range in one query and bucket in the function rather than querying period by period in a loop. Read business inputs from `query_runtime.parameters`; core write helpers are `insert(className, [rowDict, ...])` (the second argument must be a list of object dicts), `update(className, setValues, where)`, and `delete(className, where)` (only `update` and `delete` accept `where`, which must be a condition object such as `{"field":"...","operator":"=","value":...}` or nested `{"operator":"logic","and":[...]}` / `"or"`—never a list or unconditional full-table write).
   - Read functions print one result table as JSON to stdout: `{"answer": rows}`. Output column keys must match `columnLabels` and output lineage. Give every output column a user-language label, using the ontology display name for columns taken directly from an attribute; panels read column headers from here and do not define separate header messages.
   - Only Action write functions may declare `TYPE_FILE` parameters (forbidden on read functions and MetricViews); uploaded files are staged under `_uploads/<paramName>/<sanitizedName>` for that execution only.
+- **Interface queries and dispatch**:
+  - A MetricView does not bind to Interface methods. Pure DSL or parameterized Python Functions may put an Interface name in an object node's `class`; queries expand over same-source implementations. Project `__ontomato_interface`, `__ontomato_class`, and `__ontomato_key` when concrete object identity is needed. See `ontoplato-query` for the complete DSL rules.
+  - An Action dispatches an Interface action with `query_runtime.callInterface(interface_key, action_key, class_name, object_key=None, arguments=None)` inside an Action execution context only. See [Function files](references/function-package.md#interface-action-dispatch) for signature, permissions, recursion limits, and the no-shared-transaction rule; see [Action commands](references/actions.md#implementing-an-interface-action-contract) for mappings.
+  - An Action intended for an Interface implementation mapping must declare `objectKey` first with type `TYPE_STRING` (nullable), be a write Action with automatic approval mode, declare no `TYPE_FILE` parameter, and match the Interface `actionDefs` parameter names, types, and order exactly. The implementation map is stored in ontomap `interfaceImplementations[].actions`, not inside the Action JSON.
 
 ## Dedicated generation sessions
 
@@ -82,7 +86,7 @@ At the end of a platform generation session, write a single JSON object to `outp
 
 | Task kind | Required `outputs/result.json` fields |
 | --- | --- |
-| `action` | `filePaths`, `parameters` (array), `name`, `logic`, optional `target` (`{className, keyParameter}`), optional `submissionCriteria` (`operator`, `conditions`, `unrepresentable`) (write scope is derived from code explanation; no manual `classNames` required) |
+| `action` | `filePaths`, `parameters` (array), `name`, `logic`, optional `target` (`{className, keyParameter}`), optional `submissionCriteria` (`operator`, `conditions`, `unrepresentable`) (write scope is derived from code explanation; no manual `classNames` required; `CALL_INTERFACE` does not merge nested Action write classes into the outer Action) |
 | `metricview` | `filePaths`, `parameters`, `columnLabels`, `name`, `logic` |
 | `explain` | `segs`, `operations`, `negativeEffect`, `outputColumns` for read functions (and optional `joins` when Python associates queries) |
 | `describe` | `meaning` (complete program logic), `summary` |
@@ -101,4 +105,5 @@ Hard constraints:
 
 - Perform all business grouping, aggregation, pivoting, and statistical computation inside the MetricView package (chart cards only select columns and apply display sorting/formatting).
 - Never call another metric from inside a Function; never substitute row counts for zero, missing, or non-numeric values.
+- Never call `callInterface` from a MetricView or read Function. Actions have no shared transaction, so never assume a failed call rolls back writes already committed.
 - Backend services exclusively own saving, adoption, publication, bindings, quality records, and permission enforcement; never publish an asset or fabricate receipts inside a generation session.

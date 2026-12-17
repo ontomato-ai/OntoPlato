@@ -1,6 +1,6 @@
 ---
 name: ontoplato-query
-description: Query OntoPlato ontology catalogs, object classes, attributes, relationships, distinct values, business knowledge, and published metric views, and write and execute ontology DSL queries.
+description: Query OntoPlato ontology catalogs, object classes and Interfaces, attributes, relationships, distinct values, business knowledge, and published metric views, and write and execute ontology DSL queries.
 compatibility: Requires Node.js 24+ and an authorized OntoPlato ontology service credential.
 ---
 
@@ -50,7 +50,72 @@ Argument and output conventions:
 
 ## Ontology DSL Specification
 
-Send a single JSON object to `execute-dsl` containing `problem` (the question) and `answer.steps` (an ordered array of query steps; a one-step query still uses a `steps` array). Use exact class names, field names, field types, and relationship names returned by `schema`, without adding a leading slash.
+Send a single JSON object to `execute-dsl` containing `problem` (the question) and `answer.steps` (an array of query steps; a one-step query still uses a `steps` array). Use exact concrete class names, field names, field types, and concrete relationship names returned by `schema`; take Interface relationship contract names from the Interface definition or model structure. Write declared names verbatim, without adding a leading slash.
+
+### Interface queries
+
+- An object node's `class` may name either a concrete class or an Interface visible in the current query scope. An Interface is not a physical object type; naming it queries the object set of all currently visible implementing classes.
+- The platform expands an Interface node into a source-side `UNION ALL` over its implementations using the Interface definition and `interfaceImplementations`. Filters use declared Interface attributes (mapped to each implementation's concrete field); grouping, HAVING, sorting, pagination, and graph joins run source-side over that union within one data source, with no product-level materialization layer. A source without Interface read support is rejected explicitly.
+- For an Interface relationship edge, `type` names the contract in the Interface's `relationships[].name` (if the edge names another Interface endpoint, use the contract declared on that Interface). Each implementation's relationship mapping expands it to a concrete class relationship. Interface and concrete-class objects may appear in the same pattern: an edge connects an Interface contract to a concrete target class or connects two Interfaces; concrete relationship names are used only for concrete-class edges.
+- Implementations of one Interface must share a data source, and neither Interface relationships nor their mapped concrete relationships may cross sources. Built-in adapters with Interface reads enabled are PostgreSQL, MySQL, SQL Server, ClickHouse, GaussDB, DuckDB, MongoDB, Neo4j, and ArangoDB. M3, Elasticsearch, and OpenSearch do not support them.
+- Row and column permissions apply independently to each implementation branch before visible rows are merged. A hidden or filtered implementation does not bypass permissions simply by implementing the same Interface.
+- In Interface results, `__ontomato_interface` is the Interface name, `__ontomato_class` is the actual implementing class, and `__ontomato_key` is that class's primary-key value. The Interface name is not an object key; object identity is always concrete class + concrete key. Project all three identity fields when rows must be distinguished, and include `__ontomato_class` and `__ontomato_key` first in sort keys for stable ordering and pagination:
+
+```json
+{
+  "problem": "Facilities with alerts",
+  "answer": {
+    "steps": [
+      {
+        "graph": {
+          "patterns": [
+            {
+              "objects": [
+                {
+                  "idx": 0,
+                  "variable": "facility",
+                  "class": "Facility",
+                  "conditions": {
+                    "properties": {
+                      "operator": "logic",
+                      "and": [{"field": "code", "operator": "like", "value": "PVG"}]
+                    }
+                  }
+                },
+                {"idx": 1, "variable": "alert", "class": "Alert"}
+              ],
+              "relationship": [
+                {"from": 0, "to": 1, "type": ["facility_has_alert"], "min_hops": 1, "max_hops": 1}
+              ]
+            }
+          ],
+          "pattern_logic": "and"
+        },
+        "output": {
+          "to_user": true,
+          "fields": [
+            {"variable": "facility", "field": "__ontomato_interface", "as": "interface_name"},
+            {"variable": "facility", "field": "__ontomato_class", "as": "class_name"},
+            {"variable": "facility", "field": "__ontomato_key", "as": "class_key"},
+            {"variable": "facility", "field": "name", "as": "facility_name"},
+            {"variable": "alert", "field": "id", "as": "alert_id"}
+          ],
+          "sort": {
+            "fields": [
+              {"variable": "facility", "field": "__ontomato_class", "order": "asc"},
+              {"variable": "facility", "field": "__ontomato_key", "order": "asc"}
+            ]
+          },
+          "limit": {"count": 20, "offset": 0}
+        }
+      }
+    ]
+  }
+}
+```
+
+- `classes` may list visible Interfaces, and `schema <Interface>` returns its visible fields, including the identity fields above. Complete Interface relationship contracts and implementation mappings are model definitions; inspect them with `ontoplato-model-builder` when authorized to read model definitions.
+- DSL supports Interface reads only. Do not use an Interface as a physical `insert` / `update` / `delete` target. Interface Action dispatch uses `callInterface` in `ontoplato-capability-builder`, not DSL.
 
 ### Graph patterns and filters
 
