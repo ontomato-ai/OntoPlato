@@ -26,6 +26,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.exception.CoreException;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.logging.ServiceLogContext;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Denied;
@@ -124,6 +125,37 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
             body.put("correlationId", correlationId);
         }
         return ResponseEntity.status(exception.getStatusCode()).body(body);
+    }
+
+    /**
+     * Surfaces upstream data-source authentication/authorization failures without returning HTTP 401,
+     * so a still-valid local platform session is never forcibly cleared.
+     */
+    @ExceptionHandler(DataAdapterUpstreamAuthException.class)
+    public ResponseEntity<Map<String, Object>> upstreamDataAuthFailure(DataAdapterUpstreamAuthException exception) {
+        HttpStatus status = switch (exception.reason()) {
+            case ACCESS_DENIED -> HttpStatus.FORBIDDEN;
+            case SERVICE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case CREDENTIAL_REQUIRED, CREDENTIAL_EXPIRED, AUTHENTICATION_REJECTED -> HttpStatus.UNPROCESSABLE_ENTITY;
+        };
+        var body = new LinkedHashMap<String, Object>();
+        body.put("success", false);
+        body.put("code", exception.code());
+        String message = exception.getMessage();
+        if (message != null && !message.isBlank()) {
+            body.put("message", message);
+        }
+        if (exception.pluginId() != null) {
+            body.put("pluginId", exception.pluginId());
+        }
+        if (exception.target() != null) {
+            body.put("target", exception.target());
+        }
+        String correlationId = ServiceLogContext.capture().get("correlationId");
+        if (correlationId != null && !correlationId.isBlank()) {
+            body.put("correlationId", correlationId);
+        }
+        return ResponseEntity.status(status).body(body);
     }
 
     @ExceptionHandler(OwnerRefusal.class)

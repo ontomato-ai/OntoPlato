@@ -149,6 +149,7 @@ plugins:
 | `timeoutsMs` | 对象 | 见下表 | 平台对每次插件调用的时限（正整数毫秒） |
 | `authPolicy` | 对象 | 全关/空 | 登录与首次开户策略，完全由平台执行（插件不决定域或角色） |
 | `directoryPolicy` | 对象 | 不定时/空/全关 | 目录同步计划、目标域及高危清理开关 |
+| `upstreamCredentialTargets` | 对象列表 | `[]` | 仅对 `redirect` 生效：运维侧显式允许本登录插件返回的上游数据凭据流向哪些目标服务、适配器类型与基址前缀 |
 | `settings` | 键值对象 | `{}` | 传给 `IdentityPlugin.create(settings)` 的现场参数；字符串值支持 `${ENV_VAR}` 占位符 |
 
 配置校验硬规则：
@@ -193,6 +194,33 @@ plugins:
 | `targetDomainIds` | 字符串列表 | `[]` | 允许本插件同步的目标域 ID 集合；未配置目标域时无法运行目录同步 |
 | `allowDomainMembershipRevoke` | 布尔 | `false` | 是否允许快照中的 `REVOKE_DOMAIN` 策略将缺席成员移出本域 |
 | `allowGlobalAccountDelete` | 布尔 | `false` | 是否允许快照中的 `globalDepartures` 执行全局删号 |
+
+### 上游数据凭据受信目标（`upstreamCredentialTargets`）
+
+当外部单点跳转登录同时需要向受信任的外部数据适配器提供当前用户的上游数据 API 凭据（如外部本体库 `apiToken`）时，部署方必须在 `identity-plugins.yaml` 中显式声明允许接收该凭据的目标绑定：
+
+```yaml
+  - id: partner-sso
+    enabled: true
+    order: 20
+    allowedCapabilities: [redirect]
+    upstreamCredentialTargets:
+      - target: partner-ontology
+        adapterTypes: ["partner-api"]
+        allowedBaseUrls:
+          - "https://ontology.partner.example/api/v1"
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `target` | 字符串 | 上游凭据目标名，须与身份插件返回的 `UpstreamCredential.target()` 及数据适配器声明的 `UpstreamCredentialRequest.target()` 一致，同一插件内不可重复 |
+| `adapterTypes` | 字符串列表 | 允许接收该目标凭据的数据适配器类型集合（与 `DataAdapterProvider.type()` 一致） |
+| `allowedBaseUrls` | 字符串列表 | 允许接收该目标凭据的外部服务基址前缀（仅允许 `http`/`https`，禁止 `userinfo`、查询串、片段和 `..` 路径段），按协议、主机、端口与完整路径段前缀精确校验，防止数据源编辑者改写连接地址窃取登录凭据 |
+
+安全与生命周期约定：
+
+- 仅当 `target`、`adapterType` 与叶子适配器本次实际访问的 `destination` 同时命中 `upstreamCredentialTargets` 时，平台才把**这一份**上游凭据交给对应叶子适配器；多源与知识库路由后的无关适配器永远收不到凭据。
+- 上游凭据仅保存在 `data-engine` 进程内存中，**绝不**写入 `LoginTicketStore`、`SaSession`、PostgreSQL 或签名 `QueryGrant`；待选域期间随选域票据原子交接（不延长上游过期时间），未兑现、过期、退出登录或 `data-engine` 进程重启后自动清空。重启后本地会话若仍有效，依赖外部用户凭据的查询将返回明确错码引导用户重新走 SSO，不会清空本地登录，也不会自动改用服务凭据。
 
 ---
 
@@ -330,7 +358,9 @@ interface RedirectHandler {
     - `protocolState`：本次发起需要平台暂存的协议临时值（如协议 `state`、nonce、PKCE verifier）。**不可返回 `null`，键值也不可为 `null`**；无临时值时返回 `Map.of()`。
 - **`completeLogin(CompleteRequest(callbackUri, parameters, protocolState))`**：
   - 输入：与发起时一致的 `callbackUri`、回调请求的所有 GET 查询参数 `parameters`（`Map<String, List<String>>`）、发起时保存的 `protocolState`。
-  - 返回：认证通过返回 `Optional.of(new RedirectIdentity(identity, domainHint))`（`domainHint` 可为 `null`，给出时仍由平台按有效域成员资格和 `allowedDomains` 裁决）；认证被拒返回 `Optional.empty()`；外部交互失败抛出异常。
+  - 返回：认证通过返回 `Optional.of(new RedirectIdentity(identity, domainHint))`，或当插件同时为数据适配器换取了上游 API 凭据时返回 `Optional.of(new RedirectIdentity(identity, domainHint, List.of(new UpstreamCredential(target, token, expiresAt))))`（`domainHint` 与 `expiresAt` 均可为 `null`；平台仍按有效域成员资格和 `allowedDomains` 裁决，并仅保留已在 `upstreamCredentialTargets` 登记的目标凭据）；认证被拒返回 `Optional.empty()`；外部交互失败抛出异常。
+  - **禁止复用非数据凭据**：插件必须按协议取得上游数据 API 明确认可的凭据，不得默认将 OIDC ID Token、UserInfo `access_token`、refresh token 或 CAS 登录票据当作上游数据凭据透传。
+  - **最低宿主版本说明**：`UpstreamCredential` 与三参 `RedirectIdentity` 属于 `OntoPlato-Identity-Api-Version: 1` 的向后兼容增量（既有二参构造器继续有效）；使用了该增量能力的插件在分发说明中应标明所需的最低平台版本，不可仅凭 `api1` 假定可在更早宿主上运行。
 - **协议安全与防重放由插件负责**：平台的发起绑定只验证回调属于本浏览器和本次插件发起；**协议本身的 `state` 核对、nonce/PKCE 校验、外部票据或授权码验证以及防重放，必须由插件在 `beginLogin` 和 `completeLogin` 中完成**。
 
 #### 目录处理器：`DirectoryHandler` 与 `DirectorySnapshot`

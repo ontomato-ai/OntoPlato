@@ -161,7 +161,9 @@ public class ActionPreconditionService {
             ExecutionTarget target) {
         JSONObject dsl = selection(className, primaryKey, identification, field);
         Map<String, Object> result = target.testing()
-                ? scopedQueries.execute(dsl, new QueryAccessService.Access(user, permission, null, null, null).withTarget(target))
+                ? scopedQueries.execute(dsl, new QueryAccessService.Access(user, permission, null, null, null)
+                    .withTarget(target)
+                    .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId())))
                 : queries.executeInternal(dsl, permission, user);
         JSONArray data = JSON.parseObject(JSON.toJSONString(result)).getJSONArray("data");
         if (data == null || data.isEmpty()) return List.of();

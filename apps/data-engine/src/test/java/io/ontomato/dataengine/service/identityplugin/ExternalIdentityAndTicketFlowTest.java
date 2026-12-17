@@ -54,7 +54,16 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPo
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.DirectoryPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Timeouts;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
+import io.ontomato.dataengine.identity.spi.IdentityPlugin.UpstreamCredential;
 import io.ontomato.dataengine.identity.spi.IdentityPlugin.VerifiedExternalIdentity;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.UpstreamCredentialTarget;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential;
+import io.ontomato.dataengine.dataAdapter.UpstreamCredentialRequest;
+import io.ontomato.dataengine.service.PythonAuthority;
+import io.ontomato.dataengine.service.QueryAccessService;
+import io.ontomato.dataengine.service.QueryGrantService;
+import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
+import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.service.sys.bean.SSOSvcImpl;
 import io.ontomato.dataengine.service.sys.impl.DomainIdentityContractTest;
@@ -558,6 +567,136 @@ class ExternalIdentityAndTicketFlowTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> controller.verifyTicket(new SSOController.TokenParam(null, null, null, "any", null), agentReq));
         registry.close();
+    }
+
+    @Test
+    void upstreamCredentialsSurviveMultiDomainSelectionNeverEnterPersistentSessionsOrGrantsAndClearOnLogout() throws Exception {
+        DomainIdentityContractTest.Fixture f = new DomainIdentityContractTest.Fixture();
+        IdentityPluginConfig partnerSso = new IdentityPluginConfig(
+                "partner-sso", true, 0, Set.of(Capability.REDIRECT), Timeouts.defaults(),
+                AuthPolicy.defaults(), DirectoryPolicy.defaults(), Map.of(),
+                List.of(new UpstreamCredentialTarget(
+                        "partner-ontology",
+                        Set.of("partner-api"),
+                        Set.of("https://ontology.partner.example/api"))));
+        IdentityPluginRegistry registry = load(partnerSso);
+        UpstreamCredentialStore credentialStore = new UpstreamCredentialStore(registry);
+        ExternalIdentityResolver resolver = new ExternalIdentityResolver(
+                f.userDao, memberDao(f), memberships(f), roleSvc(f));
+        SSOSvcImpl sso = new SSOSvcImpl(
+                f.userSvc, permissions(f), props(f),
+                registry, resolver, memberships(f), credentialStore);
+        SSOController controller = new SSOController(props(f), sso, f.userSvc, permissions(f), null);
+
+        String secretToken = "upstream-secret-token-for-alice";
+        UpstreamCredentialRequest req = new UpstreamCredentialRequest(
+                "partner-ontology", java.net.URI.create("https://ontology.partner.example/api/query"));
+
+        f.request(null, "/sso/verifyTicket");
+        var issued = sso.issuePluginLoginTicket(
+                new VerifiedExternalIdentity("alice", null, null, null, null, null),
+                "partner-sso",
+                null,
+                List.of(new UpstreamCredential("partner-ontology", secretToken, Instant.now().plusSeconds(600))));
+        assertTrue(issued.requiresDomainSelection());
+
+        // LoginTicketStore / SaTokenDao must NOT persist upstream secret material anywhere.
+        assertNoSecretInSaTokenStore(secretToken);
+
+        // Step 1: redeem without domainId -> issues continuation selectionTicket and transfers credential.
+        var step1 = controller.verifyTicket(
+                new SSOController.TokenParam(null, null, null, issued.ticket(), null), servlet(f));
+        assertEquals(200, step1.getStatusCode().value());
+        String selectionTicket = step1.getBody().getData().selectionTicket();
+        assertNoSecretInSaTokenStore(secretToken);
+
+        // Step 2: pick domain "B" -> activates session-bound credential in memory only.
+        var step2 = controller.verifyTicket(
+                new SSOController.TokenParam(null, null, null, selectionTicket, "B"), servlet(f));
+        assertEquals(200, step2.getStatusCode().value());
+        String sessionToken = step2.getBody().getData().tk();
+        assertNotNull(sessionToken);
+
+        var tokenSession = cn.dev33.satoken.stp.StpUtil.stpLogic.getTokenSessionByToken(sessionToken, false);
+        assertNotNull(tokenSession);
+        assertFalse(tokenSession.getDataMap().toString().contains(secretToken));
+        assertNoSecretInSaTokenStore(secretToken);
+
+        // Resolve via active interactive session succeeds.
+        DataAdapterUpstreamCredential resolved = credentialStore
+                .resolveForSession(sessionToken, "alice", "B", "partner-api", req)
+                .orElseThrow();
+        assertEquals(secretToken, resolved.token());
+
+        // Issue QueryGrant (same user) and child grant: JWT payload carries ZERO upstream secrets,
+        // while server-side store traces both grants to the originating session.
+        var jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("id=? AND run_id=?"),
+                org.mockito.ArgumentMatchers.eq(Integer.class),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(1);
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("WHERE id=? AND domain_id=?"),
+                org.mockito.ArgumentMatchers.eq(Integer.class),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyLong())).thenReturn(1);
+        QueryGrantService grants = new QueryGrantService(
+                jdbc, "test-signing-key", new WorkbenchServiceAuthentication("internal"), credentialStore);
+
+        long deadline = System.currentTimeMillis() + 120_000;
+        var access = new QueryAccessService.Access(
+                step2.getBody().getData().user(), new UserDataPermission(), null, null, deadline)
+                .withOriginSessionToken(sessionToken);
+        String parentGrant = grants.issueForTarget(
+                "retrieval-exploration", "run-parent", deadline, access, new com.alibaba.fastjson2.JSONObject());
+        String decodedParent = new String(
+                java.util.Base64.getUrlDecoder().decode(parentGrant.split("\\.")[1]),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(decodedParent.contains(secretToken));
+        assertFalse(decodedParent.contains(sessionToken));
+
+        String parentJti = grants.verify(parentGrant, "run-parent").getString("jti");
+        assertEquals(secretToken, credentialStore.resolveForGrant(parentJti, "alice", "B", "partner-api", req).orElseThrow().token());
+
+        var authoringAuthority = PythonAuthority.exploration("alice", "B").withOriginSessionToken(sessionToken);
+        String authoringParent = grants.issueAuthoringParent(authoringAuthority, "run-auth-parent", deadline);
+        var childAuthority = PythonAuthority.exploration("alice", "B")
+                .withParent(new PythonAuthority.ParentGrant(authoringParent, "run-auth-parent", deadline));
+        String childGrant = grants.issueExecution(childAuthority, "run-child", deadline);
+        String childJti = grants.verify(childGrant, "run-child").getString("jti");
+        assertEquals(secretToken, credentialStore.resolveForGrant(childJti, "alice", "B", "partner-api", req).orElseThrow().token());
+
+        // Independent execution user grant does NOT inherit Alice's interactive session.
+        var delegatedOther = new QueryAccessService.Access(
+                new QueryAccessService.GrantUser("only-b", "B"), new UserDataPermission(), null, null, deadline)
+                .withOriginSessionToken(sessionToken)
+                .withExecution("only-b", "alice");
+        String otherGrant = grants.issueForTarget(
+                "retrieval-exploration", "run-other", deadline, delegatedOther,
+                com.alibaba.fastjson2.JSONObject.of("executionUserId", "only-b", "initiatorUserId", "alice"));
+        String otherJti = grants.verify(otherGrant, "run-other").getString("jti");
+        assertTrue(credentialStore.resolveForGrant(otherJti, "only-b", "B", "partner-api", req).isEmpty());
+
+        // Logout immediately clears session credentials and all derived grants.
+        f.request(sessionToken, "/sso/logout");
+        sso.logout();
+        assertTrue(credentialStore.resolveForSession(sessionToken, "alice", "B", "partner-api", req).isEmpty());
+        assertTrue(credentialStore.resolveForGrant(parentJti, "alice", "B", "partner-api", req).isEmpty());
+        assertTrue(credentialStore.resolveForGrant(childJti, "alice", "B", "partner-api", req).isEmpty());
+
+        registry.close();
+    }
+
+    private static void assertNoSecretInSaTokenStore(String secretToken) {
+        var dao = cn.dev33.satoken.SaManager.getSaTokenDao();
+        for (String key : dao.searchData("", "", 0, -1, false)) {
+            assertFalse(key.contains(secretToken), "Secret leaked in SaTokenDao key");
+            Object obj = dao.getObject(key);
+            if (obj instanceof cn.dev33.satoken.session.SaSession session) {
+                assertFalse(session.getDataMap().toString().contains(secretToken), "Secret leaked in SaSession");
+            } else if (obj != null) {
+                assertFalse(obj.toString().contains(secretToken), "Secret leaked in SaTokenDao value");
+            }
+        }
     }
 
     private static LoginAuthVo encryptedAuth(String loginCode, String password, String domainId) {

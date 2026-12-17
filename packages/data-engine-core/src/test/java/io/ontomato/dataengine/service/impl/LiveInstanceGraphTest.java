@@ -30,6 +30,16 @@ import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 
 class LiveInstanceGraphTest {
+    private static DataAdapter mockAdapter() {
+        DataAdapter adapter = mock(DataAdapter.class);
+        try {
+            when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+        return adapter;
+    }
+
     private static UserDataPermission fullPermission() {
         var permission = new UserDataPermission();
         permission.setFullData(true);
@@ -40,7 +50,7 @@ class LiveInstanceGraphTest {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);
         var adapters = mock(DataAdapterRegistry.class);
-        var adapter = mock(DataAdapter.class);
+        var adapter = mockAdapter();
         when(configs.get("test")).thenReturn(new BusinessConfig());
         when(admin.getJSONRule("test")).thenReturn(JSONObject.parseObject("""
             {"classDef":[
@@ -85,7 +95,7 @@ class LiveInstanceGraphTest {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);
         var adapters = mock(DataAdapterRegistry.class);
-        var adapter = mock(DataAdapter.class);
+        var adapter = mockAdapter();
         var config = new BusinessConfig(); config.setDataAdapter("postgresql");
         when(configs.get("test")).thenReturn(config);
         when(admin.getJSONRule("test")).thenReturn(JSONObject.parseObject("""
@@ -187,7 +197,7 @@ class LiveInstanceGraphTest {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);
         var adapters = mock(DataAdapterRegistry.class);
-        var adapter = mock(DataAdapter.class);
+        var adapter = mockAdapter();
         when(configs.get("test")).thenReturn(new BusinessConfig());
         when(admin.getJSONRule("test")).thenReturn(JSONObject.parseObject("""
             {"classDef":[
@@ -228,7 +238,7 @@ class LiveInstanceGraphTest {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);
         var adapters = mock(DataAdapterRegistry.class);
-        var adapter = mock(DataAdapter.class);
+        var adapter = mockAdapter();
         when(configs.get("test")).thenReturn(new BusinessConfig());
         var classDefs = new JSONArray();
         for (int i = 0; i < 8; i++) {
@@ -261,7 +271,7 @@ class LiveInstanceGraphTest {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);
         var adapters = mock(DataAdapterRegistry.class);
-        var adapter = mock(DataAdapter.class);
+        var adapter = mockAdapter();
         when(configs.get("test")).thenReturn(new BusinessConfig());
         var relations = new JSONObject();
         for (int i = 0; i < 7; i++) {
@@ -298,7 +308,7 @@ class LiveInstanceGraphTest {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);
         var adapters = mock(DataAdapterRegistry.class);
-        var adapter = mock(DataAdapter.class);
+        var adapter = mockAdapter();
         when(configs.get("test")).thenReturn(new BusinessConfig());
         when(admin.getJSONRule("test")).thenReturn(JSONObject.parseObject("""
             {"classDef":[
@@ -337,7 +347,7 @@ class LiveInstanceGraphTest {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);
         var adapters = mock(DataAdapterRegistry.class);
-        var adapter = mock(DataAdapter.class);
+        var adapter = mockAdapter();
         when(configs.get("test")).thenReturn(new BusinessConfig());
         when(admin.getJSONRule("test")).thenReturn(JSONObject.parseObject("""
             {"classDef":[
@@ -422,7 +432,7 @@ class LiveInstanceGraphTest {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);
         var adapters = mock(DataAdapterRegistry.class);
-        var adapter = mock(DataAdapter.class);
+        var adapter = mockAdapter();
         when(configs.get("test")).thenReturn(new BusinessConfig());
         var rules = new JSONObject();
         for (int i = 0; i < 6; i++) {
@@ -481,7 +491,7 @@ class LiveInstanceGraphTest {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);
         var adapters = mock(DataAdapterRegistry.class);
-        var adapter = mock(DataAdapter.class);
+        var adapter = mockAdapter();
         when(configs.get("test-partial")).thenReturn(new BusinessConfig());
         when(admin.getJSONRule("test-partial")).thenReturn(JSONObject.parseObject("""
             {"classDef":[

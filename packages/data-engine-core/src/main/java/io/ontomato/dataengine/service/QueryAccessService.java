@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service;
 
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.UserSvc;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
@@ -38,7 +39,7 @@ public class QueryAccessService {
     var scoped = new Access(access.user(), access.permission(), null, null, access.expiresAt(),
         QueryGrantService.intersectClasses(access.classNames(),
             classScope(access.permission(), body.getList("classNames", String.class))), access.target(),
-        access.executionUserId(), access.initiatorUserId());
+        access.executionUserId(), access.initiatorUserId(), access.originSessionToken());
     return grants.issueForTarget(
         "retrieval-exploration", body.getString("runtimeRunId"), expiresAt, scoped,
         JSONObject.of(
@@ -51,6 +52,7 @@ public class QueryAccessService {
   }
 
   @org.springframework.beans.factory.annotation.Autowired private io.ontomato.dataengine.episteme.EpistemeSpaceAccess knowledgeSpaces;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private UserSvc users;
 
   public Access access(HttpServletRequest request) {
     JSONObject grant = (JSONObject) request.getAttribute(QueryGrantService.ATTRIBUTE);
@@ -58,7 +60,8 @@ public class QueryAccessService {
       String userId = grant.getString("userId"), domain = grant.getString("domainId");
       if ("retrieval-exploration".equals(grant.getString("purpose")))
         identity.requireQueryAccess(userId, domain);
-      User user = new GrantUser(userId, domain);
+      User resolved = users == null ? null : users.getUserDetailByUserId(userId, domain);
+      User user = resolved != null ? resolved : new GrantUser(userId, domain);
       var permission = permissions.getDataPermission(userId, domain);
       if (knowledgeSpaces != null) knowledgeSpaces.constrainToScopes(permission, userId, domain, grant.getList("knowledgeSpaceIds", String.class));
       return new Access(
@@ -84,14 +87,16 @@ public class QueryAccessService {
     if (query) identity.requireQueryAccess();
     return new Access(
         user, identity.getCurrentUserDataPermission(), null, null,
-        identity.getCurrentCredentialExpiresAt());
+        identity.getCurrentCredentialExpiresAt())
+        .withOriginSessionToken(identity.getCurrentInteractiveSessionToken(user.getId(), user.getDomainId()));
   }
 
   /** Load the ordinary query facts for a verified viewer within the originating request's authorization scope. */
   public Access captureLivePanelAccess(User viewer, Callable<UserDataPermission> livePermission) throws Exception {
     identity.requireQueryAccess(viewer.getId(), viewer.getDomainId());
     var permission = livePermission.call();
-    return new Access(viewer, permission, null, null, identity.getCurrentCredentialExpiresAt());
+    return new Access(viewer, permission, null, null, identity.getCurrentCredentialExpiresAt())
+        .withOriginSessionToken(identity.getCurrentInteractiveSessionToken(viewer.getId(), viewer.getDomainId()));
   }
 
   public static java.util.List<String> classScope(UserDataPermission permission, java.util.List<String> requested) {
@@ -106,24 +111,43 @@ public class QueryAccessService {
   /** Request authority is captured once; neither source beans nor accessor results can mutate it. */
   public record Access(
       User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
-      java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId) {
+      java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId,
+      String originSessionToken) {
+    public Access(
+        User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
+        java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId) {
+      this(user, permission, grant, credential, expiresAt, classNames, target, executionUserId, initiatorUserId, null);
+    }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt, java.util.List<String> classNames, ExecutionTarget target) {
-      this(user,permission,grant,credential,expiresAt,classNames,target,grant==null?null:grant.getString("executionUserId"),grant==null?null:grant.getString("initiatorUserId"));
+      this(user,permission,grant,credential,expiresAt,classNames,target,grant==null?null:grant.getString("executionUserId"),grant==null?null:grant.getString("initiatorUserId"), null);
     }
     public AuthorizationService.VerifiedIdentity verifiedIdentity() {
       return new AuthorizationService.VerifiedIdentity(
           user.getDomainId(), user.getId(), QueryGrantService.limit(grant));
     }
 
+    public boolean canPropagateUpstreamCredentials() {
+      return PythonAuthority.samePrincipal(user == null ? null : user.getId(), executionUserId, initiatorUserId);
+    }
+
+    public Access withOriginSessionToken(String token) {
+      return new Access(user, permission, grant, credential, expiresAt, classNames, target,
+          executionUserId, initiatorUserId, canPropagateUpstreamCredentials() ? token : null);
+    }
+
     public Access withExecution(String userId, String initiator) {
-      return new Access(user,permission,grant,credential,expiresAt,classNames,target,userId,initiator);
+      return new Access(user,permission,grant,credential,expiresAt,classNames,target,userId,initiator,
+          PythonAuthority.samePrincipal(user == null ? null : user.getId(), userId, initiator) ? originSessionToken : null);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt, java.util.List<String> classNames) {
       this(user,permission,grant,credential,expiresAt,classNames,ExecutionTarget.LIVE);
     }
     public Access withTarget(ExecutionTarget value) {
+      String nextExecutor = value.initiatorUserId()!=null?value.executionUserId():executionUserId;
+      String nextInitiator = value.initiatorUserId()!=null?value.initiatorUserId():initiatorUserId;
       return new Access(user,permission,grant,credential,expiresAt,value.restricted()?value.classNames():classNames,value,
-          value.initiatorUserId()!=null?value.executionUserId():executionUserId,value.initiatorUserId()!=null?value.initiatorUserId():initiatorUserId);
+          nextExecutor, nextInitiator,
+          PythonAuthority.samePrincipal(user == null ? null : user.getId(), nextExecutor, nextInitiator) ? originSessionToken : null);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt) {
       this(user, permission, grant, credential, expiresAt,
@@ -131,11 +155,20 @@ public class QueryAccessService {
           grant == null ? ExecutionTarget.LIVE : QueryGrantService.target(grant));
     }
     public Access {
+      boolean synthetic = user instanceof GrantUser
+          || (user instanceof CapturedUser captured && captured.syntheticLoginCode());
       user = new CapturedUser(
-          user.getId(), user.getLoginCode(), user.getUserName(), user.isEnable(), user.getDomainId());
+          user.getId(), user.getLoginCode(), user.getUserName(), user.isEnable(), user.getDomainId(), synthetic);
       permission = copyPermission(permission);
       grant = copyGrant(grant);
       classNames = classNames == null ? java.util.List.of() : java.util.List.copyOf(classNames);
+      originSessionToken = PythonAuthority.samePrincipal(user.getId(), executionUserId, initiatorUserId)
+          ? originSessionToken
+          : null;
+    }
+
+    public boolean hasSyntheticLoginCode() {
+      return user instanceof CapturedUser captured && captured.syntheticLoginCode();
     }
 
     @Override
@@ -146,6 +179,16 @@ public class QueryAccessService {
     @Override
     public JSONObject grant() {
       return copyGrant(grant);
+    }
+
+    @Override
+    public String toString() {
+      return "Access[userId=" + (user == null ? null : user.getId())
+          + ", domainId=" + (user == null ? null : user.getDomainId())
+          + ", hasGrant=" + (grant != null)
+          + ", hasOriginSession=" + (originSessionToken != null)
+          + ", executionUserId=" + executionUserId
+          + ", initiatorUserId=" + initiatorUserId + "]";
     }
 
     private static UserDataPermission copyPermission(UserDataPermission value) {
@@ -159,7 +202,8 @@ public class QueryAccessService {
   }
 
   private record CapturedUser(
-      String id, String loginCode, String userName, boolean enable, String domainId) implements User {
+      String id, String loginCode, String userName, boolean enable, String domainId,
+      boolean syntheticLoginCode) implements User {
     public String getId() { return id; }
     public String getLoginCode() { return loginCode; }
     public String getUserName() { return userName; }

@@ -10,7 +10,11 @@ import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelPlacementAdmission;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelReadRegistration;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
+import io.ontomato.dataengine.service.DataAdapterQueryContexts;
+import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -47,6 +51,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import io.ontomato.dataengine.service.BuiltinProductIds;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
@@ -71,10 +76,19 @@ final class WorkbenchPanelReads {
     private final UserPermissionSvc dataPermissions;
     private final ObjectMapper json;
     private final Map<ReadKey, WorkbenchReadRegistration> handlers;
+    private final DataAdapterQueryContexts adapterQueryContexts;
 
     WorkbenchPanelReads(ApplicationCatalog applications, AuthorizationService authorization,
                         WorkbenchPanelReadExecutor executor, QueryAccessService queries, AgentExecutionScope executionScope,
                         UserPermissionSvc dataPermissions, ObjectMapper json, List<WorkbenchReadRegistration> handlers) {
+        this(applications, authorization, executor, queries, executionScope, dataPermissions, json, handlers, null);
+    }
+
+    @Autowired
+    WorkbenchPanelReads(ApplicationCatalog applications, AuthorizationService authorization,
+                        WorkbenchPanelReadExecutor executor, QueryAccessService queries, AgentExecutionScope executionScope,
+                        UserPermissionSvc dataPermissions, ObjectMapper json, List<WorkbenchReadRegistration> handlers,
+                        @Autowired(required = false) DataAdapterQueryContexts adapterQueryContexts) {
         this.applications = applications;
         this.authorization = authorization;
         this.executor = executor;
@@ -84,6 +98,7 @@ final class WorkbenchPanelReads {
         this.json = json;
         this.handlers = handlers.stream().collect(Collectors.toUnmodifiableMap(
             handler -> new ReadKey(handler.type(), handler.name()), Function.identity()));
+        this.adapterQueryContexts = adapterQueryContexts;
     }
 
     OpenResult open(Open request, SubjectContext subject, Viewer viewer) {
@@ -221,10 +236,22 @@ final class WorkbenchPanelReads {
                 return result::join;
             }
             var read = (WorkbenchPanelRead) handler;
-            var captured = read.requiresLiveData() ? subject.withLiveDataPermission(capture(livePermission)) : subject;
             var scope = callerScope == null ? null : capture(callerScope);
+            SubjectContext captured = subject;
+            if (read.requiresLiveData()) {
+                var livePerm = capture(livePermission);
+                captured = captured.withLiveDataPermission(livePerm);
+                if (adapterQueryContexts != null && user != null) {
+                    ExecutionTarget effectiveTarget = scope == null ? null : executionScope.callerTarget(scope, user, livePerm);
+                    AdapterQueryContext liveQueryContext = adapterQueryContexts.fromUser(user, effectiveTarget, null);
+                    if (liveQueryContext != null) {
+                        captured = captured.withLiveQueryContext(liveQueryContext);
+                    }
+                }
+            }
+            SubjectContext finalCaptured = captured;
             var result = executor.submit(deadline, () -> invokeMetadata(locale, admission,
-                    () -> invokeOwner(read, captured, item.call(), scope, user)))
+                    () -> invokeOwner(read, finalCaptured, item.call(), scope, user)))
                 .exceptionally(failure -> itemFailure(failure, false));
             return result::join;
         } catch (Exception failure) {
@@ -431,6 +458,11 @@ final class WorkbenchPanelReads {
             return failed(Status.FORBIDDEN, denied.code(), denied.getReason());
         if (cause instanceof OwnerRefusal refusal)
             return failed(Status.ERROR, refusal.code(), refusal.getMessage());
+        if (cause instanceof DataAdapterUpstreamAuthException failure) {
+            var status = failure.reason() == DataAdapterUpstreamAuthException.Reason.ACCESS_DENIED
+                ? Status.FORBIDDEN : Status.ERROR;
+            return failed(status, failure.code(), failure.getMessage());
+        }
         if (cause instanceof OntologyModelException failure)
             return rejected(failure.status(), failure.code(), failure.getMessage());
         if (cause instanceof ScheduleException failure) {

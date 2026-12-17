@@ -1188,7 +1188,9 @@ private MetricViewContent generateContent(JSONArray rows, PythonExecuteResult ex
       return abcProgramService.execute(runId, execution, user.getId(), permission, target.sandboxId(),
           lang, timeoutMinutes, domain, new ABCProgramService.ExecutionContext(null, null, target));
     }
-    var access = new QueryAccessService.Access(user, permission, null, null, null).withTarget(target);
+    var access = new QueryAccessService.Access(user, permission, null, null, null)
+        .withTarget(target)
+        .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), domain));
     var result = FunctionPackageExecution.executeOneShot(runId, files, values, null, access, lang,
         timeoutMinutes, ontologyQueryService, pythonExecuteService, executedQueryTracker, explanationService);
     return new Object[]{result.rows(), result.execution()};
@@ -1214,7 +1216,9 @@ private MetricViewContent generateContent(JSONArray rows, PythonExecuteResult ex
   private Object[] executePending(MetricView metric, String bindingId, JSONObject params, String lang, User user,
                                   UserDataPermission permission, ExecutionTarget target) throws Exception {
     var result = pending.execute(UUID.randomUUID().toString(), metric, subjectValues.metricParameters(metric, bindingId, params, user),
-        new QueryAccessService.Access(user, permission, null, null, null).withTarget(target), lang);
+        new QueryAccessService.Access(user, permission, null, null, null)
+            .withTarget(target)
+            .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId())), lang);
     return new Object[]{result.rows(), result.execution()};
   }
 

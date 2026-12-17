@@ -497,7 +497,9 @@ public class AdminServiceImpl implements AdminService {
 			        
 			        List<String> values = new ArrayList<String>();
 			        BusinessConfig businessConfig = businessConfigService.get(domainId);
-			        DslExecutionResult[] results = HttpRequestUtil.executeDsl(dataRagConfig, dataAdapterRegistry.create(businessConfig, jsonRule), JSON.toJSONString(dsls, Feature.WriteMapNullValue), null, false, jsonRule, vectorResourceDao, permission, DslExecutionMode.OPTIMIZED, domainId);
+			        io.ontomato.dataengine.dataAdapter.AdapterQueryContext queryContext =
+			                io.ontomato.dataengine.dataAdapter.AdapterQueryContext.system(domainId, businessConfig.getDataAdapter());
+			        DslExecutionResult[] results = HttpRequestUtil.executeDsl(dataRagConfig, dataAdapterRegistry.create(businessConfig, jsonRule), JSON.toJSONString(dsls, Feature.WriteMapNullValue), null, false, jsonRule, vectorResourceDao, permission, DslExecutionMode.OPTIMIZED, domainId, queryContext);
 			        Map<String, Object> rowPermissionDataMap = results[1].rawResponse();
 			        if (rowPermissionDataMap.get("data") != null 
 			        		&& ((List)rowPermissionDataMap.get("data")).size() > 0 

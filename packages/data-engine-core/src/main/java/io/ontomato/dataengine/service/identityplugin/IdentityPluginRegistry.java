@@ -54,6 +54,7 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPo
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.DirectoryPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Timeouts;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.UpstreamCredentialTarget;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRuntime.Handlers;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.PublicProvidersView;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.PublicRedirectProvider;
@@ -513,7 +514,8 @@ public class IdentityPluginRegistry implements AutoCloseable {
                     plugin.order(), capabilities, toTimeouts(plugin.timeoutsMs()),
                     plugin.authPolicy() == null ? AuthPolicy.defaults() : plugin.authPolicy(),
                     plugin.directoryPolicy() == null ? DirectoryPolicy.defaults() : plugin.directoryPolicy(),
-                    plugin.settings() == null ? Map.of() : plugin.settings()));
+                    plugin.settings() == null ? Map.of() : plugin.settings(),
+                    plugin.upstreamCredentialTargets() == null ? List.of() : plugin.upstreamCredentialTargets()));
         }
         return List.copyOf(configs);
     }
@@ -556,7 +558,7 @@ public class IdentityPluginRegistry implements AutoCloseable {
 
     private record RawPlugin(String id, Boolean enabled, int order, List<String> allowedCapabilities,
             RawTimeouts timeoutsMs, AuthPolicy authPolicy, DirectoryPolicy directoryPolicy,
-            Map<String, Object> settings) {}
+            Map<String, Object> settings, List<UpstreamCredentialTarget> upstreamCredentialTargets) {}
 
     private record RawPluginSummary(String id, Boolean enabled, List<String> allowedCapabilities,
             DirectoryPolicy directoryPolicy) {}

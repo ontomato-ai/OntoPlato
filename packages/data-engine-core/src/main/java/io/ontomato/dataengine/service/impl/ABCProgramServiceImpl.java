@@ -28,7 +28,8 @@ public class ABCProgramServiceImpl implements ABCProgramService {
   public Object[] execute(String id, ABCHarnessProgram program, String user, UserDataPermission permission,
       String lang, int timeout, String domain) throws Exception {
     var access = new QueryAccessService.Access(
-        new QueryAccessService.GrantUser(user, domain), permission, null, null, null);
+        new QueryAccessService.GrantUser(user, domain), permission, null, null, null)
+        .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user, domain));
     var result = FunctionPackageExecution.executeOneShot(
         id, program.getFiles(), program.getParameterValues(), null, access, lang, timeout,
         ontology, pythonExecuteService, executedQueryTracker, explanationService);
@@ -61,7 +62,9 @@ public class ABCProgramServiceImpl implements ABCProgramService {
     if (read) {
       if (!context.uploadedFiles().isEmpty())
         throw new IllegalArgumentException("Read functions do not accept uploaded files");
-      var access = new QueryAccessService.Access(new QueryAccessService.GrantUser(user, domain), permission, null, null, null).withTarget(target);
+      var access = new QueryAccessService.Access(new QueryAccessService.GrantUser(user, domain), permission, null, null, null)
+          .withTarget(target)
+          .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user, domain));
       var result = FunctionPackageExecution.executeSaved(id, function, parameters, access, lang, timeout, ontology, pythonExecuteService, null, executedQueryTracker);
       return new Object[]{result.rows(), result.execution()};
     }

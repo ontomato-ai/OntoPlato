@@ -1040,7 +1040,9 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       if (path instanceof WorkflowStep step
           && (!action.getTarget().className().equals(step.targetClass()) || !key.equals(step.targetKey())))
         throw new ActionAuthorization.Denied("WORKFLOW_STEP_FORBIDDEN", "The target differs from the workflow instance.");
-      var access = new QueryAccessService.Access(user, permission, null, null, null).withTarget(target);
+      var access = new QueryAccessService.Access(user, permission, null, null, null)
+          .withTarget(target)
+          .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId()));
       if (!queries.actionTargetExists(action.getTarget(), key, admission, access))
         throw new ActionAuthorization.Denied("ACTION_TARGET_OUT_OF_SCOPE", langService.get(lang, "Action.targetOutsideScope"));
     }

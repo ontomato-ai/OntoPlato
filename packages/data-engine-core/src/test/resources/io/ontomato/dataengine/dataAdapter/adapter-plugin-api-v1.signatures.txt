@@ -33,6 +33,7 @@ io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void u
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void validatePrimaryKeyName(java.lang.String) throws java.lang.Exception
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean handlesTextCondition()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean requiresSandboxEdgeResource(io.ontomato.dataengine.dataAdapter.OntologyRelation)
+io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean resultsDependOnCaller()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandbox()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandbox(java.util.List<java.lang.String>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandboxRelationship(java.lang.String)
@@ -45,18 +46,27 @@ io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public com.alibaba.fas
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public com.alibaba.fastjson2.JSONObject testConnection() throws java.lang.Exception
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public io.ontomato.dataengine.dataAdapter.DataAdapter forSandbox(io.ontomato.dataengine.dataAdapter.SandboxTarget)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public io.ontomato.dataengine.dataAdapter.SandboxCapability probeSandboxPermission(java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.lang.String executeDsl(java.lang.String, java.lang.String, io.ontomato.dataengine.dataAdapter.DslExecutionMode, java.util.List<java.lang.String>, io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext) throws java.lang.Exception
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.lang.String sandboxObjectId(java.lang.String, java.lang.String, java.lang.String)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.lang.String sandboxVectorTable(java.lang.String, java.lang.String)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.List<com.alibaba.fastjson2.JSONObject> listSandboxArtifacts(java.lang.String)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.List<io.ontomato.dataengine.dataAdapter.ConfigurationProblem> validateOntoMap(java.util.Map<java.lang.String, java.lang.Object>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.Map<java.lang.String, java.lang.Object> query(com.alibaba.fastjson2.JSONObject, java.lang.String, java.lang.String, io.ontomato.dataengine.dao.VectorResourceDao, io.ontomato.dataengine.config.DataRagConfig, io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission) throws java.lang.Exception
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.Optional<io.ontomato.dataengine.dataAdapter.ClassNameRejection> rejectClassName(java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.Optional<io.ontomato.dataengine.dataAdapter.UpstreamCredentialRequest> upstreamCredentialRequest()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.TimeZone timeConditionZone()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public void createNamespace(java.lang.String, java.util.List<java.lang.String>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public void createRecordedNamespaces(java.lang.String, java.util.List<java.lang.String>, java.util.function.Consumer<com.alibaba.fastjson2.JSONObject>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public void dropNamespace(java.lang.String, java.util.List<java.lang.String>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public void dropRecordedResource(com.alibaba.fastjson2.JSONObject)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public void validateSandboxClasses(java.lang.String, java.util.List<java.util.Map<java.lang.String, java.lang.Object>>)
+io.ontomato.dataengine.dataAdapter.DataAdapterCaller | CTOR | public (java.lang.String, java.lang.String, java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterCaller | METHOD | public final boolean equals(java.lang.Object)
+io.ontomato.dataengine.dataAdapter.DataAdapterCaller | METHOD | public final int hashCode()
+io.ontomato.dataengine.dataAdapter.DataAdapterCaller | METHOD | public final java.lang.String toString()
+io.ontomato.dataengine.dataAdapter.DataAdapterCaller | METHOD | public java.lang.String domainId()
+io.ontomato.dataengine.dataAdapter.DataAdapterCaller | METHOD | public java.lang.String loginCode()
+io.ontomato.dataengine.dataAdapter.DataAdapterCaller | METHOD | public java.lang.String userId()
 io.ontomato.dataengine.dataAdapter.DataAdapterConnection | CTOR | public ()
 io.ontomato.dataengine.dataAdapter.DataAdapterConnection | METHOD | public java.lang.String getString(java.lang.String)
 io.ontomato.dataengine.dataAdapter.DataAdapterConnection | METHOD | public void putString(java.lang.String, java.lang.String)
@@ -72,6 +82,23 @@ io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField | METHOD | public 
 io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField | METHOD | public java.lang.String name()
 io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField | METHOD | public static boolean isSecretName(java.lang.String)
 io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField of(java.lang.String, java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public boolean equals(java.lang.Object)
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public int hashCode()
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext withUpstreamCredential(io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential)
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext withoutUpstreamCredential()
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind invocationKind()
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public java.lang.String domainId()
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public java.lang.String toString()
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public java.util.Optional<io.ontomato.dataengine.dataAdapter.DataAdapterCaller> caller()
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public java.util.Optional<io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential> upstreamCredential()
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext of(java.lang.String, io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind, io.ontomato.dataengine.dataAdapter.DataAdapterCaller, io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential)
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext system(java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind | FIELD | public static final io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind DELEGATED_USER
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind | FIELD | public static final io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind INTERACTIVE_USER
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind | FIELD | public static final io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind NON_INTERACTIVE_USER
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind | FIELD | public static final io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind SYSTEM
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind valueOf(java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext$InvocationKind[] values()
 io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi | FIELD | public static final int VERSION
 io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi | FIELD | public static final java.lang.String DEFAULT_PLUGINS_DIR
 io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi | FIELD | public static final java.lang.String MANIFEST_HEADER
@@ -86,6 +113,33 @@ io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public abstrac
 io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public abstract java.util.Map<java.lang.String, java.lang.String> connectionExamples()
 io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public io.ontomato.dataengine.dataAdapter.DataAdapter create(io.ontomato.dataengine.config.BusinessConfig, io.ontomato.dataengine.config.DataRagConfig, java.util.Map<java.lang.String, java.lang.Object>)
 io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public java.util.List<io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField> connectionFieldDefinitions()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | CTOR | public (io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason, java.lang.String, java.lang.String, java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | CTOR | public (io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason, java.lang.String, java.lang.String, java.lang.String, java.lang.Throwable)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | METHOD | public io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason reason()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | METHOD | public java.lang.String code()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | METHOD | public java.lang.String pluginId()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | METHOD | public java.lang.String target()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException accessDenied(java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException authenticationRejected(java.lang.String, java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException credentialExpired(java.lang.String, java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException credentialRequired(java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException serviceUnavailable(java.lang.String, java.lang.Throwable)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason | FIELD | public static final io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason ACCESS_DENIED
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason | FIELD | public static final io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason AUTHENTICATION_REJECTED
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason | FIELD | public static final io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason CREDENTIAL_EXPIRED
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason | FIELD | public static final io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason CREDENTIAL_REQUIRED
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason | FIELD | public static final io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason SERVICE_UNAVAILABLE
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason | METHOD | public java.lang.String code()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason valueOf(java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason | METHOD | public static io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException$Reason[] values()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential | CTOR | public (java.lang.String, java.lang.String, java.lang.String, java.time.Instant)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential | METHOD | public final boolean equals(java.lang.Object)
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential | METHOD | public final int hashCode()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential | METHOD | public java.lang.String pluginId()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential | METHOD | public java.lang.String target()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential | METHOD | public java.lang.String toString()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential | METHOD | public java.lang.String token()
+io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamCredential | METHOD | public java.time.Instant expiresAt()
 io.ontomato.dataengine.dataAdapter.DslContractViolationException | CTOR | public (io.ontomato.dataengine.dataAdapter.DslContractViolationException$Code, java.lang.String, java.lang.String)
 io.ontomato.dataengine.dataAdapter.DslContractViolationException | CTOR | public (java.util.List<io.ontomato.dataengine.dataAdapter.DslContractViolationException$Violation>)
 io.ontomato.dataengine.dataAdapter.DslContractViolationException | METHOD | public java.util.List<io.ontomato.dataengine.dataAdapter.DslContractViolationException$Violation> getViolations()
@@ -200,3 +254,9 @@ io.ontomato.dataengine.dataAdapter.SandboxTarget | METHOD | public static java.l
 io.ontomato.dataengine.dataAdapter.SandboxTarget | METHOD | public static java.lang.String vectorKey(java.lang.String, java.lang.String)
 io.ontomato.dataengine.dataAdapter.SqlDslChecks | METHOD | public static void requireSupported(com.alibaba.fastjson2.JSONObject, java.lang.Class<? extends io.ontomato.dataengine.dataAdapter.DataAdapter>)
 io.ontomato.dataengine.dataAdapter.UnsupportedDataAdapterOperationException | CTOR | public (java.lang.String, java.lang.String)
+io.ontomato.dataengine.dataAdapter.UpstreamCredentialRequest | CTOR | public (java.lang.String, java.net.URI)
+io.ontomato.dataengine.dataAdapter.UpstreamCredentialRequest | METHOD | public final boolean equals(java.lang.Object)
+io.ontomato.dataengine.dataAdapter.UpstreamCredentialRequest | METHOD | public final int hashCode()
+io.ontomato.dataengine.dataAdapter.UpstreamCredentialRequest | METHOD | public final java.lang.String toString()
+io.ontomato.dataengine.dataAdapter.UpstreamCredentialRequest | METHOD | public java.lang.String target()
+io.ontomato.dataengine.dataAdapter.UpstreamCredentialRequest | METHOD | public java.net.URI destination()
