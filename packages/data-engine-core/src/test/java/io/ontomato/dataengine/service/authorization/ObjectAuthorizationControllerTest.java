@@ -63,7 +63,7 @@ class ObjectAuthorizationControllerTest {
         objectPermissions = new ObjectPermissionService(authorization, policies, store, subjects, principals,
                 null, null, null, null, null, null);
         http = MockMvcBuilders.standaloneSetup(new ObjectAuthorizationController(
-                new WorkbenchServiceAuthentication("workbench"), identity, authorization, policies, objectPermissions))
+                new WorkbenchServiceAuthentication("workbench"), identity, authorization, policies, objectPermissions, null))
                 .setControllerAdvice(new BaseControllerAdvice()).build();
         when(identity.getCurrentUser()).thenReturn(user);
         when(identity.workbenchSubjectId(user)).thenReturn("user");
@@ -275,7 +275,7 @@ class ObjectAuthorizationControllerTest {
         var svc = new ObjectPermissionService(authorization, policies, store, subjects, principals,
                 null, actionDao, null, null, null, null);
         var mvc = MockMvcBuilders.standaloneSetup(new ObjectAuthorizationController(
-                new WorkbenchServiceAuthentication("workbench"), identity, authorization, policies, svc))
+                new WorkbenchServiceAuthentication("workbench"), identity, authorization, policies, svc, null))
                 .setControllerAdvice(new BaseControllerAdvice()).build();
         when(store.domainPolicy("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
         var target = new ObjectTarget("domain", Kind.ACTION, "act-approve");
@@ -349,7 +349,7 @@ class ObjectAuthorizationControllerTest {
         var policies = new AuthorizationPolicies(store, operations, authorization, null, null, null, null, null);
         var svc = new ObjectPermissionService(authorization, policies, store, subjects, principals,
                 null, null, null, null, null, null);
-        var controller = new ObjectAuthorizationController(null, identity, authorization, policies, svc);
+        var controller = new ObjectAuthorizationController(null, identity, authorization, policies, svc, null);
         var subject = authorization.resolveSubject(new AuthorizationService.VerifiedIdentity(
                 "domain", "user", AuthorizationService.CredentialLimit.UNRESTRICTED));
         var json = new ObjectMapper();
@@ -409,7 +409,7 @@ class ObjectAuthorizationControllerTest {
         var authorization = mock(AuthorizationService.class);
         var verified = new AuthorizationService.VerifiedIdentity("domain", "user", AuthorizationService.CredentialLimit.UNRESTRICTED);
         var subject = new AuthorizationService.SubjectContext(verified, null, Map.of(), Set.of(), Set.of());
-        var controller = new ObjectAuthorizationController(null, identity, authorization, null, null);
+        var controller = new ObjectAuthorizationController(null, identity, authorization, null, null, null);
         WorkbenchPanelRead read = ReflectionTestUtils.invokeMethod(controller, "skillEditorAccessRead", new ObjectMapper());
         var create = io.ontomato.dataengine.service.authorization.ObjectSave.request(Kind.AGENT);
         var edit = new AuthorizationService.ObjectAccess(AGENT, Verb.EDIT, new OwnerFacts("owner", DefinitionState.PUBLISHED));

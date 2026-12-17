@@ -231,6 +231,16 @@ public class ApplicationCatalog {
         return panelManaged(app) || !app.getList("panelUses", ApplicationPanelUse.class).isEmpty();
     }
 
+    Set<String> shareablePanelUses(String domainId, String applicationId) {
+        var app = find(applicationId)
+                .filter(item -> domainId.equals(item.getString("domainId")) && panelManaged(item)
+                        && hasAssignedPanelPaths(item) && allowsStandalone(item))
+                .orElseThrow(ApplicationShareLinks::unavailable);
+        return app.getList("panelUses", ApplicationPanelUse.class).stream()
+                .filter(ApplicationPanelUse::panelEntry).map(ApplicationPanelUse::id)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     private List<JSONObject> applicationsInDomain(String domainId) {
         return all().stream().filter(app -> app.getString("domainId") == null
             || Objects.equals(app.getString("domainId"), domainId)).toList();

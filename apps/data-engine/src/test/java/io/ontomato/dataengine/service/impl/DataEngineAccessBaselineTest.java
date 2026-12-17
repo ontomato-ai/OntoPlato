@@ -207,6 +207,9 @@ class DataEngineAccessBaselineTest {
                                     var invalidKey = new MockHttpServletRequest(verb.name(), probePath);
                                     invalidKey.addHeader("X-API-Key", "invalid-assembly-test-key");
                                     assertJsonUnauthorized(filter, invalidKey);
+                                    var shareOnly = new MockHttpServletRequest(verb.name(), probePath);
+                                    shareOnly.addHeader("X-Ontomato-Share", "assembly-test-share");
+                                    assertJsonUnauthorized(filter, shareOnly);
                                 }
                                 var conditions = new StringBuilder();
                                 for (var condition : List.of(mapping.getParamsCondition(), mapping.getHeadersCondition(),
@@ -221,6 +224,10 @@ class DataEngineAccessBaselineTest {
                     }
                     var privateRoute = new MockHttpServletRequest("POST", "/ontology/query/metrics/describe");
                     assertEquals(302, unauthenticatedResponse(filter, privateRoute).getStatus());
+                    var ordinaryLogin = new MockHttpServletRequest("GET", "/platform/applications/resolve-entry");
+                    ordinaryLogin.addHeader("X-Ontomato-Share", "assembly-test-share");
+                    ordinaryLogin.addHeader("X-Requested-With", "XMLHttpRequest");
+                    assertJsonUnauthorized(filter, ordinaryLogin);
                     for (String suffix : List.of(".json", ".js", ".html", ".txt", ".xml", ".png")) {
                         var suffixed = new MockHttpServletRequest("POST", "/ontology/query/metrics/describe" + suffix);
                         assertEquals(302, unauthenticatedResponse(filter, suffixed).getStatus(), suffix);
@@ -340,6 +347,11 @@ class DataEngineAccessBaselineTest {
                 default -> "service-token";
             };
         }
+        if ("WorkbenchPanelReadsController".equals(controller)
+                || ("ObjectAuthorizationController".equals(controller) && "decideBatch".equals(method))
+                || ("DomainComponentPackageController".equals(controller) && Set.of("resolve", "asset").contains(method))) {
+            return "service-token-and-user-or-share";
+        }
         if ("ObjectAuthorizationController".equals(controller) || "WorkbenchManagementController".equals(controller)
                 || "DomainComponentPackageController".equals(controller)
                 || ("ApplicationController".equals(controller)
@@ -348,6 +360,9 @@ class DataEngineAccessBaselineTest {
                 || ("AuthorizationPolicyGovernanceController".equals(controller)
                     && SERVICE_METHODS.get(controller).contains(method))) {
             return "service-token-and-user";
+        }
+        if ("ApplicationShareLinksController".equals(controller)) {
+            return "access".equals(method) ? "service-token-and-share" : "login";
         }
         if (SERVICE_CONTROLLERS.contains(controller) || SERVICE_METHODS.getOrDefault(controller, Set.of()).contains(method)) {
             return "service-token";
