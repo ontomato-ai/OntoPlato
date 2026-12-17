@@ -1,6 +1,6 @@
 ---
 name: ontoplato-identity-plugin-builder
-description: 为 OntoPlato 开发、构建、测试并安装身份插件（Java SPI `IdentityPlugin`），用于平台尚无现成插件的外部账密认证、单点跳转登录（如 CAS、OIDC、OAuth2）或组织与花名册目录同步，产出可放进 `backend_data/identity-plugins/` 的插件目录并核对加载。连接 LDAP 或企业微信时直接安装公开插件仓的官方插件并按文档配置，无需开发；配置成员、角色与权限用 ontoplato-permission；接入新数据源类型用 ontoplato-adapter-builder。
+description: 为 OntoPlato 开发、构建、测试并安装身份插件（Java SPI `IdentityPlugin`），用于平台尚无现成插件的外部账密认证、单点跳转登录（如 CAS、OIDC、OAuth2）或组织与花名册目录同步，产出可放进 `backend_data/identity-plugins/` 的插件目录并核对加载，需要时打成市场包提交上架。连接 LDAP 或企业微信时直接安装公开插件仓的官方插件并按文档配置，无需开发；配置成员、角色与权限用 ontoplato-permission；接入新数据源类型用 ontoplato-adapter-builder。
 compatibility: 需要 Java 21+、Git 与目标版本的 OntoPlato 源码（用于安装 io.ontomato:data-engine-core 并阅读同版本文档）；装进部署目录并重启验证需要部署目录与 docker compose 的操作权限。
 ---
 
@@ -11,6 +11,7 @@ compatibility: 需要 Java 21+、Git 与目标版本的 OntoPlato 源码（用�
 分工以拥有者为准，本技能只写开发流程、关键判断、常见错误与完成依据：
 
 - **安装、登记文件、回调地址、接口语义与构建命令**：以目标版本 OntoPlato 源码中的文档《身份插件开发与安装》（`docs/zh/identity-plugins/development-and-install.md`，下称“文档”）为准，按需读对应章节。
+- **打包、校验与提交到市场**：以产品文档《制作与提交市场包》（下称“上架文档”）为准。同目录装有 `ontoplato-product-guide` 时（平台内的应用构建智能体总带着它）读 `<this-skill>/../ontoplato-product-guide/references/docs/capabilities/market-packages.md`，否则读目标版本源码的 `docs/zh/capabilities/market-packages.md`。
 - **接口签名**：以同一版本 `packages/data-engine-core/src/main/java/io/ontomato/dataengine/identity/spi/` 下的源码为准，当前只有 `IdentityPlugin`、`DirectorySnapshot`、`IdentityPluginApi` 三个文件，动手前通读。
 - **真实样例**：公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 的 `identity/ldap`（只有账密能力、无运行依赖）与 `identity/wecom`（跳转加目录、带 Gson 运行依赖），以及仓内 `scripts/build-plugin.sh`。
 
@@ -21,6 +22,7 @@ compatibility: 需要 Java 21+、Git 与目标版本的 OntoPlato 源码（用�
 | 接入 LDAP/LDAPS 账密或企业微信自建应用 | 不写代码。用公开插件仓的 `standard-ldap` 或 `wecom`，按该插件 README 与文档安装登记；以超管控制台身份插件页显示就绪并能登录为完成。 |
 | 官方插件差一点（如字段映射、登录名规则） | 先查该插件 `settings` 能否配置解决。通用的改进向公开插件仓提 PR；只属于某个客户的改动放进客户自己的工程，另用包名和插件 ID，不覆盖官方插件目录。 |
 | 新身份源：开发插件 | 按下方流程完成实现与测试，交付插件工程和构建出的插件目录，附单元测试结果和 JAR 清单头核对结果。 |
+| 把插件放进市场或经市场安装 | 在开发完成的基础上按下方第 7 步打成市场包、校验并提交到用户选定的来源，以 `market-cli stage` 通过和测试实例上从文件安装后“就绪”为完成。 |
 | 新身份源：装到现场验证 | 在上一行基础上按文档装进部署目录并重启，以超管控制台身份插件页状态为“就绪”、生效能力符合预期，并按能力做一次真实登录或目录同步预览为完成。没有部署目录或 docker compose 权限时，交付插件目录与安装步骤，说明尚未在现场加载验证。 |
 
 ## 不可让步的规则
@@ -37,7 +39,7 @@ compatibility: 需要 Java 21+、Git 与目标版本的 OntoPlato 源码（用�
 
 跟用户确认以下几件事，缺了就问，其余自己查：
 
-- **目标版本**：现场 OntoPlato 的发行标签。它决定检出哪份源码、读哪一版文档和 SPI，以及清单头里的接口版本号。
+- **目标版本**：现场 OntoPlato 的发行标签。它决定检出哪份源码、读哪一版文档和 SPI，以及清单头里的接口版本号。开发构建（如开发环境）没有发行标签时，用实例 `GET /api/health` 返回的 `build.sources` 中 `ontoplato` 的 `revision` 提交号作目标版本，检出和构建都用这个提交。
 - **要哪几种能力**：登录页输账号密码由外部校验用 `password`；跳到外部认证页或从外部门户直达用 `redirect`；同步组织和成员用 `directory`。一个插件可提供多种能力，生效能力是插件实现的处理器与登记文件 `allowedCapabilities` 的交集。整个部署最多一个启用的账密插件；现场已启用账密插件（如 `standard-ldap`）时，再启用一个会导致后端无法启动。
 - **外部身份源的接口与凭据**：协议类型（OIDC、OAuth2、CAS、私有 HTTP 接口、LDAP 等）、测试环境地址、应用凭据的申请人。凭据只进部署目录 `.env`，由登记文件以 `${ENV_VAR}` 引用。
 - **`loginCode` 取哪个字段**：例如工号、邮箱前缀或外部用户 ID，以及大小写规则（见规则 4）。
@@ -70,7 +72,7 @@ compatibility: 需要 Java 21+、Git 与目标版本的 OntoPlato 源码（用�
 
 两种方式产出同样的 `<plugin-id>/` 目录：
 
-- **公开插件仓脚本**：有 GitHub 与 Maven Central 网络时，用公开插件仓的 `scripts/build-plugin.sh <插件工程目录> --product-ref <目标标签> --out <输出目录>`，脚本会安装 `data-engine-core`、跑单元测试、组装目录并打 `.tar.gz`。用法见该仓 README。
+- **公开插件仓脚本**：有 GitHub 与 Maven Central 网络时，用公开插件仓的 `scripts/build-plugin.sh <插件工程目录> --product-ref <目标标签或提交号> --out <输出目录>`，脚本会安装 `data-engine-core`、跑单元测试、组装目录并打 `.tar.gz`。用法见该仓 README。
 - **按文档手工构建**：按文档“怎样构建一个身份插件”的三步执行。第 1 步装好 `data-engine-core` 后，必须执行文档中替换已安装 POM 版本占位符的命令，否则插件工程解析依赖时会报 `io.ontomato:ontomato:pom:${revision}`。
 
 构建后核对：
@@ -81,7 +83,7 @@ unzip -l <plugin-id>/<插件主 JAR> | grep META-INF/services/io.ontomato.dataen
 ls <plugin-id>/
 ```
 
-目录里应只有插件主 JAR 和插件自己的运行依赖 JAR。出现 `data-engine-core`、Spring 或 `slf4j` 的 JAR 说明依赖范围写错了。
+目录里应只有插件主 JAR 和插件的运行依赖 JAR；运行依赖自己的传递依赖也会一起复制进来，属正常。出现 `data-engine-core`、Spring 或 `slf4j` 的 JAR 说明依赖范围写错了。
 
 ### 6. 安装与验证
 
@@ -91,6 +93,16 @@ ls <plugin-id>/
 - 账密：在登录页用外部账号登录一次，再用错误密码确认被拒。
 - 跳转：先在外部系统登记文档“回调地址出处”拼出的回调地址，再从登录页按钮完整走一遍登录。
 - 目录：先点 **预览同步** 核对计划新建、删除的组织和成员，确认后再 **立即同步**。
+
+### 7. 上架到市场
+
+只在用户要把插件放进公开或私有市场，或要经 **超管控制台 → 市场** 安装时做；只装一个现场时，按第 6 步手工安装即可。打包、校验与提交的步骤按上架文档，这里只写身份插件特有的判断：
+
+- **选来源**：通用、源码可以公开的插件提交到公开来源；只服务某个客户或带有客户系统细节的插件只进私有来源。拿不准时问用户，不要默认公开。
+- **包标识与版本**：包标识的名称段必须等于插件 ID。市场版本与插件工程 `version`（即 JAR 的 `Implementation-Version`）保持一致，安装后才能在运行态里对上；改动后两者一起升，已发布的版本不能覆写。
+- **`provides`**：只写插件实际实现的能力。`market-cli` 只核对写法、不核对实现，多写的能力会误导安装的人。
+- **载荷**：就是第 5 步构建出的插件目录。建议附一份 `identity-plugins.example.yaml`，写出该插件在 `identity-plugins.yaml` 中的登记段和 `${ENV_VAR}` 占位，安装后超管控制台会把它展示给管理员。
+- **完成依据**：`market-cli stage` 退出码为 0 并列出该包；在测试实例的 **超管控制台 → 市场** 用生成的包 **从文件安装**，登记并重启后身份插件页显示“就绪”。提交到来源的，交付拉取请求链接，并说明合入、发布之前市场目录里还看不到。
 
 ## 常见错误
 
@@ -111,3 +123,4 @@ ls <plugin-id>/
 - [ ] 插件目录只含插件主 JAR 与运行依赖，清单头接口版本与目标版本一致，SPI 声明恰好一个实现类。
 - [ ] 代码、测试、README 与示例只用 `*.example.com`、`192.0.2.x` 等占位地址和 `change-me` 等假凭据，没有真实地址、客户名和凭据。
 - [ ] 装到现场的，已在超管控制台身份插件页看到“就绪”并完成对应能力的真实验证；没装的，明确说明未做现场验证。
+- [ ] 要上架的，来源已与用户确认，`market-cli stage` 通过并在测试实例从文件安装验证过。

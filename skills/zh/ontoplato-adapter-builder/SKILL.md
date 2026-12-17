@@ -1,6 +1,6 @@
 ---
 name: ontoplato-adapter-builder
-description: 按 OntoPlato 插件化架构设计、开发、打包或修复数据适配器实现（Java SPI、接口版本门控、独立插件子目录、DSL 读写契约、向量属性与契约测试）。仅用于新增数据源引擎类型或修复适配器实现；连接已支持的数据库请用 ontoplato-model-builder 或数据适配器设置页。
+description: 按 OntoPlato 插件化架构设计、开发、打包或修复数据适配器实现（Java SPI、接口版本门控、独立插件子目录、DSL 读写契约、向量属性与契约测试），需要时打成市场包提交上架。仅用于新增数据源引擎类型或修复适配器实现；连接已支持的数据库请用 ontoplato-model-builder 或数据适配器设置页。
 compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地已安装的 io.ontomato:data-engine-core 与 io.ontomato:data-adapter-test-support 依赖）及可用的目标测试引擎。
 ---
 
@@ -15,6 +15,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 | 连接已支持的数据库 | 转 `ontoplato-model-builder` 或数据适配器设置页，不在本技能写代码。 |
 | 设计新适配器或排查适配器缺陷 | 按下方架构与读写契约核对差异、规划 SPI / 只读或读写能力与测试边界，只改动约定范围。 |
 | 开发、修复并交付外部插件或内置适配器 | 完成实现、通过真实引擎上的共享契约测试 `AbstractDataAdapterTest` 及 `DataAdapterPluginLoader` 隔离加载校验，交付独立插件子目录或模块改动，并附 Surefire 统计与跳过说明。 |
+| 把外部插件放进市场或经市场安装 | 在开发完成的基础上按下方“上架到市场”打成市场包、校验并提交到用户选定的来源，以 `market-cli stage` 通过和测试实例上从文件安装、重启后能选到该类型为完成。 |
 | 在无源码仓或无目标引擎的隔离环境打包 | 按[插件契约与接口签名](references/plugin-contract.md)完成编码、打包、SPI 与 `DataAdapterPluginLoader` 校验；如实声明共享契约套件尚未在真实引擎运行，不把编译通过说成真机验收通过。 |
 
 ## 不可让步的设计规则
@@ -99,6 +100,15 @@ public class FooAdapterProvider implements DataAdapterProvider {
 - [ ] **关键边界覆盖**：`DslRowLimit` `cap+1` 截断探测、`queryVectorAttr`（含 `name` 字段解析与对象不存在抛异常）、`testConnection()` 严格匹配 `catalog` / `search` 结构。
 - [ ] **真实引擎验证留痕**：交付真机可用版本时，附上测试引擎版本、Surefire XML 统计（`run / failures / errors / skipped` 及跳过原因），并清理临时命名空间与容器；未具备测试引擎时明确标注未跑共享契约套件。
 - [ ] **公开仓卫生**：无真实凭据、内网 IP/域名或客户专有标识进入代码、示例或测试。
+
+## 6. 上架到市场
+
+只在用户要把外部插件放进公开或私有市场，或要经 **超管控制台 → 市场** 安装时做；内置适配器随产品发布，不单独上架。打包、校验与提交的步骤以产品文档《制作与提交市场包》为准：同目录装有 `ontoplato-product-guide` 时（平台内的应用构建智能体总带着它）读 `<this-skill>/../ontoplato-product-guide/references/docs/capabilities/market-packages.md`，否则读目标版本源码的 `docs/zh/capabilities/market-packages.md`。这里只写数据适配器特有的判断：
+
+- **选来源与驱动许可**：载荷里的 JDBC 驱动 JAR 会随市场包一起分发。驱动许可不允许再分发、或插件只服务某个客户时只进私有来源；拿不准时问用户，不要默认公开。
+- **包标识与版本**：包标识的名称段就是插件子目录名，安装后即 `backend_data/adapters/<name>/`。改动后发新版本号，已发布的版本不能覆写。
+- **`provides`**：写插件提供的全部 `type()`；JAR 清单声明了 `OntoPlato-Adapter-Types` 时两者必须完全一致。`type()` 发布后不可改名，改名等于换了一种数据源类型。
+- **完成依据**：`market-cli stage` 退出码为 0 并列出该包；在测试实例的 **超管控制台 → 市场** 用生成的包 **从文件安装**，重启 `data-engine` 后数据适配器设置页能选到该类型。提交到来源的，交付拉取请求链接，并说明合入、发布之前市场目录里还看不到。
 
 ## 按需参考
 

@@ -1,6 +1,6 @@
 ---
 name: ontoplato-identity-plugin-builder
-description: Develop, build, test, and install an OntoPlato identity plugin (Java SPI `IdentityPlugin`) for external password authentication, redirect single sign-on (such as CAS, OIDC, or OAuth2), or organization and roster directory sync when no ready-made plugin exists, producing a plugin directory for `backend_data/identity-plugins/` and verifying that it loads. To connect LDAP or WeCom, install the official plugin from the public plugin repository and configure it per the documentation instead of developing one; use ontoplato-permission to configure members, roles, and permissions; use ontoplato-adapter-builder to add a new data source type.
+description: Develop, build, test, and install an OntoPlato identity plugin (Java SPI `IdentityPlugin`) for external password authentication, redirect single sign-on (such as CAS, OIDC, or OAuth2), or organization and roster directory sync when no ready-made plugin exists, producing a plugin directory for `backend_data/identity-plugins/` and verifying that it loads, and packing it as a market package for submission when needed. To connect LDAP or WeCom, install the official plugin from the public plugin repository and configure it per the documentation instead of developing one; use ontoplato-permission to configure members, roles, and permissions; use ontoplato-adapter-builder to add a new data source type.
 compatibility: Requires Java 21+, Git, and the OntoPlato source at the target version (to install io.ontomato:data-engine-core and read the matching documentation); installing into a deployment directory and restarting for verification requires access to the deployment directory and docker compose.
 ---
 
@@ -11,6 +11,7 @@ Use this skill to connect a customer's existing identity source to OntoPlato: wr
 Each fact has one owner. This skill covers only the development workflow, key decisions, common mistakes, and completion evidence:
 
 - **Installation, registry file, callback URL, interface semantics, and build commands**: the documentation page *Identity plugin development and installation* in the OntoPlato source at the target version (`docs/en/identity-plugins/development-and-install.md`, "the documentation" below). Read the relevant sections as needed.
+- **Packing, validating, and submitting to the market**: the documentation page *Make and submit market packages* ("the market documentation" below). When `ontoplato-product-guide` is installed alongside this skill (the in-platform App builder agent always carries it), read `<this-skill>/../ontoplato-product-guide/references/docs/capabilities/market-packages.md`; otherwise read `docs/en/capabilities/market-packages.md` in the OntoPlato source at the target version.
 - **Interface signatures**: the source under `packages/data-engine-core/src/main/java/io/ontomato/dataengine/identity/spi/` at the same version. It currently has only three files, `IdentityPlugin`, `DirectorySnapshot`, and `IdentityPluginApi`; read them all before coding.
 - **Real examples**: `identity/ldap` (password only, no runtime dependencies) and `identity/wecom` (redirect plus directory, with a Gson runtime dependency) in the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins), plus that repository's `scripts/build-plugin.sh`.
 
@@ -21,6 +22,7 @@ Each fact has one owner. This skill covers only the development workflow, key de
 | Connect LDAP/LDAPS password sign-in or a WeCom self-built app | Write no code. Use `standard-ldap` or `wecom` from the public plugin repository and install and register it per that plugin's README and the documentation. Done when the Identity Plugins page in Super Admin Console shows it ready and sign-in works. |
 | An official plugin almost fits (such as field mapping or login-name rules) | First check whether that plugin's `settings` can cover it. Contribute general improvements to the public plugin repository through a PR; keep customer-specific changes in the customer's own project under a different package name and plugin ID, never overwriting the official plugin directory. |
 | New identity source: develop the plugin | Implement and test it with the workflow below. Deliver the plugin project and the built plugin directory, with unit test results and the JAR manifest header check. |
+| Put the plugin in the market or install it through the market | After development, pack it as a market package, validate it, and submit it to the source the user chose, following step 7 below. Done when `market-cli stage` passes and the plugin shows Ready after Install from file on a test instance. |
 | New identity source: install and verify on site | In addition to the row above, install it into the deployment directory per the documentation and restart. Done when the Identity Plugins page in Super Admin Console shows the status Ready with the expected effective capabilities, and one real sign-in or directory sync preview succeeds for each capability. Without access to the deployment directory or docker compose, deliver the plugin directory with the installation steps and state that it has not been loaded and verified on site. |
 
 ## Non-negotiable rules
@@ -37,7 +39,7 @@ Each fact has one owner. This skill covers only the development workflow, key de
 
 Confirm the following with the user, asking only for what is missing and looking up the rest yourself:
 
-- **Target version**: the OntoPlato release tag on site. It determines which source to check out, which version of the documentation and SPI to read, and the API version in the manifest header.
+- **Target version**: the OntoPlato release tag on site. It determines which source to check out, which version of the documentation and SPI to read, and the API version in the manifest header. A development build (such as a development environment) has no release tag; use the `revision` commit of `ontoplato` in `build.sources` returned by the instance's `GET /api/health` as the target version, and check out and build that commit.
 - **Which capabilities**: use `password` when the external source checks the account and password typed on the sign-in page; `redirect` for jumping to an external sign-in page or entering directly from an external portal; `directory` for synchronizing organizations and members. One plugin may provide several capabilities; the effective capabilities are the intersection of the handlers the plugin implements and `allowedCapabilities` in the registry file. A deployment can enable at most one password plugin; if a password plugin (such as `standard-ldap`) is already enabled on site, enabling another one stops the backend from starting.
 - **External identity source interfaces and credentials**: protocol type (OIDC, OAuth2, CAS, a private HTTP API, LDAP, and so on), the test environment address, and who requests the application credentials. Credentials go only into the deployment directory's `.env` and are referenced from the registry file as `${ENV_VAR}`.
 - **Which field becomes `loginCode`**: for example employee number, email local part, or external user ID, plus the letter-case rule (see rule 4).
@@ -70,7 +72,7 @@ The plugin project's unit tests cover at least the following, with test doubles 
 
 Both approaches produce the same `<plugin-id>/` directory:
 
-- **Public plugin repository script**: with network access to GitHub and Maven Central, run `scripts/build-plugin.sh <plugin-project-dir> --product-ref <target tag> --out <output-dir>` from the public plugin repository. The script installs `data-engine-core`, runs the unit tests, assembles the directory, and creates a `.tar.gz`. See that repository's README for usage.
+- **Public plugin repository script**: with network access to GitHub and Maven Central, run `scripts/build-plugin.sh <plugin-project-dir> --product-ref <target tag or commit> --out <output-dir>` from the public plugin repository. The script installs `data-engine-core`, runs the unit tests, assembles the directory, and creates a `.tar.gz`. See that repository's README for usage.
 - **Manual build per the documentation**: follow the three steps in "How to build an identity plugin". After installing `data-engine-core` in Step 1, you must run the documented command that replaces the version placeholder in the installed POMs; otherwise dependency resolution in the plugin project fails with `io.ontomato:ontomato:pom:${revision}`.
 
 Check the build:
@@ -81,7 +83,7 @@ unzip -l <plugin-id>/<plugin-jar> | grep META-INF/services/io.ontomato.dataengin
 ls <plugin-id>/
 ```
 
-The directory should contain only the plugin JAR and the plugin's own runtime dependency JARs. A `data-engine-core`, Spring, or `slf4j` JAR means a dependency scope is wrong.
+The directory should contain only the plugin JAR and the plugin's runtime dependency JARs; transitive dependencies of those runtime dependencies are copied in as well, which is expected. A `data-engine-core`, Spring, or `slf4j` JAR means a dependency scope is wrong.
 
 ### 6. Install and verify
 
@@ -91,6 +93,16 @@ Follow "Installation and runtime" in the documentation to place the directory, r
 - Password: sign in once from the sign-in page with an external account, then confirm a wrong password is rejected.
 - Redirect: first register the callback URL built as described in "How the callback URL is determined" of the documentation in the external system, then complete a full sign-in from the sign-in page button.
 - Directory: click **Preview Sync** first to review the organizations and members planned for creation or deletion, then click **Sync Now** after confirming.
+
+### 7. Put it in the market
+
+Do this only when the user wants the plugin in a public or private market, or wants to install it through **Super Admin Console → Market**; for a single site, the manual installation in step 6 is enough. Follow the market documentation for packing, validation, and submission; this step covers only the decisions specific to identity plugins:
+
+- **Choose the source**: a general plugin whose source can be public goes to the public source; a plugin serving one customer or carrying details of a customer's systems goes only to a private source. When unsure, ask the user instead of defaulting to public.
+- **Package ID and version**: the name segment of the package ID must equal the plugin ID. Keep the market version equal to the plugin project's `version` (the JAR's `Implementation-Version`) so the runtime state matches after installation; raise both together after a change, and never overwrite a published version.
+- **`provides`**: list only the capabilities the plugin actually implements. `market-cli` checks the syntax, not the implementation, and an extra capability misleads whoever installs it.
+- **Payload**: the plugin directory built in step 5. Adding `identity-plugins.example.yaml` with the plugin's `identity-plugins.yaml` entry and `${ENV_VAR}` placeholders is recommended; Super Admin Console shows it to administrators after installation.
+- **Completion evidence**: `market-cli stage` exits with 0 and lists the package; on a test instance, **Install from file** in **Super Admin Console → Market** with the generated package, register it and restart, and the Identity Plugins page shows Ready. When submitting to a source, deliver the pull request link and state that the market catalog will not show the package until it is merged and published.
 
 ## Common mistakes
 
@@ -111,3 +123,4 @@ Follow "Installation and runtime" in the documentation to place the directory, r
 - [ ] The plugin directory contains only the plugin JAR and runtime dependencies, the manifest header's API version matches the target version, and the SPI declaration lists exactly one implementation class.
 - [ ] Code, tests, README, and examples use only placeholder addresses such as `*.example.com` or `192.0.2.x` and dummy credentials such as `change-me`, with no real addresses, customer names, or credentials.
 - [ ] If installed on site, the Identity Plugins page in Super Admin Console shows Ready and each capability passed a real check; if not installed, state clearly that on-site verification was not done.
+- [ ] If going to the market, the source is confirmed with the user, `market-cli stage` passes, and Install from file was verified on a test instance.
