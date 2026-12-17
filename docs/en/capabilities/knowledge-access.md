@@ -40,7 +40,7 @@ Answers, articles, and passage feedback in a scenario can reference its selected
 
 ## Add attribute knowledge from an Agent conversation
 
-In a conversation, ask the Agent to link a knowledge document to a business class attribute; each attribute stores one write target. Later, when explicitly asked to update that attribute's knowledge, the Agent appends a section labeled with the object class and attribute name to the linked document and publishes a new version. Writing stops with a reason when no document is linked, the document cannot be maintained, or its version has changed.
+In a conversation, ask the Agent to link a knowledge document to an attribute on a specific business object instance. For example, Customer A's `profile` attribute links to Customer A's Markdown file, while Customer B's `profile` links to Customer B's file. When asked to record customer information, the Agent first identifies the instance, appends content to that instance's linked document, labels the section with the class, object identity and attribute, then publishes a new version. Bindings for different instances are isolated. Writing stops when the instance is unclear, no document is linked, or the document cannot be maintained.
 
 The write uses the executing user's knowledge-space scope, document contribution permission, and version concurrency check. The Agent cannot write to a document excluded from the scenario or unavailable to the executing user.
 

@@ -215,10 +215,13 @@ public class EpistemeController {
         var user = access.user();
         var body = JSONObject.from(input);
         String className = body.getString("class_name");
+        String objectId = body.getString("object_id");
         String attributeName = body.getString("attribute_name");
         String operation = body.getString("operation");
-        if (className == null || className.isBlank() || attributeName == null || attributeName.isBlank())
-            throw new IllegalArgumentException("Object class and attribute are required");
+        if (className == null || className.isBlank() || objectId == null || objectId.isBlank()
+                || attributeName == null || attributeName.isBlank())
+            throw new IllegalArgumentException("Object class, object identity, and attribute are required");
+        authority.require(user, className, objectId);
         authority.requireProperty(user, className, attributeName);
         var bindingTable = EpistemeSchema.table(user.getDomainId(), "episteme_attribute_document_binding");
         if ("save".equals(operation)) {
@@ -230,20 +233,20 @@ public class EpistemeController {
             if (!spaceId.equals(document.getString("space_id")))
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Knowledge document unavailable in that space");
             spaceAccess.requireDocumentWrite(user, documentId);
-            jdbc.update("INSERT INTO " + bindingTable + " (class_name,attribute_name,document_id,space_id,created_by) VALUES (?,?,?,?,?) "
-                    + "ON CONFLICT (class_name,attribute_name) DO UPDATE SET document_id=EXCLUDED.document_id,space_id=EXCLUDED.space_id,updated_at=now()",
-                className, attributeName, documentId, spaceId, user.getId());
+            jdbc.update("INSERT INTO " + bindingTable + " (class_name,object_id,attribute_name,document_id,space_id,created_by) VALUES (?,?,?,?,?,?) "
+                    + "ON CONFLICT (class_name,object_id,attribute_name) DO UPDATE SET document_id=EXCLUDED.document_id,space_id=EXCLUDED.space_id,updated_at=now()",
+                className, objectId, attributeName, documentId, spaceId, user.getId());
         } else if (!"get".equals(operation)) {
             throw new IllegalArgumentException("Unsupported attribute document binding operation");
         }
-        var rows = jdbc.queryForList("SELECT class_name,attribute_name,document_id,space_id FROM " + bindingTable
-            + " WHERE class_name=? AND attribute_name=?", className, attributeName);
-        if (rows.isEmpty()) return Map.of("linked", false, "class_name", className, "attribute_name", attributeName);
+        var rows = jdbc.queryForList("SELECT class_name,object_id,attribute_name,document_id,space_id FROM " + bindingTable
+            + " WHERE class_name=? AND object_id=? AND attribute_name=?", className, objectId, attributeName);
+        if (rows.isEmpty()) return Map.of("linked", false, "class_name", className, "object_id", objectId, "attribute_name", attributeName);
         var row = rows.getFirst();
         String documentId = String.valueOf(row.get("document_id"));
         var document = reads.one(access, "document", documentId);
         var result = new java.util.LinkedHashMap<String, Object>();
-        result.put("linked", true); result.put("class_name", className); result.put("attribute_name", attributeName);
+        result.put("linked", true); result.put("class_name", className); result.put("object_id", objectId); result.put("attribute_name", attributeName);
         result.put("document_id", documentId); result.put("space_id", row.get("space_id"));
         result.put("title", document.getString("title"));
         return result;

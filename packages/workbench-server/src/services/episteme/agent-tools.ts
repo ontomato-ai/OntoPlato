@@ -78,9 +78,10 @@ export async function agentKnowledgeTools(caller: EpistemeCaller, selectedSpaces
   }
   const { actions } = await configuration(caller);
   if (actions.register && actions["submit-parsed"] && actions["submit-extracted"] && actions.index && actions.publish) {
-    const linkAttributeInput = z.object({ class_name: z.string().min(1).max(200), attribute_name: z.string().min(1).max(200),
+    const linkAttributeInput = z.object({ class_name: z.string().min(1).max(200), object_id: z.string().min(1).max(200),
+      attribute_name: z.string().min(1).max(200),
       document_id: z.string().min(1).max(200), space_id: z.string().min(1).max(200) }).strict();
-    tools.push({ name: "link_knowledge_document_to_attribute", title: "Link a knowledge document to a business class attribute",
+    tools.push({ name: "link_knowledge_document_to_attribute", title: "Link a knowledge document to a business object's attribute",
       input: linkAttributeInput,
       execute: async raw => {
         const input = linkAttributeInput.parse(raw);
@@ -89,7 +90,7 @@ export async function agentKnowledgeTools(caller: EpistemeCaller, selectedSpaces
         return epistemePost(caller, "attribute-document-binding", { ...input, operation: "save" });
       } });
     const appendAttributeInput = z.object({ class_name: z.string().min(1).max(200),
-      object_id: z.string().min(1).max(200).optional(), attribute_name: z.string().min(1).max(200),
+      object_id: z.string().min(1).max(200), attribute_name: z.string().min(1).max(200),
       section_title: z.string().min(1).max(300), content: z.string().min(1).max(20000),
       idempotency_key: z.string().min(1).max(200) }).strict();
     tools.push({ name: "append_attribute_knowledge", title: "Append content to the document linked to a business object attribute",
@@ -97,13 +98,13 @@ export async function agentKnowledgeTools(caller: EpistemeCaller, selectedSpaces
       execute: async raw => {
         const input = appendAttributeInput.parse(raw);
         const binding = await epistemePost(caller, "attribute-document-binding", {
-          operation: "get", class_name: input.class_name, attribute_name: input.attribute_name,
-        }) as { linked: boolean; document_id?: string; space_id?: string };
+          operation: "get", class_name: input.class_name, object_id: input.object_id, attribute_name: input.attribute_name,
+        }) as { linked: boolean; object_id?: string; document_id?: string; space_id?: string };
         if (!binding.linked || !binding.document_id || !binding.space_id)
-          throw new HttpError(404, "No knowledge document is linked to this business class attribute");
+          throw new HttpError(404, "No knowledge document is linked to this business object's attribute");
         if (restricted && !(await scopes()).some(item => String(item.id) === String(binding.space_id)))
           throw new HttpError(403, "Knowledge space is outside the agent's scope");
-        if (input.object_id) await epistemePost(caller, "object-knowledge", {
+        await epistemePost(caller, "object-knowledge", {
           space_id: binding.space_id, class_name: input.class_name, object_id: input.object_id,
         });
         const document = await queryKnowledge(caller, "document", { field: "id", operator: "=", value: binding.document_id });
@@ -124,7 +125,7 @@ export async function agentKnowledgeTools(caller: EpistemeCaller, selectedSpaces
         }) as { bytes: string; document: Record<string, unknown>; version: Record<string, unknown> };
         const original = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(source.bytes, "base64"));
         const separator = original.length === 0 || original.endsWith("\n\n") ? "" : original.endsWith("\n") ? "\n" : "\n\n";
-        const sectionTitle = `${input.class_name}.${input.attribute_name} · ${input.section_title.trim()}`;
+        const sectionTitle = `${input.class_name}/${input.object_id}.${input.attribute_name} · ${input.section_title.trim()}`;
         const updated = `${original}${separator}## ${sectionTitle}\n\n${input.content.trim()}\n`;
         const chunking = typeof context.version.chunking_json === "string"
           ? JSON.parse(context.version.chunking_json) : context.version.chunking_json;

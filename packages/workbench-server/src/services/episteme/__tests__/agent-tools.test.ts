@@ -72,7 +72,7 @@ it("returns the current passage directory with source links when an agent reads 
 it("resolves an object attribute's linked document and publishes the appended version", async () => {
   mocks.post.mockImplementation(async (_caller, operation) => operation === "read-capabilities"
     ? { search: true, document: true }
-    : operation === "attribute-document-binding" ? { linked: true, document_id: "doc-1", space_id: "space-1" }
+    : operation === "attribute-document-binding" ? { linked: true, object_id: "pump-1", document_id: "doc-1", space_id: "space-1" }
     : operation === "object-knowledge" ? { passages: [], propertyReferences: {} }
     : operation === "document-edit-context" ? { document: { revision: 4, current_version_id: "v1" }, version: {
       filename: "guide.md", chunking_json: { strategy: "heading" },
@@ -94,7 +94,10 @@ it("resolves an object attribute's linked document and publishes the appended ve
     document_id: "doc-1", edited_from_version_id: "v1", expected_document_revision: 4, activate: true,
   }), "run-1");
   const bytes = mocks.upload.mock.calls[0][1] as Uint8Array;
-  expect(new TextDecoder().decode(bytes)).toContain("## Equipment.maintenance · Handover\n\nCheck the pump.");
+  expect(new TextDecoder().decode(bytes)).toContain("## Equipment/pump-1.maintenance · Handover\n\nCheck the pump.");
+  expect(mocks.post).toHaveBeenCalledWith(caller, "attribute-document-binding", {
+    operation: "get", class_name: "Equipment", object_id: "pump-1", attribute_name: "maintenance",
+  });
 });
 
 it("lets an agent bind a document to an attribute only inside its selected knowledge scope", async () => {
@@ -103,12 +106,36 @@ it("lets an agent bind a document to an attribute only inside its selected knowl
     "submit-extracted": "extracted", index: "index", publish: "publish" } });
   mocks.query.mockResolvedValue([{ id: "space-1", title: "Operations" }]);
   const tool = (await agentKnowledgeTools(caller, ["space-1"])).find(item => item.name === "link_knowledge_document_to_attribute")!;
-  await expect(tool.execute({ class_name: "Equipment", attribute_name: "maintenance", document_id: "doc-1", space_id: "other-space" }))
+  await expect(tool.execute({ class_name: "Equipment", object_id: "pump-1", attribute_name: "maintenance", document_id: "doc-1", space_id: "other-space" }))
     .rejects.toThrow("outside the agent");
   expect(mocks.post).not.toHaveBeenCalledWith(caller, "attribute-document-binding", expect.anything());
-  await expect(tool.execute({ class_name: "Equipment", attribute_name: "maintenance", document_id: "doc-1", space_id: "space-1" }))
+  await expect(tool.execute({ class_name: "Equipment", object_id: "pump-1", attribute_name: "maintenance", document_id: "doc-1", space_id: "space-1" }))
     .resolves.toEqual({ search: true, document: true });
   expect(mocks.post).toHaveBeenCalledWith(caller, "attribute-document-binding", {
-    class_name: "Equipment", attribute_name: "maintenance", document_id: "doc-1", space_id: "space-1", operation: "save",
+    class_name: "Equipment", object_id: "pump-1", attribute_name: "maintenance", document_id: "doc-1", space_id: "space-1", operation: "save",
   });
+});
+
+it("keeps linked documents isolated between two instances of the same business class", async () => {
+  mocks.post.mockImplementation(async (_caller, operation, body) => operation === "read-capabilities"
+    ? { search: true, document: true }
+    : operation === "attribute-document-binding" ? { linked: true, object_id: body.object_id,
+      document_id: body.object_id === "customer-a" ? "doc-a" : "doc-b", space_id: "space-1" }
+    : operation === "document-edit-context" ? { document: { revision: 1, current_version_id: `v-${body.document_id}` }, version: {
+      filename: "profile.md", chunking_json: {},
+    } } : operation === "document-edit-source" ? { bytes: Buffer.from(`# ${body.document_id}\n`).toString("base64") } : {});
+  mocks.configuration.mockResolvedValue({ actions: { register: "register", "submit-parsed": "parsed",
+    "submit-extracted": "extracted", index: "index", publish: "publish" } });
+  mocks.query.mockImplementation(async (_caller, kind, condition) => kind === "document"
+    ? [{ id: condition.value, title: condition.value, space_id: "space-1", document_type: "profile", state: "active",
+      current_version_id: `v-${condition.value}` }]
+    : []);
+  mocks.upload.mockImplementation(async (_caller, _bytes, _filename, metadata) => ({ document_id: metadata.document_id, version_id: `next-${metadata.document_id}` }));
+  const tool = (await agentKnowledgeTools(caller)).find(item => item.name === "append_attribute_knowledge")!;
+  for (const objectId of ["customer-a", "customer-b"]) {
+    await tool.execute({ class_name: "Customer", object_id: objectId, attribute_name: "profile", section_title: "Call note",
+      content: `Update for ${objectId}`, idempotency_key: `run-${objectId}` });
+  }
+  expect(mocks.upload.mock.calls.map(call => call[3].document_id)).toEqual(["doc-a", "doc-b"]);
+  expect(mocks.upload.mock.calls[0][1]).not.toEqual(mocks.upload.mock.calls[1][1]);
 });

@@ -46,22 +46,26 @@ class EpistemeHttpBoundaryTest {
         when(access.user()).thenReturn(new QueryAccessService.GrantUser("writer", "test-domain"));
         when(accessService.access(any())).thenReturn(access);
         when(reads.one(access, "document", "doc-1")).thenReturn(JSONObject.of("id", "doc-1", "space_id", "space-1", "title", "Guide"));
-        when(jdbc.queryForList(anyString(), eq("Equipment"), eq("maintenance"))).thenReturn(List.of(Map.of(
-            "class_name", "Equipment", "attribute_name", "maintenance", "document_id", "doc-1", "space_id", "space-1")));
+        when(jdbc.queryForList(anyString(), eq("Equipment"), eq("pump-1"), eq("maintenance"))).thenReturn(List.of(Map.of(
+            "class_name", "Equipment", "object_id", "pump-1", "attribute_name", "maintenance", "document_id", "doc-1", "space_id", "space-1")));
         var controller = new EpistemeController(null, null, null, null, null, reads, accessService, null, jdbc, authority, null);
         org.springframework.test.util.ReflectionTestUtils.setField(controller, "spaceAccess", spaceAccess);
         var mvc = MockMvcBuilders.standaloneSetup(controller)
             .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
         var response = mvc.perform(post("/episteme/attribute-document-binding").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"operation\":\"save\",\"class_name\":\"Equipment\",\"attribute_name\":\"maintenance\",\"document_id\":\"doc-1\",\"space_id\":\"space-1\"}"))
+            .content("{\"operation\":\"save\",\"class_name\":\"Equipment\",\"object_id\":\"pump-1\",\"attribute_name\":\"maintenance\",\"document_id\":\"doc-1\",\"space_id\":\"space-1\"}"))
             .andExpect(status().isOk()).andReturn();
         var body = JSONObject.parseObject(response.getResponse().getContentAsString());
         assertTrue(body.getBooleanValue("linked"));
         assertEquals("doc-1", body.getString("document_id"));
+        assertEquals("pump-1", body.getString("object_id"));
+        verify(authority).require(any(), eq("Equipment"), eq("pump-1"));
         verify(authority).requireProperty(any(), eq("Equipment"), eq("maintenance"));
         verify(spaceAccess).requireDocumentWrite(any(), eq("doc-1"));
-        verify(jdbc).update(contains("ON CONFLICT (class_name,attribute_name)"), eq("Equipment"), eq("maintenance"),
-            eq("doc-1"), eq("space-1"), eq("writer"));
+        verify(jdbc).update(contains("ON CONFLICT (class_name,object_id,attribute_name)"), eq("Equipment"), eq("pump-1"),
+            eq("maintenance"), eq("doc-1"), eq("space-1"), eq("writer"));
+        verify(jdbc).queryForList(contains("WHERE class_name=? AND object_id=? AND attribute_name=?"),
+            eq("Equipment"), eq("pump-1"), eq("maintenance"));
     }
 
     @Test void linkedAttributeWriterCanReadOnlyTheLatestWritableTextSource() throws Exception {

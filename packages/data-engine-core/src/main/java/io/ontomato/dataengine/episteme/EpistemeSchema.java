@@ -27,6 +27,8 @@ import org.springframework.stereotype.Component;
 public class EpistemeSchema {
     public static final Map<String, Map<String, String>> TABLES = tables();
     private static final List<String> AUXILIARY_TABLES = List.of("episteme_media", "episteme_receipt", "episteme_attribute_document_binding");
+    private static final Set<String> ATTRIBUTE_BINDING_COLUMNS = Set.of(
+        "class_name", "object_id", "attribute_name", "document_id", "space_id", "created_by", "created_at", "updated_at");
     private static final String[][] INTERNAL_RELATIONSHIPS = {
         {"document_space", "episteme_document", "space_id", "episteme_space", "所属知识空间"},
         {"version_document", "episteme_version", "document_id", "episteme_document", "所属知识文档"},
@@ -154,8 +156,13 @@ public class EpistemeSchema {
             }
         }
         for (String auxiliary : AUXILIARY_TABLES) {
-            if (!existingColumnsByTable.containsKey(auxiliary)) {
+            Set<String> columns = existingColumnsByTable.get(auxiliary);
+            if (columns == null) {
                 missingTables.add(auxiliary);
+            } else if ("episteme_attribute_document_binding".equals(auxiliary)) {
+                Set<String> missing = new LinkedHashSet<>(ATTRIBUTE_BINDING_COLUMNS);
+                missing.removeAll(columns);
+                if (!missing.isEmpty()) newlyAddedColumnsByTable.put(auxiliary, Set.copyOf(missing));
             }
         }
 
@@ -321,7 +328,14 @@ public class EpistemeSchema {
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_media") + " (id text PRIMARY KEY, bytes bytea NOT NULL)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_receipt") + " (id text PRIMARY KEY, request_hash text NOT NULL, result text NOT NULL)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_attribute_document_binding")
-            + " (class_name text NOT NULL, attribute_name text NOT NULL, document_id text NOT NULL, space_id text NOT NULL, created_by text NOT NULL, created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now(), PRIMARY KEY (class_name, attribute_name))");
+            + " (class_name text NOT NULL, object_id text NOT NULL, attribute_name text NOT NULL, document_id text NOT NULL, space_id text NOT NULL, created_by text NOT NULL, created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now(), PRIMARY KEY (class_name, object_id, attribute_name))");
+        // Pre-instance bindings migrate to the empty object key and are intentionally never treated as a customer's binding.
+        jdbc.execute("ALTER TABLE " + table(domain, "episteme_attribute_document_binding")
+            + " ADD COLUMN IF NOT EXISTS object_id text NOT NULL DEFAULT ''");
+        jdbc.execute("ALTER TABLE " + table(domain, "episteme_attribute_document_binding")
+            + " DROP CONSTRAINT IF EXISTS episteme_attribute_document_binding_pkey");
+        jdbc.execute("ALTER TABLE " + table(domain, "episteme_attribute_document_binding")
+            + " ADD CONSTRAINT episteme_attribute_document_binding_pkey PRIMARY KEY (class_name, object_id, attribute_name)");
         jdbc.execute("CREATE INDEX IF NOT EXISTS episteme_attribute_document_binding_document ON "
             + table(domain, "episteme_attribute_document_binding") + " (document_id)");
         // Index the settings hash so large transcription corrections do not exceed PostgreSQL's btree key limit.
