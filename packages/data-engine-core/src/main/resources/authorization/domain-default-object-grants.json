@@ -137,7 +137,9 @@
         "application-gallery/application-gallery",
         "home/home",
         "home/home-object-detail-body",
+        "home/home-share-links",
         "agents/agents",
+        "app-datagov-workbench/datagov-workbench-main",
         "dashboards/dashboards-main",
         "schedules/schedules-tasks"
       ]

@@ -23,6 +23,7 @@ import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.security.CaseExecutionGuard;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.ActionPreconditionService.CallerScopeDenied;
 import io.ontomato.dataengine.service.BusinessConfigService;
@@ -50,6 +51,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.sys.bean.UserDetail;
+import io.ontomato.dataengine.util.ApiKeyRequest;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -232,6 +235,25 @@ class ActionPanelEndpointTest {
     var body = JSON.parseObject(response.getContentAsString());
     assertTrue(body.getBooleanValue("success"));
     verify(actionService).execute(eq("a1"), any(), eq("en"), any(), any(), anyInt(), any(), any(), any());
+  }
+
+  @Test
+  void executePassesTheVerifiedApiKeyAsAnApiKeyCredential() throws Exception {
+    var rawKey = "uap-test-key";
+    when(actionService.execute(eq("a1"), any(), eq("en"), any(), any(), anyInt(), any(), any(),
+        eq(ActionCallerCredential.ofApiKey(rawKey)))).thenReturn(new PythonExecuteResult());
+    var mvc = MockMvcBuilders.standaloneSetup(controller)
+        .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+
+    var response = mvc.perform(post("/action/execute")
+        .header(ControllerConst.LANG_HEADER_KEY, "en")
+        .header("X-API-Key", rawKey)
+        .requestAttr(ApiKeyRequest.class.getName(), new ApiKeyRequest(new UserDetail(), null))
+        .param("id", "a1").param("param", "{}")).andReturn().getResponse();
+
+    assertTrue(JSON.parseObject(response.getContentAsString()).getBooleanValue("success"));
+    verify(actionService).execute(eq("a1"), any(), eq("en"), any(), any(), anyInt(), any(), any(),
+        eq(ActionCallerCredential.ofApiKey(rawKey)));
   }
 
   @Test
@@ -640,14 +662,14 @@ class ActionPanelEndpointTest {
     PythonExecuteResult result = new PythonExecuteResult();
     result.setResult("{}");
     when(actionService.execute(eq("a1"), any(JSONObject.class), eq("en"), any(), any(), anyInt(), any(), any(),
-        eq("caller-token"))).thenReturn(result);
+        eq(ActionCallerCredential.ofToken("caller-token")))).thenReturn(result);
 
     JSONObject body = performExecute("a1", "{}", "caller-token");
 
     assertTrue(body.getBooleanValue("success"));
     ArgumentCaptor<JSONObject> parameters = ArgumentCaptor.forClass(JSONObject.class);
     verify(actionService).execute(eq("a1"), parameters.capture(), eq("en"), any(), any(), anyInt(), any(), any(),
-        eq("caller-token"));
+        eq(ActionCallerCredential.ofToken("caller-token")));
     assertFalse(parameters.getValue().containsKey("callerToken"));
   }
 
@@ -689,7 +711,7 @@ class ActionPanelEndpointTest {
         "status", "PASSED", "passed", true, "result", "{}", "error", null, "spendTime", 1,
         "testedAt", Instant.EPOCH.toString(), "trialStatus", "passed", "trialStatusLabel", "Trial passed");
     when(actionTrials.trialSavedAction(eq("a1"), any(), any(), eq("en"), any(), any(), eq(1),
-        eq("trial-caller-token"))).thenReturn(receipt);
+        eq(ActionCallerCredential.ofToken("trial-caller-token")))).thenReturn(receipt);
 
     JSONObject body = perform("/action/trial", """
         {"id":"a1","sample":{"objDatas":[],"relDatas":[],"vectorDatas":[]}}""",
@@ -697,7 +719,7 @@ class ActionPanelEndpointTest {
 
     assertTrue(body.getBooleanValue("success"));
     verify(actionTrials).trialSavedAction(eq("a1"), any(), any(), eq("en"), any(), any(), eq(1),
-        eq("trial-caller-token"));
+        eq(ActionCallerCredential.ofToken("trial-caller-token")));
   }
 
   @Test

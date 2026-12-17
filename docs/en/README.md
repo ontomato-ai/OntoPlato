@@ -12,6 +12,7 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Create a business model, connect a data source, adjust mappings, or import an ontology | [Model and data](capabilities/model-and-data.md) |
 | Install or develop external data adapter plugins for additional data sources | [Data adapter plugins](capabilities/data-adapter-plugins.md) |
 | Install or develop identity plugins for external password auth, redirect SSO, or directory sync | [Identity plugin development and installation](identity-plugins/development-and-install.md) |
+| Pack an application, component package, skill, identity plugin, or data adapter as a market package and submit it to a public or private source | [Make and submit market packages](capabilities/market-packages.md) |
 | Inspect ontology structure, ask data questions in natural language, call a published metric, or deliver a dataset | [Query and metrics](capabilities/query-and-metrics.md) |
 | Run a business action, orchestrate a workflow, or schedule automatic task runs | [Actions and workflows](capabilities/actions-and-workflows.md) |
 | Look up members, roles, permission policies, and data permissions, or configure permissions with an Agent | [Identity and access](capabilities/identity-and-access.md) |

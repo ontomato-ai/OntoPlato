@@ -186,7 +186,7 @@ public class OntologyRetrievalService {
     knowledgeSpaces.constrainToScopes(permission, access.user().getId(), access.user().getDomainId(), effective);
     return new QueryAccessService.Access(access.user(), permission, access.grant(),
         access.credential(), access.expiresAt(), access.classNames(), access.target(),
-        access.executionUserId(), access.initiatorUserId());
+        access.executionUserId(), access.initiatorUserId(), access.originSessionToken());
   }
 
   private static List<String> intersectKnowledgeSpaces(List<String> current, List<String> constraint) {
@@ -201,7 +201,8 @@ public class OntologyRetrievalService {
 
   private static QueryAccessService.Access withClasses(QueryAccessService.Access access, List<String> classes) {
     return new QueryAccessService.Access(access.user(), access.permission(), access.grant(),
-        access.credential(), access.expiresAt(), classes, access.target(), access.executionUserId(), access.initiatorUserId());
+        access.credential(), access.expiresAt(), classes, access.target(), access.executionUserId(), access.initiatorUserId(),
+        access.originSessionToken());
   }
 
   static JSONArray userQuotes(JSONArray messages,String inputId) {

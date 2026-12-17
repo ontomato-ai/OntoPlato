@@ -49,8 +49,11 @@ import io.ontomato.dataengine.service.impl.ABCProgramServiceImpl;
 import io.ontomato.dataengine.service.impl.ActionDefinitionProjector;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.security.CaseExecutionGuard;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.ActionExecutionFiles;
 import io.ontomato.dataengine.service.ActionForm;
 import io.ontomato.dataengine.service.ActionPreconditionService.CallerScopeDenied;
@@ -71,6 +74,7 @@ import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.WorkflowStep;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -84,6 +88,7 @@ import io.ontomato.dataengine.service.ExecutionTarget;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.util.ApiKeyRequest;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.extern.slf4j.Slf4j;
@@ -105,6 +110,9 @@ public class ActionController {
 	
 	@Autowired
 	private BusinessConfigService businessConfigService;
+
+	@Autowired(required = false)
+	private SSOProps ssoProps;
 	
 	@Autowired
 	private ActionService actionService;
@@ -1092,6 +1100,8 @@ public class ActionController {
 					param.getJSONObject("values"), readOnly == null ? List.of() : readOnly.toJavaList(String.class),
 					lang, user, permission, target));
 			ret.put("success", true);
+		} catch (DataAdapterUpstreamAuthException e) {
+			throw e;
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			e.writeTo(ret);
@@ -1122,8 +1132,10 @@ public class ActionController {
 			}
 			ret.put("data", actionTrials.trialSavedAction(id, sample, preparedParams, lang, user,
 					identityService.getCurrentUserDataPermission(), executionTimeout(user),
-					callerToken(executionRequest)));
+					callerCredential(executionRequest)));
 			ret.put("success", true);
+		} catch (DataAdapterUpstreamAuthException e) {
+			throw e;
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			e.writeTo(ret);
@@ -1161,11 +1173,13 @@ public class ActionController {
 			ret.put("data", prepared.files().isEmpty()
 					? actionTrials.trialSavedAction(id, sample, prepared.params(), lang, user,
 							identityService.getCurrentUserDataPermission(), executionTimeout(user),
-							callerToken(executionRequest))
+							callerCredential(executionRequest))
 					: actionTrials.trialSavedAction(id, sample, prepared.params(), lang, user,
 							identityService.getCurrentUserDataPermission(), executionTimeout(user),
-							callerToken(executionRequest), prepared.files()));
+							callerCredential(executionRequest), prepared.files()));
 			ret.put("success", true);
+		} catch (DataAdapterUpstreamAuthException e) {
+			throw e;
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			e.writeTo(ret);
@@ -1261,15 +1275,17 @@ public class ActionController {
 			}
 			int timeoutMinutes = executionTimeout(user);
 			var target = agentExecutionScope.target(executionRequest, user, curUserDataPermission, ExecutionTarget.LIVE);
-			String token = callerToken(executionRequest);
+			var credential = callerCredential(executionRequest, path);
 			PythonExecuteResult result = uploadedFiles.isEmpty()
-					? actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, token)
-					: actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, token, uploadedFiles);
+					? actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, credential)
+					: actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, credential, uploadedFiles);
 			if (result.getError() != null && !"".equals(result.getError().trim())) {
 				throw new Exception(result.getError());
 			}
 			ret.put("success", true);
 			ret.put("data", result);
+		} catch (DataAdapterUpstreamAuthException e) {
+			throw e;
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			e.writeTo(ret);
@@ -1294,6 +1310,28 @@ public class ActionController {
 				token = authorization.substring(7);
 		}
 		return token == null || token.isBlank() ? null : token.trim();
+	}
+
+	/**
+	 * Preserve the credential kind that authenticated this request. API-key requests are bound by
+	 * the HTTP authentication filter, while interactive standalone calls keep using a login token;
+	 * workflow steps are non-interactive and never forward an interactive session token.
+	 */
+	private ActionCallerCredential callerCredential(jakarta.servlet.http.HttpServletRequest request) {
+		return callerCredential(request, new Standalone());
+	}
+
+	private ActionCallerCredential callerCredential(jakarta.servlet.http.HttpServletRequest request, ActionPath path) {
+		if (ApiKeyRequest.from(request) != null) {
+			String header = ssoProps == null || !StringUtils.hasText(ssoProps.getApiKeyHeaderName())
+					? "X-API-Key"
+					: ssoProps.getApiKeyHeaderName();
+			return ActionCallerCredential.ofApiKey(request.getHeader(header));
+		}
+		if (path instanceof WorkflowStep) {
+			return ActionCallerCredential.none();
+		}
+		return ActionCallerCredential.ofToken(callerToken(request));
 	}
 
 	/** The action's creator and reviewer ids become the names a reader sees; a missing subject stays null. */

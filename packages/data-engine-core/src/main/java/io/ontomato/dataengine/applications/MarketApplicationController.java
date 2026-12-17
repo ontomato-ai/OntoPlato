@@ -80,13 +80,6 @@ class MarketApplicationController {
         service.transfer(id, marketActor(request));
     }
 
-    @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
-    @PostMapping("/adopt")
-    public Installation adopt(@PathVariable("id") String id, @RequestBody MarketApplicationService.Adoption input,
-            HttpServletRequest request) {
-        return service.adopt(id, input, marketActor(request));
-    }
-
     @PostMapping("/export-dependencies")
     public List<Installation> exportDependencies(@PathVariable("id") String id,
             @RequestBody MarketApplicationService.ExportDependencies input, HttpServletRequest request) {

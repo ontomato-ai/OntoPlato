@@ -89,6 +89,24 @@
           "agentKind": "regular"
         },
         "path": "/home/object-detail"
+      },
+      {
+        "id": "home-share-links",
+        "pageKey": "home-share-links",
+        "names": {
+          "en": "My shares",
+          "zh-CN": "我的分享",
+          "zh-TW": "我的分享",
+          "ja": "マイ共有",
+          "de": "Meine Freigaben",
+          "fr": "Mes partages",
+          "it": "Le mie condivisioni",
+          "ar": "مشاركاتي"
+        },
+        "inMenu": false,
+        "panelId": "builtin-product-share-links",
+        "pageComposer": "none",
+        "path": "/home/share-links"
       }
     ]
   }

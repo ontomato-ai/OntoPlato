@@ -189,15 +189,14 @@ public class PlatformTaskController {
   public static final String EVENTS_PATH = "/platform/triggers/*/events";
 
   /** Event-driven triggers accept one idempotent event per call. */
-  @PostMapping("/{id}/events")
+  @PostMapping(value = "/{id}/events", consumes = {"application/json", "application/*+json"})
   public ResponseEntity<JsonNode> event(
       @PathVariable String id,
       @RequestHeader(value = "Idempotency-Key", required = false) UUID key,
-      @RequestBody(required = false) JsonNode input,
       Locale locale,
-      jakarta.servlet.http.HttpServletRequest request) {
+      jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
     return ResponseEntity.accepted().body(
-        service.event(id, input, key, locale.toLanguageTag(), PreviewExecution.isPreview(request)));
+        service.event(id, request.getInputStream(), key, locale.toLanguageTag(), PreviewExecution.isPreview(request)));
   }
 
   @PostMapping("/{id}/runs/{runId}/cancel")

@@ -149,13 +149,14 @@ plugins:
 | `timeoutsMs` | 对象 | 见下表 | 平台对每次插件调用的时限（正整数毫秒） |
 | `authPolicy` | 对象 | 全关/空 | 登录与首次开户策略，完全由平台执行（插件不决定域或角色） |
 | `directoryPolicy` | 对象 | 不定时/空/全关 | 目录同步计划、目标域及高危清理开关 |
+| `upstreamCredentialTargets` | 对象列表 | `[]` | 仅对 `redirect` 生效：运维侧显式允许本登录插件返回的上游数据凭据流向哪些目标服务、适配器类型与基址前缀 |
 | `settings` | 键值对象 | `{}` | 传给 `IdentityPlugin.create(settings)` 的现场参数；字符串值支持 `${ENV_VAR}` 占位符 |
 
 配置校验硬规则：
 
 - **唯一账密插件**：整个部署中最多只能有一个已启用插件在 `allowedCapabilities` 中包含 `password`，同时启用多个会直接阻止后端启动并报出冲突的插件 ID。
 - **启用插件必须声明能力**：`enabled: true` 且 `allowedCapabilities` 为空时，后端启动报错。
-- **环境变量引用**：`${ENV_VAR}` 的变量名须匹配 `[A-Z_][A-Z0-9_]*`；引用的变量未设置或为空白时，后端启动报错。
+- **环境变量引用**：`${ENV_VAR}` 的变量名须匹配 `[A-Z_][A-Z0-9_]*`；引用的变量未设置或为空白时，后端启动报错。不符合该格式的 `${...}`（如 LDAP 插件的 `${username}`）不做替换，原样传给插件。
 - **目录缺失不阻断启动**：清单登记了某 `id` 但目录下暂无 JAR 时，状态记为 `MISSING` 并打印告警日志，不影响后端和其他插件启动。
 
 ### 缺省时限（`timeoutsMs`）
@@ -193,6 +194,33 @@ plugins:
 | `targetDomainIds` | 字符串列表 | `[]` | 允许本插件同步的目标域 ID 集合；未配置目标域时无法运行目录同步 |
 | `allowDomainMembershipRevoke` | 布尔 | `false` | 是否允许快照中的 `REVOKE_DOMAIN` 策略将缺席成员移出本域 |
 | `allowGlobalAccountDelete` | 布尔 | `false` | 是否允许快照中的 `globalDepartures` 执行全局删号 |
+
+### 上游数据凭据受信目标（`upstreamCredentialTargets`）
+
+当外部单点跳转登录同时需要向受信任的外部数据适配器提供当前用户的上游数据 API 凭据（如外部本体库 `apiToken`）时，部署方必须在 `identity-plugins.yaml` 中显式声明允许接收该凭据的目标绑定：
+
+```yaml
+  - id: partner-sso
+    enabled: true
+    order: 20
+    allowedCapabilities: [redirect]
+    upstreamCredentialTargets:
+      - target: partner-ontology
+        adapterTypes: ["partner-api"]
+        allowedBaseUrls:
+          - "https://ontology.partner.example/api/v1"
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `target` | 字符串 | 上游凭据目标名，须与身份插件返回的 `UpstreamCredential.target()` 及数据适配器声明的 `UpstreamCredentialRequest.target()` 一致，同一插件内不可重复 |
+| `adapterTypes` | 字符串列表 | 允许接收该目标凭据的数据适配器类型集合（与 `DataAdapterProvider.type()` 一致） |
+| `allowedBaseUrls` | 字符串列表 | 允许接收该目标凭据的外部服务基址前缀（仅允许 `http`/`https`，禁止 `userinfo`、查询串、片段和 `..` 路径段），按协议、主机、端口与完整路径段前缀精确校验，防止数据源编辑者改写连接地址窃取登录凭据 |
+
+安全与生命周期约定：
+
+- 仅当 `target`、`adapterType` 与叶子适配器本次实际访问的 `destination` 同时命中 `upstreamCredentialTargets` 时，平台才把**这一份**上游凭据交给对应叶子适配器；多源与知识库路由后的无关适配器永远收不到凭据。
+- 上游凭据仅保存在 `data-engine` 进程内存中，**绝不**写入 `LoginTicketStore`、`SaSession`、PostgreSQL 或签名 `QueryGrant`；待选域期间随选域票据原子交接（不延长上游过期时间），未兑现、过期、退出登录或 `data-engine` 进程重启后自动清空。重启后本地会话若仍有效，依赖外部用户凭据的查询将返回明确错码引导用户重新走 SSO，不会清空本地登录，也不会自动改用服务凭据。
 
 ---
 
@@ -233,6 +261,8 @@ plugins:
 
 ## 插件开发指南（Java SPI）
 
+由 Agent 开发、构建和安装身份插件时，读本仓 `skills/zh/ontoplato-identity-plugin-builder/SKILL.md` 技能。
+
 ### 1. 清单头、接口版本与 SPI 声明
 
 身份插件不绑定产品小版本号，而是按**身份插件接口版本号**（唯一定义在 `io.ontomato.dataengine.identity.spi.IdentityPluginApi.VERSION`，当前为 **`1`**）做兼容校验：
@@ -265,7 +295,7 @@ docker inspect --format '{{ index .Config.Labels "io.ontomato.identity-api-versi
 
 ### 2. 类加载器隔离边界
 
-数据引擎为每个通过版本检查的插件子目录创建独立类加载器，**仅向插件开放 JDK 标准库、`io.ontomato.dataengine.identity.spi.*` 和 `org.slf4j.*`**；数据引擎的内部服务类、DAO、Spring Bean、第三方库均不可见（引用会在加载时直接报错并标记 `FAILED`）。插件自有第三方依赖（如 LDAP 客户端、HTTP 客户端、JSON 库等）全部以普通 JAR 放在同一插件子目录下。
+数据引擎为每个通过版本检查的插件子目录创建独立类加载器，**仅向插件开放 JDK 标准库和 `io.ontomato.dataengine.identity.spi` 包**；数据引擎的内部服务类、DAO、Spring Bean 以及它自带的第三方库（包括 `org.slf4j`）均不可见。这些类经 `provided` 范围的 `data-engine-core` 传递进插件工程，编译能通过，但运行到引用处会抛出 `NoClassDefFoundError`：发生在类初始化、`describe()` 或 `create()` 中时插件标记为 `FAILED`，发生在处理器调用中时该次调用失败。插件自有第三方依赖（如 LDAP 客户端、HTTP 客户端、JSON 库、日志库等）全部以普通 JAR 放在同一插件子目录下。平台调用插件的线程以插件类加载器作为线程上下文类加载器。
 
 ### 3. 公开接口与三类处理器
 
@@ -330,7 +360,9 @@ interface RedirectHandler {
     - `protocolState`：本次发起需要平台暂存的协议临时值（如协议 `state`、nonce、PKCE verifier）。**不可返回 `null`，键值也不可为 `null`**；无临时值时返回 `Map.of()`。
 - **`completeLogin(CompleteRequest(callbackUri, parameters, protocolState))`**：
   - 输入：与发起时一致的 `callbackUri`、回调请求的所有 GET 查询参数 `parameters`（`Map<String, List<String>>`）、发起时保存的 `protocolState`。
-  - 返回：认证通过返回 `Optional.of(new RedirectIdentity(identity, domainHint))`（`domainHint` 可为 `null`，给出时仍由平台按有效域成员资格和 `allowedDomains` 裁决）；认证被拒返回 `Optional.empty()`；外部交互失败抛出异常。
+  - 返回：认证通过返回 `Optional.of(new RedirectIdentity(identity, domainHint))`，或当插件同时为数据适配器换取了上游 API 凭据时返回 `Optional.of(new RedirectIdentity(identity, domainHint, List.of(new UpstreamCredential(target, token, expiresAt))))`（`domainHint` 与 `expiresAt` 均可为 `null`；平台仍按有效域成员资格和 `allowedDomains` 裁决，并仅保留已在 `upstreamCredentialTargets` 登记的目标凭据）；认证被拒返回 `Optional.empty()`；外部交互失败抛出异常。
+  - **禁止复用非数据凭据**：插件必须按协议取得上游数据 API 明确认可的凭据，不得默认将 OIDC ID Token、UserInfo `access_token`、refresh token 或 CAS 登录票据当作上游数据凭据透传。
+  - **最低宿主版本说明**：`UpstreamCredential` 与三参 `RedirectIdentity` 属于 `OntoPlato-Identity-Api-Version: 1` 的向后兼容增量（既有二参构造器继续有效）；使用了该增量能力的插件在分发说明中应标明所需的最低平台版本，不可仅凭 `api1` 假定可在更早宿主上运行。
 - **协议安全与防重放由插件负责**：平台的发起绑定只验证回调属于本浏览器和本次插件发起；**协议本身的 `state` 核对、nonce/PKCE 校验、外部票据或授权码验证以及防重放，必须由插件在 `beginLogin` 和 `completeLogin` 中完成**。
 
 #### 目录处理器：`DirectoryHandler` 与 `DirectorySnapshot`
@@ -374,6 +406,8 @@ interface DirectoryHandler {
 
 公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 托管官方标准 LDAP（`standard-ldap`）与企业微信自建应用（`wecom`）身份插件，其构建方式与该仓数据适配器一致：以目标 OntoPlato 的 tag 或提交编译安装公开 SPI，再用 Java 21 编译插件并输出独立插件目录。开发自定义插件时可直接参照它的工程结构。
 
+该仓的 `scripts/build-plugin.sh <插件工程目录> --product-ref <OntoPlato 标签>` 也能构建仓外的自定义插件工程，一次完成下面三步并打出离线 `.tar.gz`（用法见该仓 README）。用它构建时，插件 `pom.xml` 须在工程根部显式写出 `<artifactId>` 与 `<version>`，并按第 2 步设置 `<finalName>`；插件 ID 取属性 `ontoplato.plugin.id`，未设置时取工程目录名。
+
 ### 1. 按目标标签编译安装公开 SPI
 
 环境要求：Java 21+、Git，以及 OntoPlato 仓库自带的 `./mvnw`（无需预先安装全局 Maven）。
@@ -388,12 +422,24 @@ cd OntoPlato
 
 记下该标签根目录 `pom.xml` 中 `<revision>` 的实际版本号（例如 `v5.0.0` 为 `5.0.0`，`develop` 上可能为 `5.1.0-dev`），供下一步插件 `pom.xml` 使用。
 
+Maven 安装到本地仓库的 POM 保留了 `${revision}` 占位符，插件工程解析依赖时会报 `Could not collect dependencies` 和 `io.ontomato:ontomato:pom:${revision}`。安装后把这两个 POM 中的占位符替换为实际版本号（`REVISION` 填上面记下的值；使用自定义本地仓库时相应修改 `M2`）：
+
+```bash
+REVISION=5.0.0
+M2="$HOME/.m2/repository"
+for pom in "$M2/io/ontomato/ontomato/$REVISION/ontomato-$REVISION.pom" \
+           "$M2/io/ontomato/data-engine-core/$REVISION/data-engine-core-$REVISION.pom"; do
+  sed -i.bak "s/\${revision}/$REVISION/g" "$pom" && rm "$pom.bak"
+done
+```
+
 ### 2. 配置插件 Maven 工程
 
 在插件模块的 `pom.xml` 中：
 
 - 以 `<scope>provided</scope>` 依赖 `io.ontomato:data-engine-core`（`<ontomato.core.version>` **必须与第 1 步实际安装到本地 Maven 仓库的 OntoPlato `<revision>` 完全一致**，否则编译会找不到依赖）；
 - 在 `maven-jar-plugin` 中写入清单头 `OntoPlato-Identity-Api-Version: 1`；
+- 用 `<finalName>` 把插件主 JAR 命名为 `<artifactId>-<version>-api<接口版本>.jar`，与官方插件一致，从文件名即可看出接口版本；
 - 用 `maven-dependency-plugin` 把 `runtime` 范围的第三方私有依赖复制到独立目录（`provided` 范围的 `data-engine-core` 不会被复制）。
 
 关键配置片段示例（示例按 `v5.0.0` 填写 `<ontomato.core.version>`；如第 1 步安装的是其他标签或分支，请改为对应 `<revision>`）：
@@ -416,6 +462,7 @@ cd OntoPlato
 </dependencies>
 
 <build>
+  <finalName>${project.artifactId}-${project.version}-api${identity.api.version}</finalName>
   <plugins>
     <plugin>
       <groupId>org.apache.maven.plugins</groupId>
@@ -483,7 +530,7 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
    COPYFILE_DISABLE=1 tar -czf dist/standard-ldap.tar.gz -C dist standard-ldap
    ```
 
-3. 把 `standard-ldap/` 放进部署目录的 `backend_data/identity-plugins/`，配好 `backend_data/identity-plugins.yaml` 和 `.env`，执行 `docker compose up -d --force-recreate data-engine`，在启动日志和 **超管控制台 → 身份插件** 确认插件状态为 `READY` 后，到登录页验证实际登录效果。
+3. 把 `standard-ldap/` 放进部署目录的 `backend_data/identity-plugins/`，配好 `backend_data/identity-plugins.yaml` 和 `.env`，执行 `docker compose up -d --force-recreate data-engine`，在启动日志和 **超管控制台 → 身份插件** 确认插件状态为 `READY` 后，按能力验证实际效果：账密和跳转插件到登录页实际登录一次；目录插件先在身份插件页点 **预览同步** 核对计划新建、删除的组织与成员，确认后再点 **立即同步**。
 
 ---
 

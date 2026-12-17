@@ -115,7 +115,8 @@ public class IdentityPluginRedirectController {
             var verified = plugins.completeLogin(id,
                     new CompleteRequest(flow.callback(), Map.copyOf(parameters), flow.protocolState()))
                     .orElseThrow(() -> new IdentityPluginException(401, "AUTH_FAILED", "External identity rejected"));
-            var issued = sso.issuePluginLoginTicket(verified.identity(), id, verified.domainHint());
+            var issued = sso.issuePluginLoginTicket(
+                    verified.identity(), id, verified.domainHint(), verified.upstreamCredentials());
             query = "ticket=" + encode(issued.ticket());
             if (flow.returnPath() != null) {
                 query += "&redirect=" + encode(flow.returnPath());

@@ -22,13 +22,15 @@ The standard flow exports a production domain into a test domain; after verifyin
 
 ## Migration scope and boundaries
 
-Fixed to the 21 domain configuration tables:
+Fixed to the 22 domain configuration tables (plus the domain's sandbox egress policy):
 
 - Complete raw ontology definition (`json_rule`): dataset description, classes, attributes, relationships, and field mappings.
 - All Actions and in-scope Functions. Release packages (`kind: "release"`) include only `PUBLISHED` MetricViews and their parameter presets (`metric_view_binding`), while automatic backups (`kind: "backup"`) include all MetricView states and presets so same-domain restore reproduces original states.
 - Business knowledge (statuses and tags) plus existing retrieval vectors for knowledge, assets, and metric presets.
 - Organization tree, positions, member memberships and protection locks, and position assignments.
 - Roles, management operation policies, entry/object policies, row/column policies, role-policy bindings, direct user roles, organization/position grants and shared scopes, permission user attributes, and derived user attribute definitions.
+- Platform rail defaults (`domain_rail_default`): the applications and agents shown to everyone by default; defaults whose matching object is missing in the target domain are skipped on cross-domain release and listed in the report.
+- The domain's sandbox egress policy (top-level `sandboxEgressPolicy`, not one of the 22 tables): the domain default policy and egress rules.
 
 **Retained and excluded boundaries:**
 

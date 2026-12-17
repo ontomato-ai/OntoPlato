@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
@@ -829,18 +830,23 @@ public class MetricViewServiceImpl implements MetricViewService {
 
   @Override
   public MetricView requireExecutable(String id, User user) {
+    return requireExecutable(id, user, CredentialLimit.UNRESTRICTED);
+  }
+
+  @Override
+  public MetricView requireExecutable(String id, User user, CredentialLimit limit) {
     MetricView metric = queryById(id, user.getDomainId());
     if (metric == null)
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Executable read metric not found");
-    requireExecutableState(metric, user);
+    requireExecutableState(metric, user, limit);
     return metric;
   }
 
-  private void requireExecutableState(MetricView metric, User user) {
+  private void requireExecutableState(MetricView metric, User user, CredentialLimit limit) {
     if (!MetricView.STATUS_PUBLISHED.equals(metric.getStatus())
         && !MetricView.STATUS_PENDING_REVIEW.equals(metric.getStatus()))
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Executable read metric not found");
-    definitions.require(definitions.subject(user), access(metric, Verb.USE));
+    definitions.require(definitions.subject(user, limit), access(metric, Verb.USE));
   }
 
   /**
@@ -1148,7 +1154,7 @@ private MetricViewContent generateContent(JSONArray rows, PythonExecuteResult ex
     if (metric.getId() != null) {
       stored = queryById(metric.getId(), user.getDomainId());
       if (stored == null) throw new OwnerRefusal("METRIC_VIEW_NOT_FOUND", langService.get(lang, "MetricView.notFound"));
-      requireExecutableState(stored, user);
+      requireExecutableState(stored, user, CredentialLimit.UNRESTRICTED);
       if (!executableDraft(metric, stored, user))
         throw new OwnerRefusal("METRIC_VIEW_NOT_EXECUTABLE", "Executable read metric not found");
     } else if (!MetricView.STATUS_PUBLISHED.equals(metric.getStatus())) {
@@ -1188,7 +1194,9 @@ private MetricViewContent generateContent(JSONArray rows, PythonExecuteResult ex
       return abcProgramService.execute(runId, execution, user.getId(), permission, target.sandboxId(),
           lang, timeoutMinutes, domain, new ABCProgramService.ExecutionContext(null, null, target));
     }
-    var access = new QueryAccessService.Access(user, permission, null, null, null).withTarget(target);
+    var access = new QueryAccessService.Access(user, permission, null, null, null)
+        .withTarget(target)
+        .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), domain));
     var result = FunctionPackageExecution.executeOneShot(runId, files, values, null, access, lang,
         timeoutMinutes, ontologyQueryService, pythonExecuteService, executedQueryTracker, explanationService);
     return new Object[]{result.rows(), result.execution()};
@@ -1214,7 +1222,9 @@ private MetricViewContent generateContent(JSONArray rows, PythonExecuteResult ex
   private Object[] executePending(MetricView metric, String bindingId, JSONObject params, String lang, User user,
                                   UserDataPermission permission, ExecutionTarget target) throws Exception {
     var result = pending.execute(UUID.randomUUID().toString(), metric, subjectValues.metricParameters(metric, bindingId, params, user),
-        new QueryAccessService.Access(user, permission, null, null, null).withTarget(target), lang);
+        new QueryAccessService.Access(user, permission, null, null, null)
+            .withTarget(target)
+            .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId())), lang);
     return new Object[]{result.rows(), result.execution()};
   }
 

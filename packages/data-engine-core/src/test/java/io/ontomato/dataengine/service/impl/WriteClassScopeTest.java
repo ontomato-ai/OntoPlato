@@ -14,6 +14,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.function.ReturnDef;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.PythonAuthority;
 import io.ontomato.dataengine.service.PythonExecuteService;
@@ -125,7 +126,8 @@ class WriteClassScopeTest {
 
     service.execute(
         "run", writeFunction(), "user", new UserDataPermission(), null, "en", 1, "domain",
-        new ABCProgramService.ExecutionContext(null, null, ExecutionTarget.LIVE, null, "caller-token"));
+        new ABCProgramService.ExecutionContext(null, null, ExecutionTarget.LIVE, null,
+            ActionCallerCredential.ofToken("caller-token")));
 
     assertEquals("caller-token", authority.get().callerToken());
   }

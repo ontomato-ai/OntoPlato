@@ -9,6 +9,7 @@ public class AuditLog {
 	public static final String BUSSINESS_BEXAMPLE = "BEXAMPLE";
 	public static final String BUSSINESS_SCHEMA = "SCHEMA";
 	public static final String BUSSINESS_ANALYSIS = "ANALYSIS";
+	public static final String BUSSINESS_APPLICATION_SHARE = "APPLICATION_SHARE";
 	
 	public static final String OPERATION_ADD = "ADD";
 	public static final String OPERATION_UPD = "UPD";

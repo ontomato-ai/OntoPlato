@@ -39,6 +39,7 @@ import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.ABCProgramService;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.ActionExecutionFiles;
 import io.ontomato.dataengine.service.ActionForm;
 import io.ontomato.dataengine.service.ActionPreconditionService;
@@ -88,7 +89,7 @@ import org.springframework.stereotype.Service;
 
 @Slf4j
 @Service
-public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owner {
+public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.GrantAwareOwner {
 
   @Autowired private AdminService adminService;
 
@@ -915,22 +916,23 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Override
   public PythonExecuteResult execute(String id, JSONObject param, String lang, User user, UserDataPermission permission, int timeoutMinutes, ExecutionTarget target, ActionPath path) throws Exception {
-    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, null);
+    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, ActionCallerCredential.none());
   }
 
   @Override
   public PythonExecuteResult execute(String id, JSONObject param, String lang, User user, UserDataPermission permission,
-      int timeoutMinutes, ExecutionTarget target, ActionPath path, String callerToken) throws Exception {
-    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, callerToken, List.of());
+      int timeoutMinutes, ExecutionTarget target, ActionPath path, ActionCallerCredential callerCredential) throws Exception {
+    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, callerCredential, List.of());
   }
 
   @Override
   public PythonExecuteResult execute(String id, JSONObject param, String lang, User user, UserDataPermission permission,
-      int timeoutMinutes, ExecutionTarget target, ActionPath path, String callerToken,
+      int timeoutMinutes, ExecutionTarget target, ActionPath path, ActionCallerCredential callerCredential,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
     Action action = queryById(id);
     requireExecutable(action, lang, user, target);
-    Object[] o = executeAction(action, param, lang, user, permission, timeoutMinutes, target, null, path, callerToken, uploadedFiles);
+    Object[] o = executeAction(action, param, lang, user, permission, timeoutMinutes, target, null, path,
+        callerCredential, uploadedFiles);
     PythonExecuteResult result = (PythonExecuteResult)o[1];
     if (result.getError() != null && !result.getError().isBlank()) { result.setResult(null); }
     else if (o[0] != null) {
@@ -952,7 +954,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     }
     try {
       return (PythonExecuteResult) executeAction(action, param, lang, creator, permission, timeoutMinutes,
-          ExecutionTarget.LIVE, runId, new Standalone(), null, List.of())[1];
+          ExecutionTarget.LIVE, runId, new Standalone(), ActionCallerCredential.none(), List.of())[1];
     } catch (ActionAuthorization.Denied denied) {
       throw denied;
     } catch (OwnerRefusal refusal) {
@@ -963,7 +965,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   }
 
   private Object[] executeAction(Action action, JSONObject param, String lang, User user, UserDataPermission permission,
-      int timeoutMinutes, ExecutionTarget target, UUID runId, ActionPath path, String callerToken,
+      int timeoutMinutes, ExecutionTarget target, UUID runId, ActionPath path,
+      ActionCallerCredential callerCredential,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
     requireActiveWorkflowStep(action, path, target);
     if (path instanceof WorkflowStep && Parameter.hasFileParameter(action.getFunction().getParameters()))
@@ -987,7 +990,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       }
     }
     Object[] execution = abcProgramService.execute((runId == null ? UUID.randomUUID() : runId).toString(), function, user.getId(), permission, target.testing() ? target.sandboxId() : ServiceConst.NOT_SANDBOX, lang, timeoutMinutes, user.getDomainId(),
-        new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant, callerToken, uploadedFiles));
+        new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant,
+            callerCredential, uploadedFiles));
     PythonExecuteResult result = (PythonExecuteResult) execution[1];
     if (result.getError() == null || result.getError().isBlank()) {
       result.setAffects(affectedTypes == null ? List.of() : affectedTypes);
@@ -1004,6 +1008,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Override
   public void requireCurrent(User user, ActionRuntimeGrant grant, ExecutionTarget execution) throws Exception {
+    requireCurrent(user, grant, execution, null);
+  }
+
+  @Override
+  public void requireCurrent(User user, ActionRuntimeGrant grant, ExecutionTarget execution, JSONObject queryGrant) throws Exception {
     var action = queryById(grant.actionId());
     requireExecutable(action, "en", user, execution);
     var path = grant.path();
@@ -1017,34 +1026,42 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       throw new ActionAuthorization.Denied("ACTION_TARGET_CHANGED", "The action no longer targets this execution's object class.");
     if (row != null && (!execution.actionTrial() || !admission.unrestricted())) {
       var permission = dataPermissions.getDataPermission(user.getId(), user.getDomainId());
-      checkTargetScope(action, JSONObject.of(target.keyParameter(), row.key()), "en", user, permission, execution, admission, path);
+      checkTargetScope(action, JSONObject.of(target.keyParameter(), row.key()), "en", user, permission, execution, admission, path, queryGrant);
     }
   }
 
   private void checkExecutionTarget(Action action, JSONObject params, String lang, User user,
       UserDataPermission permission, ExecutionTarget target, MemberCapabilityGrantLookup.Admission admission,
       ActionPath path) {
-    checkTargetScope(action, params, lang, user, permission, target, admission, path);
-    checkPreconditions(action, params, lang, user, permission, target);
+    checkTargetScope(action, params, lang, user, permission, target, admission, path, null);
+    checkPreconditions(action, params, lang, user, permission, target, path);
   }
 
   private void checkTargetScope(Action action, JSONObject params, String lang, User user,
       UserDataPermission permission, ExecutionTarget target, MemberCapabilityGrantLookup.Admission admission,
-      ActionPath path) {
+      ActionPath path, JSONObject queryGrant) {
     if (action.getTarget() != null) {
       String key = action.getTarget().key(params);
       if (path instanceof WorkflowStep step
           && (!action.getTarget().className().equals(step.targetClass()) || !key.equals(step.targetKey())))
         throw new ActionAuthorization.Denied("WORKFLOW_STEP_FORBIDDEN", "The target differs from the workflow instance.");
-      var access = new QueryAccessService.Access(user, permission, null, null, null).withTarget(target);
+      String originSessionToken = (path instanceof WorkflowStep || queryGrant != null)
+          ? null
+          : io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId());
+      Long expiresAt = queryGrant == null ? null : queryGrant.getLong("expiresAt");
+      var access = new QueryAccessService.Access(user, permission, queryGrant, null, expiresAt)
+          .withTarget(target)
+          .withOriginSessionToken(originSessionToken);
       if (!queries.actionTargetExists(action.getTarget(), key, admission, access))
         throw new ActionAuthorization.Denied("ACTION_TARGET_OUT_OF_SCOPE", langService.get(lang, "Action.targetOutsideScope"));
     }
   }
 
   private void checkPreconditions(Action action, JSONObject params, String lang, User user,
-      UserDataPermission permission, ExecutionTarget target) {
-    var verdict = preconditions.evaluate(action, params, user, permission, target);
+      UserDataPermission permission, ExecutionTarget target, ActionPath path) {
+    var verdict = path instanceof WorkflowStep
+        ? preconditions.evaluate(action, params, user, permission, target, false)
+        : preconditions.evaluate(action, params, user, permission, target);
     requirePreconditions(verdict, lang);
   }
 
@@ -1114,12 +1131,12 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     form.put("values", values);
     if (submitted == null) {
       if (action.getTarget() != null && bound.get(action.getTarget().keyParameter()) != null)
-        checkTargetScope(action, bound, lang, user, permission, target, admission, path);
+        checkTargetScope(action, bound, lang, user, permission, target, admission, path, null);
       var criteria = action.getSubmissionCriteria();
       if (criteria != null && criteria.getJSONArray("conditions") != null
           && criteria.getJSONArray("conditions").toJavaList(JSONObject.class).stream()
               .allMatch(condition -> bound.get(condition.getString("objectParameter")) != null)) {
-        checkPreconditions(action, bound, lang, user, permission, target);
+        checkPreconditions(action, bound, lang, user, permission, target, path);
       }
       form.put("errors", ScheduleJson.array());
       form.put("parameters", null);

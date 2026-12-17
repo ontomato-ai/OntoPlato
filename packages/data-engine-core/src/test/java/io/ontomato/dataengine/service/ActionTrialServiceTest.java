@@ -197,7 +197,27 @@ class ActionTrialServiceTest {
         });
 
     var receipt = trials.trialSavedAction(ACTION, null, null, "en", CALLER, permission, 1,
-        "trial-caller-token");
+        ActionCallerCredential.ofToken("trial-caller-token"));
+
+    assertEquals("PASSED", receipt.getString("status"));
+    verify(sandboxes).close(SANDBOX, DOMAIN);
+  }
+
+  @Test
+  void trialCarriesTheCallerApiKeyInTheRuntimeExecutionContext() throws Exception {
+    when(actions.queryById(ACTION)).thenReturn(action(Action.STATUS_PUBLISHED));
+    var executed = new PythonExecuteResult();
+    executed.setResult("{\"completed\":true}");
+    when(programs.execute(anyString(), any(Function.class), eq(USER), eq(permission), eq(SANDBOX),
+        eq("en"), eq(1), eq(DOMAIN), any())).thenAnswer(call -> {
+          var context = call.<ABCProgramService.ExecutionContext>getArgument(8);
+          assertEquals("trial-api-key", context.callerApiKey());
+          assertNull(context.callerToken());
+          return new Object[]{null, executed};
+        });
+
+    var receipt = trials.trialSavedAction(ACTION, null, null, "en", CALLER, permission, 1,
+        ActionCallerCredential.ofApiKey("trial-api-key"));
 
     assertEquals("PASSED", receipt.getString("status"));
     verify(sandboxes).close(SANDBOX, DOMAIN);

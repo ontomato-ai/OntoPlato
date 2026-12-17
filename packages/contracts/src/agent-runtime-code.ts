@@ -85,6 +85,14 @@ export const codeExecutionRequestSchema = z
         code: z.ZodIssueCode.custom,
         message: "The entry file must use utf8 text encoding",
       });
+    if (
+      value.environment.secrets.ONTOMATO_CALLER_TK?.trim() &&
+      value.environment.secrets.ONTOMATO_CALLER_APIKEY?.trim()
+    )
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "ONTOMATO_CALLER_TK and ONTOMATO_CALLER_APIKEY cannot both be supplied",
+      });
   });
 export const codeExecutionSchema = z
   .object({

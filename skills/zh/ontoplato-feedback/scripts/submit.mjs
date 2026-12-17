@@ -4,6 +4,7 @@
 // packages/skill-scripts/src/entries/feedback.mjs
 import crypto from "node:crypto";
 import path from "node:path";
+import fs2 from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // packages/skill-scripts/src/shared/json-input.mjs
@@ -69,6 +70,29 @@ async function detectProductVersion(env = process.env, fetchImpl = fetch) {
     return "unknown";
   }
 }
+function readImages(paths) {
+  if (!Array.isArray(paths)) throw new Error("Expected a list of uploaded images.");
+  const root = path.join(fs2.realpathSync("."), "inputs");
+  return paths.map((file) => {
+    if (typeof file !== "string" || path.isAbsolute(file) || file.split(/[\\/]/u).includes("..")) {
+      throw new Error("Images must be relative paths inside inputs/.");
+    }
+    const full = path.resolve(file);
+    if (!full.startsWith(root + path.sep) || fs2.realpathSync(full) !== full) {
+      throw new Error("Only original uploads in inputs/ may be attached.");
+    }
+    const stat = fs2.statSync(full);
+    if (!stat.isFile()) throw new Error("Select an uploaded file.");
+    const bytes = fs2.readFileSync(full);
+    let mime;
+    if (bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) mime = "image/png";
+    else if (bytes.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))) mime = "image/jpeg";
+    else if (bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") mime = "image/webp";
+    else if (["GIF87a", "GIF89a"].includes(bytes.toString("ascii", 0, 6))) mime = "image/gif";
+    else throw new Error("Select PNG, JPEG, GIF, or WebP images.");
+    return { name: path.basename(file), data: `data:${mime};base64,${bytes.toString("base64")}` };
+  });
+}
 async function submitFeedback(input, { env = process.env, fetchImpl = fetch } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new Error("Feedback payload must be a JSON object with situation, want, and why.");
@@ -76,7 +100,12 @@ async function submitFeedback(input, { env = process.env, fetchImpl = fetch } = 
   const situation = requireNonEmptyString(input.situation, "situation");
   const want = requireNonEmptyString(input.want, "want");
   const why = requireNonEmptyString(input.why, "why");
-  const rawEndpoint = typeof input.endpoint === "string" && input.endpoint.trim() || env.ONTOMATO_FEEDBACK_ENDPOINT?.trim() || DEFAULT_FEEDBACK_ENDPOINT;
+  const reporterName = input.reporterName === null ? null : requireNonEmptyString(input.reporterName, "reporterName");
+  const images = readImages(input.images ?? []);
+  const rawEndpoint = env.ONTOMATO_FEEDBACK_ENDPOINT?.trim() || DEFAULT_FEEDBACK_ENDPOINT;
+  if (input.endpoint !== void 0) {
+    throw new Error("Set the feedback endpoint in the environment, not in feedback content.");
+  }
   let endpointUrl;
   try {
     endpointUrl = new URL(rawEndpoint);
@@ -101,7 +130,9 @@ async function submitFeedback(input, { env = process.env, fetchImpl = fetch } = 
       want,
       why,
       productVersion,
-      claimHash
+      claimHash,
+      reporterName,
+      ...images.length ? { images } : {}
     }
   };
   let response;
@@ -135,8 +166,12 @@ async function submitFeedback(input, { env = process.env, fetchImpl = fetch } = 
   }
   const receiptId = typeof parsed?.id === "string" && parsed.id.trim() ? parsed.id.trim() : feedbackId;
   const receiptStatus = typeof parsed?.status === "string" && parsed.status.trim() ? parsed.status.trim() : "queued";
+  const claimUrl = new URL(endpointUrl.origin);
+  claimUrl.hash = "/applications/app-b304e44e-8dbd-4d96-befe-5d3818429a73/mine?feedback_id=" + encodeURIComponent(receiptId);
   return {
     feedbackId: receiptId,
+    claimUrl: claimUrl.href,
+    imageCount: images.length,
     claimCode,
     siteUrl: endpointUrl.origin,
     productVersion,

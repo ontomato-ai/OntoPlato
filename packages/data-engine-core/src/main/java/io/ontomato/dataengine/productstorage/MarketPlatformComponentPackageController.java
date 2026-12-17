@@ -1,8 +1,6 @@
 package io.ontomato.dataengine.productstorage;
 
 import io.ontomato.dataengine.config.PlatformRefusalException;
-import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
-import io.ontomato.dataengine.productstorage.PlatformComponentPackageService.MarketAdoptInput;
 import io.ontomato.dataengine.productstorage.PlatformComponentPackageService.MarketDeleteInput;
 import io.ontomato.dataengine.productstorage.PlatformComponentPackageService.MarketSaveInput;
 import io.ontomato.dataengine.productstorage.PlatformComponentPackageService.MarketSaveResult;
@@ -63,13 +61,6 @@ class MarketPlatformComponentPackageController {
     public void delete(HttpServletRequest request, @RequestBody MarketDeleteInput input) {
         requireDeploymentMarketChange(request);
         service.marketDelete(input);
-    }
-
-    @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
-    @PostMapping("/adopt")
-    public Installation adopt(HttpServletRequest request, @RequestBody MarketAdoptInput input) {
-        requireDeploymentMarketChange(request);
-        return service.marketAdopt(input);
     }
 
     @ExceptionHandler(PlatformComponentPackageService.Failure.class)

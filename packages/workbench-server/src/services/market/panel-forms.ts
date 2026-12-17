@@ -2,12 +2,12 @@ import { z } from "zod";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFormOption } from "@ontomato/contracts/form-fields";
 import {
-  MARKET_OPERATIONS, marketAdoptableKindSchema, marketApplicationExportRequestSchema, marketArtifactSchema,
+  MARKET_OPERATIONS, marketApplicationExportRequestSchema, marketArtifactSchema,
   marketCatalogCoordinateSchema, marketCatalogPlanRequestSchema, marketIdSchema, marketInputTargetSchema,
   marketSourceLevelSchema,
-  type MarketAdoptableKind, type MarketAdoptPreflightResponse, type MarketApplyRequest,
-  type MarketApplySourceRequest, type MarketCatalogCoordinate, type MarketCatalogPlanRequestBody,
-  type MarketChoices, type MarketExportPreview, type MarketInstallation, type MarketPlanStep, type MarketScope,
+  type MarketApplyRequest, type MarketApplySourceRequest, type MarketCatalogCoordinate,
+  type MarketCatalogPlanRequestBody, type MarketChoices, type MarketExportPreview,
+  type MarketInstallation, type MarketPlanStep, type MarketScope,
 } from "@ontomato/contracts/market";
 import type { FirstPublicationOptions } from "@ontomato/contracts/object-publication";
 import type { PanelFormDescription, PanelFormField } from "@ontomato/contracts/panel-projection";
@@ -45,18 +45,6 @@ export const marketApplySourceDraftSchema = z.object({
   if (!input.instanceId && input.audience === "policy" && !input.policyId)
     context.addIssue({ code: "custom", path: ["policyId"], message: "Choose a policy" });
 });
-
-export const marketAdoptDraftSchema = z.object({
-  kind: marketAdoptableKindSchema,
-  assetId: z.string().min(1),
-  packages: panelFilesInputSchema,
-}).strict();
-
-export const marketAdoptSourceDraftSchema = z.object({
-  kind: marketAdoptableKindSchema,
-  assetId: z.string().min(1),
-  coordinate: marketCatalogCoordinateSchema,
-}).strict();
 
 export function marketSourceDraftRequest(values: RuntimeJsonObject): MarketApplySourceRequest {
   const parsed = marketApplySourceDraftSchema.parse(values);
@@ -128,9 +116,7 @@ function text(path: string, label: string, multiline = false): PanelFormField {
 function form(operation: string, fields: PanelFormField[], values: RuntimeJsonObject,
   sections: NonNullable<PanelFormDescription["sections"]>, errors: PanelFormDescription["errors"] = []): PanelFormDescription {
   const isWrite = operation === MARKET_OPERATIONS.apply
-    || operation === MARKET_OPERATIONS.applySource
-    || operation === MARKET_OPERATIONS.adopt
-    || operation === MARKET_OPERATIONS.adoptSource;
+    || operation === MARKET_OPERATIONS.applySource;
   const path = isWrite ? "/api/panel-operations/intents" : "/api/panel-operations/read";
   return { submitOn: "manual", fields, sections, values, errors,
     save: { operation, method: "POST", path, bodySchema: { type: "object" } } };
@@ -446,95 +432,4 @@ export function marketExportRequest(values: RuntimeJsonObject) {
     }));
   return marketApplicationExportRequestSchema.parse({ id, version, platformRange, title, description, sourceLevel,
     maintainer: { name: maintainerName, contact: maintainerContact }, inputs });
-}
-
-export function describeMarketAdopt({
-  kind, assetId, references, preflight, problem, locale,
-}: {
-  kind: MarketAdoptableKind;
-  assetId: string;
-  references: z.infer<typeof panelFilesInputSchema>;
-  incoming?: RuntimeJsonObject;
-  preflight?: MarketAdoptPreflightResponse;
-  problem?: string;
-  locale?: string;
-}): PanelFormDescription {
-  const values: RuntimeJsonObject = { kind, assetId, packages: references };
-  const fields: PanelFormField[] = [hidden("/kind"), hidden("/assetId"), hidden("/packages")];
-  const sections: NonNullable<PanelFormDescription["sections"]> = [];
-  const errors: PanelFormDescription["errors"] = [];
-  const hints: string[] = [];
-  if (preflight) {
-    for (const impact of preflight.impacts) hints.push(impact.message);
-    for (const issue of preflight.issues) {
-      hints.push(issue.message);
-      errors.push({ field: "/packages", code: "target_unavailable", message: issue.message });
-    }
-  }
-  if (problem) {
-    hints.unshift(problem);
-    errors.push({ field: "/packages", code: "target_unavailable", message: problem });
-  }
-  const hint = hints.filter(Boolean).join("\n");
-  sections.push({
-    key: "adopt",
-    title: marketText(locale, "adoptSummary"),
-    ...(hint && { hint }),
-  });
-  return form(MARKET_OPERATIONS.adopt, fields, values, sections, errors);
-}
-
-export function describeMarketAdoptSource({
-  kind, assetId, coordinates, selected, preflight, problem, diagnostics, locale,
-}: {
-  kind: MarketAdoptableKind;
-  assetId: string;
-  coordinates: ReadonlyArray<MarketCatalogCoordinate & { title: string; description: string }>;
-  selected?: MarketCatalogCoordinate;
-  preflight?: MarketAdoptPreflightResponse;
-  problem?: string;
-  diagnostics?: readonly string[];
-  locale?: string;
-}): PanelFormDescription {
-  const values: RuntimeJsonObject = {
-    kind,
-    assetId,
-    coordinate: selected ? { source: selected.source, id: selected.id, version: selected.version } : null,
-  };
-  const fields: PanelFormField[] = [
-    hidden("/kind"),
-    hidden("/assetId"),
-    select(
-      "/coordinate",
-      marketText(locale, "rootPackage"),
-      coordinates.map(({ source, id, version, title, description }) => option(
-        { source, id, version },
-        `${title} · ${version} (${marketText(locale, source)})`,
-        undefined,
-        description,
-      )),
-      { refreshOnChange: true },
-    ),
-  ];
-  const sections: NonNullable<PanelFormDescription["sections"]> = [];
-  const errors: PanelFormDescription["errors"] = [];
-  const hints: string[] = [...(diagnostics ?? [])];
-  if (preflight) {
-    for (const impact of preflight.impacts) hints.push(impact.message);
-    for (const issue of preflight.issues) {
-      hints.push(issue.message);
-      errors.push({ field: "/coordinate", code: "target_unavailable", message: issue.message });
-    }
-  }
-  if (problem) {
-    hints.unshift(problem);
-    errors.push({ field: "/coordinate", code: "target_unavailable", message: problem });
-  }
-  const hint = hints.filter(Boolean).join("\n");
-  sections.push({
-    key: "adopt-source",
-    title: marketText(locale, "adoptSummary"),
-    ...(hint && { hint }),
-  });
-  return form(MARKET_OPERATIONS.adoptSource, fields, values, sections, errors);
 }

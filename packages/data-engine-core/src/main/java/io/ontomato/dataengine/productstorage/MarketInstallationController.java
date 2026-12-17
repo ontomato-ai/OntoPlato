@@ -62,12 +62,7 @@ public class MarketInstallationController {
     public record Access(String domainId, boolean canRead, boolean canChange,
                          List<MarketInstallationStore.Installation> installations) {}
 
-    /** Usability facts of a deployment-level dependency exposed to domain readers during upgrade preflight. */
-    public record DeploymentDependency(UUID instanceId, String id, String version, String platformRange,
-                                       String checksum, String sourceLevel) {}
-
-    public record UpgradeInventory(String domainId, List<MarketInstallationStore.Installation> installations,
-                                   List<DeploymentDependency> deploymentDependencies) {}
+    public record UpgradeInventory(String domainId, List<MarketInstallationStore.Installation> installations) {}
 
     @PostMapping("/access")
     public Access access(HttpServletRequest request) {
@@ -102,8 +97,8 @@ public class MarketInstallationController {
 
     /**
      * Read-only inventory for platform upgrade preflight. Scope is derived solely from the caller's credential:
-     * a domain reader with market.read receives only its own domain installations plus minimal deployment dependency
-     * usability facts; a domainless super-admin receives deployment and all domain installations.
+     * a domain reader with market.read receives only its own domain installations;
+     * a domainless super-admin receives deployment and all domain installations.
      */
     @ManagementEndpoint(value = READ, enforced = false)
     @PostMapping("/upgrade-inventory")
@@ -116,13 +111,9 @@ public class MarketInstallationController {
                     "Upgrade preflight scope is determined solely by the caller credential");
         }
         if (domainId == null) {
-            return new UpgradeInventory(null, storage.listAll(), List.of());
+            return new UpgradeInventory(null, storage.listAll());
         }
-        var dependencies = storage.list(null).stream()
-                .map(item -> new DeploymentDependency(item.instanceId(), item.facts().id(), item.facts().version(),
-                        item.facts().platformRange(), item.facts().checksum(), item.facts().sourceLevel()))
-                .toList();
-        return new UpgradeInventory(domainId, storage.list(domainId), dependencies);
+        return new UpgradeInventory(domainId, storage.list(domainId));
     }
 
     @ManagementEndpoint(value = READ, enforced = false)

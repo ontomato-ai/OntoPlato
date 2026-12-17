@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
-import { Check, ChevronLeft, ChevronRight, KeyRound, Languages, LogOut, Moon, Sun } from "lucide-vue-next";
+import { Check, ChevronLeft, ChevronRight, KeyRound, Languages, LogOut, Moon, Share2, Sun } from "lucide-vue-next";
 import type { PlatformAccount, PlatformPreferences, PlatformShellLabels } from "./types";
 
 /**
@@ -167,6 +167,12 @@ function openApiKeys() {
   props.account?.openApiKeys?.();
   emit("close");
 }
+/** Opens the share links management panel via the host router; the menu only closes. */
+function openShareLinks() {
+  closeLanguageMenu();
+  props.account?.openShareLinks?.();
+  emit("close");
+}
 /** Signing out is the account's own action; the menu only reports that it is closing. */
 function signOut() {
   closeLanguageMenu();
@@ -244,6 +250,17 @@ onBeforeUnmount(cancelLanguageClose);
     >
       <KeyRound :size="15" aria-hidden="true" />
       <span>{{ labels.apiKeys }}</span>
+    </button>
+    <button
+      v-if="account?.openShareLinks"
+      type="button"
+      role="menuitem"
+      class="menu-row"
+      @mouseenter="closeLanguageMenu()"
+      @click="openShareLinks"
+    >
+      <Share2 :size="15" aria-hidden="true" />
+      <span>{{ labels.myShares || labels.share }}</span>
     </button>
     <button v-if="account" type="button" role="menuitem" class="menu-row" @mouseenter="closeLanguageMenu()" @click="signOut">
       <LogOut :size="15" aria-hidden="true" />
