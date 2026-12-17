@@ -4,11 +4,11 @@ import { mountPanel, usePanelContext } from "@ontomato/sdk/panel";
 // The governance entry hosts the fused workbench and relays exactly four
 // messages to it. Everything else stays inside the frame: the platform session,
 // the domain, and the application admission never reach the embedded page.
-const GOVERNANCE_AGENT_ID = "2d8d0066-b9f4-578a-8799-ef10197f931f";
 
 await mountPanel({
   setup() {
     const panel = usePanelContext();
+    const { t } = panel;
     const frame = ref(null);
     const phase = ref("loading");
     const chatUrl = ref("");
@@ -29,37 +29,39 @@ await mountPanel({
       if (!frame.value) return;
       clearTimeout(timer);
       phase.value = "loading";
-      // 平台应用不绑定平台项目：项目由当前域决定，页面带 projectId 时优先，否则由后端解析。
+      // Platform applications are not bound to a platform project: keep an explicit
+      // positive projectId when provided, otherwise open project 0 so the embedded SPA
+      // exchanges the platform token on boot and rewrites the address for the current domain.
       const projectMatch = /\/project\/(\d+)(?:\/|\?|$)/.exec(location.href)
         || /[?&]projectId=(\d+)/.exec(location.href);
-      let resolvedProject = projectMatch ? projectMatch[1] : null;
-      let platformToken = null;
-      try {
-        const platformSession = window.localStorage.getItem("data_agent_token");
-        if (platformSession) {
-          const query = projectMatch ? `?projectId=${projectMatch[1]}` : "";
-          const response = await fetch(`/api/datagov-session${query}`, {
-            method: "POST",
-            headers: { tk: platformSession },
-          });
-          if (response.ok) {
-            const body = await response.json();
-            platformToken = body && typeof body.accessToken === "string" ? body.accessToken : null;
-            if (!resolvedProject && body && body.projectId) resolvedProject = String(body.projectId);
-          }
-        }
-      } catch {
-        // 换票失败时仍打开页面，由页面自身的登录提示暴露问题。
-      }
+      const resolvedProject = projectMatch && /^[1-9]\d*$/.test(projectMatch[1]) ? projectMatch[1] : "";
       const template = String(frame.value.dataset.workbenchUrl || "");
-      const url = new URL(template.replace("{projectId}", resolvedProject || "1"), location.origin);
+      const url = new URL(template.replace("{projectId}", resolvedProject || "0"), location.origin);
       if (resolvedProject) url.searchParams.set("projectId", resolvedProject);
       origin = url.origin;
       token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join("-");
       url.searchParams.set("datagovPreviewReady", token);
-      if (platformToken) url.searchParams.set("datagovSession", platformToken);
       frame.value.src = url.href;
       timer = setTimeout(() => { phase.value = "timeout"; }, 20000);
+    }
+
+    function onFrameLoad() {
+      if (!frame.value || phase.value !== "loading") return;
+      try {
+        const win = frame.value.contentWindow;
+        const doc = frame.value.contentDocument;
+        const isWorkbenchDocument = Boolean(
+          (win && win.__DATAGOV_EMBED_CONTEXT__)
+          || (doc && doc.getElementById("app")),
+        );
+        if (!isWorkbenchDocument) {
+          clearTimeout(timer);
+          phase.value = "unavailable";
+        }
+      } catch {
+        clearTimeout(timer);
+        phase.value = "unavailable";
+      }
     }
 
     // The conversation must not replace the governance module: show the
@@ -109,7 +111,7 @@ await mountPanel({
           void answerSyncRead(event);
           break;
         case "datagov:open-route": {
-          // 只允许平台内的少数设置页：模型配置由平台统一维护。
+          // Only allow specific platform settings routes owned by the platform shell.
           const path = typeof data.path === "string" ? data.path : "";
           if (path !== "/settings/model-config") return;
           try {
@@ -130,6 +132,6 @@ await mountPanel({
       clearTimeout(timer);
       window.removeEventListener("message", onMessage);
     });
-    return { frame, phase, start, chatUrl, closeChat };
+    return { t, frame, phase, start, onFrameLoad, chatUrl, closeChat };
   },
 });

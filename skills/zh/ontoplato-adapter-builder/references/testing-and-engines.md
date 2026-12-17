@@ -46,4 +46,6 @@ mvn -B -ntp test -Dtest=FooAdapterTest
 mvn -B -ntp package -DskipTests
 ```
 
+第 1 步装进本地 Maven 仓的 POM 保留了 `${revision}` 占位符，独立外部插件工程解析依赖时会报 `io.ontomato:ontomato:pom:${revision}`。装好后按目标版本源码文档《身份插件开发与安装》（`docs/zh/identity-plugins/development-and-install.md`）“怎样构建一个身份插件”第 1 步的做法替换占位符；本步还装了 `data-adapter-test-support`，它的 POM 也要一并替换。插件 `pom.xml` 里引用的产品版本与第 1 步实际安装的 `<revision>` 保持一致。
+
 常用外部测试引擎环境变量覆盖：`ONTOMATO_TEST_<ENGINE>_URL`、`_USER`、`_PASSWORD`（如 `PG`、`MYSQL`、`MSSQL`、`NEO4J`、`ES`，OpenSearch 附加 `ONTOMATO_TEST_ES_DIALECT=opensearch`）。删除或移动测试类后，执行 `rm -rf target` 避免残留旧 `.class`。

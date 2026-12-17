@@ -274,6 +274,7 @@ class LiveInstanceGraphPermissionsTest {
             when(admin.getJSONRule("test")).thenReturn(JSONObject.of("classDef", definitions, "relationship_rule", relationships));
             when(configs.get("test")).thenReturn(new BusinessConfig());
             var adapter = mock(DataAdapter.class);
+            when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
             when(adapter.executeDsl(anyString(), anyString(), any(), anyList())).thenAnswer(call -> execute(call.getArgument(0)));
             when(adapters.create(any(), any())).thenReturn(adapter);
             service = new LiveInstanceGraph(admin, configs, adapters);

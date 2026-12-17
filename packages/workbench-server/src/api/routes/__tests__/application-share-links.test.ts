@@ -97,7 +97,7 @@ it("only counts the external request once and maps the owner's limit to 429", as
   expect(mocks.post).toHaveBeenCalledTimes(1);
   expect(mocks.post).toHaveBeenCalledWith(
     "application-share-access", expect.stringContaining("/internal/share-links/access"), {},
-    expect.objectContaining({ retries: 0, headers: expect.objectContaining({ [APPLICATION_SHARE_HEADER]: shareToken }) }),
+    expect.objectContaining({ retries: 1, headers: expect.objectContaining({ [APPLICATION_SHARE_HEADER]: shareToken }) }),
   );
   expect(mocks.open).not.toHaveBeenCalled();
 });

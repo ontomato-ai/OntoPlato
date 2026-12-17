@@ -111,7 +111,11 @@ public class AgentCaller {
     var classes=authority.getList("classNames",String.class);
     var target=io.ontomato.dataengine.service.ExecutionTarget.LIVE;
     Long expires=actor.expiresAt();
-    var access=new io.ontomato.dataengine.service.QueryAccessService.Access(executor,permission,null,null,expires,classes,target,executionActor==null?null:executor.getId(),actor.owner().userId());
+    String executionUserId=executionActor==null?null:executor.getId();
+    String originSessionToken=executionActor==null
+        ? io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(actor.user().getId(),domain)
+        : null;
+    var access=new io.ontomato.dataengine.service.QueryAccessService.Access(executor,permission,null,null,expires,classes,target,executionUserId,actor.owner().userId(),originSessionToken);
     String scope=null;
     for (String candidate:retrieval?new LinkedHashSet<>(requestedBy==null?List.of(root.getString("runId")):List.of(root.getString("runId"),requestedBy.getString("runId"))):List.<String>of()) {
       var rows=jdbc.queryForList("SELECT id FROM ontology_retrieval_callers WHERE id=? AND user_id=? AND domain_id=? AND input_hash<>''",UUID.fromString(AgentJson.id(candidate)),actor.user().getId(),domain);

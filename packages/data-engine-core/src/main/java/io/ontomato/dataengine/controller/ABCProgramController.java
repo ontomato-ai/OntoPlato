@@ -21,6 +21,7 @@ import io.ontomato.dataengine.bean.abcHarness.ABCHarnessProgram;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.service.ABCProgramService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
@@ -71,6 +72,8 @@ public class ABCProgramController {
 			ret.put("success", true);
 			ret.put("data", o[0]);
 			((PythonExecuteResult)o[1]).markCompleteness(ret);
+		} catch (DataAdapterUpstreamAuthException e) {
+			throw e;
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			ret.put("success", false);

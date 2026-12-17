@@ -65,11 +65,11 @@ def _render_spa_html(index_file: Path, request: Request) -> HTMLResponse:
             "window.__DATAGOV_EMBED_CONTEXT__=Object.freeze({origin:origin,token:token});"
             "function post(){try{window.parent.postMessage({type:'datagov:workbench-ready',token:token},origin);}catch(e){}}"
             "var observer=new MutationObserver(check);"
-            "function check(){var shell=document.querySelector('.project-shell');"
+            "function check(){var shell=document.querySelector('.project-shell,.login-container');"
             "if(!shell||!shell.getClientRects().length)return;"
             "observer.disconnect();requestAnimationFrame(post);}"
             "observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});"
-            "check();setTimeout(post,8000);"
+            "check();"
             "})();</script>"
         )
         html = _inject_before_head_close(html, ready_script)

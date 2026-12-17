@@ -114,8 +114,8 @@ class ApplicationShareLinksTest {
         var permanentRow = rows.getJSONObject(0);
         assertEquals("share-id", permanentRow.getString("primaryKey"));
         assertEquals("Orders", permanentRow.getJSONObject("fields").getString("applicationName"));
-        assertNull(permanentRow.getJSONObject("fields").get("expiresAt"));
-        assertNull(permanentRow.getJSONObject("fields").get("lastAccessAt"));
+        assertFalse(permanentRow.getJSONObject("fields").containsKey("expiresAt"));
+        assertFalse(permanentRow.getJSONObject("fields").containsKey("lastAccessAt"));
         assertEquals("active", permanentRow.getJSONObject("fields").getString("status"));
         assertEquals("Active (Permanent)", permanentRow.getJSONObject("valueLabels").getString("status"));
         assertFalse(permanentRow.getJSONObject("valueLabels").containsKey("expiresAt"));

@@ -125,7 +125,7 @@ async function admitExternalRequest(req: Request): Promise<ExternalAccess> {
       headers: buildBackendHeaders(undefined, undefined, locale, undefined, {
         ...productGovernanceServiceHeaders(), ...credentials.headers,
       }),
-      retries: 0,
+      retries: 1,
     });
     return { ...accessSchema.parse(JSON.parse(reply.text)), credentials };
   } catch (error) {

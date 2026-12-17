@@ -201,7 +201,9 @@ public class ActionTrialService {
         String targetClass = DBSchemaUtil.normalizeClassName(action.getTarget().className(), trials.classes(user.getDomainId()));
         target.requireClasses(List.of(targetClass));
         if (!admission.unrestricted() && !queries.actionTargetExists(action.getTarget(), key, admission,
-            new QueryAccessService.Access(user, permission, null, null, null).withTarget(target)))
+            new QueryAccessService.Access(user, permission, null, null, null)
+                .withTarget(target)
+                .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId()))))
           return new TrialExecution(failed(messages.get(lang, "Action.targetOutsideScope"), started), null, null, null);
       }
       var verdict = preconditions.evaluate(action, params, user, permission, target);
