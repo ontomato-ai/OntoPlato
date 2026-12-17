@@ -10,7 +10,6 @@ import {
   SET_PRIMARY_KEY,
 } from "@ontomato/contracts/platform-object-types";
 import { panelFormDescriptionSchema, panelOptionListSchema, panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
-import { en } from "../../../i18n/locales/en";
 import type { RegisteredDataReadContext } from "../../product-panels/registered-data-read";
 import { createOntologyModelReadAdapter } from "../model-reads";
 
@@ -553,6 +552,40 @@ describe("ontology model read adapter", () => {
       { primaryKey: "Device", value: "Device", label: "Site (Device)", description: "A device" },
       { primaryKey: "Gone", value: "Gone", label: "Gone", unavailable: { reason: "This object type no longer exists." } },
     ] });
+  });
+
+  it("forwards optional modelLayer to options/resolve without changing default callers and reads class layer classification", async () => {
+    const calls: Array<{ name: string; parameters: Record<string, unknown> }> = [];
+    stubOwner(request => {
+      if (request.url.pathname !== "/internal/workbench-panel-reads") return undefined;
+      const call = (request.body!.reads as { call: { name: string; parameters: Record<string, unknown> } }[])[0]!.call;
+      calls.push(call);
+      if (call.name === "modelLayer") {
+        const className = String(call.parameters.className);
+        return Response.json({
+          viewer: owner,
+          results: [{ status: "ready", payload: { className, modelLayer: className === "episteme_document" ? "knowledge" : "business" } }],
+        });
+      }
+      return catalogRoute(request);
+    });
+    const adapter = createOntologyModelReadAdapter(owner, viewer);
+
+    await adapter.objectTypeOptions();
+    await adapter.objectTypeOptions({ modelLayer: "business" });
+    await adapter.resolveObjectTypes(["Device"]);
+    await adapter.resolveObjectTypes(["episteme_document"], { modelLayer: "knowledge" });
+    expect(await adapter.objectTypeModelLayer("episteme_document")).toBe("knowledge");
+    expect(await adapter.objectTypeModelLayer("Device")).toBe("business");
+
+    expect(calls).toEqual([
+      { type: OBJECT_TYPE, name: "options", parameters: {} },
+      { type: OBJECT_TYPE, name: "options", parameters: { modelLayer: "business" } },
+      { type: OBJECT_TYPE, name: "resolve", parameters: { values: ["Device"] } },
+      { type: OBJECT_TYPE, name: "resolve", parameters: { values: ["episteme_document"], modelLayer: "knowledge" } },
+      { type: OBJECT_TYPE, name: "modelLayer", parameters: { className: "episteme_document" } },
+      { type: OBJECT_TYPE, name: "modelLayer", parameters: { className: "Device" } },
+    ]);
   });
 });
 

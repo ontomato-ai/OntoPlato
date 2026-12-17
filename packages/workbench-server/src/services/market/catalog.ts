@@ -1,10 +1,12 @@
 import AdmZip from "adm-zip";
 import semver from "semver";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
-import type {
-  MarketApplyRequest, MarketApplyResponse, MarketApplySourceRequest, MarketCatalogCoordinate,
-  MarketCatalogPlanRequestBody, MarketDependencyConflictDetails, MarketInputTarget, MarketInstallation, MarketKind,
-  MarketPreflightResponse, MarketScope, MarketSourcePreflightRequest, MarketUpgradeCandidatesResponse,
+import {
+  MARKET_KIND_SCOPES, marketKindSchema, marketKindSupportsScope,
+  type MarketApplyRequest, type MarketApplyResponse, type MarketApplySourceRequest, type MarketCatalogCoordinate,
+  type MarketCatalogPlanRequestBody, type MarketDependencyConflictDetails, type MarketInputTarget, type MarketInstallation,
+  type MarketKind, type MarketPreflightResponse, type MarketScope, type MarketSourcePreflightRequest,
+  type MarketUpgradeCandidatesResponse,
 } from "@ontomato/contracts/market";
 import { PANEL_UPLOAD_MAX_FILES } from "@ontomato/contracts/panel-upload";
 import { readBuildInfo } from "../../content/build-info";
@@ -106,22 +108,16 @@ export function currentPlatformCompatibility(range: string, buildVersion = readB
   return semver.parse(buildVersion) ? supportsMarketPlatform(range, buildVersion) : null;
 }
 
-export const DEPLOYMENT_MARKET_KINDS: ReadonlySet<MarketKind> = new Set([
-  "component-package",
-  "identity-plugin",
-  "data-adapter",
-  "execution-engine-adapter",
-]);
+export const DEPLOYMENT_MARKET_KINDS: ReadonlySet<MarketKind> = new Set(
+  marketKindSchema.options.filter(kind => marketKindSupportsScope(kind, "deployment")),
+);
 
 export function scopeSupportsMarketKind(kind: MarketKind, scope: MarketScope["kind"]): boolean {
-  if (scope === "deployment") return DEPLOYMENT_MARKET_KINDS.has(kind);
-  return kind === "application" || kind === "component-package" || kind === "skill";
+  return marketKindSupportsScope(kind, scope);
 }
 
 export function naturalMarketScope(kind: MarketKind, callerScope: MarketScope["kind"]): MarketScope["kind"] {
-  if (kind === "application" || kind === "skill") return "domain";
-  if (kind === "identity-plugin" || kind === "data-adapter" || kind === "execution-engine-adapter") return "deployment";
-  return callerScope;
+  return marketKindSupportsScope(kind, callerScope) ? callerScope : MARKET_KIND_SCOPES[kind][0];
 }
 
 function recommendedRelease(entry: MarketIndexEntry, buildVersion: string): MarketIndexVersion {

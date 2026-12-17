@@ -14,6 +14,7 @@ import { isApplicationAssetSourcePath } from "@ontomato/contracts/application-as
 import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { decodeWorkspaceFileBytes } from "../application-assets/validate";
+import { compareCodePoint, createDeterministicZip } from "../market/manifest";
 import {
   APPLICATION_SOURCE_FILE,
   PANELS_SOURCE_DIR,
@@ -156,13 +157,15 @@ function sourceOf(files: WorkspaceFile[], locale?: string): PackageSource {
 }
 
 export function createApplicationPackage(name: string, files: WorkspaceFile[], sdk: PackageSdk, locale?: string): Buffer {
-  const selected = files.filter(file => managed(file.path));
+  const selected = files
+    .filter(file => managed(file.path))
+    .sort((left, right) => compareCodePoint(left.path, right.path));
   if (new Set(selected.map(file => file.path)).size !== selected.length) {
     packageRefusal(locale, "APPLICATION_PACKAGE_DUPLICATE_PATHS", "packageDuplicatePaths");
   }
   for (const file of selected) workspaceFileSchema.parse(file);
   const source = sourceOf(selected, locale);
-  const archive = new AdmZip();
+  const zipEntries: Array<readonly [string, Uint8Array]> = [];
   let size = 0;
   const entries = selected.map(file => {
     const bytes = decodeWorkspaceFileBytes(file);
@@ -173,15 +176,15 @@ export function createApplicationPackage(name: string, files: WorkspaceFile[], s
     if (size > WORKSPACE_TOTAL_BYTES) {
       packageRefusal(locale, "APPLICATION_PACKAGE_TOO_LARGE", "packageTooLarge");
     }
-    archive.addFile(file.path, bytes);
+    zipEntries.push([file.path, bytes]);
     return { path: file.path, size: bytes.length, sha256: digest(bytes) };
   });
   const manifestBytes = Buffer.from(JSON.stringify(packageManifest.parse({ format: "ontoplato-application", version: 1, name, sdk, files: entries, dependencies: packageDependencies(source) }), null, 2));
   if (size + manifestBytes.length > WORKSPACE_TOTAL_BYTES) {
     packageRefusal(locale, "APPLICATION_PACKAGE_TOO_LARGE", "packageTooLarge");
   }
-  archive.addFile(manifestPath, manifestBytes);
-  const result = archive.toBuffer();
+  zipEntries.push([manifestPath, manifestBytes]);
+  const result = createDeterministicZip(zipEntries);
   if (result.length > WORKSPACE_TOTAL_BYTES) {
     packageRefusal(locale, "APPLICATION_PACKAGE_TOO_LARGE", "packageTooLarge");
   }

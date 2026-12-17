@@ -9,10 +9,18 @@ const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
   request: vi.fn(),
   readApplicationExportDependencies: vi.fn(),
+  ontologyAttributes: vi.fn(),
+  ontologyObjectTypeOptions: vi.fn(),
 }));
 vi.mock("../project-service", () => ({ authorizeBuilderProject: mocks.authorize }));
 vi.mock("../market-owner", () => ({
   readApplicationExportDependencies: mocks.readApplicationExportDependencies,
+}));
+vi.mock("../../ontology-model/model-reads", () => ({
+  createOntologyModelReadAdapter: () => ({
+    list: mocks.ontologyAttributes,
+    objectTypeOptions: mocks.ontologyObjectTypeOptions,
+  }),
 }));
 vi.mock("../../../identity/credential-identity", () => ({
   verifyCredentialIdentity: async () => ({ id: "target-author", domainId: "target-domain", domainName: "Example Research", userName: "Ada" }),
@@ -51,6 +59,8 @@ beforeEach(() => {
     metadata: { names: { en: "Portable app" } },
   });
   mocks.readApplicationExportDependencies.mockResolvedValue([]);
+  mocks.ontologyAttributes.mockResolvedValue([]);
+  mocks.ontologyObjectTypeOptions.mockResolvedValue({ options: [] });
 });
 
 it("exports an immutable workspace commit with a verified market manifest", async () => {
@@ -63,9 +73,14 @@ it("exports an immutable workspace commit with a verified market manifest", asyn
   expect(archive.files.has("ontoplato-package.json")).toBe(true);
 });
 
-it("refuses exporting a published application without maintenance authority", async () => {
+it("refuses exporting a published application without maintenance authority or editable panel source", async () => {
   mocks.authorize.mockResolvedValueOnce({ published: true, live: { applicationMeta: { canMaintain: false } } });
   await expect(exportMarketApplication(owner, credentials, "app-other", metadata)).rejects.toMatchObject({ status: 403 });
+  mocks.authorize.mockResolvedValueOnce({
+    published: true,
+    live: { applicationMeta: { canMaintain: true, canEditEntries: false } },
+  });
+  await expect(exportMarketApplication(owner, credentials, "app-registered-directory", metadata)).rejects.toMatchObject({ status: 403 });
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
@@ -499,4 +514,197 @@ it("exports application dependencies on platform and domain component packages a
     false,
     credentials,
   );
+});
+
+it("extracts only ontology field names from projection params.filters, params.sort, and params.fields without operators or literal values", async () => {
+  const filteredFiles = serializeApplicationSource({
+    kind: "panel",
+    appId: "app-filtered-directory",
+    assets: [],
+    application: {
+      declaration: { names: { en: "Filtered Directory" }, descriptions: {}, icon: "app-window", groups: [] },
+      entry: { path: "/filtered", renderer: "panels" },
+      initialOpenEntryIds: [],
+      panelUses: [{ id: "main", pageKey: "main", path: "/filtered/main", panelId: "dir", names: { en: "Main" } }],
+    },
+    panels: [{
+      id: "dir",
+      revision: 1,
+      input: {
+        name: "Directory",
+        description: "",
+        visibility: "domain",
+        manifest: {
+          components: {},
+          state: {},
+          members: {
+            list: { target: { projectionId: "filtered-list" } },
+            dynamicList: { target: { projectionId: "dynamic-list" } },
+          },
+        },
+        content: { html: '<Projection slot="list" /><Projection slot="dynamicList" />' },
+      },
+    }],
+    projections: [
+      {
+        id: "filtered-list",
+        revision: 1,
+        input: {
+          name: "Filtered List",
+          description: "",
+          visibility: "domain",
+          componentId: "@ontomato/sdk:ObjectList",
+          inputs: {},
+          outputs: {},
+          config: {},
+          data: {
+            rows: {
+              source: { type: { kind: "ObjectType", id: "staff" } },
+              read: "query",
+              params: {
+                filters: {
+                  literal: [
+                    { field: "status", operator: "eq", value: "active" },
+                    { field: "tier", operator: "contains", value: "gold" },
+                  ],
+                },
+                sort: {
+                  literal: { field: "name", order: "asc" },
+                },
+              },
+            },
+          },
+          operations: {},
+        },
+      },
+      {
+        id: "dynamic-list",
+        revision: 1,
+        input: {
+          name: "Dynamic List",
+          description: "",
+          visibility: "domain",
+          componentId: "@ontomato/sdk:ObjectList",
+          inputs: {
+            filters: { kind: "json" },
+            sort: { kind: "json" },
+          },
+          outputs: {},
+          config: {},
+          data: {
+            rows: {
+              source: { type: { kind: "ObjectType", id: "staff" } },
+              read: "query",
+              params: {
+                filters: { input: "filters" },
+                sort: { input: "sort" },
+              },
+            },
+          },
+          operations: {},
+        },
+      },
+    ],
+  });
+
+  const inspected = inspectApplicationPackage(createApplicationPackage("Filtered Directory", filteredFiles, sdk), sdk);
+  const slots = applicationInputSlots(inspected);
+  const fieldNames = slots
+    .filter(slot => slot.inputType === "FIELD")
+    .map(slot => slot.constraints.sourceId)
+    .sort();
+  expect(fieldNames).toEqual(["name", "status", "tier"]);
+  for (const bogus of ["eq", "active", "contains", "gold", "asc", "filters", "sort"]) {
+    expect(fieldNames).not.toContain(bogus);
+  }
+
+  // Also verify alternate filter/sort/fields literal shapes ({ op, value }, sort: [{ field, direction }], fields: [...]).
+  const alternateProjFile = {
+    path: "projections/filtered-list.json",
+    encoding: "utf8" as const,
+    content: JSON.stringify({
+      name: "Alternate Filtered List",
+      description: "",
+      visibility: "domain",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      config: {},
+      data: {
+        rows: {
+          source: { type: { kind: "ObjectType", id: "staff" } },
+          read: "query",
+          params: {
+            filters: { literal: [{ field: "status", op: "eq", value: "active" }] },
+            sort: { literal: [{ field: "name", direction: "asc" }] },
+            fields: { literal: ["email", "department"] },
+          },
+        },
+      },
+      operations: {},
+    }),
+  };
+  const alternateSlots = applicationInputSlots({
+    files: filteredFiles.map(file => file.path === "projections/filtered-list.json" ? alternateProjFile : file),
+    source: inspected.source,
+  });
+  expect(alternateSlots.filter(slot => slot.inputType === "FIELD").map(slot => slot.constraints.sourceId).sort())
+    .toEqual(["department", "email", "name", "status"]);
+
+  // Export preview and export succeed when the ontology only defines the real attributes (never looking up "eq"/"asc"/"active").
+  mocks.ontologyObjectTypeOptions.mockResolvedValueOnce({
+    options: [{ primaryKey: "staff", value: "staff", label: "Staff" }],
+  }).mockResolvedValueOnce({
+    options: [{ primaryKey: "staff", value: "staff", label: "Staff" }],
+  });
+  const realAttributes = ["status", "tier", "name"].map(name => ({
+    primaryKey: JSON.stringify(["staff", name]),
+    label: `Staff ${name}`,
+    fields: { className: "staff", name, type: "varchar" },
+  }));
+  mocks.ontologyAttributes.mockResolvedValue(realAttributes);
+  mocks.request.mockImplementation(async (path: string) =>
+    path.endsWith("/export") ? { commit: workspace.headCommit, files: filteredFiles } : workspace);
+
+  const preview = await previewMarketApplicationExport(owner, credentials, "app-filtered-directory");
+  expect(preview.slots.filter(slot => slot.inputType === "FIELD").map(slot => slot.constraints.sourceId).sort())
+    .toEqual(["name", "status", "tier"]);
+
+  const exportedBytes = await exportMarketApplication(owner, credentials, "app-filtered-directory", {
+    ...metadata,
+    id: "example:application:filtered-directory",
+  });
+  const exported = readMarketPackage(exportedBytes);
+  const exportedFields = exported.manifest.inputs
+    .filter((input): input is Extract<typeof input, { type: "site" }> => input.type === "site" && input.inputType === "FIELD")
+    .map(input => input.constraints.sourceId)
+    .sort();
+  expect(exportedFields).toEqual(["name", "status", "tier"]);
+
+  // Binding rewrites only the field names, preserving filter operators, literal values, and sort order.
+  const bindings: Record<string, { id: string; scope: { kind: "domain"; domainId: string } }> = {};
+  for (const input of exported.manifest.inputs) {
+    if (input.type !== "site") continue;
+    const sourceId = String(input.constraints.sourceId);
+    bindings[input.key] = {
+      id: input.inputType === "OBJECT_TYPE" ? "employee" : `emp_${sourceId}`,
+      scope: { kind: "domain", domainId: owner.domainId },
+    };
+  }
+  const rebound = parseApplicationSource(bindApplicationInputs(
+    inspectApplicationPayload(exported.files, sdk),
+    exported.manifest.inputs,
+    bindings,
+    new Map(),
+  )) as PackageSource;
+  const listProj = rebound.projections.find(p => p.id === "filtered-list")!.input;
+  expect(listProj.data.rows?.params).toEqual({
+    filters: {
+      literal: [
+        { field: "emp_status", operator: "eq", value: "active" },
+        { field: "emp_tier", operator: "contains", value: "gold" },
+      ],
+    },
+    sort: { literal: { field: "emp_name", order: "asc" } },
+  });
 });

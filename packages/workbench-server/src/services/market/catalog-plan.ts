@@ -1,4 +1,7 @@
-import { marketScopeKindSchema, type MarketDependencyConflictDetails } from "@ontomato/contracts/market";
+import {
+  MARKET_KIND_SCOPES, marketKindSupportsScope, marketScopeKindSchema,
+  type MarketDependencyConflictDetails, type MarketKind, type MarketScopeKind,
+} from "@ontomato/contracts/market";
 import { HttpError } from "../../utils/errors";
 import { resolveMarketDependencies, type MarketRequirement } from "./dependencies";
 import {
@@ -12,10 +15,11 @@ export interface MarketCatalogSelection extends MarketCoordinate {
 
 interface CatalogCandidate {
   source: MarketSource;
+  kind: MarketKind;
   manifest: MarketIndexVersion & { id: string };
 }
 
-type Scope = typeof marketScopeKindSchema.options[number];
+type Scope = MarketScopeKind;
 
 export interface MarketCatalogPlanRequest {
   root: MarketCatalogSelection;
@@ -47,7 +51,7 @@ export async function planMarketCatalog(indexes: readonly MarketIndex[], request
   const coordinates = new Map<string, Set<string>>();
   let rootCandidate: CatalogCandidate | undefined;
   for (const { source, entries } of indexes) {
-    for (const { id, versions: releases } of entries) {
+    for (const { id, kind, versions: releases } of entries) {
       const seen = coordinates.get(id) ?? new Set<string>();
       coordinates.set(id, seen);
       for (const release of releases) {
@@ -56,13 +60,19 @@ export async function planMarketCatalog(indexes: readonly MarketIndex[], request
         }
         seen.add(release.version);
         if (root.source === "public" && source === "private") continue;
-        const candidate = { source, manifest: { id, ...release } };
+        const candidate = { source, kind, manifest: { id, ...release } };
         if (source === root.source && id === root.id && release.version === root.version) rootCandidate = candidate;
         if (!release.archived) candidates.push(candidate);
       }
     }
   }
   if (!rootCandidate) throw new MarketPackageError(`Market package is absent from the ${root.source} index: ${root.id}@${root.version}`);
+  if (!marketKindSupportsScope(rootCandidate.kind, scope)) {
+    const allowed = MARKET_KIND_SCOPES[rootCandidate.kind].join(", ");
+    throw new MarketPackageError(
+      `Market package ${root.id} (kind '${rootCandidate.kind}') does not support scope '${scope}'; allowed scopes: ${allowed}`,
+    );
+  }
 
   const conflictingIds = conflictingMarketPackageIds(indexes);
   const packageConflict = (id: string) => `Market package ${id} has unarchived versions in both market sources`;

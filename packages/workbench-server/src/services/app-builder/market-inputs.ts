@@ -177,6 +177,19 @@ function referenceKey(type: SiteReference["type"], path: readonly Segment[], par
   }
 }
 
+function isFieldReferencePath(path: readonly Segment[]): boolean {
+  const leaf = path.at(-1);
+  // Explicit field keys: e.g. config `{ field }`, operation `{ rowField }`,
+  // `params.filters.literal[i].field`, `params.sort.literal.field`, `params.sort.literal[i].field`.
+  if (leaf === "field" || leaf === "rowField") return true;
+  // Literal field lists in `data.<datum>.params.fields`, excluding `{ input }` port names and
+  // filter/sort operators, directions, or comparison values.
+  if (path[0] === "data" && path[2] === "params" && path[3] === "fields" && path[4] === "literal") {
+    return path.length === 5 || (path.length === 6 && typeof leaf === "number");
+  }
+  return false;
+}
+
 function references(pack: Pick<InspectedApplicationPackage, "files" | "source">): SiteReference[] {
   const deps = packageDependencies(pack.source).filter(dep => !builtIn(dep));
   const byId = new Map<string, PackageDependency[]>();
@@ -196,8 +209,7 @@ function references(pack: Pick<InspectedApplicationPackage, "files" | "source">)
         for (const dep of byId.get(value) ?? []) {
           if (referenceKey(dep.kind, path, parents)) refs.push({ type: dep.kind, source: value, file, path });
         }
-        if (sourceTypes.size === 1 && objectType && (path.at(-1) === "field" || path.at(-1) === "rowField" ||
-            path.includes("params") && (path.includes("fields") || path.includes("sort") || path.includes("filters")))) {
+        if (sourceTypes.size === 1 && objectType && isFieldReferencePath(path)) {
           refs.push({ type: "FIELD", source: value, file, path, objectType });
         }
         return;

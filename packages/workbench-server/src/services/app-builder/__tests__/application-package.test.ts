@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import AdmZip from "adm-zip";
 import type { ApplicationRelocationPlan } from "@ontomato/contracts/application-catalogue";
 import { HttpError } from "../../../utils/errors";
@@ -385,5 +385,20 @@ describe("portable application package", () => {
     const conflicting = files().map(file => file.path.endsWith("panel.html") ? { ...file, content: "<<<<<<< current\nconflict\n=======\nother\n>>>>>>> incoming" } : file);
     const conflictErr = catchHttpError(() => createApplicationPackage("Inspection", conflicting, sdk, "en"));
     expect(conflictErr.code).toBe("APPLICATION_PACKAGE_CONFLICTS");
+  });
+
+  it("produces deterministic ZIP bytes regardless of input file order or wall-clock time", () => {
+    vi.useFakeTimers();
+    let first: Buffer;
+    let second: Buffer;
+    try {
+      vi.setSystemTime(new Date("2025-02-01T08:00:00Z"));
+      first = createApplicationPackage("Inspection", files(), sdk);
+      vi.setSystemTime(new Date("2027-09-10T21:30:00Z"));
+      second = createApplicationPackage("Inspection", [...files()].reverse(), sdk);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(first.equals(second)).toBe(true);
   });
 });

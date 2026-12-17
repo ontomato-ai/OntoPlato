@@ -1,13 +1,15 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import AdmZip from "adm-zip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overrideContentPaths } from "../../../content/layout";
 import { createApplicationPackage } from "../../app-builder/application-package";
 import { serializeApplicationSource } from "../../app-builder/source-codec";
 import {
-  createMarketPackage, marketArtifactKey, parseMarketIndex, projectMarketIndexEntry, readMarketPackage,
+  createMarketPackage, marketArtifactChecksum, marketArtifactKey, parseMarketIndex, projectMarketIndexEntry, readMarketPackage,
   verifyMarketArtifact, type MarketIndex, type MarketSource,
 } from "../manifest";
 import { buildMarketIndex, resolveMarketPlatformVersion, stageMarketSource } from "../publishing";
@@ -614,5 +616,89 @@ describe("market staging", () => {
     await expect(stageMarketSource({
       source: "public", packagesDir: badCompDir, previous: publicIndex, changes: noChanges,
     })).rejects.toThrow(/does not match market version/u);
+  });
+
+  it("produces byte-identical ZIPs and sha256 across calls, insertion orders, wall times, and TZ settings", async () => {
+    const declaration = {
+      id: "example:skill:deterministic",
+      kind: "skill",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      title: "Deterministic Skill",
+      description: "Reproducible archive bytes",
+      provides: ["deterministic"],
+      inputs: [],
+      maintainer: maintainers,
+    };
+    const fileA = Buffer.from("---\nname: deterministic\ndescription: Test\n---\n# Skill\n");
+    const fileB = Buffer.from("export const value = 42;\n");
+
+    vi.useFakeTimers();
+    let firstBytes: Buffer;
+    let secondBytes: Buffer;
+    try {
+      vi.setSystemTime(new Date("2025-01-15T01:02:03Z"));
+      firstBytes = createMarketPackage(new Map([["SKILL.md", fileA], ["scripts/run.mjs", fileB]]), declaration, "public");
+      vi.setSystemTime(new Date("2027-08-20T14:25:36Z"));
+      secondBytes = createMarketPackage(new Map([["scripts/run.mjs", fileB], ["SKILL.md", fileA]]), declaration, "public");
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(firstBytes.equals(secondBytes)).toBe(true);
+    expect(marketArtifactChecksum(firstBytes)).toBe(marketArtifactChecksum(secondBytes));
+
+    // Verify stageMarketSource produces identical bytes and sha256 across two separate runs at different times.
+    const packagesDir = await makeTempDir();
+    await writeSourcePackage(
+      packagesDir,
+      "charts",
+      componentPackageManifest("example", "1.0.0"),
+      componentPackagePayloadZip("@example/charts", "1.0.0"),
+      "dir",
+    );
+    vi.useFakeTimers();
+    let stagedOne: Awaited<ReturnType<typeof stageMarketSource>>;
+    let stagedTwo: Awaited<ReturnType<typeof stageMarketSource>>;
+    try {
+      vi.setSystemTime(new Date("2025-03-01T00:00:00Z"));
+      stagedOne = await stageMarketSource({
+        source: "public", packagesDir, previous: publicIndex, changes: noChanges, platformVersion: "5.1.0",
+      });
+      vi.setSystemTime(new Date("2026-11-30T23:59:58Z"));
+      stagedTwo = await stageMarketSource({
+        source: "public", packagesDir, previous: publicIndex, changes: noChanges, platformVersion: "5.1.0",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(stagedOne.artifacts).toHaveLength(1);
+    expect(stagedTwo.artifacts).toHaveLength(1);
+    expect(stagedOne.artifacts[0]!.sha256).toBe(stagedTwo.artifacts[0]!.sha256);
+    expect(stagedOne.artifacts[0]!.bytes.equals(stagedTwo.artifacts[0]!.bytes)).toBe(true);
+
+    // Cross-timezone verification: TZ=UTC and TZ=Asia/Shanghai must yield byte-identical archives and sha256.
+    const testDir = dirname(fileURLToPath(import.meta.url));
+    const repoRoot = resolve(testDir, "../../../../../..");
+    const manifestModule = resolve(testDir, "../manifest.ts");
+    const tsxLoader = resolve(repoRoot, "packages/contracts/node_modules/tsx/dist/loader.mjs");
+    const script = `
+      import { createMarketPackage, marketArtifactChecksum } from ${JSON.stringify(manifestModule)};
+      const bytes = createMarketPackage(
+        new Map([["z.txt", Buffer.from("z")], ["a.txt", Buffer.from("a")]]),
+        ${JSON.stringify(declaration)},
+        "public",
+      );
+      process.stdout.write(marketArtifactChecksum(bytes) + ":" + bytes.toString("base64"));
+    `;
+    const runInTz = (tz: string) => execFileSync(
+      process.execPath,
+      ["--import", tsxLoader, "--input-type=module", "-e", script],
+      { env: { ...process.env, TZ: tz }, encoding: "utf8" },
+    );
+    const utcResult = runInTz("UTC");
+    const shanghaiResult = runInTz("Asia/Shanghai");
+    const nyResult = runInTz("America/New_York");
+    expect(shanghaiResult).toBe(utcResult);
+    expect(nyResult).toBe(utcResult);
   });
 });

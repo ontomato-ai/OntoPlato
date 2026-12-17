@@ -193,6 +193,20 @@ class OntologyModelPanelReadsTest {
         var invalid = assertThrows(ResponseStatusException.class,
                 () -> panel.objectTypeCount().handler().read(subject, Map.of("modelLayer", "other")));
         assertEquals(400, invalid.getStatusCode().value());
+
+        assertEquals(Map.of("className", "episteme_document", "modelLayer", "knowledge"),
+                panel.objectTypeModelLayer().handler().read(subject, Map.of("className", "episteme_document")));
+        assertEquals(Map.of("className", "/episteme_document", "modelLayer", "knowledge"),
+                panel.objectTypeModelLayer().handler().read(subject, Map.of("className", "/episteme_document")));
+        assertEquals(Map.of("className", "episteme_version", "modelLayer", "knowledge"),
+                panel.objectTypeModelLayer().handler().read(subject, Map.of("className", "episteme_version")));
+        assertEquals(Map.of("className", "Order", "modelLayer", "business"),
+                panel.objectTypeModelLayer().handler().read(subject, Map.of("className", "Order")));
+        assertEquals(Map.of("className", "episteme_customer", "modelLayer", "business"),
+                panel.objectTypeModelLayer().handler().read(subject, Map.of("className", "episteme_customer")));
+        var missingClass = assertThrows(ResponseStatusException.class,
+                () -> panel.objectTypeModelLayer().handler().read(subject, Map.of()));
+        assertEquals(400, missingClass.getStatusCode().value());
     }
 
     @Test

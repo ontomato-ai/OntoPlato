@@ -429,6 +429,16 @@ public class OntologyModelPanelReads {
         });
     }
 
+    @Bean
+    WorkbenchPanelRead objectTypeModelLayer() {
+        return scopedRead(OBJECT_TYPE, "modelLayer", (domain, lang, p, scope) -> {
+            if (!(p.get("className") instanceof String className) || className.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Object type className is required");
+            }
+            return Map.of("className", className, "modelLayer", OntologyModelLayer.forClass(className).id());
+        });
+    }
+
     private static Map<String, Object> objectTypeOption(ObjectTypeView view) {
         var option = new LinkedHashMap<String, Object>();
         String name = view.className();

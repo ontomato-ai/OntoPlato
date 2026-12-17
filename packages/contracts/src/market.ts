@@ -58,6 +58,18 @@ export const marketIdSchema = z.string().regex(
   "Expected a market identifier in publisher:kind:name format",
 );
 export const marketScopeKindSchema = z.enum(["deployment", "domain"]);
+export type MarketScopeKind = z.infer<typeof marketScopeKindSchema>;
+export const MARKET_KIND_SCOPES: Readonly<Record<MarketKind, readonly [MarketScopeKind, ...MarketScopeKind[]]>> = {
+  application: ["domain"],
+  skill: ["domain"],
+  "component-package": ["domain", "deployment"],
+  "identity-plugin": ["deployment"],
+  "data-adapter": ["deployment"],
+  "execution-engine-adapter": ["deployment"],
+};
+export function marketKindSupportsScope(kind: MarketKind, scope: MarketScopeKind): boolean {
+  return MARKET_KIND_SCOPES[kind].includes(scope);
+}
 export const marketScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("deployment") }).strict(),
   z.object({ kind: z.literal("domain"), domainId: name }).strict(),

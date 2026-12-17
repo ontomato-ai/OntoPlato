@@ -367,18 +367,42 @@ export function hasMarketManifest(
   }
 }
 
+// Fixed DOS timestamp for 2020-01-01 00:00:00 written directly to header.timeval so AdmZip's
+// local-timezone fromDate2DOS() never shifts bytes across TZ settings.
+const DETERMINISTIC_ZIP_DOS_TIME = ((((2020 - 1980) << 9) | (1 << 5) | 1) << 16) >>> 0;
+// Unix v2.0 central-header version made by, matching addFile's 0o100644 Unix file mode across OSes.
+const DETERMINISTIC_ZIP_MADE = 0x0314;
+
+export function compareCodePoint(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** Build a deterministic ZIP archive with code-point sorted entries and fixed timezone-independent timestamps. */
+export function createDeterministicZip(entries: Iterable<readonly [string, Uint8Array]>): Buffer<ArrayBuffer> {
+  const zip = new AdmZip(undefined, { noSort: true });
+  const sorted = [...entries].sort(([left], [right]) => compareCodePoint(left, right));
+  for (const [path, bytes] of sorted) {
+    const entry = zip.addFile(path, Buffer.from(bytes));
+    const header = entry.header as AdmZip.EntryHeader & { timeval: number };
+    header.timeval = DETERMINISTIC_ZIP_DOS_TIME;
+    header.made = DETERMINISTIC_ZIP_MADE;
+  }
+  return zip.toBuffer();
+}
+
 export function createMarketPackage(payload: ReadonlyMap<string, Uint8Array>, declaration: unknown, source: MarketSource,
   prefix = "",
-): Buffer {
+): Buffer<ArrayBuffer> {
   const manifest = {
     ...z.record(z.unknown()).parse(declaration),
     sourceLevel: source,
     checksum: marketPayloadChecksum(payload),
   };
-  const zip = new AdmZip();
-  for (const [path, bytes] of payload) zip.addFile(prefix + path, Buffer.from(bytes));
-  zip.addFile(prefix + MARKET_MANIFEST_NAME, Buffer.from(JSON.stringify(manifest, null, 2)));
-  const bytes = zip.toBuffer();
+  const entries: Array<readonly [string, Uint8Array]> = [
+    ...[...payload].map(([path, bytes]) => [prefix + path, bytes] as const),
+    [prefix + MARKET_MANIFEST_NAME, Buffer.from(JSON.stringify(manifest, null, 2))],
+  ];
+  const bytes = createDeterministicZip(entries);
   readMarketPackage(bytes);
   return bytes;
 }
