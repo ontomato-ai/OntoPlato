@@ -33,9 +33,12 @@ import {
 } from "./manifest";
 import type { MarketOwner } from "./owners";
 
-function isDiskPluginInstallation(installation: Pick<MarketInstallation, "id">): boolean {
-  const kind = marketKindOf(installation.id);
+function isDiskPluginKind(kind: MarketKind): boolean {
   return kind === "identity-plugin" || kind === "data-adapter" || kind === "execution-engine-adapter";
+}
+
+function isDiskPluginInstallation(installation: Pick<MarketInstallation, "id">): boolean {
+  return isDiskPluginKind(marketKindOf(installation.id));
 }
 
 export function mergeDeploymentInstallations(
@@ -48,13 +51,13 @@ export function mergeDeploymentInstallations(
   ].sort((left, right) => left.id.localeCompare(right.id) || left.instanceId.localeCompare(right.instanceId));
 }
 
-async function readDiskPluginInstallationsForKind(
+export async function readDiskPluginInstallationsForKind(
   credentials: AssistantCredentials,
   kind?: MarketKind,
 ): Promise<MarketInstallation[]> {
   if (kind === "application" || kind === "component-package" || kind === "skill") return [];
   if (kind === "identity-plugin" || kind === "data-adapter") {
-    return (await readJavaPluginDiskAndRuntime(credentials)).installations;
+    return (await readJavaPluginDiskAndRuntime(credentials, kind)).installations;
   }
   if (kind === "execution-engine-adapter") {
     return (await readExecutionEngineDiskAndRuntime(credentials)).installations;
@@ -68,7 +71,7 @@ async function findDiskPluginInstallation(
   hintKind?: MarketKind,
 ): Promise<MarketInstallation | undefined> {
   if (hintKind === "identity-plugin" || hintKind === "data-adapter") {
-    const java = await readJavaPluginDiskAndRuntime(credentials);
+    const java = await readJavaPluginDiskAndRuntime(credentials, hintKind);
     return java.installations.find(item => item.instanceId === instanceId);
   }
   if (hintKind === "execution-engine-adapter") {
@@ -108,6 +111,12 @@ async function findDiskPluginInstallation(
 
 export const marketInstallations: MarketInstallationStore = {
   async list(credentials, options) {
+    if (options?.scope === "deployment" && options.kind && isDiskPluginKind(options.kind)) {
+      return {
+        scope: { kind: "deployment" },
+        installations: await readDiskPluginInstallationsForKind(credentials, options.kind),
+      };
+    }
     const result = await javaMarketInstallations.list(credentials);
     if (result.scope.kind !== "deployment") return result;
     const diskInstallations = await readDiskPluginInstallationsForKind(credentials, options?.kind);
@@ -116,7 +125,15 @@ export const marketInstallations: MarketInstallationStore = {
       installations: mergeDeploymentInstallations(result.installations, diskInstallations),
     };
   },
-  async get(credentials, instanceId) {
+  async get(credentials, instanceId, options) {
+    if (options?.kind && isDiskPluginKind(options.kind) && options.scope === "deployment") {
+      const found = await findDiskPluginInstallation(credentials, instanceId, options.kind);
+      if (found) return found;
+      throw new HttpError(404, "Market installation not found", "MARKET_INSTANCE_NOT_FOUND");
+    }
+    if (options?.kind && !isDiskPluginKind(options.kind)) {
+      return javaMarketInstallations.get(credentials, instanceId);
+    }
     let dbError: unknown;
     let legacyKind: MarketKind | undefined;
     try {

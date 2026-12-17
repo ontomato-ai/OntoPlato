@@ -45,7 +45,7 @@ The unified manifest `ontoplato-market.json` describes the package's identity, c
 
 Application market packages are exported from Application gallery. The exported ZIP already carries the unified manifest, so no separate `market.json` is needed.
 
-1. **Open the export form**: With an account that maintains the application, open **Application gallery → Gallery**, turn on the **Maintained by me** switch, and click **Export** on the application's row in the table that appears.
+1. **Open the export form**: With an account that maintains the application, open **Application gallery → Gallery**, turn on the **Maintained by me** switch, and click **Export** on the row of an application with editable App Builder source in the table that appears (applications without editable source do not show this action).
 2. **Confirm the manifest content**: The form proposes the package ID `<publisher>:application:<name>` (the publisher segment comes from the current business domain's name), version `1.0.0`, and platform range `~<current platform version>`; the maintainer defaults to the operator, and the maintainer contact has no default and is required. Before submitting to a source, rewrite the publisher segment and maintainer as described in the `id` and `maintainer` rows of "Unified manifest fields" above. Then confirm for each external input the application references whether it is required or optional, and for optional inputs state what is disabled when they are missing. The source level defaults to private; when the package is submitted to the public source, `market-cli` rewrites it to public, so there is no need to change it here.
 3. **Export**: Click **Export package**. The resulting ZIP is the `package.zip` to submit.
 
@@ -80,7 +80,7 @@ Application packages are also submitted as package directories: the directory co
 
 ## Pack and validate with `market-cli`
 
-`market-cli stage` packs and validates in one pass: it scans the package directories, skips versions already in the previous index, stamps the source level and checksum on each new version and packs it as a market package, has that kind's owner check the original format, merges the next source index, and plans dependencies against the platform version of the checked-out source. Run the commands from the root of the target version's source.
+`market-cli stage` packs and validates in one pass: it scans the package directories, skips versions already in the previous index, stamps the source level and checksum on each new version and packs it into a deterministic ZIP with sorted entries and a fixed timestamp (so identical inputs produce identical bytes and `sha256` across runs and time zones), has that kind's owner check the original format, merges the next source index, and plans dependencies against the platform version of the checked-out source. Run the commands from the root of the target version's source.
 
 1. **Prepare the tools**:
 
@@ -115,7 +115,7 @@ node --import ./packages/contracts/node_modules/tsx/dist/loader.mjs \
   --platform 5.1.0 --scope deployment
 ```
 
-Set `--platform` to the target instance's platform version: the `build.version` returned by its `GET /api/health`, or `<revision>` in the root `pom.xml` of the target version's source. It must be a SemVer version, and only major, minor, and patch are compared, so `5.1.0-dev`, `5.1.0-rc.1`, and `5.1.0` give the same result. Set `--scope` to `deployment` (identity plugins, data adapters, platform-shared component packages) or `domain` (applications, skills, domain component packages). When a private-source package depends on public-source packages, run it with `--source private` and also pass `--public-index <public index>`. The output lists the dependency packages to install together and the site inputs; it fails when the platform version is outside the compatible range. `market-cli verify-download` is for publishing pipelines to check that an artifact downloaded after upload matches the index.
+Set `--platform` to the target instance's platform version: the `build.version` returned by its `GET /api/health`, or `<revision>` in the root `pom.xml` of the target version's source. It must be a SemVer version, and only major, minor, and patch are compared, so `5.1.0-dev`, `5.1.0-rc.1`, and `5.1.0` give the same result. Set `--scope` to `deployment` (identity plugins, data adapters, execution engine adapters, platform-shared component packages) or `domain` (applications, skills, domain component packages); passing a `--scope` unsupported by the root package kind fails with the allowed scopes listed. When a private-source package depends on public-source packages, run it with `--source private` and also pass `--public-index <public index>`. The output lists the dependency packages to install together and the site inputs; it fails when the platform version is outside the compatible range. `market-cli verify-download` is for publishing pipelines to check that an artifact downloaded after upload matches the index.
 
 ## Submit to the public source
 

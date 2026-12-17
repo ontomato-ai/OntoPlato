@@ -64,6 +64,13 @@ describe("platform administration locales", () => {
         [...leaves(messages).entries()].filter(([key]) => key.startsWith("superAdmin.market.")),
       );
       expect([...localized.keys()].sort(), `${locale}: superAdmin.market keys`).toEqual([...enMarket.keys()].sort());
+      for (const requiredKey of [
+        "superAdmin.market.inspectingPackages",
+        "superAdmin.market.preflightRunning",
+        "superAdmin.market.installationsUnreadableEmpty",
+      ]) {
+        expect(localized.has(requiredKey), `${locale}: missing ${requiredKey}`).toBe(true);
+      }
       for (const [key, enValue] of enMarket) {
         const value = localized.get(key) ?? "";
         expect(value.trim().length, `${locale}.${key}`).toBeGreaterThan(0);

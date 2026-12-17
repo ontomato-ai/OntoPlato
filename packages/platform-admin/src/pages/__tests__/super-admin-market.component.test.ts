@@ -652,7 +652,8 @@ describe("super admin deployment market", () => {
 
     expectPartialApplyDetailsVisible(true);
     expect(document.querySelector(".market-upgrade-dialog [data-test='apply-failure-details']")).toBeTruthy();
-    await vi.waitFor(() => expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(2));
+    // 1 on mount + 1 on switching to the Installed tab + 1 after partial failure refresh.
+    await vi.waitFor(() => expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(3));
   });
 
   it("keeps server-rechecked uninstall blockers visible after confirmation is refused", async () => {
@@ -1456,6 +1457,196 @@ describe("super admin deployment market", () => {
     expect(diagnostics!.textContent).toContain(t("superAdmin.market.runtimeStatusFailed"));
     expect(diagnostics!.textContent).toContain("Missing ontoplato-market.json at startup");
     expect(diagnostics!.textContent).toContain("Invalid or missing ontoplato-market.json");
+  });
+
+  it("shows explicit inspecting and preflight loading text in the file install dialog", async () => {
+    let resolveInspect!: (value: unknown) => void;
+    let resolvePreflight!: (value: unknown) => void;
+    adminApi.inspectMarketDeploymentPackages.mockImplementation(() => new Promise(resolve => { resolveInspect = resolve; }));
+    adminApi.preflightMarketDeploymentFiles.mockImplementation(() => new Promise(resolve => { resolvePreflight = resolve; }));
+
+    await mountPage();
+    document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.click();
+    await flushPromises();
+
+    const input = document.querySelector<HTMLInputElement>(".market-file-dialog input[type='file']");
+    const zip = new File([new Uint8Array([1, 2, 3])], "charts.zip", { type: "application/zip" });
+    setInputFiles(input!, [zip]);
+    await flushPromises();
+
+    const inspectLoading = document.querySelector('[data-test="preflight-loading"]');
+    expect(inspectLoading).toBeTruthy();
+    expect(inspectLoading!.textContent).toContain(t("superAdmin.market.inspectingPackages"));
+
+    resolveInspect({
+      packages: [{ id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "Reusable charts" }],
+      root: { id: packageId, version: "1.1.0" },
+    });
+    await flushPromises();
+
+    const preflightLoading = document.querySelector('[data-test="preflight-loading"]');
+    expect(preflightLoading).toBeTruthy();
+    expect(preflightLoading!.textContent).toContain(t("superAdmin.market.preflightRunning"));
+
+    resolvePreflight([planStep("1.1.0")]);
+    await flushPromises();
+
+    expect(document.querySelector('[data-test="preflight-loading"]')).toBeNull();
+    expect(document.body.textContent).toContain(t("superAdmin.market.preflightSteps"));
+  });
+
+  it("keeps installed tab actions enabled while a slow remote catalog request is still pending", async () => {
+    adminApi.getMarketDeploymentCatalog.mockImplementation(() => new Promise(() => {}));
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload([identityInstallation], [runtimeFact({ instanceId: identityInstanceId })]),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    expect(document.body.textContent).toContain("CAS sign-in");
+    expect(elementByButtonText(t("superAdmin.market.upgradeOnline")).disabled).toBe(false);
+    expect(elementByButtonText(t("superAdmin.market.upgradeFromFile")).disabled).toBe(false);
+    expect(elementByButtonText(t("superAdmin.market.uninstall")).disabled).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(false);
+  });
+
+  it("shows unreadable empty state on startup outage instead of no-packages copy and reloads when switching to installed tab", async () => {
+    let available = false;
+    adminApi.getMarketDeploymentInstallations.mockImplementation(async () => (
+      available
+        ? installationsPayload([identityInstallation], [runtimeFact({ instanceId: identityInstanceId })])
+        : {
+          canRead: true,
+          canChange: false,
+          scope: { kind: "deployment" },
+          installations: null,
+          firstPublicationOptions: null,
+          pluginRuntime: { readable: false, error: "data-engine restarting", plugins: [] },
+        }
+    ));
+
+    await mountPage();
+    await clickInstalledTab();
+
+    const table = document.querySelector(".market-installations-table");
+    expect(table!.textContent).toContain(t("superAdmin.market.installationsUnreadableEmpty"));
+    expect(table!.textContent).not.toContain(t("superAdmin.market.installationsEmpty"));
+    expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(true);
+
+    // Once data-engine recovers, switching to the Installed tab reloads immediately and renders real rows.
+    available = true;
+    const installableTab = Array.from(document.querySelectorAll<HTMLElement>(".el-tabs__item"))
+      .find(tab => tab.textContent?.trim() === t("superAdmin.market.installable"));
+    installableTab!.click();
+    await flushPromises();
+    await clickInstalledTab();
+
+    expect(document.querySelector('[data-test="runtime-unreadable"]')).toBeNull();
+    expect(table!.textContent).toContain("CAS sign-in");
+    expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(false);
+    expect(elementByButtonText(t("superAdmin.market.uninstall")).disabled).toBe(false);
+  });
+
+  it("automatically recovers installed plugins after a startup transient without manual refresh", async () => {
+    vi.useFakeTimers();
+    try {
+      let recovered = false;
+      adminApi.getMarketDeploymentInstallations.mockImplementation(async () => (
+        recovered
+          ? installationsPayload([identityInstallation], [runtimeFact({ instanceId: identityInstanceId })])
+          : {
+            canRead: true,
+            canChange: false,
+            scope: { kind: "deployment" },
+            installations: null,
+            firstPublicationOptions: null,
+            pluginRuntime: { readable: false, error: "data-engine starting", plugins: [] },
+          }
+      ));
+
+      await mountPage();
+      await clickInstalledTab();
+
+      const table = document.querySelector(".market-installations-table");
+      expect(table!.textContent).toContain(t("superAdmin.market.installationsUnreadableEmpty"));
+      expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(true);
+
+      recovered = true;
+      await vi.advanceTimersByTimeAsync(2000);
+      await flushPromises();
+
+      expect(table!.textContent).toContain("CAS sign-in");
+      expect(document.querySelector('[data-test="runtime-unreadable"]')).toBeNull();
+      expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("enables Install from file from sources canChange without waiting on slow installations loading", async () => {
+    let resolveInstallations!: (value: unknown) => void;
+    adminApi.getMarketDeploymentSources.mockResolvedValue({
+      publicConfigured: true,
+      privateConfigured: false,
+      platformVersion: "5.1.0-dev.1",
+      platformCoreVersion: "5.1.0",
+      canChange: true,
+    });
+    adminApi.getMarketDeploymentInstallations.mockImplementation(() => new Promise(resolve => {
+      resolveInstallations = resolve;
+    }));
+
+    await mountPage();
+
+    // Even while /installations is still pending (e.g., slow agent-runtime), Install from file is immediately enabled.
+    const installFromFileBtn = document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!;
+    expect(installFromFileBtn.disabled).toBe(false);
+
+    // If /installations later resolves with degraded canChange: false (e.g., data-engine outage), the button disables.
+    resolveInstallations({
+      canRead: true,
+      canChange: false,
+      scope: { kind: "deployment" },
+      installations: null,
+      firstPublicationOptions: null,
+      pluginRuntime: { readable: false, error: "data-engine unavailable", plugins: [] },
+    });
+    await flushPromises();
+    expect(installFromFileBtn.disabled).toBe(true);
+  });
+
+  it("does not schedule background retries when an in-flight degraded installations response settles after unmount", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveInstallations!: (value: unknown) => void;
+      adminApi.getMarketDeploymentInstallations.mockImplementation(() => new Promise(resolve => {
+        resolveInstallations = resolve;
+      }));
+
+      const wrapper = await mountPage();
+      expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(1);
+
+      // Unmount while the initial installations request is still in flight.
+      wrapper.unmount();
+
+      // Resolve with a degraded response after unmount; stale serial must ignore it and arm no retry timer.
+      resolveInstallations({
+        canRead: true,
+        canChange: false,
+        scope: { kind: "deployment" },
+        installations: null,
+        firstPublicationOptions: null,
+        pluginRuntime: { readable: false, error: "data-engine restarting", plugins: [] },
+      });
+      await flushPromises();
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      await flushPromises();
+      expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
 });

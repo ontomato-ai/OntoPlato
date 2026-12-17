@@ -186,9 +186,19 @@ async function nativeChoices(input: SiteInput, context: MarketInstallContext, ac
   const credentials = context.actor.credentials;
   const parent = input.dependsOn?.[0];
   switch (input.inputType) {
-    case "OBJECT_TYPE":
-      return (await createOntologyModelReadAdapter(actor, credentials).objectTypeOptions()).options
+    case "OBJECT_TYPE": {
+      const ontology = createOntologyModelReadAdapter(actor, credentials);
+      const sourceId = typeof input.constraints.sourceId === "string" ? input.constraints.sourceId : undefined;
+      if (sourceId && await ontology.objectTypeModelLayer(sourceId) === "knowledge") {
+        // Explicit built-in knowledge references accept only the same knowledge class when available in the target domain.
+        const resolved = await ontology.resolveObjectTypes([sourceId], { modelLayer: "knowledge" });
+        return resolved.options
+          .filter(item => String(item.value) === sourceId)
+          .map(item => ({ id: String(item.value), label: item.label, unavailable: item.unavailable?.reason }));
+      }
+      return (await ontology.objectTypeOptions({ modelLayer: "business" })).options
         .map(item => ({ id: String(item.value), label: item.label, unavailable: item.unavailable?.reason }));
+    }
     case "FIELD": {
       const className = parent && marketRequestedInput(context, parent)?.id;
       if (!className) return [];

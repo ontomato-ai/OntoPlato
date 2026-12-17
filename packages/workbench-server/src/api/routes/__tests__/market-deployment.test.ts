@@ -302,7 +302,12 @@ describe("deployment market HTTP API", () => {
     // SuperAdmin checks sources & deployment catalog.
     const sourcesRes = await fetch(`${base}/api/market/deployment/sources`);
     expect(sourcesRes.status).toBe(200);
-    expect(await sourcesRes.json()).toMatchObject({ publicConfigured: true, privateConfigured: false, platformCoreVersion: "5.1.0" });
+    expect(await sourcesRes.json()).toMatchObject({
+      publicConfigured: true,
+      privateConfigured: false,
+      platformCoreVersion: "5.1.0",
+      canChange: true,
+    });
 
     const catalogRes = await fetch(`${base}/api/market/deployment/catalog`);
     expect(catalogRes.status).toBe(200);

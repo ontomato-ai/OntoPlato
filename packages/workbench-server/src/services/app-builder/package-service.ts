@@ -19,7 +19,7 @@ async function packageSdk() {
 
 export async function readApplicationExport(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
   const ctx = await authorizeBuilderProject(owner, credentials, appId);
-  if (ctx.published && !ctx.live?.applicationMeta.canMaintain) {
+  if (ctx.published && (!ctx.live?.applicationMeta.canMaintain || ctx.live?.applicationMeta.canEditEntries === false)) {
     throw new HttpError(403, tForLocale(credentials.locale, "panels.appBuilder.exportForbidden"), "FORBIDDEN", undefined, { localized: true });
   }
   const name = localizedApplicationText(ctx.metadata.names, credentials.locale ?? "en") ?? appId;

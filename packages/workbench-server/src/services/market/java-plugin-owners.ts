@@ -461,17 +461,26 @@ function toRuntimeFact(raw: JavaPluginRuntimeStatus, synthesized?: MarketInstall
  */
 export async function readJavaPluginDiskAndRuntime(
   credentials: AssistantCredentials,
+  kind?: JavaPluginMarketKind,
 ): Promise<DiskJavaPluginsSnapshot> {
   try {
+    const readIdentity = kind === undefined || kind === "identity-plugin";
+    const readAdapter = kind === undefined || kind === "data-adapter";
     const [identityRaw, adapterRaw] = await Promise.all([
-      postStorage("identity-plugin-market-runtime", JAVA_IDENTITY_PLUGIN_MARKET_PATHS.runtime, {}, credentials),
-      postStorage("data-adapter-market-runtime", JAVA_DATA_ADAPTER_MARKET_PATHS.runtime, {}, credentials),
+      readIdentity
+        ? postStorage("identity-plugin-market-runtime", JAVA_IDENTITY_PLUGIN_MARKET_PATHS.runtime, {}, credentials)
+        : Promise.resolve(undefined),
+      readAdapter
+        ? postStorage("data-adapter-market-runtime", JAVA_DATA_ADAPTER_MARKET_PATHS.runtime, {}, credentials)
+        : Promise.resolve(undefined),
     ]);
-    const identityReport = javaIdentityPluginRuntimeReportSchema.parse(identityRaw);
-    const adapterReport = javaDataAdapterRuntimeReportSchema.parse(adapterRaw);
+    const rawPlugins: JavaPluginRuntimeStatus[] = [
+      ...(identityRaw !== undefined ? javaIdentityPluginRuntimeReportSchema.parse(identityRaw).plugins : []),
+      ...(adapterRaw !== undefined ? javaDataAdapterRuntimeReportSchema.parse(adapterRaw).plugins : []),
+    ];
     const installations: MarketInstallation[] = [];
     const plugins: MarketPluginRuntimeFact[] = [];
-    for (const raw of [...identityReport.plugins, ...adapterReport.plugins]) {
+    for (const raw of rawPlugins) {
       const synthesized = synthesizeDiskPluginInstallation(raw);
       if (synthesized) installations.push(synthesized);
       plugins.push(toRuntimeFact(raw, synthesized));

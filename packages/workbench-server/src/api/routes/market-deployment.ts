@@ -96,7 +96,7 @@ export function createDeploymentMarketRouter(deps: MarketSourceFetchDeps = {}) {
   router.use(requireDeploymentMaintenance);
 
   router.get(MARKET_DEPLOYMENT_ROUTES.sources, handle(async ({ credentials }, _req, res) => {
-    await marketReaderAccess(credentials, { includeDiskPlugins: false });
+    const access = await marketReaderAccess(credentials, { includeDiskPlugins: false });
     const { publicConfigured, privateConfigured } = marketSourcesAvailability(deps.env);
     const platformVersion = readBuildInfo().version;
     const response: MarketDeploymentSourcesResponse = {
@@ -104,6 +104,7 @@ export function createDeploymentMarketRouter(deps: MarketSourceFetchDeps = {}) {
       privateConfigured,
       platformVersion,
       platformCoreVersion: semver.parse(platformVersion) ? marketPlatformCore(platformVersion) : null,
+      canChange: access.canChange,
     };
     res.set("Cache-Control", "no-store").json(response);
   }));

@@ -743,7 +743,11 @@
               {
                 "kind": "local",
                 "id": "export",
-                "labelKey": "market.export"
+                "labelKey": "market.export",
+                "when": {
+                  "field": "canEditEntries",
+                  "equals": true
+                }
               },
               {
                 "kind": "operation",

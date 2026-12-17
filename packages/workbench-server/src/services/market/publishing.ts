@@ -6,6 +6,7 @@ import {
   ENGINE_PLUGIN_DECLARATION_PATH,
   ENGINE_PLUGIN_PAYLOAD_PREFIX,
 } from "@ontomato/contracts/execution-engine-plugins";
+import { MARKET_KIND_SCOPES } from "@ontomato/contracts/market";
 import { readRevision } from "../../../../../scripts/build-support.mjs";
 import { runtimeRoot } from "../../content/layout";
 import { conflictingMarketPackageIds, planMarketCatalog } from "./catalog-plan";
@@ -346,10 +347,7 @@ export async function stageMarketSource(options: StageMarketOptions): Promise<St
   const platformVersion = options.platformVersion ?? await resolveMarketPlatformVersion();
   const indexes = publicIndex ? [index, publicIndex] : [index];
   for (const { package: pack } of publications) {
-    const kind = pack.manifest.kind;
-    const scope = kind === "identity-plugin" || kind === "data-adapter" || kind === "execution-engine-adapter"
-      ? "deployment"
-      : "domain";
+    const scope = MARKET_KIND_SCOPES[pack.manifest.kind][0];
     await planMarketCatalog(indexes, {
       root: { id: pack.manifest.id, version: pack.manifest.version, source },
       platformVersion,
