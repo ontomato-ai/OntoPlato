@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { beforeEach, expect, it, vi } from "vitest";
 import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
 import { dashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
-import { AGENT_SESSION, DASHBOARD, DASHBOARD_CARD, METRIC_VIEW, OBJECT_TYPE, customerOntologyReads, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { AGENT_SESSION, APPLICATION_SHARE_LINK, DASHBOARD, DASHBOARD_CARD, METRIC_VIEW, OBJECT_TYPE, customerOntologyReads, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { METRIC_CHART_COMPONENT } from "@ontomato/contracts/product-panels";
 import type { JavaPanelRead } from "../../../services/product-panels/java-panel-reads";
 import { HttpError } from "../../../utils/errors";
@@ -160,6 +160,22 @@ it("keeps local read permission out of the public signature and refuses conversa
   expect(stream).toMatchObject({ status: 200, body: { kind: "status", response: { status: "forbidden" } } });
   expect(mocks.history).not.toHaveBeenCalled();
   expect(mocks.subscribe).not.toHaveBeenCalled();
+});
+
+it.each(["mine", "domain"])("refuses the share-management list in %s scope before dispatch", async scope => {
+  javaReads(item => {
+    expect(item.call?.type).not.toBe(APPLICATION_SHARE_LINK);
+    return { status: "ready" };
+  });
+  placedProjection({ rows: {
+    source: { type: { kind: "PlatformObjectType", id: APPLICATION_SHARE_LINK } },
+    read: "list",
+    params: { scope: { literal: scope } },
+  } });
+  const response = await call("POST", "/product-panels/read-batch", {
+    reads: [{ ...read, dataName: "rows" }],
+  });
+  expect(response).toMatchObject({ status: 200, body: { results: [{ status: "forbidden" }] } });
 });
 
 it("refuses ObjectType.instances locally while serving the bound business object's query", async () => {

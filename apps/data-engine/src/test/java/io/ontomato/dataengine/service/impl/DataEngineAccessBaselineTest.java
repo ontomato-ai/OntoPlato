@@ -362,7 +362,11 @@ class DataEngineAccessBaselineTest {
             return "service-token-and-user";
         }
         if ("ApplicationShareLinksController".equals(controller)) {
-            return "access".equals(method) ? "service-token-and-share" : "login";
+            return switch (method) {
+                case "access" -> "service-token-and-share";
+                case "revokeFromPanel" -> "service-token-and-user";
+                default -> "login";
+            };
         }
         if (SERVICE_CONTROLLERS.contains(controller) || SERVICE_METHODS.getOrDefault(controller, Set.of()).contains(method)) {
             return "service-token";

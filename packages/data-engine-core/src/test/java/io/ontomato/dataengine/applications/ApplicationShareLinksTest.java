@@ -17,7 +17,9 @@ import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -29,12 +31,15 @@ class ApplicationShareLinksTest {
     private final ApplicationShareLinkRepository repository = mock(ApplicationShareLinkRepository.class);
     private final ApplicationCatalog catalog = mock(ApplicationCatalog.class);
     private final DomainMembershipSvc memberships = mock(DomainMembershipSvc.class);
+    private final MemberSubjectDirectory directory = mock(MemberSubjectDirectory.class);
     private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
     private final AuthorizationService authorization = mock(AuthorizationService.class);
-    private final ApplicationShareLinks links = new ApplicationShareLinks(repository, catalog, mock(AuditLogDao.class),
-            memberships, mock(UserSvc.class), identity, subjects, authorization,
-            new WorkbenchServiceAuthentication("workbench"), new SSOProps());
+    private final AuditLogDao audit = mock(AuditLogDao.class);
+    private final WorkbenchServiceAuthentication workbench = new WorkbenchServiceAuthentication("workbench");
+    private final ApplicationShareLinks links = new ApplicationShareLinks(repository, catalog, audit,
+            memberships, directory, mock(UserSvc.class), identity, subjects, authorization,
+            workbench, new SSOProps());
 
     @Test
     void shareIdentityIsRecheckedOnTheNextRequest() {
@@ -90,6 +95,83 @@ class ApplicationShareLinksTest {
         var input = new ApplicationShareLinks.Create("app-a", "/applications/app-a", "reader", null);
         assertStatus(HttpStatus.FORBIDDEN, () -> links.create(request, input));
         verifyNoInteractions(repository, authorization);
+    }
+
+    @Test
+    void memberCanListAndRevokeOwnLinkWithoutAccessToItsApplication() {
+        var request = signedInAs("creator", false);
+        when(repository.list("domain", "creator", 0, 51)).thenReturn(List.of(link(null, null)));
+        when(catalog.namesInDomain("domain", Set.of("app-a"), Locale.ENGLISH)).thenReturn(Map.of("app-a", "Orders"));
+        when(directory.displayNamesInDomain("domain", Set.of("reader", "creator")))
+                .thenReturn(Map.of("reader", "Reader", "creator", "Creator"));
+        when(repository.revoke(eq("share-id"), eq("domain"), eq("creator"), eq(false), anyLong())).thenReturn(true);
+
+        var rows = links.prepareManagementList(request, Map.of(), Locale.ENGLISH).get().getJSONArray("rows");
+        assertEquals("share-id", rows.getJSONObject(0).getString("primaryKey"));
+        assertEquals("Orders", rows.getJSONObject(0).getJSONObject("fields").getString("applicationName"));
+        assertEquals("Permanent", rows.getJSONObject(0).getJSONObject("valueLabels").getString("expiresAt"));
+        revokeFromPanel(request, "share-id");
+
+        verify(catalog, never()).shareablePanelUses(anyString(), anyString());
+        verifyNoInteractions(authorization);
+        verify(audit).save(argThat(event -> AuditLog.OPERATION_DEL.equals(event.getOperation())
+                && "share-id".equals(event.getDescription())), eq("domain"));
+    }
+
+    @Test
+    void regularMemberCannotListDomainOrRevokeAnotherMembersShare() {
+        var request = signedInAs("member", false);
+
+        assertStatus(HttpStatus.FORBIDDEN, () -> links.prepareManagementList(request, Map.of("scope", "domain"), Locale.ENGLISH));
+        verifyNoInteractions(repository);
+        assertStatus(HttpStatus.NOT_FOUND, () -> revokeFromPanel(request, "share-id"));
+        verify(repository).revoke(eq("share-id"), eq("domain"), eq("member"), eq(false), anyLong());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void effectiveDomainAdministratorUsesTheSameOperationOnAnotherMembersShare() {
+        var request = signedInAs("administrator", true);
+        when(repository.list("domain", null, 50, 11)).thenReturn(List.of());
+        when(repository.revoke(eq("share-id"), eq("domain"), eq("administrator"), eq(true), anyLong())).thenReturn(true);
+
+        links.prepareManagementList(request, Map.of("scope", "domain", "cursor", "50", "size", 10), Locale.ENGLISH).get();
+        verify(repository).list("domain", null, 50, 11);
+        revokeFromPanel(request, "share-id");
+        verify(audit).save(argThat(event -> "administrator".equals(event.getUserId())), eq("domain"));
+    }
+
+    @Test
+    void serviceAndShareCredentialsDoNotAdmitManagement() {
+        var request = signedInAs("creator", false);
+        request.addHeader(ApplicationShareLinks.HEADER, "A".repeat(43));
+        assertStatus(HttpStatus.UNAUTHORIZED, () -> links.prepareManagementList(request, Map.of(), Locale.ENGLISH));
+        assertStatus(HttpStatus.UNAUTHORIZED, () -> revokeFromPanel(request, "share-id"));
+
+        when(identity.isInteractiveLogin()).thenReturn(false);
+        var serviceOnly = new MockHttpServletRequest();
+        serviceOnly.addHeader(WorkbenchServiceAuthentication.HEADER, "workbench");
+        assertStatus(HttpStatus.UNAUTHORIZED, () -> links.prepareManagementList(serviceOnly, Map.of(), Locale.ENGLISH));
+        assertStatus(HttpStatus.UNAUTHORIZED, () -> revokeFromPanel(serviceOnly, "share-id"));
+        verifyNoInteractions(repository, audit);
+    }
+
+    private MockHttpServletRequest signedInAs(String id, boolean admin) {
+        var member = mock(UserDetail.class);
+        when(member.getId()).thenReturn(id);
+        when(member.getDomainId()).thenReturn("domain");
+        when(identity.isInteractiveLogin()).thenReturn(true);
+        when(identity.verifyWorkbenchPanelViewer()).thenReturn(member);
+        when(memberships.identity(id, "domain")).thenReturn(member);
+        when(subjects.resolveRoles("domain", id)).thenReturn(
+                new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), admin));
+        var request = new MockHttpServletRequest();
+        request.addHeader(WorkbenchServiceAuthentication.HEADER, "workbench");
+        return request;
+    }
+
+    private void revokeFromPanel(MockHttpServletRequest request, String id) {
+        new ApplicationShareLinksController(links, workbench).revokeFromPanel(request, new ApplicationShareLinksController.Revoke(id));
     }
 
     @Test

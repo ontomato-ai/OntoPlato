@@ -578,6 +578,18 @@ public class ApplicationCatalog {
             Long.class, new SqlArrayValue("varchar", ids)));
     }
 
+    Map<String, String> namesInDomain(String domainId, Set<String> ids, Locale locale) {
+        if (ids.isEmpty()) return Map.of();
+        return db.query("""
+            SELECT id, names FROM sys_application WHERE kind IS NOT NULL AND domain_id=? AND id=ANY(?)
+            """, (row, index) -> {
+                String id = row.getString("id");
+                var name = localizedText(JSON.parseObject(row.getString("names")), locale);
+                return Map.entry(id, name == null ? id : name);
+            }, domainId, new SqlArrayValue("varchar", ids.toArray())).stream()
+            .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
     private static String catalogueName(JSONObject app, Locale locale) {
         var name = localizedText(app.getJSONObject("names"), locale);
         return name != null ? name : app.getString("id");

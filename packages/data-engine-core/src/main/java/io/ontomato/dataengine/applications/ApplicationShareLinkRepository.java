@@ -71,17 +71,16 @@ public class ApplicationShareLinkRepository {
                 "SELECT * FROM application_share_link WHERE token_hash = ?", LINK, hash));
     }
 
-    List<Link> list(String domain, String creator, int page, int size) {
-        long offset = (page - 1L) * size;
+    List<Link> list(String domain, String creator, long offset, int limit) {
         return creator == null
                 ? jdbc.query("""
                         SELECT * FROM application_share_link WHERE domain_id = ?
                         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
-                        """, LINK, domain, size, offset)
+                        """, LINK, domain, limit, offset)
                 : jdbc.query("""
                         SELECT * FROM application_share_link WHERE domain_id = ? AND creator_id = ?
                         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
-                        """, LINK, domain, creator, size, offset);
+                        """, LINK, domain, creator, limit, offset);
     }
 
     boolean revoke(String id, String domain, String actor, boolean administrator, long now) {

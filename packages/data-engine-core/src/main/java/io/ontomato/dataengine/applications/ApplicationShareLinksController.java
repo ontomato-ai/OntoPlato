@@ -1,8 +1,8 @@
 package io.ontomato.dataengine.applications;
 
+import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -15,23 +15,21 @@ import org.springframework.web.bind.annotation.*;
 public class ApplicationShareLinksController {
     private static final String PATH = "/platform/share-links";
     private final ApplicationShareLinks shares;
+    private final WorkbenchServiceAuthentication workbench;
+
+    public record Revoke(String id) {}
 
     @PostMapping(PATH)
     public ResponseEntity<ApplicationShareLinks.Created> create(HttpServletRequest request, @RequestBody ApplicationShareLinks.Create input) {
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(shares.create(request, input));
     }
 
-    @GetMapping(PATH)
-    public List<ApplicationShareLinkRepository.Link> list(HttpServletRequest request,
-            @RequestParam(defaultValue = "false") boolean domain, @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "50") int size) {
-        return shares.list(request, domain, page, size);
-    }
-
-    @DeleteMapping(PATH + "/{id}")
+    @PostMapping("/internal/panel/application-share-links/revoke")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void revoke(HttpServletRequest request, @PathVariable String id) {
-        shares.revoke(request, id);
+    public void revokeFromPanel(HttpServletRequest request, @RequestBody Revoke input) {
+        workbench.authenticate(request);
+        if (input.id() == null || input.id().isBlank()) throw ApplicationCatalog.bad("A share link ID is required");
+        shares.revoke(request, input.id());
     }
 
     @GetMapping(PATH + "/options")

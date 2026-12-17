@@ -17,7 +17,9 @@ export const applicationShareReadPaths = {
   resolvePackage: "/component-packages/resolve",
   packageAsset: "/component-packages/asset",
 } as const;
-export const APPLICATION_SHARE_MANAGEMENT = "/api/data-query/platform/share-links";
+export const APPLICATION_SHARE_CREATE_PATH = "/api/data-query/platform/share-links";
+export const APPLICATION_SHARE_OPTIONS_PATH = `${APPLICATION_SHARE_CREATE_PATH}/options`;
+export const applicationShareRevokeInputSchema = z.object({ id: z.string().trim().min(1) }).strict();
 
 export const applicationShareCreateSchema = z.object({
   applicationId: z.string().min(1),
