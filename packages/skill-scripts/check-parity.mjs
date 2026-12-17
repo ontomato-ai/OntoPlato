@@ -32,6 +32,7 @@ export const EXPECTED_SKILLS = [
   "ontoplato-data-retrieval",
   "ontoplato-domain-config",
   "ontoplato-feedback",
+  "ontoplato-identity-plugin-builder",
   "ontoplato-knowledge-governance",
   "ontoplato-knowledge-submit",
   "ontoplato-model-builder",

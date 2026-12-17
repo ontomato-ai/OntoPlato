@@ -4,7 +4,7 @@ Read this page to understand the monorepo source layout, build locally from sour
 
 ## Repository source layout
 
-OntoPlato is organized by function at the single repository root: final application entry points (`apps/`), shared TypeScript/Vue/Java packages (`packages/`), built-in application sources (`applications/`), all 23 bilingual built-in skills (`skills/`), and public deployment orchestration (`deploy/`). Clone this single repository to run the unified pnpm workspace and Maven build directly from the repository root without checking out a separate core repository or maintaining cross-repo pins.
+OntoPlato is organized by function at the single repository root: final application entry points (`apps/`), shared TypeScript/Vue/Java packages (`packages/`), built-in application sources (`applications/`), all 24 bilingual built-in skills (`skills/`), and public deployment orchestration (`deploy/`). Clone this single repository to run the unified pnpm workspace and Maven build directly from the repository root without checking out a separate core repository or maintaining cross-repo pins.
 
 For local development tooling and full-stack startup, see [Local development and builds](development.md).
 

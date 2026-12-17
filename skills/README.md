@@ -1,6 +1,6 @@
 # OntoPlato Agent Skills
 
-This directory is the single canonical source of OntoPlato's 23 official Agent Skills, maintained with strict Chinese (`skills/zh/`) and English (`skills/en/`) parity. Both the platform runtime (`workbench-server`) and external Agent Skills clients consume this same tree.
+This directory is the single canonical source of OntoPlato's 24 official Agent Skills, maintained with strict Chinese (`skills/zh/`) and English (`skills/en/`) parity. Both the platform runtime (`workbench-server`) and external Agent Skills clients consume this same tree.
 
 ## Installing Skills
 
@@ -35,7 +35,7 @@ npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --sk
 
 Installed skills follow the OntoPlato instance they connect to, so updating the server is enough. Each time a skill script connects with credentials (`ONTOMATO_API_KEY`, `ONTOMATO_TK`, or `application.yml`), it compares every built-in skill installed beside it with the instance's copy (`GET /api/platform-skills`) and replaces each one that differs as a whole package, keeping that skill's own `application.yml`. Skills that are not installed are not added. When the skill running the command was replaced, the command stops and asks the Agent to read its `SKILL.md` again and rerun. Platform-hosted runs, skills inside a source checkout of this repository, and instances without that endpoint are left alone. Keep each skill in a directory named after its ID (for example `ontoplato-query`) so it can be matched.
 
-## Skill Catalog (23 Official Skills)
+## Skill Catalog (24 Official Skills)
 
 | Skill ID | Chinese Title | English Title | Layer / Purpose | Host Callbacks / Scope (`ontoplato.json`) |
 | --- | --- | --- | --- | --- |
@@ -61,6 +61,7 @@ Installed skills follow the OntoPlato instance they connect to, so updating the 
 | `ontoplato-dashboard` | 仪表盘管理 | OntoPlato Dashboard | Headless CLI for reading, linking, creating, and updating saved dashboards | — |
 | `ontoplato-ops-diagnosis` | 质量诊断 | OntoPlato Quality Diagnosis | Diagnose service or Q&A faults using authorized read-only evidence | `callbacks: ["diagnosis-evidence"]`, `selectionScope: "system-only"` |
 | `ontoplato-adapter-builder` | 适配器开发 | OntoPlato Adapter Builder | Develop and test standalone data-adapter plugins against the DataAdapter contract | — |
+| `ontoplato-identity-plugin-builder` | 身份插件开发 | OntoPlato Identity Plugin Builder | Develop, test, build, and install identity plugins for external password sign-in, redirect SSO, and directory sync | — |
 | `ontoplato-demo` | 示例演练 | OntoPlato Demo | Generate and populate domain demonstration datasets and scenarios | — |
 
 ## Maintenance and Parity Checks
