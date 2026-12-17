@@ -33,6 +33,7 @@ io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void u
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void validatePrimaryKeyName(java.lang.String) throws java.lang.Exception
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean handlesTextCondition()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean requiresSandboxEdgeResource(io.ontomato.dataengine.dataAdapter.OntologyRelation)
+io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsInterfaceReads()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandbox()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandbox(java.util.List<java.lang.String>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandboxRelationship(java.lang.String)
@@ -84,6 +85,7 @@ io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public abstrac
 io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public abstract java.lang.String type()
 io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public abstract java.util.List<java.lang.String> connectionFields()
 io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public abstract java.util.Map<java.lang.String, java.lang.String> connectionExamples()
+io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public boolean supportsInterfaceReads()
 io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public io.ontomato.dataengine.dataAdapter.DataAdapter create(io.ontomato.dataengine.config.BusinessConfig, io.ontomato.dataengine.config.DataRagConfig, java.util.Map<java.lang.String, java.lang.Object>)
 io.ontomato.dataengine.dataAdapter.DataAdapterProvider | METHOD | public java.util.List<io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField> connectionFieldDefinitions()
 io.ontomato.dataengine.dataAdapter.DslContractViolationException | CTOR | public (io.ontomato.dataengine.dataAdapter.DslContractViolationException$Code, java.lang.String, java.lang.String)
