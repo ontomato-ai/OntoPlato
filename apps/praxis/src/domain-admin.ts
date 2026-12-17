@@ -32,7 +32,10 @@ export interface DomainAdminOptions {
   store: PraxisDomainStore;
   provisioner: DomainProvisioner;
   domains: PraxisDomains;
-  ledger?: Pick<Ledger, "countActiveWorkflowRuns" | "listActiveWorkflowRunIds" | "cancelRun">;
+  ledger?: Pick<
+    Ledger,
+    "countActiveWorkflowRuns" | "listActiveWorkflowRunIds" | "cancelRun" | "withRunLock"
+  >;
   defaultLanguage?: string;
 }
 
