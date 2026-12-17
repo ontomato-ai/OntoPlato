@@ -3,9 +3,15 @@ package io.ontomato.dataengine.productstorage;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.AuditLog;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dao.AuditLogDao;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.Facts;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.PackageFacts;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.Product;
 import io.ontomato.dataengine.service.ComponentReferences;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
@@ -13,6 +19,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectV
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,28 +41,156 @@ public class GovernedProductStorageService {
     private static final String BUILTIN_PREFIX = "builtin-product-";
     private static final String OBJECT_DETAILS_CHANGE = "object-details.mapping.change";
 
+    public record MarketSkillSaveInput(String domainId, String id, String ownerId, String name,
+                                       Integer expectedRevision, JsonNode definition, PackageFacts artifact) {}
+    public record MarketSkillSaveResult(StoredRecord record, boolean created, Installation installation) {}
+    public record MarketSkillDeleteInput(String domainId, UUID instanceId, String id, Integer expectedRevision) {}
+    public record MarketSkillAdoptInput(String domainId, String id, Integer expectedRevision, PackageFacts artifact) {}
+
     private final GovernedProductStore store;
     private final TransactionTemplate transactions;
     private final BuiltinProductCatalog builtins;
+    private final PlatformComponentPackageStore platformPackages;
     private final AuthorizationService authorization;
     private final AuthorizationPolicies policies;
     private final ApplicationCatalog applications;
     private final AuditLogDao audit;
+    private final MarketInstallationStore marketInstallations;
 
+    private static final Comparator<PolicyCatalogItem> POLICY_CATALOG_ORDER = Comparator
+            .comparing(PolicyCatalogItem::label, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(PolicyCatalogItem::label)
+            .thenComparing(PolicyCatalogItem::id);
+
+    @Autowired
     GovernedProductStorageService(GovernedProductStore store, TransactionTemplate transactions,
-            @Lazy BuiltinProductCatalog builtins, AuthorizationService authorization, AuthorizationPolicies policies,
-            ApplicationCatalog applications, AuditLogDao audit) {
+            @Lazy BuiltinProductCatalog builtins, PlatformComponentPackageStore platformPackages,
+            AuthorizationService authorization, AuthorizationPolicies policies,
+            ApplicationCatalog applications, AuditLogDao audit, MarketInstallationStore marketInstallations) {
         this.store = store;
         this.transactions = transactions;
         this.builtins = builtins;
+        this.platformPackages = platformPackages;
         this.authorization = authorization;
         this.policies = policies;
         this.applications = applications;
         this.audit = audit;
+        this.marketInstallations = marketInstallations;
     }
 
     public boolean registered(String domain, Kind kind, String id) {
-        return builtins.exists(kind, id) || store.exists(new Key(domain, kind, id));
+        return builtins.exists(kind, id)
+                || (kind == Kind.COMPONENT && platformPackages.existsComponent(id))
+                || store.exists(new Key(domain, kind, id));
+    }
+
+    /**
+     * Authoritative policy catalog for panels, projections, and components from Java's single product
+     * storage, built-in catalog, and platform component package registry.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PolicyCatalogResult policyCatalog(PolicyCatalogInput input) {
+        String domainId = input.domainId();
+        String locale = nonBlank(input.locale());
+        boolean includeDistribution = input.includeDistribution();
+        return new PolicyCatalogResult(
+                productPolicyCatalog(domainId, Kind.PANEL, locale, includeDistribution),
+                productPolicyCatalog(domainId, Kind.PROJECTION, locale, includeDistribution),
+                componentPolicyCatalog(domainId, locale, includeDistribution));
+    }
+
+    private List<PolicyCatalogItem> productPolicyCatalog(
+            String domainId, Kind kind, String locale, boolean includeDistribution) {
+        var byId = new LinkedHashMap<String, PolicyCatalogItem>();
+        for (var row : store.list(new ListInput(domainId, false, kind, null, null, null, true, false, null)).items()) {
+            byId.put(row.id(), new PolicyCatalogItem(
+                    row.id(),
+                    localizedDefinitionName(row.definition(), null, row.id(), locale),
+                    definitionDescription(row.definition()),
+                    nonBlank(row.ownerId())));
+        }
+        if (includeDistribution) {
+            for (var item : builtins.list(kind)) {
+                byId.putIfAbsent(item.id(), new PolicyCatalogItem(
+                        item.id(),
+                        localizedDefinitionName(item.definition(), item.name(), item.id(), locale),
+                        definitionDescription(item.definition()),
+                        null));
+            }
+        }
+        return byId.values().stream().sorted(POLICY_CATALOG_ORDER).toList();
+    }
+
+    private List<PolicyCatalogItem> componentPolicyCatalog(
+            String domainId, String locale, boolean includeDistribution) {
+        var byId = new LinkedHashMap<String, PolicyCatalogItem>();
+        for (var row : store.list(new ListInput(domainId, false, Kind.COMPONENT, null, null, null, true, false, null)).items()) {
+            byId.put(row.id(), new PolicyCatalogItem(
+                    row.id(),
+                    localizedDefinitionName(row.definition(), null, row.id(), locale),
+                    definitionDescription(row.definition()),
+                    nonBlank(row.ownerId())));
+        }
+        if (includeDistribution) {
+            for (var item : builtins.list(Kind.COMPONENT)) {
+                String label = nonBlank(item.name());
+                byId.putIfAbsent(item.id(), new PolicyCatalogItem(
+                        item.id(),
+                        label != null ? label : item.id(),
+                        null,
+                        null));
+            }
+            for (String componentId : platformPackages.listComponentIds()) {
+                byId.putIfAbsent(componentId, new PolicyCatalogItem(componentId, componentId, null, null));
+            }
+        }
+        return byId.values().stream().sorted(POLICY_CATALOG_ORDER).toList();
+    }
+
+    private static String localizedDefinitionName(JsonNode definition, String fallbackName, String id, String locale) {
+        if (definition != null && definition.isObject()) {
+            JsonNode names = definition.get("names");
+            if (names != null && names.isObject()) {
+                String preferred = locale != null ? textValue(names.get(locale)) : null;
+                if (preferred != null) return preferred;
+                String english = textValue(names.get("en"));
+                if (english != null) return english;
+                for (var entry : names.properties()) {
+                    String value = textValue(entry.getValue());
+                    if (value != null) return value;
+                }
+            }
+            String direct = textValue(definition.get("name"));
+            if (direct != null) return direct;
+            JsonNode messages = definition.path("content").path("messages");
+            if (messages.isObject()) {
+                JsonNode pack = locale != null ? messages.get(locale) : null;
+                if (pack == null || !pack.isObject()) pack = messages.get("en");
+                if ((pack == null || !pack.isObject()) && !messages.isEmpty()) {
+                    pack = messages.elements().next();
+                }
+                if (pack != null && pack.isObject()) {
+                    String panelName = textValue(pack.get("panel.name"));
+                    if (panelName != null) return panelName;
+                }
+            }
+        }
+        String fallback = nonBlank(fallbackName);
+        return fallback != null ? fallback : id;
+    }
+
+    private static String definitionDescription(JsonNode definition) {
+        return definition != null && definition.isObject() ? textValue(definition.get("description")) : null;
+    }
+
+    private static String textValue(JsonNode node) {
+        return node != null && node.isTextual() ? nonBlank(node.asText()) : null;
+    }
+
+    private static String nonBlank(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -83,23 +219,143 @@ public class GovernedProductStorageService {
     public UpsertResult upsert(UpsertInput input, SubjectContext subject) {
         return transactions.execute(tx -> {
             store.lockDomain(input.domainId());
-            return write(input.domainId(), input, input.enforceUserAuthorization(), subject);
+            return write(input.domainId(), input, input.enforceUserAuthorization(), subject, null, false);
         });
     }
 
     public BatchResult batchUpsert(BatchInput input, SubjectContext subject) {
+        return batchUpsert(input, subject, null, false);
+    }
+
+    /** The Java installer resolves the prior installation itself. A new installation has no prior write authority. */
+    public BatchResult batchUpsertForMarket(BatchInput input, SubjectContext subject, UUID priorInstallationId) {
+        return batchUpsert(input, subject, priorInstallationId, true);
+    }
+
+    private BatchResult batchUpsert(BatchInput input, SubjectContext subject, UUID writingInstallationId,
+            boolean writingMarketPackage) {
         return transactions.execute(tx -> {
             store.lockDomain(input.domainId());
             return new BatchResult(input.items().stream().map(item -> write(input.domainId(), item,
-                    input.enforceUserAuthorization() || item.enforceUserAuthorization(), subject).record()).toList());
+                    input.enforceUserAuthorization() || item.enforceUserAuthorization(), subject, writingInstallationId, writingMarketPackage).record()).toList());
         });
     }
 
-    private UpsertResult write(String domain, UpsertInput input, boolean enforce, SubjectContext subject) {
+    public MarketSkillSaveResult marketSaveSkill(MarketSkillSaveInput input, SubjectContext subject) {
+        if (input == null || input.artifact() == null) {
+            throw badRequest("Market skill save request and artifact facts are required.");
+        }
+        SkillPackageValidator.validate(input.definition());
+        var artifact = input.artifact();
+        return transactions.execute(tx -> {
+            String domainId = input.domainId();
+            store.lockDomain(domainId);
+
+            var slotOwners = marketInstallations.findByProduct(domainId, Kind.SKILL.name(), input.id());
+            Installation prior = null;
+            if (!slotOwners.isEmpty()) {
+                var owner = slotOwners.getFirst();
+                if (!owner.facts().id().equals(artifact.id())) {
+                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_SLOT_CONFLICT",
+                            "Domain skill '" + input.id() + "' is already managed by " + owner.facts().id());
+                }
+                if (!owner.instanceId().equals(artifact.instanceId())) {
+                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_UPGRADE_MISMATCH",
+                            "Domain skill installation changed");
+                }
+                prior = owner;
+            }
+            for (var existingById : marketInstallations.findByMarketId(domainId, artifact.id())) {
+                if (prior == null || !existingById.instanceId().equals(prior.instanceId())) {
+                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_SLOT_CONFLICT",
+                            "Market package " + artifact.id() + " is already installed in this domain.");
+                }
+            }
+
+            var upsert = new UpsertInput(domainId, Kind.SKILL, input.id(), input.ownerId(), input.name(), "ACTIVE",
+                    input.expectedRevision(), input.definition(), List.of(), null, false);
+            var written = write(domainId, upsert, false, subject, artifact.instanceId(), true);
+            var products = List.of(new Product(Kind.SKILL.name(), written.record().id(),
+                    Integer.toString(written.record().revision()), "installed", written.record().id()));
+            var facts = new Facts(artifact.id(), artifact.title(), artifact.version(), artifact.platformRange(),
+                    artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(),
+                    artifact.inputs() == null ? Map.of() : artifact.inputs(), products, List.of());
+            var record = new Installation(artifact.instanceId(), domainId, facts);
+            var saved = prior == null ? marketInstallations.create(record) : marketInstallations.update(record);
+            return new MarketSkillSaveResult(written.record(), written.created(), saved);
+        });
+    }
+
+    public DeleteResult marketDeleteSkill(MarketSkillDeleteInput input, SubjectContext subject) {
+        if (input == null || input.instanceId() == null) {
+            throw badRequest("Market skill delete request and instanceId are required.");
+        }
+        return transactions.execute(tx -> {
+            String domainId = input.domainId();
+            store.lockDomain(domainId);
+
+            var prior = marketInstallations.get(domainId, input.instanceId());
+            boolean ownsSkill = prior.facts().products().stream().anyMatch(product ->
+                    Kind.SKILL.name().equals(product.kind()) && input.id().equals(product.id())
+                            && "installed".equals(product.ownership()));
+            if (!ownsSkill) {
+                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_UPGRADE_MISMATCH",
+                        "Installation does not own domain skill: " + input.id());
+            }
+            var deletion = new DeleteInput(domainId, Kind.SKILL, input.id(), input.expectedRevision(),
+                    false, null, null, List.of(), false);
+            var result = delete(deletion, subject, input.instanceId());
+            marketInstallations.delete(domainId, input.instanceId());
+            return result;
+        });
+    }
+
+    public Installation marketAdoptSkill(MarketSkillAdoptInput input) {
+        if (input == null || input.artifact() == null) {
+            throw badRequest("Market skill adopt request and artifact facts are required.");
+        }
+        var artifact = input.artifact();
+        return transactions.execute(tx -> {
+            String domainId = input.domainId();
+            store.lockDomain(domainId);
+
+            var key = new Key(domainId, Kind.SKILL, input.id());
+            var existing = store.find(key, false, false);
+            if (existing == null) {
+                throw new Conflict(HttpStatus.NOT_FOUND, "OBJECT_NOT_FOUND", "Product does not exist: " + input.id(), null);
+            }
+            if (input.expectedRevision() != null && existing.revision() != input.expectedRevision()) {
+                throw revisionConflict(key);
+            }
+            if (!marketInstallations.findByProduct(domainId, Kind.SKILL.name(), input.id()).isEmpty()) {
+                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
+                        "Domain skill is already managed by the market: " + input.id());
+            }
+            if (!marketInstallations.findByMarketId(domainId, artifact.id()).isEmpty()) {
+                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_INSTALLED",
+                        "Market package is already installed in this domain: " + artifact.id());
+            }
+            var products = List.of(new Product(Kind.SKILL.name(), existing.id(),
+                    Integer.toString(existing.revision()), "installed", existing.id()));
+            var facts = new Facts(artifact.id(), artifact.title(), artifact.version(), artifact.platformRange(),
+                    artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(),
+                    artifact.inputs() == null ? Map.of() : artifact.inputs(), products, List.of());
+            return marketInstallations.create(new Installation(artifact.instanceId(), domainId, facts));
+        });
+    }
+
+    private UpsertResult write(String domain, UpsertInput input, boolean enforce, SubjectContext subject,
+            UUID writingInstallationId, boolean writingMarketPackage) {
         var key = new Key(domain, input.kind(), input.id());
         requireCustomId(key);
+        if (key.kind() != Kind.SKILL) {
+            marketInstallations.requireProductWrite(domain, key.kind().name(), key.id(), writingInstallationId);
+        }
         requireStandaloneComponentWrite(key, input.definition());
-        var existing = store.find(key, false, false);
+        boolean restricted = key.kind() == Kind.PROJECTION && MarketInstallationStore.declaresUnmappedInputs(input.definition());
+        var existing = store.find(key, restricted && !writingMarketPackage, false);
+        if (restricted) marketInstallations.requireInputDeclarationWrite(input.definition(),
+                existing == null ? null : existing.definition(), writingMarketPackage);
         var revision = input.expectedRevision();
         if (revision != null && revision > 0 && (existing == null || existing.revision() != revision))
             throw revisionConflict(key);
@@ -136,15 +392,26 @@ public class GovernedProductStorageService {
             store.update(key, owner, name, status, input.definition().toString());
         }
         store.replaceReferences(key, input.references());
+        if (key.kind() == Kind.SKILL && writingInstallationId == null) {
+            marketInstallations.deleteByProduct(domain, Kind.SKILL.name(), key.id());
+        }
         audit(key, subject, created ? AuditLog.OPERATION_ADD : AuditLog.OPERATION_UPD);
         return new UpsertResult(store.find(key, true, true), created);
     }
 
     public DeleteResult delete(DeleteInput input, SubjectContext subject) {
+        return delete(input, subject, null);
+    }
+
+    /** Only Java owners pass an installation ID here, resolved from their own scoped installation. */
+    public DeleteResult delete(DeleteInput input, SubjectContext subject, UUID writingInstallationId) {
         return transactions.execute(tx -> {
             var key = new Key(input.domainId(), input.kind(), input.id());
             store.lockDomain(key.domainId());
             requireCustomId(key);
+            if (key.kind() != Kind.SKILL) {
+                marketInstallations.requireProductWrite(key.domainId(), key.kind().name(), key.id(), writingInstallationId);
+            }
             requireStandaloneComponentWrite(key, null);
             var row = store.find(key, false, input.cascadeExclusiveProjections() && key.kind() == Kind.PANEL);
             if (row == null)
@@ -181,15 +448,18 @@ public class GovernedProductStorageService {
                         .filter(id -> !id.startsWith(BUILTIN_PREFIX)
                                 && (allowed == null || allowed.contains(id))
                                 && !excluded.contains(id))
-                        .forEach(id -> cascadeProjection(row.key(), id, editor, deleted, retainedWithoutEdit));
+                        .forEach(id -> cascadeProjection(row.key(), id, editor, deleted, retainedWithoutEdit, writingInstallationId));
             }
             remove(row, editor, deleted);
+            if (key.kind() == Kind.SKILL && writingInstallationId == null) {
+                marketInstallations.deleteByProduct(key.domainId(), Kind.SKILL.name(), key.id());
+            }
             return new DeleteResult(deleted, retainedWithoutEdit);
         });
     }
 
     private void cascadeProjection(Key panel, String id, SubjectContext subject,
-            List<Deleted> deleted, List<String> retainedWithoutEdit) {
+            List<Deleted> deleted, List<String> retainedWithoutEdit, UUID writingInstallationId) {
         var projection = store.find(new Key(panel.domainId(), Kind.PROJECTION, id), false, false);
         if (projection == null) return;
 
@@ -200,6 +470,7 @@ public class GovernedProductStorageService {
             retainedWithoutEdit.add(id);
             return;
         }
+        marketInstallations.requireProductWrite(panel.domainId(), Kind.PROJECTION.name(), id, writingInstallationId);
         remove(projection, subject, deleted);
     }
 
@@ -235,6 +506,19 @@ public class GovernedProductStorageService {
         if (inbound.isEmpty() && fixed.isEmpty()) return null;
         return usedBy(new UsedByInput(domainId, TargetKind.COMPONENT, componentIds.getFirst(), false),
                 inbound, fixed, subject);
+    }
+
+    /** Returns deployment-wide references to any of the given platform component IDs, or {@code null} when unused. */
+    UsedBy platformComponentReferences(List<String> componentIds) {
+        if (componentIds.isEmpty()) return null;
+        var inbound = store.referringAnyAllDomains(TargetKind.COMPONENT, componentIds);
+        var fixed = componentIds.stream()
+                .flatMap(id -> builtins.findReferencing(TargetKind.COMPONENT, id).stream())
+                .distinct()
+                .toList();
+        if (inbound.isEmpty() && fixed.isEmpty()) return null;
+        return usedBy(new UsedByInput(null, TargetKind.COMPONENT, componentIds.getFirst(), true),
+                inbound, fixed, null);
     }
 
     static ObjectVisibilityRange useRange(AuthorizationService authorization, SubjectContext subject,

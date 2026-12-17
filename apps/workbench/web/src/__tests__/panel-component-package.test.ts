@@ -47,6 +47,7 @@ const files: Record<string, string> = {
     '  const open = ref(false);',
     '  return () => [',
     '    h("p", { class: "package-example", "data-icon": new URL("./icon.svg#package-mark", import.meta.url).href }, [label, slots.default?.()]),',
+    '    h("span", { class: "editor-address", "data-src": new URL("./editor/index.html", import.meta.url).href }),',
     '    h(SdkButton, { class: "open-package-dialog", onClick: () => { open.value = true; } }, () => "open"),',
     '    h(SdkDialog, { modelValue: open.value, "onUpdate:modelValue": value => { open.value = value; }, title: "Package dialog" }, () => h("span", { class: "package-dialog-copy" }, "Dialog copy")),',
     '  ];',
@@ -161,9 +162,10 @@ it("draws an installed platform package component with managed assets, scoped st
       return found;
     });
     expect(drawn.textContent).toBe("From the package");
-    expect(drawn.dataset.icon).toMatch(/^blob:component-package-/u);
+    expect(drawn.dataset.icon).toBe(new URL(`${root}dist/icon.svg#package-mark`, location.origin).href);
     expect(drawn.dataset.icon).toMatch(/#package-mark$/u);
-    expect(createdUrls).toHaveLength(1);
+    const editor = element.querySelector<HTMLElement>(".editor-address")!;
+    expect(new URL("./assets/model.glb", editor.dataset.src).pathname).toBe(`${root}dist/editor/assets/model.glb`);
     expect(resolve).toHaveBeenCalledWith(name, [`${name}:Example`]);
 
     const scopeRoot = drawn.closest<HTMLElement>(`[${COMPONENT_PACKAGE_SCOPE_ATTR}]`);

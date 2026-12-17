@@ -48,15 +48,13 @@ export interface PlatformTool {
   execute(call: PlatformToolCall): Promise<PlatformToolCallResult>;
 }
 
-/** Built-in engine tool names active when `engineTools` is enabled. */
-export const ENGINE_TOOL_NAMES = ["read", "write", "edit", "bash"] as const;
-
-/** Rejects duplicate platform tool names and collisions with built-in engine tools. */
+/** Rejects duplicate platform tool names and collisions with the engine's own tools. */
 export function assertUniquePlatformToolNames(
   declarations: readonly RuntimeToolDeclaration[],
+  engineToolNames: readonly string[],
 ): void {
   const seen = new Set<string>();
-  const reserved = new Set<string>(ENGINE_TOOL_NAMES);
+  const reserved = new Set<string>(engineToolNames);
   for (const declaration of declarations) {
     if (reserved.has(declaration.name) || seen.has(declaration.name)) {
       throw new Error("Exposed tool names must be unique");
@@ -377,6 +375,8 @@ export function createPresentationTools(
 }
 
 export interface DeclarePlatformToolsOptions {
+  /** The model-visible names of the run's engine's own tools, which no platform tool may take. */
+  readonly engineToolNames: readonly string[];
   readonly mcpTools?: readonly RuntimeToolDeclaration[];
   readonly hasChannel: boolean;
   readonly hasPresentation: boolean;
@@ -396,12 +396,13 @@ export function declarePlatformTools(options: DeclarePlatformToolsOptions): Plat
     ...(options.hasWorkspaceCommit ? [commitFilesToolDeclaration()] : []),
     ...(options.hasPresentation ? presentationToolDeclarations() : []),
   ].map((declaration) => runtimeToolDeclarationSchema.parse(declaration));
-  assertUniquePlatformToolNames(tools);
+  assertUniquePlatformToolNames(tools, options.engineToolNames);
   return { tools, engineTools: true };
 }
 
 export interface BindPlatformToolsOptions {
   readonly runId: string;
+  readonly engineToolNames: readonly string[];
   readonly mcpTools?: readonly PlatformTool[];
   readonly channelTool?: PlatformTool;
   readonly workspaceCommitTool?: PlatformTool;
@@ -451,6 +452,7 @@ function toolErrorResult(message: string): HarnessToolCallResult {
 /** Binds platform tools to one active run and checks authorization and schema at invocation time. */
 export function bindPlatformTools(options: BindPlatformToolsOptions): BoundPlatformTools {
   const surface = declarePlatformTools({
+    engineToolNames: options.engineToolNames,
     mcpTools: options.mcpTools?.map((tool) => tool.declaration),
     hasChannel: Boolean(options.channelTool),
     hasWorkspaceCommit: Boolean(options.workspaceCommitTool),

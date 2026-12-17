@@ -30,14 +30,17 @@ public class PostPermissionSvcImpl implements PostPermissionSvc {
 
     @Override
     public List<SysDataPermission> getAllDataPermissionByPostId(String postId, String domainId) {
-        requireDataPolicy(postId, domainId);
+        SysPost policy = requireDataPolicy(postId, domainId);
+        if (PolicyTypes.isFullData(policy.getPostType(), policy.getFullData())) {
+            return List.of();
+        }
 
         return dataPermissionDao.queryList(CSysDataPermission.builder().postIdEqual(postId).build());
     }
 
     @Override
     public String saveOrUpdateDataPermission(SysDataPermission dataPermission, String domainId) {
-        validateDataPermission(dataPermission, domainId);
+        validateDataPermission(dataPermission, domainId, true);
         List<SysDataPermission> existingList = sameRule(dataPermission);
 
         SysDataPermission current = existingList.stream()
@@ -78,7 +81,7 @@ public class PostPermissionSvcImpl implements PostPermissionSvc {
         if (SystemUtils.isEmpty(dataPermissionId)) { return; }
         SysDataPermission dataPermission = dataPermissionDao.getById(dataPermissionId);
         if (dataPermission != null) {
-            requireDataPolicy(dataPermission.getPostId(), domainId);
+            requireEditableDataPolicy(dataPermission.getPostId(), domainId);
             dataPermissionDao.deleteById(dataPermissionId);
         }
     }
@@ -86,7 +89,7 @@ public class PostPermissionSvcImpl implements PostPermissionSvc {
     @Override
     public String restoreDataPermission(SysDataPermission dataPermission, String domainId) {
         SystemUtils.assertParamNotEmpty(dataPermission.getId(), "id");
-        validateDataPermission(dataPermission, domainId);
+        validateDataPermission(dataPermission, domainId, false);
         SystemUtils.assertTrue(sameRule(dataPermission).isEmpty(), "Duplicate post_id/class_name/data_type for rule "
                 + dataPermission.getId() + ": " + dataPermission.getPostId() + "/" + dataPermission.getClassName()
                 + "/" + dataPermission.getDataType());
@@ -95,13 +98,17 @@ public class PostPermissionSvcImpl implements PostPermissionSvc {
         return dataPermissionDao.insertStoredRow(dataPermission);
     }
 
-    private void validateDataPermission(SysDataPermission dataPermission, String domainId) {
+    private void validateDataPermission(SysDataPermission dataPermission, String domainId, boolean rejectFullData) {
         SystemUtils.assertParamNotEmpty(dataPermission, "dataPermission");
         SystemUtils.assertParamNotEmpty(dataPermission.getClassName(), "class_name");
         SystemUtils.assertParamNotEmpty(dataPermission.getDataType(), "data_type");
         SystemUtils.assertParamNotEmpty(dataPermission.getPermission(), "permission");
         SystemUtils.assertParamNotEmpty(dataPermission.getPostId(), "post_id");
-        requireDataPolicy(dataPermission.getPostId(), domainId);
+        if (rejectFullData) {
+            requireEditableDataPolicy(dataPermission.getPostId(), domainId);
+        } else {
+            requireDataPolicy(dataPermission.getPostId(), domainId);
+        }
         if (Objects.equals(1, dataPermission.getDataType())) {
             parameterizedRowPermissionSvc.validate(dataPermission.getClassName(), dataPermission.getPermission(), domainId);
         } else {
@@ -116,12 +123,20 @@ public class PostPermissionSvcImpl implements PostPermissionSvc {
                 .dataType(dataPermission.getDataType()).build());
     }
 
-    private void requireDataPolicy(String policyId, String domainId) {
+    private SysPost requireDataPolicy(String policyId, String domainId) {
         SysPost policy = postDao.getById(policyId);
         if (policy == null || !domainId.equals(policy.getDomainId()))
             throw GovernanceRefusals.policyNotFound();
         if (!Objects.equals(PolicyTypes.BUSINESS_DATA, policy.getPostType()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "post_id requires a business data policy: " + policyId);
+        return policy;
+    }
+
+    private void requireEditableDataPolicy(String policyId, String domainId) {
+        SysPost policy = requireDataPolicy(policyId, domainId);
+        if (PolicyTypes.isFullData(policy.getPostType(), policy.getFullData())) {
+            throw GovernanceRefusals.policyFullDataReadOnly();
+        }
     }
 
 }

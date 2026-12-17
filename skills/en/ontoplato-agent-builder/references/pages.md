@@ -5,10 +5,10 @@
 | Address | What it opens |
 | --- | --- |
 | `/agents/settings` | Domain agent list (equivalent path `/ontology/agents` in Ontology Manager). |
-| `/agents/settings/<id>` | Single agent definition page, where `<id>` is the definition ID. |
-| `/agents/settings/new` | New agent page; nothing is selected initially. |
+| `/agents/settings/detail?selected=<id>` | Agent detail. `selected` is the definition ID. |
+| `/agents/settings/detail?creating=true` | Creation form. The first save creates the agent. |
 
-Write links in replies as site-relative paths, such as `[Customer assistant](/agents/settings/<id>)`; the platform opens them beside the conversation.
+Use site-relative links such as `[Customer assistant](/agents/settings/detail?selected=<id>)`.
 
 ## Read commands
 
@@ -22,8 +22,8 @@ Write links in replies as site-relative paths, such as `[Customer assistant](/ag
 
 - `skills` and `models` are the authoritative catalogs; values outside them fail validation, and only `type: "chat"` models may be selected.
 - When `execution-users` returns `canSetExecutionUser: false`, the caller cannot change `executionUserId` and `users` is empty — state this plainly instead of proposing a user.
-- `get` returns the complete definition including `id`; strip `id` and read-only values on direct updates. Because `get` only returns skills visible to the current caller, omit `skills` when not changing skills.
+- `get` only shows skills visible to the caller. Omit `skills` unless changing them.
 
 ## Page context
 
-When current page context names a selected item, it is the agent definition ID (the `:id` in `/agents/settings/<id>`), not the display name. Because names are not unique and may vary by language, always call `get <id>` directly. On `/agents/settings` or `/agents/settings/new` nothing is selected yet; ask the user or use `list` to identify the agent by ID.
+Use the selected agent ID from the page. With no selection, use `list` and ask the user only if multiple candidates remain indistinguishable.

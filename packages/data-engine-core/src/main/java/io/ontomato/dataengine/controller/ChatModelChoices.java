@@ -84,7 +84,7 @@ final class ChatModelChoices {
             choices.add(null, text(language, "usage.noDefaultChat"), null, selection(null, null), heldModel == null);
         } else {
             // Following the domain default takes its model and its level together, named by what they are now.
-            String follow = library.defaultModel() == null ? text(language, "usage.followDefault")
+            String follow = library.defaultModel() == null ? text(language, "usage.followDefaultUnset")
                     : text(language, "usage.followDefaultCurrent").replace("{name}", library.defaultModel())
                             .replace("{level}", levelLabel(library.defaultLevel(), language));
             choices.add(null, follow, null, selection(null, null), heldModel == null && heldLevel == null);
@@ -133,6 +133,11 @@ final class ChatModelChoices {
     private String levelLabel(String level, String language) {
         return level == null || DEFAULT_LEVEL.equals(level) ? text(language, "usage.reasoningDefault")
                 : text(language, "reasoning." + level);
+    }
+
+    /** Non-blocking hint shown on an agent form when it follows a domain default that has not been configured yet. */
+    String followDefaultUnsetHint(String language) {
+        return text(language, "usage.followDefaultUnsetHint");
     }
 
     private String text(String language, String key) {

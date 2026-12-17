@@ -20,10 +20,28 @@ await mountPanel({
     const selectedName = usePanelOutput("agents", "selectedLabel");
     const hasReportSkill = usePanelOutput("chat", "reportSkill");
     const chatSessionId = usePanelOutput("chat", "sessionId");
+    let sessionSwitchSeq = 0;
+    watch(chatSessionId, () => { sessionSwitchSeq += 1; }, { flush: "sync" });
     const chat = ref(null);
     const previewValues = computed(() => (
       hasReportSkill.value === true && artifact.value?.sessionId === chatSessionId.value
-        ? { createPpt: message => chat.value?.component?.requestArtifactAction(message) }
+        ? {
+            async createPpt(message) {
+              const component = chat.value?.component;
+              if (!component) return;
+              const startSwitchSeq = sessionSwitchSeq;
+              const previousError = component.sendError;
+              try {
+                await component.requestArtifactAction(message);
+              } catch (error) {
+                // Dispatched send failures already appear below the composer; leaving the session
+                // (even if switching back before settlement) supersedes this action without a stale toast.
+                if (sessionSwitchSeq !== startSwitchSeq) return;
+                if (component.sendError && component.sendError !== previousError) return;
+                throw error;
+              }
+            },
+          }
         : {}
     ));
     const returnToSchedule = computed(() => Boolean(values.value.resultTaskId && values.value.sessionId));

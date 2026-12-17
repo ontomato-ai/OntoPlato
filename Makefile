@@ -5,7 +5,7 @@ PROMPT_LANG ?= en
 
 include scripts/product-targets.mk
 
-.PHONY: praxis workbench data-engine agent-runtime gateway
+.PHONY: praxis workbench data-engine agent-runtime gateway data-gov-api sync-engine
 build: praxis
 
 praxis:
@@ -22,3 +22,9 @@ agent-runtime:
 
 gateway:
 	$(NODE) apps/gateway/build.mjs --arch $(ARCH)
+
+data-gov-api:
+	$(NODE) services/data-gov-api/build.mjs --arch $(ARCH)
+
+sync-engine:
+	$(NODE) services/sync-engine/build.mjs --arch $(ARCH)

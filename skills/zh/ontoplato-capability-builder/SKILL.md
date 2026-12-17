@@ -6,16 +6,40 @@ compatibility: Node.js 24+
 
 # 动作与指标开发
 
-本技能是 OntoPlato 能力层函数包（Action 与 MetricView）的唯一权威开发规范，涵盖函数包格式、平台生成会话内的沙箱试跑与交付、代码解释（`explain`）、查询质检（`quality`）、数据集结算复用判据，以及全平台统一的 Action 三步发布闭环（`save -> trial -> publish`）。
+先区分要回答的问题、要改变的业务状态和要完成的阶段。按业务粒度、对象范围、时间和计算口径找可复用指标。已有指标能回答就用 `ontoplato-query`。要写入业务数据时才设计动作，明确操作对象、办理条件、预期变更和不应受影响的记录。多步审批用 `ontoplato-workflow-admin`。
 
-## 运行模式与连接方式
+## 按任务选择工具
 
-- **平台生成会话（沙箱开发模式）**：本技能随包脚本 `node <this-skill>/scripts/generation.mjs <command>`（`<this-skill>` 指本 `SKILL.md` 所在目录）依赖平台生成会话注入的 `ONTOMATO_GENERATION_URL` 与回调凭据 `ONTOMATO_EXECUTION_CALLBACK`，仅在活跃的平台生成会话内可用。
-- **平台外或常规管理场景（含无生成会话的普通页面助手与任务对话）**：若当前环境未注入 `ONTOMATO_GENERATION_URL`（非系统级生成会话），不要强行调用 `generation.mjs`；请按本技能规范在页面表单直接操作，或使用随包脚本 `node <this-skill>/scripts/capability.mjs action|metric-view|function <command>` 完成保存、沙箱试跑、刷新解释、发布、退休与函数管理。MetricView 与 Action 的具体命令见[生成会话之外保存与发布 MetricView](#生成会话之外保存与发布-metricview)和[生成会话之外保存、试跑与发布 Action](#生成会话之外保存试跑与发布-action)。
+`<this-skill>` 表示本技能目录。使用当前任务的工具和回执判断能做什么。沙箱中存在回调地址不能证明本轮已获授权。平台内可以用 Node.js 直接处理命令输出的 JSON，需要临时文件时用 `$TMPDIR`。
+
+- **应用构建、普通配置或平台外开发**。使用 `node <this-skill>/scripts/capability.mjs <命令>`。已知发布名称时直接用 `action get --name "动作名"` 或 `metric-view get --name "指标名"`，不用猜所属类。已知 ID 或遇到重名时用 `get <id>`。只知道业务对象时才用 `find <类名> [问题]` 查找候选。写动作前用 `action context` 查实际助手签名。按需看[动作命令和完整样例](references/actions.md)或[指标命令和完整样例](references/metrics.md)。只要求修改草稿就不发布。
+- **宿主明确交给本轮的生成、解释、质检或数据集结算任务**。按任务使用下方 `generation.mjs` 及交付格式，生成结果由宿主处理。编写期自测不能代替已保存动作的正式试跑。
+- **办理实际业务**。按 `ontoplato-workflow-operator` 识别独立动作与当前待办。不要为验证定义直接执行业务动作。
+
 - **查询本体与 DSL**：探索已授权的本体 Schema、关系、枚举值或执行只读 DSL，使用 `ontoplato-query` 并遵循其 DSL 规范。
 - **随包契约**：编写任何函数包前，必须阅读随包参考文档[函数包规范](references/function-package.md)与[查询子图规范](references/query-subgraph.md)（两份文件由 `@ontomato/contracts` 单源镜像，保持英文原文契约以避免技术语义漂移）。Java 服务端路径不是工作区路径。
 
-## 沙箱生成命令一览
+## 何时可以交付
+
+只查定义时，用 `get` 返回的字段回答。解释中的提示可能来自较早的模型版本，未核对当前结构时只把它当作提示。修改动作代码前区分草稿和已发布状态，按[动作命令](references/actions.md)选取试跑目标。正式发布前以服务返回的 `trialStatus`、`publishBlockedReason` 和 `effectiveWriteClasses` 判断试跑是否通过和允许写入哪些类。按 `ontoplato-permission` 另行核对使用授权。
+
+## 编写函数包
+
+遵循[函数包规范](references/function-package.md)，生成会话中的所有最终源文件放在 `outputs/` 目录下（使用相对 POSIX 路径，最多 64 个文件、总计不超过 1 MiB UTF-8；保留根路径 `query_runtime.py`、`parameters.json`、`identity.json`、`query-status.json` 及 `_uploads/` 前缀不得占用）：
+
+- **纯 DSL（无参 MetricView 首选）**：凡单个 DSL JSON 对象（含非空 `answer.steps`）即可完整表达的无参读指标，直接提交单个 `.json` 文件（如 `outputs/query.json`）。平台自动识别纯 DSL 入口，直接派生代码解释与输出列血缘（`returnDef.sourceAnalysis`），无需启动 Python。
+- **Python 函数包（Action，或需入参 / 多步合并 / 二次计算的 MetricView）**：
+  - 入口文件为 `outputs/main.py`，**首行必须为 `# ontomato-python:2`**；支撑 `.py` 与 `.json` 模板文件置于同包目录，通过相对路径读取。
+  - 专用生成会话写动作前用 `generation.mjs helpers` 查实际助手签名。
+  - 读取本体数据统一调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；多期走势一次取完整个时间范围的数据，在函数内分桶计算，不按周期循环逐期查询。业务入参从 `query_runtime.parameters` 读取；常用写助手签名为 `insert(className, [rowDict, ...])`（第二参须为对象字典列表）、`update(className, setValues, where)` 与 `delete(className, where)`（仅 `update` 和 `delete` 接受 `where`，且 `where` 必须是条件对象 `{"field":"...","operator":"=","value":...}` 或嵌套 `{"operator":"logic","and":[...]}` / `"or"`，禁止传列表或无条件全表操作）。
+  - 读函数向标准输出打印单张结果表 JSON：`{"answer": rows}`；结果列键名必须与 `columnLabels` 及输出血缘一致。每个输出列都写用户语言的列名，直接取自本体属性的列使用本体显示名；面板直接读取这里的列名，不再另配表头词条。
+  - 仅 Action 写函数允许声明 `TYPE_FILE` 文件参数（读函数与 MetricView 禁止）；运行时文件暂存于 `_uploads/<paramName>/<sanitizedName>`。
+
+## 专用生成会话
+
+仅在当前任务由宿主指定使用生成沙箱时，才执行以下命令。
+
+### 沙箱生成命令一览
 
 在工作区根目录执行 `node <this-skill>/scripts/generation.mjs <command> [arguments]`：
 
@@ -28,17 +52,6 @@ compatibility: Node.js 24+
 | `query <dsl.json>` | 在 Action 沙箱内执行 DSL 查询，验证写入副作用是否符合预期。 |
 | `test <files...> [--parameters @parameters.json] [--column-labels @labels.json]` | 按确切文件内容与参数定义在沙箱内执行业务测试。MetricView 读测试须附 `--column-labels @labels.json`；无参纯 DSL 读测试可直接传入单个 DSL JSON 文件。 |
 
-## 编写函数包
-
-遵循[函数包规范](references/function-package.md)，生成会话中的所有最终源文件放在 `outputs/` 目录下（使用相对 POSIX 路径，最多 64 个文件、总计不超过 1 MiB UTF-8；保留根路径 `query_runtime.py`、`parameters.json`、`identity.json`、`query-status.json` 及 `_uploads/` 前缀不得占用）：
-
-- **纯 DSL（无参 MetricView 首选）**：凡单个 DSL JSON 对象（含非空 `answer.steps`）即可完整表达的无参读指标，直接提交单个 `.json` 文件（如 `outputs/query.json`）。平台自动识别纯 DSL 入口，直接派生代码解释与输出列血缘（`returnDef.sourceAnalysis`），无需启动 Python。
-- **Python 函数包（Action，或需入参 / 多步合并 / 二次计算的 MetricView）**：
-  - 入口文件为 `outputs/main.py`，**首行必须为 `# ontomato-python:2`**；支撑 `.py` 与 `.json` 模板文件置于同包目录，通过相对路径读取。
-  - 编写 Action 前务必先跑 `helpers` 获取实时运行时签名；不要臆造助手名称或参数顺序。
-  - 读取本体数据统一调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；多期走势一次取完整个时间范围的数据，在函数内分桶计算，不按周期循环逐期查询。业务入参从 `query_runtime.parameters` 读取；常用写助手签名为 `insert(className, [rowDict, ...])`（第二参须为对象字典列表）、`update(className, setValues, where)` 与 `delete(className, where)`（仅 `update` 和 `delete` 接受 `where`，且 `where` 必须是条件对象 `{"field":"...","operator":"=","value":...}` 或嵌套 `{"operator":"logic","and":[...]}` / `"or"`，禁止传列表或无条件全表操作）。
-  - 读函数向标准输出打印单张结果表 JSON：`{"answer": rows}`；结果列键名必须与 `columnLabels` 及输出血缘一致。每个输出列都写用户语言的列名，直接取自本体属性的列使用本体显示名；面板直接读取这里的列名，不再另配表头词条。
-  - 仅 Action 写函数允许声明 `TYPE_FILE` 文件参数（读函数与 MetricView 禁止）；运行时文件暂存于 `_uploads/<paramName>/<sanitizedName>`。
 - **修改即重测**：每次修改任一源文件、参数定义或列标签后，必须用完全相同的最终文件集合和参数重新执行 `test` 验证。
 
 ```bash
@@ -56,130 +69,6 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 ```
 
 `parameters.json` 为带类型的参数定义与测试值数组（如 `[{"name":"limit","type":"TYPE_NUMBER","value":10}]`）；`labels.json` 将每个最终输出键映射到面向读者的语言列标签。
-
-## Action 三步发布闭环（全平台唯一权威口径）
-
-无论通过界面还是 `node <this-skill>/scripts/capability.mjs` 创建和发布 Action，必须严格按「**保存草稿 → 沙箱试跑 → 校验发布**」三步推进：
-
-1. **保存草稿（`POST /action/save`）**：
-   - 将动作保存为 `PENDING_REVIEW` 草稿；**新建严禁自编 `id`（以及 `function.id`）**，必须省略 `id` 由服务端生成并返回，仅修改已有草稿时才传 `id`。
-   - **严禁通过 `/action/save` 直接把 `status` 设为 `PUBLISHED`**。
-   - **不再手填「返回类」（`returnDef.classNames`）**：动作的写入范围唯一来源于代码解读产出的结构化写操作对象类（参数 `classNames` 也不再算入写入范围），并经域 `classDef` 校验（出现域内不存在的类会直接判解读不合格）。
-   - `/action/save` 立即返回草稿，函数侧（`Function`）的代码解释在后台异步生成并实时投影到动作；同域内相同 `codeHash` 的已就绪解读会自动复用，不重复调用模型。
-2. **沙箱试跑（`POST /action/trial`——唯一对外试跑入口）**：
-   - 对已保存的动作（支持 `PENDING_REVIEW`）调用 `POST /action/trial`，载荷为 `{ "id": "<actionId>", "sample": { "objDatas": [...], "relDatas": [], "vectorDatas": [] }, "parameters": { ... } }`。试跑和发布会自动备好解释；生成失败时这一步报出原因（拒 `FUNCTION_EXPLANATION_FAILED`）。
-   - 服务端一次完成：开业务库短表沙箱 → 载入样例 → 校验 `submissionCriteria` 并执行（**读操作跟执行人自身权限走且不超出样例，写操作严格按当前解读列出的写入类卡控，与线上授权完全一致**）→ 按规范摘要落盘试跑回执 → 销毁沙箱（**绝不落入生产库**）。
-   - `sample` 可省略（默认空样例，仅允许纯计算 Python，禁止任何数据读写）；凡涉及数据读写的写动作，须在 `sample.objDatas` 提供对应技术类名的样例行（timestamp 字段样例使用 `yyyy-MM-dd HH:mm:ss` 格式），并在 `parameters` 中提供匹配的实参。`target`（`{className, keyParameter}`）仅用于操作既有对象的动作（会触发执行前目标存在性与可读性校验）；创建新对象的动作应省略 `target`，但仍须在 `sample.objDatas` 提供目标类样例行以建立沙箱表结构。
-   - 试跑未通过（`passed=false`）视为失败；若代码尝试写入解读未列出的对象类，试跑与线上均会直接拦截并报错「解读没有列出这次写入：<类名>」——不提供手工改写入范围的入口，须点击「重新解读」（`POST /action/re-explain`）刷新解读，若反复解读仍漏报动态类名则需在代码中把写入类写明。常见拒码：`ACTION_NOT_FOUND`、`FUNCTION_EXPLANATION_FAILED`、`ACTION_TRIAL_INVALID`、`ACTION_TRIAL_FORBIDDEN`、`ACTION_TRIAL_SANDBOX_UNAVAILABLE`。
-   - **规范摘要与重跑口径**：试跑回执按 `(domainId, codeHash, target {className, keyParameter}, parameters [{name, type, classNames}], writeClasses)` 绑定（`codeHash` 为规范化排序后 `function.files` 的统一 SHA-256 哈希，`writeClasses` 为解读提取的写入类集合）。**修改包内任一文件、目标类/主键参数、参数声明结构或重解后写入类清单发生变化，都会使旧试跑失效**，必须重新调用 `POST /action/trial`；仅更换试跑实参值不失效。平台生成会话内的 `generation.mjs test` 仅是解读前的编写期自测，不替代 `POST /action/trial`。
-3. **发布与退休（`POST /action/setStatus`）**：
-   - 发布（`status: "PUBLISHED"`）依次校验两道强制闸门：
-     1. **解释闸门**：解读须与当前文件包一致并通过域 Schema 写范围校验，发布时自动备好（生成失败时拒 `FUNCTION_EXPLANATION_FAILED` 并报出原因）；
-     2. **试跑通过闸门**：当前规范摘要最近一次试跑为通过（从未试跑或改定义/改写入清单后未重跑拒 `ACTION_TRIAL_REQUIRED`；最近一次试跑失败拒 `ACTION_TRIAL_FAILED`）。
-   - **发布确认并冻结写入范围**：发布确认页与动作详情页均明示「此动作只会写入：……」。发布成功后，写入范围清单与代码一并冻结，线上只按冻结清单执行；已发布动作后续若再次重新解读且新解读清单与冻结值不同，页面仅提示差异、**绝不改动已冻结的运行期写入范围**（如需采用新范围，须新建动作并重新试跑后发布）。
-   - 查询动作详情会返回 `effectiveWriteClasses`、`frozenWriteClasses`、`explainedWriteClasses`、`writeScopeDrift`、`writeScopeDriftDetail`、`trialStatus`（`passed` | `failed` | `notRun`）、`trialStatusLabel`、`lastTrialAt`、`lastTrialError`、`publishBlockedCode`、`publishBlockedReason`、`explanationStatus` 与 `explanationError`，用于定位阻塞原因。
-   - 不再使用的已发布动作通过 `POST /action/setStatus` 置为 `UNUSED`（退休，不删除历史记录）。
-
-## 生成会话之外保存与发布 MetricView
-
-使用本技能脚本 `node <this-skill>/scripts/capability.mjs metric-view <command>`（也支持 `function list|get|save|delete` 管理独立函数）：
-
-1. **试跑并保存**：`metric-view generate --save @metric.json` 先用各参数的 `value` 在实时数据上运行函数包，全部通过后保存为草稿，输出带 `id` 的定义；不带 `--save` 只试跑。修改已保存的指标时，在定义里保留其 `id` 与 `function.id`（不带 `id` 会另建一个指标），保存后须重新发布。
-2. **发布**：`metric-view publish <id> [--access <受众>]`。首次发布默认 `self`（仅自己）；也可由用户选择 `domain`（本域全员），或在具备「权限与策略管理·更改」权限时选择 `policy:<policyId>`（仅授给该权限策略，无权选择指定策略时服务端直接拒绝）。之后再发布沿用已有授权，不带 `--access`。
-3. **验证**：`metric-view execute <id> '{"customer_id":"C001"}'`。
-
-定义写法：
-
-- 顶层写 `name`、`description` 与 `function`。不写 `status`、`publicationAccess`、`sourceObjectTypes`：状态与受众由 `publish` 决定，来源对象类由平台从代码解释推出。
-- `function.operation` 固定为 `OPERATION_READ`；`function.files` 按上文“编写函数包”编写，路径不带 `outputs/` 前缀；`function.parameters` 每项写 `name`、`type`、`description` 与 `value`（`value` 为试跑取值）。
-- **列名写在 `function.returnDef.columnLabels`**：`{输出键: 列名}`，键与函数输出的列键完全一致、不多不少；每个输出列写用户语言的列名（直接取自本体属性的列用本体显示名），保存与发布时保留并同步到 `returnDef.sourceAnalysis`，面板直接取用而不再另配表头词条；省略时回退显示键名。
-
-完整样例（一个参数；类名与字段名换成 `schema` 返回的真实名称）：
-
-```json
-{
-  "name": "客户订单汇总",
-  "description": "指定客户的订单数与订单金额合计。",
-  "function": {
-    "name": "customer_order_summary",
-    "operation": "OPERATION_READ",
-    "parameters": [{"name": "customer_id", "type": "TYPE_STRING", "description": "客户编号", "value": "C001"}],
-    "files": [
-      {
-        "path": "main.py",
-        "content": "# ontomato-python:2\nimport json\nfrom query_runtime import query, parameters\n\norder = {\"idx\": 0, \"variable\": \"o\", \"class\": \"sales_order\", \"conditions\": {\"properties\": {\"operator\": \"logic\", \"and\": [\n    {\"field\": \"customer_id\", \"operator\": \"=\", \"value\": parameters[\"customer_id\"]}]}}}\nfields = [{\"variable\": \"o\", \"field\": \"id\", \"function\": \"count\", \"as\": \"order_count\"},\n          {\"variable\": \"o\", \"field\": \"amount\", \"function\": \"sum\", \"as\": \"total_amount\"}]\ndsl = {\"problem\": \"某客户的订单数与订单金额\", \"answer\": {\"steps\": [\n    {\"graph\": {\"patterns\": [{\"objects\": [order]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": True, \"fields\": fields}}]}}\nprint(json.dumps({\"answer\": query(dsl)}, ensure_ascii=False))\n"
-      }
-    ],
-    "returnDef": {"columnLabels": {"order_count": "订单数", "total_amount": "订单金额合计"}}
-  }
-}
-```
-
-## 生成会话之外保存、试跑与发布 Action
-
-使用本技能脚本 `node <this-skill>/scripts/capability.mjs action <command>`，按上文三步闭环：
-
-1. **保存草稿**：`action save @action.json`。新建省略 `id`，修改已有草稿带 `id`。写助手的精确签名先用 `action context` 查。
-2. **沙箱试跑**：`action trial <id> --sample @sample.json --parameters '{"org_id":"e2e-org-1","name":"新名称"}'`；`passed` 为 `false` 时命令非零退出。
-3. **发布与退休**：`action publish <id>` 发布（发布后默认没有任何角色能执行它，须按 `ontoplato-permission` 在权限策略里把执行权授给要用它的角色）；退休用 `action retire <id>`，刷新解释用 `action re-explain [--missing] [--id <id> ...]`，执行用 `action execute <id> [<params>] [--file <path> ...]`。
-
-定义写法：顶层写 `name`、`description` 与内嵌的 `function`；操作既有对象的动作写 `target: {className, keyParameter}`（`keyParameter` 是 `function.parameters` 里声明为 `TYPE_STRING` 的参数），创建新对象的动作不写 `target`。`function.operation` 为 `OPERATION_WRITE`；函数包按上文“编写函数包”编写，路径不带 `outputs/` 前缀，入参从 `query_runtime.parameters` 读取。编排 Praxis 流程的动作，先读 `ontoplato-workflow-admin` 技能的 `references/praxis-helpers.md`；平台注入的 `ONTOMATO_CALLER_TK` 绝不写入参数、日志、本体对象或返回值。
-
-完整样例（类名与字段名换成 `schema` 返回的真实名称）：
-
-```json
-{
-  "name": "update_org_name",
-  "description": "按主键更新组织名称",
-  "target": {
-    "className": "org",
-    "keyParameter": "org_id"
-  },
-  "function": {
-    "name": "update_org_name_fn",
-    "description": "更新组织名称",
-    "operation": "OPERATION_WRITE",
-    "parameters": [
-      {
-        "name": "org_id",
-        "type": "TYPE_STRING",
-        "description": "组织主键"
-      },
-      {
-        "name": "name",
-        "type": "TYPE_STRING",
-        "description": "新组织名称"
-      }
-    ],
-    "files": [
-      {
-        "path": "main.py",
-        "content": "# ontomato-python:2\nfrom query_runtime import parameters, update\n\nupdate(\"org\", {\"name\": parameters[\"name\"]}, {\"field\": \"id\", \"operator\": \"=\", \"value\": parameters[\"org_id\"]})\nprint(\"updated\", parameters[\"org_id\"])\n"
-      }
-    ]
-  }
-}
-```
-
-试跑样本（`--sample`）为沙箱里各类的样例行；向量样本项写 `{className, objectId, attrName, text}`：
-
-```json
-{
-  "objDatas": [
-    {
-      "className": "org",
-      "rows": [
-        {
-          "id": "e2e-org-1",
-          "name": "Sample org"
-        }
-      ]
-    }
-  ],
-  "relDatas": [],
-  "vectorDatas": []
-}
-```
 
 ## 代码解释（`explain`）与查询质检（`quality`）
 

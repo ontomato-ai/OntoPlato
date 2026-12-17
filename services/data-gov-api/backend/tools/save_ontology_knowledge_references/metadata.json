@@ -1,0 +1,27 @@
+{
+  "tool_key": "save_ontology_knowledge_references",
+  "name": "保存本体知识引用",
+  "category": "ontology_modeling",
+  "toolset": "ontology",
+  "module": "ontology_evidence",
+  "adapter_name": "save_ontology_knowledge_references",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_mapping",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": false,
+  "langchain_compatible": false,
+  "skill_keys": [
+    "ontology_modeling",
+    "mapping_rule_design"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "knowledge_references_updated",
+    "refresh_ontology"
+  ],
+  "source_scope": "business"
+}

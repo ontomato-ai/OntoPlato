@@ -111,6 +111,24 @@ await mountPanel({
     });
 
     const state = computed(() => instance.state.values.value);
+    const modelLayer = computed(() => state.value.modelLayer ?? state.value.preferredModelLayer ?? "business");
+    // A bare application entry restores the personal preference; an explicit address chooses its own scope.
+    watch(() => state.value.modelLayer, value => {
+      if (!["business", "knowledge", "all"].includes(value)) {
+        const preferred = state.value.preferredModelLayer;
+        instance.state.set("modelLayer", ["business", "knowledge", "all"].includes(preferred) ? preferred : "business");
+      } else if (dataSource.value === "business" && state.value.preferredModelLayer !== value) {
+        instance.state.set("preferredModelLayer", value);
+      }
+    }, { immediate: true, flush: "sync" });
+    const modelLayerOptions = computed(() => ["business", "knowledge", "all"].map(value => ({ value, label: t(`db.modelLayer.${value}`) })));
+    function setModelLayer(value) {
+      if (!["business", "knowledge", "all"].includes(value) || value === modelLayer.value) return;
+      instance.state.setState({ modelLayer: value,
+        ...Object.fromEntries(SELECTION_STATES.map(name => [name, null])),
+        search: "", graphQuery: "", expandedNodes: [], visibleRelationKinds: [], neighborFilter: null,
+      });
+    }
     const viewMode = computed(() => (state.value.viewMode === "table" ? "table" : "graph"));
     const isGraphMode = computed(() => viewMode.value === "graph");
     const isTableMode = computed(() => viewMode.value === "table");
@@ -122,6 +140,16 @@ await mountPanel({
 
     const selectedClass = computed(() => state.value.selectedClass ?? null);
     const selectedClassKey = computed(() => selectedClass.value?.primaryKey ?? "");
+    const selectedTypeStatus = usePanelOutput("selectedClassType", "status");
+    const selectedTypeClass = usePanelOutput("selectedClassType", "className");
+    const selectedTypeLayer = usePanelOutput("selectedClassType", "modelLayer");
+    // An explicit old class link wins over a remembered discovery scope; stale reads cannot move a new selection.
+    watch([selectedTypeStatus, selectedTypeClass, selectedTypeLayer, selectedClassKey], ([status, className, layer, selected]) => {
+      if (dataSource.value !== "business" || !selected || status !== "ready" || className !== selected) return;
+      if (modelLayer.value !== "all" && ["business", "knowledge"].includes(layer) && modelLayer.value !== layer) {
+        instance.state.set("modelLayer", layer);
+      }
+    }, { immediate: true });
 
     // What this panel can configure a presentation for is a business class: the four-layer half configures none.
     watch(
@@ -615,6 +643,7 @@ await mountPanel({
 
     return {
       rootRef,
+      dataSource, modelLayer, modelLayerOptions, setModelLayer,
       drawerSize,
       dialogWidth,
       t,

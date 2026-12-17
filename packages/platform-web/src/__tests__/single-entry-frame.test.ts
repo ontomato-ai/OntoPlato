@@ -90,6 +90,7 @@ describe("singleEntry application frame behavior", () => {
           icon: "activity",
           category: "admin",
           prefix: "/ops",
+          openAddress: "/ops",
           framePanelId: "builtin-product-platform-frame",
           sections: [
             {
@@ -104,6 +105,7 @@ describe("singleEntry application frame behavior", () => {
           icon: "layout-dashboard",
           category: "business",
           prefix: "/dashboards",
+          openAddress: "/dashboards",
           framePanelId: "builtin-product-platform-frame",
           sections: [
             {
@@ -148,6 +150,7 @@ describe("singleEntry application frame behavior", () => {
         icon: "activity",
         category: "admin",
         prefix: "/ops",
+        openAddress: "/ops",
         framePanelId: "builtin-product-platform-frame",
         singleEntry: false,
         groups: [{ key: "ops", pages: [{ id: "/ops/feedback", label: "User feedback", icon: "message" }] }],
@@ -158,6 +161,7 @@ describe("singleEntry application frame behavior", () => {
         icon: "layout-dashboard",
         category: "business",
         prefix: "/dashboards",
+        openAddress: "/dashboards",
         framePanelId: "builtin-product-platform-frame",
         singleEntry: true,
         groups: [{ key: "dash", pages: [{ id: "/dashboards", label: "Overview", icon: "layout-dashboard" }] }],

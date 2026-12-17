@@ -79,7 +79,12 @@ export const ontologyModelTypes: Readonly<Record<string, OwnerObjectDeclaration>
       ...modelReads, ...referenceReads, list: modelList, count: modelCount,
       options: { ...referenceReads.options, params: modelLayerParams },
       resolve: { ...referenceReads.resolve, params: { ...referenceReads.resolve.params, ...modelLayerParams } },
-      browsable: metadataList.list,
+      browsable: { ...metadataList.list, params: modelLayerParams },
+      instanceType: {
+        source: "type", parameterMode: "fixed", params: { className: "className" }, requiredParams: ["className"],
+        result: sdkResults.panelRecord,
+        outputs: { className: { kind: "scalar", type: "string" }, modelLayer: { kind: "scalar", type: "string" } },
+      },
       instances: {
         ...customerQuery, params: { className: "className", ...customerQueryParams }, requiredParams: ["className"],
         outputs: { detailPath: ontologyInstanceDetailPath },
@@ -100,17 +105,17 @@ export const ontologyModelTypes: Readonly<Record<string, OwnerObjectDeclaration>
           limit: "neighborsLimit", offset: "nonNegativeInt" },
         requiredParams: ["node"], result: ontologyGraphNeighborsShape,
       },
-      instanceGraphOverview: { source: "type", parameterMode: "fixed", params: {}, result: ontologyGraphOverviewShape },
+      instanceGraphOverview: { source: "type", parameterMode: "fixed", params: modelLayerParams, result: ontologyGraphOverviewShape },
       instanceGraphConnections: {
-        source: "type", parameterMode: "fixed", params: { version: "keyword", sampleToken: "keyword" },
+        source: "type", parameterMode: "fixed", params: { version: "keyword", sampleToken: "keyword", ...modelLayerParams },
         meaning: "Read instanceGraphOverview first through the same projection selection. From its READY value, copy version to runtimeParams.version and sampleToken, when present, to runtimeParams.sampleToken on the read request. version is required. Without a token the owner uses its cached sample for that version and reader scope; for an expired or changed sample, read the overview again.",
         requiredParams: ["version"], result: ontologyGraphConnectionsShape,
       },
-      instanceGraphStatistics: { source: "type", parameterMode: "fixed", params: {}, result: ontologyGraphCountsShape },
-      instanceGraphClasses: { source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
+      instanceGraphStatistics: { source: "type", parameterMode: "fixed", params: modelLayerParams, result: ontologyGraphCountsShape },
+      instanceGraphClasses: { source: "type", parameterMode: "fixed", params: modelLayerParams, result: sdkResults.panelRecordList },
       instanceGraphSearch: {
         source: "type", parameterMode: "fixed",
-        params: { search: "keyword", className: "className", version: "keyword" }, result: sdkResults.panelRecordQuery,
+        params: { search: "keyword", className: "className", version: "keyword", ...modelLayerParams }, result: sdkResults.panelRecordQuery,
       },
       detailPanel: {
         ...modelReads.record,

@@ -13,13 +13,36 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 - 流程编排与工作流步骤授权衔接见 `ontoplato-workflow-admin`；
 - 域配置跨环境迁移见 `ontoplato-domain-config`。
 
-本技能通过 HTTP 客户端使用发起人已有的权限。按任务查阅下列参考。
+动作授权与接口权限用下方随包命令。其他任务按需查阅对应参考。
 
 - [API 参考](references/api.md)：完整接口路径、认证与请求示例；
 - [权限体系配置指南](references/permission-guide.md)：面向管理员的组织、岗位、授权与 API Key 配置手册；
 - [用户属性行权限操作手册](references/user-attribute-row-permissions.md)：动态参数行权限规则与排查。
 
-用户说清谁能做什么、涉及哪些数据后，直接查现状、办理并回读。自行匹配角色、策略和操作。不要求用户选策略类型、重复确认或手动提交。只在受众、目标或范围仍有歧义时，用业务语言问缺的那一项。用户只问现状时只读。
+只问影响结果、现有信息也无法确定的业务条件。用户只问现状时只读。要求办理且接收者、目标和范围明确时直接办，自行定位，不让用户选择策略类型、重复确认或手动提交。
+
+## 直接办理动作和接口授权
+
+先分清用户要配置独立动作还是流程待办。待办由流程步骤和实际承办人决定，按 `ontoplato-workflow-admin` 或 `ontoplato-workflow-operator` 处理。不要给待办补独立执行权。
+
+使用 `node <this-skill>/scripts/permission.mjs`，平台内沿用本轮身份，平台外用 `ONTOMATO_URL` 加 `ONTOMATO_TK` 或 `ONTOMATO_API_KEY`。角色、策略、动作都能按准确名称或 ID 定位。
+
+**按目的选命令，下面的示例彼此独立。** 只查现状用 `inspect`。增加用 `grant`，撤销用 `revoke`。两条写命令已包含定位、读取原授权、仅增减指定项和回读。参数齐全时直接运行一次。只在缺参数时查目录，动作名不确定用 `actions`，缺字段名用 `fields`，缺接口操作 ID 用 `operations`。
+
+```sh
+node <this-skill>/scripts/permission.mjs actions "审批订单"
+node <this-skill>/scripts/permission.mjs fields --action "审批订单"
+node <this-skill>/scripts/permission.mjs inspect --role "销售经理" --action "审批订单"
+node <this-skill>/scripts/permission.mjs grant --role "销售经理" --action "审批订单" --scope self_organization --field department
+node <this-skill>/scripts/permission.mjs revoke --policy "订单维护" --action "审批订单" --edit
+node <this-skill>/scripts/permission.mjs operations "流程"
+node <this-skill>/scripts/permission.mjs grant --role "流程设计者" --operation workflow.save
+```
+
+- 只给某角色时传 `--role`。脚本读取角色策略及全域来源，必要时创建并关联独享策略，撤销只改独享来源。用户点名改某策略时才用 `--policy`，注意它会影响全部关联角色。`--everyone` 只用于明确面向本域全员的授权。
+- 执行权用 `--scope`，编辑权用 `--edit`，互不替代。仅在明确要求全部记录时用 `all`。组织范围 `self_organization`、`self_subtree`、`self_descendants` 和个人范围 `initiated_by_self`、`assigned_to_self` 要从 `fields` 查目标字段。角色经多个组织生效时，不能把本部门解释为固定的单个部门。无法判断按哪个业务字段划分时再问。
+- **看回执即可判断本次变化**。`changedPolicies` 列出实际修改的策略，空数组表示没有修改。`sources` 是所选受众的策略来源，列出关联角色 `audience`、全员标记 `domainWide`、执行范围 `scopes` 和编辑权 `edit`。角色方式会同时列出共享及全域来源。管理员固有接口权限见 `fixedAccess`。
+- 各来源取并集。若仍有 `all`，增加或移除部门范围都不会收窄这项执行授权。只报告查到的授权范围，不能据此承诺实际业务一定能执行。用户只要求配置和判断授权时，无需另写请求、查全域成员或读取实际业务记录。只有核验具体成员或数据时才进一步查对应证据。
 
 ## 权限模型总览
 
@@ -46,14 +69,14 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 
 - **每域仅一棵组织树**：第一个单位为根，第二个 `parentId` 为空的单位会被拒绝；`unit/save` 忽略客户端传入的 `code` 并自动生成 `org-<uuid>`，不要拿 `code` 当业务主键。
 - **角色**：域内唯一的 `roleName` 也用作流程步骤的 `roleCode`。普通业务角色用 `roleType=0`，保存时传 `roleDesc`。管理角色（`roleType=1`）拥有全部接口权限，不为单项需求授予管理角色。
-- **集合替换**：角色成员、角色关联策略、接口操作及每个提交的对象授权字段均按各自的完整集合替换。先读原集合，只增减本次指定项，保留其他授权。
+- **集合替换**：角色成员、接口操作及每个提交的对象授权字段均按各自的完整集合替换。先读原集合，只增减本次指定项，保留其他授权。
 - **所有来源取并集**：同一资源上增加窄规则不会收窄另一来源的全行授权；删除单位/岗位/授权存在引用保护，须先清子项、成员与授权。
 
 ## 准备与身份
 
 授权引用当前 ontomap 的类名、属性名和行条件，不修改业务对象之间的关系。先通过元数据和有效权限入口查清事实，再落到现有规则；模型改名后核对引用，绝不为消除名称不匹配而扩大授权。
 
-按 [连接与身份](references/api.md#连接与身份) 连接，先调 `GET /user/getCur` 核对身份和域。平台内沿用本次运行的身份，不要求用户提供登录凭据。账号全局启停、删除与目录同步需要无域 `superAdmin`。
+手动调用 HTTP 接口时按[连接与身份](references/api.md#连接与身份)连接，先调 `GET /user/getCur` 核对身份和域。平台内沿用本次运行的身份，不要求用户提供登录凭据。账号全局启停、删除与目录同步需要无域 `superAdmin`。
 
 通用管理命令以 `loginCode` 或稳定 `userId` 精确识别，不凭重名猜测账号；组织和岗位使用服务端 ID，重名时核对完整组织路径。账号资料全局共用，成员归属、组织授权、权限属性与 API Key 按域管理。
 
@@ -76,7 +99,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 
 - **新建或保存定义**：在[接口权限策略](references/api.md#接口权限策略)里按操作 ID 配置。修改已有对象还要相应的对象编辑权。
 - **业务数据策略（`postType=2`）**：行规则（`dataType=1`）与字段规则（`dataType=2`，`0` 不可见 / `1` 可见 / `2` 仅分组）的 `permission` 为 JSON 字符串，配置入口见 [API 参考](references/api.md#保存行列规则)。
-- **进入页面、使用或编辑具体对象**：按[入口与对象策略](references/api.md#入口与对象策略)读写。给人执行某个已发布的动作时，直接按指定范围保存执行权，编辑权单独处理。需要操作页面时由平台按会话设置处理确认，收到 `awaiting_confirmation` 按 `ontoplato-page-operator` 处理。
+- **进入页面、使用或编辑具体对象**：动作使用上方命令。其他对象和入口见[入口与对象策略](references/api.md#入口与对象策略)。需要操作页面时由平台按会话设置处理确认，收到 `awaiting_confirmation` 按 `ontoplato-page-operator` 处理。
 - **用户属性行权限**：账号已有字段直接引用 `{{account.*}}`；额外业务值按域保存为用户属性数组（`POST /user/importPermissionAttributes`，仅提交变更键，`[]` 清空，不通过完整账号接口维护单个属性）。按参数目录原样使用单值/数组引用，不固化具体人名或值。缺值按比较未知处理（`or` 中其他成立分支仍有效，`and` 不成立，`not` 不因缺值放行）；名单字符串使用精确名单四分支写法，禁止用 `%姓名%` 误命中重前缀姓名。共享组织数据按覆盖成员各自绑定整条条件再合并，不混配不同人参数。对应关系已在本体类里（如员工类的工号 ↔ 企业微信账号）时，定义派生属性（`POST /user/savePermissionAttributeSource`）由平台按账号现读，不导入副本；同一属性名不能既派生又存储。
 
 ## 外部身份插件目录同步
@@ -94,7 +117,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 
 ## 核对与交付
 
-回读本次修改的授权和关联关系。涉及行列权限时，另查 `POST /user/getEffectivePermissions` 核对本人、组织共享、最终权限及来源（同时检查 `fullData` 与 `fullRowPermissions`）。
+随包命令以回执为准。手工调用接口时回读本次修改的授权和关联关系。涉及行列权限时，另查 `POST /user/getEffectivePermissions` 核对本人、组织共享、最终权限及来源（同时检查 `fullData` 与 `fullRowPermissions`）。
 
 HTTP 非 2xx、`success: false` 或操作拒绝均为失败。停止依赖该结果的写入，说明已完成项和拒绝原因，不自行提权。凭据只交付文件位置，不输出明文密码或令牌。
 

@@ -2,6 +2,8 @@
 
 Read this page to choose a call entry point for an in-platform agent, an external Agent, or a third-party application, and to locate the corresponding interface contract.
 
+For persistent panel files, attachment handover and authorized relative resources, see [Application personal file space](application-files.md).
+
 ## Choose an entry point by scenario
 
 | Scenario | Entry point | Where to find the interface contract |

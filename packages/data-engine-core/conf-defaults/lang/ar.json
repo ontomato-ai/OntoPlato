@@ -1,5 +1,25 @@
 [
   {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_DELETED",
+    "value": "The document was deleted. Restore it from the recycle bin first"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_PROCESSING",
+    "value": "Document processing is still running. Wait for completion or cancel the task before retrying"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_TASK_STATUS_UNAVAILABLE",
+    "value": "Cannot verify document task status. Deletion is blocked; try again later"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DEFAULT_SPACE_PROTECTED",
+    "value": "لا يمكن حذف قاعدة المعرفة الشخصية الافتراضية"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_SPACE_REVISION_CHANGED",
+    "value": "تم تحديث مساحة المعرفة. حدّث الصفحة وحاول مرة أخرى"
+  },
+  {
     "key": "panels.modelSettings.modelCount",
     "value": "{count} نماذج"
   },
@@ -63,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "تضمين"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "إعادة الترتيب" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "المحادثة الافتراضي"
@@ -124,10 +145,6 @@
     "value": "الدور الافتراضي"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "توليد شيفرة Action"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "استرجاع البيانات"
   },
@@ -142,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "اتباع الافتراضي للنطاق يأخذ مستوى الاستدلال الخاص به أيضًا. اختر نموذجًا لتعيين مستوى."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "وكلاء خدمة الأنطولوجيا"
   },
   {
     "key": "panels.modelSettings.reasoning.default",
@@ -203,6 +216,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} بُعد"
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "نموذج إعادة الترتيب" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "مُستخدم بواسطة"
@@ -246,6 +260,14 @@
   {
     "key": "panels.modelSettings.usage.followDefaultCurrent",
     "value": "اتباع الافتراضي للنطاق ({name} · {level})"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "اتباع الافتراضي للنطاق (لم يتم تعيين نموذج افتراضي)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "لم يتم تعيين نموذج افتراضي لهذا النطاق. قم بإعداده في «إعدادات النظام ← النماذج»، أو اختر نموذجًا محددًا هنا."
   },
   {
     "key": "panels.modelSettings.usage.followDefaultLevel",
@@ -2260,6 +2282,14 @@
     "value": "يجب أن يكون الرقم أكبر من أو يساوي {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "يقبل مشغّل المهام هذا {limit} حدثًا كحد أقصى في الدقيقة. حاول مرة أخرى لاحقًا."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "الحدث كبير جدًا. يجب ألا يتجاوز حجم الأحداث المرسلة دون تسجيل الدخول {limit} كيلوبايت."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "يتم دعم تأثيرات الإجراء وسير العمل فقط"
   },
@@ -2821,7 +2851,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "يتجاوز حجم الملف الحد الأقصى البالغ 48 ميجابايت"
+    "value": "يتجاوز حجم الملف الحد الأقصى البالغ 256 ميجابايت"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -2974,5 +3004,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "عرض التفاصيل التقنية الأولية"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "This document is offline. Explicitly put it online before publishing or uploading a new version."}
 ]

@@ -427,9 +427,9 @@ describe("workspace concurrent conversations and commit_files", () => {
     const git = workspaces.git(scope, workspaceId);
     const initial = await git.head();
 
-    const boundA = bindPlatformTools({ runId: "run-a", workspaceCommitTool: workspaces.commitTool(scope, workspaceId) });
-    const boundB = bindPlatformTools({ runId: "run-b", workspaceCommitTool: workspaces.commitTool(scope, workspaceId) });
-    const boundStandalone = bindPlatformTools({ runId: "run-c" });
+    const boundA = bindPlatformTools({ engineToolNames: [], runId: "run-a", workspaceCommitTool: workspaces.commitTool(scope, workspaceId) });
+    const boundB = bindPlatformTools({ engineToolNames: [], runId: "run-b", workspaceCommitTool: workspaces.commitTool(scope, workspaceId) });
+    const boundStandalone = bindPlatformTools({ engineToolNames: [], runId: "run-c" });
 
     expect(boundA.declarations.map(d => d.name)).toContain("commit_files");
     expect(boundStandalone.declarations.map(d => d.name)).not.toContain("commit_files");

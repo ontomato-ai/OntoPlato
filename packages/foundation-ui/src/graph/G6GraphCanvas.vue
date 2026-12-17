@@ -99,6 +99,8 @@ const BATCH = 200;
 const frame = ref<HTMLElement | null>(null);
 const host = ref<HTMLElement | null>(null);
 let graph: Graph | null = null;
+/** Stops reporting the viewport of the graph now drawn when the canvas goes away. */
+let stopReportingViewport: (() => void) | undefined;
 let colors: G6Colors;
 /** What G6 holds now, as last handed to it: each node's look and position, each edge, and the selected node and edge IDs. */
 let drawnNodes = new Map<string, string>();
@@ -223,9 +225,11 @@ function chosen(current: readonly string[], id: string) {
 
 let reported = "";
 function reportViewport(target: Graph) {
+  const frameEl = frame.value;
+  if (!frameEl) return;
   const zoom = target.getZoom();
   const [x, y] = target.getCanvasByViewport([0, 0]);
-  const { width, height } = frame.value!.getBoundingClientRect();
+  const { width, height } = frameEl.getBoundingClientRect();
   const viewport = { x, y, width: width / zoom, height: height / zoom, zoom };
   if (JSON.stringify(viewport) === reported) return;
   reported = JSON.stringify(viewport);
@@ -370,10 +374,18 @@ async function create(width: number, height: number) {
     emit("move", id, { x, y });
   });
   await target.render();
+  if (graph !== target) return;
   // Only now: G6 transforms its viewport while it creates it, before the graph can say what its zoom is.
-  target.on("aftertransform", () => reportViewport(target));
-  target.on("afterdraw", () => reportViewport(target));
+  const onAfterTransform = () => reportViewport(target);
+  const onAfterDraw = () => reportViewport(target);
+  target.on("aftertransform", onAfterTransform);
+  target.on("afterdraw", onAfterDraw);
+  stopReportingViewport = () => {
+    target.off("aftertransform", onAfterTransform);
+    target.off("afterdraw", onAfterDraw);
+  };
   await sync(target);
+  if (graph !== target) return;
   reportViewport(target);
   opened();
 }
@@ -463,6 +475,8 @@ onBeforeUnmount(() => {
     frameEl.removeEventListener("gestureend", preventBrowserGesture);
   }
   resized?.disconnect();
+  stopReportingViewport?.();
+  stopReportingViewport = undefined;
   graph?.destroy();
   graph = null;
 });

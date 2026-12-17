@@ -2,6 +2,7 @@ export interface AssistantCredentials {
   token?: string;
   apiKey?: string;
   locale?: string;
+  interactiveLogin?: boolean;
   headers?: Record<string, string>;
   executionUserId?: string | null;
   /**

@@ -5,10 +5,10 @@
 | 地址 | 用途 |
 | --- | --- |
 | `/agents/settings` | 域内智能体列表（本体管理器等价路径 `/ontology/agents`）。 |
-| `/agents/settings/<id>` | 单个智能体定义页，`:id` 为定义 ID。 |
-| `/agents/settings/new` | 新建智能体页，初始无选中项。 |
+| `/agents/settings/detail?selected=<id>` | 智能体详情，`selected` 是定义 ID。 |
+| `/agents/settings/detail?creating=true` | 新建表单，首次保存才会创建。 |
 
-在答复中直接写站内路径链接，例如 `[客户助手](/agents/settings/<id>)`，平台会在对话旁打开。
+需要分享时使用站内链接，如 `[客户助手](/agents/settings/detail?selected=<id>)`。
 
 ## 读取命令
 
@@ -22,8 +22,8 @@
 
 - `skills` 与 `models` 是页面提供的合法目录，不在目录中的值会被校验拒绝；模型仅可选 `type: "chat"`。
 - 当 `execution-users` 返回 `canSetExecutionUser: false` 时，当前用户无权修改 `executionUserId` 且 `users` 为空，应如实说明而非猜测或推荐用户。
-- `get` 返回完整定义（含 `id`）；直接写入更新时需去掉 `id` 且不回传只读值。`get` 仅返回当前调用方可见的技能，因此不改技能时务必省略 `skills`。
+- `get` 返回的技能只含当前调用方可见的项。未要求改技能时省略 `skills`。
 
 ## 页面上下文
 
-消息附带的当前页选中项是智能体定义 ID（`/agents/settings/<id>` 中的 `:id`），不是显示名称；名称可能重名或随语言变化，修改前务必直接 `get <id>`。在 `/agents/settings` 或 `/agents/settings/new` 上无选中项，应先询问用户或用 `list` 按 ID 定位。
+从页面选中项获取智能体 ID。没有选中项时用 `list` 定位，只有同名等情况无法区分时才请用户选择。

@@ -47,7 +47,22 @@ class PermissionPolicyDataForm {
 
     record RuleChange(String path, SysDataPermission rule, List<String> deleteIds) {}
 
-    void describe(String domainId, String postId, JSONObject draft, GovernancePanelCopy copy, JSONArray fields, JSONObject values) {
+    void describe(
+            String domainId,
+            String postId,
+            boolean fullData,
+            JSONObject draft,
+            GovernancePanelCopy copy,
+            JSONArray fields,
+            JSONObject values) {
+        if (fullData) {
+            values.put(DATA, new JSONObject());
+            values.put("dataClassSummaries", new JSONArray());
+            fields.add(PanelFormFields.field(DATA_PATH, copy.get("policy.field.dataRuleCount"),
+                    PanelFormFields.hidden(), OBJECT_SCHEMA, true,
+                    true, copy.get("policy.readonly.fullData"), null, false));
+            return;
+        }
         var catalog = userSvc.getPermissionAttributeCatalog(domainId);
         JSONObject account = JSONObject.of(
                 "label", copy.get("policy.variable.account"),
@@ -114,8 +129,9 @@ class PermissionPolicyDataForm {
         }
         values.put(DATA, classValues);
         values.put("dataClassSummaries", summaries);
+        JSONObject dataControl = classes.isEmpty() ? PanelFormFields.hidden() : PanelFormFields.object(classes, null);
         fields.add(formField(DATA_PATH, copy.get("policy.field.dataRuleCount"),
-                PanelFormFields.object(classes, null), OBJECT_SCHEMA, true));
+                dataControl, OBJECT_SCHEMA, true));
     }
 
 

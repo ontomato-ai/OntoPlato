@@ -59,7 +59,10 @@ final class ModelSettingsPanelOperations {
                 testInput(), of("anyOf", List.of(
                         object(of("type", literal("chat"), "content", STRING), List.of("type", "content")),
                         object(of("type", literal("embedding"), "dimensions", of("type", "integer", "exclusiveMinimum", 0)),
-                                List.of("type", "dimensions")))));
+                                List.of("type", "dimensions")),
+                        object(of("type", literal("rerank"), "order", of("type", "array", "items", of("type", "integer")),
+                                "relevance", of("type", "object", "additionalProperties", of("type", "number"))),
+                                List.of("type", "order", "relevance")))));
         var labels = new LabelSource(BUNDLE, COPY + "operations.");
         return List.of(saveConnection, deleteConnection, discover, test, add, save, delete, usage).stream()
                 .map(operation -> new Declaration(operation, labels, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE)).toList();

@@ -6,7 +6,11 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 
 # 本体查询
 
-本技能是 OntoPlato 全平台唯一的本体查询与 DSL 编写规范。从工作区根目录执行 `node <this-skill>/scripts/ontomato.mjs <command>`，其中 `<this-skill>` 指本 `SKILL.md` 所在目录；`@file` 参数路径相对于工作区根目录。
+查询类、字段、关系或术语时，只查缺少的结构或业务知识。写查询时以本页 DSL 为准，复用已有的准确类名和字段。自然语言问数由 `ontoplato-analyst` 组织，正式交付查询数据集用 `ontoplato-data-retrieval`。
+
+**区分可查询范围和模型定义。** `classes` 只列出当前身份与会话可查的类。`schema` 找不到某个类时，说明“当前查询范围内未找到”，不能据此断言域内没有这个类、没有业务记录或某个角色缺权限。若用户关心的是模型是否已建，在有管理读取权限时用 `ontoplato-model-builder` 核对定义。管理目录中可见也不代表能读取业务行。
+
+从工作区根目录执行 `node <this-skill>/scripts/ontomato.mjs <command>`。`<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 相对于工作区根目录。
 
 ## 连接方式
 
@@ -41,6 +45,8 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 - 命令成功时将结果打印到 stdout 且退出码为 0；失败时仅在 stderr 打印服务端原始错误信息（例如 `limit must be between 1 and 100`）、stdout 为空且退出码为 1。
 - 下游脚本应先检查退出码，成功后再解析 stdout；严禁将 stderr 合并到待解析文件（禁止 `2>&1`），以免把错误文本当作 JSON 解析而掩盖真实报错。
 - 解析 JSON 请使用 `node` 或 `python3`（运行环境未安装 `jq`）。
+
+**字段可见性**。只有能读取某个属性时，才能区分记录有值或为空。查询结构未提供该属性且没有可用的等价来源时，对应分组、空值人数和填写率均无法统计。
 
 ## 本体 DSL 规范
 

@@ -1,4 +1,5 @@
 """Ontology-owned HTTP helper. The runtime only supplies its private binding."""
+import io
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ parameters = json.loads(Path("parameters.json").read_text(encoding="utf-8")) if 
 identity = json.loads(Path("identity.json").read_text(encoding="utf-8")) if Path("identity.json").exists() else {}
 
 
-def _call(path, body, forward_caller=False):
+def _request(path, body, forward_caller=False, **options):
     headers = {"Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en")}
     if _token:
         headers["tk"] = _token
@@ -23,10 +24,15 @@ def _call(path, body, forward_caller=False):
     for _name, _header in (("ONTOMATO_SESSION_ID", "X-Ontomato-Session-Id"), ("ONTOMATO_RUN_ID", "X-Ontomato-Run-Id"), ("ONTOMATO_CORRELATION_ID", "X-Correlation-Id")):
         if os.environ.get(_name):
             headers[_header] = os.environ[_name]
-    response = requests.post(_target + path, json=body, headers=headers, timeout=120, allow_redirects=False)
-    if not response.ok:
+    response = requests.post(_target + path, json=body, headers=headers, timeout=120,
+                             allow_redirects=False, **options)
+    if not 200 <= response.status_code < 300:
         raise RuntimeError("Ontology request failed (%s): %s" % (response.status_code, response.text))
-    result = response.json()
+    return response
+
+
+def _call(path, body, forward_caller=False):
+    result = _request(path, body, forward_caller=forward_caller).json()
     if result.get("error") or result.get("success") is False:
         raise RuntimeError(str(result.get("error") or result.get("message")))
     return result
@@ -528,6 +534,52 @@ def deleteEdge(relationName, sourceClassName, sourceObjId, targetClassName, targ
     """
     return write_operation("deleteEdge", relationName=relationName, sourceClassName=sourceClassName,
                            sourceObjId=sourceObjId, targetClassName=targetClassName, targetObjId=targetObjId)
+
+
+class VectorFileTooLarge(RuntimeError):
+    """The selected attachment cannot fit in the current execution."""
+
+
+def _remaining_address_space():
+    import sys
+
+    # The Linux worker sets RLIMIT_AS. Its page count includes previously returned attachments.
+    if sys.platform == "linux":
+        import resource
+        limit = resource.getrlimit(resource.RLIMIT_AS)[0]
+        if limit != resource.RLIM_INFINITY:
+            pages = int(Path("/proc/self/statm").read_text().split()[0])
+            return limit - pages * os.sysconf("SC_PAGE_SIZE")
+    return None
+
+
+def readVectorFile(className, attrName, objectId, fileId) -> bytes:
+    """Read one attached original as bytes under this execution's row and detail permissions.
+
+    Args:
+        className: Class owning the object.
+        attrName: Enabled vector attribute on the object.
+        objectId: Object primary key.
+        fileId: Last segment of the selected attachment path, including its stored suffix.
+            Do not pass a URL or directory. Select the attachment explicitly even for a single file.
+    """
+    body = dict(className=className, attrName=attrName, objectId=objectId, fileId=fileId)
+    with _request("/internal/ontology/query/vector-attachment", body, stream=True) as response:
+        size = int(response.headers["X-Ontomato-File-Bytes"])
+        remaining = _remaining_address_space()
+        if remaining is not None and size > remaining:
+            raise VectorFileTooLarge("This attachment exceeds the memory available for this execution.")
+        try:
+            # CPython shares the backing bytes with getvalue(). Allocate once before reading
+            # so a chunked response never needs a second file-sized buffer for a join.
+            with io.BytesIO(bytes(size)) as data:
+                for chunk in response.iter_content(io.DEFAULT_BUFFER_SIZE):
+                    data.write(chunk)
+                if data.tell() != size:
+                    raise RuntimeError("Incomplete attachment response")
+                return data.getvalue()
+        except MemoryError as error:
+            raise VectorFileTooLarge("This attachment exceeds the memory available for this execution.") from error
 
 
 def appendVector(className, attrName, objectId, text, fileBase64=None, fileName="document.txt"):

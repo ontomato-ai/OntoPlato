@@ -252,6 +252,7 @@ const apps: PlatformAppDeclaration[] = [
     icon: "home",
     category: "business",
     prefix: "/home",
+    openAddress: "/home",
   },
   {
     id: "ontology",
@@ -259,6 +260,7 @@ const apps: PlatformAppDeclaration[] = [
     icon: "network",
     category: "build",
     prefix: "/ontology",
+    openAddress: "/ontology",
     framePanelId: ontologyFrameId,
     groups: [
       {
@@ -285,6 +287,7 @@ const apps: PlatformAppDeclaration[] = [
     icon: "app-window",
     category: "business",
     prefix: "/applications/app-b",
+    openAddress: "/applications/app-b",
     framePanelId: appBFrameId,
     groups: [],
   },

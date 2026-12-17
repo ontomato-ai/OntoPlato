@@ -206,7 +206,7 @@ public class EpistemeGovernance {
         }
         List<ReadPolicyChange> changes = new ArrayList<>();
         for (SysPost policy : dataPolicies) {
-            if (Integer.valueOf(1).equals(policy.getFullData())) {
+            if (PolicyTypes.isFullData(policy.getPostType(), policy.getFullData())) {
                 continue;
             }
             boolean managed = READ_POLICY_NAME.equals(policy.getPostName());
@@ -387,8 +387,7 @@ public class EpistemeGovernance {
         if (postIds.isEmpty()) return false;
         return posts.getByIds(postIds).stream().anyMatch(post ->
                 domainId.equals(post.getDomainId())
-                        && Objects.equals(PolicyTypes.BUSINESS_DATA, post.getPostType())
-                        && Integer.valueOf(1).equals(post.getFullData()));
+                        && PolicyTypes.isFullData(post.getPostType(), post.getFullData()));
     }
 
     private static JSONObject parseFieldPermissions(String raw) {

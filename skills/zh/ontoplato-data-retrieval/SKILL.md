@@ -1,12 +1,16 @@
 ---
 name: ontoplato-data-retrieval
-description: 将纯 DSL 或 Python 逻辑包在 OntoPlato 中以当前用户权限重新执行，并交付为带数据血缘与回执的正式数据集（.dataset.json）。
+description: 从 OntoPlato 本体查询交付可复现的数据表，记录业务口径，通过当前用户权限执行 DSL 或 Python 逻辑包并取得数据集与回执。
 compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据。
 ---
 
 # 数据提取
 
-每张结果表都必须以正式数据集（`.dataset.json`）交付：服务端按当前用户权限重跑你的查询逻辑、记录列级血缘与执行回执，并写出不可篡改的结果文件。从工作区根目录执行 `node <this-skill>/scripts/dataset.mjs <command>`，其中 `<this-skill>` 指本 `SKILL.md` 所在目录；`@file` 路径相对于工作区根目录。
+需要交付新数据时，先根据问题、已明确的口径和业务知识确定每行代表什么、覆盖哪些对象。只在剩余歧义会影响结论时提出业务问题。查询结构和 DSL 见 `ontoplato-query`，指标匹配和面向用户的解读由 `ontoplato-analyst` 负责。
+
+先核对分组和计算所需的字段。若当前可查范围内缺少必要字段或等价依据，向主助手说明哪项无法计算，只交付有证据支持的部分。例如查不到性别字段时，不能用常量“未填写”给所有人员分组，也不能把总人数当作性别为空的人数。
+
+准备查询逻辑和表的说明，按表调用 `deliver`。服务端以当前用户身份执行并记录列级血缘与回执。从工作区根目录运行 `node <this-skill>/scripts/dataset.mjs <command>`。`<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 相对于工作区根目录。
 
 ## 连接与命令
 
@@ -49,12 +53,12 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 - `assumptions`：列出你所做的每一项口径选择（过滤、去重、分组）及其依据。
 - `selfCheck`：每一项均为简短文本，分别说明覆盖人群（`scope`）、生效过滤条件（`filters`）、单行粒度（`grain`）、占比分母口径（`denominator`）以及空值/未知分组处理（`nullGroups`）；不适用时填写“不适用”。
 
-问题原文、决策记录、列级来源图谱、文件哈希与执行回执由宿主自动补齐。取数交付的是你自己的查询逻辑，不需要去搜索或复用已发布指标。
+问题原文、决策记录、列级来源图谱、文件哈希与执行回执由宿主自动补齐。
 
 ## 交付规则
 
 - **一表一交付**：每次 `deliver` 产出一张表。需要多张表的问题分别多次 `deliver` 并指定不同 `--out`，不要用 Python 硬拼无关结果。
-- **直接写入待交付文件**：查询逻辑准备好即可直接交付，`deliver` 会亲自执行查询并报告任何错误。如需先核对数据，可用 `ontoplato-query` 的 `execute-dsl` 运行同一份文件，确认满足后原样交付，不要重写第二份。仅对结果确有疑问时再使用 `preview`。
+- **以实际交付为准**。逻辑准备好就调用 `deliver`。若需要排查单条查询，直接用 `ontoplato-query` 的 `execute-dsl` 运行同一份文件。要查看整包效果才用 `preview`。两者均不产生正式交付文件。
 - **复用小表回执**：交付回执已返回小表 `rows`（≤ 10 行）时直接使用，无需再打开文件复读。
 - **严禁篡改产物**：在最终交付说明中引用返回的正式 `.dataset.json` 路径，严禁手工修改其中的数据行或回执。
 
@@ -74,7 +78,7 @@ work/main.py
 work/queries/staff.json    单个 DSL 对象，格式与 ontoplato-query 的 execute-dsl 一致
 ```
 
-先用 `ontoplato-query` 的 `execute-dsl @work/queries/staff.json` 单独验证查询，再一次性交付：
+平台内将入口和支撑文件一起交付。
 
 ```sh
 node <this-skill>/scripts/dataset.mjs deliver work/main.py work/queries/staff.json --meta @work/delivery.json --active

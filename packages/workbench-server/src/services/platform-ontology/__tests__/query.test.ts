@@ -1,3 +1,4 @@
+import { MARKET } from "@ontomato/contracts/market";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -425,11 +426,11 @@ beforeEach(() => {
         k1: { knowledgeID: "k1", knowledgeTitle: "Order Policy", status: 1 },
       });
     }
-    if (url.endsWith("/workflow/subjects")) {
-      return okJson([
+    if (url.endsWith("/platform/governance/members")) {
+      return okJson({ members: [
         { id: "user-1", loginCode: "alice", displayName: "Alice", roleIds: ["r-1"] },
         { id: "user-2", loginCode: "bob", displayName: "Bob", roleIds: [] },
-      ]);
+      ] });
     }
     if (url.endsWith("/workflow/grants")) {
       return okJson([
@@ -494,6 +495,9 @@ describe("platform-ontology composite query", () => {
       expect(entry?.rules).toBe(detail?.rules);
     }
 
+    expect(platformObjectTypes[MARKET]?.reads?.inventory).toMatchObject({ source: "type" });
+    expect(byId.has(MARKET)).toBe(false);
+
     const agent = byId.get(AGENT_DEFINITION);
     expect(agent?.definition).toBe(platformTypeDetails[AGENT_DEFINITION]?.definition);
     expect(Object.keys(agent?.reads ?? {})).toEqual(expect.arrayContaining(["createForm", "form", "list", "record"]));
@@ -505,6 +509,7 @@ describe("platform-ontology composite query", () => {
     expect(application?.definition).toBe(platformTypeDetails[APPLICATION]?.definition);
     expect(application?.reads).toMatchObject({
       available: { source: "type" },
+      marketExport: { source: "object" },
       count: { source: "type" },
       query: { source: "type" },
       record: { source: "object" },
@@ -2280,7 +2285,7 @@ describe("platform-ontology composite query", () => {
 
     // OSS: subjects returns empty, actions have createdBy: "admin", aligned to "system"
     vi.mocked(backendPost).mockImplementation(async (_endpoint, url) => {
-      if (url.endsWith("/workflow/subjects")) return okJson([]);
+      if (url.endsWith("/platform/governance/members")) return okJson({ members: [] });
       if (url.endsWith("/action/queryList")) {
         return okJson([{ id: "act-oss", name: "OSS Action", createdBy: "admin", reviewedBy: "admin" }]);
       }

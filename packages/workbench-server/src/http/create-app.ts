@@ -1,6 +1,8 @@
 import { epistemeParserRouter } from "../api/routes/episteme-parser";
 import { APPLICATION_ASSETS_API_PATH } from "@ontomato/contracts/application-assets";
 import { applicationAssetsRouter } from "../api/routes/application-assets";
+import { applicationFilesRouter, applicationFileResourcesRouter } from "../api/routes/application-files";
+import { APPLICATION_FILES_PATH, APPLICATION_FILE_RESOURCES_PATH } from "@ontomato/contracts/application-files";
 import { DOMAIN_COMPONENTS_PATH } from "@ontomato/contracts/domain-components";
 import { domainComponentsRouter } from "../api/routes/domain-components";
 import { governanceStatusRouter, governanceWindowsRouter } from "../api/routes/governance";
@@ -16,11 +18,17 @@ import { COMPONENT_CATALOGUE_PATH } from "@ontomato/contracts/component-catalogu
 import { DOMAIN_COMPONENT_PACKAGES_PATH } from "@ontomato/contracts/domain-component-packages";
 import { componentCatalogue, createComponentPackagesRouter, createDomainComponentPackagesRouter, mountComponentPackageAssets, requireDeploymentMaintenance } from "../api/routes/component-packages";
 import { checkComponentPackageUpgrade } from "../services/component-packages/upgrade";
+import { MARKET_PATH } from "@ontomato/contracts/market";
+import { createMarketRouter } from "../api/routes/market";
+import { marketApplicationsRouter } from "../api/routes/market-applications";
 import { workspaceRouter } from "../api/routes/workspaces";
 import { mountAppsSdkStatic } from "../api/routes/apps-sdk";
 import { browserEventsPath } from "@ontomato/contracts/browser-events";
 import { browserEventsRouter } from "../api/routes/browser-events";
-import assistantRouter, { assistantQualityRouter } from "../api/routes/assistant";
+import assistantRouter, { assistantInternalRouter, assistantQualityRouter } from "../api/routes/assistant";
+import { createDatagovSourcesRouter } from "../api/routes/datagov-sources";
+import { createDatagovSessionRouter } from "../api/routes/datagov-session";
+import { createDomainMembersRouter } from "../api/routes/domain-members";
 import { scheduleApplicationsRouter, scheduleExecutionStatus } from "../api/routes/schedule-applications";
 import { startAssistantReconciliation } from "../services/assistant/service";
 import { registerAssistantSkills } from "../services/assistant/skills";
@@ -195,6 +203,8 @@ export function createWorkbenchApp(): Express {
   );
 
   app.use("/api/health", createHealthRouter());
+  // Machine-to-machine: the governance backend signs the domain, the platform never sees a browser session here.
+  app.use("/api/domain-members", createDomainMembersRouter());
 
   app.get("/config.js", (_req: Request, res: Response) => {
     res.type("application/javascript");
@@ -216,6 +226,7 @@ export function createWorkbenchApp(): Express {
   app.post("/internal/schedule-applications/:appId/runs/status", scheduleExecutionStatus);
   app.use("/api/product-panels", productPanelOpeningRouter);
   app.use("/api", createProductPanelReadRouter(authenticate));
+  app.use(APPLICATION_FILE_RESOURCES_PATH, applicationFileResourcesRouter);
   app.use("/api", authenticate);
   app.use("/api", (req, _res, next) => {
     const r = req as AuthenticatedRequest;
@@ -240,9 +251,12 @@ export function createWorkbenchApp(): Express {
   app.get(COMPONENT_CATALOGUE_PATH, componentCatalogue);
   app.use(DOMAIN_COMPONENT_PACKAGES_PATH, createDomainComponentPackagesRouter());
   app.use(COMPONENT_PACKAGES_PATH, createComponentPackagesRouter(requireDeploymentMaintenance, checkComponentPackageUpgrade));
+  app.use(MARKET_PATH, marketApplicationsRouter, createMarketRouter());
   app.use("/api/workspaces", workspaceRouter);
   app.use("/api/analysis-tasks", analysisTasksRouter);
   app.use(assistantExecutionMountPath, assistantExecutionRouter);
+  app.use("/api/datagov-sources", createDatagovSourcesRouter());
+  app.use("/api/datagov-session", createDatagovSessionRouter());
   app.use("/api/assistant", assistantRouter);
   app.use("/api/platform/applications", applicationsRouter);
   app.use("/api/platform/schedule-applications", scheduleApplicationsRouter);
@@ -257,6 +271,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api", panelOperationsRouter);
   app.use(DOMAIN_COMPONENTS_PATH, domainComponentsRouter);
   app.use(APPLICATION_ASSETS_API_PATH, applicationAssetsRouter);
+  app.use(APPLICATION_FILES_PATH, applicationFilesRouter);
   app.use("/api/product-panels", productPanelsRouter);
   app.use("/api/product-projections", createChartProjectionsRouter(createChartProjectionService(dashboardChartSources)));
   app.use("/api/product-projections", productProjectionsRouter);

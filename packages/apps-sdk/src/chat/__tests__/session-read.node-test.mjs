@@ -139,10 +139,10 @@ test("a finalized message fills the already identified tool at a snapshot cut", 
   const row = { ...stub, toolName: "write", text: "", input: "{}", order: 12, status: "running", output: "previous output" };
   const reader = createAgentSessionReadState(snapshot(streamId, 238, [row]));
   const block = { type: "toolCall", id: row.toolCallId, name: "write", input: '{"path":"demo.md","content":"example"}',
-    activity: "write", skill: null, text: "demo.md" };
+    activity: "edit", skill: null, text: "demo.md" };
   reader.apply(frame(streamId, 572, { type: "message_end", messageId: id, messageSeq: 7, contextSeq: 6,
     message: { role: "assistant", content: [block], stopReason: "toolUse", timestamp: 1 } }));
-  assert.deepEqual(reader.value.run.process, [{ ...row, activity: "write", text: "demo.md", input: block.input }]);
+  assert.deepEqual(reader.value.run.process, [{ ...row, activity: "edit", text: "demo.md", input: block.input }]);
 });
 
 test("a task card merges its narrow snapshot and frames without adding session fields", () => {

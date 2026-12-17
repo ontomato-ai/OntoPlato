@@ -57,6 +57,7 @@ function applyPackage(dir, files, digest) {
   const staging = `${dir}.sync-${process.pid}`;
   fs.rmSync(staging, { recursive: true, force: true });
   for (const [file, bytes] of incoming) {
+    if (LOCAL_FILES.has(file)) continue;
     const target = path.resolve(staging, file);
     if (!target.startsWith(staging + path.sep)) throw new Error(`Refusing skill file outside the package: ${file}`);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -182,8 +183,11 @@ function loadApplicationYml({ cwd = process.cwd(), skillDir } = {}) {
   const candidates = [];
   if (cwd) candidates.push(path2.join(cwd, "application.yml"));
   if (skillDir) {
-    const skillCfg = path2.join(skillDir, "application.yml");
+    const resolvedSkillDir = path2.resolve(skillDir);
+    const skillCfg = path2.join(resolvedSkillDir, "application.yml");
     if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
+    const skillsRootCfg = path2.join(path2.dirname(resolvedSkillDir), "application.yml");
+    if (!candidates.includes(skillsRootCfg)) candidates.push(skillsRootCfg);
   }
   for (const file of candidates) {
     if (fs2.existsSync(file)) {
@@ -418,21 +422,23 @@ async function resolveConnection(channel, {
 }
 
 // packages/skill-scripts/src/entries/page-operator.mjs
+var zh = inferDefaultLanguage({ skillDir: new URL("../", import.meta.url).pathname }) === "zh-CN";
+var usage = (args2) => `${zh ? "\u7528\u6CD5" : "Usage"}: node client.mjs ${args2}`;
 function die(message, extra) {
   console.error(`\u2717 ${message}`);
   if (extra !== void 0) console.error(typeof extra === "string" ? extra : JSON.stringify(extra, null, 2));
   process.exit(1);
 }
-function readJsonArg(arg, usage) {
-  if (!arg) die(usage);
-  const text = arg.trim().startsWith("{") ? arg : fs3.existsSync(arg) ? fs3.readFileSync(arg, "utf8") : arg.startsWith("@") ? arg.slice(1) : null;
-  if (text === null) die(`Not a JSON object, JSON file path, or @inline JSON: ${arg}`);
+function readJsonArg(arg) {
+  if (!arg) die(usage("read <json|@file>"));
+  const input = arg.trim().replace(/^@/, "").trim();
   try {
+    const text = input.startsWith("{") ? input : fs3.readFileSync(input, "utf8");
     const value = JSON.parse(text);
     if (!value || typeof value !== "object" || Array.isArray(value)) die("Argument must be a JSON object");
     return value;
   } catch (error) {
-    die(`Invalid JSON: ${error.message}`);
+    die(error.message);
   }
 }
 async function post(endpoint, body) {
@@ -465,17 +471,17 @@ var result;
 if (command === "catalog") {
   result = await post("/catalog", args[0] ? { applicationId: args[0] } : {});
 } else if (command === "search") {
-  if (!args[0]) die("\u7528\u6CD5\uFF1Anode client.mjs search <\u68C0\u7D22\u8BCD>");
+  if (!args[0]) die(usage("search <query>"));
   result = await post("/search", { query: args.join(" ") });
 } else if (command === "description") {
   const [applicationId, entryKey, pageKey] = args;
-  if (!applicationId || !entryKey || !pageKey) die("\u7528\u6CD5\uFF1Anode client.mjs description <applicationId> <entryKey> <pageKey>");
+  if (!applicationId || !entryKey || !pageKey) die(usage("description <applicationId> <entryKey> <pageKey>"));
   result = await post("/description", { applicationId, entryKey, pageKey });
 } else if (command === "read") {
-  const request = readJsonArg(args[0], "\u7528\u6CD5\uFF1Anode client.mjs read <read\u8BF7\u6C42JSON\u6587\u4EF6|@\u5185\u8054JSON|{...}>");
+  const request = readJsonArg(args[0]);
   if (request.inputs === void 0) request.inputs = {};
   result = await post("/read", request);
 } else {
-  die("\u7528\u6CD5\uFF1Anode client.mjs catalog [applicationId] | search <\u68C0\u7D22\u8BCD> | description <applicationId> <entryKey> <pageKey> | read <read\u8BF7\u6C42JSON>");
+  die(usage("catalog [applicationId] | search <query> | description <applicationId> <entryKey> <pageKey> | read <json|@file>"));
 }
 console.log(JSON.stringify(result, null, 2));

@@ -29,6 +29,8 @@ public record TaskDefinition(
       Integer maxConcurrency,
       JsonNode ingress) {}
   public record ActivationBinding(String kind, String id) {}
+  static final String PUBLIC_ACCESS = "public";
+  private static final List<String> HTTP_ACCESS = List.of("member", PUBLIC_ACCESS);
   private static final List<String> SOURCE_KINDS =
       List.of("schedule", "event", "manual");
   private static final List<String> ACTIVATION_KINDS =
@@ -146,6 +148,18 @@ public record TaskDefinition(
         ingress.isObject() ? ingress : object());
   }
   public boolean eventDriven() { return "event".equals(mode()); }
+
+  /** An HTTP ingress is public when it admits events without sign-in, as the trigger's executor. */
+  public boolean publicIngress() {
+    JsonNode ingress = content.path("source").path("ingress");
+    return eventDriven() && "http".equals(ingress.path("kind").asText())
+        && PUBLIC_ACCESS.equals(ingress.path("access").asText());
+  }
+
+  /** The per-minute admission limit of a public HTTP ingress. */
+  public int maxPerMinute() {
+    return content.path("source").path("ingress").path("maxPerMinute").intValue();
+  }
   public boolean scheduled() { return "schedule".equals(mode()); }
   public String orderingKey(JsonNode data) {
     String path = source().orderingKey();
@@ -354,7 +368,17 @@ public record TaskDefinition(
       JsonNode ingress = source.path("ingress");
       if (!ingress.isObject()) throw bad("Event triggers require ingress configuration");
       switch (ScheduleJson.text(ingress, "kind")) {
-        case "http", "platform" -> ScheduleJson.keys(ingress, "kind", "eventTypes");
+        case "http" -> {
+          ScheduleJson.keys(ingress, "kind", "eventTypes", "access", "maxPerMinute");
+          if (ingress.has("access") && !HTTP_ACCESS.contains(ingress.path("access").asText(null)))
+            throw bad("HTTP ingress access must be member or public");
+          JsonNode limit = ingress.get("maxPerMinute");
+          if (publicIngress() != (limit != null))
+            throw bad("maxPerMinute is required for, and only for, public HTTP ingress");
+          if (limit != null && (!limit.isIntegralNumber() || !limit.canConvertToInt() || limit.intValue() < 1))
+            throw bad("maxPerMinute must be a positive integer");
+        }
+        case "platform" -> ScheduleJson.keys(ingress, "kind", "eventTypes");
         case "kafka" -> {
           ScheduleJson.keys(ingress, "kind", "eventTypes", "bootstrapServers", "securityProtocol",
               "saslMechanism", "username", "password", "topic", "consumerGroup");

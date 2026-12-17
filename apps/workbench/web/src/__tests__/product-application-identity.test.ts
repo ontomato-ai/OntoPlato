@@ -18,7 +18,7 @@ describe("product application identity", () => {
     document.body.append(workspace);
     const wrapper = mount(ProductApplicationIdentity, {
       attachTo: workspace.querySelector("#identity-mount")!,
-      props: { application: { id: "agents", label: "Agent platform", icon: "bot", prefix: "/agents", category: "business" as const } },
+      props: { application: { id: "agents", label: "Agent platform", icon: "bot", prefix: "/agents", openAddress: "/agents", category: "business" as const } },
       global: { plugins: [createI18n({ legacy: false, locale: "zh-CN", messages: {} })] },
     });
     const element = (id: string) => workspace.querySelector<HTMLElement>(`#${id}`)!;
@@ -62,7 +62,7 @@ describe("product application identity", () => {
 
   it("preserves bilingual names across locales and replaces content hosts without changing page controls", async () => {
     const i18n = createI18n({ legacy: false, locale: "zh-CN", messages: {} });
-    const application = { id: "permissions", label: "Permissions", icon: "book-open", prefix: "/permissions", category: "business" as const };
+    const application = { id: "permissions", label: "Permissions", icon: "book-open", prefix: "/permissions", openAddress: "/permissions", category: "business" as const };
     const workspace = document.createElement("div");
     workspace.className = "platform-app-body";
     workspace.innerHTML = '<aside><span data-application-identity-host="menu"></span></aside><header><span data-application-identity-host="welcome"></span><h1>Current task</h1><button>Page action</button></header><div id="identity-mount"></div>';
@@ -106,7 +106,7 @@ describe("product application identity", () => {
     document.body.append(workspace);
     const wrapper = mount(ProductApplicationIdentity, {
       attachTo: workspace.querySelector("#identity-mount")!,
-      props: { application: { id: "episteme", label: "Knowledge workspace", icon: "book-open", prefix: "/episteme", category: "business" as const } },
+      props: { application: { id: "episteme", label: "Knowledge workspace", icon: "book-open", prefix: "/episteme", openAddress: "/episteme", category: "business" as const } },
       global: { plugins: [createI18n({ legacy: false, locale: "zh-CN", messages: {} })] },
     });
     try {

@@ -1,16 +1,26 @@
 ---
 name: ontoplato-domain-config
-description: "Export, copy, overwrite-publish, and restore ontology, capability assets, business knowledge, and organization/permission configurations across domains within the same OntoPlato deployment (format 3). Business data and A/B databases remain managed by the caller."
+description: "List accessible domains, export configuration packages, overwrite-publish to a target domain, and restore ontology, capability assets, business knowledge, and organization/permission configurations across domains within the same OntoPlato deployment. Business data and A/B databases remain managed by the caller; use the dedicated skills for single-domain edits."
 compatibility: Node.js 24+
 ---
 
 # Domain Config
 
-This skill delivers one configuration package format (`formatVersion: 4`) and two operations: export and import. Format 3 packages exported by 5.0 still import, with no derived user attribute definitions. The standard flow exports a production domain into a test domain; after governance testing and acceptance, export the test domain and publish it back to production. Every import saves a target backup snapshot first so rolling back is simply importing that backup.
+This skill uses the bundled script `node <this-skill>/scripts/domain-config.mjs` (where `<this-skill>` is the directory containing this `SKILL.md`) to export, copy, overwrite-publish, and roll back domain configurations across domains in the same OntoPlato deployment. The active package format version (`formatVersion`), business fields, and legacy compatibility checks are owned and enforced by the backend snapshot and preflight endpoints, while the script attaches the canonical service URL, running product version, and export timestamp; incompatible legacy packages must be re-exported on the current version.
 
-Run the bundled script `node <this-skill>/scripts/domain-config.mjs` (where `<this-skill>` is the directory containing this `SKILL.md`), with no platform callback dependency, product checkout, or npm packages required. Business fields and format version come from the backend read-only snapshot, while the script attaches the canonical service URL, running product version, and export timestamp. See the [Domain Migration Verification Checklist](references/acceptance.md) for post-migration checks.
+The standard flow exports a production domain into a test domain; after verifying governance changes in test, export the test domain and publish it back to production. Every import saves a target backup snapshot first so rolling back is simply importing that backup.
 
-## Migration scope
+## Choose the requested scope
+
+| User goal | Action and completion basis |
+| --- | --- |
+| List accessible domains | Omit `domainId` in the config JSON and run `domains <config.json>`. Read-only. |
+| Export or back up a domain | Run `export <config.json> <package.json>`. Read-only snapshot; modifies no domain and never reports an export as published. |
+| Copy to test or overwrite-publish | After confirming target domain and overwrite authorization, pausing governance edits and relevant background tasks on both domains, and confirming A/B database readiness, run `import <target.json> <package.json> <backup.json>`. The script runs version and full preflight checks, saves the target backup, and replaces domain config in one transaction. Report per-table counts, excluded items, `authorizationChanges` (especially workflow/product retained-asset grants to re-grant), any fixed-ID caller updates required from `idMap`, and the backup and report paths in plain business terms. |
+| Roll back the same domain | Only on explicit request, import the earlier same-domain automatic backup back into its origin domain (still saves a pre-restore snapshot first). |
+| Deep read-back or release QA verification | Read [Domain Migration Verification Checklist](references/acceptance.md) only when thorough post-migration read-back or QA acceptance is requested; do not force negative QA tests on routine migrations. |
+
+## Migration scope and boundaries
 
 Fixed to the 21 domain configuration tables:
 
@@ -35,18 +45,19 @@ Fixed to the 21 domain configuration tables:
   - **Same-domain restore (`kind: "backup"`)**: restricted to restoring into the original domain (`domain.id` must match target), preserving original IDs. Matching-ID policies update in place, missing backup grants restore, post-backup grants are removed; `retained_asset_target: true` grants whose target asset no longer exists are skipped and reported individually; missing in-package references reject the entire package.
 - Out-of-package grants require owner confirmation of kind and key, and import halts before modifying data if any replaced target Action or Function is referenced by a scheduled trigger. Integrations querying via a domain API key keep using the original key.
 
-## Connection and prerequisites
+## Runtime boundaries and prerequisites
 
-1. Node.js 24+, runnable standalone outside the platform (authenticates via `GET /api/data-query/sso/publicKey` RSA PKCS#1 v1.5 encryption and `POST /api/data-query/sso/doLogin`).
-2. Built-in domain administrator credentials for source and target domains (domains pre-created by super admin).
-3. Single data-engine instance (permission cache invalidation runs server-side upon transaction commit; multi-instance coordination is out of scope).
-4. Matching Embedding endpoint, model, and vector dimensions across both domains, with source vectors ready (release export checks vector readiness; import reuses stored vectors without re-embedding).
+1. **Standalone outside the platform**: run this tool outside platform agent callbacks (Node.js 24+, no product checkout or third-party npm packages required). Backend `/domain-config/*` endpoints explicitly reject platform agent callback credentials and query grants, and require **built-in domain administrator** credentials for source and target domains (excluding super admin and ordinary users; target domains must be pre-created by super admin). Never attempt to invoke it through an in-platform agent callback or bypass identity checks.
+2. **Single data-engine instance**: permission cache invalidation runs server-side upon transaction commit; multi-instance cache coordination is out of scope.
+3. **Matching embedding setup**: Embedding endpoint, model, and vector dimensions match across both domains, with source vectors ready (release export checks vector readiness; import reuses stored vectors without re-embedding).
 
-## Configuration
+## Configuration and execution
+
+For an existing external connection, omit both `loginCode` and `passwordEnv` to use the administrator connection from the environment or `application.yml`. The configured `domainId` must match the authenticated domain.
 
 Store passwords exclusively in a private local env file (`chmod 600`, e.g., `ONTOMATO_DOMAIN_PASSWORD=...`)—never inside this skill, config JSON, or transcripts.
 
-Prepare one non-secret JSON config per domain:
+Prepare one non-secret JSON config per domain (the script handles login and protocol details automatically):
 
 ```json
 {
@@ -59,22 +70,16 @@ Prepare one non-secret JSON config per domain:
 
 - Domains on the same deployment must share the exact same canonical `url` (packages record this URL to prevent accidental cross-deployment imports).
 - Output language follows this skill's language directory by default (falling back to English when unrecognized); set `"locale": "en"` or `"locale": "zh-CN"` in the config JSON to override notices and reports explicitly.
-- To list domains accessible to an account, omit `domainId` and run:
 
 ```bash
+# List domains accessible to an account (omit domainId in source.json)
 node <this-skill>/scripts/domain-config.mjs domains source.json
-```
 
-## Execution
-
-Export is read-only. Before running import, confirm explicit authorization to overwrite the target domain, pause governance edits and relevant background tasks on both domains, and verify A/B database readiness:
-
-```bash
 # 1. Export production and copy into test (saves test-before-import.json first)
 node <this-skill>/scripts/domain-config.mjs export production.json production-package.json
 node <this-skill>/scripts/domain-config.mjs import test.json production-package.json test-before-import.json
 
-# 2. After testing and acceptance, export test and publish back to production
+# 2. After testing in test, export test and publish back to production
 node <this-skill>/scripts/domain-config.mjs export test.json tested-package.json
 node <this-skill>/scripts/domain-config.mjs import production.json tested-package.json production-before-publish.json
 
@@ -83,11 +88,11 @@ node <this-skill>/scripts/domain-config.mjs import production.json production-be
 ```
 
 - Always pass fresh output paths: the script refuses to overwrite existing packages, backups, or `.result.json` reports and creates files with mode `0600`. Never hand-delete tables or mix data across domains.
-- Import sequence: version/format preflight (`/domain-config/preflight/version`) → same-service URL check → fetch target backup snapshot → full preflight (`/domain-config/preflight`) → write local backup → single PostgreSQL transaction validating expected snapshot, resolving members/IDs, running owner validation across all 21 tables, and replacing data → server-side permission cache invalidation upon commit. If target state changes after backup, import aborts cleanly.
+- The script automatically runs version/format preflight → same-service URL check → fetch target backup snapshot → full preflight → write local backup → single transaction validating expected snapshot and replacing domain config → server-side permission cache invalidation on commit. If target state changes after backup, import aborts cleanly.
 
-## Results and rollback
+## Results, failures, and timeouts
 
-- On success, prints target domain, per-table `counts`, excluded asset/grant counts, `authorizationChanges` (`removedGrants`, `removedWorkflowGrants`, `removedProductGrants`, `workflowMetrics`, `productFunctions`, `preservedGrants`, `restoredGrants`, `skippedGrants`, and human-readable `notices`), backup path, and `<BACKUP>.result.json` report path (full `idMap` lives in the report file).
+- On success, prints target domain, per-table `counts`, excluded asset/grant counts, `authorizationChanges` (`removedGrants`, `removedWorkflowGrants`, `removedProductGrants`, `workflowMetrics`, `productFunctions`, `preservedGrants`, `restoredGrants`, `skippedGrants`, and human-readable `notices`), the rail defaults a cross-domain release could not carry because the target domain has no matching object (`skippedRailDefaults`), backup path, and `<BACKUP>.result.json` report path (full `idMap` lives in the report file).
 - Any unknown column, invalid field, missing reference, or transaction failure rejects the entire import with table name and 1-based row number; all config writes, newly created accounts, and new domain memberships roll back cleanly.
 - On HTTP timeout or ambiguous commit state, stop and inspect live target state first—never auto-retry or auto-restore.
-- Deliver package, backup, and report paths along with read-back verification results (see [Domain Migration Verification Checklist](references/acceptance.md)), without printing passwords, tokens, or API keys, and never report an export alone as a completed publication.
+- Never print passwords, tokens, or API keys in output; when deep post-migration verification or release QA is requested, follow [Domain Migration Verification Checklist](references/acceptance.md).

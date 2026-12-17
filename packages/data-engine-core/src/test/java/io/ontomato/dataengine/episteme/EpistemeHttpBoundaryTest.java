@@ -17,6 +17,25 @@ import java.util.Map;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 class EpistemeHttpBoundaryTest {
+    @Test void recycleBinAndDeletionPreviewUseTheRealJsonBoundaryAndCaller() throws Exception {
+        var reads = mock(EpistemeReadService.class);
+        var accessService = mock(QueryAccessService.class);
+        var lifecycle = mock(EpistemeDocumentLifecycle.class);
+        var access = mock(QueryAccessService.Access.class);
+        when(accessService.access(any())).thenReturn(access);
+        when(reads.deletedDocuments(eq(access), any(), eq(true))).thenReturn(new com.alibaba.fastjson2.JSONArray());
+        when(lifecycle.preview(access, "doc", "en")).thenReturn(Map.of("document_id", "doc", "pending_tasks", 0));
+        var controller = new EpistemeController(null, null, null, null, null, reads, accessService, null, null, null, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "documentLifecycle", lifecycle);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+        mvc.perform(post("/episteme/recycle-bin").contentType(MediaType.APPLICATION_JSON).content("{\"space_id\":\"space\"}"))
+            .andExpect(status().isOk());
+        verify(reads).deletedDocuments(eq(access), eq(EpistemeReadService.eq("space_id", "space")), eq(true));
+        mvc.perform(post("/episteme/document-deletion-preview").header("Accept-Language", "en").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"document_id\":\"doc\"}")) .andExpect(status().isOk());
+        verify(lifecycle).preview(access, "doc", "en");
+    }
+
     @Test void partialPassageReadersCannotDownloadTheWholeSource() throws Exception {
         var reads = mock(EpistemeReadService.class); var accessService = mock(QueryAccessService.class);
         var access = mock(QueryAccessService.Access.class); var jdbc = mock(JdbcTemplate.class);

@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "inspect_document_structure",
+  "description": "读取文档结构画像：分片数、章节树、页数、段落数、字符与 token 分布、锚点覆盖率、编码、是否扫描件、表格块与语言提示。纯统计事实，不调用模型，也不改变任何状态。",
+  "type": "object",
+  "properties": {
+    "source_id": {
+      "type": "integer",
+      "description": "可选。只看某一份资料（知识来源）的结构画像；省略时返回项目内全部资料的语料结构总览。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "description": "可选。总览模式返回的资料数量上限，默认 200。"
+    }
+  },
+  "additionalProperties": true
+}

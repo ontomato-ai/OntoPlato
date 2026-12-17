@@ -298,7 +298,7 @@ describe("对象浏览器只有一页", () => {
    */
   it.each(["/browser/graph", "/graph"])("星空图旧地址 %s 落到对象浏览器", async (path) => {
     await open(path, { managerEntry: false });
-    expect(window.location.hash).toBe("#/browser/data");
+    expect(window.location.hash.split("?")[0]).toBe("#/browser/data");
     await vi.waitFor(() => {
       expect(document.querySelector(".sdk-page-header h1")?.textContent?.trim()).toBeTruthy();
     });

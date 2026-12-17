@@ -1,5 +1,25 @@
 [
   {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_DELETED",
+    "value": "The document was deleted. Restore it from the recycle bin first"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_PROCESSING",
+    "value": "Document processing is still running. Wait for completion or cancel the task before retrying"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_TASK_STATUS_UNAVAILABLE",
+    "value": "Cannot verify document task status. Deletion is blocked; try again later"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DEFAULT_SPACE_PROTECTED",
+    "value": "La base de connaissances personnelle par défaut ne peut pas être supprimée"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_SPACE_REVISION_CHANGED",
+    "value": "Cet espace a été modifié. Actualisez la page et réessayez"
+  },
+  {
     "key": "panels.modelSettings.modelCount",
     "value": "{count} modèles"
   },
@@ -63,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "Vectorisation"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "Reclassement" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "Discussion par défaut"
@@ -124,10 +145,6 @@
     "value": "Rôle par défaut"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Génération du code d'Action"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "Recherche de données"
   },
@@ -142,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "Suivre le modèle par défaut du domaine suit aussi son niveau de raisonnement. Choisissez un modèle pour définir un niveau."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "Agents du service d’ontologie"
   },
   {
     "key": "panels.modelSettings.reasoning.default",
@@ -203,6 +216,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} dim"
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "Modèle de reclassement" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "Utilisé par"
@@ -246,6 +260,14 @@
   {
     "key": "panels.modelSettings.usage.followDefaultCurrent",
     "value": "Suivre le modèle par défaut du domaine ({name} · {level})"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Suivre le modèle par défaut du domaine (aucun modèle par défaut défini)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "Aucun modèle par défaut n'est défini pour ce domaine. Configurez-en un dans « Paramètres système → Modèles » ou sélectionnez directement un modèle ici."
   },
   {
     "key": "panels.modelSettings.usage.followDefaultLevel",
@@ -2260,6 +2282,14 @@
     "value": "Le nombre doit être supérieur ou égal à {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "Ce déclencheur de tâche accepte au plus {limit} événements par minute. Réessayez plus tard."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "L’événement est trop volumineux. Les événements envoyés sans connexion ne doivent pas dépasser {limit} Ko."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "Seuls les effets d'action et de workflow sont pris en charge"
   },
@@ -2821,7 +2851,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "La taille du fichier dépasse la limite de 48 Mio"
+    "value": "La taille du fichier dépasse la limite de 256 Mio"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -2974,5 +3004,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "Afficher les détails techniques bruts"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "This document is offline. Explicitly put it online before publishing or uploading a new version."}
 ]

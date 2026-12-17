@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type {
@@ -5,7 +6,7 @@ import type {
   HarnessTurnInput, HarnessTurnRequest, HarnessTurnResult,
 } from "../contract";
 import { NativeSessionMissing, sortToolDeclarations, toolSurfaceSignature } from "../contract";
-import { CodexEvents } from "./events";
+import { CodexEvents, describeCodexTool } from "./events";
 import { historyItems, toolOutput, toolRequest, userInput } from "./items";
 import { CodexRpcError, CodexTransport, deferred, type CodexNotice, type RpcId } from "./transport";
 
@@ -40,49 +41,35 @@ class CodexSession implements HarnessSession {
     private readonly workspace: string,
   ) {}
 
-  async startTurn(turn: HarnessTurnRequest, signal: AbortSignal): Promise<HarnessTurnResult> {
+  async startTurn(turn: HarnessTurnRequest): Promise<HarnessTurnResult> {
     if (this.active) throw new Error("Codex already has an active turn");
-    if (signal.aborted) return { stopReason: "aborted", errorMessage: null, unsettledToolCalls: [] };
-    const [input] = turn.inputs;
-    if (!input || turn.inputs.length !== 1) throw new Error("Codex turn/start requires one associated opening input");
+    const { input } = turn;
     const started = Promise.resolve().then(() => this.transport.request("turn/start", {
       threadId: this.engineRef, clientUserMessageId: input.id, input: userInput(input, turn.context),
     })).then(reply => z.object({ turn: nativeTurn }).parse(reply).turn);
     const active: ActiveTurn = {
-      host: turn.host, events: new CodexEvents(turn.host, this.model, this.workspace),
+      host: turn.host, events: new CodexEvents(fact => turn.host.emit(fact), this.model, this.workspace),
       started, terminal: deferred<NativeTurn>(), calls: new Map(),
       abort: new AbortController(), order: Promise.resolve(), ended: false,
     };
     this.active = active;
     const exited = () => active.terminal.reject(this.transport.signal.reason);
-    const interrupt = () => { void this.interrupt(null).catch(error => this.transport.fail(error)); };
     this.transport.signal.addEventListener("abort", exited, { once: true });
-    signal.addEventListener("abort", interrupt, { once: true });
     try {
       const [native] = await Promise.all([active.terminal.promise, started]);
       await active.interrupt;
       await active.order;
       await Promise.all(active.calls.values());
-      await active.events.end();
-      const stopReason = active.events.terminal(native.status);
-      return {
-        stopReason,
-        errorMessage: native.error?.message ?? active.events.failure,
-        unsettledToolCalls: active.events.unsettled(),
-      };
+      return { stopReason: active.events.terminal(native.status), errorMessage: native.error?.message ?? active.events.failure };
     } catch (error) {
       active.ended = true;
       active.abort.abort(error);
-      await Promise.allSettled(active.calls.values());
-      return {
-        stopReason: signal.aborted ? "aborted" : "error",
-        errorMessage: errorMessage(error),
-        unsettledToolCalls: active.events.unsettled(),
-      };
+      // Facts already received are reported before the turn ends, also when the program has gone.
+      await Promise.allSettled([active.order, ...active.calls.values()]);
+      return { stopReason: active.interrupt ? "aborted" : "error", errorMessage: errorMessage(error) };
     } finally {
       this.active = undefined;
       this.transport.signal.removeEventListener("abort", exited);
-      signal.removeEventListener("abort", interrupt);
     }
   }
 
@@ -104,7 +91,7 @@ class CodexSession implements HarnessSession {
     }
   }
 
-  async interrupt(_reason: string | null) {
+  async interrupt() {
     const active = this.active;
     if (!active) return;
     active.abort.abort();
@@ -193,14 +180,18 @@ class CodexSession implements HarnessSession {
 export function createCodexPlugin(program = binary, entrypoint = launcher): HarnessPlugin {
   return {
     id: "codex",
-    capabilities: {
-      version: "Codex CLI 0.171.0",
-      entries: {
-        open: "supported", startTurn: "supported", messages: "supported", interrupt: "supported",
-        stopReason: "limited", close: "supported", steer: "supported", platformTools: "supported",
-        gatewayModel: "supported", skills: "supported", usage: "supported", optionalDetails: "limited",
+    displayName: "Codex",
+    installed: () => access(program).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return false;
+        throw error;
       },
-    },
+    ),
+    importsHistory: true,
+    // The tools Codex 0.171.0 declares to the model when engine tools are on, as the gateway receives them.
+    nativeTools: ["exec_command", "write_stdin", "apply_patch"],
+    describeTool: describeCodexTool,
     skillCatalogDirectory: (directories, name) =>
       path.posix.join(directories.state, "home", ".agents", "skills", name),
     async open(request: HarnessOpenRequest) {
@@ -255,3 +246,5 @@ export function createCodexPlugin(program = binary, entrypoint = launcher): Harn
 }
 
 export const codexPlugin = createCodexPlugin();
+
+export default codexPlugin;

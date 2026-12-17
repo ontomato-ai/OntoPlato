@@ -1,6 +1,6 @@
 import { getServiceLogContext, withServiceLogContext, updateServiceLogContext } from "@ontomato/service-logging";
 import { runtimeLogger, runtimeDiagnostic } from "./logging";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   chmod,
   mkdir,
@@ -9,12 +9,18 @@ import {
   writeFile,
   lstat,
 } from "node:fs/promises";
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream } from "node:stream/web";
 import {
   codeExecutionRequestSchema,
   type CodeExecution,
   type CodeExecutionRequest,
 } from "@ontomato/contracts/agent-runtime-code";
+import { callbackResponseHeaders, unsafeCallbackPath } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
 import { RuntimeStore, canonical, digest, type Scope } from "./store";
 import { RuntimeError, missing } from "./errors";
@@ -29,11 +35,154 @@ import {
   type WorkerPolicy,
 } from "./worker";
 import { ArtifactFiles } from "./files";
+import {
+  egressCaEnvironment,
+  egressProxyEnvironment,
+  type EgressRequestContext,
+  type SandboxEgressProxy,
+} from "./egress";
+import { openCodeSandbox } from "./sandbox";
 
 export const sourceHash = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 const scopeKey = (scope: Scope, id: string) =>
   canonical([scope.hostId, scope.domainId, id]);
+
+const CALLBACK_HEADERS = ["accept", "accept-language", "content-type", "idempotency-key", "x-correlation-id"] as const;
+const PRAXIS_HEADERS = [...CALLBACK_HEADERS, "authorization", "tk", "x-ontomato-domain-id",
+  "x-ontomato-run-id", "x-ontomato-session-id"] as const;
+
+/** Only the host knows the upstream grant. Each worker gets a per-execution local token. */
+export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks" | "environment">, runId: string) {
+  const { ONTOMATO_TK: grant, ...secrets } = request.environment.secrets;
+  const environment = { ...request.environment.values, ...secrets };
+  delete environment.ONTOMATO_ONTOLOGY_URL;
+  delete environment.ONTOMATO_TK;
+  const ontology = request.callbacks?.ontology && grant
+    ? { baseUrl: request.callbacks.ontology, grant, runId, localToken: randomUUID() }
+    : undefined;
+  if (ontology) environment.ONTOMATO_TK = ontology.localToken;
+  return { environment, callbacks: { ontology, praxis: request.callbacks?.praxis } };
+}
+
+type CodeCallbacks = ReturnType<typeof bindCodeCallbacks>["callbacks"];
+
+async function readRequestBody(req: IncomingMessage): Promise<Buffer | undefined> {
+  if (req.method === "GET" || req.method === "HEAD") return undefined;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  }
+  return chunks.length ? Buffer.concat(chunks) : undefined;
+}
+
+export async function openCodeCallbackBridge(
+  callbacks: CodeCallbacks,
+  signal: AbortSignal,
+): Promise<{ endpoint: { host: string; port: number }; baseUrl: string; close: () => Promise<void> }> {
+  const server = http.createServer((req, res) => {
+    void handleCodeCallback(req, res, callbacks, signal).catch((error) => {
+      if (!res.headersSent && !res.destroyed) {
+        res.statusCode = 502;
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.end(error instanceof Error ? error.message : "Callback forwarding failed");
+      } else if (!res.destroyed) {
+        res.destroy();
+      }
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  const address = server.address() as AddressInfo;
+  return {
+    endpoint: { host: "127.0.0.1", port: address.port },
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    close: async () => {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+async function handleCodeCallback(
+  req: IncomingMessage,
+  res: ServerResponse,
+  callbacks: CodeCallbacks,
+  runSignal: AbortSignal,
+): Promise<void> {
+  const incomingUrl = new URL(req.url || "/", "http://127.0.0.1");
+  let baseUrl: string | undefined;
+  let ontology: CodeCallbacks["ontology"];
+  let suffix = "";
+  if (incomingUrl.pathname === "/ontology" || incomingUrl.pathname.startsWith("/ontology/")) {
+    ontology = callbacks.ontology;
+    if (!ontology || req.headers.tk !== ontology.localToken) {
+      res.writeHead(403);
+      res.end("A local execution credential is required");
+      return;
+    }
+    baseUrl = ontology.baseUrl;
+    suffix = incomingUrl.pathname.slice("/ontology".length) || "/";
+  } else if (incomingUrl.pathname === "/praxis" || incomingUrl.pathname.startsWith("/praxis/")) {
+    baseUrl = callbacks.praxis;
+    suffix = incomingUrl.pathname.slice("/praxis".length) || "/";
+  }
+  if (!baseUrl) {
+    res.statusCode = 404;
+    res.end("Callback target is not configured for this execution");
+    return;
+  }
+  if (unsafeCallbackPath(decodeURIComponent(suffix))) {
+    res.statusCode = 400;
+    res.end("Invalid callback path");
+    return;
+  }
+  const target = new URL(baseUrl);
+  if (suffix !== "/" || target.pathname === "/") {
+    target.pathname = target.pathname.replace(/\/$/u, "") + suffix;
+  }
+  target.search = incomingUrl.search;
+
+  const headers = new Headers();
+  for (const name of ontology ? CALLBACK_HEADERS : PRAXIS_HEADERS) {
+    const value = req.headers[name];
+    if (typeof value === "string" && value.length > 0) headers.set(name, value);
+  }
+  if (ontology) {
+    headers.set("tk", ontology.grant);
+    headers.set("X-Ontomato-Run-Id", ontology.runId);
+  }
+  const body = await readRequestBody(req);
+  const client = new AbortController();
+  const onClose = () => {
+    if (!res.writableFinished) client.abort();
+  };
+  res.once("close", onClose);
+  try {
+    const upstream = await fetch(target, {
+      method: req.method,
+      headers,
+      redirect: "manual",
+      body: body ? (body as Uint8Array<ArrayBuffer>) : undefined,
+      signal: AbortSignal.any([runSignal, client.signal]),
+    });
+    res.statusCode = upstream.status;
+    callbackResponseHeaders(upstream.headers, (name, value) => res.setHeader(name, value));
+    if (upstream.body) {
+      res.flushHeaders();
+      await pipeline(Readable.fromWeb(upstream.body as ReadableStream<Uint8Array>), res);
+    } else {
+      res.end();
+    }
+  } finally {
+    res.off("close", onClose);
+  }
+}
 
 /** Decodes one execution input file into its exact disk payload, rejecting malformed base64. */
 export function decodeCodeFileContent(
@@ -83,6 +232,7 @@ export class CodeExecutor {
     private root: string,
     readonly policy: WorkerPolicy,
     private files: ArtifactFiles,
+    private egress?: { proxy: SandboxEgressProxy; caBundlePath: () => string },
   ) {}
   async initialize() {
     await removeWorkerFiles(this.root);
@@ -209,6 +359,29 @@ export class CodeExecutor {
     const directory = path.join(parent, execution.id);
     const outputs: Record<string, string> = {};
     let identity: Awaited<ReturnType<typeof workerIdentity>> | undefined;
+    const { callbacks, environment } = bindCodeCallbacks(request, execution.id);
+    let callbackBridge: Awaited<ReturnType<typeof openCodeCallbackBridge>> | undefined;
+    let loopbackEgress: { url: string; close: () => Promise<void> } | undefined;
+    let codeSandbox: Awaited<ReturnType<typeof openCodeSandbox>> | undefined;
+    let lastEgressDenial: string | null = null;
+
+    const resolveEgressContext = (): EgressRequestContext => ({
+      domainId: scope.domainId,
+      hostId: scope.hostId,
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: execution.id,
+      actorUserId: request.attribution?.actorUserId ?? getServiceLogContext().userId ?? null,
+      callerKind: request.attribution?.callerKind ?? null,
+      callerId: request.attribution?.callerId ?? null,
+      callerName: request.attribution?.callerName ?? null,
+      language: request.locale,
+      signal,
+      onDenied: (message) => {
+        lastEgressDenial = message;
+      },
+    });
+
     try {
       await mkdir(parent, { recursive: true, mode: 0o711 });
       await mkdir(directory, { mode: 0o700 });
@@ -238,83 +411,175 @@ export class CodeExecutor {
         );
         libraries.push(dest);
       }
-      const env: Record<string, string | undefined> = {
-        PATH: process.env.PATH,
-        SystemRoot: process.env.SystemRoot,
-        LANG: "C.UTF-8",
-        PYTHONIOENCODING: "utf-8",
-        PYTHONDONTWRITEBYTECODE: "1",
-        OPENBLAS_NUM_THREADS: "1",
-        OMP_NUM_THREADS: "1",
-        PYTHONPATH: libraries.join(path.delimiter),
-        HOME: directory,
-        TMPDIR: directory,
-        ...request.environment.values,
-        ...request.environment.secrets,
-        ONTOMATO_CORRELATION_ID: correlationId,
-        ONTOMATO_RUN_ID: execution.id,
-        ONTOMATO_LANGUAGE: request.locale,
-        ONTOMATO_WORKSPACE: directory,
-        ONTOMATO_OUTPUT_DIR: directory,
-      };
-      const child = spawnWorker(
-        this.policy,
-        identity.uid,
-        this.policy.python,
-        [request.entry, ...request.arguments],
-        env,
-        request.limits,
-        { cwd: directory, stdio: ["ignore", "pipe", "pipe", "ignore", "pipe"] },
-      );
-      let byteCount = 0,
-        failure: Error | undefined,
-        killTimer: ReturnType<typeof setTimeout> | undefined;
+
+      if (callbacks.ontology || callbacks.praxis) {
+        callbackBridge = await openCodeCallbackBridge(callbacks, signal);
+      }
+
+      let byteCount = 0;
+      let failure: Error | undefined;
+      let killTimer: ReturnType<typeof setTimeout> | undefined;
       outputs.stdout = "";
       outputs.stderr = "";
-      const stop = () => {
-        signalWorker(child, "SIGTERM");
-        killTimer ??= setTimeout(() => signalWorker(child, "SIGKILL"), 300);
-      };
-      const deadline = setTimeout(() => {
-        failure = new Error("CODE_TIMEOUT: wall time limit exceeded");
-        stop();
-      }, request.limits.wallTimeMs);
-      const abort = () => {
-        failure = new Error("CODE_CANCELLED: execution cancelled");
-        stop();
-      };
-      signal.addEventListener("abort", abort, { once: true });
-      for (const [name, stream] of [
-        ["stdout", child.stdout],
-        ["stderr", child.stderr],
-      ] as const) {
-        stream!.setEncoding("utf8");
-        stream!.on("data", (chunk: string) => {
-          byteCount += Buffer.byteLength(chunk);
-          if (byteCount > request.limits.outputBytes) {
-            failure = new Error("CODE_OUTPUT_LIMIT: output exceeds limit");
-            stop();
-          } else outputs[name] += chunk;
+
+      if (!this.policy.development) {
+        // Production: unify standalone code executions inside nsjail with isolated netns + egress proxy.
+        codeSandbox = await openCodeSandbox({
+          uid: identity.uid!,
+          directory,
+          libraries,
+          limits: request.limits,
+          caBundlePath: this.egress?.caBundlePath(),
+          callback: callbackBridge?.endpoint,
+          egress: this.egress
+            ? (socketPath, uid) => this.egress!.proxy.bindUnixSocket(socketPath, uid, resolveEgressContext)
+            : undefined,
         });
-      }
-      try {
-        execution.exitCode = await new Promise<number | null>(
-          (resolve, reject) => {
-            child.once("error", reject);
-            child.once("exit", () => signalWorker(child, "SIGKILL"));
-            child.once("close", resolve);
-            if (signal.aborted) abort();
-          },
+        const env: Record<string, string | undefined> = {
+          PYTHONPATH: codeSandbox.libraryPaths.join(path.posix.delimiter),
+          // Default CA trust first so explicit Action CA env vars (e.g. REQUESTS_CA_BUNDLE) are preserved.
+          ...(codeSandbox.caBundlePath ? egressCaEnvironment(codeSandbox.caBundlePath) : {}),
+          ...environment,
+          ...(callbacks.ontology && codeSandbox.callbackBaseUrl
+            ? { ONTOMATO_ONTOLOGY_URL: `${codeSandbox.callbackBaseUrl}/ontology` }
+            : {}),
+          ...(callbacks.praxis && codeSandbox.callbackBaseUrl
+            ? { ONTOMATO_PRAXIS_URL: `${codeSandbox.callbackBaseUrl}/praxis` }
+            : {}),
+          // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
+          ...(codeSandbox.egressProxyUrl ? egressProxyEnvironment(codeSandbox.egressProxyUrl) : {}),
+          ONTOMATO_CORRELATION_ID: correlationId,
+          ONTOMATO_RUN_ID: execution.id,
+          ONTOMATO_LANGUAGE: request.locale,
+          ONTOMATO_WORKSPACE: "/workspace",
+          ONTOMATO_OUTPUT_DIR: "/workspace",
+        };
+        const child = codeSandbox.spawn(this.policy.python, [request.entry, ...request.arguments], env);
+        const stop = () => {
+          child.kill("SIGTERM");
+          killTimer ??= setTimeout(() => child.kill("SIGKILL"), 300);
+        };
+        const deadline = setTimeout(() => {
+          failure = new Error("CODE_TIMEOUT: wall time limit exceeded");
+          stop();
+        }, request.limits.wallTimeMs);
+        const abort = () => {
+          failure = new Error("CODE_CANCELLED: execution cancelled");
+          stop();
+        };
+        signal.addEventListener("abort", abort, { once: true });
+        for (const [name, stream] of [
+          ["stdout", child.stdout],
+          ["stderr", child.stderr],
+        ] as const) {
+          stream.setEncoding("utf8");
+          stream.on("data", (chunk: string) => {
+            byteCount += Buffer.byteLength(chunk);
+            if (byteCount > request.limits.outputBytes) {
+              failure = new Error("CODE_OUTPUT_LIMIT: output exceeds limit");
+              stop();
+            } else outputs[name] += chunk;
+          });
+        }
+        try {
+          if (signal.aborted) abort();
+          execution.exitCode = await child.exited;
+        } finally {
+          clearTimeout(deadline);
+          clearTimeout(killTimer);
+          signal.removeEventListener("abort", abort);
+          await codeSandbox.stop();
+        }
+      } else {
+        if (this.egress) {
+          loopbackEgress = await this.egress.proxy.bindLoopback(resolveEgressContext);
+        }
+        const env: Record<string, string | undefined> = {
+          PATH: process.env.PATH,
+          SystemRoot: process.env.SystemRoot,
+          LANG: "C.UTF-8",
+          PYTHONIOENCODING: "utf-8",
+          PYTHONDONTWRITEBYTECODE: "1",
+          OPENBLAS_NUM_THREADS: "1",
+          OMP_NUM_THREADS: "1",
+          PYTHONPATH: libraries.join(path.delimiter),
+          HOME: directory,
+          TMPDIR: directory,
+          // Default CA trust first so explicit Action CA env vars (e.g. REQUESTS_CA_BUNDLE) are preserved.
+          ...(loopbackEgress && this.egress ? egressCaEnvironment(this.egress.caBundlePath()) : {}),
+          ...environment,
+          ...(callbacks.ontology && callbackBridge
+            ? { ONTOMATO_ONTOLOGY_URL: `${callbackBridge.baseUrl}/ontology` }
+            : {}),
+          ...(callbacks.praxis && callbackBridge
+            ? { ONTOMATO_PRAXIS_URL: `${callbackBridge.baseUrl}/praxis` }
+            : {}),
+          // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
+          ...(loopbackEgress && this.egress ? egressProxyEnvironment(loopbackEgress.url) : {}),
+          ONTOMATO_CORRELATION_ID: correlationId,
+          ONTOMATO_RUN_ID: execution.id,
+          ONTOMATO_LANGUAGE: request.locale,
+          ONTOMATO_WORKSPACE: directory,
+          ONTOMATO_OUTPUT_DIR: directory,
+        };
+        const child = spawnWorker(
+          this.policy,
+          identity.uid,
+          this.policy.python,
+          [request.entry, ...request.arguments],
+          env,
+          request.limits,
+          { cwd: directory, stdio: ["ignore", "pipe", "pipe", "ignore", "pipe"] },
         );
-      } finally {
-        clearTimeout(deadline);
-        clearTimeout(killTimer);
-        signal.removeEventListener("abort", abort);
-        signalWorker(child, "SIGKILL");
+        const stop = () => {
+          signalWorker(child, "SIGTERM");
+          killTimer ??= setTimeout(() => signalWorker(child, "SIGKILL"), 300);
+        };
+        const deadline = setTimeout(() => {
+          failure = new Error("CODE_TIMEOUT: wall time limit exceeded");
+          stop();
+        }, request.limits.wallTimeMs);
+        const abort = () => {
+          failure = new Error("CODE_CANCELLED: execution cancelled");
+          stop();
+        };
+        signal.addEventListener("abort", abort, { once: true });
+        for (const [name, stream] of [
+          ["stdout", child.stdout],
+          ["stderr", child.stderr],
+        ] as const) {
+          stream!.setEncoding("utf8");
+          stream!.on("data", (chunk: string) => {
+            byteCount += Buffer.byteLength(chunk);
+            if (byteCount > request.limits.outputBytes) {
+              failure = new Error("CODE_OUTPUT_LIMIT: output exceeds limit");
+              stop();
+            } else outputs[name] += chunk;
+          });
+        }
+        try {
+          execution.exitCode = await new Promise<number | null>(
+            (resolve, reject) => {
+              child.once("error", reject);
+              child.once("exit", () => signalWorker(child, "SIGKILL"));
+              child.once("close", resolve);
+              if (signal.aborted) abort();
+            },
+          );
+        } finally {
+          clearTimeout(deadline);
+          clearTimeout(killTimer);
+          signal.removeEventListener("abort", abort);
+          signalWorker(child, "SIGKILL");
+        }
       }
+
       if (failure) throw failure;
       if (execution.exitCode !== 0)
         throw new Error(`CODE_EXIT: process exited with ${execution.exitCode}`);
+      if (lastEgressDenial) {
+        execution.egressDenialMessage = lastEgressDenial;
+      }
       for (const name of request.outputPaths) {
         runtimeRelativePathSchema.parse(name);
         let target = directory;
@@ -339,8 +604,14 @@ export class CodeExecutor {
         : error instanceof Error
           ? error.message
           : "Code execution failed";
+      if (!signal.aborted && lastEgressDenial) {
+        execution.egressDenialMessage = lastEgressDenial;
+      }
     } finally {
       const cleanup = await Promise.allSettled([
+        codeSandbox?.stop(),
+        loopbackEgress?.close(),
+        callbackBridge?.close(),
         identity?.release(),
         removeWorkerFiles(executionAssets),
       ]);
@@ -351,7 +622,7 @@ export class CodeExecutor {
         execution.errorMessage = "Execution workspace cleanup failed";
       }
     }
-    const secretValues = Object.values(request.environment.secrets)
+    const secretValues = [...Object.values(request.environment.secrets), callbacks.ontology?.localToken]
       .filter((value): value is string => typeof value === "string" && value.length > 0)
       .sort((left, right) => right.length - left.length);
     for (const [name, text] of Object.entries(outputs))

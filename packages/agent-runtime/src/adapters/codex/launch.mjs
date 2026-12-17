@@ -52,7 +52,7 @@ await writeFile(catalog, JSON.stringify({ models: [{
   base_instructions: nativeModel.base_instructions,
   context_window: model.contextWindow,
   max_context_window: model.contextWindow,
-  shell_type: nativeTools ? "shell_command" : "disabled",
+  shell_type: nativeTools ? "unified_exec" : "disabled",
   apply_patch_tool_type: nativeTools ? "freeform" : null,
 }] }));
 const string = JSON.stringify;

@@ -11,6 +11,8 @@ import {
   productStorageListRequestSchema,
   productStorageListResponseSchema,
   productStorageObjectInUseErrorSchema,
+  productStoragePolicyCatalogRequestSchema,
+  productStoragePolicyCatalogResponseSchema,
   productStorageProductGraphRequestSchema,
   productStorageProductGraphResponseSchema,
   productStorageRevisionsRequestSchema,
@@ -58,6 +60,7 @@ test("java-product-storage exposes the canonical internal endpoint paths", () =>
     batchUpsert: "/internal/product-storage/batch-upsert",
     delete: "/internal/product-storage/delete",
     usedBy: "/internal/product-storage/references/used-by",
+    policyCatalog: "/internal/product-storage/policy-catalog",
     productGraph: "/internal/product-storage/product-graph",
   });
 });
@@ -232,4 +235,18 @@ test("validates product-graph request/response contracts", () => {
     metrics: { "metric-1": "Revenue" },
   };
   assert.deepEqual(productStorageProductGraphResponseSchema.parse(graphRes), graphRes);
+});
+
+test("validates policy-catalog request/response contracts", () => {
+  const req = { domainId: "univ_demo", locale: "zh-CN", includeDistribution: true };
+  assert.deepEqual(productStoragePolicyCatalogRequestSchema.parse(req), req);
+  assert.equal(productStoragePolicyCatalogRequestSchema.safeParse({ ...req, extra: 1 }).success, false);
+
+  const res = {
+    panels: [{ id: "panel-1", label: "Orders", description: "Order panel", ownerId: "user-1" }],
+    projections: [{ id: "builtin-product-list", label: "List" }],
+    components: [{ id: "@ontomato/sdk:ObjectList", label: "ObjectList", description: null, ownerId: null }],
+  };
+  assert.deepEqual(productStoragePolicyCatalogResponseSchema.parse(res), res);
+  assert.equal(productStoragePolicyCatalogResponseSchema.safeParse({ ...res, agents: [] }).success, false);
 });

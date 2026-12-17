@@ -24,6 +24,9 @@ export const RUNTIME_DOMAIN_TABLES: readonly RuntimeDomainTableSpec[] = [
   { table: "mcp_services", deleteSql: (t) => `DELETE FROM ${t("mcp_services")} WHERE domain_id=$1` },
   { table: "model_migration", deleteSql: (t) => `DELETE FROM ${t("model_migration")} WHERE domain_id=$1` },
   { table: "model_settings", deleteSql: (t) => `DELETE FROM ${t("model_settings")} WHERE domain_id=$1` },
+  { table: "egress_pending_questions", deleteSql: (t) => `DELETE FROM ${t("egress_pending_questions")} WHERE domain_id=$1` },
+  { table: "egress_records", deleteSql: (t) => `DELETE FROM ${t("egress_records")} WHERE domain_id=$1` },
+  { table: "egress_policies", deleteSql: (t) => `DELETE FROM ${t("egress_policies")} WHERE domain_id=$1` },
   {
     table: "skills",
     deleteSql: (t) =>

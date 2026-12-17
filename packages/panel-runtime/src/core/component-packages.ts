@@ -418,6 +418,8 @@ function assetReferenceSuffix(reference: string): string {
 }
 
 async function packageAssetUrl(runtime: PackageRuntime, path: string, componentId: string, reference = path): Promise<string> {
+  // Public deployment assets retain their directory so HTML and glTF can load relative resources.
+  if ("artifactRoot" in runtime.release) return platformFileUrl(runtime.release, path) + assetReferenceSuffix(reference);
   const url = await managedBlobUrl(runtime, `asset:${path}`, mimeTypeForPath(path), () => readPackageBlob(runtime, path, componentId));
   return url + assetReferenceSuffix(reference);
 }

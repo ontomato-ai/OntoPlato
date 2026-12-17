@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "anyOf": [
+    {"required": ["canvas_composition"]},
+    {"required": ["ontology_id", "composition_target"]}
+  ],
+  "properties": {
+    "canvas_composition": {
+      "type": "object",
+      "description": "画布数据集定义，包含 name、kind、sources、columns、key_fields。JOIN 可带左右规则和比较字段。"
+    },
+    "project_id": {
+      "type": "integer"
+    },
+    "key_fields": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "row_limit": {
+      "type": "integer",
+      "description": "逻辑 UNION 只读预览的行数上限（最多 100 行）。逻辑 JOIN 使用组合执行器的固定行数和字节预算。"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "composition_target": {
+      "type": "string",
+      "description": "对应草稿的目标对象技术键；可以是计划新建的对象。未知时先按来源表反查已有中间表。"
+    },
+    "replace_existing_mappings": {
+      "type": "boolean",
+      "description": "materialize_object_composition 用：true 时将目标属性从原始表旧直连原子切换为中间表快照来源，删除旧映射并回读确认；默认 false 只物化快照并返回 stale_mapping_keys。"
+    },
+    "expected_composition_digest": {
+      "type": "string",
+      "description": "只用于确认后的计划修正：上一次返回的 plan_digest。不传不允许覆盖不同草稿。"
+    },
+    "composition_plan": {
+      "type": "object",
+      "description": "可省略以读取已保存草稿。计划包含 version=2、kind=union/join、target、sources=[数据源ID::表名,...]、columns=[{name,type,target:属性键,projection?,inputs?,inputRules?,outputRule?}]。JOIN 还需 joins=[{type:left/inner/right,leftTable:来源键,leftField:字段,rightField:字段}]。每个 JOIN 输出列可只声明 projection={table:来源键,field:字段}，或只声明按来源顺序排列的 inputs（恰好一个非空字段）；两者同时传时必须一致。逻辑 JOIN 的业务键可在 key_fields 或计划内声明，必须投影驱动表的直接字段。UNION 每列须传各分支 inputs，并可用 constants 单独设置分支常量。"
+    }
+  },
+  "additionalProperties": false,
+  "title": "preview_object_composition",
+  "description": "预览合并计划、键和活动映射，不写业务状态。"
+}

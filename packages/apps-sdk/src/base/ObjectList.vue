@@ -921,8 +921,13 @@ function columnCellSlot(columnKey: string): Slot | null {
 function columnStyle(column: ObjectListColumn): Record<string, string | undefined> {
   return {
     width: formatColumnLength(column.width),
-    minWidth: formatColumnLength(column.minWidth),
+    minWidth: formatColumnLength(column.minWidth ?? column.width),
     textAlign: column.align,
+  };
+}
+function columnContentStyle(column: ObjectListColumn): Record<string, string | undefined> {
+  return {
+    justifyContent: column.align,
   };
 }
 const actionColumnHeader = computed(() => {
@@ -4925,7 +4930,7 @@ defineExpose({
     </div>
     <div
       v-else-if="isCards && listResult.status === 'loading'"
-      class="sdk-object-list-cards sdk-object-list-cards-loading"
+      class="sdk-card-grid sdk-object-list-cards sdk-object-list-cards-loading"
       aria-busy="true"
     >
       <el-skeleton
@@ -5110,7 +5115,7 @@ defineExpose({
                     :style="columnStyle(column)"
                     :title="cellTitle(entry.row, column)"
                   >
-                    <div class="sdk-object-list-td-body" :class="{ 'has-draft-dot': colIndex === 0 && hasRowDraft(entry.row) }">
+                    <div class="sdk-object-list-td-body" :class="{ 'has-draft-dot': colIndex === 0 && hasRowDraft(entry.row) }" :style="columnContentStyle(column)">
                       <span
                         v-if="colIndex === 0 && hasRowDraft(entry.row)"
                         class="sdk-object-list-draft-dot"
@@ -5220,7 +5225,7 @@ defineExpose({
                         </template>
                       </span>
                       <template v-else-if="column.kind === 'time'">{{ timeColumnText(entry.row, column) || columnEmpty(column) }}</template>
-                      <div v-else class="sdk-object-list-cell" :class="{ 'has-icon': Boolean(columnIconName(entry.row, column)) }">
+                      <div v-else class="sdk-object-list-cell" :class="{ 'has-icon': Boolean(columnIconName(entry.row, column)) }" :style="columnContentStyle(column)">
                         <span v-if="columnIconName(entry.row, column)" class="sdk-object-list-cell-icon" :data-icon="columnIconName(entry.row, column)" aria-hidden="true">
                           <component :is="appIcon(columnIconName(entry.row, column)!)" :size="16" :stroke-width="1.75" />
                         </span>
@@ -5338,7 +5343,7 @@ defineExpose({
                       </template>
                     </span>
                     <template v-else-if="column.kind === 'time'">{{ timeColumnText(entry.row, column) || columnEmpty(column) }}</template>
-                    <div v-else class="sdk-object-list-cell" :class="{ 'has-icon': Boolean(columnIconName(entry.row, column)) }">
+                    <div v-else class="sdk-object-list-cell" :class="{ 'has-icon': Boolean(columnIconName(entry.row, column)) }" :style="columnContentStyle(column)">
                       <span v-if="columnIconName(entry.row, column)" class="sdk-object-list-cell-icon" :data-icon="columnIconName(entry.row, column)" aria-hidden="true">
                         <component :is="appIcon(columnIconName(entry.row, column)!)" :size="16" :stroke-width="1.75" />
                       </span>
@@ -5753,7 +5758,7 @@ defineExpose({
         v-else-if="isCards"
         ref="scrollContainerRef"
         :role="rowSelectable ? 'listbox' : undefined"
-        class="sdk-object-list-cards"
+        class="sdk-card-grid sdk-object-list-cards"
         :data-virtualized="isVirtualized ? 'true' : undefined"
         @scroll="onContainerScroll"
       >
@@ -7564,12 +7569,8 @@ defineExpose({
   color: var(--el-color-danger-text, var(--el-color-danger));
 }
 .sdk-object-list-cards {
-  align-content: start;
-  display: grid;
   flex: 1 1 auto;
-  gap: var(--spacing-md);
   grid-auto-rows: max-content;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr));
   min-height: 0;
   overflow-y: auto;
 }
@@ -8265,3 +8266,5 @@ mark {
   cursor: default;
 }
 </style>
+
+<style scoped src="./card-grid.css"></style>

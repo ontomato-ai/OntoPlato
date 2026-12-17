@@ -1,0 +1,95 @@
+{
+  "type": "object",
+  "required": [
+    "industry_name"
+  ],
+  "properties": {
+    "industry_id": {
+      "type": "string",
+      "description": "行业标识，例如 retail_ecommerce、finance、manufacturing。"
+    },
+    "industry_name": {
+      "type": "string",
+      "description": "行业名称，例如零售电商、金融、制造。"
+    },
+    "scenario": {
+      "type": "string",
+      "description": "可选行业场景，例如售后服务、客户运营、风险管理。"
+    },
+    "source_policy": {
+      "type": "object",
+      "properties": {
+        "use_model_knowledge": {
+          "type": "boolean"
+        },
+        "use_existing_packs": {
+          "type": "boolean"
+        },
+        "use_uploaded_materials": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true,
+      "description": "生成参考范围。用于控制候选素材生成时可参考的资料类型，不作为追溯信息保存。"
+    },
+    "generated_assets": {
+      "type": "array",
+      "description": "Harness Agent 已经根据 Skill 形成的候选行业知识素材。工具只负责校验、归一化和保存；没有有效素材时才生成最小兜底草稿。",
+      "items": {
+        "type": "object",
+        "required": [
+          "asset_type",
+          "title"
+        ],
+        "properties": {
+          "asset_key": {
+            "type": "string"
+          },
+          "asset_type": {
+            "type": "string",
+            "enum": [
+              "object",
+              "attribute",
+              "relation",
+              "term",
+              "rule",
+              "flow",
+              "metric",
+              "code_set",
+              "quality_constraint",
+              "scenario"
+            ],
+            "description": "object=对象；attribute=属性；relation=关系；term=问数术语；rule=问数规则；flow=流程；metric=指标；code_set=码表；quality_constraint=质量约束；scenario=场景"
+          },
+          "title": {
+            "type": "string"
+          },
+          "canonical_name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "pack_key": {
+      "type": "string",
+      "description": "可选素材包标识；不传时由行业、场景自动生成。"
+    }
+  },
+  "additionalProperties": true
+}

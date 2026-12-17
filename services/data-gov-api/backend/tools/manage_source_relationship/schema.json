@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "required": ["project_id", "op"],
+  "properties": {
+    "op": {"type": "string", "enum": ["save", "delete", "update"], "description": "save=保存已核验源关系；delete=删除；update=修改说明或端点"},
+    "project_id": {"type": "integer"},
+    "relationships": {
+      "type": "array", "minItems": 1, "maxItems": 500,
+      "description": "save 操作的关系端点数组",
+      "items": {
+        "type": "object", "required": ["source", "target"],
+        "properties": {
+          "source": {"$ref": "#/$defs/sourceEndpoint"},
+          "target": {"$ref": "#/$defs/sourceEndpoint"},
+          "semantic_reason": {"type": "string", "description": "update 或 save 时可选的关系语义说明"},
+          "new_source": {"$ref": "#/$defs/sourceEndpoint", "description": "update 时的新源端点"},
+          "new_target": {"$ref": "#/$defs/sourceEndpoint", "description": "update 时的新目标端点"}
+        }
+      }
+    },
+    "source": {"$ref": "#/$defs/sourceEndpoint", "description": "delete 或 update 的源端点"},
+    "target": {"$ref": "#/$defs/sourceEndpoint", "description": "delete 或 update 的目标端点"},
+    "semantic_reason": {"type": "string", "description": "update 时的新语义说明"}
+  },
+  "$defs": {
+    "sourceEndpoint": {
+      "type": "object", "required": ["datasource_id", "table_name", "field_name"],
+      "properties": {
+        "datasource_id": {"type": "integer"},
+        "table_name": {"type": "string", "minLength": 1},
+        "field_name": {"type": "string", "minLength": 1}
+      }
+    }
+  },
+  "additionalProperties": false
+}

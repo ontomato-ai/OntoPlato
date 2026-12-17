@@ -1,3 +1,4 @@
+import ctypes
 import errno
 import json
 import os
@@ -7,13 +8,28 @@ import subprocess
 import time
 from urllib.request import urlopen
 
+PR_GET_NO_NEW_PRIVS = 39
+
+
+def check_no_new_privs():
+    # Older kernels enforce no_new_privs without reporting it in /proc/self/status.
+    prctl = ctypes.CDLL(None, use_errno=True).prctl
+    prctl.argtypes = [ctypes.c_int] + [ctypes.c_ulong] * 4
+    result = prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0)
+    if result == -1:
+        err = ctypes.get_errno()
+        raise OSError(err, f"prctl(PR_GET_NO_NEW_PRIVS) failed on kernel {os.uname().release}: {os.strerror(err)}")
+    if result != 1:
+        raise AssertionError(f"no-new-privileges not applied on kernel {os.uname().release}")
+
+
 uid, gateway, callback, *denied = os.environ["PROBE"].split()
 print("probe: Docker capability/seccomp", flush=True)
 status = dict(line.split(":", 1) for line in Path("/proc/self/status").read_text().splitlines())
 assert os.getuid() == os.geteuid() == int(uid)
 assert os.getgid() == os.getegid() == int(uid)
 assert int(status["CapEff"], 16) == 0
-assert status["NoNewPrivs"].strip() == "1"
+check_no_new_privs()
 print("identity: uid/gid dropped, CapEff=0, NoNewPrivs=1", flush=True)
 
 
@@ -28,8 +44,12 @@ def readonly(file):
 
 print("probe: mounts", flush=True)
 assert Path("/skills/selected/SKILL.md").read_text() == "selected"
-for file in ["/skills/selected/SKILL.md", "/etc/passwd", "/usr/local/lib/ontomato-sandbox/probe.py"]:
+assert Path("/usr/local/lib/ontoplato-engines").is_dir()
+for file in ["/skills/selected/SKILL.md", "/etc/passwd", "/usr/local/lib/ontomato-sandbox/probe.py", "/usr/local/lib/ontoplato-engines/probe-write"]:
     readonly(file)
+if site_engine_file := os.environ.get("PREFLIGHT_SITE_ENGINE_FILE"):
+    assert Path(site_engine_file).read_text() == "site-engine", site_engine_file
+    readonly(site_engine_file)
 for file in ["/workspace/outputs/probe", "/workspace/home/probe", "/workspace/tmp/probe",
              "/workspace/work/probe", "/native/probe"]:
     Path(file).write_text("writable")

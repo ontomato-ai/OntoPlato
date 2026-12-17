@@ -11,7 +11,7 @@ import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { ownerEnvelopeSchema, ownerWriteFailure } from "../product-panels/data-query-operations";
 import type { OwnerReadResult } from "../platform-ontology/owners";
-import { listPolicyEntriesWithAccess, policyFormEntryFacts, readPolicyListEntryGaps } from "./policy-access";
+import { entryDependenciesSchema, listPolicyEntriesWithAccess, policyFormEntryFacts, readPolicyListEntryGaps } from "./policy-access";
 
 /*
  * The governance owner access that panel operations still need outside the registered reads: policy-form entry usage
@@ -44,13 +44,27 @@ function governanceOwner(viewer: AssistantCredentials) {
   };
 }
 
-const policyFormFacts = z.object({ form: panelFormDescriptionSchema, entryRoots: z.unknown().optional() });
+const policyFormFacts = z.object({
+  form: panelFormDescriptionSchema,
+  entryRoots: z.unknown().optional(),
+  entryDependencies: entryDependenciesSchema.optional(),
+}).refine(
+  data => (data.entryRoots === undefined) === (data.entryDependencies === undefined),
+  "entryRoots and entryDependencies must be returned together from the same snapshot",
+);
+const grantVocabularySchema = z.array(z.object({
+  kinds: z.array(z.object({ kind: z.string(), label: z.string() })),
+}));
 
-export async function presentPolicyForm(payload: unknown, domainId: string, locale?: string) {
-  const { form, entryRoots } = policyFormFacts.parse(payload);
-  if (entryRoots === undefined) return form;
-  const { entryUsage, entryAccess } = await policyFormEntryFacts(domainId, entryRoots, locale);
+export async function presentPolicyForm(payload: unknown, locale?: string) {
+  const { form, entryRoots, entryDependencies } = policyFormFacts.parse(payload);
+  if (entryRoots === undefined || entryDependencies === undefined) return form;
   const { objectCatalog } = policyConfigurationValuesSchema.required({ objectCatalog: true }).parse(form.values);
+  const grantVocabulary = grantVocabularySchema.parse(form.values.grantVocabulary);
+  const { entryUsage, entryAccess } = policyFormEntryFacts(entryRoots, entryDependencies, objectCatalog, locale);
+  const kindLabels = new Map(
+    grantVocabulary.flatMap(tab => tab.kinds.map(item => [item.kind, item.label] as const)),
+  );
   const catalog = new Map(objectCatalog.map(object => [JSON.stringify([object.kind, object.id]), object]));
   type EntryTreeApplication = Omit<PolicyEntryTree["applications"][number], "entries"> & { entries: unknown[] };
   const applications = new Map<string, EntryTreeApplication>();
@@ -66,7 +80,7 @@ export async function presentPolicyForm(payload: unknown, domainId: string, loca
         const missing = object.missingTarget && {
           layer: ["PANEL", "PROJECTION", "COMPONENT"].includes(object.kind) ? "PRODUCT" : "CAPABILITY",
           kind: object.kind,
-          kindLabel: object.kind,
+          kindLabel: kindLabels.get(object.kind),
           id: object.id,
           label: object.label,
           builtin: isBuiltinProductId(object.id) || object.id.startsWith("preset:"),

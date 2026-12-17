@@ -29,7 +29,7 @@
       "zh-CN": "常用应用、智能体与我的仪表盘",
       "ja": "よく使うアプリ、エージェント、マイダッシュボード",
       "ar": "تطبيقاتك ووكلاؤك ولوحات معلوماتك",
-      "zh-TW": "常用應用、智能體與我的儀表板",
+      "zh-TW": "常用應用、智慧體與我的儀表板",
       "fr": "Vos applications, agents et tableaux de bord",
       "de": "Ihre Anwendungen, Agenten und Dashboards",
       "it": "Le tue applicazioni, agenti e dashboard"
@@ -60,7 +60,13 @@
         },
         "descriptions": {
           "en": "Your apps, agents, dashboards, tasks and recent work",
-          "zh-CN": "常用应用、智能体、仪表盘、任务与最近访问"
+          "zh-CN": "常用应用、智能体、仪表盘、任务与最近访问",
+          "zh-TW": "常用應用、智慧體、儀表板、任務與最近存取",
+          "ja": "よく使うアプリ、エージェント、ダッシュボード、タスク、最近の作業",
+          "ar": "تطبيقاتك ووكلاؤك ولوحات المعلومات والمهام والأعمال الأخيرة",
+          "fr": "Vos applications, agents, tableaux de bord, tâches et travaux récents",
+          "de": "Ihre Anwendungen, Agenten, Dashboards, Aufgaben und letzten Aktivitäten",
+          "it": "Le tue applicazioni, agenti, dashboard, attività e lavori recenti"
         }
       },
       {

@@ -227,6 +227,7 @@ export const panelOptionSchema = z.object({
   label: z.string(),
   description: z.string().optional(),
   unavailable: z.object({ reason: z.string().min(1) }).strict().optional(),
+  locked: z.object({ reason: z.string().min(1) }).strict().optional(),
 }).strict();
 
 export type PanelOption = z.infer<typeof panelOptionSchema>;

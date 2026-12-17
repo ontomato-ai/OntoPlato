@@ -54,7 +54,7 @@ class UnifiedQueryEntryContractTest {
       JSONObject.of("truncated", true, "rowLimit", 2, "truncationHint", "More rows are available");
   private static final List<Map<String, Object>> DEFINITIONS = List.of(
       JSONObject.of("className", EMPLOYEE, "attrs", JSONArray.of(
-          attr("salary", "double"), attr("department", "string"), attr("email", "string"))),
+          attr("salary", "double"), attr("department", "string"), attr("email", "string"), attr("files", "vector"))),
       JSONObject.of("className", "/Secret", "attrs", JSONArray.of(attr("salary", "double"))));
 
   @TempDir Path scratch;
@@ -217,12 +217,12 @@ class UnifiedQueryEntryContractTest {
   }
 
   @Test
-  void readGrantOnlyAdmitsQueryAndDistinctAndCannotDelegate() throws Exception {
+  void readGrantAdmitsOnlyReadOperationsAndCannotDelegate() throws Exception {
     long expiry = System.currentTimeMillis() + 60_000;
     var authority = PythonAuthority.read(USER, DOMAIN);
     String token = grants.issueExecution(authority, "read-run", expiry);
     var claim = grants.verifyRequest(token, "read-run", "POST", QUERY);
-    assertEquals(Set.of("DATA_QUERY", "DATA_DISTINCT"), Set.copyOf(claim.getList("operations", String.class)));
+    assertEquals(Set.of("DATA_QUERY", "DATA_DISTINCT", "DATA_VECTOR_READ"), Set.copyOf(claim.getList("operations", String.class)));
     grants.verifyRequest(token, "read-run", "POST", "/ontology/query/distinct-values");
     for (String path : List.of("/writeFunctionOperation/insert", "/writeFunctionOperation/update",
         "/ontology/query/metrics/execute", "/ontology/query/knowledge/search", "/writeFunctionOperation/query")) {
@@ -329,6 +329,87 @@ class UnifiedQueryEntryContractTest {
     String docs = PythonHelperDocs.markdown();
     assertTrue(docs.contains("def query(dsl):"));
     assertFalse(docs.contains("execute_dsl"));
+  }
+
+  @Test
+  void vectorAttachmentUsesOnlyExecutionAuthorityAndRequiresVisibleRowAndDetail() throws Exception {
+    var endpoint = "/internal/ontology/query/vector-attachment";
+    var body = JSONObject.of("className", EMPLOYEE, "attrName", "files", "objectId", "E1", "fileId", "b.xls");
+    long expires = System.currentTimeMillis() + 60000;
+    http.perform(post(endpoint).contentType("application/json").content(body.toJSONString()))
+        .andExpect(status().isUnauthorized());
+    http.perform(post(endpoint).header("tk", "browser-login").contentType("application/json").content(body.toJSONString()))
+        .andExpect(status().isUnauthorized());
+    String exploration = grants.issueExecution(PythonAuthority.exploration(USER, DOMAIN), "explore", expires);
+    http.perform(post(endpoint).header("tk", exploration).header("X-Ontomato-Run-Id", "explore")
+        .contentType("application/json").content(body.toJSONString())).andExpect(status().isForbidden());
+    String runId = UUID.randomUUID().toString();
+    String token = grants.issueExecution(PythonAuthority.read(USER, DOMAIN), runId, expires);
+    var read = post(endpoint).header("tk", token).header("X-Ontomato-Run-Id", runId).contentType("application/json");
+    permission.getFieldPermissionByClassName(EMPLOYEE).getGroupableColumns().add("files");
+    http.perform(read.content(body.toJSONString())).andExpect(status().isForbidden());
+    permission.getFieldPermissionByClassName(EMPLOYEE).getVisibleFields().add("files");
+    for (String invalid : List.of("", "elsewhere/b.xls", "https://example.org/b.xls", "../b.xls")) {
+      body.put("fileId", invalid);
+      http.perform(read.content(body.toJSONString())).andExpect(status().isBadRequest());
+    }
+    body.put("fileId", "b.xls");
+    var vectors = mock(VectorResourceService.class);
+    ReflectionTestUtils.setField(ontology, "vectorResources", vectors);
+    when(adapter.executeDsl(anyString(), isNull(), any(), anyList())).thenReturn("[{\"answer\":[]}]");
+    http.perform(read.content(body.toJSONString())).andExpect(status().isNotFound());
+    verifyNoInteractions(vectors);
+    when(adapter.executeDsl(anyString(), isNull(), any(), anyList())).thenAnswer(call -> {
+      String dsl = call.getArgument(0);
+      assertTrue(dsl.contains("sales") && dsl.contains("E1"), dsl);
+      return "[{\"answer\":[{\"present\":[{\"path\":\"vector-_Employee-files-domain/b.xls\"}]}]}]";
+    });
+    byte[] bytes = {0, -1, 10, 33};
+    var file = Files.write(scratch.resolve("binary"), bytes);
+    when(vectors.readAttachment(eq(DOMAIN), isNull(), eq(EMPLOYEE), eq("files"), eq("E1"), eq("b.xls"),
+        any())).thenReturn(file.toFile());
+    tracker.begin(runId);
+    var result = http.perform(read.content(body.toJSONString())).andExpect(status().isOk()).andReturn().getResponse();
+    assertEquals("4", result.getHeader("X-Ontomato-File-Bytes"));
+    assertArrayEquals(bytes, result.getContentAsByteArray());
+    assertTrue(tracker.finish(runId).get(0).sourceAnalysis().toJSONString().contains("files"));
+  }
+
+  @Test
+  void pythonReadsBinaryAndRefusesOversizeBeforeReading() throws Exception {
+    Files.writeString(scratch.resolve("query_runtime.py"), helper());
+    Files.writeString(scratch.resolve("requests.py"), "");
+    Files.writeString(scratch.resolve("attachment.py"), """
+        import resource
+        import query_runtime as helper
+        from unittest.mock import MagicMock, patch
+        with patch("sys.platform", "linux"), patch.object(resource, "getrlimit", return_value=(8196, 8196)), \
+                patch("pathlib.Path.read_text", return_value="2 1 0"), patch("os.sysconf", return_value=4096):
+            assert helper._remaining_address_space() == 4
+        helper._remaining_address_space = lambda: 4
+        response = MagicMock(status_code=200, headers={"X-Ontomato-File-Bytes": "5"})
+        response.__enter__.return_value = response
+        helper.requests.post = MagicMock(return_value=response)
+        args = ("Document", "files", "D1", "b.xls")
+        try:
+            helper.readVectorFile(*args)
+            raise AssertionError("oversize")
+        except helper.VectorFileTooLarge:
+            response.iter_content.assert_not_called()
+        response.headers["X-Ontomato-File-Bytes"] = "4"
+        response.iter_content.return_value = iter([bytes([0, 255]), bytes([10, 33])])
+        assert helper.readVectorFile(*args) == bytes([0, 255, 10, 33])
+        response.raw.read.assert_not_called()
+        req = helper.requests.post.call_args
+        assert req.args[0] == "http://ontology/internal/ontology/query/vector-attachment"
+        assert req.kwargs["stream"] and not req.kwargs["allow_redirects"]
+        assert req.kwargs["headers"]["tk"] == "execution"
+        assert req.kwargs["json"]["fileId"] == "b.xls"
+        """);
+    assertEquals(0, runPython(scratch, "attachment.py", Map.of(
+        "ONTOMATO_ONTOLOGY_URL", "http://ontology", "ONTOMATO_TK", "execution")), Files.readString(scratch.resolve("stderr")));
+    assertEquals("这份原件超出本次执行可容纳的大小。", io.ontomato.dataengine.util.ErrorText.pythonError(
+        "query_runtime.VectorFileTooLarge: private text", null, null, List.of("main.py"), "zh-CN"));
   }
 
   private void stubSalaries(boolean truncated) throws Exception {

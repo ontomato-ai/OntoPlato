@@ -48,12 +48,19 @@ class ModelConfigurationMigrationTest {
         when(runtime.json(eq("d"),anyString(),eq("/v1/models/options"),eq("GET"),isNull(),isNull()))
             .thenReturn(JSONObject.of("embeddingModel","embed"));
         String original = "{\"modelId\":\"main\",\"reasoningLevel\":\"low\"}";
+        String explainId = OntologyGenerationService.agentId("explain");
         when(jdbc.queryForList(startsWith("SELECT agent_id,model_selection"), eq("d")))
-            .thenReturn(List.of(Map.of("agent_id", OntologyAgentStore.RETRIEVER, "model_selection", original)));
+            .thenReturn(List.of(
+                Map.of("agent_id", explainId, "model_selection", original),
+                Map.of("agent_id", OntologyAgentStore.RETRIEVER, "model_selection", original)));
         migration.migrateDomain("d");
         var updated = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(startsWith("UPDATE ontology_agent_settings"), updated.capture(), eq("d"), eq(OntologyAgentStore.RETRIEVER), eq(original));
+        verify(jdbc).update(startsWith("UPDATE ontology_agent_settings"), updated.capture(), eq("d"), eq(explainId), eq(original));
         assertEquals(JSONObject.of("modelId", "gateway/chat", "reasoningLevel", "low"), JSONObject.parseObject(updated.getValue()));
+        var movedRetriever = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(startsWith("UPDATE governed_product_object"), movedRetriever.capture(), eq("d"), eq(OntologyAgentStore.RETRIEVER));
+        assertEquals(JSONObject.of("modelId", "gateway/chat", "reasoningLevel", "low"), JSONObject.parseObject(movedRetriever.getValue()));
+        verify(jdbc).update(startsWith("DELETE FROM ontology_agent_settings"), eq("d"), eq(OntologyAgentStore.RETRIEVER), eq(original));
         var input = org.mockito.ArgumentCaptor.forClass(Object.class);
         verify(runtime,atLeastOnce()).json(eq("d"),anyString(),eq("/v1/models/import-embedding"),eq("POST"),input.capture(),isNull());
         assertEquals(45000,((JSONObject)input.getValue()).getLongValue("timeoutMs"));

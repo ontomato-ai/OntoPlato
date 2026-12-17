@@ -6,7 +6,7 @@ import { AgentMailboxWorker } from "../src/agent-mailbox-worker.js";
 import { WaitWorker } from "../src/wait-worker.js";
 import { Engine } from "../src/engine.js";
 import { createApp } from "../src/server.js";
-import type { AgentTaskInspection, CallerCoordinate, RunCredentialCoordinate } from "../src/provider.js";
+import { PlatformHttpError, type AgentTaskInspection, type CallerCoordinate, type RunCredentialCoordinate } from "../src/provider.js";
 import type {
   CapabilityDescription,
   DomainSubject,
@@ -812,6 +812,193 @@ describe("v2 workflow API end-to-end combinations", () => {
       "staff01", "approve");
     expect(run.status).toBe("completed");
   });
+
+  it("times out an unhandled WorkItem, closes it, and follows the timed_out edge", async () => {
+    const harness = await runtimeHarness({
+      "wf-timeout": workflow([
+        {
+          ...task("offer", "human", "action:offer", actor({
+            expansion: { kind: "none" },
+            multiplicity: "single",
+            eligible: { kind: "principal", id: "staff01" },
+            dispatch: "preset",
+            timing: "onEnter",
+          })),
+          timeout: { afterSeconds: 0.02 },
+        },
+        task("fallback", "human", "action:fallback", actor({
+          expansion: { kind: "none" },
+          multiplicity: "single",
+          eligible: { kind: "principal", id: "staff02" },
+          dispatch: "preset",
+          timing: "onEnter",
+        })),
+      ], [
+        transition("offer", "fallback", "timed_out"),
+      ]),
+    });
+
+    let run = await harness.start("wf-timeout", { requester: "staff01" });
+    const offer = run.workItems.find((item) => item.nodeId === "offer")!;
+    expect(offer.status).toBe("assigned");
+    expect(Date.parse(offer.expiresAt ?? "")).toBeGreaterThan(Date.now());
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await harness.drainWait();
+    run = await harness.get(run.id);
+
+    const expired = run.workItems.find((item) => item.id === offer.id)!;
+    expect(expired.status).toBe("timed_out");
+    expect(expired.output).toMatchObject({ outcome: "timed_out" });
+    expect(expired.completedAt).not.toBeNull();
+    expect(run.nodes.find((node) => node.nodeId === "offer")).toMatchObject({
+      status: "completed",
+      outcome: "timed_out",
+    });
+    expect(run.transitions).toContainEqual(expect.objectContaining({
+      fromNodeId: "offer",
+      toNodeId: "fallback",
+      outcome: "timed_out",
+      status: "active",
+    }));
+    expect(run.workItems.find((item) => item.nodeId === "fallback")).toMatchObject({
+      status: "assigned",
+      actor: "staff02",
+    });
+    expect(harness.executed.some((entry) => entry.ref === "action:offer")).toBe(false);
+
+    await expect(
+      harness.decide(run.id, offer.id, "staff01", "approve"),
+    ).rejects.toThrow(/Work item is timed_out/);
+
+    run = await harness.decide(
+      run.id,
+      run.workItems.find((item) => item.nodeId === "fallback")!.id,
+      "staff02",
+      "approve",
+    );
+    expect(run.status).toBe("completed");
+  });
+
+  it("does not time out a WorkItem that was submitted before its deadline", async () => {
+    const harness = await runtimeHarness({
+      "wf-timeout-raced": workflow([
+        {
+          ...task("offer", "human", "action:offer", actor({
+            expansion: { kind: "none" },
+            multiplicity: "single",
+            eligible: { kind: "principal", id: "staff01" },
+            dispatch: "preset",
+            timing: "onEnter",
+          })),
+          timeout: { afterSeconds: 0.02 },
+        },
+      ], [{
+        from: "offer",
+        to: "offer",
+        outcome: "timed_out",
+        priority: 0,
+        isDefault: false,
+      }]),
+    });
+
+    let run = await harness.start("wf-timeout-raced", { requester: "staff01" });
+    const offer = run.workItems.find((item) => item.nodeId === "offer")!;
+    run = await harness.decide(run.id, offer.id, "staff01", "approve");
+    expect(run.workItems.find((item) => item.id === offer.id)?.status).toBe("completed");
+    expect(run.status).toBe("completed");
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await harness.drainWait();
+    run = await harness.get(run.id);
+    expect(run.workItems.find((item) => item.id === offer.id)?.status).toBe("completed");
+  });
+
+  it("advances domain_member, principal, and role nodes via unified service stepCandidates without directory permission", async () => {
+    const harness = await runtimeHarness({
+      "wf-unified": workflow([
+        task("submit", "human", "action:submit", actor({
+          expansion: { kind: "none" },
+          multiplicity: "single",
+          eligible: { kind: "role", roleCode: "domain_member" },
+          dispatch: "claim",
+          timing: "onClaim",
+        })),
+        task("direct-review", "human", "action:direct", actor({
+          expansion: { kind: "none" },
+          multiplicity: "single",
+          eligible: { kind: "principal", id: "user-id-legal01" },
+          dispatch: "preset",
+          timing: "onRunCreate",
+        })),
+        task("final-approve", "human", "action:approve", actor({
+          expansion: { kind: "none" },
+          multiplicity: "single",
+          eligible: { kind: "role", roleCode: "FINANCE" },
+          dispatch: "claim",
+          timing: "onClaim",
+        })),
+      ]),
+    });
+
+    let run = await harness.start("wf-unified", { requester: "staff01", credential: "staff01" });
+    expect(run.status).toBe("waiting");
+    const submitItem = run.workItems.find((item) => item.nodeId === "submit");
+    expect(submitItem?.status).toBe("available");
+
+    run = await harness.decide(run.id, submitItem!.id, "staff02", "approve");
+    expect(run.status).toBe("waiting");
+    const directItem = run.workItems.find((item) => item.nodeId === "direct-review");
+    expect(directItem).toMatchObject({ status: "assigned", actor: "legal01" });
+
+    run = await harness.decide(run.id, directItem!.id, "legal01", "approve");
+    expect(run.status).toBe("waiting");
+    const finalItem = run.workItems.find((item) => item.nodeId === "final-approve");
+    expect(finalItem?.status).toBe("available");
+
+    run = await harness.decide(run.id, finalItem!.id, "finance01", "approve");
+    expect(run.status).toBe("completed");
+  });
+
+  it("fails clearly instead of falling back to requester when a declared principal is absent", async () => {
+    const harness = await runtimeHarness({
+      "wf-missing-principal": workflow([
+        task("direct-review", "human", "action:direct", actor({
+          expansion: { kind: "none" },
+          multiplicity: "single",
+          eligible: { kind: "principal", id: "missing-user" },
+          dispatch: "preset",
+          timing: "onRunCreate",
+        })),
+      ]),
+    });
+
+    const run = await harness.start("wf-missing-principal", { requester: "staff01", credential: "staff01" });
+    expect(run.status).toBe("failed");
+    expect(run.nodes[0]?.error).toMatch(/missing-user.*not an active member/i);
+  });
+
+  it("canonicalizes UUID work-item assignment to loginCode so the assignee can decide", async () => {
+    const harness = await runtimeHarness({
+      "wf-assign-uuid": workflow([
+        task("legal-review", "human", "action:legal", actor({
+          expansion: { kind: "none" },
+          multiplicity: "single",
+          eligible: { kind: "role", roleCode: "LEGAL" },
+          dispatch: "claim",
+          timing: "onClaim",
+        })),
+      ]),
+    });
+
+    let run = await harness.start("wf-assign-uuid", { requester: "staff01", credential: "staff01" });
+    const itemId = run.workItems[0]!.id;
+    run = await harness.assign(run.id, itemId, "user-id-legal01", "staff01");
+    expect(run.workItems[0]?.actor).toBe("legal01");
+
+    run = await harness.decide(run.id, itemId, "legal01", "approve");
+    expect(run.status).toBe("completed");
+  });
 });
 
 type StartInput = {
@@ -826,17 +1013,17 @@ type StartInput = {
 
 async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
   const subjects: DomainSubject[] = [
-    { id: "staff01", loginCode: "staff01", displayName: "Staff 1", roleIds: ["role-staff"] },
-    { id: "staff02", loginCode: "staff02", displayName: "Staff 2", roleIds: ["role-staff"] },
-    { id: "hr01", loginCode: "hr01", displayName: "HR 1", roleIds: ["role-hr"] },
-    { id: "leader01", loginCode: "leader01", displayName: "Leader", roleIds: ["role-leader"] },
-    { id: "legal01", loginCode: "legal01", displayName: "Legal", roleIds: ["role-legal"] },
-    { id: "finance01", loginCode: "finance01", displayName: "Finance", roleIds: ["role-finance"] },
-    { id: "director01", loginCode: "director01", displayName: "Director 1", roleIds: ["role-director"] },
-    { id: "director02", loginCode: "director02", displayName: "Director 2", roleIds: ["role-director"] },
-    { id: "director03", loginCode: "director03", displayName: "Director 3", roleIds: ["role-director"] },
-    { id: "oncall01", loginCode: "oncall01", displayName: "On-call 1", roleIds: ["role-on-call"] },
-    { id: "oncall02", loginCode: "oncall02", displayName: "On-call 2", roleIds: ["role-on-call"] },
+    { id: "staff01", loginCode: "staff01", displayName: "Staff 1", roleIds: ["role-staff", "role-domain-member"] },
+    { id: "staff02", loginCode: "staff02", displayName: "Staff 2", roleIds: ["role-staff", "role-domain-member"] },
+    { id: "hr01", loginCode: "hr01", displayName: "HR 1", roleIds: ["role-hr", "role-domain-member"] },
+    { id: "leader01", loginCode: "leader01", displayName: "Leader", roleIds: ["role-leader", "role-domain-member"] },
+    { id: "user-id-legal01", loginCode: "legal01", displayName: "Legal", roleIds: ["role-legal", "role-domain-member"] },
+    { id: "finance01", loginCode: "finance01", displayName: "Finance", roleIds: ["role-finance", "role-domain-member"] },
+    { id: "director01", loginCode: "director01", displayName: "Director 1", roleIds: ["role-director", "role-domain-member"] },
+    { id: "director02", loginCode: "director02", displayName: "Director 2", roleIds: ["role-director", "role-domain-member"] },
+    { id: "director03", loginCode: "director03", displayName: "Director 3", roleIds: ["role-director", "role-domain-member"] },
+    { id: "oncall01", loginCode: "oncall01", displayName: "On-call 1", roleIds: ["role-on-call", "role-domain-member"] },
+    { id: "oncall02", loginCode: "oncall02", displayName: "On-call 2", roleIds: ["role-on-call", "role-domain-member"] },
   ];
   const roleMap = new Map([
     ["STAFF", new Set(["role-staff"])],
@@ -846,6 +1033,7 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     ["FINANCE", new Set(["role-finance"])],
     ["DIRECTOR", new Set(["role-director"])],
     ["ON_CALL", new Set(["role-on-call"])],
+    ["DOMAIN_MEMBER", new Set(["role-domain-member"])],
   ]);
   const directory = {
     subjects,
@@ -899,19 +1087,9 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
         employeeId: input.employeeId ?? null,
       };
     },
-    async actorCandidates(expression: string | null) {
-      if (!expression || expression === "role:any") return subjects;
-      if (expression.startsWith("role:")) {
-        const ids = roleMap.get(expression.slice("role:".length).toUpperCase());
-        return ids ? subjects.filter((subject) => subject.roleIds.some((id) => ids.has(id))) : [];
-      }
-      const value = expression.replace(/^principal:/, "").toLowerCase();
-      return subjects.filter(
-        (subject) => subject.loginCode.toLowerCase() === value || subject.id.toLowerCase() === value,
-      );
-    },
-    async subjects() {
-      return subjects;
+    async authorizeStart() {},
+    async subjects(): Promise<DomainSubject[]> {
+      throw new PlatformHttpError(403, "Workflow execution must not read the member directory");
     },
     async resolveRuleActor() {
       return { principal: "leader01", reason: "fixture rule" };
@@ -989,12 +1167,68 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     async canReassign() {
       return { allowed: true, reason: null };
     },
-    async stepCandidates(workflowId: string, version: number, stepNo: number) {
-      const eligible = workflows[workflowId]?.definition?.nodes[stepNo - 1]?.actor?.eligible;
-      const roleCode = eligible?.kind === "role" ? eligible.roleCode : null;
+    async stepCandidates(workflowId: string, version: number, step: number | string) {
+      const nodes = workflows[workflowId]?.definition?.nodes ?? [];
+      const index = typeof step === "number"
+        ? step - 1
+        : nodes.findIndex((candidate) => candidate.id === step);
+      const node = index >= 0 ? nodes[index] : undefined;
+      const eligible = node?.actor?.eligible;
+      if (eligible?.kind === "role") {
+        const ids = roleMap.get(eligible.roleCode.toUpperCase());
+        const matched = ids ? subjects.filter((subject) => subject.roleIds.some((id) => ids.has(id))) : [];
+        return {
+          workflowId,
+          version,
+          stepNo: index + 1,
+          nodeId: node?.id ?? null,
+          eligibleKind: "role",
+          roleCode: eligible.roleCode,
+          principal: null,
+          degraded: false,
+          candidates: matched,
+        };
+      }
+      if (eligible?.kind === "principal") {
+        const expected = eligible.id.toLowerCase();
+        const matched = subjects.filter(
+          (subject) => subject.id.toLowerCase() === expected || subject.loginCode.toLowerCase() === expected,
+        );
+        return {
+          workflowId,
+          version,
+          stepNo: index + 1,
+          nodeId: node?.id ?? null,
+          eligibleKind: "principal",
+          roleCode: null,
+          principal: eligible.id,
+          degraded: false,
+          candidates: matched,
+        };
+      }
+      if (eligible?.kind === "any") {
+        return {
+          workflowId,
+          version,
+          stepNo: index + 1,
+          nodeId: node?.id ?? null,
+          eligibleKind: "any",
+          roleCode: null,
+          principal: null,
+          degraded: false,
+          candidates: subjects,
+        };
+      }
       return {
-        workflowId, version, stepNo, roleCode, degraded: false,
-        candidates: roleCode ? await provider.actorCandidates(`role:${roleCode}`) : [],
+        workflowId,
+        version,
+        stepNo: index >= 0 ? index + 1 : 0,
+        nodeId: node?.id ?? null,
+        eligibleKind: eligible?.kind ?? "none",
+        roleCode: null,
+        principal: null,
+        degraded: false,
+        candidates: [],
       };
     },
     async runCredential(coordinate: RunCredentialCoordinate) {

@@ -208,6 +208,21 @@
           "kind": "object",
           "objectType": "platform:ProductProjection"
         }
+      },
+      "modelLayer": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "preferredModelLayer": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "business",
+        "personal": true
       }
     },
     "members": {
@@ -239,6 +254,9 @@
           },
           "neighborFilter": {
             "state": "neighborFilter"
+          },
+          "modelLayer": {
+            "state": "modelLayer"
           }
         },
         "outputs": {
@@ -276,6 +294,11 @@
           "selected": {
             "state": "graphSearchClass"
           }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
+          }
         }
       },
       "graphSearchResults": {
@@ -300,6 +323,9 @@
               "member": "instanceGraph",
               "name": "graphVersion"
             }
+          },
+          "modelLayer": {
+            "state": "modelLayer"
           }
         }
       },
@@ -349,6 +375,11 @@
           "selected": {
             "state": "selectedClass"
           }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
+          }
         }
       },
       "classCatalogProbe": {
@@ -364,6 +395,11 @@
         "outputs": {
           "selected": {
             "state": "selectedClass"
+          }
+        },
+        "inputs": {
+          "modelLayer": {
+            "state": "modelLayer"
           }
         }
       },
@@ -494,6 +530,17 @@
             "state": "businessClass"
           }
         }
+      },
+      "selectedClassType": {
+        "target": {
+          "projectionId": "builtin-product-db-instance-type"
+        },
+        "inputs": {
+          "className": {
+            "state": "selectedClass",
+            "field": "primaryKey"
+          }
+        }
       }
     }
   },
@@ -581,7 +628,11 @@
         "db.directionOutgoing": "Outgoing",
         "db.directionIncoming": "Incoming",
         "db.fitAfterExpand": "Fit view after expanding",
-        "db.applyNeighborFilter": "Apply filter"
+        "db.applyNeighborFilter": "Apply filter",
+        "db.modelLayer.label": "Object scope",
+        "db.modelLayer.business": "Business objects",
+        "db.modelLayer.knowledge": "Knowledge objects",
+        "db.modelLayer.all": "All"
       },
       "zh-CN": {
         "panel.name": "对象浏览器",
@@ -665,7 +716,11 @@
         "db.directionOutgoing": "出向",
         "db.directionIncoming": "入向",
         "db.fitAfterExpand": "展开后自适应视图",
-        "db.applyNeighborFilter": "应用筛选"
+        "db.applyNeighborFilter": "应用筛选",
+        "db.modelLayer.label": "对象范围",
+        "db.modelLayer.business": "业务对象",
+        "db.modelLayer.knowledge": "知识对象",
+        "db.modelLayer.all": "全部"
       },
       "zh-TW": {
         "panel.name": "物件瀏覽器",
@@ -749,7 +804,11 @@
         "db.directionOutgoing": "出向",
         "db.directionIncoming": "入向",
         "db.fitAfterExpand": "展開後自適應檢視",
-        "db.applyNeighborFilter": "套用篩選"
+        "db.applyNeighborFilter": "套用篩選",
+        "db.modelLayer.label": "物件範圍",
+        "db.modelLayer.business": "業務物件",
+        "db.modelLayer.knowledge": "知識物件",
+        "db.modelLayer.all": "全部"
       },
       "ja": {
         "panel.name": "オブジェクトブラウザー",
@@ -833,7 +892,11 @@
         "db.directionOutgoing": "出力方向",
         "db.directionIncoming": "入力方向",
         "db.fitAfterExpand": "展開後にビューを自動調整",
-        "db.applyNeighborFilter": "フィルターを適用"
+        "db.applyNeighborFilter": "フィルターを適用",
+        "db.modelLayer.label": "オブジェクト範囲",
+        "db.modelLayer.business": "業務オブジェクト",
+        "db.modelLayer.knowledge": "知識オブジェクト",
+        "db.modelLayer.all": "すべて"
       },
       "de": {
         "panel.name": "Objektbrowser",
@@ -917,7 +980,11 @@
         "db.directionOutgoing": "Ausgehend",
         "db.directionIncoming": "Eingehend",
         "db.fitAfterExpand": "Ansicht nach Erweiterung anpassen",
-        "db.applyNeighborFilter": "Filter anwenden"
+        "db.applyNeighborFilter": "Filter anwenden",
+        "db.modelLayer.label": "Objektbereich",
+        "db.modelLayer.business": "Geschäftsobjekte",
+        "db.modelLayer.knowledge": "Wissensobjekte",
+        "db.modelLayer.all": "Alle"
       },
       "fr": {
         "panel.name": "Explorateur d'objets",
@@ -1001,7 +1068,11 @@
         "db.directionOutgoing": "Sortantes",
         "db.directionIncoming": "Entrantes",
         "db.fitAfterExpand": "Ajuster la vue après l'expansion",
-        "db.applyNeighborFilter": "Appliquer le filtre"
+        "db.applyNeighborFilter": "Appliquer le filtre",
+        "db.modelLayer.label": "Périmètre des objets",
+        "db.modelLayer.business": "Objets métier",
+        "db.modelLayer.knowledge": "Objets de connaissances",
+        "db.modelLayer.all": "Tous"
       },
       "it": {
         "panel.name": "Browser oggetti",
@@ -1085,7 +1156,11 @@
         "db.directionOutgoing": "In uscita",
         "db.directionIncoming": "In entrata",
         "db.fitAfterExpand": "Adatta vista dopo l'espansione",
-        "db.applyNeighborFilter": "Applica filtro"
+        "db.applyNeighborFilter": "Applica filtro",
+        "db.modelLayer.label": "Ambito oggetti",
+        "db.modelLayer.business": "Oggetti aziendali",
+        "db.modelLayer.knowledge": "Oggetti di conoscenza",
+        "db.modelLayer.all": "Tutti"
       },
       "ar": {
         "panel.name": "متصفح الكائنات",
@@ -1169,7 +1244,11 @@
         "db.directionOutgoing": "صادر",
         "db.directionIncoming": "وارد",
         "db.fitAfterExpand": "ملاءمة العرض بعد التوسيع",
-        "db.applyNeighborFilter": "تطبيق التصفية"
+        "db.applyNeighborFilter": "تطبيق التصفية",
+        "db.modelLayer.label": "نطاق الكائنات",
+        "db.modelLayer.business": "كائنات الأعمال",
+        "db.modelLayer.knowledge": "كائنات المعرفة",
+        "db.modelLayer.all": "الكل"
       }
     }
   }

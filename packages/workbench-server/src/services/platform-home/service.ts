@@ -4,12 +4,12 @@ import {
 } from "@ontomato/contracts/dashboard";
 import {
   homeDashboardCardsSchema,
+  homeFavoritesSchema,
   homePinnedObjectSchema,
   homePinnedObjectsSchema,
   homePinnedSessionsSchema,
   type FavoriteMoveDirection,
   type HomeApplicationOpened,
-  type HomeBuiltAppOrder,
   type HomeDashboardCards,
   type HomeDashboards,
   type HomeFavorites,
@@ -31,6 +31,10 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { HttpError } from "../../utils/errors";
 import { tForLocale as platformHomeOperationText } from "../../i18n";
 import { readCurrentPanel, requireCurrentProduct } from "../product-panels/current";
+import { config } from "../../config/application";
+import { backendGet, buildBackendHeaders } from "../../utils/backend-client";
+
+const RAIL_DEFAULTS_PATH = "/platform/rail-defaults";
 
 const favoriteKey = (item: Pick<HomeItemRef, "kind" | "id">) => `${item.kind}:${item.id}`;
 const pinnedObjectKey = (item: Pick<HomePinnedObject, "className" | "primaryKey">) =>
@@ -96,13 +100,23 @@ export async function removeHomeFavorite(owner: PlatformHomeOwner, item: HomeIte
   return { items };
 }
 
-export async function readHome(owner: PlatformHomeOwner): Promise<HomeState> {
-  const [preferences, recentApplications, recentConversations] = await Promise.all([
+/** The domain's rail defaults belong to the ontology service's domain configuration; the home only relays them. */
+async function readRailDefaults(credentials: AssistantCredentials): Promise<HomeItemRef[]> {
+  const response = await backendGet("platform-rail-defaults", `${config.dataQuery.baseUrl}${RAIL_DEFAULTS_PATH}`, {
+    headers: buildBackendHeaders(credentials.token, undefined, credentials.locale, credentials.apiKey),
+    retries: 1,
+  });
+  return homeFavoritesSchema.parse(JSON.parse(response.text).data).items;
+}
+
+export async function readHome(owner: PlatformHomeOwner, credentials: AssistantCredentials): Promise<HomeState> {
+  const [preferences, railDefaults, recentApplications, recentConversations] = await Promise.all([
     platformHomeStore.preferences(owner),
+    readRailDefaults(credentials),
     platformHomeStore.recentApplications(owner),
     assistantStore.recentConversations(owner),
   ]);
-  return { ...preferences, recentApplications, recentConversations };
+  return { ...preferences, railDefaults, recentApplications, recentConversations };
 }
 
 export async function saveFavorites(
@@ -118,14 +132,6 @@ export async function saveDashboards(
   ids: string[],
 ): Promise<HomeDashboards> {
   await platformHomeStore.saveDashboards(owner, ids);
-  return { ids };
-}
-
-export async function saveBuiltAppOrder(
-  owner: PlatformHomeOwner,
-  ids: string[],
-): Promise<HomeBuiltAppOrder> {
-  await platformHomeStore.saveBuiltAppOrder(owner, ids);
   return { ids };
 }
 
@@ -168,12 +174,7 @@ export async function addPinnedObject(
   const key = pinnedObjectKey(parsed);
   const existingIndex = current.findIndex((existing) => pinnedObjectKey(existing) === key);
   if (existingIndex >= 0) {
-    if (current[existingIndex]!.title === parsed.title) {
-      return { items: current };
-    }
-    const items = current.map((existing, index) => (index === existingIndex ? parsed : existing));
-    await platformHomeStore.savePinnedObjects(owner, items);
-    return { items };
+    return { items: current };
   }
   if (current.length >= 30) {
     throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.objectLimit"), "FAVORITE_LIMIT_REACHED");
@@ -232,7 +233,7 @@ export async function isFavoriteTarget(owner: PlatformHomeOwner, objectType: str
 
 export async function addFavoriteTarget(
   owner: PlatformHomeOwner,
-  target: { objectType: string; primaryKey: string; title?: string },
+  target: { objectType: string; primaryKey: string },
   locale?: string,
 ): Promise<void> {
   const { objectType, primaryKey } = target;
@@ -281,8 +282,7 @@ export async function addFavoriteTarget(
   if (objectType.startsWith("platform:")) {
     throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
   }
-  const title = target.title?.trim() || primaryKey;
-  await addPinnedObject(owner, { className: objectType, primaryKey, title: title.slice(0, 200) }, locale);
+  await addPinnedObject(owner, { className: objectType, primaryKey }, locale);
 }
 
 export async function removeFavoriteTarget(

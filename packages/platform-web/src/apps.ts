@@ -1,5 +1,5 @@
 import type { InjectionKey, Ref } from "vue";
-import { allowsStandalone, type CatalogApplication } from "@ontomato/contracts/platform-identity";
+import { allowsStandalone, type ApplicationRail, type CatalogApplication } from "@ontomato/contracts/platform-identity";
 import type { PlatformApp, PlatformBrand, PlatformPanelGroup, PlatformPanelPage, PlatformRailSection } from "@ontomato/platform-shell";
 import { externalLinkOf } from "./external-link";
 
@@ -15,10 +15,11 @@ export interface PlatformAppDeclaration {
   icon: string;
   built?: boolean;
   /**
-   * Which of the rail's three sections it sits in; the shell groups by it and draws a divider between sections. A
-   * declaration made outside this module may leave it out, which puts the application among the business ones.
+   * Where its rail row sits: the platform's navigation, only through defaults or favorites (`shortcuts`), the builders,
+   * ontology and operations, or settings. The catalog decides it (`railPlacement`); a declaration made outside this
+   * module may leave it out, which puts the application among the ontology and operations.
    */
-  rail?: PlatformRailSection;
+  rail?: ApplicationRail;
   /** The functional group the home's square files it under; the rail's section does not decide it. */
   category: CatalogApplication["category"];
   /** The application owns the addresses under this prefix. */
@@ -33,6 +34,8 @@ export interface PlatformAppDeclaration {
   singleEntry?: boolean;
   /** The address its rail row opens: the first page the account may open, or the entry the declaration names. */
   home?: string;
+  /** The address the catalog's `applicationOpenAddress` contract assigns to this application. */
+  openAddress: string;
   /** An external application: its fixed address, or the host's resolver for a signed jump; the rail opens it. */
   href?: string;
   open?: () => void;
@@ -62,17 +65,21 @@ export const platformApplicationsKey: InjectionKey<Readonly<Ref<readonly Platfor
  * `open`, which the caller points at the platform's one application entry, so the rail's click is recorded like any
  * other opening; an application of the platform's own is selected through the rail's `selectApp`.
  */
-export function railApp(declaration: PlatformAppDeclaration, open: () => void): PlatformApp {
+export function railApp(
+  declaration: PlatformAppDeclaration,
+  section: PlatformRailSection,
+  personal: boolean,
+  open: () => void,
+): PlatformApp {
   const isExternal = Boolean(declaration.href || declaration.open);
-  const standaloneTarget = !isExternal && allowsStandalone(declaration)
-    ? (declaration.home || declaration.prefix)
-    : undefined;
+  const standaloneTarget = !isExternal && allowsStandalone(declaration) ? declaration.openAddress : undefined;
   return {
     id: declaration.id,
     label: declaration.label,
     icon: declaration.icon,
     built: declaration.built,
-    rail: declaration.rail,
+    rail: section,
+    personal,
     open: isExternal ? open : undefined,
     standaloneHref: standaloneTarget ? externalLinkOf(standaloneTarget) : undefined,
   };

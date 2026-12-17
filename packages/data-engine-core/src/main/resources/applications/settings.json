@@ -15,11 +15,23 @@
   "declaration": {
     "names": {
       "en": "System settings",
-      "zh-CN": "系统设置"
+      "zh-CN": "系统设置",
+      "zh-TW": "系統設定",
+      "ja": "システム設定",
+      "ar": "إعدادات النظام",
+      "fr": "Paramètres système",
+      "de": "Systemeinstellungen",
+      "it": "Impostazioni di sistema"
     },
     "descriptions": {
       "en": "Models, general settings, connections, logs and monitoring",
-      "zh-CN": "模型、通用设置、连接、日志与监控"
+      "zh-CN": "模型、通用设置、连接、日志与监控",
+      "zh-TW": "模型、一般設定、連線、日誌與監控",
+      "ja": "モデル、一般設定、接続、ログと監視",
+      "ar": "النماذج والإعدادات العامة والاتصالات والسجلات والمراقبة",
+      "fr": "Modèles, paramètres généraux, connexions, journaux et supervision",
+      "de": "Modelle, allgemeine Einstellungen, Verbindungen, Protokolle und Überwachung",
+      "it": "Modelli, impostazioni generali, connessioni, log e monitoraggio"
     },
     "icon": "settings",
     "groups": [
@@ -103,7 +115,13 @@
         },
         "descriptions": {
           "en": "Configure domain default chat and embedding models, vector rebuilds, and background task models",
-          "zh-CN": "配置域默认对话模型、向量模型、向量索引重建及系统后台工序模型"
+          "zh-CN": "配置域默认对话模型、向量模型、向量索引重建及系统后台工序模型",
+          "zh-TW": "設定域預設對話模型、向量模型、向量索引重建及系統背景工序模型",
+          "ja": "ドメインの既定チャット・埋め込みモデル、ベクトル再構築、バックグラウンド処理モデルを設定",
+          "ar": "إعداد نماذج المحادثة والتضمين الافتراضية للنطاق وإعادة بناء الفهارس ونماذج المهام الخلفية",
+          "fr": "Configurer les modèles par défaut de discussion et d'embedding, la reconstruction vectorielle et les modèles de tâches en arrière-plan",
+          "de": "Standard-Chat- und Embedding-Modelle, Vektor-Neuaufbau und Hintergrundaufgaben-Modelle der Domäne konfigurieren",
+          "it": "Configura i modelli predefiniti di chat ed embedding del dominio, la ricostruzione vettoriale e i modelli per attività in background"
         }
       },
       {
@@ -125,7 +143,13 @@
         },
         "descriptions": {
           "en": "Manage domain model providers and public chat or embedding models",
-          "zh-CN": "维护域内模型服务商及公开对话、向量模型"
+          "zh-CN": "维护域内模型服务商及公开对话、向量模型",
+          "zh-TW": "維護域內模型服務商及公開對話、向量模型",
+          "ja": "ドメインのモデルプロバイダーおよび公開チャット・埋め込みモデルを管理",
+          "ar": "إدارة مزوّدي النماذج في النطاق ونماذج المحادثة أو التضمين العامة",
+          "fr": "Gérer les fournisseurs de modèles du domaine et les modèles publics de discussion ou d'embedding",
+          "de": "Modellanbieter der Domäne sowie öffentliche Chat- und Embedding-Modelle verwalten",
+          "it": "Gestisci i provider di modelli del dominio e i modelli pubblici di chat o embedding"
         }
       },
       {
@@ -150,7 +174,41 @@
         },
         "descriptions": {
           "en": "Knowledge recall, the DSL time limit and the data engine's language",
-          "zh-CN": "知识召回条数、DSL 时限与数据引擎的语言"
+          "zh-CN": "知识召回条数、DSL 时限与数据引擎的语言",
+          "zh-TW": "知識召回條數、DSL 時限與資料引擎的語言",
+          "ja": "ナレッジ検索件数、DSL の制限時間、データエンジンの言語",
+          "ar": "استرجاع المعرفة، والمهلة الزمنية لـ DSL، ولغة محرك البيانات",
+          "fr": "Rappel de connaissances, délai maximal DSL et langue du moteur de données",
+          "de": "Wissensabruf, DSL-Zeitlimit und Sprache der Datenengine",
+          "it": "Richiamo delle conoscenze, limite di tempo DSL e lingua del motore dati"
+        }
+      },
+      {
+        "id": "rail-defaults",
+        "pageKey": "rail-defaults",
+        "panelId": "builtin-product-rail-defaults",
+        "path": "/settings/system-config/rail-defaults",
+        "icon": "panels-top-left",
+        "groupKey": "system-settings",
+        "names": {
+          "en": "Rail defaults",
+          "zh-CN": "左栏默认显示",
+          "zh-TW": "左欄預設顯示",
+          "ja": "サイドバーの既定項目",
+          "de": "Standardinhalte der Seitenleiste",
+          "fr": "Éléments par défaut de la barre latérale",
+          "it": "Elementi predefiniti della barra laterale",
+          "ar": "العناصر الافتراضية للشريط الجانبي"
+        },
+        "descriptions": {
+          "en": "Choose the applications and agents everyone sees in the rail",
+          "zh-CN": "设置全员左栏默认显示的应用和智能体",
+          "zh-TW": "設定全員左欄預設顯示的應用程式與智慧體",
+          "ja": "全員のサイドバーに既定で表示するアプリとエージェントを選択します",
+          "de": "Legen Sie fest, welche Anwendungen und Agenten alle in der Seitenleiste sehen",
+          "fr": "Choisissez les applications et les agents affichés pour tous dans la barre latérale",
+          "it": "Scegli le applicazioni e gli agenti che tutti vedono nella barra laterale",
+          "ar": "اختر التطبيقات والوكلاء الذين يظهرون للجميع في الشريط الجانبي"
         }
       },
       {
@@ -175,7 +233,13 @@
         },
         "descriptions": {
           "en": "Configure the domain data adapter, multi-source routing, and connection tests",
-          "zh-CN": "配置域数据适配器、多源路由规则及连接测试"
+          "zh-CN": "配置域数据适配器、多源路由规则及连接测试",
+          "zh-TW": "設定域資料轉接器、多源路由規則及連線測試",
+          "ja": "ドメインのデータアダプター、マルチソースルーティング、接続テストを設定",
+          "ar": "إعداد محوّل بيانات النطاق وتوجيه المصادر المتعددة واختبارات الاتصال",
+          "fr": "Configurer l'adaptateur de données du domaine, le routage multisource et les tests de connexion",
+          "de": "Datenadapter der Domäne, Multi-Source-Routing und Verbindungstests konfigurieren",
+          "it": "Configura l'adattatore dati del dominio, il routing multi-sorgente e i test di connessione"
         }
       },
       {
@@ -197,7 +261,13 @@
         },
         "descriptions": {
           "en": "Register external MCP services that agents can call and check available tools on demand",
-          "zh-CN": "登记智能体可调用的外部 MCP 服务并按需检查连通性与工具"
+          "zh-CN": "登记智能体可调用的外部 MCP 服务并按需检查连通性与工具",
+          "zh-TW": "登記智慧體可呼叫的外部 MCP 服務並按需檢查連通性與工具",
+          "ja": "エージェントが呼び出せる外部 MCP サービスを登録し、必要に応じて利用可能なツールを確認",
+          "ar": "تسجيل خدمات MCP الخارجية التي يمكن للوكلاء استدعاؤها والتحقق من الأدوات المتاحة عند الطلب",
+          "fr": "Enregistrer des services MCP externes appelables par les agents et vérifier les outils disponibles à la demande",
+          "de": "Externe MCP-Dienste für Agenten registrieren und verfügbare Tools bei Bedarf prüfen",
+          "it": "Registra servizi MCP esterni invocabili dagli agenti e verifica gli strumenti disponibili su richiesta"
         }
       },
       {
@@ -219,7 +289,44 @@
         },
         "descriptions": {
           "en": "View MCP services published by the platform, copy endpoints, and inspect available tools",
-          "zh-CN": "查看平台对外开放的 MCP 服务端点、鉴权说明与可用工具"
+          "zh-CN": "查看平台对外开放的 MCP 服务端点、鉴权说明与可用工具",
+          "zh-TW": "檢視平台對外開放的 MCP 服務端點、驗證說明與可用工具",
+          "ja": "プラットフォームが公開する MCP サービスを表示し、エンドポイントのコピーや利用可能なツールを確認",
+          "ar": "عرض خدمات MCP المنشورة من المنصة ونسخ نقاط النهاية وفحص الأدوات المتاحة",
+          "fr": "Consulter les services MCP publiés par la plateforme, copier les points de terminaison et inspecter les outils disponibles",
+          "de": "Von der Plattform veröffentlichte MCP-Dienste ansehen, Endpunkte kopieren und verfügbare Tools prüfen",
+          "it": "Visualizza i servizi MCP pubblicati dalla piattaforma, copia gli endpoint e ispeziona gli strumenti disponibili"
+        }
+      },
+      {
+        "id": "sandbox-egress",
+        "pageKey": "sandbox-egress",
+        "panelId": "builtin-product-sandbox-egress",
+        "path": "/settings/network/egress",
+        "icon": "shield-check",
+        "groupKey": "connections",
+        "inputs": {
+          "policy": { "literal": { "className": "platform:SandboxEgressPolicy", "primaryKey": "domain" } }
+        },
+        "names": {
+          "en": "Sandbox egress",
+          "zh-CN": "沙箱出网",
+          "zh-TW": "沙箱出網",
+          "ja": "サンドボックス外部通信",
+          "de": "Sandbox-Ausgang",
+          "fr": "Sortie sandbox",
+          "it": "Uscita sandbox",
+          "ar": "خروج البيئة المعزولة"
+        },
+        "descriptions": {
+          "en": "Configure domain sandbox outbound network rules and inspect egress records",
+          "zh-CN": "配置域级沙箱出网规则并查看智能体与动作的出网记录",
+          "zh-TW": "設定域級沙箱出網規則並檢視智能體與動作的出網記錄",
+          "ja": "ドメイン単位のサンドボックス外部通信ルールを設定し、通信記録を確認します",
+          "de": "Domain-Regeln für ausgehenden Sandbox-Verkehr konfigurieren und Protokolle prüfen",
+          "fr": "Configurer les règles de sortie réseau du bac à sable et consulter les journaux",
+          "it": "Configura le regole di rete in uscita della sandbox e consulta i registri",
+          "ar": "إعداد قواعد الشبكة الصادرة للبيئة المعزولة وعرض سجلات الخروج"
         }
       },
       {
@@ -241,7 +348,13 @@
         },
         "descriptions": {
           "en": "Sign-ins and changes recorded across the platform",
-          "zh-CN": "平台内的登录与变更记录"
+          "zh-CN": "平台内的登录与变更记录",
+          "zh-TW": "平台內的登入與變更紀錄",
+          "ja": "プラットフォーム全体で記録されたサインインと変更履歴",
+          "ar": "عمليات تسجيل الدخول والتغييرات المسجّلة عبر المنصة",
+          "fr": "Connexions et modifications enregistrées sur la plateforme",
+          "de": "Plattformweit protokollierte Anmeldungen und Änderungen",
+          "it": "Accessi e modifiche registrati sulla piattaforma"
         }
       },
       {

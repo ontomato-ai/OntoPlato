@@ -7,7 +7,7 @@ import {
 } from "./component-packages";
 import { panelModuleImports, readModuleFacts } from "./panel-module";
 import {
-  APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_KNOWLEDGE, DELETE_SKILL, DOWNLOAD_SKILL_FILE, EXPORT_FEEDBACK, EXPORT_SKILL,
+  APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_KNOWLEDGE, DELETE_SKILL, DOWNLOAD_PLATFORM_SKILLS, DOWNLOAD_SKILL_FILE, EXPORT_FEEDBACK, EXPORT_SKILL,
   FEEDBACK_RECORD, IMPORT_SKILL, SKILL,
 } from "./panel-client-requests";
 import { DIAGNOSE_FEEDBACK } from "./platform-object-identifiers";
@@ -862,7 +862,9 @@ test("feedback, governance records and the skill library read through their owne
   };
   assert.deepEqual(required(FEEDBACK_RECORD, "counts"), ["by"]);
   assert.deepEqual(required(SKILL, "file"), ["path"]);
-  assert.deepEqual(platformObjectTypes[SKILL].operations, [IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL, DOWNLOAD_SKILL_FILE]);
+  assert.deepEqual(platformObjectTypes[SKILL].operations, [
+    IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL, DOWNLOAD_SKILL_FILE, DOWNLOAD_PLATFORM_SKILLS,
+  ]);
   assert.deepEqual(platformObjectTypes[FEEDBACK_RECORD].operations, [EXPORT_FEEDBACK, DIAGNOSE_FEEDBACK]);
 });
 
@@ -902,7 +904,9 @@ test("model reads and operations use their owner's fixed signatures", async () =
       ...base, componentId: "@ontomato/sdk:OperationButton",
       data: {}, operations: { perform: { operation: platformOperation(operation) } },
     });
-    assert.equal(projection.operations?.perform.operation.id, operation);
+    const binding = projection.operations?.perform;
+    assert.ok(binding && "operation" in binding);
+    assert.equal(binding.operation.id, operation);
   }
 });
 
@@ -2130,7 +2134,7 @@ test("Workflow definition reads and writes use exact binding requests", () => {
   const workflows = binding(WORKFLOW);
   const reads = platformObjectTypes[WORKFLOW].reads;
   assert.ok(reads);
-  for (const path of ["/workflow/query", "/workflow/grants", "/workflow/subjects", "/action/queryList"]) {
+  for (const path of ["/workflow/query", "/workflow/grants", "/platform/governance/members", "/action/queryList"]) {
     assert.ok(panelClientReads(workflows).some(read => read.method === "POST" && read.service === "/data-query" && read.path.test(path)));
     assert.ok(clientSends([workflows], "POST", "/data-query", path));
   }
@@ -2349,6 +2353,15 @@ test("a panel download validates the same basename and media type for the file a
   assert.equal(panelDownloadFileSchema.safeParse(pdf).success, true);
   assert.equal(panelDownloadFileSchema.safeParse({ ...pdf, suggestedName: "销售报告.md" }).success, false);
   assert.equal(panelReadOperationResultSchema.safeParse({ kind: "file", name: pdf.suggestedName, mime: pdf.mime }).success, true);
+});
+
+test("a projection operation binding has exactly one operation or unmapped input", async () => {
+  const { projectionOperationBindingSchema } = await import("./panel-projection");
+  const operation = { kind: "Action", id: "local-action" };
+  assert.deepEqual(projectionOperationBindingSchema.parse({ operation }), { operation });
+  assert.deepEqual(projectionOperationBindingSchema.parse({ unmappedInput: "customer" }), { unmappedInput: "customer" });
+  assert.equal(projectionOperationBindingSchema.safeParse({ operation, unmappedInput: "customer" }).success, false);
+  assert.equal(projectionOperationBindingSchema.safeParse({}).success, false);
 });
 
 test("an upload declaration names JSON Pointer file inputs whose values are staged uploads, and the confirmation names the files", async () => {
@@ -2663,6 +2676,8 @@ test("knowledge, feedback and skill reads stay at their declared owners", () => 
     [EXPORT_SKILL, "POST", "", "/panel-operations/read"],
     [DOWNLOAD_SKILL_FILE, "GET", "", "/skills/skill/file?path=templates%2Fdemo.docx&download=true"],
     [DOWNLOAD_SKILL_FILE, "POST", "", "/panel-operations/read"],
+    [DOWNLOAD_PLATFORM_SKILLS, "GET", "", "/platform-skills/bundle?language=zh"],
+    [DOWNLOAD_PLATFORM_SKILLS, "POST", "", "/panel-operations/read"],
     [EXPORT_FEEDBACK, "GET", "", "/feedback/export?keyword=sample"],
     [EXPORT_FEEDBACK, "POST", "", "/panel-operations/read"],
   ] as const) {
@@ -4729,4 +4744,38 @@ test("package asset offsets cover the literal URL expression, including a static
     assert.equal(source.slice(asset!.start, asset!.end), expression);
     assert.equal(debug, undefined);
   }
+});
+
+test("staged file reads accept a whole uploader output and allow optional file parameters to stay unbound", async () => {
+  const { validatePanelStagedReads } = await import("./panel-projection");
+  const { MARKET } = await import("./market");
+  const { panelPortAccepts } = await import("./panel-manifest");
+  const componentId = "@ontomato/sdk:ObjectForm";
+  const stage = { member: "apply", operation: "apply", input: "/packages" };
+  const receipt = { kind: "upload-receipts" as const };
+  const members = {
+    upload: { target: { projectionId: "uploader" }, upload: stage },
+    apply: { target: { projectionId: "submitter" } },
+    form: { target: { projectionId: "prepare" }, inputs: { packages: { output: { member: "upload", name: "receipts" } } } },
+  };
+  const empty = { componentId, inputs: {}, outputs: {}, config: {}, data: {} };
+  const definitions = {
+    upload: { ...empty, outputs: { receipts: receipt } },
+    apply: { ...empty, operations: { apply: { operation: { kind: "PlatformOperation" as const, id: "market.apply" } } } },
+    form: {
+      ...empty, inputs: { packages: receipt },
+      data: { createForm: {
+        source: { type: { kind: "PlatformObjectType" as const, id: MARKET } },
+        read: "prepare", params: { packages: { input: "packages" } },
+      } },
+    },
+  };
+  assert.doesNotThrow(() => validatePanelStagedReads(members, key => definitions[key as keyof typeof definitions]));
+  assert.equal(panelPortAccepts({ kind: "json" }, receipt), false);
+  assert.throws(() => validatePanelStagedReads({
+    ...members, form: { ...members.form, inputs: { packages: { literal: [] } } },
+  }, key => definitions[key as keyof typeof definitions]), /invalid staged file connection/);
+  assert.throws(() => validatePanelStagedReads({
+    ...members, form: { ...members.form, inputs: { packages: { output: { member: "upload", name: "receipts", path: "/0" } } } },
+  }, key => definitions[key as keyof typeof definitions]), /invalid staged file connection/);
 });

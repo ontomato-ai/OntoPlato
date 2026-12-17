@@ -1,14 +1,28 @@
 ---
 name: ontoplato-app-builder
-description: Decompose business requirements across OntoPlato's four layers, coordinate atomic layer skills, and assemble, preview, and publish applications (application.json, entry admission, assets, and publishing).
+description: Create, change, troubleshoot, preview, or publish an OntoPlato application from business requirements, including its pages, operations, and access rules.
 compatibility: Requires Node.js 24+. Inside the platform, URLs, credentials, and the mounted workspace are provided automatically; outside the platform, set ONTOMATO_URL and ONTOMATO_TK or ONTOMATO_API_KEY (or configure application.yml).
 ---
 
 # OntoPlato App Builder
 
-This skill owns **application orchestration and assembly**: decomposing a business requirement across the fact, capability, governance, and product layers, coordinating the atomic skill for each layer, and owning the application definition (`application.json`), entries and admission, static assets, preview, commits, and publishing. **Application IDs must begin with `app-`, and application and entry paths must live under `/applications/<app-id>/`.**
+## Talk about how people will use the application
+
+Users know their business and need no background in ontology modeling or programming. Use their words to describe who can do what and what they will see. Choose the implementation yourself. In every turn, include only what helps them decide, follow progress, use the result, or check it.
+
+- Check existing rules first. Ask only when an unresolved choice changes the business outcome. Make the difference concrete. For example, “If an expense is submitted in March and approved in April, should Finance count it in March or April?”
+- Describe progress in terms of what has changed for users. If blocked, explain which step is affected and what happens next.
+- In business discussions use names from the user or the screen. Omit field keys, internal IDs, file paths, commit hashes, and tool output. When a platform concept matters, explain its practical effect before naming it. If the user explicitly asks for technical details, give the specifics they asked for.
+
+## Start with the user's task
+
+Identify whether this is a new build, a change or an investigation. Inspect the target workspace and application. Reuse suitable entries, objects, Actions, workflows and roles. Proceed when the target is clear. Edit only affected parts of an existing application. A wording change needs no model or access changes.
+
+Distinguish visibility, registration and suitability for reuse. Query catalogs cover only what the current caller can read. If a workflow references an object missing from a query, follow the reference and explain what remains unverified. Do not infer absence across the domain, create a duplicate or expand access.
 
 ## How an application is structured and split across layers
+
+This skill coordinates the layer skills and directly handles the application definition (`application.json`), entries and admission, static assets, preview, commits, and publishing. **Application IDs must begin with `app-`, and application and entry paths must live under `/applications/<app-id>/`.**
 
 Applications get rewritten repeatedly, so anything that must survive a rewrite—business data, calculation rules, operational steps, and who may do what—does not live in the application. It belongs to its single owner across four layers and executes in one place on the platform. Dependencies are one-way (product → capability → fact, with governance constraining the first three); decompose top-down from what people need to get done, build bottom-up from the lowest missing layer, and never work around a missing lower layer inside a panel:
 
@@ -44,13 +58,16 @@ Every layer has a single owning skill. This skill delegates to them without repe
 
 ## Preview, committing, and publishing
 
-Inside the platform, each conversation manages its own commits:
+When writing `application.json`, follow [Application source](GUIDE.md#application-source). Handle changes in the current platform conversation in this order.
 
 - **When to commit**: commit once a complete change passes `ontoplato-panel-builder`'s `panel check` and any other relevant checks.
 - **How to commit**: call `commit_files` with only the files you added, changed, or deleted and a clear message.
+- **Show the preview**. In the current builder conversation, use `present({target:"/app-builder",state:{pane:"side",tab:"preview"}})` to open the pane without changing the application or session. Selecting the tab alone leaves a closed pane hidden. Use `observe_display` and its `previewPage` to check the mounted candidate entry when needed.
 - **Commit and settle entry access before publishing**: publishing includes only committed content; before first publish, configure `initialOpenEntryIds` and required capability grants per the three permission questions above and [Application source layout](GUIDE.md#application-source).
 
-Full applications (containing `application.json`) publish only through Application Builder with user consent: inside the platform, the user clicks **Publish** or an agent requests it after user agreement (confirmed in chat by default, or without confirmation in autonomous sessions); outside the platform, run `panel register <app-dir>`. See [GUIDE.md Preview and publishing](GUIDE.md#preview-and-publishing).
+For a preview, show the candidate without activating live workflows, granting real members access or writing business data. An explicit request to publish authorizes initiating publication once. Let the platform handle confirmation. Use Application Builder's Publish operation inside the platform and `panel register <app-dir>` outside. See [Preview and publishing](GUIDE.md#preview-and-publishing).
+
+Report only verified results relevant to this request. For a simple action such as opening a page or changing a label, one sentence with the result and any essential limitation is enough. When handing over a complete application, explain where to look, what works, and what remains simulated or disconnected. Distinguish draft, preview, and publication. Opening a preview does not establish that its controls work. Report missing grants from the publication receipt and distinguish publication, role access, and verified use by a member.
 
 ## Common commands and references
 
@@ -60,7 +77,6 @@ Run application-layer commands via `node <this-skill>/scripts/ontomato.mjs` (see
 sdk icons                                    # List application icons available in the current SDK
 panel applications                           # List navigable applications for the current user
 panel uses <applicationId>                   # List entries of an application the caller may enter
-panel preview <working|commit>               # Read a single-panel workspace preview candidate
 panel register <dir|json|@file>              # Publish an app directory externally or register legacy single-panel material
 panel delete application <id>                # Delete a draft/trial application through its owner
 workspace <list|create|get|tree|commits|...> # Manage personal workspaces and commits outside the platform

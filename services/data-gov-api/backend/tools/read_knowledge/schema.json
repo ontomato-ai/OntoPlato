@@ -1,0 +1,154 @@
+{
+  "type": "object",
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": [
+        "inventory",
+        "detail",
+        "evidence",
+        "search",
+        "duplicates"
+      ],
+      "description": "读取模式。inventory 返回清单；detail 返回语义结构和字段绑定；evidence 返回依据引用与原文片段；search 按 query 召回语义相近的知识和文档片段；duplicates 做写前重复体检。"
+    },
+    "query": {
+      "type": "string",
+      "description": "mode=search 时的语义检索问题。"
+    },
+    "knowledge_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "可选过滤类型：object、relation、term、rule、flow。"
+    },
+    "required_knowledge_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "可选（mode=search）。声明本次需要哪些类型的知识；只有每类都有命中才算依据充分。不声明时退化为「门限之上有命中」——召回到东西不等于依据够了。"
+    },
+    "keywords": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "可选（mode=search）。补充字面关键词（编号、专有名词、条款号等语义相似度抓不住的线索）；省略时平台会从问题里自动拆词，与向量共同参与排序。"
+    },
+    "min_score": {
+      "type": "number",
+      "minimum": 0,
+      "description": "可选（mode=search）。相关性绝对下限。不传时平台默认丢弃 signal=none 的零信号命中（只剩相关性/维度地板分的条目）；显式传 0 表示全量浏览。"
+    },
+    "relative_floor": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "可选（mode=search）。相对门限：只保留分数不低于「最高分 × 该比例」的命中，避免矮子里拔将军。"
+    },
+    "evidence_scope": {
+      "type": "object",
+      "description": "可选（mode=search）。把召回限定在指定证据域，而不是全项目平铺。可组合：source_ids（知识来源）/ file_ids / document_ids / chunk_keys / chunk_indexes / chapter_titles；多个域之间是 AND。适合「只看这份资料/这一章里怎么写的」。",
+      "properties": {
+        "source_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "file_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "document_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "chunk_keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "chunk_indexes": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "chapter_titles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "expand_vocabulary": {
+      "type": "boolean",
+      "description": "可选（mode=search），默认 true。用项目本体/术语词表的别名扩词（「售后」→「退换货」），提高同义表达召回；扩展项会在结果里列出以便复核。"
+    },
+    "knowledge_ids": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "oneOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "id": {
+                "type": "integer"
+              }
+            }
+          }
+        ]
+      },
+      "description": "可选过滤素材 ID，最多 20 个。推荐传 {type,id}；带类型的 ID 只返回对应类型，避免不同类型 ID 混淆或无关素材展开。"
+    },
+    "source_chunk_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "可选原文片段引用。支持 mode=search 返回的 document_chunk:<id> 和知识来源 chunk 引用；始终按当前项目隔离读取。"
+    },
+    "source_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "可选原始资料 KnowledgeSource ID。读取当前项目所选资料的全部持久化片段；适合处理 @原始资料 上下文。"
+    },
+    "chunk_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "返回文档片段数量上限，默认 20，最大 100。"
+    },
+    "chunk_offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "mode=evidence 且按 source_ids 读取整份资料时的分片偏移量。按 source_chunk_page.next_offset 继续分页。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "每类素材返回数量上限，默认 50，最大 200。"
+    }
+  },
+  "additionalProperties": false
+}

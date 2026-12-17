@@ -5,7 +5,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveConnection } from "../shared/connection.mjs";
 
-const platform = process.env.ONTOMATO_SKILL_SCENARIO === "platform";
 const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const definitionsPath = "/api/assistant/agent-definitions";
 const connections = new Map();
@@ -65,11 +64,20 @@ async function form(argument) {
 }
 
 async function directWrite(command, args) {
-  if (platform)
-    throw new Error("Agent settings writes in the platform require live page tools. With `present`, `fill_form` and `page_action`, follow SKILL.md. Without those tools, return the proposed changes as structured content for the user or assigning agent.");
   if (command === "create") return print(await request("workbench", "POST", definitionsPath, await form(args[0]), { "Idempotency-Key": randomUUID() }));
   const agentId = encodeURIComponent(required(args[0], "An agent id"));
-  if (command === "update") return print(await request("workbench", "PUT", `${definitionsPath}/${agentId}`, await form(args[1])));
+  if (command === "update") {
+    const changes = await form(args[1]);
+    const route = `${definitionsPath}/${agentId}`;
+    // PUT requires or defaults these fields. Let the owner preserve all other omitted fields,
+    // especially skills: GET exposes only the caller's visible selection.
+    const { name, description, icon, enabled, systemPrompt, modelSelection, classNames, enabledMcpServiceIds } =
+      await request("workbench", "GET", route);
+    return print(await request("workbench", "PUT", route, {
+      name, description, icon, enabled, systemPrompt, modelSelection, classNames, enabledMcpServiceIds,
+      ...changes,
+    }));
+  }
   await request("workbench", "DELETE", `${definitionsPath}/${agentId}`);
   console.log("ok");
 }

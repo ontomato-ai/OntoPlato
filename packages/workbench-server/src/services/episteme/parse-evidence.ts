@@ -4,6 +4,7 @@ import { knowledgeChunkingSchema, type KnowledgeChunking } from "@ontomato/contr
 import { ingestionQuality } from "./ingestion-quality";
 import { chunkEnd } from "./chunk-boundaries";
 import { epistemeError } from "./errors";
+import { mergeOcrBlocks } from "./ocr-blocks";
 
 export async function parseEvidence(bytes: Uint8Array, filename: string, version: {
   id: string; documentId: string; spaceId: string; domainId: string; fileHash: string; parseRevision: number; chunking?: KnowledgeChunking;
@@ -24,7 +25,7 @@ export async function parseEvidence(bytes: Uint8Array, filename: string, version
       ...(table ? { kind: "table" as const, structure: { headers: cells(lines[0]), rows: lines.slice(2).map(cells),
         rowLocations: lines.filter((_, index) => index !== 1).map((_, index) => ({ ...passage.location, startLine: passage.location.startLine + (index ? index + 1 : 0) })) } } : {}),
     };
-  }) : parsed.blocks;
+  }) : mergeOcrBlocks(parsed.blocks, chunking.maxLength);
   const evidence = blocks.flatMap(block => {
     if (!("structure" in block) || !block.structure || !("kind" in block) || block.kind !== "table") return [block];
     const { headers, rows, rowLocations } = block.structure;
@@ -90,6 +91,10 @@ export async function parseEvidence(bytes: Uint8Array, filename: string, version
     if (chunking.cleanWhitespace) retrievalText = retrievalText.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n");
     const repeated = chunking.removeRepeatedHeaders && passage.text.length < 120
       && (edgeCounts.get(edgeKeys.get(ordinal) ?? "") ?? 0) >= 3;
+    if ("ocr" in passage.location && passage.location.ocr) {
+      const title = filename.replace(/\.[^.]+$/, "");
+      retrievalText = `${title}\n${retrievalText}`;
+    }
     const row = { ...passage, parent_id: "", retrieval_text: retrievalText,
       retrieval_enabled: correction?.exclude || repeated ? "false" : "true" };
     if (chunking.strategy === "parent-child" && row.kind === "text") {

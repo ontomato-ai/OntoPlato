@@ -17,6 +17,7 @@ import {
 const labels: PanelHostLabels = {
   notStarted: "Not started",
   failures: { fileUnavailable: "Could not load {file}", scriptThrew: "Script failed", scriptRejected: "Script rejected" },
+  error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
   content: { styleOutside: "Style outside" },
   refresh: "Refresh",
 };

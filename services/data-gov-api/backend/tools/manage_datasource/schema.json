@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "required": ["project_id", "op"],
+  "properties": {
+    "project_id": {"type": "integer"},
+    "op": {"type": "string", "enum": ["register_file", "register_relational", "rename", "update_settings", "delete"]},
+    "file_path": {"type": "string", "description": "register_file 专用（最常用）：工作区相对路径（如 uploads/file_1a98..._表.sql）或存储相对路径。传工作区路径时后续结构检查/导入能按路径自动匹配到这条数据源。"},
+    "file_id": {"type": "string", "description": "register_file 专用：已上传文件的 file_xxx ID（来自本轮附件/文件上下文）。没有工作区 file_path 或路径不确定时用它，与 file_path 二选一即可。"},
+    "object_key": {"type": "string", "description": "register_file 专用：存储相对路径（相对文件存储根，如 141/data_access/datasource/xxx.sql）。一般不必手填，优先用 file_path / file_id。"},
+    "attachment_id": {"type": "string", "description": "register_file 专用：本轮会话附件 ID，与 file_id 二选一。"},
+    "file_name": {"type": "string", "description": "register_file 专用：文件名（如 dump.sql）。仅在项目内唯一时才作为定位依据，建议与 file_id 一起传作展示名。"},
+    "datasource_name": {"type": "string", "description": "register_file 专用：登记后数据源名称"},
+    "type": {"type": "string", "enum": ["mysql", "postgresql", "oracle", "sqlserver", "polardb"], "description": "register_relational 专用：数据库类型"},
+    "host": {"type": "string"}, "port": {"type": "integer"}, "database": {"type": "string"}, "username": {"type": "string"}, "password": {"type": "string"}, "schema": {"type": "string"}, "charset": {"type": "string"},
+    "datasource_id": {"type": "integer", "description": "rename / update_settings / delete 定位用：数据源 ID"},
+    "name": {"type": "string", "description": "rename 专用：新数据源名称"},
+    "description": {"type": "string", "description": "rename / update_settings 专用：描述"},
+    "tags": {"type": "array", "items": {"type": "string"}, "description": "rename / update_settings 专用：标签列表"},
+    "datasource_ids": {"type": "array", "minItems": 1, "items": {"type": "integer"}, "description": "delete 专用：待删数据源 ID 列表（一个即单删，多个即批删）"},
+    "purge_files": {"type": "boolean", "default": true, "description": "delete 专用：是否同时清理上传原件，默认 true；false 保留原件。同项目其他未删数据源仍引用的共享原件始终保留。"},
+    "user_confirmed": {"type": "boolean", "description": "delete 专用：用户已确认删除。必须先用 ask 说明数据源名称/ID、结构与已落库行删除、上传原件清理（purge_files 默认 true）、字段映射失效、复核候选作废及知识来源标记已删；不撤销目标端已发布数据、不取消在途同步。得到明确同意后才带 true 重试；未确认平台拒绝。"}
+  },
+  "additionalProperties": false
+}

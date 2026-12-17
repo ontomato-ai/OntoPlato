@@ -40,7 +40,7 @@ enabled = false
 
 [shell_environment_policy]
 inherit = "all"
-include_only = ["PATH", "HOME", "LANG", "LC_*", "TZ", "TMPDIR", "PYTHONPATH", "ONTOMATO_*", "BASH_ENV"]
+include_only = ["PATH", "HOME", "LANG", "LC_*", "TZ", "TMPDIR", "PYTHONPATH", "ONTOMATO_*", "BASH_ENV", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_USE_ENV_PROXY", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO"]
 
 [analytics]
 enabled = false

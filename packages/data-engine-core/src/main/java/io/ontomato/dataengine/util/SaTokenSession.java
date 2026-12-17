@@ -40,9 +40,14 @@ public class SaTokenSession {
         return getUserByToken(token, false);
     }
 
+    /** Whether the given token belongs to an interactive login session (a login token whose session no API Key opened). */
+    public static boolean isInteractiveToken(String token) {
+        return !CommUtils.isEmpty(token) && !isApiKeySession(token);
+    }
+
     /** Whether the current request rides an interactive login: a login token whose session no API Key opened. */
     public static boolean isInteractiveLogin() {
-        return StpUtil.isLogin() && !isApiKeySession(StpUtil.getTokenValue());
+        return ApiKeyRequest.current() == null && StpUtil.isLogin() && isInteractiveToken(StpUtil.getTokenValue());
     }
 
     /** Whether the token belongs to a session that an API Key, external or internal, opened rather than a login. */

@@ -1,9 +1,9 @@
 """The model gateway: one LiteLLM SDK process for every model call of this deployment.
 
 It serves two planes on separate loopback ports. The data plane answers OpenAI's Chat, Responses and
-Embeddings APIs for the models a lease allows; the control plane issues and revokes leases and lists a
-connection's models. Only the runtime reaches the control plane, and the sandbox that runs an engine
-reaches nothing but the data plane.
+Embeddings APIs plus Anthropic's Messages API for the models a lease allows; the control plane issues
+and revokes leases and lists a connection's models. Only the runtime reaches the control plane, and
+the sandbox that runs an engine reaches nothing but the data plane.
 
 Client requests never choose the upstream: the model name must be in the lease, and its address, key,
 timeout and retries come from the lease's entry. Anything a client sends under those names is dropped.
@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import signal
 import socket
@@ -25,15 +26,18 @@ from typing import AsyncIterator
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "true")
 
 import litellm
+import httpx
 import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from egress import Call, PreviewCaptured, install
+from egress import Call, PreviewCaptured, TICKET_HEADER, install
 from leases import LeaseStore, Model
 from redaction import RedactingFormatter
+from litellm.llms.anthropic.messages.adapters.handler import LiteLLMMessagesToCompletionTransformationHandler
+from litellm.llms.anthropic.messages.adapters.transformation import AnthropicAdapter
 from litellm.responses.main import _will_bridge_to_chat_completions
 from litellm.types.utils import is_litellm_owned_kwarg
 
@@ -109,8 +113,12 @@ def failure(error: BaseException) -> JSONResponse:
     return JSONResponse(error_body(error), status_code=error_status(error))
 
 
+def dump(value: object) -> object:
+    return value.model_dump() if hasattr(value, "model_dump") else value
+
+
 def payload(value: object) -> str:
-    return json.dumps(value.model_dump() if hasattr(value, "model_dump") else value)
+    return json.dumps(dump(value))
 
 
 def sse(data: str) -> bytes:
@@ -137,8 +145,11 @@ def leased_model(lease, body: dict) -> Model:
 
 
 # The request fields that bound one call's output, per API; the first is filled in when none is sent.
-CHAT_OUTPUT_LIMITS = ("max_tokens", "max_completion_tokens")
-RESPONSES_OUTPUT_LIMITS = ("max_output_tokens",)
+OUTPUT_LIMITS = {
+    "chat": ("max_tokens", "max_completion_tokens"),
+    "responses": ("max_output_tokens",),
+    "messages": ("max_tokens",),
+}
 
 
 def call_params(model: Model, body: dict, stream: bool, output_limits: tuple[str, ...]) -> dict:
@@ -150,6 +161,12 @@ def call_params(model: Model, body: dict, stream: bool, output_limits: tuple[str
                 if key not in protected and not is_litellm_owned_kwarg(key)}
 
     forwarded = forward_fields(body)
+    if has_plan and isinstance(forwarded.get("output_config"), dict):
+        output_config = {key: value for key, value in forwarded["output_config"].items() if key != "effort"}
+        if output_config:
+            forwarded["output_config"] = output_config
+        else:
+            forwarded.pop("output_config")
     extra = forwarded.get("extra_body")
     if extra is not None:
         if not isinstance(extra, dict):
@@ -210,15 +227,32 @@ async def close(iterator: object) -> None:
         await closer()
 
 
+async def acreate_messages(**params):
+    # Use LiteLLM's chat-bridged Anthropic Messages adapter rather than litellm.anthropic.messages.acreate:
+    # in LiteLLM 1.110.2, the native and Responses-bridged streaming iterators unconditionally import
+    # litellm.proxy (fastapi, orjson, soundfile, backoff, redis), which is excluded from the SDK-only image.
+    # Routing through litellm.acompletion also aligns every provider's upstream endpoint with reasoning_plan.
+    params["_is_async"] = True
+    return await LiteLLMMessagesToCompletionTransformationHandler.anthropic_messages_handler(**params)
+
+
+INVOKE = {
+    "chat": litellm.acompletion,
+    "responses": litellm.aresponses,
+    "messages": acreate_messages,
+}
+
+
 def prepare(model: Model, body: dict, api: str) -> tuple[dict, Call]:
-    is_chat = api == "chat"
     downstream_stream = bool(body.get("stream"))
     info = model.model_info
     upstream_stream = downstream_stream and info.get("response_mode", "stream") != "complete"
-    params = call_params(
-        model, body, upstream_stream,
-        CHAT_OUTPUT_LIMITS if is_chat else RESPONSES_OUTPUT_LIMITS,
-    )
+    params = call_params(model, body, upstream_stream, OUTPUT_LIMITS[api])
+    if api == "messages":
+        if not isinstance(params.get("messages"), list):
+            raise GatewayError(400, "messages is required")
+        if not isinstance(params.get("max_tokens"), int):
+            raise GatewayError(400, "max_tokens is required")
     plan = None
     if "reasoning_plan" in info:
         _, provider, _, api_base = litellm.get_llm_provider(model=params["model"], api_base=params.get("api_base"))
@@ -226,7 +260,7 @@ def prepare(model: Model, body: dict, api: str) -> tuple[dict, Call]:
             {"anthropic": "anthropic-messages", "gemini": "google-generate-content"}
             .get(provider, "openai-chat-completions")
         )
-        if not is_chat and not _will_bridge_to_chat_completions(
+        if api == "responses" and not _will_bridge_to_chat_completions(
             params["model"], provider, False, info, api_base,
         ):
             endpoint = "openai-responses"
@@ -237,10 +271,10 @@ def prepare(model: Model, body: dict, api: str) -> tuple[dict, Call]:
         if plan["kind"] != "omit" and plan["selected"] != plan["actual"]:
             log.info("%s: selected %s, sending %s", endpoint, plan["selected"], plan["actual"])
         if plan["kind"] == "standard":
-            if is_chat:
-                params["reasoning_effort"] = plan["actual"]
-            else:
+            if api == "responses":
                 params["reasoning"] = {"effort": plan["actual"]}
+            else:
+                params["reasoning_effort"] = plan["actual"]
             if "levels" in plan:
                 params["model_info"] = {"reasoning_effort_levels": plan["levels"]}
     wire = plan if plan and plan["kind"] == "wire" else None
@@ -287,16 +321,62 @@ def responses_terminal_events(response: dict):
     yield {"type": "response.completed", "response": response}
 
 
-def terminal_stream(result: object, is_chat: bool) -> StreamingResponse:
-    response = result.model_dump()
+def messages_terminal_events(response: dict):
+    usage = response.get("usage") or {}
+    start_usage = {**usage, "output_tokens": 0} if usage else {"input_tokens": 0, "output_tokens": 0}
+    start = {**response, "content": [], "stop_reason": None, "stop_sequence": None, "usage": start_usage}
+    yield {"type": "message_start", "message": start}
+    for index, block in enumerate(response.get("content") or []):
+        block_type = block.get("type")
+        if block_type == "text":
+            yield {"type": "content_block_start", "index": index, "content_block": {"type": "text", "text": ""}}
+            text = block.get("text", "")
+            if text:
+                yield {"type": "content_block_delta", "index": index, "delta": {"type": "text_delta", "text": text}}
+        elif block_type == "thinking":
+            yield {"type": "content_block_start", "index": index, "content_block": {"type": "thinking", "thinking": ""}}
+            thinking = block.get("thinking", "")
+            if thinking:
+                yield {
+                    "type": "content_block_delta", "index": index,
+                    "delta": {"type": "thinking_delta", "thinking": thinking},
+                }
+            signature = block.get("signature")
+            if signature:
+                yield {
+                    "type": "content_block_delta", "index": index,
+                    "delta": {"type": "signature_delta", "signature": signature},
+                }
+        elif block_type in ("tool_use", "server_tool_use"):
+            yield {"type": "content_block_start", "index": index, "content_block": {**block, "input": {}}}
+            yield {
+                "type": "content_block_delta", "index": index,
+                "delta": {"type": "input_json_delta", "partial_json": json.dumps(block.get("input", {}))},
+            }
+        else:
+            yield {"type": "content_block_start", "index": index, "content_block": block}
+        yield {"type": "content_block_stop", "index": index}
+    yield {
+        "type": "message_delta",
+        "delta": {"stop_reason": response.get("stop_reason"), "stop_sequence": response.get("stop_sequence")},
+        "usage": usage or {"output_tokens": 0},
+    }
+    yield {"type": "message_stop"}
+
+
+def terminal_stream(result: object, api: str) -> StreamingResponse:
+    response = dump(result)
 
     async def frames() -> AsyncIterator[bytes]:
-        if is_chat:
+        if api == "chat":
             for chunk in chat_terminal_chunks(response):
                 yield sse(json.dumps(chunk))
             yield sse("[DONE]")
-        else:
+        elif api == "responses":
             for event in responses_terminal_events(response):
+                yield event_frame(event)
+        else:
+            for event in messages_terminal_events(response):
                 yield event_frame(event)
 
     return StreamingResponse(frames(), media_type="text/event-stream")
@@ -307,19 +387,29 @@ async def complete(request: Request, api: str) -> Response:
     model = leased_model(authorized(request), body)
     params, call = prepare(model, body, api)
     is_chat = api == "chat"
-    invoke = litellm.acompletion if is_chat else litellm.aresponses
+    invoke = INVOKE[api]
     downstream_stream = bool(body.get("stream"))
     try:
         with call.active():
             result = await invoke(**params)
             if not downstream_stream:
                 call.check()
-                return JSONResponse(result.model_dump())
+                return JSONResponse(dump(result))
             if not params["stream"]:
                 call.check()
-                return terminal_stream(result, is_chat)
+                return terminal_stream(result, api)
+            head = []
             try:  # Close lazy provider streams that fail before opening the response.
-                first = await first_chunk(result)
+                chunk = await first_chunk(result)
+                if chunk is not None:
+                    head.append(chunk)
+                    if api == "messages":
+                        # AnthropicSSEStream emits synthetic message_start before reading a lazy upstream stream.
+                        nxt = await first_chunk(result)
+                        if nxt is not None:
+                            head.append(nxt)
+                if api == "messages" and result.stream_failure is not None:
+                    raise result.stream_failure
                 call.check()
             except BaseException:
                 await close(result)
@@ -327,15 +417,25 @@ async def complete(request: Request, api: str) -> Response:
     except Exception as error:  # noqa: BLE001 - before the first frame a status is still possible
         return failure(error)
 
-    frame = (lambda chunk: sse(payload(chunk))) if is_chat else (lambda chunk: event_frame(chunk.model_dump()))
+    if is_chat:
+        frame = lambda chunk: sse(payload(chunk))
+    elif api == "responses":
+        frame = lambda chunk: event_frame(chunk.model_dump())
+    else:
+        frame = lambda chunk: chunk
 
     async def frames() -> AsyncIterator[bytes]:
-        chunk = first
         try:
-            while chunk is not None:
+            for chunk in head:
                 yield frame(chunk)
+            while True:
                 with call.active():
                     chunk = await first_chunk(result)
+                if api == "messages" and result.stream_failure is not None:
+                    raise result.stream_failure
+                if chunk is None:
+                    break
+                yield frame(chunk)
         except Exception as error:  # noqa: BLE001 - the stream has started; report inside it
             log.warning("%s stream broke: %s", api, error)
             yield sse(payload(error_body(error))) if is_chat else event_frame({"type": "error", **error_body(error)})
@@ -356,6 +456,31 @@ async def responses(request: Request) -> Response:
     return await complete(request, "responses")
 
 
+async def messages(request: Request) -> Response:
+    return await complete(request, "messages")
+
+
+async def count_tokens(request: Request) -> Response:
+    body = await request.json()
+    model = leased_model(authorized(request), body)
+    raw_messages = body.get("messages")
+    if not isinstance(raw_messages, list) or not raw_messages:
+        raise GatewayError(400, "messages must be a non-empty JSON array")
+    upstream_model = str(model.litellm_params["model"])
+    countable = {key: body[key] for key in ("messages", "system", "tools", "tool_choice") if key in body}
+    translated = AnthropicAdapter().translate_completion_input_params({
+        **countable, "model": upstream_model, "max_tokens": 1,
+    })
+    tool_choice = translated.get("tool_choice")
+    count = litellm.token_counter(
+        model=upstream_model,
+        messages=translated.get("messages"),
+        tools=translated.get("tools"),
+        tool_choice=tool_choice if isinstance(tool_choice, dict) else None,
+    )
+    return JSONResponse({"input_tokens": count})
+
+
 async def embeddings(request: Request) -> Response:
     body = await request.json()
     model = leased_model(authorized(request), body)
@@ -369,6 +494,54 @@ async def embeddings(request: Request) -> Response:
     except Exception as error:  # noqa: BLE001
         return failure(error)
     return JSONResponse(response.model_dump())
+
+
+async def rerank(request: Request) -> Response:
+    body = await request.json()
+    model = leased_model(authorized(request), body)
+    if model.model_info.get("mode") != "rerank":
+        raise GatewayError(400, "The leased model is not a reranker")
+    query, documents = body.get("query"), body.get("documents")
+    if not isinstance(query, str) or not query.strip() or not isinstance(documents, list) \
+            or not documents or len(documents) > 50 or any(not isinstance(item, str) for item in documents):
+        raise GatewayError(400, "Rerank requires a query and 1 to 50 text documents")
+    params = model.litellm_params
+    base = resolve_api_base(str(params["model"]).partition("/")[0], params.get("api_base"))
+    if not base:
+        raise GatewayError(400, "Reranker API base URL is not configured")
+    endpoint = base.rstrip("/")
+    if not endpoint.endswith("/v1"):
+        endpoint += "/v1"
+    endpoint += "/rerank"
+    headers = {"Authorization": f"Bearer {params['api_key']}", "Content-Type": "application/json",
+               **(params.get("extra_headers") or {})}
+    call = Call(None, model.model_info.get("additional_request_parameters"))
+    headers[TICKET_HEADER] = call.ticket
+    payload_value = {"model": str(params["model"]).partition("/")[2], "query": query, "documents": documents}
+    try:
+        async with httpx.AsyncClient(timeout=float(params.get("timeout", 300))) as client:
+            with call.active():
+                response = await client.post(endpoint, headers=headers, json=payload_value)
+            call.check()
+        response.raise_for_status()
+        data = response.json()
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list):
+            raise GatewayError(502, "Reranker returned an invalid results list")
+        normalized = []
+        for row in results:
+            if not isinstance(row, dict) or not isinstance(row.get("index"), int) \
+                    or not 0 <= row["index"] < len(documents):
+                raise GatewayError(502, "Reranker returned an invalid candidate index")
+            score = row.get("relevance_score", row.get("score"))
+            if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score) or not 0 <= score <= 1:
+                raise GatewayError(502, "Reranker returned an invalid relevance score")
+            if any(item["index"] == row["index"] for item in normalized):
+                raise GatewayError(502, "Reranker returned a duplicate candidate index")
+            normalized.append({"index": row["index"], "relevance_score": score})
+        return JSONResponse({"results": normalized})
+    except Exception as error:  # noqa: BLE001
+        return failure(error)
 
 
 async def preview(request: Request) -> Response:
@@ -458,7 +631,10 @@ def app(routes: list, store: LeaseStore) -> Starlette:
 DATA = [
     Route("/v1/chat/completions", chat, methods=["POST"]),
     Route("/v1/responses", responses, methods=["POST"]),
+    Route("/v1/messages", messages, methods=["POST"]),
+    Route("/v1/messages/count_tokens", count_tokens, methods=["POST"]),
     Route("/v1/embeddings", embeddings, methods=["POST"]),
+    Route("/v1/rerank", rerank, methods=["POST"]),
 ]
 CONTROL = [
     Route("/leases", issue_lease, methods=["POST"]),

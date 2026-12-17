@@ -14,11 +14,23 @@
   "declaration": {
     "names": {
       "en": "Permissions",
-      "zh-CN": "权限管理"
+      "zh-CN": "权限管理",
+      "zh-TW": "權限管理",
+      "ja": "権限管理",
+      "ar": "الأذونات",
+      "fr": "Autorisations",
+      "de": "Berechtigungen",
+      "it": "Autorizzazioni"
     },
     "descriptions": {
       "en": "Members, roles, permission policies and organization",
-      "zh-CN": "成员、角色、权限策略与组织架构"
+      "zh-CN": "成员、角色、权限策略与组织架构",
+      "zh-TW": "成員、角色、權限策略與組織架構",
+      "ja": "メンバー、ロール、権限ポリシーと組織",
+      "ar": "الأعضاء والأدوار وسياسات الأذونات والمؤسسة",
+      "fr": "Membres, rôles, politiques d’autorisation et organisation",
+      "de": "Mitglieder, Rollen, Berechtigungsrichtlinien und Organisation",
+      "it": "Membri, ruoli, criteri di autorizzazione e organizzazione"
     },
     "icon": "permissions",
     "groups": [],

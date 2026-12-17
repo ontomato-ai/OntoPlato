@@ -22,7 +22,10 @@ import type { PanelSessionFeed } from "@ontomato/panel-runtime";
 const props = defineProps<{
   display: ConversationDisplay;
   feed: PanelSessionFeed;
-  chat: Pick<PanelChatHost, "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions">;
+  chat: Pick<
+    PanelChatHost,
+    "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "registerSendErrorOwner" | "interceptSend"
+  >;
   /** The application whose frame conversation this panel serves; absent, the agent platform's registered entry. */
   applicationId?: string;
   conversationEntry?: FrameConversationEntry;
@@ -94,7 +97,10 @@ if (props.conversationEntry && props.applicationId) {
     defaultAgent: entry.defaultAgent,
     pageComposer: "none",
   };
-  const conversationChat: Pick<PanelChatHost, "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "showStarterPrompts"> = {
+  const conversationChat: Pick<
+    PanelChatHost,
+    "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "registerSendErrorOwner" | "interceptSend" | "showStarterPrompts"
+  > = {
     ...props.chat,
     showStarterPrompts: () => props.display.target.value === null,
   };
@@ -130,6 +136,15 @@ const labels = computed<PanelHostLabels>(() => ({
     fileUnavailable: t("platform.panelFileUnavailable", { file: "{file}" }),
     scriptThrew: t("platform.panelScriptThrew"),
     scriptRejected: t("platform.panelScriptRejected"),
+  },
+  error: {
+    genericMessage: t("platform.errorGenericFallback"),
+    codeLabel: t("platform.errorCodeLabel"),
+    correlationIdLabel: t("platform.errorCorrelationIdLabel"),
+    showDetails: t("platform.errorShowDetails"),
+    hideDetails: t("platform.errorHideDetails"),
+    copyDetails: t("platform.errorCopyDetails"),
+    copied: t("platform.errorDetailsCopied"),
   },
   content: { styleOutside: t("platform.panelStyleOutside") },
   refresh: t("common.refresh"),

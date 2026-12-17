@@ -24,8 +24,9 @@ const articleClass = ref(""), articleObject = ref(""), editedSentences = ref<str
 const title = ref(""), question = ref(""), documentId = ref(""), expected = ref<string[]>([]);
 const draftBaseline = ref("");
 const noAnswer = ref(false);
+const evidenceMode = ref<"all" | "any">("all");
 const { text } = useKnowledgeLabels();
-const draftValue = () => JSON.stringify({ noAnswer: noAnswer.value, title: title.value, question: question.value, expected: expected.value, edited: editedSentences.value,
+const draftValue = () => JSON.stringify({ noAnswer: noAnswer.value, evidenceMode: evidenceMode.value, title: title.value, question: question.value, expected: expected.value, edited: editedSentences.value,
   className: articleClass.value, objectId: articleObject.value });
 const isDirty = () => drawer.value && !saving.value && draftBaseline.value !== draftValue();
 async function closeDrawer() {
@@ -120,6 +121,7 @@ function show(row?: Row) {
   title.value = row?.title ?? "";
   question.value = row?.question ?? "";
   expected.value = row ? sources(row) : [];
+  evidenceMode.value = row && expected.value.length && (parse(row.sources_json) ?? []).every((source: Row) => source.alternative_group === "equivalent") ? "any" : "all";
   noAnswer.value = !!row && !expected.value.length;
   documentId.value = "";
   draftBaseline.value = draftValue();
@@ -145,7 +147,7 @@ async function save() {
     await props.request("/articles/generate", { ...common, query: question.value.trim(), object });
   } else {
     await props.request("/actions/save-evaluation", {
-      ...common, id: selected.value?.id, question: question.value.trim(), passage_ids: noAnswer.value ? [] : expected.value,
+      ...common, id: selected.value?.id, question: question.value.trim(), passage_ids: noAnswer.value ? [] : expected.value, evidence_mode: evidenceMode.value,
     });
   }
   drawer.value = false;
@@ -241,11 +243,20 @@ async function runRegression() {
                 <el-option v-for="id in expected.filter(id => !passages.some(row => row.id === id))" :key="id" :value="id" :label="id" />
               </el-select>
             </el-form-item>
+            <el-form-item v-if="!noAnswer" :label="text('证据匹配规则', 'Evidence matching')">
+              <el-radio-group v-model="evidenceMode">
+                <el-radio value="all">{{ text('必须引用全部来源', 'Require every source') }}</el-radio>
+                <el-radio value="any">{{ text('任一等价来源即可', 'Accept any equivalent source') }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <p class="evaluation-hint">{{ text('评测检查证据召回和引用，不自动判断答案事实是否正确。等价来源需由维护者确认。', 'Evaluation checks retrieval and citations, not factual correctness. A curator must confirm equivalent sources.') }}</p>
           </template>
         </el-form>
         <el-table v-if="selected && kind === 'evaluation'" :data="relevantRuns" max-height="300">
           <el-table-column :label="t('state')" width="100"><template #default="{ row }"><el-tag size="small" :type="row.state === 'passed' ? 'success' : 'danger'" effect="light">{{ t(row.state === 'passed' ? 'passed' : 'failed') }}</el-tag></template></el-table-column>
           <el-table-column :label="t('citationHits')" width="100"><template #default="{ row }">{{ result(row).hits?.length ?? 0 }} / {{ result(row).expected?.length ?? 0 }}</template></el-table-column>
+          <el-table-column :label="text('失败环节', 'Failure stage')" min-width="160"><template #default="{ row }">{{ ({ retrieval: text('未召回预期证据', 'Expected evidence not retrieved'), citation: text('已召回但未引用', 'Retrieved but not cited'), answer: text('回答状态不符', 'Unexpected answer status') } as Record<string, string>)[result(row).failureStage] ?? (row.state === 'passed' ? '—' : text('历史记录未细分', 'Legacy result')) }}</template></el-table-column>
+          <el-table-column :label="text('回答状态', 'Answer status')" width="120"><template #default="{ row }">{{ result(row).status === 'answered' ? text('有证据回答', 'Answered') : result(row).status === 'insufficient' ? text('依据不足', 'Insufficient') : '—' }}</template></el-table-column>
           <el-table-column label="Recall@K" width="110"><template #default="{ row }">{{ metric(row, 'recallAtK') }}</template></el-table-column>
           <el-table-column label="nDCG" width="100"><template #default="{ row }">{{ metric(row, 'ndcg') }}</template></el-table-column>
           <el-table-column :label="t('latency')" min-width="110"><template #default="{ row }">{{ result(row).latencyMs }} ms</template></el-table-column>
@@ -264,7 +275,7 @@ async function runRegression() {
         <p v-if="!detail.length">{{ selected.answer ?? selected.text }}</p>
       </template>
       <template #footer>
-        <el-button :disabled="saving" @click="closeDrawer">{{ t('cancel') }}</el-button>
+        <el-button v-if="kind !== 'qa'" :disabled="saving" @click="closeDrawer">{{ t('cancel') }}</el-button>
         <el-button v-if="kind === 'article' && selected && !editing" :loading="saving" @click="regenerate">{{ t('regenerateArticle') }}</el-button>
         <el-button v-if="kind === 'article' && selected?.state === 'current' && detail.length && !editing" type="primary" @click="editArticle">{{ t('edit') }}</el-button>
         <el-button v-if="editing" type="primary" :loading="saving" :disabled="!title.trim() || editedSentences.some(text => !text.trim())" @click="saveArticle">{{ t('save') }}</el-button>
@@ -282,6 +293,7 @@ async function runRegression() {
 </template>
 <style scoped>
 .evaluation-retrieval { padding: var(--spacing-sm) 0; margin-bottom: var(--spacing-md); border-bottom: 1px solid var(--el-border-color-lighter); }
+.evaluation-hint { color: var(--el-text-color-secondary); font-size: var(--font-size-sm); line-height: var(--leading-base); }
 .records { display: flex; flex-direction: column; min-height: 240px; }
 .records-toolbar { display: flex; justify-content: flex-end; }
 .record-link { max-width: 100%; text-align: start; }

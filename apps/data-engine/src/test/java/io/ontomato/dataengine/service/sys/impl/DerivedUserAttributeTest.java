@@ -127,9 +127,9 @@ class DerivedUserAttributeTest {
     private static io.ontomato.dataengine.service.sys.UserPermissionSvc definers() {
         var definers = org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.UserPermissionSvc.class);
         when(definers.resolveRoles(anyString(), eq("A")))
-                .thenReturn(new io.ontomato.dataengine.service.sys.RoleResolution(Set.of(), Set.of(), null, false));
+                .thenReturn(new io.ontomato.dataengine.service.sys.RoleResolution(Set.of(), Set.of(), Set.of(), null, false));
         when(definers.resolveRoles("admin", "A"))
-                .thenReturn(new io.ontomato.dataengine.service.sys.RoleResolution(Set.of(), Set.of(), null, true));
+                .thenReturn(new io.ontomato.dataengine.service.sys.RoleResolution(Set.of(), Set.of(), Set.of(), null, true));
         when(definers.getDataPermission(anyString(), eq("A"))).thenReturn(new UserDataPermission());
         var all = new UserDataPermission();
         all.setFullData(true);

@@ -40,3 +40,20 @@ it("encodes deployment PostgreSQL credentials without making Compose construct a
   expect(decodeURIComponent(url.password)).toBe("pass%:@/ #?");
   expect(url.pathname).toBe("/runtime-db");
 });
+
+it("fails fast on startup when SANDBOX_EGRESS_POLICY is invalid JSON or schema", async () => {
+  vi.stubEnv("AGENT_RUNTIME_HOSTS", JSON.stringify([{ id: "workbench", token: "tok", providers: [] }]));
+  vi.stubEnv("SANDBOX_EGRESS_POLICY", "{invalid-json");
+  await expect(
+    startAgentRuntime(() => {
+      throw new Error("Unexpected sandbox initialization");
+    }),
+  ).rejects.toThrow("Invalid SANDBOX_EGRESS_POLICY JSON");
+
+  vi.stubEnv("SANDBOX_EGRESS_POLICY", JSON.stringify({ rules: [{ domain: "*", action: "allow" }] }));
+  await expect(
+    startAgentRuntime(() => {
+      throw new Error("Unexpected sandbox initialization");
+    }),
+  ).rejects.toThrow("Invalid SANDBOX_EGRESS_POLICY configuration");
+});

@@ -21,15 +21,20 @@ export async function generatePresetAgentsCatalog(repoRoot = REPO_ROOT) {
 
   const presets = presetAgents.map((preset, index) => {
     const icon = "icon" in preset && preset.icon !== undefined ? preset.icon : null;
+    const fixedId = "id" in preset && preset.id !== undefined ? preset.id : null;
+    const builtInSkills = "builtInSkills" in preset && preset.builtInSkills !== undefined ? [...preset.builtInSkills] : [];
+    const supportedCallbacks = "supportedCallbacks" in preset && preset.supportedCallbacks !== undefined
+      ? [...preset.supportedCallbacks]
+      : [];
     // Validate against the shared assistant definition contract at build time so Java never parses bodies.
     assistantAgentDefinitionSchema.parse({
-      id: "00000000-0000-4000-8000-000000000000",
+      id: fixedId ?? "00000000-0000-4000-8000-000000000000",
       name: preset.name,
       description: preset.description,
       icon,
       enabled: true,
       applicationId: preset.applicationId,
-      engine: "pi",
+      engine: null,
       modelSelection: { modelId: null },
       skills: [...preset.skills],
       classNames: [],
@@ -48,7 +53,7 @@ export async function generatePresetAgentsCatalog(repoRoot = REPO_ROOT) {
       icon,
       enabled: true,
       systemPrompt: null,
-      engine: "pi",
+      engine: null,
       modelSelection: { modelId: null },
       skills: [...preset.skills],
       classNames: [],
@@ -61,10 +66,13 @@ export async function generatePresetAgentsCatalog(repoRoot = REPO_ROOT) {
     };
 
     return {
+      ...(fixedId !== null ? { id: fixedId } : {}),
       kind: preset.kind,
       name: preset.name,
       sortOrder: index,
       applicationId: preset.applicationId,
+      ...(builtInSkills.length > 0 ? { builtInSkills } : {}),
+      ...(supportedCallbacks.length > 0 ? { supportedCallbacks } : {}),
       definition,
       references: extractAgentReferenceEdges(definition),
     };

@@ -96,7 +96,8 @@ class DataEngineAccessBaselineTest {
             "IdentityPluginAdminController");
     private static final Set<String> SERVICE_CONTROLLERS = Set.of(
             "EntryDependencyController",
-            "KnowledgeSubmissionController", "MetricSettlementController", "ProductSourceFunctionController",
+            "KnowledgeSubmissionController", "MetricSettlementController",
+            "PlatformComponentPackageController", "ProductSourceFunctionController",
             "WorkbenchPanelReadsController");
     private static final Map<String, Set<String>> SERVICE_METHODS = Map.of(
             "AgentExecutionController", Set.of("validate", "prepare", "resolve"),
@@ -319,6 +320,9 @@ class DataEngineAccessBaselineTest {
         if ("PraxisStepCredentialController".equals(controller)) {
             return "register".equals(method) ? "praxis-service-token-and-user" : "praxis-service-token";
         }
+        if ("PraxisWorkflowController".equals(controller)) {
+            return "praxis-service-token";
+        }
         if ("InternalDomainController".equals(controller)) {
             return "service-token-or-praxis-service-token";
         }
@@ -340,6 +344,12 @@ class DataEngineAccessBaselineTest {
         }
         if (SERVICE_CONTROLLERS.contains(controller) || SERVICE_METHODS.getOrDefault(controller, Set.of()).contains(method)) {
             return "service-token";
+        }
+        if ("OntologyQueryController".equals(controller) && "vectorAttachment".equals(method)) {
+            return "python-execution-grant:read/write/trial+DETAIL+row+current-scope-attachment";
+        }
+        if ("MarketInstallationController".equals(controller) && "upgradeInventory".equals(method)) {
+            return "service-token-and-user:super-admin-all-or-domain-market.read+no-preview+no-agent+credential-scope-only";
         }
         if ("OntologyRetrievalController".equals(controller) && "runtimeContext".equals(method)) {
             return "query-grant";

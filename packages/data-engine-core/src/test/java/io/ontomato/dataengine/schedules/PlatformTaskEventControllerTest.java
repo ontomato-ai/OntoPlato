@@ -4,6 +4,7 @@ import static io.ontomato.dataengine.schedules.ScheduleJson.object;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,7 +22,7 @@ class PlatformTaskEventControllerTest {
   void httpEventsUseTheCloudEventIdAsTheirIdempotencyKey() throws Exception {
     var service = mock(PlatformTasks.class);
     UUID eventId = UUID.randomUUID();
-    when(service.event(eq("queue-trigger"), eq(eventId), any(CloudEvent.class), eq("en"), eq(false)))
+    when(service.event(eq("queue-trigger"), any(), eq(eventId), eq("en"), eq(false)))
         .thenReturn(object("id", "scheduled-run"));
     var http = MockMvcBuilders.standaloneSetup(
         new PlatformTaskController(service, mock(io.ontomato.dataengine.service.LangService.class))).build();
@@ -36,15 +37,15 @@ class PlatformTaskEventControllerTest {
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.id").value("scheduled-run"));
 
-    verify(service).event(eq("queue-trigger"), eq(eventId),
-        argThat(value -> "o-1".equals(value.data().path("orderId").asText())), eq("en"), eq(false));
+    verify(service).event(eq("queue-trigger"),
+        argThat(value -> "o-1".equals(value.path("data").path("orderId").asText())), eq(eventId), eq("en"), eq(false));
   }
 
   @Test
   void httpIngressDoesNotRequireAnExtraIdempotencyHeader() throws Exception {
     var service = mock(PlatformTasks.class);
     UUID eventId = UUID.randomUUID();
-    when(service.event(eq("http-trigger"), eq(eventId), any(CloudEvent.class), eq("en"), eq(false)))
+    when(service.event(eq("http-trigger"), any(), isNull(), eq("en"), eq(false)))
         .thenReturn(object("id", "scheduled-run"));
     var http = MockMvcBuilders.standaloneSetup(
         new PlatformTaskController(service, mock(io.ontomato.dataengine.service.LangService.class))).build();
@@ -57,7 +58,8 @@ class PlatformTaskEventControllerTest {
                 """.formatted(eventId)))
         .andExpect(status().isAccepted());
 
-    verify(service).event(eq("http-trigger"), eq(eventId), any(CloudEvent.class), eq("en"), eq(false));
+    verify(service).event(eq("http-trigger"),
+        argThat(value -> eventId.toString().equals(value.path("id").asText())), isNull(), eq("en"), eq(false));
   }
 
   @Test

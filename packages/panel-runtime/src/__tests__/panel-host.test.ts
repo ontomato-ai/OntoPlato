@@ -29,6 +29,7 @@ const SCHEDULED_TASK = "platform:Trigger";
 const labels: PanelHostLabels = {
   notStarted: "Not started",
   failures: { fileUnavailable: "Could not load {file}", scriptThrew: "Script failed", scriptRejected: "Script rejected" },
+  error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
   content: { styleOutside: "Style outside" },
   refresh: "Refresh",
 };
@@ -845,6 +846,40 @@ describe("the panel host", () => {
     wrapper.unmount();
   });
 
+  it("presents a panel script fetch failure with a localized headline and collapsed technical detail", async () => {
+    const panels = new Map([["panel-p", record("panel-p", "Scheduled tasks", panelP)]]);
+    const port = platform({ panels, uses: [useRelation("use-a", "schedules", "panel-p", "/a/schedules")] });
+    const detail = "Failed to fetch dynamically imported module: https://example.com/assets/preview-stale.js";
+    port.codedFailure = new TypeError(detail);
+    const mountLabels: PanelHostLabels = {
+      ...labels,
+      failures: { ...labels.failures, scriptRejected: "The panel could not be loaded. Refresh the page and try again." },
+    };
+    const wrapper = mount(PanelHost, {
+      props: {
+        port: port.port("use-a"),
+        labels: mountLabels,
+        language: { locale: "en", fallback: "en" },
+        address: "/applications/app-a/a/schedules",
+      },
+    });
+
+    await vi.waitFor(() => expect(wrapper.find(".panel-host-error [role='alert']").exists()).toBe(true));
+    expect(wrapper.get(".panel-host-error [role='alert']").text())
+      .toBe("The panel could not be loaded. Refresh the page and try again.");
+    expect(wrapper.get(".panel-host-error").attributes("data-error-tier")).toBe("fallback");
+    expect(wrapper.find("[data-error-meta-code]").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("panel_script_rejected");
+    expect(wrapper.text()).not.toContain("TypeError");
+    expect(wrapper.text()).not.toContain(detail);
+    expect(wrapper.find("[data-error-detail-body]").exists()).toBe(false);
+
+    await wrapper.get("[data-error-details-toggle]").trigger("click");
+    expect(wrapper.get("[data-error-meta-code]").text()).toContain("panel_script_rejected");
+    expect(wrapper.get("[data-error-detail-body]").text()).toContain(detail);
+    wrapper.unmount();
+  });
+
   it("does not overwrite panel-reported state when parent re-renders with a fresh equal initial object", async () => {
     const panels = new Map([["panel-p", record("panel-p", "Scheduled tasks", panelP)]]);
     const port = platform({ panels, uses: [useRelation("use-a", "schedules", "panel-p", "/a/schedules")] });
@@ -1028,7 +1063,8 @@ describe("the panel host", () => {
     let currentAssets: Record<string, { digest: string; mime: "image/png"; size: number }> | undefined = {
       "assets/hero.png": { digest: digestV2, mime: "image/png", size: 12 },
     };
-    const preparedDigests: Array<string | undefined> = [];
+    let currentAssetAppId: string | undefined = "app-owner";
+    const preparedCalls: Array<{ digest: string | undefined; assetAppId: string | undefined }> = [];
     const disposedDigests: Array<string | undefined> = [];
     const shown = ref(true);
 
@@ -1036,18 +1072,30 @@ describe("the panel host", () => {
       ...basePort,
       async source() {
         const base = await basePort.source();
-        return { ...base, ...(currentAssets ? { applicationAssets: currentAssets } : {}) };
+        return {
+          ...base,
+          ...(currentAssets ? { applicationAssets: currentAssets } : {}),
+          ...(currentAssetAppId ? { assetApplicationId: currentAssetAppId } : {}),
+        };
       },
       async panel(panelId) {
         const base = await basePort.panel(panelId);
-        return { ...base, ...(currentAssets ? { applicationAssets: currentAssets } : {}) };
+        return {
+          ...base,
+          ...(currentAssets ? { applicationAssets: currentAssets } : {}),
+          ...(currentAssetAppId ? { assetApplicationId: currentAssetAppId } : {}),
+        };
       },
       async applicationAssets() {
-        return currentAssets;
+        return {
+          ...(currentAssets ? { applicationAssets: currentAssets } : {}),
+          ...(currentAssetAppId ? { assetApplicationId: currentAssetAppId } : {}),
+        };
       },
       async prepareAssets(source) {
         const digest = source.applicationAssets?.["assets/hero.png"]?.digest;
-        preparedDigests.push(digest);
+        const assetAppId = source.kind === "registered" ? source.assetApplicationId : undefined;
+        preparedCalls.push({ digest, assetAppId });
         return {
           html: source.panel.content.html.replaceAll("app-asset:assets/hero.png", `blob:https://host/${digest ?? "none"}`),
           dispose() {
@@ -1068,25 +1116,34 @@ describe("the panel host", () => {
       }),
     )!;
     await instance.ready;
-    expect(preparedDigests).toEqual([digestV2]);
+    expect(preparedCalls).toEqual([{ digest: digestV2, assetAppId: "app-owner" }]);
     expect(disposedDigests).toEqual([]);
 
-    // 1. Asset-only rollback (HTML and panel.revision unchanged) detected on reopen: disposes v2 and mounts v1.
+    // 1. Asset-only rollback + owner reset (HTML and panel.revision unchanged) detected on reopen: disposes v2 and clears stale assetApplicationId.
     currentAssets = { "assets/hero.png": { digest: digestV1, mime: "image/png", size: 10 } };
+    currentAssetAppId = undefined;
     shown.value = false;
     await nextTick();
     shown.value = true;
     await flushPromises();
-    expect(preparedDigests).toEqual([digestV2, digestV1]);
+    expect(preparedCalls).toEqual([
+      { digest: digestV2, assetAppId: "app-owner" },
+      { digest: digestV1, assetAppId: undefined },
+    ]);
     expect(disposedDigests).toEqual([digestV2]);
     expect(instance.source.value?.applicationAssets).toEqual(currentAssets);
+    expect(instance.source.value?.kind === "registered" ? instance.source.value.assetApplicationId : undefined).toBeUndefined();
 
     // 2. Revision move where assets are removed: old manifest must NOT be retained on next source.
     currentAssets = undefined;
     panels.set("panel-media", { ...mediaPanel, revision: 2 });
     stand.changed({ kind: "panel", id: "panel-media", revision: 2 });
     await flushPromises();
-    expect(preparedDigests).toEqual([digestV2, digestV1, undefined]);
+    expect(preparedCalls).toEqual([
+      { digest: digestV2, assetAppId: "app-owner" },
+      { digest: digestV1, assetAppId: undefined },
+      { digest: undefined, assetAppId: undefined },
+    ]);
     expect(disposedDigests).toEqual([digestV2, digestV1]);
     expect(instance.source.value?.applicationAssets).toBeUndefined();
 
@@ -1481,7 +1538,9 @@ describe("the panel host", () => {
       expect(addressPushCalls).toBeLessThanOrEqual(32);
       expect(disposeSpy).toHaveBeenCalledTimes(1);
       expect(loads.at(-1)?.status).toBe("error");
-      expect(wrapper.find('[role="alert"]').text()).toContain("address synchronization entered a loop");
+      expect(wrapper.find('[role="alert"]').text()).not.toContain("address synchronization entered a loop");
+      await wrapper.get("[data-error-details-toggle]").trigger("click");
+      expect(wrapper.get("[data-error-detail-body]").text()).toContain("address synchronization entered a loop");
 
       // Wait past the macrotask reset window: stale addresses from the tripped loop must not trigger auto-remount.
       await new Promise((resolve) => setTimeout(resolve, 10));

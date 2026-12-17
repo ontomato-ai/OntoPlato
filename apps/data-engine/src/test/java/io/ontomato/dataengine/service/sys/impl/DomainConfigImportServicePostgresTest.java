@@ -27,6 +27,7 @@ import io.ontomato.dataengine.dao.sys.impl.*;
 import io.ontomato.dataengine.episteme.EpistemeStartupReconciler;
 import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.RailDefaults;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -113,6 +114,7 @@ class DomainConfigImportServicePostgresTest {
             jdbc.execute(AbsJdbcBaseDao.get(entity).ddl());
         jdbc.execute("CREATE TABLE business_config (id varchar PRIMARY KEY, content text)");
         jdbc.execute("CREATE TABLE sys_application (id varchar(128) PRIMARY KEY, domain_id varchar(128), kind varchar(16))");
+        RailDefaults.ensureTable(jdbc);
 
         var jsonRuleDao = new JSONRuleDao();
         ReflectionTestUtils.setField(jsonRuleDao, "jdbcTemplate", jdbc);
@@ -213,14 +215,20 @@ class DomainConfigImportServicePostgresTest {
         var products = mock(GovernedProductStorageService.class);
         when(products.registered(anyString(), any(), anyString())).thenAnswer(call -> {
             ProductStorageTypes.Kind kind = call.getArgument(1);
-            return (kind == ProductStorageTypes.Kind.PANEL || kind == ProductStorageTypes.Kind.PROJECTION)
-                    && BuiltinProductIds.isValid(call.getArgument(2));
+            String key = call.getArgument(2);
+            return ((kind == ProductStorageTypes.Kind.PANEL || kind == ProductStorageTypes.Kind.PROJECTION)
+                    && BuiltinProductIds.isValid(key))
+                    || (kind == ProductStorageTypes.Kind.AGENT && OntologyAgentStore.RETRIEVER.equals(key));
         });
         episteme = mock(EpistemeStartupReconciler.class);
         imports = new DomainConfigImportService(jdbc, transactions, json, users, functions, metrics, vectors,
                 mock(OntologyScheduleReferences.class), registrations, authorization, admin, actions, knowledge, organizations,
                 new PostSvcImpl(postDao, dataPermissions, rolePosts, domainPolicy), roles, dataPermissions,
-                products, episteme);
+                products, episteme, null, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
+        // The rail defaults store writes through this test's database; preset lookups are not reached by these packages.
+        var railDefaults = mock(RailDefaults.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        ReflectionTestUtils.setField(railDefaults, "jdbc", jdbc);
+        ReflectionTestUtils.setField(imports, "railDefaults", railDefaults);
     }
 
     @AfterEach
@@ -498,6 +506,10 @@ class DomainConfigImportServicePostgresTest {
                         .put("role_id", reservedRoleId)
                         .put("user_id", "alice-id"));
 
+        assertParityRefusal("domain_rail_default", "domain_rail_default row 1", "Invalid rail default reference", bundle ->
+                ((ObjectNode) tables(bundle).path("domain_rail_default").get(0)).putArray("items").addObject()
+                        .put("kind", "dashboard").put("id", "dashboards"));
+
         // users: built-in superAdmin cannot be imported as a member.
         jdbc.update("INSERT INTO sys_user(id, login_code, user_name, active, enable) VALUES (?, 'superAdmin', 'Super', 1, 1)",
                 io.ontomato.dataengine.util.SystemUtils.SUPER_ADMIN);
@@ -693,8 +705,7 @@ class DomainConfigImportServicePostgresTest {
             RegistrationRequest req = call.getArgument(0);
             Set<RegistrationTarget> matched = new LinkedHashSet<>();
             for (RegistrationTarget target : req.targets()) {
-                if ((target.kind() == Kind.AGENT && OntologyAgentStore.RETRIEVER.equals(target.key()))
-                        || (target.kind() == Kind.ENTRY && "ontology/ontology-objects".equals(target.key()))
+                if ((target.kind() == Kind.ENTRY && "ontology/ontology-objects".equals(target.key()))
                         || (target.kind() == Kind.APPLICATION && "ontology".equals(target.key()))) {
                     matched.add(target);
                 }
@@ -775,6 +786,8 @@ class DomainConfigImportServicePostgresTest {
     }
 
     private void seedFullDomainFixture() {
+        jdbc.update("INSERT INTO domain_rail_default(domain_id, items) VALUES (?, ?::jsonb)", DOMAIN,
+                "[{\"kind\":\"application\",\"id\":\"dashboards\"}]");
         jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", DOMAIN, """
                 {"classDef":[{"className":"Employee","attrs":[
                   {"name":"id","type":"varchar","enable":true,"primaryKey":true},

@@ -9,6 +9,10 @@ import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authorin
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import {
+  APPLICATION_ASSET_MAX_FILE_BYTES,
+  APPLICATION_ASSET_UPLOAD_ACCEPT,
+} from "@ontomato/contracts/application-assets";
+import {
   AGENT_DEFINITION,
   AGENT_SESSION,
   APPLICATION,
@@ -21,6 +25,7 @@ import {
   APPLICATION_ROLLBACK_BUILDER_RELEASE,
   APPLICATION_SYNC_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
+  APPLICATION_UPLOAD_BUILDER_ASSET,
   ANSWER_AGENT_SESSION,
   CANCEL_AGENT_SESSION,
   CREATE_AGENT_SESSION,
@@ -79,6 +84,7 @@ const applicationTypeEntry = platformTypeTableEntrySchema.parse({
     { id: APPLICATION_UPDATE_BUILDER_META, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: APPLICATION_PUBLISH_BUILDER_SOURCE, kind: "form.save", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "draft" } },
     { id: APPLICATION_ROLLBACK_BUILDER_RELEASE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { releaseId: { type: "string" } } }, target: { source: "input", input: "target" } },
+    { id: APPLICATION_UPLOAD_BUILDER_ASSET, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { file: { type: "object" } }, required: ["file"] }, target: { source: "input", input: "app" }, uploads: [{ input: "/file", accept: [...APPLICATION_ASSET_UPLOAD_ACCEPT], maxBytes: APPLICATION_ASSET_MAX_FILE_BYTES }] },
   ],
 });
 
@@ -86,6 +92,9 @@ const { members: authoring, ...manifest } = panelAuthoringManifestSchema.parse(s
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
+    ...(component.componentId === "FileUploadControl" || component.componentId === "OperationButton"
+      ? { config: [{ name: "operation", type: "string", required: true, description: "Operation local name" }] }
+      : {}),
     ports: { props: [], events: [], slots: [] },
   }),
 );
@@ -122,19 +131,40 @@ const members = Object.fromEntries(
       },
       components: catalogue,
     });
-    projections.set(definition.id!, platformProjection(definition.id!, {
+    projections.set(definition.id!, platformProjection(definition.id!, builtinProductProjectionInputSchema.parse({
       ...projection,
       name,
       description: name,
       visibility: "platform",
-    }));
+    })));
     return [name, { ...placement, target: { projectionId: definition.id! } }];
   }),
 );
 
 const chatProjection = projections.get("builtin-product-app-builder-chat")!;
 
-function readBuilderChat(request: Sent, options: { running?: boolean } = {}) {
+type AcceptedChatMessage = {
+  id: string;
+  runId: string;
+  messageSeq: number;
+  contextSeq: number;
+  message: { role: "user"; content: string; timestamp: number };
+};
+type AcceptedChatRun = {
+  id: string;
+  status: "stopped";
+  stopReason: "stop";
+  errorMessage: null;
+  answerMessageId: null;
+  createdAt: string;
+  finishedAt: string;
+  process: [];
+};
+
+function readBuilderChat(
+  request: Sent,
+  options: { running?: boolean; acceptedMessages?: Map<string, AcceptedChatMessage[]>; acceptedRuns?: Map<string, AcceptedChatRun[]> } = {},
+) {
   const read = frameDatum(request, "chat", chatProjection);
   if (!read) return;
   if (read.dataName === "candidates") {
@@ -156,13 +186,17 @@ function readBuilderChat(request: Sent, options: { running?: boolean } = {}) {
   if (read.dataName !== "history") return;
 
   if (sessionId !== SESSION_ID) {
+    const messages = options.acceptedMessages?.get(sessionId) ?? [];
+    const runs = options.acceptedRuns?.get(sessionId) ?? [];
+    const latest = runs.at(-1) ?? null;
     return read.ready(agentSessionHistoryValueSchema.parse({
       session: {
         id: sessionId, agentId: AGENT_ID, applicationId: APP_ID, title: "New orders conversation",
-        createdAt: TIMESTAMP, updatedAt: TIMESTAMP, latestRun: null,
+        createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
+        latestRun: latest ? { id: latest.id, status: latest.status, stopReason: latest.stopReason } : null,
       },
-      messages: [], pendingQuestions: [], runs: [], latestRun: null, replyPosition: null,
-      page: { messageSeq: 0, olderCursor: null, nextCursor: null, throughCursor: "new-cursor" },
+      messages, pendingQuestions: [], runs, latestRun: null, replyPosition: null,
+      page: { messageSeq: messages.length, olderCursor: null, nextCursor: null, throughCursor: `new-cursor:${messages.length}` },
     }));
   }
 
@@ -317,8 +351,6 @@ afterEach(() => {
 });
 
 const NEW_CHAT_SESSION_ID = "88888888-8888-4888-8888-888888888888";
-const NEW_CHAT_RUN_ID = "99999999-9999-4999-9999-999999999999";
-const NEW_CHAT_MESSAGE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 function builderChatOperations() {
   const descriptor = (handlerRef: string, input: "agentTarget" | "sessionTarget") => ({
@@ -361,6 +393,12 @@ function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
 
 async function mountConcurrentBuilderPanel(activeRunCount: number, options: ConcurrentPanelOptions = {}) {
   const projectReads: Array<Record<string, unknown>> = [];
+  const gateway = { down: false, failApp: null as string | null, transport: null as null | "network" | "abort" };
+  const appLabels: Record<string, string> = { "app-orders": "Orders Portal", "app-billing": "Billing Portal" };
+  const badGateway = () => new Response(
+    "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx/1.27.5</center></body></html>",
+    { status: 502, headers: { "Content-Type": "text/html", "X-Request-ID": "req-builder-502" } },
+  );
   let projectsReads = 0;
   let listedApps = options.apps ?? ["app-orders"];
   const openApp = options.openApp === undefined ? "app-orders" : options.openApp;
@@ -368,7 +406,9 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
     history: createMemoryHistory(),
     routes: [{ path: use.path, component: { template: "<div />" } }],
   });
-  const preparations = new Map<string, { operationId: string; call: { input?: Record<string, unknown> } }>();
+  const preparations = new Map<string, { operationId: string; call: { input?: Record<string, unknown>; target?: { primaryKey?: string } } }>();
+  const acceptedMessages = new Map<string, AcceptedChatMessage[]>();
+  const acceptedRuns = new Map<string, AcceptedChatRun[]>();
   const sent = installPlatform((request: Sent) => {
     const { path } = request;
     if (path === `/api/assistant/sessions/${SESSION_ID}/feedback` && request.method === "GET") {
@@ -391,6 +431,23 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         kind: "empty", appId: "app-orders", materialized: true, workspaceId: "workspace-orders",
         entries: [], activeEntryId: null, previewContext: { kind: "preview" },
       });
+    }
+    if (path === "/api/product-panels/live-reads") {
+      const { reads } = request.body as { reads: Array<{ dataName?: string; inputs?: { sessionTarget?: { primaryKey?: string } } }> };
+      const index = reads.findIndex((read) => read.dataName === "taskSnapshot");
+      return new Response(new ReadableStream({
+        start(controller) {
+          if (index >= 0) {
+            const sessionId = reads[index]!.inputs?.sessionTarget?.primaryKey ?? SESSION_ID;
+            const frame = {
+              kind: "value",
+              index,
+              response: { status: "ready", value: { sessionId, tasks: [], queuedRuns: [], preparationFailures: [] } },
+            };
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(frame)}\n\n`));
+          }
+        },
+      }), { headers: { "content-type": "text/event-stream" } });
     }
     if (request.method === "POST" && path === "/api/panel-operations/intents") {
       const body = request.body as { operationId: string; call: { input?: Record<string, unknown> } };
@@ -416,16 +473,40 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       const intentId = path.split("/").at(-2)!;
       const preparation = preparations.get(intentId);
       if (!preparation) return nothingAt(request);
+      if (preparation.operationId === "chat.send") {
+        if (gateway.transport === "network") throw new TypeError("Failed to fetch");
+        if (gateway.transport === "abort") throw new DOMException("The user aborted a request.", "AbortError");
+        if (gateway.down) return badGateway();
+      }
       if (preparation.operationId === "projects.deleteDraft") {
         const deleted = (preparation.call as { target?: { primaryKey?: string } }).target?.primaryKey;
         listedApps = listedApps.filter((id) => id !== deleted);
+      }
+      const messageId = randomUUID();
+      const runId = randomUUID();
+      if (preparation.operationId === "chat.send") {
+        const targetSession = preparation.call.target?.primaryKey ?? NEW_CHAT_SESSION_ID;
+        const content = typeof preparation.call.input?.message === "string" ? preparation.call.input.message : "";
+        const messages = acceptedMessages.get(targetSession) ?? [];
+        const runs = acceptedRuns.get(targetSession) ?? [];
+        const seq = messages.length + 1;
+        messages.push({
+          id: messageId, runId, messageSeq: seq, contextSeq: seq,
+          message: { role: "user", content, timestamp: seq },
+        });
+        runs.push({
+          id: runId, status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: null,
+          createdAt: TIMESTAMP, finishedAt: TIMESTAMP, process: [],
+        });
+        acceptedMessages.set(targetSession, messages);
+        acceptedRuns.set(targetSession, runs);
       }
       const data = preparation.operationId === "chat.createSession"
         ? { sessionId: NEW_CHAT_SESSION_ID }
         : preparation.operationId === "chat.send"
           ? {
-              sessionId: NEW_CHAT_SESSION_ID,
-              delivery: { messageId: NEW_CHAT_MESSAGE_ID, runId: NEW_CHAT_RUN_ID, delivery: "run", status: "running" },
+              sessionId: preparation.call.target?.primaryKey ?? NEW_CHAT_SESSION_ID,
+              delivery: { messageId, runId, delivery: "run", status: "completed" },
             }
           : {};
       return Response.json({
@@ -453,7 +534,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         }
         return Response.json({ status: "ready", value: {} });
       }
-      if (member === "chat") return readBuilderChat(request, { running: true }) ?? nothingAt(request);
+      if (member === "chat") return readBuilderChat(request, { running: true, acceptedMessages, acceptedRuns }) ?? nothingAt(request);
       if (member === "projects") {
         projectsReads += 1;
         if (listedApps.length === 0) return Response.json({ status: "empty" });
@@ -462,7 +543,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
           value: listedApps.map((id) => ({
             className: APPLICATION,
             primaryKey: id,
-            label: id === "app-orders" ? "Orders Portal" : id,
+            label: appLabels[id] ?? id,
             fields: { icon: "package", statusTag: "Draft", published: false },
           })),
         });
@@ -484,17 +565,21 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       }
       if (member === "project") {
         projectReads.push(body.inputs);
+        const requestedApp = (body.inputs.target as { primaryKey?: string } | undefined)?.primaryKey ?? "app-orders";
+        if (gateway.down || gateway.failApp === requestedApp) return badGateway();
         // The owner leaves the viewer's running session out; in this fixture SESSION_ID is the running one.
         const otherActiveRunCount = activeRunCount - Number(body.inputs.session === SESSION_ID);
+        const name = appLabels[requestedApp] ?? requestedApp;
         return Response.json({
           status: "ready",
           value: {
             className: APPLICATION,
-            primaryKey: "app-orders",
-            label: "Orders Portal",
+            primaryKey: requestedApp,
+            label: name,
             fields: { shortHeadCommit: "abc1234", busyLabel: "Busy" },
             outputs: {
-              name: "Orders Portal",
+              appId: requestedApp,
+              name,
               icon: "package",
               published: false,
               openPath: "",
@@ -555,7 +640,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       "the current conversation is running",
     );
   }
-  return { mounted, preparations, sent, router, projectReads, projectsReads: () => projectsReads };
+  return { mounted, preparations, sent, router, projectReads, projectsReads: () => projectsReads, gateway };
 }
 
 describe("builtin-product-app-builder three-column panel", () => {
@@ -617,6 +702,165 @@ describe("builtin-product-app-builder three-column panel", () => {
     const [create, send] = [...preparations.values()];
     expect(create!.call.input).toMatchObject({ context: { appId: "app-orders" } });
     expect(send!.call.input).toMatchObject({ message: "Add a customers page" });
+  });
+
+  it("keeps the input, a readable send failure, and the application name through a gateway 502, then sends after recovery", async () => {
+    const { mounted, preparations, projectReads, gateway, sent } = await mountConcurrentBuilderPanel(1);
+    const newSessionHistoryReads = () => sent.filter((request) => {
+      const read = frameDatum(request, "chat", chatProjection);
+      if (read?.dataName !== "history") return false;
+      const target = read.inputs.sessionTarget as { primaryKey?: unknown } | undefined;
+      return target?.primaryKey === NEW_CHAT_SESSION_ID;
+    }).length;
+    mounted.element.querySelector<HTMLButtonElement>(".ab-nav-btn.is-primary")!.click();
+    await waitFor(
+      () => projectReads.at(-1)?.session === null,
+      "who else is running read again for the new conversation",
+    );
+    await waitFor(
+      () => mounted.element.querySelector(".composer-button.stop") === null,
+      "the new conversation is no longer bound to the running session",
+    );
+
+    const text = "Add a customers page";
+    const textarea = () => mounted.element.querySelector<HTMLTextAreaElement>(".ab-chat-col textarea")!;
+    textarea().value = text;
+    textarea().dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await waitFor(() => {
+      const button = mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)");
+      return button !== null && !button.disabled;
+    }, "new conversation submit button enabled");
+
+    gateway.down = true;
+    mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
+
+    await waitFor(
+      () => mounted.element.querySelector('[data-error-code="UPSTREAM_UNAVAILABLE"]') !== null,
+      "the gateway failure shown as a structured send error",
+    );
+    await waitFor(
+      () => projectReads.at(-1)?.session === NEW_CHAT_SESSION_ID,
+      "the project read tried again for the created session",
+    );
+    const failure = () => mounted.element.querySelector<HTMLElement>('[data-error-code="UPSTREAM_UNAVAILABLE"]')!;
+    expect(failure().textContent).toContain("The message was not sent. Try sending it again.");
+    expect(failure().textContent).not.toContain("UPSTREAM_UNAVAILABLE");
+    expect(failure().textContent).not.toContain("req-builder-502");
+    expect(failure().textContent).not.toContain("<html>");
+    expect(failure().textContent).not.toContain("nginx");
+    expect(failure().querySelector("[data-error-detail-body]")).toBeNull();
+    expect(textarea().value).toBe(text);
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).toContain("Orders Portal");
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).not.toContain("app-orders");
+
+    failure().querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
+    await waitFor(
+      () => (failure().querySelector("[data-error-detail-body]")?.textContent ?? "").includes("nginx/1.27.5"),
+      "the gateway HTML stays available only inside collapsed technical details",
+    );
+    expect(failure().textContent).toContain("UPSTREAM_UNAVAILABLE");
+    expect(failure().textContent).toContain("req-builder-502");
+
+    gateway.down = false;
+    const sendsBeforeRetry = [...preparations.values()].filter(({ operationId }) => operationId === "chat.send").length;
+    const historyReadsBeforeRetry = newSessionHistoryReads();
+    mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
+    await waitFor(
+      () => [...preparations.values()].filter(({ operationId }) => operationId === "chat.send").length > sendsBeforeRetry,
+      "the preserved message prepared again after recovery",
+    );
+    await waitFor(
+      () => newSessionHistoryReads() > historyReadsBeforeRetry,
+      "the accepted retry refreshed the conversation",
+    );
+    await waitFor(
+      () => textarea().value === "",
+      "the composer cleared after the retry was accepted",
+    );
+    await waitFor(
+      () => [...mounted.element.querySelectorAll<HTMLElement>(".user-bubble:not(.pending)")]
+        .some((bubble) => bubble.textContent?.includes(text)),
+      "the recovered send is visible as its accepted user message",
+    );
+    expect(mounted.element.querySelector('[data-error-code="UPSTREAM_UNAVAILABLE"]')).toBeNull();
+  });
+
+  it("keeps a newly selected application's listed name instead of its internal ID when its first project read fails", async () => {
+    const { mounted, projectReads, gateway } = await mountConcurrentBuilderPanel(0, {
+      apps: ["app-orders", "app-billing"],
+    });
+    const billingButton = () => [
+      ...mounted.element.querySelectorAll<HTMLButtonElement>(".ab-rail-projects .sdk-object-list-item-btn"),
+    ].find((node) => node.textContent?.includes("Billing Portal"));
+    await waitFor(() => billingButton() !== undefined, "the rail lists the second named application");
+
+    gateway.failApp = "app-billing";
+    billingButton()!.click();
+
+    await waitFor(
+      () => projectReads.some((inputs) => (inputs.target as { primaryKey?: string } | undefined)?.primaryKey === "app-billing"),
+      "the first project read for the selected application ran and failed",
+    );
+    await waitFor(
+      () => mounted.element.querySelector(".empty .greeting")?.textContent?.includes("Billing Portal") === true,
+      "the greeting displays the selected application's listed name",
+    );
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).not.toContain("app-billing");
+    const nameInputs = [...mounted.element.querySelectorAll<HTMLInputElement>("input")]
+      .map((input) => input.value);
+    expect(nameInputs).not.toContain("app-billing");
+  });
+
+  it.each([
+    { transport: "network" as const, technical: "Failed to fetch", label: "network failure" },
+    { transport: "abort" as const, technical: "The user aborted a request.", label: "aborted request" },
+  ])("keeps the input and shows one localized $label, then sends visibly after recovery", async ({ transport, technical }) => {
+    const { mounted, preparations, gateway } = await mountConcurrentBuilderPanel(1);
+    mounted.element.querySelector<HTMLButtonElement>(".ab-nav-btn.is-primary")!.click();
+    await waitFor(
+      () => mounted.element.querySelector(".composer-button.stop") === null,
+      "the new conversation is no longer bound to the running session",
+    );
+
+    const text = "Add a customers page";
+    const textarea = () => mounted.element.querySelector<HTMLTextAreaElement>(".ab-chat-col textarea")!;
+    textarea().value = text;
+    textarea().dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await waitFor(() => {
+      const button = mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)");
+      return button !== null && !button.disabled;
+    }, "new conversation submit button enabled");
+
+    gateway.transport = transport;
+    mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
+
+    await waitFor(
+      () => mounted.element.querySelector('[data-error-code="NETWORK_UNREACHABLE"]') !== null,
+      "the transport failure shown as a structured send error",
+    );
+    expect(mounted.element.querySelectorAll("[data-error-display]")).toHaveLength(1);
+    expect(mounted.element.querySelector(".fui-error-display-headline")?.textContent)
+      .toBe("Could not connect to the service. Try again later.");
+    expect(mounted.element.textContent).not.toContain(technical);
+    expect(mounted.element.textContent).not.toContain("Failed to fetch");
+    expect(textarea().value).toBe(text);
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).toContain("Orders Portal");
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).not.toContain("app-orders");
+
+    gateway.transport = null;
+    const sendsBeforeRetry = [...preparations.values()].filter(({ operationId }) => operationId === "chat.send").length;
+    mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
+    await waitFor(
+      () => [...preparations.values()].filter(({ operationId }) => operationId === "chat.send").length > sendsBeforeRetry,
+      "the preserved message prepared again after recovery",
+    );
+    await waitFor(
+      () => [...mounted.element.querySelectorAll<HTMLElement>(".user-bubble:not(.pending)")]
+        .some((bubble) => bubble.textContent?.includes(text)),
+      "the recovered send is visible as its accepted user message",
+    );
+    expect(mounted.element.querySelector('[data-error-code="NETWORK_UNREACHABLE"]')).toBeNull();
+    expect(textarea().value).toBe("");
   });
 
   it("tells a refused sync as a notice and keeps the builder on screen", async () => {
@@ -781,6 +1025,7 @@ describe("builtin-product-app-builder three-column panel", () => {
                 busyLabel: "Idle",
               },
               outputs: {
+                appId: "app-orders",
                 name: "Orders Portal",
                 icon: "package",
                 published: false,
@@ -1205,6 +1450,7 @@ describe("builtin-product-app-builder three-column panel", () => {
               label: "Orders Portal",
               fields: { shortHeadCommit: "abc1234", busyLabel: "Idle" },
               outputs: {
+                appId: "app-orders",
                 name: "Orders Portal",
                 icon: "package",
                 published: false,
@@ -1275,5 +1521,195 @@ describe("builtin-product-app-builder three-column panel", () => {
       const path = router.currentRoute.value.fullPath;
       return path.includes("app-orders") && !path.includes("app-deleted-stale");
     }, "the stale link replaced by the first listed application");
+  });
+
+  it("uploads static assets from the Files tab into assets/, refreshes the file tree, and refuses unsupported or oversized files", async () => {
+    const uploadedId = "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    let sourceFiles = [
+      { primaryKey: "application.json", label: "application.json", fields: { path: "application.json", size: 120, isText: true, language: "json" } },
+    ];
+    let uploadStageRequests = 0;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: use.path, component: { template: "<div />" } }],
+    });
+    const preparations = new Map<string, { operationId: string; call: { target?: unknown; input?: Record<string, unknown> } }>();
+
+    installPlatform((request: Sent) => {
+      const { path } = request;
+      if (path === `/api/data-query/platform/applications/${APP_ID}/panel-uses`) {
+        return Response.json({
+          data: { applicationId: APP_ID, entry: { path: ENTRY_PATH, renderer: "panels" }, panelUses: [use] },
+        });
+      }
+      if (path === `/api/product-panels/${appBuilderPanel.id}`) return panelAnswer(appBuilderPanel, request);
+      if (path === `/api/product-panels/${appBuilderPanel.id}/snapshot`) {
+        return panelSnapshot(appBuilderPanel, Object.fromEntries(projections), request);
+      }
+      if (path.startsWith("/api/product-projections/")) {
+        return Response.json({ projection: projections.get(path.split("/").at(-1)!) });
+      }
+      if (request.method === "POST" && path === "/api/panel-operations/uploads") {
+        uploadStageRequests += 1;
+        return Response.json({ uploadId: uploadedId, name: "hero.png", size: 12, mime: "image/png" });
+      }
+      if (request.method === "POST" && path === "/api/panel-operations/intents") {
+        const body = request.body as { operationId: string; call: { target?: unknown; input?: Record<string, unknown> } };
+        const intentId = randomUUID();
+        preparations.set(intentId, body);
+        return Response.json({ intentId, operationId: body.operationId, label: body.operationId, confirmation: { kind: "none" } });
+      }
+      if (request.method === "GET" && path.startsWith("/api/panel-operation-intents/")) {
+        const intentId = path.split("/").at(-1)!;
+        const preparation = preparations.get(intentId);
+        if (!preparation) return nothingAt(request);
+        return Response.json({
+          intentId,
+          operationId: preparation.operationId,
+          label: preparation.operationId,
+          confirmation: { kind: "none" },
+        });
+      }
+      if (request.method === "POST" && path.startsWith("/api/panel-operations/intents/") && path.endsWith("/dispatch")) {
+        const intentId = path.split("/").at(-2)!;
+        const preparation = preparations.get(intentId);
+        if (!preparation) return nothingAt(request);
+        if (preparation.operationId === "uploadAsset.uploadBuilderAsset") {
+          sourceFiles = [
+            ...sourceFiles,
+            { primaryKey: "assets/hero.png", label: "hero.png", fields: { path: "assets/hero.png", size: 12, isText: false, language: "" } },
+          ];
+          return Response.json({
+            kind: "dispatched",
+            intentId,
+            outcome: {
+              kind: "success",
+              message: "Uploaded “assets/hero.png”.",
+              data: { path: "assets/hero.png", commit: WORKSPACE_COMMIT, size: 12, mime: "image/png" },
+              affected: { objects: [{ objectType: APPLICATION, primaryKey: "app-orders" }], objectTypes: [APPLICATION] },
+            },
+          });
+        }
+        return Response.json({ kind: "dispatched", intentId, outcome: { kind: "success", data: {}, affected: { objects: [], objectTypes: [] } } });
+      }
+      if (path === "/api/product-panels/read") {
+        const body = request.body as ProductPanelReadRequest;
+        const member = body.memberPath[0]?.member;
+        if ("operations" in body) {
+          if (member === "uploadAsset") {
+            return Response.json({
+              status: "ready",
+              value: {
+                uploadBuilderAsset: {
+                  handlerRef: APPLICATION_UPLOAD_BUILDER_ASSET,
+                  kind: "action",
+                  effect: "write",
+                  batch: false,
+                  label: "Upload static asset",
+                  target: { source: "input", input: "app" },
+                  inputSchema: { type: "object", properties: { file: { type: "object" } }, required: ["file"] },
+                  resultSchema: { type: "object" },
+                  uploads: [{ input: "/file", accept: [...APPLICATION_ASSET_UPLOAD_ACCEPT], maxBytes: APPLICATION_ASSET_MAX_FILE_BYTES }],
+                },
+              },
+            });
+          }
+          return Response.json({ status: "ready", value: {} });
+        }
+        if (member === "chat") return readBuilderChat(request) ?? nothingAt(request);
+        if (member === "projects") {
+          return Response.json({
+            status: "ready",
+            value: [{ className: APPLICATION, primaryKey: "app-orders", label: "Orders Portal", fields: { icon: "package", statusTag: "Draft", published: false } }],
+          });
+        }
+        if (member === "project") {
+          return Response.json({
+            status: "ready",
+            value: {
+              className: APPLICATION,
+              primaryKey: "app-orders",
+              label: "Orders Portal",
+              fields: { shortHeadCommit: "abc1234", busyLabel: "Idle" },
+              outputs: { appId: "app-orders", name: "Orders Portal", icon: "package", published: false, headCommit: WORKSPACE_COMMIT, busy: false, activeRunCount: 0, otherActiveRunCount: 0, previewEntriesJson: "[]" },
+            },
+          });
+        }
+        if (member === "sessions") return Response.json({ status: "ready", value: { rows: [], hasMore: false } });
+        if (member === "sourceFiles") return Response.json({ status: "ready", value: sourceFiles });
+        if (member === "sourceFile") {
+          const requestedPath = String(body.inputs?.path ?? "application.json");
+          const isPng = requestedPath.endsWith(".png");
+          return Response.json({
+            status: "ready",
+            value: {
+              primaryKey: requestedPath,
+              label: requestedPath,
+              fields: { path: requestedPath, content: isPng ? "" : "{}", binary: isPng, isText: !isPng },
+            },
+          });
+        }
+        return Response.json({ status: "ready", value: [] });
+      }
+      return nothingAt(request);
+    }, router);
+
+    useApplicationCatalog().applications.value = [{
+      id: APP_ID, kind: "product", names: { en: "App builder" }, descriptions: {}, icon: "builder",
+      rail: "apps", category: "build", sort: 0, entry: { path: ENTRY_PATH, renderer: "panels" },
+      scheduleAdapter: null, releaseId: null, panelUses: [use],
+    }];
+
+    await router.push(panelAddress(
+      use.path,
+      { app: { className: APPLICATION, primaryKey: "app-orders" }, tab: "files", pane: "side" },
+      appBuilderPanel.manifest,
+    ));
+    const mounted = mountPlatformPage(() => h(PanelApplicationRoute, { applicationId: APP_ID }), router);
+
+    const uploadBar = () => mounted.element.querySelector(".ab-files-bar");
+    await waitFor(
+      () => uploadBar()?.querySelector<HTMLButtonElement>(".sdk-file-upload-trigger")?.disabled === false,
+      "Files tab static asset upload control ready",
+    );
+
+    const fileInput = uploadBar()!.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(fileInput.getAttribute("accept")).toBe(".png,.jpg,.jpeg,.webp,.gif,.webm");
+
+    // Unsupported type (.svg) is refused locally without staging.
+    const svg = new File(["<svg/>"], "vector.svg", { type: "image/svg+xml" });
+    Object.defineProperty(fileInput, "files", { value: [svg], configurable: true });
+    fileInput.dispatchEvent(new Event("change"));
+    await waitFor(
+      () => (uploadBar()!.querySelector(".sdk-file-upload-error")?.textContent ?? "").includes(".png,.jpg,.jpeg,.webp,.gif,.webm"),
+      "unsupported extension refused locally",
+    );
+    expect(uploadStageRequests).toBe(0);
+
+    // Oversized file (> 8 MiB) is refused locally without staging.
+    const huge = new File(["x"], "huge.png", { type: "image/png" });
+    Object.defineProperty(huge, "size", { value: APPLICATION_ASSET_MAX_FILE_BYTES + 1 });
+    Object.defineProperty(fileInput, "files", { value: [huge], configurable: true });
+    fileInput.dispatchEvent(new Event("change"));
+    await waitFor(
+      () => (uploadBar()!.querySelector(".sdk-file-upload-error")?.textContent ?? "").includes("8 MB"),
+      "oversized file refused locally",
+    );
+    expect(uploadStageRequests).toBe(0);
+
+    // Valid PNG uploads, refreshes sourceFiles tree, and shows assets/hero.png immediately.
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02, 0x03, 0x04])], "hero.png", { type: "image/png" });
+    Object.defineProperty(fileInput, "files", { value: [png], configurable: true });
+    fileInput.dispatchEvent(new Event("change"));
+    await waitFor(
+      () => (mounted.element.querySelector(".ab-files-tree")?.textContent ?? "").includes("hero.png"),
+      "uploaded assets/hero.png visible in Files tree immediately",
+    );
+    expect(uploadStageRequests).toBe(1);
+    expect(router.currentRoute.value.query.file).toBe("assets/hero.png");
+    await waitFor(
+      () => mounted.element.querySelector(".sdk-object-text-reader-binary") !== null,
+      "binary file reader notice shown for uploaded PNG",
+    );
   });
 });

@@ -85,6 +85,11 @@ export interface AgentTaskConfig {
   timeoutMs?: number;
 }
 
+export interface WorkItemTimeout {
+  /** Time an unhandled WorkItem may remain open before the system times it out. */
+  afterSeconds: number;
+}
+
 export interface TaskNode {
   kind: "task";
   id: string;
@@ -107,12 +112,17 @@ export interface TaskNode {
   caseScoped?: boolean;
   /** A timer wait has no WorkItem; the engine persists wakeAt and resumes through WaitWorker. */
   wait?: { durationSeconds: number } | null;
+  /**
+   * An SLA on human WorkItems. When the first item expires, the system closes the node and
+   * routes the `timed_out` outcome without requiring a human decision.
+   */
+  timeout?: WorkItemTimeout | null;
 }
 
 export interface Transition {
   from: string;
   to: string;
-  outcome: "completed" | "approved" | "rejected";
+  outcome: "completed" | "approved" | "rejected" | "timed_out";
   priority: number;
   isDefault: boolean;
   guard?: TransitionGuard;
@@ -402,6 +412,20 @@ export function validateTask(task: TaskNode): void {
     if (task.wait.durationSeconds > 365 * 24 * 60 * 60)
       throw new WorkflowModelError(`Wait task ${task.id} exceeds the one-year duration limit`);
   }
+  if (task.timeout) {
+    if (task.performer !== "human") {
+      throw new WorkflowModelError(`Timed task ${task.id} must be a human task`);
+    }
+    if (task.wait) {
+      throw new WorkflowModelError(`Task ${task.id} cannot combine wait and timeout`);
+    }
+    if (!Number.isFinite(task.timeout.afterSeconds) || task.timeout.afterSeconds <= 0) {
+      throw new WorkflowModelError(`Timed task ${task.id} requires a positive afterSeconds value`);
+    }
+    if (task.timeout.afterSeconds > 365 * 24 * 60 * 60) {
+      throw new WorkflowModelError(`Timed task ${task.id} exceeds the one-year timeout limit`);
+    }
+  }
   if (task.performer === "agent" && !task.agent?.id?.trim()) {
     throw new WorkflowModelError(`Agent task ${task.id} requires an agent id`);
   }
@@ -540,6 +564,18 @@ export function validateWorkflowModel(model: WorkflowModel): void {
       }
       if (transition.isDefault)
         throw new WorkflowModelError("A default transition cannot also declare a guard");
+    }
+  }
+  for (const node of model.nodes) {
+    if (
+      node.timeout &&
+      !model.transitions.some(
+        (transition) => transition.from === node.id && transition.outcome === "timed_out",
+      )
+    ) {
+      throw new WorkflowModelError(
+        `Timed task ${node.id} requires a timed_out transition`,
+      );
     }
   }
 }
@@ -840,40 +876,49 @@ export function completionImpossible(
 
 export function completionOutcome(
   task: TaskNode,
-  states: readonly ("done" | "failed" | "pending")[],
-): "approved" | "rejected" | "pending" {
+  states: readonly ("done" | "failed" | "timed_out" | "pending")[],
+): "approved" | "rejected" | "timed_out" | "pending" {
   const actor = task.actor;
   const policy = task.completionPolicy;
   if (!actor) {
+    if (states.some((state) => state === "timed_out")) return "timed_out";
     return states.some((state) => state === "failed")
       ? "rejected"
-      : evaluateCompletion(policy, states)
+      : evaluateCompletion(policy, states.filter((state) => state !== "timed_out"))
         ? "approved"
         : "pending";
   }
 
   const done = states.filter((state) => state === "done").length;
   const failed = states.filter((state) => state === "failed").length;
+  const timedOut = states.filter((state) => state === "timed_out").length;
   const remaining = states.filter((state) => state === "pending").length;
 
   if (policy === "all") {
     if (remaining > 0) return "pending";
+    if (timedOut > 0) return "timed_out";
     return failed > 0 ? "rejected" : "approved";
   }
   if (policy === "any" || policy === "singleImmediate") {
     if (done > 0) return "approved";
+    if (timedOut > 0) return "timed_out";
     if (failed > 0 && remaining === 0) return "rejected";
     return "pending";
   }
+  if (policy === "manual") return timedOut > 0 ? "timed_out" : "pending";
   if (typeof policy === "object" && policy.kind === "quorum") {
     if (done >= policy.count) return "approved";
-    return done + remaining < policy.count ? "rejected" : "pending";
+    if (done + remaining < policy.count) {
+      return timedOut > 0 ? "timed_out" : "rejected";
+    }
+    return "pending";
   }
   if (typeof policy === "object" && policy.kind === "percentage") {
     if (states.length > 0 && done / states.length >= policy.percent / 100) return "approved";
-    return states.length > 0 && (done + remaining) / states.length < policy.percent / 100
-      ? "rejected"
-      : "pending";
+    if (states.length > 0 && (done + remaining) / states.length < policy.percent / 100) {
+      return timedOut > 0 ? "timed_out" : "rejected";
+    }
+    return "pending";
   }
   return "pending";
 }

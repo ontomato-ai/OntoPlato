@@ -40,6 +40,9 @@ const props = withDefaults(
     entry?: ComposerEntry | null;
     feedback?: ShellFeedbackPort;
     panelOperations?: ShellPanelOperationsPort;
+    overlayRoot?: HTMLElement | null;
+    overlayOpen?: boolean;
+    draftScope: string;
     customInput?: (text: string) => boolean;
     artifactRenderers?: readonly ArtifactRendererOverride[];
     inlineArtifactAlreadyShown?: ShellContext["inlineArtifactAlreadyShown"];
@@ -158,6 +161,7 @@ provide(shellContextKey, {
     </div>
     <ShellConversation
       v-else
+      v-model:draft="draft"
       :items="items"
       :session-id="conversation.sessionId"
       :agent="agent"
@@ -169,6 +173,7 @@ provide(shellContextKey, {
       :history-revision="conversation.historyRevision"
       :send-error="conversation.sendError"
       :pending-input="conversation.pendingInput"
+      :pending-input-answer="conversation.pendingInputAnswer"
       :custom-input="slots.input ? customInput : undefined"
       :busy="conversation.busy"
       :sending="conversation.sending"
@@ -178,8 +183,10 @@ provide(shellContextKey, {
       :greeting="greeting"
       :description="description"
       :entry="entry"
+      :overlay-root="overlayRoot"
+      :overlay-open="overlayOpen"
+      :draft-scope="draftScope"
       :question-dock="display()?.questionDock.value"
-      v-model:draft="draft"
       @expand="emit('expand')"
       @send="actions.send"
       @stop="actions.cancel"

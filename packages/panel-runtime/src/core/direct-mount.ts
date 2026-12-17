@@ -1,7 +1,8 @@
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { DomainComponentRuntime } from "@ontomato/contracts/domain-components";
 import type { PanelTemplateComponents } from "@ontomato/contracts/domain-component-runtime";
-import { effectScope, h, ref, watch, type Component, type Ref, type VNode, type Slots } from "vue";
+import { effectScope, h, onScopeDispose, ref, watch, type Component, type Ref, type VNode, type Slots } from "vue";
+import { createApplicationFilesClient } from "./application-files";
 import type { PanelManifest, PanelMemberPath } from "@ontomato/contracts/panel-manifest";
 import type { ProductPanelNestedReadRequest } from "@ontomato/contracts/panel-host";
 import type { DirectPanelMount as HostDirectPanelMount, DirectPanelRun } from "./direct-host";
@@ -91,8 +92,11 @@ export function mountDirectPanel(options: DirectPanelMountOptions): DirectPanelM
   return scope.run(() => {
     const address = ref(run.url());
     const { requests } = options;
+    const applicationFiles = options.use && !options.operationSource ? createApplicationFilesClient(options.use, requests) : undefined;
+    if (applicationFiles) onScopeDispose(() => applicationFiles.dispose());
     const domainSources = new WeakMap<object, DomainComponentRuntime>();
     const instance = createDirectPanelInstance(options.manifest, {
+      applicationFiles,
       boundOutputs: run.boundOutputs,
       overlayRoot: run.overlayRoot,
       windowOverlayRoot: run.windowOverlayRoot,

@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "tool_key": {
+      "type": "string",
+      "description": "已授权且 invokable_via_invoke_tool=true 的目标工具 key（包括写入工具）；写操作仍需本轮用户授权。"
+    },
+    "arguments": {
+      "type": "object",
+      "description": "传给目标工具的参数对象。",
+      "additionalProperties": true
+    }
+  },
+  "required": ["tool_key"],
+  "additionalProperties": false
+}

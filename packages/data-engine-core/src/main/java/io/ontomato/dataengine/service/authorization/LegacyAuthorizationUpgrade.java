@@ -15,10 +15,10 @@ import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
 import io.ontomato.dataengine.migration.OfflineDataEngineMigration;
 import io.ontomato.dataengine.service.ExecutionTarget;
-import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.util.SystemUtils;
+import io.ontomato.dataengine.productstorage.PresetAgentCatalog;
 import io.ontomato.dataengine.productstorage.PresetAgentInitializer;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -166,7 +166,7 @@ public final class LegacyAuthorizationUpgrade {
         try (var context = OfflineDataEngineMigration.offlineContext(args[0]);
              var output = Files.newBufferedWriter(resultsPath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             context.refresh();
-            context.getBean(io.ontomato.dataengine.applications.ApplicationCatalogUpgrade.Builtins.class).reconcile();
+            context.getBean(io.ontomato.dataengine.applications.ApplicationCatalogUpgrade.Builtins.class).reconcileCatalog();
             report = assemble(context).run(plan, mapper, output);
         }
         writeManagementGroupReportFiles(resultsPath, report, mapper);
@@ -198,11 +198,14 @@ public final class LegacyAuthorizationUpgrade {
     static void writeContract(ObjectMapper mapper, Path output) throws IOException {
         try (var rules = LegacyAuthorizationUpgrade.class.getResourceAsStream("/authorization/v419-permission-mappings.json");
              var stream = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW)) {
+            var presetAgentKinds = new PresetAgentCatalog(mapper).presets().stream()
+                    .map(PresetAgentCatalog.Preset::kind).toList();
             mapper.writeValue(stream, Map.of(
                     "rules", mapper.readTree(rules),
                     "administratorEntries", new TreeSet<>(DomainDefaultObjectGrants.allBuiltinEntries()),
                     "memberEntries", new TreeSet<>(DomainDefaultObjectGrants.memberEntries()),
-                    "memberManagementOperations", new TreeSet<>(DomainMemberPolicy.DEFAULT_MANAGEMENT_OPERATIONS)));
+                    "memberManagementOperations", new TreeSet<>(DomainMemberPolicy.DEFAULT_MANAGEMENT_OPERATIONS),
+                    "presetAgentKinds", presetAgentKinds));
         }
     }
 
@@ -222,6 +225,7 @@ public final class LegacyAuthorizationUpgrade {
                 verifyData(domain, dataBefore, mapper, output);
             }
             report.addAll(reconfiguration.read(plan.domains().stream().map(DomainPlan::domainId).toList()));
+            entries.recordCurrentBuiltinBaseline();
             return new ManagementGroupReport(List.copyOf(report));
         });
     }
@@ -276,9 +280,12 @@ public final class LegacyAuthorizationUpgrade {
             }
         }
 
+        var objectPolicies = new HashMap<String, String>();
+        if (plan.candidates().stream().anyMatch(Candidate::administratorGrant)) {
+            objectPolicies.put("", administratorPolicy(domain, adminRole));
+        }
         presetInitializer.initializeDomain(domain);
         report.addAll(entries.initializeDomainMemberDefaults(domain));
-        var objectPolicies = new HashMap<String, String>();
         for (var candidate : plan.candidates()) {
             Target target = candidate.target();
             if (target.management()) {
@@ -297,7 +304,6 @@ public final class LegacyAuthorizationUpgrade {
             }
             if (candidate.memberGrant()) grant(domain, memberPolicy, target, report);
         }
-        presets.initialize(domain, List.of(OntologyAgentStore.RETRIEVER));
         if (!plan.workbenchPresetIds().isEmpty()) presets.initialize(domain, plan.workbenchPresetIds());
     }
 
@@ -323,7 +329,7 @@ public final class LegacyAuthorizationUpgrade {
 
     private String administratorPolicy(String domain, String adminRole) {
         return objectPolicy(domain, stableId("administrator-policy", domain, adminRole),
-                "升级保留的域管理员对象权限", SystemUtils.ROOT_PARENT_ID, List.of(adminRole));
+                DomainDefaultPolicies.LEGACY_UPGRADE_ADMIN_POLICY_NAME, SystemUtils.ROOT_PARENT_ID, List.of(adminRole));
     }
 
     private String objectPolicy(String domain, String id, String label, String parent, List<String> roles) {

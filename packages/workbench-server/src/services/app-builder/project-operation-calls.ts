@@ -24,8 +24,9 @@ import {
   builderRestoreBlock, builderRollbackBlock, createDraftProject, deleteApplicationBuilderDraft, getBuilderProject, getBuilderProjectStatus,
   listApplicationBuilderReleases, listBuilderUncommittedFiles, prepareBuilderProjectFacts, publishApplicationBuilderSource, readBuilderProjectDrift, readBuilderProjectStatus,
   readBuilderSourceReleases, restoreApplicationSourceCommit, rollbackApplicationBuilderRelease, syncApplicationBuilderSource,
-  updateBuilderProjectMeta, type AuthorizedProjectContext,
+  updateBuilderProjectMeta, uploadBuilderAsset, type AuthorizedProjectContext,
 } from "./project-service";
+import type { PanelUploadedFile } from "../product-panels/upload-store";
 
 export const releaseInput = z.object({ releaseId: workspaceIdSchema }).strict();
 const appRef = (primaryKey: string) => ({ objectType: APPLICATION, primaryKey });
@@ -122,6 +123,11 @@ const syncAvailability: PanelOperationAvailability<undefined, boolean> = {
   refuse: ({ facts: busy, locale }) => blocked(busy ? "busySync" : undefined, locale),
 };
 
+const uploadAssetAvailability: PanelOperationAvailability<undefined, boolean> = {
+  read: builderProjectRead(projectStatus, ({ busy }) => busy),
+  refuse: ({ facts: busy, locale }) => blocked(busy ? "busyUploadAsset" : undefined, locale),
+};
+
 const restoreAvailability: PanelOperationAvailability<undefined, BuilderStatus> = {
   read: builderProjectRead(projectStatus, status => status),
   refuse: ({ facts, params, locale }) => blocked(builderRestoreBlock(facts, params.commit), locale),
@@ -133,9 +139,9 @@ class FormValidationRefusal extends HttpError {
   }
 }
 
-async function formWrite<T>(locale: string | undefined, write: () => Promise<T>): Promise<T> {
+function parseFormInput<T>(locale: string | undefined, parse: () => T): T {
   try {
-    return await write();
+    return parse();
   } catch (error) {
     if (!(error instanceof z.ZodError)) throw error;
     throw new FormValidationRefusal(zodIssuesToFieldErrors(error.issues, { locale }));
@@ -245,42 +251,31 @@ export function builderOperationRefusal(
   };
 }
 
-export function normalizeBuilderImpactError(error: unknown, locale: string | undefined, fallbackCode: string): never {
-  if (!(error instanceof HttpError)) throw error;
-  const refusal = builderOperationRefusal(error, locale, fallbackCode);
-  if (refusal.error) {
-    throw new HttpError(error.status, refusal.message, refusal.code, undefined, { problem: refusal.error });
-  }
-  throw new HttpError(error.status, refusal.message, refusal.code, undefined, {
-    localized: true,
-    problem: createPlatformErrorBody({ code: refusal.code, message: refusal.message }),
-  });
-}
-
 export function publishRefusal(error: HttpError, host: PanelOperationHost) {
   return builderOperationRefusal(error, host.locale ?? host.executor.credentials.locale, "PUBLISH_REFUSED");
 }
 
-export function importPackageRefusal(error: HttpError, host: PanelOperationHost) {
-  return builderOperationRefusal(error, host.locale ?? host.executor.credentials.locale, "APPLICATION_PACKAGE_INVALID");
+export function uploadAssetRefusal(error: HttpError, host: PanelOperationHost) {
+  return builderOperationRefusal(error, host.locale ?? host.executor.credentials.locale, "ASSET_UPLOAD_REFUSED");
 }
 
 const builderMetaPatchSchema = builderDraftFieldsSchema.partial({ name: true });
 
 export const builderWrites = {
-  createDraft: ({ executor, locale }: PanelOperationHost, input: PanelFormSaveInput) => formWrite(locale, async () => {
-    const body = builderDraftFieldsSchema.parse(input.values);
+  createDraft: async ({ executor, locale }: PanelOperationHost, input: PanelFormSaveInput) => {
+    const body = parseFormInput(locale, () => builderDraftFieldsSchema.parse(input.values));
     const { appId } = await createDraftProject(executor.owner, executor.credentials, body);
     return { id: appId };
-  }),
-  updateMeta: ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, input: PanelFormSaveInput) => formWrite(locale, async () => {
+  },
+  updateMeta: async ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, input: PanelFormSaveInput) => {
     const { values, submittedFields } = input;
     const submitted = submittedFields === undefined ? values
       : Object.fromEntries(Object.entries(values).filter(([field]) => submittedFields.includes(`/${field}`)));
     const schema = submittedFields === undefined || submittedFields.includes("/name")
       ? builderDraftFieldsSchema : builderMetaPatchSchema;
-    await updateBuilderProjectMeta(executor.owner, executor.credentials, target.primaryKey, schema.parse(submitted));
-  }),
+    const body = parseFormInput(locale, () => schema.parse(submitted));
+    await updateBuilderProjectMeta(executor.owner, executor.credentials, target.primaryKey, body);
+  },
   async restore({ executor }: PanelOperationHost, target: PanelRecordTarget, input: z.infer<typeof workspaceRestoreSchema>, basis?: unknown) {
     const discard = confirmedDiscard(basis, executor.credentials.locale);
     await restoreApplicationSourceCommit(executor.owner, executor.credentials, target.primaryKey, input.commit, discard);
@@ -288,16 +283,18 @@ export const builderWrites = {
   sync: ({ executor }: PanelOperationHost, target: PanelRecordTarget, basis?: unknown) => syncApplicationBuilderSource(
     executor.owner, executor.credentials, target.primaryKey, confirmedDiscard(basis, executor.credentials.locale),
   ),
-  publish: ({ executor, locale }: PanelOperationHost, input: PanelFormSaveInput) => formWrite(locale, async (): Promise<PanelOwnerReceipt> => {
-    const { appId, ...body } = builderPublishFieldsSchema.parse(input.values);
+  publish: async ({ executor, locale }: PanelOperationHost, input: PanelFormSaveInput): Promise<PanelOwnerReceipt> => {
+    const { appId, ...body } = parseFormInput(locale, () => builderPublishFieldsSchema.parse(input.values));
     const release = await publishApplicationBuilderSource(executor.owner, executor.credentials, appId, body);
     const message = release.openingAccess && formatApplicationOpeningAccess(release.openingAccess, executor.credentials.locale);
     return { kind: "success", data: release, ...(message && { message }) };
-  }),
+  },
   deleteDraft: ({ executor }: PanelOperationHost, target: PanelRecordTarget) =>
     deleteApplicationBuilderDraft(executor.owner, executor.credentials, target.primaryKey),
   rollback: ({ executor }: PanelOperationHost, target: PanelRecordTarget, input: z.infer<typeof releaseInput>) =>
     rollbackApplicationBuilderRelease(executor.owner, executor.credentials, target.primaryKey, input.releaseId),
+  uploadAsset: ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, file: PanelUploadedFile) =>
+    uploadBuilderAsset(executor.owner, executor.credentials, target.primaryKey, file, locale),
 };
 
 export async function builderApplicationLabel({ initiator }: PanelOperationHost, target: PanelRecordTarget) {
@@ -310,6 +307,7 @@ export const builderAvailabilities = {
   rollback: rollbackAvailability,
   restore: restoreAvailability,
   sync: syncAvailability,
+  uploadAsset: uploadAssetAvailability,
 };
 
 export const builderImpacts: Record<"restore" | "sync" | "deleteDraft" | "rollback", PanelImpactInspector["inspect"]> = {
@@ -402,7 +400,7 @@ export const builderPublishHooks: Pick<Extract<PanelWriteServerOperation, { kind
     if (commit) {
       frozenCommit = workspaceCommitSchema.parse(commit);
     } else {
-      const status = await getBuilderProjectStatus(executor.owner, executor.credentials, appId);
+      const status = await getBuilderProjectStatus(executor.owner, executor.credentials, appId, { localWrite: true });
       if (!status.materialized || !status.headCommit) {
         throw new HttpError(409, builderText(locale ?? executor.credentials.locale, "notMaterialized"), "SOURCE_NOT_MATERIALIZED");
       }

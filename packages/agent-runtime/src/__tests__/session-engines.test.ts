@@ -8,7 +8,6 @@ import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages"
 import {
   NativeSessionMissing,
   NativeSessionRebuildRequired,
-  type HarnessCapabilities,
   type HarnessOpenRequest,
   type HarnessPlugin,
   type HarnessProcess,
@@ -26,24 +25,6 @@ import { writeUserAttachment } from "../user-attachments";
 
 const gatewayBaseUrl = "http://127.0.0.1:4100";
 
-const stubCapabilities: HarnessCapabilities = {
-  version: "stub 1.0.0",
-  entries: {
-    open: "supported",
-    startTurn: "supported",
-    messages: "supported",
-    interrupt: "supported",
-    stopReason: "supported",
-    close: "supported",
-    steer: "supported",
-    platformTools: "supported",
-    gatewayModel: "supported",
-    skills: "supported",
-    usage: "supported",
-    optionalDetails: "supported",
-  },
-};
-
 function createStubHarness() {
   let nextRef = 0;
   const openRequests: HarnessOpenRequest[] = [];
@@ -53,7 +34,11 @@ function createStubHarness() {
 
   const plugin: HarnessPlugin = {
     id: "stub",
-    capabilities: stubCapabilities,
+    displayName: "Stub",
+    installed: async () => true,
+    importsHistory: true,
+    nativeTools: [],
+    describeTool: () => ({ kind: "other" }),
     async open(request: HarnessOpenRequest): Promise<HarnessSession> {
       openRequests.push(request);
       if (request.engineRef !== null && missingRefs.has(request.engineRef)) {
@@ -66,7 +51,7 @@ function createStubHarness() {
       const handle: HarnessSession = {
         engineRef,
         async startTurn() {
-          return { stopReason: "stop", errorMessage: null, unsettledToolCalls: [] };
+          return { stopReason: "stop", errorMessage: null };
         },
         async steer() {
           return { accepted: false, reason: "No active turn" };
@@ -282,6 +267,32 @@ describe("SessionEngines lifecycle orchestration", () => {
       setActiveRunId(null);
       await owner.delivered(scope, id, "run", async () => false);
       expect(owner.needsOpen(scope, id)).toBe(true);
+    } finally {
+      await owner.close();
+    }
+  });
+
+  it("hands history to an engine that cannot import it as text, until a turn has taken it in", async () => {
+    const { id, scope, harness, owner, options } = createHarnessFixture();
+    const plain = { ...options.plugin, importsHistory: false };
+    const history: RuntimeMessage[] = [{ role: "user", content: "Earlier question", timestamp: 1 }];
+    try {
+      const opened = await owner.open(scope, id, { ...options, plugin: plain, previousContext: async () => history });
+      expect(harness.openRequests[0]).toMatchObject({ engineRef: null, previousContext: null });
+      expect(opened.handoff).toContain("User: Earlier question");
+
+      // Released before any turn took the handover in: the next open starts the native session again from the database.
+      await owner.release(scope, id);
+      const again = await owner.open(scope, id, { ...options, plugin: plain, previousContext: async () => history });
+      expect(harness.openRequests[1]).toMatchObject({ engineRef: null });
+      expect(again.handoff).toContain("User: Earlier question");
+
+      // Taken in: later opens resume the native session without handing anything over again.
+      owner.handoffTaken(scope, id);
+      await owner.release(scope, id);
+      const resumed = await owner.open(scope, id, { ...options, plugin: plain, previousContext: async () => history });
+      expect(harness.openRequests[2]).toMatchObject({ engineRef: again.handle.engineRef });
+      expect(resumed.handoff).toBeUndefined();
     } finally {
       await owner.close();
     }

@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "required": [
+    "op",
+    "project_id"
+  ],
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "bind_pack_to_project",
+        "unbind_pack_from_project",
+        "import_assets_to_project_knowledge",
+        "adopt_asset_group_to_project_knowledge",
+        "compare_project_knowledge_with_pack"
+      ],
+      "description": "bind_pack_to_project=绑定行业包到项目；unbind_pack_from_project=解绑行业包；import_assets_to_project_knowledge=导入资产到项目知识；adopt_asset_group_to_project_knowledge=采纳资产组到项目知识；compare_project_knowledge_with_pack=对照项目知识与行业包"
+    },
+    "project_id": {
+      "type": "integer"
+    },
+    "pack_id": {
+      "type": "integer",
+      "description": "绑定、停用或对照行业知识素材包时使用。"
+    },
+    "asset_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "采纳到项目知识素材的行业素材 ID。"
+    },
+    "reason": {
+      "type": "string",
+      "description": "本次操作的业务原因或采用说明。"
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "项目绑定多个行业包时的优先级，数值越小越优先。"
+    }
+  },
+  "additionalProperties": true
+}

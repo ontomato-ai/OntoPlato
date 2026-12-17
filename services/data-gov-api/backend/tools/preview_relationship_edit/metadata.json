@@ -1,0 +1,20 @@
+{
+  "tool_key": "preview_relationship_edit",
+  "name": "预览对象关系连接",
+  "category": "ontology_modeling",
+  "tool_layer": "evidence",
+  "capability_domain": "analysis",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

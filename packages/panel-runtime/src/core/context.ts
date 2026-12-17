@@ -26,6 +26,7 @@ import type { PanelText } from "./text";
 import type { AppMenuGroup } from "@ontomato/foundation-ui/navigation";
 import type { PanelBackHandlerRegistration } from "./direct-host";
 import { canOpenEntryAddress } from "../host-ports";
+import type { ApplicationFilesClient } from "@ontomato/contracts/application-files";
 
 export { canOpenEntryAddress };
 export type { PanelBackHandlerRegistration, PanelCurrentUser };
@@ -66,6 +67,7 @@ export interface ProjectionSlot {
  * states and two sets of registered projections.
  */
 export interface PanelContext {
+  readonly applicationFiles?: ApplicationFilesClient;
   readonly overlayRoot?: HTMLElement | null;
   readonly windowOverlayRoot?: HTMLElement | null;
   readonly overlayShown?: ComputedRef<boolean>;

@@ -35,7 +35,7 @@ const legacyApplicationSourceSchema = z.object({
   }).passthrough()),
 }).passthrough();
 
-function readStoredApplicationSource(source: unknown): ApplicationSourceManifest {
+export function readStoredApplicationSource(source: unknown): ApplicationSourceManifest {
   if (source && typeof source === "object" && ("entryAccess" in source ||
       ("panelUses" in source && Array.isArray(source.panelUses) &&
         source.panelUses.some(use => use && typeof use === "object" && "access" in use)))) {
@@ -224,7 +224,7 @@ export function parseApplicationSource(files: readonly WorkspaceFile[], locale?:
 
   const appFile = byPath.get(APPLICATION_SOURCE_FILE);
   if (appFile) {
-    const assets = extractApplicationAssets(files);
+    const assets = extractApplicationAssets(files, locale);
     const application = readStoredApplicationSource(
       parseJsonSource(APPLICATION_SOURCE_FILE, decodeFileText(appFile), locale),
     );

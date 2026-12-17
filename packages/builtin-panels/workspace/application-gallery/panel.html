@@ -25,6 +25,15 @@
     width: min(100%, 1200px);
     margin-inline: auto;
   }
+  .gallery-view-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--sdk-border-color-lighter);
+    padding-bottom: var(--spacing-sm);
+  }
   .gallery-toolbar {
     display: flex;
     align-items: center;
@@ -118,6 +127,99 @@
     margin: 0;
     font-size: var(--text-sm);
   }
+  .market-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+  }
+  .market-action-row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+  .catalog-kind-select {
+    width: 220px;
+    max-width: 100%;
+  }
+  .catalog-source-select {
+    width: 180px;
+    max-width: 100%;
+  }
+  .file-flow {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+  }
+  .catalog-versions {
+    border: 1px solid var(--sdk-border-color-lighter);
+    border-radius: var(--radius-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+  }
+  .catalog-versions-summary {
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    cursor: pointer;
+    user-select: none;
+  }
+  .catalog-versions[open] .catalog-versions-summary {
+    margin-bottom: var(--spacing-sm);
+    color: var(--sdk-text-color-primary);
+  }
+  .gallery-maintained-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .skill-guidance-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+  }
+  .skill-guidance-item + .skill-guidance-item {
+    margin-top: var(--spacing-sm);
+    padding-top: var(--spacing-sm);
+    border-top: 1px solid color-mix(in srgb, currentColor, transparent 82%);
+  }
+  .skill-guidance-message {
+    margin: 0;
+  }
+  .skill-guidance-targets {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+  }
+  .skill-guidance-targets-label,
+  .skill-guidance-path {
+    color: var(--sdk-text-color-secondary);
+  }
+  .skill-guidance-agent {
+    color: var(--sdk-text-color-regular);
+  }
+  .adopt-dialog-description {
+    margin: 0;
+    color: var(--sdk-text-color-regular);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .adopt-select-hint {
+    margin: 0;
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+  }
+  .uninstall-description {
+    margin: 0;
+    color: var(--sdk-text-color-regular);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
   @container gallery-page (max-width: 34rem) {
     .gallery-body {
       padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);
@@ -129,68 +231,459 @@
 </style>
 <div id="app" v-cloak>
   <section class="gallery-page">
-    <page-header :title="t('panel.title')" :description="t('panel.description')"></page-header>
+    <page-header :title="t('panel.title')" :description="t('panel.description')">
+      <template #actions>
+        <sdk-button
+          v-if="canMarketChange"
+          type="primary"
+          data-action="market-install-from-file"
+          @click="openFileInstall"
+        >
+          {{ t("market.installFromFile") }}
+        </sdk-button>
+      </template>
+    </page-header>
+
     <div class="gallery-body">
       <div class="gallery-content">
-        <div class="gallery-toolbar">
-          <nav class="gallery-segments" :aria-label="t('panel.categoriesLabel')">
+        <!-- Reads market access outputs (canRead, canChange, source configuration); hidden when empty -->
+        <projection slot="marketAccess"></projection>
+
+        <info-banner
+          v-if="skillGuidance.length"
+          tone="success"
+          :title="t('market.skillGuidanceTitle')"
+          compact
+        >
+          <div v-for="(guidance, guidanceIndex) in skillGuidance" :key="guidanceIndex" class="skill-guidance-item">
+            <p class="skill-guidance-message">{{ guidance.message }}</p>
+            <div v-if="guidance.targets.length" class="skill-guidance-targets">
+              <span class="skill-guidance-targets-label">{{ t("market.skillGuidanceAgents") }}</span>
+              <template v-for="target in guidance.targets" :key="`${target.className}:${target.primaryKey}`">
+                <entry-link
+                  v-if="target.editable !== false"
+                  :to="agentSettingsAddress(target)"
+                  appearance="link"
+                  inline-element="span"
+                >{{ target.label }}</entry-link>
+                <span v-else class="skill-guidance-agent">{{ target.label }}</span>
+              </template>
+              <span v-if="guidance.settingsPath" class="skill-guidance-path">{{ guidance.settingsPath }}</span>
+            </div>
+          </div>
+          <template #actions>
+            <sdk-button text data-action="dismiss-skill-guidance" @click="dismissSkillGuidance">
+              {{ t("common.close") }}
+            </sdk-button>
+          </template>
+        </info-banner>
+
+        <div v-if="showViewSwitch" class="gallery-view-bar">
+          <nav class="gallery-segments" :aria-label="t('view.navLabel')">
             <button
-              v-for="item in categories"
+              v-for="item in availableViews"
               :key="item"
               type="button"
               class="gallery-segment"
-              :class="{ 'is-active': category === item }"
-              :aria-pressed="category === item"
-              @click="selectCategory(item)"
+              :class="{ 'is-active': view === item }"
+              :aria-pressed="view === item"
+              :data-view="item"
+              @click="selectView(item)"
             >
-              {{ t(`panel.category.${item}`) }}
+              {{ t(`view.${item}`) }}
             </button>
           </nav>
-          <sdk-input
-            v-model="searchText"
-            class="gallery-search"
-            clearable
-            :placeholder="t('panel.searchPlaceholder')"
-            :aria-label="t('panel.searchPlaceholder')"
+        </div>
+
+        <!-- Gallery view: application & agent browsing, search, favorites, and the maintained-application filter -->
+        <div v-if="view === 'gallery'" class="market-section" data-section="gallery">
+          <div class="gallery-toolbar">
+            <nav v-if="!maintainedValue" class="gallery-segments" :aria-label="t('panel.categoriesLabel')">
+              <button
+                v-for="item in categories"
+                :key="item"
+                type="button"
+                class="gallery-segment"
+                :class="{ 'is-active': category === item }"
+                :aria-pressed="category === item"
+                @click="selectCategory(item)"
+              >
+                {{ t(`panel.category.${item}`) }}
+              </button>
+            </nav>
+            <span v-else></span>
+            <div class="market-action-row">
+              <label class="gallery-maintained-toggle">
+                <sdk-switch v-model="maintainedValue" />
+                <span>{{ t("panel.maintainedOnly") }}</span>
+              </label>
+              <sdk-input
+                v-model="searchText"
+                class="gallery-search"
+                clearable
+                :placeholder="t('panel.searchPlaceholder')"
+                :aria-label="t('panel.searchPlaceholder')"
+              >
+                <template #prefix>
+                  <svg class="gallery-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                  </svg>
+                </template>
+              </sdk-input>
+            </div>
+          </div>
+
+          <projection
+            v-if="!maintainedValue"
+            ref="applicationsRef"
+            slot="applications"
+            class="gallery-list"
+            @clear-filters="clearFilters"
           >
-            <template #prefix>
-              <svg class="gallery-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <path d="m21 21-4.3-4.3"></path>
-              </svg>
+            <template #item-leading="{ ref, icon }">
+              <agent-avatar v-if="ref.className === 'platform:AgentDefinition'" :icon="icon" :size="22"></agent-avatar>
+              <span v-else class="gallery-app-icon">
+                <component :is="appIcon(icon ?? 'app-window')" :size="16"></component>
+              </span>
             </template>
-          </sdk-input>
+            <template #empty>
+              <div class="gallery-empty">
+                <svg v-if="filtered" class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </svg>
+                <svg v-else class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                  <path d="M10 4v4"></path>
+                  <path d="M2 8h20"></path>
+                  <path d="M6 4v4"></path>
+                </svg>
+                <p role="status">{{ t("panel.empty") }}</p>
+                <sdk-button v-if="filtered" text @click="clearFilters">{{ t("panel.clear") }}</sdk-button>
+              </div>
+            </template>
+          </projection>
+
+          <!-- Maintainable applications (maintenance permission, not runtime admission): export row menu -->
+          <projection
+            v-else
+            ref="maintainableRef"
+            slot="maintainableApps"
+            class="gallery-list"
+            @row-action="onMaintainableRowAction"
+            @operation-done="onMarketMutationDone"
+          ></projection>
+        </div>
+
+        <!-- Market view: installable catalog and installed inventory behind one switch -->
+        <div v-if="view === 'market'" class="market-section" data-section="market">
+          <div class="gallery-toolbar">
+            <nav class="gallery-segments" :aria-label="t('view.market')">
+              <button
+                v-for="item in marketTabs"
+                :key="item"
+                type="button"
+                class="gallery-segment"
+                :class="{ 'is-active': marketTab === item }"
+                :aria-pressed="marketTab === item"
+                :data-market-tab="item"
+                @click="selectMarketTab(item)"
+              >
+                {{ t(`market.${item}`) }}
+              </button>
+            </nav>
+            <sdk-button text data-action="market-refresh" @click="refreshMarket">{{ t("common.refresh") }}</sdk-button>
+          </div>
+
+          <template v-if="marketTab === 'installable'">
+            <!-- Catalog entry detail: header, summary, the single version picker and on-demand action forms -->
+            <template v-if="catalogEntrySelected">
+              <div class="gallery-toolbar">
+                <sdk-button data-action="catalog-back" @click="closeCatalogDetail">{{ t("common.back") }}</sdk-button>
+              </div>
+
+              <projection slot="catalogHeader"></projection>
+              <projection slot="catalogSummary"></projection>
+
+              <details v-if="hasOtherVersions" class="catalog-versions" @toggle="onVersionsToggle">
+                <summary class="catalog-versions-summary">{{ t("catalog.otherVersions") }}</summary>
+                <projection
+                  v-if="versionsOpened"
+                  slot="catalogVersions"
+                  class="gallery-list"
+                  @update:selected="onCatalogVersionSelected"
+                ></projection>
+              </details>
+
+              <div class="market-action-row">
+                <sdk-button
+                  v-if="canMarketChange"
+                  type="primary"
+                  data-action="catalog-install"
+                  @click="toggleCatalogAction('install')"
+                >
+                  {{ t("catalog.install") }}
+                </sdk-button>
+                <sdk-button data-action="catalog-download" @click="toggleCatalogAction('offline')">
+                  {{ t("catalog.downloadBundle") }}
+                </sdk-button>
+              </div>
+
+              <section-group v-if="catalogAction === 'install'" :title="t('catalog.install')">
+                <projection slot="sourceInstallForm" @saved="onSourceInstallApplied"></projection>
+                <div class="market-action-row">
+                  <projection slot="sourceInstallBtn"></projection>
+                </div>
+              </section-group>
+
+              <section-group v-if="catalogAction === 'offline'" :title="t('catalog.downloadBundle')">
+                <projection slot="offlinePlanForm"></projection>
+                <div class="market-action-row">
+                  <projection slot="downloadBundleBtn" @read="onBundleDownloaded"></projection>
+                </div>
+              </section-group>
+            </template>
+
+            <!-- Catalog browsing: shared search, kind filter and source filter above the merged list -->
+            <template v-else>
+              <div class="gallery-toolbar">
+                <sdk-input
+                  v-model="catalogSearchText"
+                  class="gallery-search"
+                  clearable
+                  :placeholder="t('catalog.searchPlaceholder')"
+                  :aria-label="t('catalog.searchPlaceholder')"
+                />
+                <sdk-select
+                  v-model="catalogKindValue"
+                  class="catalog-kind-select"
+                  :aria-label="t('catalog.kindLabel')"
+                >
+                  <sdk-option
+                    v-for="kind in catalogKinds"
+                    :key="kind"
+                    :value="kind"
+                    :label="t(`catalog.kind.${kind}`)"
+                  ></sdk-option>
+                </sdk-select>
+                <sdk-select
+                  v-if="privateSourceConfigured"
+                  v-model="catalogSourceValue"
+                  class="catalog-source-select"
+                  :aria-label="t('catalog.sourceLabel')"
+                >
+                  <sdk-option
+                    v-for="source in catalogSources"
+                    :key="source"
+                    :value="source"
+                    :label="t(`catalog.source.${source}`)"
+                  ></sdk-option>
+                </sdk-select>
+              </div>
+              <projection
+                ref="marketCatalogRef"
+                slot="marketCatalog"
+                class="gallery-list"
+              ></projection>
+            </template>
+          </template>
+
+          <template v-else>
+            <div class="market-action-row">
+              <sdk-button
+                v-if="canMarketChange"
+                data-action="market-adopt-local"
+                @click="openAdoptDialog"
+              >
+                {{ t("adopt.open") }}
+              </sdk-button>
+            </div>
+            <projection
+              ref="marketInventoryRef"
+              slot="marketInventory"
+              class="gallery-list"
+              @row-action="onInventoryRowAction"
+              @operation-done="onMarketMutationDone"
+            ></projection>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- File install/upgrade flow: pick archives, then confirm in the same owner form structure as catalog installs -->
+    <sdk-dialog
+      v-model="fileDialogOpen"
+      :title="fileDialogTitle"
+      width="720px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onFileDialogClosed"
+    >
+      <div v-if="fileDialogOpen" class="file-flow">
+        <section-group
+          :title="t('market.stepUploadTitle')"
+          :description="t('market.stepUploadDescription')"
+        >
+          <projection slot="marketPackages"></projection>
+        </section-group>
+
+        <section-group
+          v-if="hasStagedPackages"
+          :title="t('market.stepConfigureTitle')"
+          :description="t('market.stepConfigureDescription')"
+        >
+          <projection slot="installForm" @saved="onInstallApplied"></projection>
+          <div class="market-action-row">
+            <projection v-if="fileUpgradeActive" slot="marketUpgradeApply"></projection>
+            <projection v-else slot="marketApply"></projection>
+          </div>
+        </section-group>
+      </div>
+    </sdk-dialog>
+
+    <!-- Instance upgrade flow: the owner prepareUpgrade form, submitted through market.applySource -->
+    <sdk-dialog
+      v-model="upgradeDialogOpen"
+      :title="t('market.upgrade')"
+      width="720px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onUpgradeDialogClosed"
+    >
+      <div v-if="upgradeDialogOpen" class="file-flow">
+        <projection slot="upgradeForm" @saved="onUpgradeApplied"></projection>
+        <div class="market-action-row">
+          <projection slot="upgradeApplyBtn"></projection>
+        </div>
+      </div>
+    </sdk-dialog>
+
+    <!-- Uninstall confirmation: what will be removed, blocking references with resolution entries -->
+    <sdk-dialog
+      v-model="uninstallDialogOpen"
+      :title="t('market.uninstall')"
+      width="860px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onUninstallDialogClosed"
+    >
+      <div v-if="uninstallDialogOpen" class="file-flow">
+        <p class="uninstall-description">{{ t("market.uninstallDescription") }}</p>
+        <projection slot="uninstallPreflight" class="gallery-list"></projection>
+        <div class="market-action-row">
+          <projection slot="marketUninstall" @done="onUninstallDone"></projection>
+        </div>
+      </div>
+    </sdk-dialog>
+
+    <!-- Domain adoption flow: choose an unmanaged local asset, verify it against the catalog or a ZIP, then adopt it in place -->
+    <sdk-dialog
+      v-model="adoptDialogOpen"
+      :title="t('adopt.title')"
+      width="860px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onAdoptDialogClosed"
+    >
+      <div v-if="adoptDialogOpen" class="file-flow">
+        <p class="adopt-dialog-description">{{ t("adopt.description") }}</p>
+        <div class="market-action-row">
+          <sdk-select
+            v-model="adoptKindFilterValue"
+            class="catalog-kind-select"
+            :aria-label="t('adopt.kindLabel')"
+          >
+            <sdk-option
+              v-for="kind in adoptKinds"
+              :key="kind"
+              :value="kind"
+              :label="t(`catalog.kind.${kind}`)"
+            ></sdk-option>
+          </sdk-select>
         </div>
 
         <projection
-          slot="applications"
+          ref="adoptableAssetsRef"
+          slot="adoptableAssets"
           class="gallery-list"
-          @clear-filters="clearFilters"
-        >
-          <template #item-leading="{ ref, icon }">
-            <agent-avatar v-if="ref.className === 'platform:AgentDefinition'" :icon="icon" :size="22"></agent-avatar>
-            <span v-else class="gallery-app-icon">
-              <component :is="appIcon(icon ?? 'app-window')" :size="16"></component>
-            </span>
-          </template>
-          <template #empty>
-            <div class="gallery-empty">
-              <svg v-if="filtered" class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <path d="m21 21-4.3-4.3"></path>
-              </svg>
-              <svg v-else class="gallery-empty-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-                <path d="M10 4v4"></path>
-                <path d="M2 8h20"></path>
-                <path d="M6 4v4"></path>
-              </svg>
-              <p role="status">{{ t("panel.empty") }}</p>
-              <sdk-button v-if="filtered" text @click="clearFilters">{{ t("panel.clear") }}</sdk-button>
+        ></projection>
+
+        <template v-if="adoptAssetSelected">
+          <segmented-control
+            :model-value="adoptVerification"
+            :options="adoptVerificationOptions"
+            :aria-label="t('adopt.verificationLabel')"
+            @update:model-value="selectAdoptVerification"
+          ></segmented-control>
+
+          <section-group
+            v-if="adoptVerification === 'source'"
+            :title="t('adopt.sourceSectionTitle')"
+            :description="t('adopt.sourceSectionDescription')"
+          >
+            <projection
+              slot="adoptSourceForm"
+              :key="`adopt-source-${selectedAdoptableKey}`"
+              @saved="onAdoptApplied"
+            ></projection>
+            <div class="market-action-row">
+              <projection slot="marketAdoptSource"></projection>
             </div>
+          </section-group>
+
+          <template v-else>
+            <section-group
+              :title="t('adopt.stepUploadTitle')"
+              :description="t('adopt.stepUploadDescription')"
+            >
+              <projection slot="adoptPackages"></projection>
+            </section-group>
+            <section-group
+              v-if="hasAdoptStagedPackage"
+              :title="t('adopt.stepVerifyTitle')"
+              :description="t('adopt.stepVerifyDescription')"
+            >
+              <projection
+                slot="adoptForm"
+                :key="`adopt-file-${selectedAdoptableKey}-${stagedAdoptReceiptsKey}`"
+                @saved="onAdoptApplied"
+              ></projection>
+              <div class="market-action-row">
+                <projection slot="marketAdopt"></projection>
+              </div>
+            </section-group>
           </template>
-        </projection>
+        </template>
+        <p v-else class="adopt-select-hint">{{ t("adopt.selectAsset") }}</p>
       </div>
-    </div>
+    </sdk-dialog>
+
+    <!-- Export flow: package metadata and input declarations for one maintainable application -->
+    <sdk-dialog
+      v-model="exportDialogOpen"
+      :title="t('market.export')"
+      width="720px"
+      :close-on-click-modal="false"
+      append-to-body
+      destroy-on-close
+      @closed="onExportDialogClosed"
+    >
+      <div v-if="exportDialogOpen" class="file-flow">
+        <section-group
+          :title="t('export.sectionTitle')"
+          :description="t('export.sectionDescription')"
+        >
+          <projection slot="exportForm"></projection>
+          <div class="market-action-row">
+            <projection slot="marketExport" @read="onExportDownloaded"></projection>
+          </div>
+        </section-group>
+      </div>
+    </sdk-dialog>
   </section>
 </div>

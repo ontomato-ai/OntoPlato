@@ -39,8 +39,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** The knowledge package's only fact writer; normal Action admission precedes every invocation. */
 @Component
 public class EpistemeActions implements NativeActionExecutor {
-    public static final List<String> OPERATIONS = List.of("save-space", "move-document", "save-document-relation", "register", "update-document", "submit-parsed", "submit-extracted", "index", "review", "publish", "offline", "save-term", "feedback", "save-qa", "review-qa", "save-article", "save-evaluation", "save-evaluation-run", "review-feedback", "save-proposal", "review-proposal", "apply-schema-proposal", "adopt-proposal", "adopt-claim", "save-source", "save-source-item", "save-subscription", "ack-change");
+    public static final List<String> OPERATIONS = List.of("save-space", "delete-space", "delete-document", "restore-document", "move-document", "save-document-relation", "register", "update-document", "submit-parsed", "submit-extracted", "index", "review", "publish", "offline", "save-term", "feedback", "save-qa", "review-qa", "save-article", "save-evaluation", "save-evaluation-run", "review-feedback", "save-proposal", "review-proposal", "apply-schema-proposal", "adopt-proposal", "adopt-claim", "save-source", "save-source-item", "save-subscription", "ack-change");
     private static final List<FunctionFile> FILES = List.of(new FunctionFile("main.py", "# ontomato-python:2\nraise RuntimeError('This system Action requires the Episteme native executor')\n"));
+    @org.springframework.beans.factory.annotation.Autowired private EpistemeDocumentLifecycle documentLifecycle;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final TransactionTemplate failureTransaction;
@@ -258,7 +259,12 @@ public class EpistemeActions implements NativeActionExecutor {
                 if (spaceAccess != null && "save-space".equals(operation) && body.getString("id") != null
                         && jdbc.queryForObject("SELECT count(*) FROM " + table(domain, "space") + " WHERE id=?", Integer.class, body.getString("id")) > 0)
                     spaceAccess.require(user, body.getString("id"), 3);
-                if (spaceAccess != null && !"save-space".equals(operation)) {
+                if (!Set.of("delete-document", "restore-document").contains(operation) && body.getString("document_id") != null) {
+                    var locked = jdbc.queryForList("SELECT state FROM " + table(domain, "document") + " WHERE id=? FOR UPDATE", body.getString("document_id"));
+                    if (!locked.isEmpty() && "deleted".equals(locked.getFirst().get("state")))
+                        throw refusal(lang, "EPISTEME_DOCUMENT_DELETED");
+                }
+                if (spaceAccess != null && !Set.of("save-space", "delete-document", "restore-document").contains(operation)) {
                     if (body.getString("document_id") != null && !"feedback".equals(operation))
                         spaceAccess.requireDocumentWrite(user, body.getString("document_id"));
                     else if (body.getString("space_id") != null)
@@ -274,6 +280,8 @@ public class EpistemeActions implements NativeActionExecutor {
                     ? evolution.objectRefs(domain, body.getString("document_id")) : List.<Map<String, Object>>of();
                 Object result = switch (operation) {
                     case "save-space" -> saveSpace(domain, body, user);
+                    case "delete-space" -> deleteSpace(domain, body, user, lang);
+                    case "delete-document", "restore-document" -> documentLifecycle.execute(operation, body, user, lang);
                     case "move-document" -> moveDocument(domain, body, user);
                     case "save-document-relation" -> saveDocumentRelation(domain, body, user);
                     case "register" -> register(domain, body, user, lang);
@@ -323,7 +331,7 @@ public class EpistemeActions implements NativeActionExecutor {
         String title = required(body, "title").strip();
         if (title.isEmpty() || title.length() > 200) throw new IllegalArgumentException("Invalid knowledge space title");
         String id = body.getString("id");
-        if (body.getBooleanValue("ensure_personal")) id = UUID.nameUUIDFromBytes(("episteme:personal:" + domain + ":" + user.getId()).getBytes(StandardCharsets.UTF_8)).toString();
+        if (body.getBooleanValue("ensure_personal")) id = EpistemeSpaceAccess.personalSpaceId(domain, user.getId());
         if (id == null) id = UUID.randomUUID().toString();
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + ":space:" + id);
         var rows = jdbc.queryForList("SELECT * FROM " + table(domain, "space") + " WHERE id=? FOR UPDATE", id);
@@ -380,6 +388,28 @@ public class EpistemeActions implements NativeActionExecutor {
         }
         io.ontomato.dataengine.util.SaTokenSession.invalidateAuthorizationCache();
         return row;
+    }
+
+    /** Retain evidence for audit while the space boundary excludes it from every read and future write. */
+    private Object deleteSpace(String domain, JSONObject body, User user, String lang) {
+        String id = required(body, "id");
+        authority.require(user, "episteme_space", id);
+        var rows = jdbc.queryForList("SELECT * FROM " + table(domain, "space") + " WHERE id=? FOR UPDATE", id);
+        if (rows.size() != 1)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Knowledge space unavailable");
+        var previous = JSONObject.from(rows.getFirst());
+        boolean manager = spaceAccess != null ? spaceAccess.role(user, previous) == 3
+            : "active".equals(previous.getString("state")) && user.getId().equals(previous.getString("owner_id"));
+        if (!manager)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Knowledge space permission denied");
+        if (EpistemeSpaceAccess.isDefaultPersonalSpace(domain, previous))
+            throw refusal(lang, "EPISTEME_DEFAULT_SPACE_PROTECTED");
+        if (!body.containsKey("revision") || body.getIntValue("revision") != previous.getIntValue("revision"))
+            throw refusal(lang, "EPISTEME_SPACE_REVISION_CHANGED");
+        int revision = previous.getIntValue("revision") + 1;
+        jdbc.update("UPDATE " + table(domain, "space") + " SET state='deleted',revision=? WHERE id=?", revision, id);
+        io.ontomato.dataengine.util.SaTokenSession.invalidateAuthorizationCache();
+        return JSONObject.of("id", id, "state", "deleted", "revision", revision);
     }
 
     private Object moveDocument(String domain, JSONObject body, User user) {
@@ -480,7 +510,7 @@ public class EpistemeActions implements NativeActionExecutor {
         }
         validateDates(body, lang);
         byte[] bytes = Base64.getDecoder().decode(required(body, "bytes"));
-        if (bytes.length > 48 * 1024 * 1024) throw refusal(lang, "EPISTEME_FILE_TOO_LARGE");
+        if (bytes.length > 256 * 1024 * 1024) throw refusal(lang, "EPISTEME_FILE_TOO_LARGE");
         String hash = digest(bytes);
         String documentId = body.getString("document_id");
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + space + hash);
@@ -499,6 +529,15 @@ public class EpistemeActions implements NativeActionExecutor {
         if (documentId == null || documentId.isBlank()) documentId = UUID.randomUUID().toString();
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + documentId);
         var docs = jdbc.queryForList("SELECT * FROM " + table(domain, "document") + " WHERE id=? FOR UPDATE", documentId);
+        if (body.containsKey("edited_from_version_id")) {
+            var latest = jdbc.queryForList("SELECT id FROM " + table(domain, "version") + " WHERE document_id=? ORDER BY version_no DESC LIMIT 1", documentId);
+            if (docs.isEmpty() || latest.isEmpty() || !body.containsKey("expected_document_revision")
+                    || docs.getFirst().get("revision") == null
+                    || ((Number) docs.getFirst().get("revision")).intValue() != body.getIntValue("expected_document_revision")
+                    || !java.util.Objects.toString(docs.getFirst().get("current_version_id"), "").equals(body.getString("expected_current_version_id"))
+                    || !latest.getFirst().get("id").equals(body.getString("edited_from_version_id")))
+                throw refusal(lang, "EPISTEME_DOCUMENT_REVISION_CHANGED");
+        }
         String now = Instant.now().toString();
         boolean existingDocument = !docs.isEmpty();
         if (!existingDocument) {
@@ -511,7 +550,10 @@ public class EpistemeActions implements NativeActionExecutor {
                 "document_type", body.getString("document_type"), "owner_id", owner, "labels", JSON.toJSONString(inherited),
                 "state", "draft", "revision", 0, "effective_from", body.getString("effective_from"), "effective_to", body.getString("effective_to"),
                 "review_at", body.getString("review_at"), "updated_at", now));
-        } else if (!space.equals(docs.getFirst().get("space_id"))) throw new IllegalArgumentException("Document belongs to a different space");
+        } else {
+            if (!space.equals(docs.getFirst().get("space_id"))) throw new IllegalArgumentException("Document belongs to a different space");
+            if ("offline".equals(docs.getFirst().get("state"))) throw refusal(lang, "EPISTEME_DOCUMENT_OFFLINE");
+        }
         var duplicate = jdbc.queryForList("SELECT * FROM " + table(domain, "version") + " WHERE document_id=? AND file_hash=? AND COALESCE(chunking_json,?)=?", documentId, hash, chunkingOptions(null).toJSONString(), chunking);
         if (!duplicate.isEmpty()) return JSONObject.of("document_id", documentId, "version_id", duplicate.getFirst().get("id"), "duplicate", true);
         String version = UUID.randomUUID().toString();
@@ -775,6 +817,7 @@ public class EpistemeActions implements NativeActionExecutor {
         String version = "publish".equals(operation) ? body.getString("version_id") : null;
         Integer parseRevision = null;
         if ("publish".equals(operation)) {
+            if ("offline".equals(original.get("state")) && !body.getBooleanValue("reactivate")) throw refusal(lang, "EPISTEME_DOCUMENT_OFFLINE");
             var candidate = one(domain, "version", required(body, "version_id"));
             if (!document.equals(candidate.get("document_id"))) throw new IllegalArgumentException("Version is not ready to publish");
             if ("failed".equals(candidate.get("processing_state"))) throw refusal(lang, "EPISTEME_VERSION_FAILED");

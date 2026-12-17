@@ -12,7 +12,7 @@
    ```
 
    将 `APP_DIR` 设为包含 `application.json` 的目录。组件单页文档、`components.json` 与 `panel check` 共用同一套驼峰 `config` 键；若报未公开键，按报错提示的允许键修正。
-3. 经用户同意后发布：
+3. 用户已要求发布时，执行以下命令。
 
    ```sh
    node <this-skill>/scripts/ontomato.mjs panel register "$APP_DIR"

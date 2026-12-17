@@ -9,6 +9,11 @@ import {
 const NODE_WIDTH = 136;
 const COLUMN_GAP = 20;
 const LEVEL_GAP = 92;
+const PERFORMER_MESSAGE_KEYS = new Map([
+  ["human", "node.performerValue.human"],
+  ["service", "node.performerValue.service"],
+  ["agent", "node.performerValue.agent"],
+]);
 
 function presetLayout(nodes, transitions, startNode = null) {
   if (!nodes.length) return [];
@@ -202,6 +207,11 @@ function selectorSummary(selector) {
 function valueText(value) {
   if (value === null || value === undefined || value === "") return "—";
   return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+function performerText(t, performer) {
+  const key = PERFORMER_MESSAGE_KEYS.get(performer);
+  return key ? t(key) : valueText(performer);
 }
 
 await mountPanel({
@@ -407,7 +417,7 @@ await mountPanel({
         { label: t("node.name"), value: nodeTitle(node) },
         { label: t("node.id"), value: String(node.id ?? "—") },
         { label: t("node.kind"), value: valueText(node.kind) },
-        { label: t("node.performer"), value: valueText(node.performer) },
+        { label: t("node.performer"), value: performerText(t, node.performer) },
         { label: t("node.capability"), value: valueText(node.capability) },
         { label: t("node.completion"), value: valueText(node.completionPolicy) },
         { label: t("node.invocation"), value: valueText(node.invocationMode ?? node.startPolicy) },
@@ -549,6 +559,7 @@ await mountPanel({
       selectedNodeInput,
       nodeDialogOpen,
       nodeLabel: nodeTitle,
+      performerText: performer => performerText(t, performer),
       selectGraphNode,
       selectedEdge,
       selectedEdgeFields,

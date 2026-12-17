@@ -683,4 +683,58 @@ describe("Settings & Data Adapter SDK controls (Package 1)", () => {
     expect(errWrapper.text()).toContain("ECONNREFUSED 127.0.0.1:5432");
     expect(errWrapper.text()).toContain("No tables");
   });
+
+  it("clears a nullable select field to null instead of omitting the key", async () => {
+    let savedValues: Record<string, unknown> | undefined;
+    const initialForm: PanelFormDescription = {
+      values: { engine: "codex" },
+      fields: [
+        {
+          path: "/engine",
+          label: "执行引擎",
+          valueSchema: { type: ["string", "null"] },
+          required: false,
+          readOnly: false,
+          control: {
+            kind: "select",
+            clearable: true,
+            placeholder: "跟随运行时默认（当前：PI）",
+            options: [
+              { value: "pi", label: "PI", description: null, disabled: false, disabledReason: null },
+              { value: "codex", label: "Codex", description: null, disabled: false, disabledReason: null },
+            ],
+          },
+        },
+      ],
+      errors: [],
+      save: { method: "PUT", path: "/save", bodySchema: {} },
+    };
+
+    const { wrapper } = mountObjectForm({
+      initialForm,
+      onSave: async (values) => {
+        savedValues = values;
+        return {
+          decision: "confirm",
+          named: [],
+          response: { kind: "dispatched", intentId: "i1", outcome: { kind: "success", data: {} } },
+        };
+      },
+    });
+    await flushPromises();
+
+    const select = wrapper.findComponent({ name: "ElSelect" });
+    expect(select.props("clearable")).toBe(true);
+    expect(select.props("placeholder")).toBe("跟随运行时默认（当前：PI）");
+    expect(select.props("modelValue")).toBe(1);
+
+    select.vm.$emit("update:modelValue", undefined);
+    await flushPromises();
+
+    expect(select.props("modelValue")).toBeUndefined();
+    const saveBtn = wrapper.findAll("button").find((b) => b.text().includes("保存"));
+    await saveBtn!.trigger("click");
+    await flushPromises();
+    expect(savedValues).toEqual({ engine: null });
+  });
 });

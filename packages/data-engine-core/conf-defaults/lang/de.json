@@ -1,5 +1,25 @@
 [
   {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_DELETED",
+    "value": "The document was deleted. Restore it from the recycle bin first"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_PROCESSING",
+    "value": "Document processing is still running. Wait for completion or cancel the task before retrying"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_TASK_STATUS_UNAVAILABLE",
+    "value": "Cannot verify document task status. Deletion is blocked; try again later"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DEFAULT_SPACE_PROTECTED",
+    "value": "Die persönliche Standard-Wissensdatenbank kann nicht gelöscht werden"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_SPACE_REVISION_CHANGED",
+    "value": "Dieser Wissensbereich wurde geändert. Aktualisieren Sie die Seite und versuchen Sie es erneut"
+  },
+  {
     "key": "panels.modelSettings.modelCount",
     "value": "{count} Modelle"
   },
@@ -63,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "Embedding"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "Neusortierung" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "Standard-Chat"
@@ -124,10 +145,6 @@
     "value": "Standardrolle"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action-Code-Generierung"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "Datenabruf"
   },
@@ -142,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "Wer dem Domänenstandard folgt, übernimmt auch dessen Reasoning-Stufe. Wählen Sie ein Modell, um eine Stufe festzulegen."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "Agenten des Ontologiedienstes"
   },
   {
     "key": "panels.modelSettings.reasoning.default",
@@ -203,6 +216,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} Dim."
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "Neusortierungsmodell" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "Verwendet von"
@@ -246,6 +260,14 @@
   {
     "key": "panels.modelSettings.usage.followDefaultCurrent",
     "value": "Domänenstandard folgen ({name} · {level})"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Domänenstandard folgen (kein Standardmodell festgelegt)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "Für diese Domäne ist kein Standardmodell festgelegt. Konfigurieren Sie eines unter „Systemeinstellungen → Modelle“ oder wählen Sie hier ein bestimmtes Modell aus."
   },
   {
     "key": "panels.modelSettings.usage.followDefaultLevel",
@@ -2260,6 +2282,14 @@
     "value": "Die Zahl muss größer oder gleich {limit} sein"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "Dieser Aufgabenauslöser nimmt höchstens {limit} Ereignisse pro Minute an. Versuchen Sie es später erneut."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "Das Ereignis ist zu groß. Ohne Anmeldung gesendete Ereignisse dürfen höchstens {limit} KB groß sein."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "Es werden nur Aktions- und Workflow-Auswirkungen unterstützt"
   },
@@ -2821,7 +2851,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "Die Datei überschreitet das Limit von 48 MiB"
+    "value": "Die Datei überschreitet das Limit von 256 MiB"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -2974,5 +3004,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "Rohe technische Details anzeigen"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "This document is offline. Explicitly put it online before publishing or uploading a new version."}
 ]

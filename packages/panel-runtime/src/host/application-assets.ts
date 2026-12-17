@@ -4,15 +4,24 @@ import {
   rewritePanelAssetReferences,
   scanPanelContentAssetReferences,
   type ApplicationAssetManifest,
+  type ApplicationAssetManifestResponse,
 } from "@ontomato/contracts/application-assets";
+import type { PanelMemberPath } from "@ontomato/contracts/panel-manifest";
 import { nodeApiRequest } from "@ontomato/platform-core";
+
+export interface NestedPanelAssetMount {
+  sourceKind: "registered" | "frame";
+  memberPath: PanelMemberPath;
+}
 
 export type PanelAssetLocator =
   | {
       kind: "registered";
       applicationId: string;
       useId: string;
+      assetApplicationId?: string;
       manifest?: ApplicationAssetManifest;
+      nested?: NestedPanelAssetMount;
     }
   | {
       kind: "app-candidate";
@@ -35,21 +44,43 @@ function encodeAssetPathSegments(assetPath: string): string {
   return assetPath.split("/").map(segment => encodeURIComponent(segment)).join("/");
 }
 
-export async function fetchRegisteredAssetManifest(applicationId: string, useId: string): Promise<ApplicationAssetManifest> {
-  const url = `${APPLICATION_ASSETS_API_PATH}/${encodeURIComponent(applicationId)}?${new URLSearchParams({ use: useId })}`;
-  const response = await nodeApiRequest(url, { headers: { "Cache-Control": "no-store" } });
-  const parsed = applicationAssetManifestResponseSchema.parse(await response.json());
-  return parsed.assets;
+function appendNestedAssetParams(params: URLSearchParams, nested?: NestedPanelAssetMount) {
+  if (!nested) return;
+  if (nested.sourceKind === "frame") params.set("sourceKind", "frame");
+  params.set("memberPath", JSON.stringify(nested.memberPath));
 }
 
-function assetByteUrl(locator: PanelAssetLocator, assetPath: string, manifest?: ApplicationAssetManifest): string {
+export async function fetchRegisteredAssetManifest(
+  applicationId: string,
+  useId: string,
+  options: { nested?: NestedPanelAssetMount } = {},
+): Promise<ApplicationAssetManifestResponse> {
+  const params = new URLSearchParams({ use: useId });
+  appendNestedAssetParams(params, options.nested);
+  const url = `${APPLICATION_ASSETS_API_PATH}/${encodeURIComponent(applicationId)}?${params}`;
+  const response = await nodeApiRequest(url, { headers: { "Cache-Control": "no-store" } });
+  return applicationAssetManifestResponseSchema.parse(await response.json());
+}
+
+function assetByteUrl(
+  locator: PanelAssetLocator,
+  assetPath: string,
+  manifest?: ApplicationAssetManifest,
+  resolvedApplicationId?: string,
+): string {
   const encodedPath = encodeAssetPathSegments(assetPath);
   if (locator.kind === "registered") {
+    const assetAppId = resolvedApplicationId ?? locator.assetApplicationId ?? locator.applicationId;
     const entry = manifest?.[assetPath];
     if (!entry) {
-      throw new Error(`Application '${locator.applicationId}' does not provide asset '${assetPath}'`);
+      throw new Error(`Application '${assetAppId}' does not provide asset '${assetPath}'`);
     }
-    return `${APPLICATION_ASSETS_API_PATH}/${encodeURIComponent(locator.applicationId)}/${encodeURIComponent(entry.digest)}/${encodedPath}?${new URLSearchParams({ use: locator.useId })}`;
+    const params = new URLSearchParams({ use: locator.useId });
+    if (assetAppId !== locator.applicationId) {
+      params.set("entryApp", locator.applicationId);
+    }
+    appendNestedAssetParams(params, locator.nested);
+    return `${APPLICATION_ASSETS_API_PATH}/${encodeURIComponent(assetAppId)}/${encodeURIComponent(entry.digest)}/${encodedPath}?${params}`;
   }
   if (locator.kind === "app-candidate") {
     return `${APPLICATION_ASSETS_API_PATH}/preview/app/${encodeURIComponent(locator.appId)}/${encodedPath}?${new URLSearchParams({ ref: locator.ref })}`;
@@ -83,9 +114,20 @@ export async function resolvePanelAssets(
     uniquePaths.add(ref.assetPath);
   }
 
-  const manifest = locator.kind === "registered"
-    ? (locator.manifest ?? await fetchRegisteredAssetManifest(locator.applicationId, locator.useId))
-    : undefined;
+  let manifest: ApplicationAssetManifest | undefined;
+  let resolvedApplicationId: string | undefined;
+  if (locator.kind === "registered") {
+    if (locator.manifest) {
+      manifest = locator.manifest;
+      resolvedApplicationId = locator.assetApplicationId ?? locator.applicationId;
+    } else {
+      const fetched = await fetchRegisteredAssetManifest(locator.applicationId, locator.useId, {
+        ...(locator.nested && { nested: locator.nested }),
+      });
+      manifest = fetched.assets;
+      resolvedApplicationId = fetched.applicationId;
+    }
+  }
 
   const blobUrls = new Map<string, string>();
   const revokeAll = () => {
@@ -97,7 +139,7 @@ export async function resolvePanelAssets(
 
   try {
     await Promise.all([...uniquePaths].map(async assetPath => {
-      const url = assetByteUrl(locator, assetPath, manifest);
+      const url = assetByteUrl(locator, assetPath, manifest, resolvedApplicationId);
       const response = await nodeApiRequest(url, { headers: { "Cache-Control": "no-store" } });
       const blob = await response.blob();
       blobUrls.set(assetPath, URL.createObjectURL(blob));

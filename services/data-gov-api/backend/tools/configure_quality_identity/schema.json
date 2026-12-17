@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "required": ["op", "datasource_id", "table_name"],
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": ["set_identity_key", "clear_identity_key", "exclude_from_identity_check"],
+      "description": "set_identity_key=确认某表业务键字段（同时写表级主键与列级标记，重新评估生效）；clear_identity_key=清除该表已确认的业务键（表级与列级一起清，DDL 主键不动）；exclude_from_identity_check=明确该表不参与身份/唯一性校验。"
+    },
+    "datasource_id": {
+      "type": "integer"
+    },
+    "table_name": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "field_names": {
+      "type": "array",
+      "items": {"type": "string"},
+      "minItems": 0,
+      "maxItems": 20,
+      "description": "op=set_identity_key 时必填且非空：作为该表业务键的字段名列表（须真实存在于该表 Schema）；op=clear_identity_key 时省略或传空数组。"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "配置原因，写入留痕。"
+    }
+  },
+  "additionalProperties": false
+}

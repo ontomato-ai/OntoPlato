@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-gov.local/schemas/prompt-package.schema.json",
+  "title": "Data Gov Prompt Package Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "provider_id",
+    "package",
+    "prompts"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "provider_id": {
+      "$ref": "#/$defs/providerId"
+    },
+    "source_scope": {
+      "$ref": "#/$defs/sourceScope"
+    },
+    "package": {
+      "$ref": "#/$defs/kebabName"
+    },
+    "revision": {
+      "$ref": "#/$defs/digest"
+    },
+    "priority": {
+      "type": "integer"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "prompts": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "x-unique-by": "prompt_key",
+      "items": {
+        "$ref": "#/$defs/prompt"
+      }
+    }
+  },
+  "$defs": {
+    "providerId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+    },
+    "sourceScope": {
+      "type": "string",
+      "enum": [
+        "builtin",
+        "system_published",
+        "project_published",
+        "plugin"
+      ]
+    },
+    "kebabName": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "stableKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]{0,255}$"
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\)[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "variableName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+    },
+    "variables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required",
+        "optional"
+      ],
+      "properties": {
+        "required": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/variableName"
+          }
+        },
+        "optional": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/variableName"
+          }
+        }
+      }
+    },
+    "legacySelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "module": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scene": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "node_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "replacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider_id",
+        "asset_key",
+        "revision"
+      ],
+      "properties": {
+        "provider_id": {
+          "$ref": "#/$defs/providerId"
+        },
+        "asset_key": {
+          "$ref": "#/$defs/stableKey"
+        },
+        "revision": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "prompt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prompt_key",
+        "domain",
+        "path",
+        "renderer",
+        "content_digest",
+        "variables"
+      ],
+      "properties": {
+        "prompt_key": {
+          "$ref": "#/$defs/stableKey"
+        },
+        "domain": {
+          "$ref": "#/$defs/stableKey"
+        },
+        "path": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "renderer": {
+          "type": "string",
+          "enum": [
+            "sectioned-markdown/v1",
+            "plain-system/v1"
+          ]
+        },
+        "content_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "variables": {
+          "$ref": "#/$defs/variables"
+        },
+        "legacy_selection": {
+          "$ref": "#/$defs/legacySelection"
+        },
+        "replaces": {
+          "$ref": "#/$defs/replacement"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scene": {
+          "type": "string",
+          "minLength": 1
+        },
+        "node_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stage": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "input_schema": {
+          "type": "object"
+        },
+        "output_contract": {
+          "type": "object"
+        },
+        "render_hints": {
+          "type": "object"
+        },
+        "quality_hints": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

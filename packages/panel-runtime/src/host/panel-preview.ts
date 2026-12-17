@@ -256,6 +256,15 @@ function mountPanelTarget(
       scriptThrew: global.t("platform.panelScriptThrew"),
       scriptRejected: global.t("platform.panelScriptRejected"),
     },
+    error: {
+      genericMessage: global.t("platform.errorGenericFallback"),
+      codeLabel: global.t("platform.errorCodeLabel"),
+      correlationIdLabel: global.t("platform.errorCorrelationIdLabel"),
+      showDetails: global.t("platform.errorShowDetails"),
+      hideDetails: global.t("platform.errorHideDetails"),
+      copyDetails: global.t("platform.errorCopyDetails"),
+      copied: global.t("platform.errorDetailsCopied"),
+    },
     content: { styleOutside: global.t("platform.panelStyleOutside") },
     refresh: global.t("common.refresh"),
   }));

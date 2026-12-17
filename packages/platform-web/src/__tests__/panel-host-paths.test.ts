@@ -365,6 +365,7 @@ describe("controlled personal state fields", () => {
   const hostLabels: PanelHostLabels = {
     notStarted: "Not started",
     failures: { fileUnavailable: "Could not load {file}", scriptThrew: "Script failed", scriptRejected: "Script rejected" },
+    error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
     content: { styleOutside: "Style outside" },
     refresh: "Refresh",
   };
@@ -803,7 +804,8 @@ describe("controlled personal state fields", () => {
       }))!;
       await view.ready;
 
-      expect(view.error.value).toContain("Personal state unavailable");
+      expect(view.error.value).toContain(publicEn.platform.errorGenericFallback);
+      expect(view.error.value).not.toContain("Personal state unavailable");
       expect(view.direct.value).toBeNull();
       expect(reads).toEqual([{ memberPath: [], fields: ["term", "density"] }]);
       expect(writes).toEqual([]);
@@ -1045,6 +1047,7 @@ describe("dynamic and nested member projection access verification", () => {
   const hostLabels: PanelHostLabels = {
     notStarted: "Not started",
     failures: { fileUnavailable: "Could not load {file}", scriptThrew: "Script failed", scriptRejected: "Script rejected" },
+    error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
     content: { styleOutside: "Style outside" },
     refresh: "Refresh",
   };
@@ -1803,6 +1806,7 @@ describe("dynamic and nested member projection access verification", () => {
     const hostLabels: PanelHostLabels = {
       notStarted: "Not started",
       failures: { fileUnavailable: "Unavailable", scriptThrew: "Threw", scriptRejected: "Rejected" },
+      error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
       content: { styleOutside: "Outside" },
       refresh: "Refresh",
     };
@@ -1850,6 +1854,137 @@ describe("dynamic and nested member projection access verification", () => {
       expect(requestedUrls).toContain(`/api/product-panels/${use.panelId}/snapshot`);
       expect(requestedUrls).toContain(`/api/application-assets/app-media?use=use-media`);
       expect(warmSource.applicationAssets?.["assets/hero.png"]?.digest).toBe(digestV1);
+    } finally {
+      createSpy.mockRestore();
+      revokeSpy.mockRestore();
+      clearPanelDefinitionCache();
+    }
+  });
+
+  it("platformPanelHost resolves custom home panel assets from its owning application on initial load, reopen, and warm cache", async () => {
+    clearPanelDefinitionCache();
+    const digestV1 = "1".repeat(64);
+    const digestV2 = "2".repeat(64);
+    let activeDigest = digestV1;
+    const requestedUrls: string[] = [];
+    const createdBlobs: string[] = [];
+    const createSpy = vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      const url = `blob:home-asset-${createdBlobs.length + 1}`;
+      createdBlobs.push(url);
+      return url;
+    });
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const homeUse: ApplicationPanelUse = {
+      id: "home",
+      pageKey: "home",
+      panelId: "panel-home-media",
+      path: "/home",
+      names: { en: "Personal workspace" },
+    };
+    const mediaPanel = {
+      id: homeUse.panelId,
+      name: "Owned media panel",
+      description: "",
+      visibility: "domain" as const,
+      domainId: "domain-a",
+      ownerId: "alice",
+      revision: 1,
+      editable: false,
+      createdAt: "2026-12-15T00:00:00.000Z",
+      updatedAt: "2026-12-15T00:00:00.000Z",
+      content: {
+        html: `<div id="app"><img src="app-asset:assets/4a/1-1-1.png" /></div>`,
+        module: `import { mountPanel } from "@ontomato/sdk/panel"; export default {};`,
+      },
+      manifest: definePanel({ state: {}, members: {} }),
+    };
+
+    vi.stubGlobal("fetch", async (input: string | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      requestedUrls.push(`${url.pathname}${url.search}`);
+      if (url.pathname === panelHostPaths.panel(homeUse.panelId)) {
+        return Response.json({
+          panel: mediaPanel,
+          projections: {},
+          applicationAssets: {
+            "assets/4a/1-1-1.png": { digest: activeDigest, mime: "image/png", size: 4 },
+          },
+          assetApplicationId: "app-owner",
+        });
+      }
+      if (url.pathname === panelHostPaths.snapshot(homeUse.panelId)) {
+        return Response.json({
+          panel: { id: mediaPanel.id, revision: mediaPanel.revision },
+          projections: [],
+          members: [],
+        });
+      }
+      if (url.pathname === "/api/application-assets/app-owner" || url.pathname === "/api/application-assets/home") {
+        return Response.json({
+          applicationId: "app-owner",
+          assets: {
+            "assets/4a/1-1-1.png": { digest: activeDigest, mime: "image/png", size: 4 },
+          },
+        });
+      }
+      if (url.pathname.startsWith("/api/application-assets/app-owner/")) {
+        return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        });
+      }
+      return Response.json({ error: { message: `Unexpected ${url.pathname}` } }, { status: 404 });
+    });
+
+    const hostLabels: PanelHostLabels = {
+      notStarted: "Not started",
+      failures: { fileUnavailable: "Unavailable", scriptThrew: "Threw", scriptRejected: "Rejected" },
+      error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
+      content: { styleOutside: "Outside" },
+      refresh: "Refresh",
+    };
+
+    try {
+      const shown = ref(true);
+      const scope = effectScope();
+      try {
+        const port = platformPanelHost("home", homeUse, () => {});
+        const view = scope.run(() => usePanelInstance(port, {
+          labels: hostLabels,
+          label: () => "Home",
+          address: () => "/home",
+          initial: () => ({}),
+          shown: () => shown.value,
+        }))!;
+        await view.ready;
+        expect(view.error.value).toBe("");
+        expect(requestedUrls).toContain(
+          `/api/application-assets/app-owner/${digestV1}/assets/4a/1-1-1.png?use=home&entryApp=home`,
+        );
+
+        // Reopen picks up updated digest from app-owner via hosting entry manifest lookup.
+        activeDigest = digestV2;
+        requestedUrls.length = 0;
+        shown.value = false;
+        await nextTick();
+        shown.value = true;
+        await vi.waitFor(() => {
+          expect(requestedUrls).toContain(
+            `/api/application-assets/app-owner/${digestV2}/assets/4a/1-1-1.png?use=home&entryApp=home`,
+          );
+        });
+      } finally {
+        scope.stop();
+      }
+
+      // Warm-cache re-entry on /home resolves owning app via hosting entry manifest lookup.
+      requestedUrls.length = 0;
+      const warmPort = platformPanelHost("home", homeUse, () => {});
+      const warmSource = await warmPort.source();
+      expect(requestedUrls).toContain(`/api/application-assets/home?use=home`);
+      expect(warmSource.assetApplicationId).toBe("app-owner");
+      expect(warmSource.applicationAssets?.["assets/4a/1-1-1.png"]?.digest).toBe(digestV2);
     } finally {
       createSpy.mockRestore();
       revokeSpy.mockRestore();
@@ -1915,6 +2050,7 @@ describe("dynamic and nested member projection access verification", () => {
     const hostLabels: PanelHostLabels = {
       notStarted: "Not started",
       failures: { fileUnavailable: "Unavailable", scriptThrew: "Threw", scriptRejected: "Rejected" },
+      error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
       content: { styleOutside: "Outside" },
       refresh: "Refresh",
     };
@@ -2033,6 +2169,7 @@ describe("the page placement a mounted panel instance carries", () => {
   const labels: PanelHostLabels = {
     notStarted: "Not started",
     failures: { fileUnavailable: "Could not load {file}", scriptThrew: "Script failed", scriptRejected: "Script rejected" },
+    error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
     content: { styleOutside: "Style outside" },
     refresh: "Refresh",
   };

@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
@@ -6,8 +5,6 @@ import { readFavorites } from "../platform-home/service";
 import { localReadRegistration } from "../product-panels/registered-data-read";
 import { listAssistantAgentsInRange } from "./agents";
 import { assistantStore, type AssistantOwner } from "./store";
-
-const retrieverCountSchema = z.union([z.literal(0), z.literal(1)]);
 
 export function conversationAgentRow(agent: AgentHostAgent): PanelRecord {
   const description = agent.description?.trim();
@@ -64,11 +61,9 @@ export const agentDefinitionDirectoryReadRegistrations = [
   }),
   localReadRegistration(AGENT_DEFINITION, "count", {
     visibility: [{ kind: "AGENT", verbs: ["VIEW"] }],
-    readJavaFacts: true,
-    async read(owner, ranges, facts) {
-      const retrievers = retrieverCountSchema.parse(facts);
-      const local = await assistantStore.countVisibleAgentDefinitions(owner.domainId, ranges!.AGENT.VIEW, { includeSystem: true });
-      return { rows: [], total: local + retrievers };
+    async read(owner, ranges) {
+      const total = await assistantStore.countVisibleAgentDefinitions(owner.domainId, ranges!.AGENT.VIEW, { includeSystem: true });
+      return { rows: [], total };
     },
   }),
 ];

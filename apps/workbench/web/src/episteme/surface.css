@@ -91,3 +91,7 @@
 
 .episteme-table-surface .el-table__empty-block { width: 100% !important; min-height: 240px; }
 .episteme-table-surface .el-table__empty-text { width: 100%; line-height: var(--leading-base); }
+
+.document-recycle-dialog .el-table { width: 100%; min-width: 0; }
+.document-recycle-dialog .el-table .cell { overflow-wrap: anywhere; }
+.document-recycle-dialog .el-table__body-wrapper .el-button { flex-shrink: 0; white-space: nowrap; }

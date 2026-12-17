@@ -945,6 +945,62 @@ it("selects a row without touching the checked list, and supports explicit toggl
   expect(instance.state.values.value.selectedKnowledge).toBeNull();
 });
 
+it("passes declared column alignment and width through to header and body cells", async () => {
+  const projections: Record<string, DirectProjection> = {
+    "aligned-list": {
+      ...meta,
+      id: "aligned-list",
+      name: "Aligned list",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      config: {
+        layout: "table",
+        searchable: false,
+        showFooter: false,
+        columns: [
+          { key: "label", align: "left" },
+          { key: "count", width: 88, align: "right" },
+          { key: "middle", width: "96px", align: "center" },
+          { key: "flexible", width: 120, minWidth: 80 },
+        ],
+      },
+      data: { rows: { source: { type: { kind: "PlatformObjectType", id: OBJECT_TYPE } }, read: "list", params: {} } },
+    },
+  };
+  const manifest = definePanel({
+    state: {},
+    members: { list: { target: { projectionId: "aligned-list" } } },
+  });
+  const rows = [
+    { primaryKey: "k-1", label: "Order", fields: { count: 3, middle: "middle", flexible: "flexible" } },
+  ];
+  const { element } = mountDirect(manifest, projections, () => ready(rows));
+  await vi.waitFor(() => expect(element.querySelectorAll("tbody td")).toHaveLength(4));
+
+  const headers = [...element.querySelectorAll<HTMLElement>("thead th")];
+  const cells = [...element.querySelectorAll<HTMLElement>("tbody td")];
+  expect(headers[0]!.style.textAlign).toBe("left");
+  expect(cells[0]!.style.textAlign).toBe("left");
+  expect(cells[0]!.querySelector<HTMLElement>(".sdk-object-list-cell")?.style.justifyContent).toBe("left");
+  expect(headers[1]!.style.width).toBe("88px");
+  expect(headers[1]!.style.minWidth).toBe("88px");
+  expect(cells[1]!.style.width).toBe("88px");
+  expect(cells[1]!.style.minWidth).toBe("88px");
+  expect(headers[1]!.style.textAlign).toBe("right");
+  expect(cells[1]!.style.textAlign).toBe("right");
+  expect(cells[1]!.querySelector<HTMLElement>(".sdk-object-list-cell")?.style.justifyContent).toBe("right");
+  expect(headers[2]!.style.width).toBe("96px");
+  expect(headers[2]!.style.minWidth).toBe("96px");
+  expect(cells[2]!.style.width).toBe("96px");
+  expect(cells[2]!.style.minWidth).toBe("96px");
+  expect(headers[2]!.style.textAlign).toBe("center");
+  expect(cells[2]!.style.textAlign).toBe("center");
+  expect(cells[2]!.querySelector<HTMLElement>(".sdk-object-list-cell")?.style.justifyContent).toBe("center");
+  expect(headers[3]!.style.minWidth).toBe("80px");
+  expect(cells[3]!.style.minWidth).toBe("80px");
+});
+
 // A list's columns (the feedback page, 2026-11-22): a short value never breaks onto two lines; a long one ends in an
 // ellipsis within the space the table has, its whole text kept as the cell's title; a table wider than its frame scrolls
 // inside it; and only a column the panel marks `wrap` runs onto several lines. No column is given a width.

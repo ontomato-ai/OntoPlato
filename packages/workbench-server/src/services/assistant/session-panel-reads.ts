@@ -18,7 +18,7 @@ import {
 } from "@ontomato/contracts/agent-session-read-values";
 import type { AgentHostRunSnapshot, AgentHostSessionHistory } from "@ontomato/contracts/agent-host";
 import type { RuntimeCursor, RuntimeEventEnvelope, RuntimeUsageUpdate } from "@ontomato/contracts/agent-runtime-events";
-import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages";
+import type { RuntimeMessage, RuntimeToolDisplay } from "@ontomato/contracts/agent-runtime-messages";
 import type { RuntimeMessageRecord, RuntimeRunSnapshot } from "@ontomato/contracts/agent-runtime";
 import type { RuntimeRunDetail } from "@ontomato/contracts/agent-runtime-details";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -50,8 +50,10 @@ function toolInputText(args: Record<string, RuntimeJsonValue>): string {
   return JSON.stringify(args, null, 2);
 }
 
-function toolSummary(args: Record<string, RuntimeJsonValue>): string {
-  for (const key of ["command", "path", "file_path", "query", "url"]) {
+function toolSummary(display: RuntimeToolDisplay, args: Record<string, RuntimeJsonValue>): string {
+  if (display.kind === "command") return display.command.trim().split("\n")[0]!;
+  if (display.kind === "file_change") return display.paths.join(", ");
+  for (const key of ["path", "file_path", "query", "url"]) {
     const value = args[key];
     if (typeof value === "string" && value.trim()) return value.trim().split("\n")[0]!;
   }
@@ -65,11 +67,7 @@ function skillOfCommand(command: string): string | null {
   return /(?:^|[\s"'=/])skills\/([A-Za-z0-9][A-Za-z0-9._-]*)\//.exec(command)?.[1] ?? null;
 }
 
-function toolSkill(toolName: string, args: Record<string, RuntimeJsonValue>): string | null {
-  return toolName === "bash" && typeof args.command === "string" ? skillOfCommand(args.command) : null;
-}
-
-type ToolActivity = "read" | "write" | "edit" | "run" | "skill" | "other" | "schema" | "values" | "query" | "knowledge" | "dataset" | "compute";
+type ToolActivity = "edit" | "run" | "skill" | "other" | "schema" | "values" | "query" | "knowledge" | "dataset" | "compute";
 const SCRIPT_PATH = String.raw`(?:"[^"]*?|'[^']*?|[^\s"';&|]*?)`;
 const NODE_SCRIPT = String.raw`\bnode\s+${SCRIPT_PATH}`;
 const ANALYST_COMMAND = new RegExp(String.raw`${NODE_SCRIPT}ontomato\.mjs["']?\s+([\w-]+)`);
@@ -87,10 +85,11 @@ const ANALYST_ACTIVITY: Record<string, ToolActivity> = {
   knowledge: "knowledge",
 };
 
-function toolActivity(toolName: string, skill: string | null, args: Record<string, RuntimeJsonValue>): ToolActivity {
-  if (toolName === "read" || toolName === "write" || toolName === "edit") return toolName;
-  if (toolName !== "bash") return "other";
-  const command = typeof args.command === "string" ? args.command : "";
+/** What a call did in a run's process: the engine's own command lines by what they run, file changes, or the call as it is. */
+function toolActivity(display: RuntimeToolDisplay, skill: string | null): ToolActivity {
+  if (display.kind === "file_change") return "edit";
+  if (display.kind === "other") return "other";
+  const { command } = display;
   const analyst = ANALYST_COMMAND.exec(command)?.[1];
   if (analyst) return ANALYST_ACTIVITY[analyst] ?? "skill";
   if (DATASET_COMMAND.test(command)) return "dataset";
@@ -118,7 +117,7 @@ function projectMessage(message: RuntimeMessage, settled = false): AgentSessionM
           if (part.type === "text") return { type: "text" as const, text: part.text };
           if (part.type === "thinking") return { type: "thinking" as const, thinking: part.thinking };
           if (!part.id || !part.name) return { type: "toolPreparing" as const };
-          const { activity, text, skill, input } = toolDisplay(part.name, part.arguments);
+          const { activity, text, skill, input } = toolDisplay(part.name, part.display, part.arguments);
           return { type: "toolCall" as const, id: part.id, name: part.name, activity, text, skill, input };
         }),
         ...(settled && message.usage && { usageCounts: countOf(message.usage) }),
@@ -214,9 +213,9 @@ function toolIdentity(runId: string, toolCallId: string) {
   return { kind: "tool" as const, key: `tool:${toolCallId}`, runId, toolCallId };
 }
 
-function toolDisplay(toolName: string, args: Record<string, RuntimeJsonValue>) {
-  const skill = toolSkill(toolName, args);
-  return { toolName, activity: toolActivity(toolName, skill, args), skill, text: toolSummary(args), input: toolInputText(args) };
+function toolDisplay(toolName: string, display: RuntimeToolDisplay, args: Record<string, RuntimeJsonValue>) {
+  const skill = display.kind === "command" ? skillOfCommand(display.command) : null;
+  return { toolName, activity: toolActivity(display, skill), skill, text: toolSummary(display, args), input: toolInputText(args) };
 }
 
 function toolEntry(
@@ -224,11 +223,12 @@ function toolEntry(
   order: number,
   toolCallId: string,
   toolName: string,
+  display: RuntimeToolDisplay,
   args: Record<string, RuntimeJsonValue>,
   status: "running" | "completed" | "failed" | "unknown",
   output: string,
 ): Extract<AgentSessionProcessEntry, { kind: "tool" }> {
-  return { ...toolIdentity(runId, toolCallId), ...toolDisplay(toolName, args), order, status, output };
+  return { ...toolIdentity(runId, toolCallId), ...toolDisplay(toolName, display, args), order, status, output };
 }
 
 function projectProcess(
@@ -255,7 +255,7 @@ function projectProcess(
       ...(record.message.outcome !== undefined ? { outcome: record.message.outcome } : {}),
     });
   }
-  const pushTool = (part: { id: string; name: string; arguments: Record<string, RuntimeJsonValue> }) => {
+  const pushTool = (part: { id: string; name: string; display: RuntimeToolDisplay; arguments: Record<string, RuntimeJsonValue> }) => {
     const execution = part.id ? executionById.get(part.id) : undefined;
     const result = part.id ? resultById.get(part.id) : undefined;
     const args = execution?.args ?? part.arguments;
@@ -264,7 +264,7 @@ function projectProcess(
       : result
         ? result.outcome === "unknown" ? "unknown" : result.outcome === "failure" || result.isError ? "failed" : "completed"
         : runStatus === "stopped" ? "unknown" : "running";
-    push(toolEntry(runId, order, part.id, execution?.toolName ?? part.name, args, status,
+    push(toolEntry(runId, order, part.id, execution?.toolName ?? part.name, execution?.display ?? part.display, args, status,
       execution ? toolResultOutput(execution.result) : result?.output ?? ""));
   };
   let responseOpen = false;
@@ -307,7 +307,7 @@ function projectProcess(
   const represented = new Set(entries.filter(entry => entry.kind === "tool").map(entry => entry.toolCallId));
   for (const execution of toolExecutions) {
     if (represented.has(execution.toolCallId)) continue;
-    push(toolEntry(runId, order, execution.toolCallId, execution.toolName, execution.args, toolStatusOf(execution.status), toolResultOutput(execution.result)));
+    push(toolEntry(runId, order, execution.toolCallId, execution.toolName, execution.display, execution.args, toolStatusOf(execution.status), toolResultOutput(execution.result)));
   }
   for (const entry of details ?? []) {
     push({
@@ -418,11 +418,11 @@ function projectEvent(envelope: RuntimeEventEnvelope): AgentSessionPublicEvent |
     }
     case "tool_execution_start":
       return { type: "process_started", entry: {
-        ...toolIdentity(envelope.cursor.runId, event.toolCallId), ...toolDisplay(event.toolName, event.args), status: "running",
+        ...toolIdentity(envelope.cursor.runId, event.toolCallId), ...toolDisplay(event.toolName, event.display, event.args), status: "running",
       } };
     case "tool_execution_update":
       return { type: "process_changed", entry: {
-        ...toolIdentity(envelope.cursor.runId, event.toolCallId), ...toolDisplay(event.toolName, event.args),
+        ...toolIdentity(envelope.cursor.runId, event.toolCallId), ...toolDisplay(event.toolName, event.display, event.args),
         status: "running", output: event.partialResult.text,
       } };
     case "tool_execution_end":

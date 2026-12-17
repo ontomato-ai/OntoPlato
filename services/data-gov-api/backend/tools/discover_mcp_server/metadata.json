@@ -1,0 +1,16 @@
+{
+  "tool_key": "discover_mcp_server",
+  "name": "发现 MCP 服务能力",
+  "category": "mcp_connector",
+  "tool_layer": "evidence",
+  "capability_domain": "context",
+  "operation_type": "read",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled": false,
+  "enabled_for_harness": false,
+  "langchain_compatible": true,
+  "skill_keys": ["mcp_connector_offline"],
+  "source_scope": "external",
+  "mutates_business_state": false
+}

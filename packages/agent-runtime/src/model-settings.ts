@@ -82,7 +82,7 @@ export class RuntimeModelSettings {
   private read(domain: string) { return this.store.transaction(c => this.current(c, domain)); }
   private projection(data: ModelSettingsWrite): ModelSettingsData {
     const descriptions = Object.fromEntries(Object.entries(data.models).flatMap(([name, model]) => {
-      if (model.type === "embedding") return [];
+      if (model.type !== "chat") return [];
       const { provider, apiBase } = data.connections[model.connection]!;
       return [[name, describe(provider, apiBase, model)]];
     }));
@@ -101,6 +101,7 @@ export class RuntimeModelSettings {
     const data = await this.read(domain);
     const models = Object.entries(data.models).map(([name, model]): ModelOption => {
       if (model.type === "embedding") return { name, type: model.type, dimensions: model.dimensions };
+      if (model.type === "rerank") return { name, type: model.type };
       const { provider, apiBase } = data.connections[model.connection]!;
       const { levels, capabilities } = describe(provider, apiBase, model);
       // The same judgment as a resolved model's supportsVision.
@@ -140,6 +141,7 @@ export class RuntimeModelSettings {
       const row = await gateway.preview(entry, "embeddings", signal);
       return { preview: [{ endpoint: "embeddings", ...row }] };
     }
+    if (model.type === "rerank") return { preview: [] };
     const description = describe(connection.provider, connection.apiBase, model);
     if (!preview || description.wireError) return { description, preview: [] };
 
@@ -191,6 +193,13 @@ export class RuntimeModelSettings {
     // Following the domain default model follows its reasoning level, whatever level the selection holds.
     return this.resolveConfigured(chosen!, model.connection, data.connections[model.connection]!, model,
       name == null ? data.defaultReasoningLevel : selection);
+  }
+  async resolveRerank(domain: string): Promise<import("./model").ResolvedRerankModel> {
+    const data = await this.read(domain);
+    const entry = Object.entries(data.models).find(([, model]) => model.type === "rerank");
+    if (!entry) throw new RuntimeError(422, "MODEL_NOT_CONFIGURED", "No rerank model is configured");
+    const [name, model] = entry;
+    return this.resolveConfigured(name, model.connection, data.connections[model.connection]!, model) as import("./model").ResolvedRerankModel;
   }
   /**
    * Resolves a chat model for direct completion. When preferLowest is true and no explicit

@@ -116,6 +116,7 @@
   }
 
   .db-graph-canvas {
+    position: relative;
     display: flex;
     flex-direction: column;
     grid-column: 1;
@@ -587,6 +588,23 @@
       overflow: visible;
     }
   }
+  .db-class-filter-row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .db-model-scope {
+    width: 112px;
+    flex: 0 0 112px;
+  }
+  .db-graph-class-picker {
+    min-width: 0;
+    flex: 1;
+  }
+  .db-graph-class-picker > .sdk-panel-member {
+    width: 100%;
+  }
 </style>
 <div id="app">
   <section ref="rootRef" class="db-root">
@@ -594,7 +612,7 @@
     <div v-if="isGraphMode" class="db-probe" aria-hidden="true">
       <projection slot="classNamesProbe"></projection>
     </div>
-    <div v-if="isTableMode" class="db-probe" aria-hidden="true">
+    <div v-if="isTableMode && !selectedClassKey" class="db-probe" aria-hidden="true">
       <projection slot="classCatalogProbe"></projection>
     </div>
     <div v-if="isTableMode && selectedClassKey" class="db-probe" aria-hidden="true">
@@ -602,9 +620,13 @@
       <projection slot="detailBinding"></projection>
     </div>
 
-    <page-header :title="t('db.title')" :description="t('db.description')">
+    <div v-if="isTableMode && selectedClassKey && dataSource === 'business'" class="db-probe" aria-hidden="true">
+      <projection slot="selectedClassType"></projection>
+    </div>
+
+    <page-header class="db-page-header" :title="t('db.title')" :description="t('db.description')">
       <template #actions>
-        <div v-if="isGraphMode && (graphStatsLabel || graphDrawingLabel)" class="db-graph-stats-bar">
+      <div v-if="isGraphMode && (graphStatsLabel || graphDrawingLabel)" class="db-graph-stats-bar">
           <span v-if="graphStatsLabel" data-graph-stats-summary>{{ graphStatsLabel }}</span>
           <span v-if="graphDrawingLabel" class="db-graph-progress-pill" data-graph-drawing-progress>
             {{ graphDrawingLabel }}
@@ -652,6 +674,7 @@
           </sdk-popover>
         </div>
         <segmented-control
+          class="db-view-switch"
           state="viewMode"
           default-value="graph"
           :options="viewModeOptions"
@@ -664,12 +687,16 @@
     <div v-if="isGraphMode" class="db-graph-workspace">
       <div class="db-graph-stage">
         <div class="db-graph-canvas">
-          <projection slot="instanceGraph"></projection>
+          <segmented-control v-if="dataSource === 'business'" floating class="db-canvas-tabs" :model-value="modelLayer" :options="modelLayerOptions" :aria-label="t('db.modelLayer.label')" @update:model-value="setModelLayer"></segmented-control>
+          <projection :key="`${dataSource}:${modelLayer}`" slot="instanceGraph"></projection>
         </div>
 
         <aside class="db-inspector" :aria-label="t('db.nodeAttributes')" data-graph-inspector>
           <div class="db-inspector-search">
-            <projection slot="graphSearchClassPicker"></projection>
+            <div class="db-class-filter-row">
+
+              <div class="db-graph-class-picker"><projection slot="graphSearchClassPicker"></projection></div>
+            </div>
             <sdk-input
               v-model="graphQueryInput"
               class="db-graph-search-input"
@@ -860,6 +887,9 @@
           @clear-filters="onListClearFilters"
         >
           <template #filters>
+            <sdk-select v-if="dataSource === 'business'" class="db-model-scope" :model-value="modelLayer" :aria-label="t('db.modelLayer.label')" @update:model-value="setModelLayer">
+                <sdk-option v-for="option in modelLayerOptions" :key="option.value" :value="option.value" :label="option.label"></sdk-option>
+              </sdk-select>
             <div class="db-table-class-picker">
               <projection slot="classPicker"></projection>
             </div>
@@ -908,6 +938,9 @@
         </projection>
         <template v-else>
           <div class="db-table-fallback-bar">
+            <sdk-select v-if="dataSource === 'business'" class="db-model-scope" :model-value="modelLayer" :aria-label="t('db.modelLayer.label')" @update:model-value="setModelLayer">
+                <sdk-option v-for="option in modelLayerOptions" :key="option.value" :value="option.value" :label="option.label"></sdk-option>
+              </sdk-select>
             <div class="db-table-class-picker">
               <projection slot="classPicker"></projection>
             </div>

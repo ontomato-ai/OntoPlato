@@ -143,6 +143,24 @@ Content-Type: application/json
 
 运行中固定注入 `variables.event`，Action 或 Agent 可读取完整 CloudEvent。事件 ID 是幂等键；HTTP 头存在时必须与 `event.id` 相同。
 
+## 免登录 HTTP 接口
+
+让不登录的调用方（如其他部署上的智能体）只能启动这一个目标时，在 HTTP ingress 上设 `access="public"` 并给出每分钟上限：
+
+```json
+"ingress": {
+  "kind": "http",
+  "access": "public",
+  "maxPerMinute": 30,
+  "eventTypes": ["feedback.submitted"]
+}
+```
+
+- 调用方不带 `tk` 或 `X-API-Key`，同样向上面的地址投递一条 CloudEvent；平台以 `executorId` 执行，只回 `{"id":"<runId>","status":"queued"}`，运行编号等于 CloudEvent 的 `id`。
+- 超过每分钟上限返回 429 `RATE_LIMITED`，事件超过 64 KB 返回 413 `EVENT_TOO_LARGE`。不设 `access` 或设为 `member` 时仍要求登录令牌或 API Key。
+- 设为免登录的 Trigger 发布时需要管理更改权限。执行人用专为这个入口建的成员，只授它启动目标所需的最小角色和这条 Trigger 的使用权限：匿名调用方只能控制 `data`，能做的事不超过执行人。
+- 模型消耗只受每分钟上限约束，所以智能体步骤放在人工步骤（如认领）之后，不要让匿名提交直接启动智能体。
+
 ## RabbitMQ 事件
 
 ```json

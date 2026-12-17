@@ -1,0 +1,2 @@
+# 部署脚本在 Linux 主机/容器里执行，禁止 CRLF（否则 shebang 变成 bash\r）
+*.sh text eol=lf

@@ -1,0 +1,80 @@
+{
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID（一般由运行时上下文注入，无需显式填写）"
+    },
+    "operation": {
+      "type": "string",
+      "enum": ["get", "update", "delete"],
+      "description": "操作类型：get 读取 / update 部分更新 / delete 删除"
+    },
+    "flow_id": {
+      "type": "integer",
+      "description": "流程 ID（优先于 name 定位流程）"
+    },
+    "name": {
+      "type": "string",
+      "description": "流程名称：get/delete 时作为无 flow_id 时的定位键（项目内唯一）；update 时表示新名称"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["summary", "detail"],
+      "description": "get 的读取模式：summary 只回元信息；detail 按页回节点与流转"
+    },
+    "node_page": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "detail 模式的节点页码（从 1 开始）"
+    },
+    "node_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "detail 模式每页节点数（默认 40）"
+    },
+    "edge_page": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "detail 模式的流转页码（从 1 开始）"
+    },
+    "edge_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "detail 模式每页流转数（默认 60）"
+    },
+    "description": {
+      "type": "string",
+      "description": "update：流程说明"
+    },
+    "participants": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "update：参与者（泳道）名称列表"
+    },
+    "nodes": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "update：完整节点数组（整图替换）；节点 {id, name, kind, actor, description}，kind 取 activity/state/event/gateway/participant，state 命名成“对象+状态”；position 等布局字段由画布确定性算法负责，提交会被剥离忽略"
+    },
+    "node_ops": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "update：节点增量操作数组（大流程推荐，避免整图重发）；每项 {op: add|update|delete, node: {...}}；update/delete 用 node.id 定位，delete 会同时剪除相连流转"
+    },
+    "edges": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "update：流转数组（整图替换）；{source, target, label, type}，type 取 sequence/decision/trigger；可选 color（线条颜色 hex，如 #0ea5e9）；历史写法 from/to/branch 等会自动归一化"
+    },
+    "edge_ops": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "update：流转增量操作数组（大流程推荐）；每项 {op: add|update|delete, edge: {...}}；以 (source, target) 为身份键"
+    }
+  },
+  "required": ["operation"],
+  "additionalProperties": false
+}

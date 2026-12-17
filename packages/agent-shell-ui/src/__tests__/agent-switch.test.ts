@@ -107,7 +107,7 @@ it("opens a new scope for a panel entry and submits only when the entry asks", a
   await vi.waitFor(() => {
     expect(view.agentId.value).toBe(analyst);
     expect(view.sessionId.value).toBeNull();
-    expect(view.send).toHaveBeenCalledWith("Analyze sales");
+    expect(view.send).toHaveBeenCalledWith("Analyze sales", undefined, { programmatic: true });
   });
   await view.expand({ target: { kind: "id", id: analyst }, newSession: true, prefill: "Fresh draft" });
   await nextTick();

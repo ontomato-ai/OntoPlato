@@ -156,3 +156,14 @@ it("discards a pending correction result when changing knowledge spaces", async 
   expect(wrapper!.find(".feedback-received").exists()).toBe(false);
   expect(wrapper!.find(".inquiry-answer").exists()).toBe(false);
 });
+
+it("marks a deleted historical citation without opening its source", async () => {
+  render();
+  const historical = structuredClone(answer);
+  Object.assign(historical.sentences[0].citations[0], { availability: "deleted" });
+  (wrapper!.vm as any).showRecord({ id: "qa-1", question: "Earlier question", answer: historical });
+  await flushPromises();
+  expect(wrapper!.get<HTMLButtonElement>(".knowledge-inline-citation").element.disabled).toBe(true);
+  expect(wrapper!.get(".source-title").text()).toContain("Source deleted");
+  expect(wrapper!.emitted("cite")).toBeUndefined();
+});

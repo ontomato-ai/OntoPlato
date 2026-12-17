@@ -104,6 +104,10 @@ public class AgentCaller {
       }
     }
     var permission=identities.dataPermission(domain,executor.getId());
+    var authoritySpaces=authority.getList("knowledgeSpaceIds",String.class);
+    if (authoritySpaces != null && !authoritySpaces.isEmpty()) {
+      permission.setKnowledgeSpaceIds(List.copyOf(authoritySpaces));
+    }
     var classes=authority.getList("classNames",String.class);
     var target=io.ontomato.dataengine.service.ExecutionTarget.LIVE;
     Long expires=actor.expiresAt();

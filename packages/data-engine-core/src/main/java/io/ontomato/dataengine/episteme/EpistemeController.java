@@ -38,6 +38,7 @@ public class EpistemeController {
         }
     }
     @org.springframework.beans.factory.annotation.Autowired private EpistemeSpaceAccess spaceAccess;
+    @org.springframework.beans.factory.annotation.Autowired private EpistemeDocumentLifecycle documentLifecycle;
     private final EpistemeSchema schema;
     private final EpistemeActions actions;
     private final SaTokenIdentityService identity;
@@ -103,6 +104,19 @@ public class EpistemeController {
         return result;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private io.ontomato.dataengine.service.authorization.ManagementRequestAccess management;
+
+    @PostMapping("/episteme/access")
+    public Map<String, Object> access() {
+        identity.requireQueryAccess();
+        boolean installed = schema.isInstalled(identity.getCurrentUser().getDomainId());
+        boolean canManage = management.systemOrDomainDecisions(List.of("episteme.install"))
+            .operations().get("episteme.install").allowed();
+        return Map.of("installed", installed, "canManage", canManage,
+            "actions", installed ? capabilities() : Map.of());
+    }
+
     @GetMapping("/episteme/configuration")
     public Map<String, Object> configuration() {
         identity.requireQueryAccess();
@@ -129,7 +143,16 @@ public class EpistemeController {
             var user = queryAccess.access(request).user();
             for (Object value : rows) {
                 var row = (JSONObject) value;
-                row.put("access_role", switch (spaceAccess.role(user, row)) { case 3 -> "manager"; case 2 -> "contributor"; default -> "reader"; });
+                int role = spaceAccess.role(user, row);
+                row.put("access_role", switch (role) { case 3 -> "manager"; case 2 -> "contributor"; default -> "reader"; });
+                row.put("can_delete", role == 3 && !EpistemeSpaceAccess.isDefaultPersonalSpace(user.getDomainId(), row));
+            }
+        }
+        if ("document".equals(kind) && documentLifecycle != null) {
+            var user = queryAccess.access(request).user();
+            for (Object value : rows) {
+                var row = (JSONObject) value;
+                row.put("can_delete", documentLifecycle.canManage(user, row));
             }
         }
         if ("version".equals(kind)) {
@@ -142,6 +165,35 @@ public class EpistemeController {
             }
         }
         return rows;
+    }
+
+    @PostMapping("/episteme/recycle-bin")
+    public Object recycleBin(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return reads.deletedDocuments(queryAccess.access(request), EpistemeReadService.eq("space_id", JSONObject.from(input).getString("space_id")), true);
+    }
+
+    @PostMapping("/episteme/document-edit-context")
+    public Object documentEditContext(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var access = queryAccess.access(request);
+        var user = access.user();
+        var body = JSONObject.from(input);
+        String id = body.getString("document_id");
+        var document = reads.one(access, "document", id);
+        spaceAccess.requireDocumentWrite(user, id);
+        var version = reads.one(access, "version", body.getString("version_id"));
+        if (!id.equals(version.getString("document_id"))) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        String latest = jdbc.queryForObject("SELECT id FROM " + EpistemeSchema.table(user.getDomainId(), "episteme_version")
+            + " WHERE document_id=? ORDER BY version_no DESC LIMIT 1", String.class, id);
+        if ((body.getBooleanValue("latest_required") && !latest.equals(version.getString("id"))) || "offline".equals(document.getString("state")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Open the latest online document version before editing");
+        Integer length = jdbc.queryForObject("SELECT octet_length(bytes) FROM " + EpistemeSchema.table(user.getDomainId(), "episteme_media")
+            + " WHERE id=?", Integer.class, version.getString("media_ref"));
+        return Map.of("document", document, "version", version, "byte_length", length);
+    }
+
+    @PostMapping("/episteme/document-deletion-preview")
+    public Object documentDeletionPreview(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return documentLifecycle.preview(queryAccess.access(request), JSONObject.from(input).getString("document_id"), request.getHeader(ControllerConst.LANG_HEADER_KEY));
     }
 
     @PostMapping("/episteme/search")

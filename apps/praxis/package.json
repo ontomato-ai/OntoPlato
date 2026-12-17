@@ -24,7 +24,7 @@
     "e2e:local-trigger-ui": "node scripts/e2e-trigger-ui.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude '**/*.integration.test.ts'",
-    "test:integration": "vitest run test/engine.integration.test.ts"
+    "test:integration": "vitest run --no-file-parallelism test/*.integration.test.ts"
   },
   "dependencies": {
     "@ontomato/contracts": "workspace:*",

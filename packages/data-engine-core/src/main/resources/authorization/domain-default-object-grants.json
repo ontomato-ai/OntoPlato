@@ -73,7 +73,9 @@
         "settings/model-usage",
         "settings/model-connections",
         "settings/general-settings",
-        "settings/data-adapters"
+        "settings/rail-defaults",
+        "settings/data-adapters",
+        "settings/sandbox-egress"
       ]
     },
     "mcp-service": {
@@ -133,7 +135,6 @@
     "domain-member": {
       "audience": "DOMAIN",
       "keys": [
-        "data-governance/main",
         "application-gallery/application-gallery",
         "home/home",
         "home/home-object-detail-body",

@@ -1,5 +1,25 @@
 [
   {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_DELETED",
+    "value": "文档已删除，请先从回收站恢复"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_PROCESSING",
+    "value": "文档仍有处理任务，请等待结束或取消任务后重试"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_TASK_STATUS_UNAVAILABLE",
+    "value": "无法确认文档处理任务状态，暂不能删除，请稍后重试"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DEFAULT_SPACE_PROTECTED",
+    "value": "預設「我的知識空間」無法刪除"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_SPACE_REVISION_CHANGED",
+    "value": "知識空間已被其他操作更新，請重新整理後再試"
+  },
+  {
     "key": "panels.modelSettings.modelCount",
     "value": "{count} 個模型"
   },
@@ -63,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "向量"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "重新排序" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "預設對話"
@@ -124,10 +145,6 @@
     "value": "預設角色"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action 程式碼產生"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "取數員"
   },
@@ -142,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "跟隨域預設時不能單獨設定推理層級，請改選具體模型。"
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "本體服務智能體"
   },
   {
     "key": "panels.modelSettings.reasoning.default",
@@ -203,6 +216,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} 維"
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "重新排序模型" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "使用位置"
@@ -246,6 +260,14 @@
   {
     "key": "panels.modelSettings.usage.followDefaultCurrent",
     "value": "跟隨域預設（{name} · {level}）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "跟隨域預設（本域尚未設定預設模型）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "本域尚未設定預設模型，請前往「系統設定 → 模型」設定，或在此直接選擇具體模型。"
   },
   {
     "key": "panels.modelSettings.usage.followDefaultLevel",
@@ -2260,6 +2282,14 @@
     "value": "數字必須大於或等於 {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "此任務觸發每分鐘最多接收 {limit} 個事件，請稍後再試。"
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "事件過大：免登入傳送的事件不能超過 {limit} KB。"
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "目前僅支援動作和工作流兩種觸發目標"
   },
@@ -2821,7 +2851,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "檔案大小超過 48 MB 限制"
+    "value": "檔案大小超過 256 MB 限制"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -2974,5 +3004,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "查看原始技術細節"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "文件已下線，請先確認重新上線，再發布或上傳新版本。"}
 ]

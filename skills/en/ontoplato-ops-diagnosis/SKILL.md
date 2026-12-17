@@ -1,21 +1,23 @@
 ---
 name: ontoplato-ops-diagnosis
-description: Diagnose an OntoPlato Q&A or service fault using authorized read-only observation evidence (service logs, runtime sessions and artifacts, configuration, health, metadata, read-only DSL previews, and operations knowledge).
+description: Diagnose an OntoPlato Q&A discrepancy or service fault using authorized read-only observation evidence (service logs, runtime sessions and artifacts, configuration, health, metadata, read-only DSL previews, and operations knowledge). Strictly read-only diagnosis and root-cause attribution; never mutates the environment or executes fixes.
 compatibility: Requires Node.js 24+ and credentials with read-only operations evidence access.
 ---
 
 # Quality Diagnosis
 
-Start with the user's reported symptom and expected result. Resolve a supplied assistant run (`assistant-run`), turn key (`turn`), or automated test case (`autotest-case`) before selecting logs. A successful answer is not evidence of business correctness; ask for the expected definition or result whenever it is missing.
+This skill performs **read-only evidence gathering and root-cause attribution only**—it never changes configuration, data, permissions, or runtime state. Match the investigation to what the user actually asked for:
 
-## Connection and read-only evidence CLI
+| User goal | Action and completion basis |
+| --- | --- |
+| Check service health, config, metadata, or ops knowledge | Call `health`, `config`, `metadata`, or `knowledge` directly and give a concise answer without asking for business definitions. |
+| Diagnose a specific Q&A run, turn, or autotest case | Call `resolve` first for `assistant-run`, `turn`, or `autotest-case`, then inspect `session`, `run`, `artifact`, `logs`, and read-only `query` as needed to find the earliest deviation. A successful answer is not proof of business correctness; ask for the expected business definition or result only when diagnosing an answer discrepancy that cannot be determined from run evidence, knowledge, or definitions. |
+| Diagnose a service or API error | Inspect `health`, `config`, and per-service `logs` directly alongside operations knowledge without asking unrelated business questions. |
+| Apply a fix or change configuration | Out of scope for this skill. Report the evidence-backed root cause and recommended next step; hand off actual model, capability, permission, or workflow edits to their owning skills or operators only when requested and authorized. |
 
-Both in-platform runs and external direct connections use the same CLI (where `<this-skill>` is the directory containing this `SKILL.md`):
+## Read-only evidence CLI
 
-- **In-platform callback**: the host points `ONTOMATO_WORKBENCH_URL` directly to the `/api/observe/evidence` callback prefix and injects `ONTOMATO_EXECUTION_CALLBACK` (forwarded as `X-Ontomato-Callback-Credential`) along with session trace headers.
-- **External direct connection**: set `ONTOMATO_WORKBENCH_URL` (or `ONTOMATO_URL`) to the workbench base URL before `/api`, and set `ONTOMATO_API_KEY` (`X-API-Key` header, takes precedence) or `ONTOMATO_TK` (`tk` header), falling back to `application.yml` in the current working directory or skill directory; `ONTOMATO_RUN_ID`, `ONTOMATO_SESSION_ID`, `ONTOMATO_CORRELATION_ID`, and `ONTOMATO_LANGUAGE` are optional. Pass credentials only via environment variables or a private config file, never as CLI arguments.
-
-All read-only observation evidence commands (the second argument is a JSON object string, defaulting to `{}`):
+Both in-platform runs and external direct connections use the same command: `node <this-skill>/scripts/ops.mjs <command> '<json>'` (where `<this-skill>` is this skill's directory and the second argument is a JSON object string defaulting to `{}`). The script resolves connection and auth automatically: in-platform runs use the host-injected `diagnosis-evidence` callback, while external runs read `ONTOMATO_URL` / `ONTOMATO_WORKBENCH_URL` and `ONTOMATO_API_KEY` / `ONTOMATO_TK` (or `application.yml`). Pass credentials only via environment variables or a private config file, never as CLI arguments.
 
 | Command | Example input | Purpose |
 | --- | --- | --- |
@@ -26,8 +28,8 @@ All read-only observation evidence commands (the second argument is a JSON objec
 | `artifact` | `{"owner":"ontology","sessionId":"...","artifactId":"...","content":true,"out":"work/source.ext"}` | Read artifact metadata by default; set `content:true` for immutable bytes and optional `out:"work/..."` to save to a relative workspace path (never reads host paths). |
 | `config` | `{}` | Read the current service and business configuration snapshot. |
 | `health` | `{}` | Read component health status. |
-| `metadata` | `{"format":"json"}` | Read ontology metadata to verify class and field names. |
-| `query` | `{"query":{"answer":{"steps":[...]}},"limit":1}` | Run a single read-only DSL preview query to verify a specific hypothesis. |
+| `metadata` | `{"format":"json"}` | Read ontology metadata (`json` or `markdown`, default `json`) to verify class and field names. |
+| `query` | `{"query":{"answer":{"steps":[...]}},"limit":1}` | Run a single read-only DSL preview query to verify a specific hypothesis (outer `limit` is 1–25, default 25). |
 | `knowledge` | `{}` or `{"path":"index.md"}` | `{}` lists the operations knowledge tree; specifying `path` reads a knowledge document. |
 
 ```sh
@@ -56,7 +58,7 @@ The `logs` endpoint enforces strict schema validation—passing undeclared keys 
 ## Read-only DSL preview rules
 
 - `query` accepts a single read-only DSL object (with a non-empty `answer.steps` array). Take class and field names from `metadata`, and follow `ontoplato-query` for DSL grammar and two-step temporary-table aggregation.
-- Use DSL `output.limit` to bound the query and the outer `limit` to bound the returned preview rows.
+- Use DSL `output.limit` to bound the query and the outer `limit` (1–25) to bound the returned preview rows.
 - Use `query` only to verify a specific hypothesis under the caller's current data permissions. Preserve `receivedRowCount` and `upstreamTruncation`, and never calculate full totals from sampled preview rows.
 - No raw SQL, Action, scheduled function execution, Python execution, or environment mutation is exposed.
 
@@ -69,11 +71,11 @@ The `logs` endpoint enforces strict schema validation—passing undeclared keys 
 
 ## Diagnosis report and prohibitions
 
-Every final report must state:
+When diagnosing a fault or answer discrepancy, every final reply must state:
 
 - **The earliest evidence-backed point of deviation**;
 - Cited run IDs, artifact IDs, event/correlation IDs, and query time windows;
 - Evidence coverage gaps (such as retention cutoffs, permission boundaries, or abbreviated output);
-- Recommended next user action (**a suggested fix is not an executed fix**).
+- Recommended next action (**a suggested fix is not an executed fix**).
 
-For longer reports, you may write a diagnosis report under `outputs/` using normal workspace tools and reference it in Markdown. **Never** bulk-dump logs, reconstruct prompts from logs, run host commands, scan host files, or start tests/queries to reproduce an incident without an explicit user-operated product action.
+For simple health, config, or metadata lookups, answer directly without forcing a long report template. For longer diagnosis reports, you may write under `outputs/` using normal workspace tools and reference it in Markdown. **Never** bulk-dump logs, reconstruct prompts from logs, run host commands, scan host files, or start tests/queries to reproduce an incident without an explicit user-operated product action.

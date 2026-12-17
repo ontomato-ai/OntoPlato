@@ -48,10 +48,6 @@ await mountPanel({
 
     const addFavoriteOp = usePanelOperation("addFavorite", "add", {
       available: () => Boolean(hasSelected.value && !favorited.value),
-      prepareInput: () => {
-        const title = String(headerLabel.value || "").trim();
-        return title ? { title } : {};
-      },
     });
     const removeFavoriteOp = usePanelOperation("removeFavorite", "remove", {
       available: () => Boolean(hasSelected.value && favorited.value),

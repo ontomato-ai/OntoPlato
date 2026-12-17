@@ -276,12 +276,48 @@ function proposeSchema(cfg, argv) {
   console.log(JSON.stringify({ proposal: jsonPath, sql: sqlPath }, null, 2));
 }
 
+async function updateModel(conn, [resource, argument]) {
+  if (!argument) die("update-model <object-type|attribute|relationship> <json|@file>");
+  const input = JSON.parse(readInput(argument));
+  const key = (name) => {
+    if (typeof input[name] !== "string" || !input[name].trim()) die(`${name} is required`);
+    return input[name];
+  };
+  let target;
+  switch (resource) {
+    case "object-type":
+      target = { objectType: "platform:ObjectType", primaryKey: key("className") };
+      break;
+    case "attribute":
+      target = { objectType: "platform:Attribute", primaryKey: JSON.stringify([key("className"), key("name")]) };
+      break;
+    case "relationship":
+      target = { objectType: "platform:Relationship", primaryKey: key("relationship") };
+      break;
+    default:
+      die("Expected object-type, attribute or relationship");
+  }
+
+  // Bind to the owner's update form so unrelated definitions never enter the write.
+  const { values, save } = await requestJson(conn, "POST", `/ontology/model/${resource}/form`, {
+    target: { kind: "object", ...target },
+  });
+  const fields = Object.keys(save.bodySchema.properties);
+  for (const name of Object.keys(input)) {
+    if (!fields.includes(name)) die(`Unknown update field ${name}. Accepted fields: ${fields.join(", ")}`);
+  }
+  const current = Object.fromEntries(fields.map(name => [name, values[name]]));
+  const saved = await requestJson(conn, save.method, save.path, { ...current, ...input });
+  console.log(JSON.stringify(saved, null, 2));
+}
+
 function usage() {
   die(`usage:
   ontomato.mjs list-datasources
   ontomato.mjs test-datasource <type> <json|@file>
   ontomato.mjs use-datasource <type> <json|@file>
   ontomato.mjs get-ontomap
+  ontomato.mjs update-model <object-type|attribute|relationship> <json|@file>
   ontomato.mjs set-ontomap <json|@file>
   ontomato.mjs get-knowledge
   ontomato.mjs save-knowledge <json|@file>
@@ -320,6 +356,7 @@ async function main() {
     "test-datasource",
     "use-datasource",
     "get-ontomap",
+    "update-model",
     "set-ontomap",
     "get-knowledge",
     "save-knowledge",
@@ -365,6 +402,7 @@ async function main() {
     console.log(JSON.stringify(json.data, null, 2));
     return;
   }
+  if (cmd === "update-model") return updateModel(conn, argv.slice(1));
   if (cmd === "set-ontomap") {
     if (argv[1] == null) die("set-ontomap requires a JSON payload");
     await requestJson(

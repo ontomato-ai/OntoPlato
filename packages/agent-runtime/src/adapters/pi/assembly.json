@@ -1,0 +1,13 @@
+{
+  "id": "pi",
+  "version": "1.4.0",
+  "targetDir": "ontomato-pi",
+  "npmPackage": "@earendil-works/pi-coding-agent",
+  "stageScript": "stage.mjs",
+  "licenses": {
+    "pi-MIT.txt": "UPSTREAM-LICENSE"
+  },
+  "notices": [
+    "PI CLI {{version}} (https://github.com/earendil-works/pi/releases/tag/v{{version}}): /app/licenses/pi-MIT.txt"
+  ]
+}

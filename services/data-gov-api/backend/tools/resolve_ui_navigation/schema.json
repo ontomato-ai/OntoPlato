@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "intent": {
+      "type": "string",
+      "description": "用户询问的导航或操作意图。"
+    },
+    "page_context": {
+      "type": "object",
+      "description": "当前页面上下文，可包含 route_name、route_path、project_id、summary、selection 等。",
+      "additionalProperties": true
+    },
+    "project_id": {
+      "type": ["integer", "string", "null"],
+      "description": "当前项目 ID；如果目标是项目内页面，可用于生成项目路由。"
+    }
+  },
+  "required": ["intent"]
+}

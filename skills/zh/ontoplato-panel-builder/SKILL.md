@@ -8,6 +8,12 @@ compatibility: 需要 Node.js 24+。平台内自动使用宿主注入地址与�
 
 本技能只负责**产品层界面元素的编写与校验**：选用 SDK 基础组件、登记自定义域组件、编写投影（`projections/*.json`）与面板（`panels/<id>/*`）、生成页面脚手架并运行 `panel check`。应用拆层、应用定义（`application.json`）、入口准入、预览与发布由 `ontoplato-app-builder` 负责；本体建模、问数查询、动作/指标视图/函数、流程与权限配置分别交由 `ontoplato-model-builder`、`ontoplato-query`、`ontoplato-capability-builder`、`ontoplato-workflow-admin` 与 `ontoplato-permission`。
 
+## 从主要操作选择界面
+
+从用户要完成的操作倒推界面。先找已有面板和投影，列表负责定位，详情解释当前对象，表单收集这次变更。只改布局或文字时沿用现有数据和操作。新页面先选组件，再从当前 SDK 查它接受的数据、配置和事件。设计或调整布局时读[应用设计指南](references/application-design.md)。
+
+先按[面板与投影源码文件](GUIDE.md#面板与投影源码文件)组织文件。样式和交互分别放在面板目录的 `panel.css` 与 `panel.mjs`。用 `sdk read` 读取当前版本的组件文档，`sdk current` 返回的浏览器路径不能当作工作区目录。直接运行 `panel check <应用根目录>`，按报错修正，无需翻查校验器源码。
+
 ## 常用命令
 
 所有命令通过 `node <this-skill>/scripts/ontomato.mjs` 运行（连接方式见 [GUIDE.md](GUIDE.md#连接方式)）：
@@ -61,8 +67,8 @@ component read <id> | register <dir> [--revision <n>]                      # 读
 | 查看面板/投影文件契约、自定义组件、管理页配方与产品层规范 | [技术指南](GUIDE.md) · [管理页配方](references/management-pages.md) · [产品层规范](references/standard.md) |
 | 改造平台内置管理面板 | [平台页面改造](references/platform-development.md) |
 
-## 检查查不出的，由作者守
+## 交付前检查
 
-`panel check` 会自动拦住结构错误、非法导入（仅允许 `vue` 与 `@ontomato/sdk/panel`，禁止直接 `fetch`/`XMLHttpRequest`/`EventSource`/`WebSocket`）、第三方 UI/样式违规（禁止 `el-*`、`v-loading`、`--el-*`、`element-plus`、`:deep`/`::v-deep`）以及声明绑定错误。通过检查不等于满足规范：写页面必须遵守的条文与正反例（读写走投影与操作、面板不做业务计算、按容器布局、打开不写、公开状态声明与组件复用顺序）唯一见[产品层规范](references/standard.md)第三节，由作者把关。
+读数据用声明的投影，写入用登记的操作，打开页面不写业务数据。业务计算留在能力层，按钮可见性不能代替服务端授权。具体规则和正反例见[产品层规范](references/standard.md)。
 
-设计或打磨界面前请先阅读[应用设计指南](references/application-design.md)。
+用 `panel check` 核对目标目录的结构、导入与绑定，按它指出的位置修正。预览时从用户实际入口走到关键操作，检查目标对象、反馈和容器宽度。需要正式写入才能验证的部分单独说明，不在预览里触发。

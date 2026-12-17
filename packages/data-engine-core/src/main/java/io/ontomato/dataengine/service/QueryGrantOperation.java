@@ -13,6 +13,7 @@ public enum QueryGrantOperation {
   DATA_OVERVIEW("GET", "/ontology/query/overview"),
   DATA_SCHEMA("/ontology/query/schema"),
   DATA_QUERY("/ontology/query/execute-dsl"),
+  DATA_VECTOR_READ("/internal/ontology/query/vector-attachment"),
   DATA_DISTINCT("/ontology/query/distinct-values"),
   METRIC_RECALL("/ontology/query/metrics/recall"),
   METRIC_SEARCH("/ontology/query/metrics/search"),
@@ -60,7 +61,7 @@ public enum QueryGrantOperation {
   static final Set<QueryGrantOperation> VECTOR_WRITE = Set.of(ATTACH_VECTOR_RESOURCE, DETACH_VECTOR_RESOURCE);
 
   static final Set<QueryGrantOperation> SANDBOX = Set.of(
-      DATA_OVERVIEW, DATA_SCHEMA, DATA_QUERY, DATA_DISTINCT, METRIC_RECALL,
+      DATA_OVERVIEW, DATA_SCHEMA, DATA_QUERY, DATA_VECTOR_READ, DATA_DISTINCT, METRIC_RECALL,
       METRIC_SEARCH, METRIC_DESCRIBE, METRIC_FORM, METRIC_PARSE, KNOWLEDGE_SEARCH,
       RETRIEVAL_CONTEXT, GENERATION_CONTEXT, GENERATION_SOURCE, GENERATION_HELPERS,
       WRITE_INSERT, WRITE_UPDATE, WRITE_DELETE, WRITE_EDGE_CREATE, WRITE_EDGE_DELETE,

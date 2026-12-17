@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -94,7 +95,7 @@ function buildDataAdaptersPanel() {
         typeTable: { objectTypes },
         components: catalogue,
       });
-      projections.set(definition.id!, {
+      projections.set(definition.id!, productProjectionSchema.parse({
         ...projection,
         id: definition.id!,
         name: memberName,
@@ -106,7 +107,7 @@ function buildDataAdaptersPanel() {
         revision: 1,
         createdAt: "2026-11-25T00:00:00.000Z",
         updatedAt: "2026-11-25T00:00:00.000Z",
-      });
+      }));
       return [memberName, { ...placement, target: { projectionId: definition.id! } }];
     }),
   );
@@ -694,10 +695,9 @@ describe("builtin-product-data-adapters panel", () => {
       expect(document.body.textContent).toContain("Already saved. Leave blank to keep the existing value.");
     });
 
-    // DA-03 & DA-04: no TOC sidebar; 2-column grid with fullWidth fields spanning full width.
+    // Connection fields remain available without a TOC after the layout is composed into sections.
     expect(document.querySelector(".sdk-owner-form-toc")).toBeNull();
-    expect(document.querySelector(".sdk-owner-form-field-list.is-two-col")).not.toBeNull();
-    expect(document.querySelectorAll(".sdk-form-field-full-width").length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelector('[data-field="/connection/url"]')).not.toBeNull();
 
     let testBtn: HTMLButtonElement | undefined;
     await vi.waitFor(() => {
@@ -1067,25 +1067,28 @@ describe("builtin-product-data-adapters panel", () => {
     pgUrl.dispatchEvent(new Event("input", { bubbles: true }));
 
     // Switch to branch B (m3)
-    const clickRadio = (label: string) => {
-      const radioLabel = [...document.querySelectorAll<HTMLLabelElement>("label.el-radio")]
-        .find((el) => el.textContent?.trim() === label);
-      expect(radioLabel, `radio ${label}`).toBeDefined();
-      radioLabel!.click();
+    const chooseMode = async (label: string) => {
+      document.querySelector<HTMLElement>(".da-mode-select .el-select__wrapper")!.click();
+      await vi.waitFor(() => {
+        const option = [...document.querySelectorAll<HTMLElement>(".el-select-dropdown__item")]
+          .find((el) => el.textContent?.trim() === label);
+        expect(option, `adapter ${label}`).toBeDefined();
+        option!.click();
+      });
     };
-    clickRadio("M3 Graph");
+    await chooseMode("M3 Graph");
 
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain("Graph URL");
     });
 
     // Edit branch B (m3)
-    const m3Inputs = [...document.querySelectorAll<HTMLInputElement>('input:not([type="radio"])')];
-    m3Inputs[0]!.value = "m3://draft-b:8080";
-    m3Inputs[0]!.dispatchEvent(new Event("input", { bubbles: true }));
+    const m3Input = document.querySelector<HTMLInputElement>('[data-field="/connection/url"] input')!;
+    m3Input.value = "m3://draft-b:8080";
+    m3Input.dispatchEvent(new Event("input", { bubbles: true }));
 
     // Switch back to branch A (postgresql) => unsaved draft A is restored!
-    clickRadio("PostgreSQL");
+    await chooseMode("PostgreSQL");
 
     await vi.waitFor(() => {
       const restored = [...document.querySelectorAll<HTMLInputElement>("input")]
@@ -1094,7 +1097,7 @@ describe("builtin-product-data-adapters panel", () => {
     });
 
     // Switch back to branch B (m3) => unsaved draft B is also restored!
-    clickRadio("M3 Graph");
+    await chooseMode("M3 Graph");
 
     await vi.waitFor(() => {
       const restored = [...document.querySelectorAll<HTMLInputElement>("input")]

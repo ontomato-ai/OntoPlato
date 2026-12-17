@@ -91,4 +91,35 @@ describe("entry openability from loaded navigation catalogue", () => {
     // `/browser/views` is NOT in entryPaths, so it cannot be opened.
     expect(canOpenEntry("/browser/views?selected=Order~1", router)).toBe(false);
   });
+
+  it("opens a panel application at its platform entry once any of its pages opens", () => {
+    const catalogue = useApplicationCatalog();
+    const panelApplication = (id: string, entryPaths: string[]) => ({
+      id,
+      kind: "product" as const,
+      rail: "shortcuts" as const,
+      category: "business" as const,
+      sort: 100,
+      ownerService: "data-engine",
+      scheduleAdapter: null,
+      releaseId: null,
+      names: { en: id },
+      descriptions: {},
+      icon: "app-window",
+      entry: { path: `/applications/${id}/catalog`, renderer: "panels", entryKey: "catalog" },
+      entryPaths,
+      groups: [],
+      singleEntry: true,
+    });
+    catalogue.applications.value = [
+      // The declared entry is a page, not the platform entry the gallery and favorites link to.
+      panelApplication("roster", ["/applications/roster/catalog", "/applications/roster/detail"]),
+      panelApplication("locked", []),
+    ];
+    catalogue.loading.value = false;
+
+    expect(canOpenEntry("/applications/roster")).toBe(true);
+    expect(canOpenEntry("/applications/roster/catalog")).toBe(true);
+    expect(canOpenEntry("/applications/locked")).toBe(false);
+  });
 });

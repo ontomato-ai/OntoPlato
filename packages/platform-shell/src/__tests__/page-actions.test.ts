@@ -5,6 +5,22 @@ import { createApp, defineComponent, h, markRaw, nextTick, ref, type Ref } from 
 import { providePageActions, usePageActions, type PlatformPageActions } from "../page-actions";
 
 describe("page header actions", () => {
+  it("separates overflow groups without adding a leading separator or changing callbacks", async () => {
+    const inspect = vi.fn(), maintain = vi.fn();
+    const wrapper = mount(PlatformPageHeader, { props: { more: [
+      { id: "inspect", label: "Inspect", dividerBefore: true, onClick: inspect },
+      { id: "maintain", label: "Maintain", dividerBefore: true, onClick: maintain },
+    ] } });
+    try {
+      await wrapper.get('[aria-haspopup="menu"]').trigger("click");
+      const menu = wrapper.get('[role="menu"]');
+      expect(menu.element.firstElementChild?.getAttribute("role")).toBe("menuitem");
+      expect(menu.findAll('[role="separator"]')).toHaveLength(1);
+      await menu.findAll('[role="menuitem"]')[1].trigger("click");
+      expect(maintain).toHaveBeenCalledOnce();
+      expect(inspect).not.toHaveBeenCalled();
+    } finally { wrapper.unmount(); }
+  });
   it("exposes pending saves and actions without allowing another submission", async () => {
     const onSave = vi.fn();
     const onClick = vi.fn();

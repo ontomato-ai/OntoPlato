@@ -264,6 +264,9 @@ const fallbackUploadTranslator: UploadTranslator = (key, params) => {
   if (key === "platform.uploadTooLarge") {
     return `File exceeds maximum size (${String(params?.size ?? "")}).`;
   }
+  if (key === "platform.uploadTooMany") {
+    return `Select at most ${String(params?.count ?? "")} files.`;
+  }
   return key;
 };
 

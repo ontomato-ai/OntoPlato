@@ -15,6 +15,7 @@ import {
   stagingDirectory,
 } from "../build-support.mjs";
 import { collectMetadataContext, copyWorkspaceWithInstallMetadata } from "../pnpm-workspace-context.mjs";
+import { writeMarketBuiltins } from "./market-builtins.mjs";
 import { copyOwnerOperationCatalogs } from "./stage-app.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -100,16 +101,14 @@ export async function buildWorkbenchImage(app, args) {
     version: stamp,
     sources: [{ id: "ontoplato", revision: source.revision }],
   })}\n`);
+  writeMarketBuiltins(app.repoRoot, join(context, "market-builtins.json"));
   copyWorkspaceWithInstallMetadata(app.repoRoot, context, record);
-  copyOwnerOperationCatalogs(app.repoRoot, join(context, "workspace"));
-  cpSync(
-    resolveSkillsRoot(app.repoRoot),
-    join(context, "workspace", "skills"),
-    { recursive: true },
-  );
+  const assembly = join(context, "assembly");
+  cpSync(resolveSkillsRoot(app.repoRoot), join(assembly, "skills"), { recursive: true });
+  const applications = "packages/data-engine-core/src/main/resources/applications";
+  cpSync(join(app.repoRoot, applications), join(assembly, applications), { recursive: true });
+  copyOwnerOperationCatalogs(app.repoRoot, assembly);
   await copyTools(app.repoRoot, context);
-  const applicationResources = "packages/data-engine-core/src/main/resources/applications";
-  cpSync(join(app.repoRoot, applicationResources), join(context, "workspace", applicationResources), { recursive: true });
   copyLicenses(app.repoRoot, context);
   writeFileSync(
     join(context, "runtime-requirements.txt"),

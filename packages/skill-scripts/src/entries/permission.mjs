@@ -1,0 +1,227 @@
+#!/usr/bin/env node
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { resolveConnection } from "../shared/connection.mjs";
+
+const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const governance = "/platform/governance";
+const configuration = governance + "/policy-configuration";
+const panel = "/panel/governance";
+const usage = `permission.mjs actions|operations [search]
+permission.mjs fields --action <name-or-id>
+permission.mjs inspect|grant|revoke (--role <name-or-id> | --policy <name-or-id> | --everyone)
+  (--operation <id> | --action <name-or-id> [--edit | --scope <kind> [--field <name>]])
+Inspect without an operation or Action to list policy sources. Grants and revocations change one item.`;
+
+async function connect() {
+  const { baseUrl, headers } = await resolveConnection("ontology", { skillDir });
+  return async (route, body) => {
+    const response = await fetch(baseUrl + route, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      redirect: "error",
+    });
+    const result = await response.json();
+    if (!response.ok || result.success === false || (result.kind && result.kind !== "success")) {
+      throw new Error(`${route}: ${result.message ?? result.error?.message ?? response.status} ${JSON.stringify(result.errors ?? [])}`);
+    }
+    return result.data ?? result;
+  };
+}
+
+function resolveOne(items, key, kind) {
+  const found = items.filter(item => item.id === key || item.name === key);
+  if (found.length !== 1) {
+    throw new Error(`Expected one ${kind} matching "${key}". Matches: ${JSON.stringify(found)}`);
+  }
+  return found[0];
+}
+
+async function operations(request) {
+  const { groups } = await request(configuration + "/management-catalog");
+  return groups.flatMap(group => group.operations.map(op => ({ ...op, group: group.label })));
+}
+
+async function roles(request) {
+  const items = [];
+  for (let pageNum = 1; ; pageNum++) {
+    const page = await request("/role/getRoleInfoPage", { pageNum, pageSize: 100, cdt: "" });
+    items.push(...page.data.map(r => ({ id: r.id, name: r.roleName, type: r.roleType })));
+    if (pageNum >= page.totalPages) return items;
+  }
+}
+
+async function sources(request, input, type) {
+  const { policies } = await request(governance + "/policies", {});
+  const eligible = policies.filter(p => !type || p.type === type);
+  if (input.policy) {
+    const matches = eligible.filter(p => p.id === input.policy || p.name === input.policy);
+    const selected = type || !matches.length ? [resolveOne(eligible, input.policy, "policy")] : matches;
+    return { policies: selected };
+  }
+
+  const directory = await roles(request);
+  const everyone = directory.find(r => r.type === 2);
+  const role = input.everyone ? everyone : resolveOne(directory, input.role, "role");
+  if (!role) throw new Error("No domain member role found");
+  if (!input.everyone && role.type === 2) throw new Error("Use --everyone only for an explicitly domain-wide request.");
+  const { rolePolicies } = await request(governance + "/role-policies", {});
+  const ids = new Set(rolePolicies.filter(link => link.roleId === role.id || link.roleId === everyone?.id)
+    .map(link => link.policyId));
+  return { role, policies: eligible.filter(p => ids.has(p.id)), names: new Set(eligible.map(p => p.name)) };
+}
+
+async function subject(request, input, writing) {
+  if (input.operation) {
+    if (input.action || input.scope || input.edit || input.field) throw new Error(usage);
+    const operation = (await operations(request)).find(op => op.id === input.operation);
+    if (!operation) throw new Error("Unknown operation ID. Search operations first.");
+    return { type: 1, operation };
+  }
+  if (!input.action) {
+    if (writing || input.scope || input.edit || input.field) throw new Error(usage);
+    return {};
+  }
+  const action = resolveOne(await request(configuration + "/action-catalog"), input.action, "published Action");
+  if (input.edit && (input.scope || input.field)) throw new Error(usage);
+  if (writing && !input.edit && !input.scope) throw new Error("Choose --edit or specify the execution scope.");
+  if (input.field && (!input.scope || input.scope === "all")) throw new Error("A field requires a restricted scope.");
+  if (input.scope && input.scope !== "all" && (!input.field || !action.targetClass)) {
+    throw new Error("Restricted execution requires a target class and --field. Use fields --action to see available fields.");
+  }
+  return { type: 3, action };
+}
+
+async function readPolicy(request, policy, target, role) {
+  const { fields } = await request(panel + "/policies/record", { id: policy.id });
+  const audience = fields.sharedRoles.map(r => ({ id: r.primaryKey, name: r.label }));
+  const domainWide = fields.isDomainMemberDefault;
+  const withinAudience = !role || (role.type === 2 ? domainWide
+    : !domainWide && audience.length === 1 && audience[0].id === role.id);
+  const info = { id: policy.id, name: policy.name, type: policy.type, domainWide, audience, withinAudience };
+  if (!target.type) return { info };
+  const grants = await request(configuration + (target.operation ? "/management" : "/objects"), { policyId: policy.id });
+  if (target.operation) {
+    info.granted = grants.includes(target.operation.id);
+  } else {
+    const rows = grants.filter(g => g.target.kind === "ACTION" && g.target.id === target.action.id);
+    info.scopes = rows.filter(g => g.verb === "EXECUTE").map(g => g.scope);
+    info.edit = rows.some(g => g.verb === "EDIT");
+  }
+  return { info, grants };
+}
+
+function matches(scope, input) {
+  return scope.kind === input.scope && (input.scope === "all" || scope.field === input.field);
+}
+
+function holds(info, input) {
+  if (input.operation) return info.granted;
+  return input.edit ? info.edit : info.scopes.some(scope => matches(scope, input));
+}
+
+// The owner replaces only the submitted field. Preserve other Actions and other scopes in that field.
+function change(grants, target, input, add) {
+  if (target.operation) {
+    const ids = new Set(grants);
+    if (add) ids.add(target.operation.id);
+    else ids.delete(target.operation.id);
+    return { managementOperations: [...ids] };
+  }
+  const actions = grants.filter(g => g.target.kind === "ACTION");
+  const id = target.action.id;
+  if (input.edit) {
+    const entries = actions.filter(g => g.verb === "EDIT" && g.target.id !== id).map(g => [g.target.id, "edit"]);
+    if (add) entries.push([id, "edit"]);
+    return { actionEditGrants: Object.fromEntries(entries) };
+  }
+  const actionGrants = actions.filter(g => g.verb === "EXECUTE" && !(g.target.id === id && matches(g.scope, input)))
+    .map(g => ({ actionId: g.target.id, scopeKind: g.scope.kind, className: g.scope.className, field: g.scope.field }));
+  if (add) actionGrants.push({ actionId: id, scopeKind: input.scope, field: input.field });
+  return { actionGrants };
+}
+
+async function createForRole(request, role, type, names) {
+  let name = role.name;
+  for (let n = 2; names.has(name); n++) {
+    const suffix = ` (${n})`;
+    name = role.name.slice(0, 100 - suffix.length) + suffix;
+  }
+  const { id } = await request(panel + "/policies/save", { postName: name, postType: type });
+  try {
+    await request(panel + "/roles/add-policies", { id: role.id, policyIds: [id] });
+  } catch (error) {
+    const { roleCount } = await request(panel + "/policies/usage", { id });
+    if (!roleCount) await request(panel + "/policies/delete", { id });
+    throw error;
+  }
+  return { id, name, type };
+}
+
+async function apply(request, command, input) {
+  const writing = command !== "inspect";
+  if ([input.role, input.policy, input.everyone].filter(Boolean).length !== 1) throw new Error(usage);
+  const target = await subject(request, input, writing);
+  const { role, policies, names } = await sources(request, input, target.type);
+  const items = await Promise.all(policies.map(p => readPolicy(request, p, target, role)));
+  const fixed = role?.type === 1 && target.type === 1;
+  const result = {
+    role, ...target, changedPolicies: [], sources: items.map(item => item.info),
+    coverage: role ? "Role policies and domain defaults only. Individual access, other roles, authorship and workflow grants are not evaluated."
+      : "Selected policy only. Other access sources are not evaluated.",
+    ...(fixed && { fixedAccess: "Administrator roles have all management operations regardless of policy grants." }),
+  };
+  if (!writing || fixed) return result;
+  const adding = command === "grant";
+  const owned = items.filter(item => item.info.withinAudience);
+  if (adding && items.some(item => holds(item.info, input))) return result;
+  if (adding && !owned.length) {
+    if (role.type === 2) throw new Error("No matching domain default policy found");
+    const created = await createForRole(request, role, target.type, names);
+    const item = await readPolicy(request, created, target, role);
+    if (!item.info.withinAudience) throw new Error(`Check the audience of policy ${created.id} before granting access.`);
+    owned.push(item);
+    result.sources.push(item.info);
+  }
+
+  const preferred = owned.find(item => item.info.edit || item.info.scopes?.length) ?? owned[0];
+  const selected = adding ? [preferred] : owned.filter(item => holds(item.info, input));
+  for (const { info, grants } of selected) {
+    await request(panel + "/policies/save", { id: info.id, ...change(grants, target, input, adding) });
+    const saved = await readPolicy(request, info, target, role);
+    if (holds(saved.info, input) !== adding) throw new Error(`Grant read-back mismatch for ${info.id}`);
+    Object.assign(info, saved.info);
+    result.changedPolicies.push(info.id);
+  }
+  return result;
+}
+
+async function main() {
+  const { positionals: [command, search, extra], values } = parseArgs({
+    allowPositionals: true,
+    options: {
+      role: { type: "string" }, policy: { type: "string" }, everyone: { type: "boolean" },
+      action: { type: "string" }, edit: { type: "boolean" }, scope: { type: "string" },
+      field: { type: "string" }, operation: { type: "string" }, help: { type: "boolean" },
+    },
+  });
+  if (!command || values.help) return usage;
+  const request = await connect();
+  if (command === "operations" || command === "actions") {
+    const list = command === "operations" ? await operations(request) : await request(configuration + "/action-catalog");
+    return search ? list.filter(row => JSON.stringify(row).toLowerCase().includes(search.toLowerCase())) : list;
+  }
+  if (command === "fields" && values.action) {
+    const { action } = await subject(request, { action: values.action }, false);
+    if (!action.targetClass) return { action, fields: [] };
+    const rows = await request("/ontology/model/attributes?className=" + encodeURIComponent(action.targetClass));
+    return { action, fields: rows.filter(a => a.enable).map(({name, showName, type}) => ({name, showName, type})) };
+  }
+  if (!["inspect", "grant", "revoke"].includes(command) || search || extra) throw new Error(usage);
+  return apply(request, command, values);
+}
+
+main().then(result => console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2)))
+  .catch(error => { console.error(error.message); process.exitCode = 1; });

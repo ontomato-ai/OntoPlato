@@ -1,21 +1,23 @@
 ---
 name: ontoplato-ops-diagnosis
-description: 基于已授权的只读观测证据（服务日志、运行时会话与产物、配置、健康状态、元数据、只读 DSL 预览与运维知识）诊断 OntoPlato 问答或服务故障。
+description: 基于已授权的只读观测证据（服务日志、运行时会话与产物、配置、健康状态、元数据、只读 DSL 预览与运维知识）排查 OntoPlato 问答偏差或服务故障。本技能只做只读诊断与归因，不执行任何环境修改或修复操作。
 compatibility: 需要 Node.js 24+ 与具备只读运维观测权限的凭据。
 ---
 
 # 质量诊断
 
-先明确用户报告的现象与期望结果。在筛选日志之前，先解析传入的助手运行（`assistant-run`）、回合键（`turn`）或自动测试用例（`autotest-case`）。一次“答复成功”并不等于业务正确；缺少期望口径或期望结果时，先向用户问清。
+本技能只做**只读取证与故障归因**，不改动配置、数据、权限或运行状态。先看用户要查的是服务状态/配置、具体某次运行还是业务答复偏差：
 
-## 连接方式与只读取证 CLI
+| 用户目的 | 做法与完成依据 |
+| --- | --- |
+| 查服务健康、配置、元数据或运维知识 | 直接调用 `health`、`config`、`metadata` 或 `knowledge` 并给出简明结论，不额外追问业务口径。 |
+| 排查具体问答运行、回合或自动测试用例 | 先用 `resolve` 解析 `assistant-run`、`turn` 或 `autotest-case`，再按需查 `session`、`run`、`artifact`、`logs` 与只读 `query` 定位最早偏差。一次“答复成功”不等于业务正确；仅当用户报告结果偏差且从运行证据与知识中无法判断期望口径时，再向用户问清期望结果。 |
+| 排查服务报错或接口故障 | 直接查 `health`、`config` 与分服务 `logs`，结合运维知识归因，不先索要无关业务背景。 |
+| 执行修复或变更配置 | 超出本技能范围。给出证据支撑的根因与下一步建议；真正修改模型、能力、权限或流程时，在用户明确要求后转交对应技能或运维人员处理。 |
 
-平台内运行与平台外直连共用同一 CLI（`<this-skill>` 指本 `SKILL.md` 所在目录）：
+## 只读取证 CLI
 
-- **平台内回调**：宿主已将 `ONTOMATO_WORKBENCH_URL` 指向 `/api/observe/evidence` 回调前缀，并注入 `ONTOMATO_EXECUTION_CALLBACK`（经 `X-Ontomato-Callback-Credential` 转发）及会话追踪头。
-- **平台外直连**：将 `ONTOMATO_WORKBENCH_URL`（或 `ONTOMATO_URL`）设为 `/api` 之前的工作台基址，并设置 `ONTOMATO_API_KEY`（`X-API-Key` 头，优先）或 `ONTOMATO_TK`（`tk` 头），缺省时回退读取当前目录或技能目录 `application.yml`；可选设置 `ONTOMATO_RUN_ID`、`ONTOMATO_SESSION_ID`、`ONTOMATO_CORRELATION_ID`、`ONTOMATO_LANGUAGE`。凭据一律通过环境变量或私密配置提供，绝不作为命令行参数传递。
-
-全部只读观测证据命令（第二个参数均为 JSON 对象字符串，默认为 `{}`）：
+平台内运行与平台外直连共用同一命令 `node <this-skill>/scripts/ops.mjs <命令> '<JSON>'`（`<this-skill>` 为本技能目录，第二个参数为 JSON 对象字符串，默认 `{}`）。连接与鉴权由脚本自动解析：平台内自动使用宿主注入的 `diagnosis-evidence` 回调；平台外从 `ONTOMATO_URL` / `ONTOMATO_WORKBENCH_URL` 与 `ONTOMATO_API_KEY` / `ONTOMATO_TK`（或 `application.yml`）读取。凭据一律经环境变量或私密配置提供，绝不作为命令行参数传递。
 
 | 命令 | 示例输入 | 用途 |
 | --- | --- | --- |
@@ -26,8 +28,8 @@ compatibility: 需要 Node.js 24+ 与具备只读运维观测权限的凭据。
 | `artifact` | `{"owner":"ontology","sessionId":"...","artifactId":"...","content":true,"out":"work/source.ext"}` | 默认读产物元信息；`content:true` 读取不可变字节流，可选 `out:"work/..."` 保存到当前工作区相对路径（绝不读取宿主机路径）。 |
 | `config` | `{}` | 读取当前服务与业务配置快照。 |
 | `health` | `{}` | 读取各组件健康检查状态。 |
-| `metadata` | `{"format":"json"}` | 读取本体元数据，供核对类名与字段名。 |
-| `query` | `{"query":{"answer":{"steps":[...]}},"limit":1}` | 执行单个只读 DSL 预览查询以验证具体假设。 |
+| `metadata` | `{"format":"json"}` | 读取本体元数据（支持 `json` 或 `markdown`，默认 `json`），供核对类名与字段名。 |
+| `query` | `{"query":{"answer":{"steps":[...]}},"limit":1}` | 执行单个只读 DSL 预览查询以验证具体假设（外层 `limit` 为 1–25，默认 25）。 |
 | `knowledge` | `{}` 或 `{"path":"index.md"}` | `{}` 列出运维知识树；指定 `path` 读取具体运维知识文档。 |
 
 ```sh
@@ -56,7 +58,7 @@ node <this-skill>/scripts/ops.mjs knowledge '{"path":"index.md"}'
 ## 只读 DSL 预览约束
 
 - `query` 仅接受单个只读 DSL 对象（须含非空 `answer.steps`），类名与字段名取自 `metadata`，DSL 语法与两步临时表连接聚合规范遵循 `ontoplato-query` 技能。
-- 通过 DSL 内部的 `output.limit` 限制查询规模，通过外层 `limit` 限制返回预览行数。
+- 通过 DSL 内部的 `output.limit` 限制查询规模，通过外层 `limit`（1–25）限制返回预览行数。
 - 仅用于以调用方当前数据权限验证具体假设；结果行仅为预览，必须保留 `receivedRowCount` 与 `upstreamTruncation`，绝不拿抽样结果推算全量总计。
 - 本接口不暴露原始 SQL、Action、定时函数执行、Python 执行或任何环境写操作。
 
@@ -67,13 +69,13 @@ node <this-skill>/scripts/ops.mjs knowledge '{"path":"index.md"}'
 3. **如实记录证据缺口**：无法访问某个本体源或某类证据时，将其记录为证据缺口；绝不切换身份或试探提权接口。
 4. **多源交叉比对**：综合比对用户可见结果、运行时工具与产物事实、相关服务错误以及当前受权数据，定位最早出现偏差的环节。
 
-## 诊断报告与禁止事项
+## 诊断结论与禁止事项
 
-最终报告须清晰列出：
+做故障或偏差诊断时，最终答复须清晰列出：
 
 - **最早有证据支撑的偏差环节**；
 - 引用的运行 ID、产物 ID、事件/关联 ID 及查询时间窗；
 - 证据覆盖缺口（如保留期截断、权限不可达或输出缩略）；
-- 建议的下一步用户操作（**建议修复不等于已执行修复**）。
+- 建议的下一步操作（**建议修复不等于已执行修复**）。
 
-需要留存长报告时，可使用常规工作区工具将诊断报告写入 `outputs/` 并在回复中以 Markdown 引用。**严禁**批量倾倒日志、从日志还原提示词、执行宿主机命令、扫描宿主机文件，或在未经用户明确在产品内操作的情况下启动测试/查询去复现故障。
+仅查询健康状态、配置或元数据时直接给出核对结果，无需强行套用长报告模板；需要留存长报告时，可使用常规工作区工具写入 `outputs/` 并在回复中以 Markdown 引用。**严禁**批量倾倒日志、从日志还原提示词、执行宿主机命令、扫描宿主机文件，或在未经用户明确在产品内操作的情况下启动测试/查询去复现故障。

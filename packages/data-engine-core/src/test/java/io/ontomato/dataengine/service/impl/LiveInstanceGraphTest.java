@@ -36,6 +36,51 @@ class LiveInstanceGraphTest {
         return permission;
     }
 
+    @Test void separatesDiscoveryCachesAndSearchByModelLayerWithoutFilteringNeighborhoods() throws Exception {
+        var admin = mock(AdminService.class);
+        var configs = mock(BusinessConfigService.class);
+        var adapters = mock(DataAdapterRegistry.class);
+        var adapter = mock(DataAdapter.class);
+        when(configs.get("test")).thenReturn(new BusinessConfig());
+        when(admin.getJSONRule("test")).thenReturn(JSONObject.parseObject("""
+            {"classDef":[
+              {"className":"Order","attrs":[{"name":"id","primaryKey":true}]},
+              {"className":"/episteme_document","attrs":[{"name":"id","primaryKey":true}]},
+              {"className":"episteme_customer","attrs":[{"name":"id","primaryKey":true}]}],
+             "relationship_rule":{"evidence":{"fromclass":"Order","toclass":"/episteme_document"}}}
+            """));
+        when(adapters.create(any(), any())).thenReturn(adapter);
+        when(adapter.executeDsl(anyString(), anyString(), any(), anyList())).thenAnswer(call -> {
+            var step = JSON.parseArray((String) call.getArgument(0)).getJSONObject(0)
+                    .getJSONObject("answer").getJSONArray("steps").getJSONObject(0);
+            var field = step.getJSONObject("output").getJSONArray("fields").getJSONObject(0);
+            var row = "count".equals(field.getString("function"))
+                    ? JSONObject.of("cnt", 1) : JSONObject.of("pk", "1", "name", "Fixture");
+            return JSONArray.of(JSONObject.of("answer", JSONArray.of(row))).toJSONString();
+        });
+        var graph = new LiveInstanceGraph(admin, configs, adapters);
+        var permission = fullPermission();
+        var business = graph.query("nodes", JSONObject.of("modelLayer", "business"), permission, "test", ExecutionTarget.LIVE).getJSONObject("data");
+        assertEquals(2, business.getLongValue("nodeCount"));
+        assertEquals(List.of("Order", "episteme_customer"), business.getJSONArray("classes").stream()
+                .map(row -> ((JSONObject) row).getString("class")).toList());
+        var knowledge = graph.query("nodes", JSONObject.of("modelLayer", "knowledge"), permission, "test", ExecutionTarget.LIVE).getJSONObject("data");
+        assertEquals(1, knowledge.getLongValue("nodeCount"));
+        assertEquals("/episteme_document", knowledge.getJSONArray("classes").getJSONObject(0).getString("class"));
+        assertEquals(3, graph.query("statistics", JSONObject.of("modelLayer", "all"), permission, "test", ExecutionTarget.LIVE)
+                .getJSONObject("data").getLongValue("nodeCount"));
+        assertEquals(2, graph.query("statistics", JSONObject.of("modelLayer", "business"), permission, "test", ExecutionTarget.LIVE)
+                .getJSONObject("data").getLongValue("nodeCount"));
+        var search = graph.query("search", JSONObject.of("modelLayer", "knowledge", "term", "Fixture"), permission, "test", ExecutionTarget.LIVE);
+        assertEquals("/episteme_document", search.getJSONObject("data").getJSONArray("nodes").getJSONObject(0).getString("class"));
+        assertEquals(1, search.getJSONObject("data").getJSONArray("nodes").size());
+        assertFalse(graph.query("connections", JSONObject.of("modelLayer", "knowledge", "sampleToken", business.getString("sampleToken")),
+                permission, "test", ExecutionTarget.LIVE).getBooleanValue("success"));
+        var neighbors = graph.query("neighborhood", JSONObject.of("modelLayer", "business", "node", JSONObject.of("className", "Order", "primaryKey", "1")),
+                permission, "test", ExecutionTarget.LIVE).getJSONObject("data");
+        assertTrue(neighbors.getJSONArray("nodes").stream().anyMatch(row -> "/episteme_document".equals(((JSONObject) row).getString("class"))));
+    }
+
     @Test void overviewCountsThenUsesBoundedDslAndSharesStatistics() throws Exception {
         var admin = mock(AdminService.class);
         var configs = mock(BusinessConfigService.class);

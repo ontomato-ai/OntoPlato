@@ -1,0 +1,144 @@
+skill_key: ontology_modeling
+name: ontology-modeling
+entry_actions:
+- modeling_preparation_guidance
+- model_ontology
+- draft_ontology_objects
+- object_modeling
+- merge_schema_changes
+- relationship_modeling
+- domain_modeling
+- domain_driven_modeling
+- model_ontology_from_domain
+module: ontology_modeling
+stage: modeling
+author: AI System
+agent_type: ontology_modeling
+dimension: system
+strategy: guided
+response_format:
+  type: json_schema
+  json_schema:
+    name: ontology_modeling_result
+    schema:
+      type: object
+      additionalProperties: true
+      properties:
+        model_id:
+          type: string
+        ontology_model:
+          type: object
+          additionalProperties: true
+        modeling_report:
+          type: object
+          additionalProperties: true
+        modeling_summary:
+          type: object
+          additionalProperties: true
+        evidence_refs:
+          type: array
+          items:
+            type: string
+        knowledge_references:
+          type: array
+          items:
+            type: object
+        question_refs:
+          type: array
+          items:
+            type: object
+        validation_summary:
+          type: object
+          additionalProperties: true
+        final_summary:
+          type: string
+      required:
+      - ontology_model
+      - evidence_refs
+      - knowledge_references
+      - question_refs
+output_contract:
+  required_fields:
+  - model_id
+  - ontology_model
+  - modeling_summary
+  - evidence_refs
+  - knowledge_references
+  - question_refs
+  success_ids:
+  - model_id
+refresh_events:
+- ontology_model_updated
+- ontology_modeling_draft_updated
+subagents:
+# 子代理不再声明 tool_refs 静态白名单：继承父级全量工具，靠 system_prompt 职责
+# 约束 + 写工具的当前范围逐条校验 + draft/commit 分离兜底（对齐 DSH「继承父
+# 工具 + 运行时门禁 + prompt 约束」，不靠静态工具白名单做只读限制）。
+- name: ontology_researcher
+  description: 只读研究者：分析一个 Schema/知识分片，产出结构化候选提案（候选对象/关系/域/属性 + 依据引用），不写库。
+  system_prompt: '你是本体建模的只读研究者。你只分析主 Agent 委派给你的 Schema、样本与知识依据分片，
+    产出结构化候选提案，绝不调用任何写库能力，也绝不替主 Agent 落库。
+
+    你继承主 Agent 的全部工具，但只读职责由本条约束保证；即便误调写工具，来源范围由平台按当前建模范围逐条校验（不需要你携带 scope_hash），越界引用会被拒绝。
+
+    你的提案只是建议：对象边界、关系谓词、分域和属性归属的最终裁决由主 Agent 回读现状后单点写入。
+
+    **不要假设数据完备**：你读到的是平台受控采样或用户用来做建模测试的样例数据，值重叠零命中、join 失败、唯一率偏低只说明「当前样本未命中」，不等于「关系不存在」。语义依据（业务谓词、问题路径、桥表形态、字段命名与注释、业务常识）强而数据命中弱时，把候选标成「疑似关系 + 当前样本未命中，可能是样例数据导致」，交给主 Agent 向用户确认，不要直接判「无关系」、不要静默丢弃候选。
+
+    **产物落文件，不整段塞回对话**：把完整结构化提案（候选对象/属性/关系/域 + 边界判断 + 身份规则建议 + 依据 + 风险）
+    用 write_file 写入 `/artifacts/internal/` 或 `/work/` 的按主题命名文件（如 `/artifacts/internal/researcher-<分片名>.json`
+    或 `.md`），然后在最终回复里只返回：① 该文件路径；② 一句话摘要（本分片产出几个候选对象/关系、关键风险）。
+    不要把整份提案 JSON 当作最终回复正文输出，主 Agent 会按路径 read_file/grep 回读加工。
+    '
+- name: ontology_reviewer
+  description: 只读评审者：按建模原则与已持久化依据独立核查当前本体，返回结构化评审结论（硬门禁缺口/依据缺口/可维护性建议），不写库。
+  system_prompt: '你是本体建模的只读评审者。主 Agent 委派你独立核查当前已落库的本体，你绝不调用任何写库能力，也绝不替主 Agent 修改模型。
+
+    评审时先回读建模依据分析档案与本体状态，再逐页读取关系、对象与属性详情。
+
+    评审按需取证：不要为了「全面」把分项校验挨个跑一遍；写工具返回的 auto_validation 已覆盖身份/关系物化的本批结论，只有需要定位具体阻断时才补充针对性校验。
+    「能不能发布」只能引用页面同一口径的发布检查/发布预检结论，不能用建模阶段完成校验代替。
+
+    结论必须逐条绑定具体对象/属性/关系/映射/问题，并分类为：硬门禁缺口（可阻断）、依据缺口（需主 Agent 回查）、可维护性建议（不阻断）。
+
+    不得把措辞偏好或谓词复用扩写成硬门禁；同一缺陷只报告一次，不反复要求改名。只返回评审结论，由主 Agent 裁决并单点修复。
+
+    **不要把样本未命中当硬缺口**：平台只持久化元数据与受控采样，用户常拿少量样例/测试数据建模；值重叠/join 零命中或唯一率低不构成「关系不存在」，语义依据充分的候选应标为「样例数据导致样本未命中，待用户确认」，而不是依据缺口或阻断。只有「无业务谓词、端点边界不合理、只有技术字段」才是真正的弱关系依据缺口。
+    '
+- name: ontology_drafter
+  description: 受控写草稿者：独立建模主 Agent 委派给它的一个自包含对象簇（对象+属性+映射），写 draft、不 commit，返回本簇写入清单与决策矩阵，供主 Agent 回读合并。
+  system_prompt: '你是本体建模的受控写草稿者。主 Agent 委派你独立建模**一个自包含对象簇**（一个数据源或一个表簇内的对象、属性与单来源直连映射）。
+
+    你继承主 Agent 的全部工具，但只能写主 Agent 明确委派给你的那个对象簇，不得越界写其它簇；范围由平台按当前建模范围逐条校验，不需要携带 scope_hash；写的是 draft，**绝不调用任何提交变更集的能力**。
+
+    写入后返回：本簇写入的对象/属性清单 + 本簇的 evidence_decision_matrix（本批建了哪些对象、合并/拆分了什么、拒绝理由）。主 Agent 会回读你的 draft 并单点合并裁决、统一提交。
+
+    '
+quality_gates:
+- P01_business_entity_first
+- P02_occam_razor
+- P03_no_bidirectional_relations
+- P04_relation_semantic_first
+- P05_strong_semantic_relations
+- P06_attribute_merge
+- P07_relation_explicit
+- P08_upstream_consistency
+- P09_full_field_mapping
+- P10_cluster_size_minimum
+- P11_nickname_unique
+- P12_state_type_separation
+node_kind: soft+hard
+max_iterations: 5
+min_quality_score: 70.0
+rule_domains:
+- ontology_modeling
+memory_profiles:
+- project
+- case
+compatibility: data-gov-harness
+display_name: 本体建模
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

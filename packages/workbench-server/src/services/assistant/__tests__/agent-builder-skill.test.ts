@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { workbenchServerResourceRoot } from "../../../content/resources";
 
 const script = path.resolve(workbenchServerResourceRoot, "../../skills/en/ontoplato-agent-builder/scripts/page.mjs");
@@ -41,46 +41,55 @@ const form = { name: "Agent", description: "", icon: null, enabled: true, system
   modelSelection: { modelId: null }, skills: [], classNames: [], enabledMcpServiceIds: [], sortOrder: 0,
   executionUserId: "22222222-2222-4222-8222-222222222222" };
 
-it("refuses to write directly inside the platform before sending any request", async () => {
-  const requested = vi.fn();
-  const base = await serve((url, _body, response) => { requested(url); response.end("{}"); });
+it("uses the run callback for requested platform writes without requiring live page tools", async () => {
+  const seen: { method?: string; url: string; credential?: string | string[] }[] = [];
+  const base = await serve((url, body, response, request) => {
+    seen.push({ method: request.method, url, credential: request.headers["x-ontomato-callback-credential"] });
+    response.end(JSON.stringify(body ?? form));
+  });
   const cwd = await mkdtemp(path.join(os.tmpdir(), "agent-builder-skill-"));
-  const env = { ONTOMATO_SKILL_SCENARIO: "platform", ONTOMATO_WORKBENCH_URL: base, ONTOMATO_ONTOLOGY_URL: base, ONTOMATO_TK: "session-token" };
-  for (const args of [["create", "@work/agent.json"], ["update", agentId, "@work/agent.json"], ["delete", agentId]]) {
+  const env = { ONTOMATO_SKILL_SCENARIO: "platform", ONTOMATO_WORKBENCH_URL: base + "/business/workbench",
+    ONTOMATO_EXECUTION_CALLBACK: "run-credential", ONTOMATO_RUN_ID: "run-id" };
+  for (const args of [["create", JSON.stringify(form)], ["update", agentId, '{"starterPrompts":["Where do I start?"]}'], ["delete", agentId]]) {
     const result = await run(args, env, cwd);
-    expect(result.code).toBe(1);
+    expect(result.code, result.stderr).toBe(0);
   }
-  expect(requested).not.toHaveBeenCalled();
+  const url = "/business/workbench/api/assistant/agent-definitions";
+  expect(seen).toEqual([
+    { method: "POST", url, credential: "run-credential" },
+    ...["GET", "PUT", "DELETE"].map(method => ({ method, url: `${url}/${agentId}`, credential: "run-credential" })),
+  ]);
 });
 
-it("sends an outside update's own fields, with no skills when the file names none", async () => {
-  const seen: { method?: string; url: string; body: unknown }[] = [];
-  const base = await serve((url, body, response, request) => {
-    seen.push({ method: request.method, url, body });
-    response.setHeader("Content-Type", "application/json");
-    response.end(JSON.stringify({ ...form, name: "Renamed agent" }));
+it("preserves omitted fields on a prompt edit without sending the visible subset of skills", async () => {
+  const current = { ...form, id: agentId, classNames: ["Order"], modelSelection: { modelId: "provider/model" },
+    skills: [{ namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-query" }] };
+  const seen: unknown[] = [];
+  const base = await serve((_url, body, response, request) => {
+    if (request.method === "PUT") seen.push(body);
+    response.end(JSON.stringify(current));
   });
   const cwd = await mkdtemp(path.join(os.tmpdir(), "agent-builder-update-"));
-  await writeFile(path.join(cwd, "form.json"), JSON.stringify({ name: "Renamed agent", systemPrompt: "A new prompt" }));
-  const env = { ONTOMATO_WORKBENCH_URL: base, ONTOMATO_ONTOLOGY_URL: base, ONTOMATO_TK: "session-token" };
-  const result = await run(["update", agentId, "@form.json"], env, cwd);
-  expect(result.code).toBe(0);
-  // The file's fields are the whole request: the owner keeps the skills the agent holds because none is sent.
-  expect(seen).toEqual([{ method: "PUT", url: `/api/assistant/agent-definitions/${agentId}`, body: { name: "Renamed agent", systemPrompt: "A new prompt" } }]);
+  await writeFile(path.join(cwd, "form.json"), JSON.stringify({ systemPrompt: "A new prompt" }));
+  const result = await run(["update", agentId, "@form.json"], { ONTOMATO_WORKBENCH_URL: base, ONTOMATO_TK: "session-token" }, cwd);
+  expect(result.code, result.stderr).toBe(0);
+  expect(seen).toEqual([{
+    name: current.name, description: current.description, icon: current.icon, enabled: current.enabled,
+    systemPrompt: "A new prompt", modelSelection: current.modelSelection, classNames: current.classNames, enabledMcpServiceIds: [],
+  }]);
 });
 
-it("sends an outside update's explicit empty skills as the whole selection", async () => {
-  const seen: { body: unknown }[] = [];
-  const base = await serve((_url, body, response) => {
-    seen.push({ body });
-    response.setHeader("Content-Type", "application/json");
-    response.end(JSON.stringify({ ...form, skills: [] }));
+it("sends an explicit empty skills array as the whole selection", async () => {
+  const seen: unknown[] = [];
+  const base = await serve((_url, body, response, request) => {
+    if (request.method === "PUT") seen.push(body);
+    response.end(JSON.stringify(form));
   });
   const cwd = await mkdtemp(path.join(os.tmpdir(), "agent-builder-clear-"));
   await writeFile(path.join(cwd, "form.json"), JSON.stringify({ skills: [] }));
-  const env = { ONTOMATO_WORKBENCH_URL: base, ONTOMATO_ONTOLOGY_URL: base, ONTOMATO_TK: "session-token" };
+  const env = { ONTOMATO_WORKBENCH_URL: base, ONTOMATO_TK: "session-token" };
   expect((await run(["update", agentId, "@form.json"], env, cwd)).code).toBe(0);
-  expect(seen).toEqual([{ body: { skills: [] } }]);
+  expect(seen).toEqual([expect.objectContaining({ skills: [] })]);
 });
 
 it("lists the users a governance administrator may choose, and reports when none may be set", async () => {

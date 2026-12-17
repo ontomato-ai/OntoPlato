@@ -51,6 +51,7 @@ interface MockPolicy {
   postDesc: string;
   roleCount: number;
   childCount: number;
+  fullData?: boolean;
   deleteUnavailableReason?: string;
   managementOperations: string[];
   entryIds?: string[];
@@ -149,6 +150,7 @@ function toPolicyRecord(policy: MockPolicy) {
           managementOperationCount: policy.managementOperations.length,
           objectGrantCount: (policy.entryIds?.length ?? 0) + Object.keys(policy.panelGrants ?? {}).length,
           dataRuleCount: Object.keys(policy.dataPermissions).length,
+          fullData: policy.fullData === true,
           entryGaps: [],
         },
       },
@@ -395,6 +397,40 @@ function makeEditFormDescription(
     };
   }
 
+  if (policy.fullData === true) {
+    return {
+      fields: [
+        ...baseFields,
+        {
+          path: "/dataPermissions",
+          label: "数据权限规则",
+          control: { kind: "hidden" as const },
+          valueSchema: { type: "object" },
+          required: true,
+          readOnly: true,
+          readOnlyReason: "本策略已放开全部数据，无需按类配置规则。",
+        },
+      ],
+      values: {
+        postName: policy.postName,
+        postType: policy.postType,
+        postDesc: policy.postDesc,
+        fullData: true,
+        dataPermissions: {},
+        dataClassSummaries: [],
+        usageRoleCount: policy.roleCount,
+        usageUserCount: policy.roleCount * 2,
+        usageRoles: Array.from({ length: policy.roleCount }, (_, index) => ({ id: `role-${index + 1}`, name: `角色 ${index + 1}` })),
+      },
+      errors: [],
+      save: {
+        method: "POST" as const,
+        path: "/panel/governance/policies/save",
+        bodySchema: { type: "object" },
+      },
+    };
+  }
+
   return {
     fields: [
       ...baseFields,
@@ -571,6 +607,7 @@ function makeEditFormDescription(
       postName: policy.postName,
       postType: policy.postType,
       postDesc: policy.postDesc,
+      ...(policy.postType === 2 ? { fullData: false } : {}),
       ...(policy.entryIds ? { entryIds: [...policy.entryIds] } : {}),
       dataPermissions: Object.fromEntries(
         Object.entries(policy.dataPermissions)
@@ -677,11 +714,12 @@ afterEach(() => {
 });
 
 async function mountCatalogPanel(options?: {
+  initialPolicies?: MockPolicy[];
   confirmLeaveUnsaved?: () => Promise<boolean>;
   createUnavailableReason?: string;
 }) {
   const { manifest, projections } = buildExpandedPanel(policiesPanelSource as never);
-  const policies = makeInitialPolicies();
+  const policies = options?.initialPolicies ? structuredClone(options.initialPolicies) : makeInitialPolicies();
   const queryCalls: Array<{ search?: string; page?: { number: number; size: number } }> = [];
   const dispatchedCalls: Array<{ operationId: string; invocation: Record<string, unknown> }> = [];
   const navigateMock = vi.fn().mockResolvedValue(undefined);
@@ -938,6 +976,7 @@ async function mountDetailPanel(options: {
   } | null;
   confirmLeaveUnsaved?: () => Promise<boolean>;
   saveUnavailableReason?: string;
+  objectGrantReadOnlyFields?: string[];
 }) {
   const { manifest, projections } = buildExpandedPanel(policyDetailPanelSource as never);
   const policy = structuredClone(options.policy);
@@ -1254,6 +1293,9 @@ async function mountDetailPanel(options: {
         const desc = makeEditFormDescription(policy, managementOperationCatalog, options.objectCatalog ?? [], options.entryTree);
         if (draft) {
           desc.values = { ...desc.values, ...draft } as typeof desc.values;
+        }
+        for (const field of desc.fields) {
+          if (typeof field.path === "string" && options.objectGrantReadOnlyFields?.includes(field.path)) field.readOnly = true;
         }
         return { status: "ready", value: panelFormDescriptionSchema.parse(desc) as never };
       }
@@ -2046,6 +2088,283 @@ describe("governance-policy-detail panel component", () => {
     });
   });
 
+  it("bulk-sets and clears object grants per kind within the current filtered results", async () => {
+    const fullLevels = [
+      { id: "none", label: "无权限" },
+      { id: "use", label: "使用" },
+      { id: "edit", label: "编辑" },
+    ];
+    const useOnlyLevels = [
+      { id: "none", label: "无权限" },
+      { id: "use", label: "使用" },
+    ];
+    const objectCatalog: PolicyObjectCatalog = [
+      {
+        layer: "PRODUCT", kind: "PANEL", kindLabel: "面板", id: "p-alpha", label: "普通面板 Alpha",
+        builtin: false, field: "/panelGrants", levels: fullLevels,
+      },
+      {
+        layer: "PRODUCT", kind: "PANEL", kindLabel: "面板", id: "p-beta", label: "普通面板 Beta",
+        builtin: false, field: "/panelGrants", levels: fullLevels,
+      },
+      {
+        layer: "PRODUCT", kind: "PANEL", kindLabel: "面板", id: "p-builtin", label: "内置面板",
+        builtin: true, field: "/panelGrants", levels: useOnlyLevels,
+      },
+      {
+        layer: "PRODUCT", kind: "PROJECTION", kindLabel: "投影", id: "proj-builtin", label: "内置投影",
+        builtin: true, field: "/projectionGrants", levels: useOnlyLevels,
+      },
+      {
+        layer: "CAPABILITY", kind: "ACTION", kindLabel: "动作", id: "act-one", label: "关闭订单",
+        builtin: false, field: "/actionGrants", editField: "/actionEditGrants", levels: [],
+      },
+      {
+        layer: "CAPABILITY", kind: "ACTION", kindLabel: "动作", id: "act-two", label: "重开订单",
+        builtin: false, field: "/actionGrants", editField: "/actionEditGrants", levels: [],
+      },
+    ];
+    const initial: MockPolicy = {
+      ...makeInitialPolicies()[1]!,
+      postType: 3,
+      entryIds: [],
+      panelGrants: { "p-alpha": "edit" },
+      projectionGrants: {},
+      actionGrants: [{ actionId: "act-one", scopeKind: "initiated_by_self", className: "SalesOrder", field: "id" }],
+      actionEditGrants: { "act-one": "edit" },
+    };
+    const { element, mounted, dispatchedCalls } = await mountDetailPanel({
+      policy: initial,
+      objectCatalog,
+    });
+    const formHandle = () => mounted.instance.forms.handle("policyForm")!;
+
+    function visibleKindDropdownItems(kind: string): HTMLElement[] {
+      return [...document.querySelectorAll<HTMLElement>(".el-dropdown__popper")]
+        .filter((popper) => popper.getAttribute("aria-hidden") !== "true" && popper.style.display !== "none")
+        .flatMap((popper) => [...popper.querySelectorAll<HTMLElement>(`[data-object-kind-set-tier^="${kind}:"]`)]);
+    }
+
+    async function openKindBulkMenu(kind: string) {
+      element.querySelector<HTMLButtonElement>(`[data-object-kind-set-all="${kind}"]`)!.click();
+      await vi.waitFor(() => {
+        expect(visibleKindDropdownItems(kind).length).toBeGreaterThan(0);
+      });
+    }
+
+    async function chooseKindTier(kind: string, tier: string) {
+      await openKindBulkMenu(kind);
+      const item = visibleKindDropdownItems(kind).find((el) =>
+        el.getAttribute("data-object-kind-set-tier") === `${kind}:${tier}`,
+      );
+      expect(item, `${kind}:${tier} dropdown item`).toBeDefined();
+      item!.click();
+      await flushPromises();
+      await Vue.nextTick();
+    }
+
+    await vi.waitFor(() => {
+      expect(element.querySelector('[data-grant-tab="object"]')).not.toBeNull();
+    });
+    element.querySelector<HTMLButtonElement>('[data-grant-tab="object"]')!.click();
+    await Vue.nextTick();
+
+    element.querySelector<HTMLButtonElement>('[data-object-kind-expand="PANEL"]')!.click();
+    await Vue.nextTick();
+    expect(element.querySelector<HTMLButtonElement>('[data-object-kind-set-all="PANEL"]')).not.toBeNull();
+    expect(element.querySelector<HTMLButtonElement>('[data-object-kind-clear="PANEL"]')).not.toBeNull();
+    await openKindBulkMenu("PANEL");
+    expect(visibleKindDropdownItems("PANEL").map((item) => item.getAttribute("data-object-kind-set-tier")))
+      .toEqual(expect.arrayContaining(["PANEL:use", "PANEL:edit"]));
+    document.body.click();
+    await Vue.nextTick();
+
+    await chooseKindTier("PANEL", "edit");
+    expect(formHandle().values.value.panelGrants).toEqual({ "p-alpha": "edit", "p-beta": "edit" });
+    await chooseKindTier("PANEL", "use");
+    expect(formHandle().values.value.panelGrants).toEqual({
+      "p-alpha": "use",
+      "p-beta": "use",
+      "p-builtin": "use",
+    });
+
+    element.querySelector<HTMLButtonElement>('[data-object-kind-expand="PROJECTION"]')!.click();
+    await Vue.nextTick();
+    await openKindBulkMenu("PROJECTION");
+    expect(visibleKindDropdownItems("PROJECTION").some((item) =>
+      item.getAttribute("data-object-kind-set-tier") === "PROJECTION:use",
+    )).toBe(true);
+    expect(visibleKindDropdownItems("PROJECTION").some((item) =>
+      item.getAttribute("data-object-kind-set-tier") === "PROJECTION:edit",
+    )).toBe(false);
+    await chooseKindTier("PROJECTION", "use");
+    expect(formHandle().values.value.projectionGrants).toEqual({ "proj-builtin": "use" });
+
+    const searchInput = element.querySelector<HTMLInputElement>("input[data-grant-search], [data-grant-search] input")!;
+    searchInput.value = "alpha";
+    searchInput.dispatchEvent(new Event("input"));
+    await Vue.nextTick();
+    expect(element.querySelectorAll('[data-object-row^="PANEL:"]')).toHaveLength(1);
+    element.querySelector<HTMLButtonElement>('[data-object-kind-clear="PANEL"]')!.click();
+    await Vue.nextTick();
+    expect(formHandle().values.value.panelGrants).toEqual({
+      "p-beta": "use",
+      "p-builtin": "use",
+    });
+
+    searchInput.value = "beta";
+    searchInput.dispatchEvent(new Event("input"));
+    await Vue.nextTick();
+    element.querySelector<HTMLButtonElement>('[data-object-kind-clear="PANEL"]')!.click();
+    await Vue.nextTick();
+    expect(formHandle().values.value.panelGrants).toEqual({ "p-builtin": "use" });
+
+    searchInput.value = "";
+    searchInput.dispatchEvent(new Event("input"));
+    await Vue.nextTick();
+    element.querySelector<HTMLInputElement>("[data-object-only-granted] input")!.click();
+    await Vue.nextTick();
+    expect(element.querySelectorAll('[data-object-row^="PANEL:"]')).toHaveLength(1);
+    await chooseKindTier("PANEL", "use");
+    expect(formHandle().values.value.panelGrants).toEqual({ "p-builtin": "use" });
+    element.querySelector<HTMLButtonElement>('[data-object-kind-clear="PANEL"]')!.click();
+    await Vue.nextTick();
+    expect(formHandle().values.value.panelGrants).toEqual({});
+    element.querySelector<HTMLInputElement>("[data-object-only-granted] input")!.click();
+    await Vue.nextTick();
+
+    element.querySelector<HTMLButtonElement>('[data-object-kind-expand="ACTION"]')!.click();
+    await Vue.nextTick();
+    await openKindBulkMenu("ACTION");
+    expect(visibleKindDropdownItems("ACTION").map((item) => item.getAttribute("data-object-kind-set-tier")))
+      .toEqual(expect.arrayContaining(["ACTION:execute", "ACTION:edit"]));
+    await chooseKindTier("ACTION", "execute");
+    expect(formHandle().values.value.actionGrants).toEqual([
+      { actionId: "act-one", scopeKind: "initiated_by_self", className: "SalesOrder", field: "id" },
+      { actionId: "act-two", scopeKind: "all", className: "", field: "" },
+    ]);
+    await chooseKindTier("ACTION", "edit");
+    expect(formHandle().values.value.actionEditGrants).toEqual({ "act-one": "edit", "act-two": "edit" });
+
+    element.querySelector<HTMLButtonElement>('[data-object-kind-clear="ACTION"]')!.click();
+    await Vue.nextTick();
+    expect(formHandle().values.value.actionGrants).toEqual([]);
+    expect(formHandle().values.value.actionEditGrants).toEqual({});
+
+    await chooseKindTier("PANEL", "use");
+    const saveBtn = [...element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")].find((button) =>
+      button.textContent?.includes("Save") || button.textContent?.includes("保存"),
+    )!;
+    saveBtn.click();
+    await vi.waitFor(() => {
+      expect(dispatchedCalls.some((call) => call.operationId === "policyForm.save")).toBe(true);
+    });
+    const saveCall = dispatchedCalls.find((call) => call.operationId === "policyForm.save")!;
+    const input = (saveCall.invocation as {
+      call: { input: { values: Record<string, unknown>; submittedFields?: string[] } };
+    }).call.input;
+    expect(input.values.panelGrants).toEqual({ "p-alpha": "use", "p-beta": "use", "p-builtin": "use" });
+    expect(input.values.projectionGrants).toEqual({ "proj-builtin": "use" });
+    expect(input.values.actionGrants).toEqual([]);
+    expect(input.values.actionEditGrants).toEqual({});
+    expect(input.submittedFields).toEqual(expect.arrayContaining([
+      "/panelGrants",
+      "/projectionGrants",
+      "/actionGrants",
+      "/actionEditGrants",
+    ]));
+  }, 20_000);
+
+  it("offers only the tiers a restricted policy allows for each object kind", async () => {
+    const useOnlyLevels = [
+      { id: "none", label: "无权限" },
+      { id: "use", label: "使用" },
+    ];
+    const objectCatalog: PolicyObjectCatalog = [
+      {
+        layer: "PRODUCT", kind: "PANEL", kindLabel: "面板", id: "p-alpha", label: "普通面板 Alpha",
+        builtin: false, field: "/panelGrants", levels: useOnlyLevels,
+      },
+      {
+        layer: "CAPABILITY", kind: "ACTION", kindLabel: "动作", id: "act-one", label: "关闭订单",
+        builtin: false, field: "/actionGrants", editField: "/actionEditGrants", levels: [],
+      },
+    ];
+    const initial: MockPolicy = { ...makeInitialPolicies()[1]!, postType: 3, entryIds: [] };
+    const { element } = await mountDetailPanel({
+      policy: initial,
+      objectCatalog,
+      objectGrantReadOnlyFields: ["/actionEditGrants"],
+    });
+
+    await vi.waitFor(() => {
+      expect(element.querySelector('[data-grant-tab="object"]')).not.toBeNull();
+    });
+    element.querySelector<HTMLButtonElement>('[data-grant-tab="object"]')!.click();
+    await Vue.nextTick();
+    function visibleKindItems(kind: string): HTMLElement[] {
+      return [...document.querySelectorAll<HTMLElement>(".el-dropdown__popper")]
+        .filter((popper) => popper.getAttribute("aria-hidden") !== "true" && popper.style.display !== "none")
+        .flatMap((popper) => [...popper.querySelectorAll<HTMLElement>(`[data-object-kind-set-tier^="${kind}:"]`)]);
+    }
+    element.querySelector<HTMLButtonElement>('[data-object-kind-set-all="PANEL"]')!.click();
+    await vi.waitFor(() => {
+      expect(visibleKindItems("PANEL").some((item) =>
+        item.getAttribute("data-object-kind-set-tier") === "PANEL:use",
+      )).toBe(true);
+    });
+    expect(visibleKindItems("PANEL").some((item) =>
+      item.getAttribute("data-object-kind-set-tier") === "PANEL:edit",
+    )).toBe(false);
+    element.querySelector<HTMLButtonElement>('[data-object-kind-set-all="ACTION"]')!.click();
+    await vi.waitFor(() => {
+      expect(visibleKindItems("ACTION").some((item) =>
+        item.getAttribute("data-object-kind-set-tier") === "ACTION:execute",
+      )).toBe(true);
+    });
+    expect(visibleKindItems("ACTION").some((item) =>
+      item.getAttribute("data-object-kind-set-tier") === "ACTION:edit",
+    )).toBe(false);
+  });
+
+  it("disables object bulk controls with the owner save-unavailable reason", async () => {
+    const reason = "需要「权限策略管理」的更改权限。";
+    const objectCatalog: PolicyObjectCatalog = [
+      {
+        layer: "PRODUCT", kind: "PANEL", kindLabel: "面板", id: "p-alpha", label: "普通面板 Alpha",
+        builtin: false, field: "/panelGrants",
+        levels: [
+          { id: "none", label: "无权限" },
+          { id: "use", label: "使用" },
+        ],
+      },
+    ];
+    const initial: MockPolicy = {
+      ...makeInitialPolicies()[1]!,
+      postType: 3,
+      entryIds: [],
+      panelGrants: { "p-alpha": "use" },
+    };
+    const { element } = await mountDetailPanel({
+      policy: initial,
+      objectCatalog,
+      saveUnavailableReason: reason,
+    });
+
+    await vi.waitFor(() => {
+      expect(element.querySelector('[data-grant-tab="object"]')).not.toBeNull();
+    });
+    element.querySelector<HTMLButtonElement>('[data-grant-tab="object"]')!.click();
+    await Vue.nextTick();
+
+    const setAll = element.querySelector<HTMLButtonElement>('[data-object-kind-set-all="PANEL"]')!;
+    const clear = element.querySelector<HTMLButtonElement>('[data-object-kind-clear="PANEL"]')!;
+    expect(setAll.disabled).toBe(true);
+    expect(setAll.title).toBe(reason);
+    expect(clear.disabled).toBe(true);
+    expect(clear.title).toBe(reason);
+  });
+
   it("links checking access to the member page instead of carrying the card itself", async () => {
     const initial: MockPolicy = { ...makeInitialPolicies()[1]!, postType: 3, entryIds: ["sales/orders"] };
     const { element, readOpCalls } = await mountDetailPanel({
@@ -2106,5 +2425,107 @@ describe("governance-policy-detail panel component", () => {
       expect(editBasicBtn?.disabled).toBe(true);
       expect(editBasicBtn?.title).toBe(reason);
     }, { timeout: 5000 });
+  });
+
+  it("renders missing action, metric, agent, and component dependencies as non-grantable gaps without broken controls", async () => {
+    const initial: MockPolicy = { ...makeInitialPolicies()[1]!, postType: 3, entryIds: ["sales/orders"] };
+    const unavailable = "对象不存在或不可用";
+    const { element } = await mountDetailPanel({
+      policy: initial,
+      entryTree: {
+        canManage: true,
+        manageRefusal: null,
+        applications: [{
+          id: "sales",
+          label: "销售应用",
+          entries: [{
+            id: "sales/orders",
+            label: "订单工作台",
+            granted: true,
+            objects: [
+              {
+                layer: "CAPABILITY", kind: "ACTION", kindLabel: "动作", id: "act-deleted",
+                label: "act-deleted", builtin: false, field: "", levels: [],
+                requiredVerb: "EXECUTE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+              {
+                layer: "CAPABILITY", kind: "ACTION", kindLabel: "动作", id: "act-unpublished",
+                label: "act-unpublished", builtin: false, field: "", levels: [],
+                requiredVerb: "EXECUTE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+              {
+                layer: "CAPABILITY", kind: "METRIC", kindLabel: "指标", id: "metric-deleted",
+                label: "metric-deleted", builtin: false, field: "", levels: [],
+                requiredVerb: "USE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+              {
+                layer: "CAPABILITY", kind: "AGENT", kindLabel: "智能体", id: "agent-deleted",
+                label: "agent-deleted", builtin: false, field: "", levels: [],
+                requiredVerb: "USE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+              {
+                layer: "PRODUCT", kind: "COMPONENT", kindLabel: "组件", id: "@acme/pkg:RemovedCard",
+                label: "@acme/pkg:RemovedCard", builtin: false, field: "", levels: [],
+                requiredVerb: "USE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+            ],
+          }],
+        }],
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(element.querySelector('[data-entry-expand="sales/orders"]')).not.toBeNull();
+    });
+    element.querySelector<HTMLButtonElement>('[data-entry-expand="sales/orders"]')!.click();
+    await Vue.nextTick();
+
+    for (const [kind, id] of [
+      ["ACTION", "act-deleted"],
+      ["ACTION", "act-unpublished"],
+      ["METRIC", "metric-deleted"],
+      ["AGENT", "agent-deleted"],
+      ["COMPONENT", "@acme/pkg:RemovedCard"],
+    ]) {
+      const row = element.querySelector<HTMLElement>(`[data-entry-object="sales/orders:${kind}:${id}"]`);
+      expect(row, `expected row for ${kind}:${id}`).not.toBeNull();
+      expect(row?.querySelector(`[data-entry-object-gap="sales/orders:${kind}:${id}"]`)).not.toBeNull();
+      expect(row?.querySelector(`[data-entry-object-fill="sales/orders:${kind}:${id}"]`)).toBeNull();
+      expect(row?.textContent).toContain(unavailable);
+      expect(row?.textContent).not.toContain("none");
+      expect(row?.querySelector(`[data-action-execute="${id}"]`)).toBeNull();
+      expect(row?.querySelector(`[data-action-edit="${id}"]`)).toBeNull();
+    }
+  });
+
+  it("displays full-data summary tag in the policy catalog and full-data notice without add-class in policy detail", async () => {
+    const fullDataPolicy: MockPolicy = {
+      id: "policy-full-data",
+      postName: "All Data Permissions",
+      postType: 2,
+      postDesc: "Preset full data policy",
+      roleCount: 1,
+      childCount: 0,
+      fullData: true,
+      managementOperations: [],
+      dataPermissions: {},
+    };
+
+    expect(() => panelFormDescriptionSchema.parse(makeEditFormDescription(fullDataPolicy, { groups: [] }))).not.toThrow();
+
+    const catalog = await mountCatalogPanel({ initialPolicies: [fullDataPolicy] });
+    await vi.waitFor(() => {
+      expect(catalog.element.querySelector('[data-summary-kind="full-data"]')?.textContent?.trim()).toBe("全部数据");
+    });
+    expect(catalog.element.textContent).not.toContain("未配置");
+
+    const detail = await mountDetailPanel({ policy: fullDataPolicy });
+    await vi.waitFor(() => {
+      expect(detail.element.querySelector("[data-full-data-notice]")).not.toBeNull();
+    });
+    expect(detail.element.querySelector("[data-full-data-badge]")?.textContent?.trim()).toBe("全部数据");
+    expect(detail.element.querySelector("[data-full-data-notice]")?.textContent).toContain("本策略已放开全部数据");
+    expect(detail.element.querySelector('[data-action="add-data-class"]')).toBeNull();
+    expect(detail.element.textContent).not.toContain("还没有给任何类");
   });
 });

@@ -30,3 +30,9 @@ packages/data-adapters/*/.settings/
 skills/*/ontoplato-report/scripts/render.cjs
 skills/*/ontoplato-report/vendor/
 skills/*/ontoplato-report/licenses/
+
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
+# Per-session scratch files (probes, screenshots) never belong to the repository
+.codex-tmp/

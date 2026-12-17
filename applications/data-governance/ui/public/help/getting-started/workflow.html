@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>平台使用流程 · 帮助中心</title>
+  <link rel="stylesheet" href="guide.css?v=module-diagram-1">
+</head>
+<body>
+  <header class="container hero-inner">
+    <h1>平台使用流程</h1>
+    <p class="hero-lead">在「新会话」直接说你想做什么，也可以把文件拖进对话。</p>
+  </header>
+  <main class="container">
+    <section class="chapter" aria-labelledby="route">
+      <div class="chapter-head">
+        <h2 id="route">从哪里开始</h2>
+      </div>
+      <figure class="visual-board" aria-label="三个起点汇入 AI 会话，连接四步建议流程">
+        <div class="branch">
+          <a href="#step-1"><svg aria-hidden="true"><use href="guide-icons.svg#chat"/></svg><strong>有业务问题</strong></a>
+          <a href="#step-2"><svg aria-hidden="true"><use href="guide-icons.svg#file"/></svg><strong>有文件或数据库</strong></a>
+          <a href="#step-4"><svg aria-hidden="true"><use href="guide-icons.svg#model"/></svg><strong>已有模型</strong></a>
+        </div>
+        <div class="junction" aria-hidden="true"></div>
+        <div class="hub"><svg aria-hidden="true"><use href="guide-icons.svg#spark"/></svg><strong>在 AI 对话里可以做什么</strong></div>
+        <ul class="ai-capabilities" aria-label="AI 对话能力">
+          <li>接入文件和数据库</li>
+          <li>分析文档和数据</li>
+          <li>抽取业务知识</li>
+          <li>建立和调整本体</li>
+          <li>协助发布</li>
+        </ul>
+        <span class="downlink" aria-hidden="true"></span>
+        <div class="map-label">建议流程 · 可从任一步开始</div>
+        <ol class="flow" role="list">
+          <li><a href="#step-1"><svg aria-hidden="true"><use href="guide-icons.svg#chat"/></svg><strong>明确目标</strong><small>确认要解决的问题</small></a></li>
+          <li><a href="#step-2"><svg aria-hidden="true"><use href="guide-icons.svg#data"/></svg><strong>接入资料</strong><small>上传文件或连库</small></a></li>
+          <li><a href="#step-3"><svg aria-hidden="true"><use href="guide-icons.svg#model"/></svg><strong>建立本体</strong><small>定义对象和关系</small></a></li>
+          <li><a href="#step-4"><svg aria-hidden="true"><use href="guide-icons.svg#send"/></svg><strong>发布验收</strong><small>到目标系统核对</small></a></li>
+        </ol>
+      </figure>
+      <dl class="dictionary compact-list">
+        <div id="step-1"><dt>明确目标</dt><dd>说清业务范围和预期结果，请 AI 梳理需求。</dd></div>
+        <div id="step-2"><dt>接入资料</dt><dd>让 AI 识别附件、提取业务知识，并协助导入文件或接入数据库。</dd></div>
+        <div id="step-3"><dt>建立本体</dt><dd>让 AI 根据资料梳理业务对象、属性和关系，也可在画布中手动调整。</dd></div>
+        <div id="step-4"><dt>发布验收</dt><dd>通过发布检查后发布本体，再在「数据同步」选择目标并核对结果。</dd></div>
+      </dl>
+    </section>
+    <section class="chapter" aria-labelledby="modules">
+      <div class="chapter-head"><h2 id="modules">左侧模块怎么用</h2></div>
+      <figure class="module-map" aria-label="资料库中的文件可提取为知识资产。知识资产和数据源共同支撑本体建模。已发布的本体可同步数据，需要问数时可准备问数语义再同步。">
+        <div class="module-inputs">
+          <div class="module-lane module-lane--knowledge">
+            <div class="module-item"><svg aria-hidden="true"><use href="guide-icons.svg#file"/></svg><div><strong>资料库</strong><small>保存项目原始文件</small></div></div>
+            <span class="module-arrow" aria-hidden="true">→</span>
+            <div class="module-item"><svg aria-hidden="true"><use href="guide-icons.svg#chat"/></svg><div><strong>知识资产</strong><small>整理业务术语与规则</small></div></div>
+          </div>
+          <div class="module-lane module-lane--data">
+            <div class="module-item"><svg aria-hidden="true"><use href="guide-icons.svg#data"/></svg><div><strong>数据源</strong><small>接入文件或数据库，提供表结构和数据</small></div></div>
+          </div>
+        </div>
+        <div class="module-junction" aria-hidden="true"></div>
+        <div class="module-core">
+          <div class="module-emblem"><svg aria-hidden="true"><use href="guide-icons.svg#model"/></svg></div>
+          <strong>本体模型</strong><small>定义对象、属性和关系</small>
+        </div>
+        <div class="module-junction module-junction--split" aria-hidden="true"></div>
+        <div class="module-outputs">
+          <div class="module-lane module-lane--output"><div class="module-item"><svg aria-hidden="true"><use href="guide-icons.svg#data"/></svg><div><strong>对象与关系数据</strong><small>按已发布的本体生成</small></div></div></div>
+          <div class="module-lane module-lane--output"><div class="module-item"><svg aria-hidden="true"><use href="guide-icons.svg#chat"/></svg><div><strong>问数语义</strong><small>需要问数时，补充术语和指标口径</small></div></div></div>
+        </div>
+        <div class="module-junction" aria-hidden="true"></div>
+        <div class="module-sync module-item"><svg aria-hidden="true"><use href="guide-icons.svg#send"/></svg><div><strong>数据同步</strong><small>发布到目标系统并查看结果</small></div></div>
+      </figure>
+    </section>
+    <section class="chapter" aria-labelledby="systems">
+      <div class="chapter-head"><h2 id="systems">数据源与发布目标</h2></div>
+      <figure class="visual-board exchange">
+        <section class="exchange-group" aria-labelledby="sources">
+          <h3 id="sources">数据来源</h3>
+          <dl>
+            <div><dt>数据库</dt><dd>MySQL · PostgreSQL · Oracle · SQL Server · PolarDB · 达梦</dd></div>
+            <div><dt>数据文件</dt><dd>Excel · CSV · JSON · Parquet</dd></div>
+            <div><dt>业务文档</dt><dd>Word · PDF · PPT · Markdown · TXT（读取可提取的文字）</dd></div>
+            <div><dt>接口</dt><dd>HTTP API</dd></div>
+          </dl>
+        </section>
+        <div class="exchange-path">
+          <span class="exchange-arrow" aria-hidden="true"></span>
+          <div class="hub"><svg aria-hidden="true"><use href="guide-icons.svg#model"/></svg><strong>数据治理与本体建模</strong></div>
+          <span class="exchange-arrow" aria-hidden="true"></span>
+        </div>
+        <section class="exchange-group" aria-labelledby="targets">
+          <h3 id="targets">发布目标</h3>
+          <dl>
+            <div><dt>ONN / M3 图谱</dt><dd>本体结构、对象和关系</dd></div>
+            <div><dt>PostgreSQL / MySQL / 达梦</dt><dd>对象和关系数据</dd></div>
+            <div><dt>SmartQA 问数</dt><dd>问数语义、业务术语和知识</dd></div>
+          </dl>
+        </section>
+      </figure>
+      <p class="availability">以「新增数据源」和「添加目标」中的可用选项为准。</p>
+    </section>
+  </main>
+</body>
+</html>

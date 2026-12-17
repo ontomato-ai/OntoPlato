@@ -1,4 +1,5 @@
 import { initializePostgres, closePostgres } from "./postgres";
+import { closeDataEnginePool } from "./data-engine-postgres.js";
 let initialized = false;
 export async function initializeConnection() {
   if (!initialized) {
@@ -7,6 +8,6 @@ export async function initializeConnection() {
   }
 }
 export async function closeConnection() {
-  await closePostgres();
+  await Promise.all([closePostgres(), closeDataEnginePool()]);
   initialized = false;
 }

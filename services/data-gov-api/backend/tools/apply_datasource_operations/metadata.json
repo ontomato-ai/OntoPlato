@@ -1,0 +1,34 @@
+{
+  "tool_key": "apply_datasource_operations",
+  "name": "执行数据源结构化操作",
+  "category": "data_access",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "may_interrupt": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ai_schema_recognition",
+    "ontology_modeling",
+    "knowledge_extraction"
+  ],
+  "contains_llm_call": true,
+  "governed_model_task": true,
+  "model_scene": "lightweight",
+  "governed_model_operations": [
+    "analyze_structure",
+    "create_sql_dataset",
+    "start_joint_preparation",
+    "retry_joint_preparation"
+  ],
+  "governed_model_output_contract": "datasource_operations/v1",
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "data_access_refreshed"
+  ],
+  "source_scope": "business"
+}

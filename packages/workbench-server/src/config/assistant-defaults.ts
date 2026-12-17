@@ -6,6 +6,7 @@ export const defaultAssistantSkills: RuntimeSkillSelection[] = [
   platformSkillRef("ontoplato-query"),
   platformSkillRef("ontoplato-knowledge-submit"),
   platformSkillRef("ontoplato-report"),
+  platformSkillRef("ontoplato-feedback"),
   ...ARTIFACT_CHART_SKILLS,
   platformSkillRef("ontoplato-page-operator"),
 ];

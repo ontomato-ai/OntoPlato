@@ -9,6 +9,7 @@ import {
   runtimeRunInputSchema,
   runtimeSettledMessageSchema,
   runtimeTextSchema,
+  runtimeToolDisplaySchema,
   runtimeToolResultMessageSchema,
   runtimeUsageCountSchema,
 } from "./agent-runtime-messages";
@@ -118,6 +119,7 @@ export const runtimeAgentEventSchema = z.discriminatedUnion("type", [
       toolCallId: runtimeKeySchema,
       toolName: runtimeKeySchema,
       args: runtimeJsonObjectSchema,
+      display: runtimeToolDisplaySchema,
     })
     .strict(),
   z
@@ -126,6 +128,7 @@ export const runtimeAgentEventSchema = z.discriminatedUnion("type", [
       toolCallId: runtimeKeySchema,
       toolName: runtimeKeySchema,
       args: runtimeJsonObjectSchema,
+      display: runtimeToolDisplaySchema,
       partialResult: z
         .object({ text: z.string(), data: runtimeJsonValueSchema.optional() })
         .strict(),
@@ -136,6 +139,7 @@ export const runtimeAgentEventSchema = z.discriminatedUnion("type", [
       type: z.literal("tool_execution_end"),
       toolCallId: runtimeKeySchema,
       toolName: runtimeKeySchema,
+      display: runtimeToolDisplaySchema,
       result: runtimeToolResultSchema,
       isError: z.boolean(),
       /** Absent only on events stored before the field existed; then `isError` gives success or failure. */
@@ -207,6 +211,7 @@ export const runtimeToolExecutionSchema = z
     toolCallId: runtimeKeySchema,
     toolName: runtimeKeySchema,
     args: runtimeJsonObjectSchema,
+    display: runtimeToolDisplaySchema,
     status: z.enum(["running", "completed", "failed", "unknown"]),
     result: runtimeToolResultSchema.nullable(),
   })

@@ -8,7 +8,9 @@ vi.mock("../../../utils/backend-client", () => ({
 }));
 vi.mock("../document-parser", () => ({ parseKnowledgeDocument: vi.fn() }));
 vi.mock("../definition-scope", () => ({ resolveKnowledgeDefinitionScope: vi.fn() }));
-import { knowledgeAction } from "../service";
+import { knowledgeAction, epistemePost } from "../service";
+import { backendPost } from "../../../utils/backend-client";
+import { HttpError } from "../../../utils/errors";
 
 const caller = { domainId: "demo-domain", userId: "reader", credentials: { token: "test-session" } };
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -60,6 +62,12 @@ describe("knowledge Action transport", () => {
     expect(uncoded.code).toBeUndefined();
   });
 
+  it("localizes space permission refusals inside a successful HTTP action envelope", async () => {
+    responses(Response.json({ success: false, message: '403 FORBIDDEN "Knowledge space permission denied"' }));
+    await expect(knowledgeAction({ ...caller, credentials: { ...caller.credentials, locale: "zh-CN" } }, "register", {}, "request-1"))
+      .rejects.toMatchObject({ status: 403, code: "KNOWLEDGE_SPACE_FORBIDDEN", message: expect.stringContaining("操作权限") });
+  });
+
   it("preserves upstream authorization failures without requiring JSON", async () => {
     responses(new Response("Forbidden", { status: 403 }));
     await expect(knowledgeAction(caller, "register", {}, "request-1")).rejects.toMatchObject({ status: 403 });
@@ -70,4 +78,10 @@ describe("knowledge Action transport", () => {
     await expect(knowledgeAction(caller, "register", {}, "request-1"))
       .rejects.toMatchObject({ status: 502, code: "KNOWLEDGE_INVALID_RESPONSE" });
   });
+});
+
+it("localizes a denied knowledge class without widening access or retrying as another user", async () => {
+  vi.mocked(backendPost).mockRejectedValueOnce(new HttpError(404, "Ontology class not found in the current query scope: episteme_space"));
+  await expect(epistemePost({ ...caller, credentials: { ...caller.credentials, locale: "zh-CN" } }, "query", { kind: "space" }))
+    .rejects.toMatchObject({ status: 404, code: "KNOWLEDGE_ACCESS_UNAVAILABLE", message: expect.stringContaining("访问权限") });
 });

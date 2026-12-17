@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "anyOf": [{"required": ["candidate_id"]}, {"required": ["description"]}],
+  "properties": {
+    "user_confirmed": {"type": "boolean", "description": "用户已确认发布正式版本。必须先用 ask 说明将发布的版本、是否不可回改、会触发哪些下游同步，得到明确同意后再带 true 重试。"},
+
+    "ontology_id": {"type": "integer", "minimum": 1, "description": "发布当前工作稿，可从项目上下文定位本体。"},
+    "version": {"type": "string", "minLength": 1, "maxLength": 50, "description": "正式发布工作稿时带回预检的版本号。"},
+    "description": {"type": "string", "minLength": 1, "maxLength": 500, "description": "本次工作稿的版本说明。"},
+    "request_id": {"type": "string", "format": "uuid", "description": "可选的发布请求标识，重试时沿用。"},
+    "candidate_id": {
+      "type": "integer",
+      "description": "要发布的本体发布候选 ID。"
+    },
+    "confirm": {
+      "type": "boolean",
+      "description": "兼容已有调用的执行标记。正式发布使用 user_confirmed=true；只读检查使用发布管理工具的 check。"
+    },
+    "comment": {
+      "type": "string",
+      "description": "确认说明，会记入确认留痕；缺省为「用户确认发布」。"
+    }
+  }
+}

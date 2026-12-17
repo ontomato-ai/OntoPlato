@@ -1,6 +1,9 @@
 import { z } from "zod";
 
 const id = z.string().trim().min(1).max(200);
+export const KNOWLEDGE_FILE_MAX_BYTES = 256 * 1024 * 1024;
+export const KNOWLEDGE_UPLOAD_MAX_BYTES = 512 * 1024 * 1024;
+
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 
 export const knowledgeObjectRefSchema = z.object({
@@ -120,6 +123,7 @@ export const knowledgeCitationSchema = z.object({
   documentId: id.optional(),
   versionId: id.optional(),
   location: z.unknown().optional(),
+  availability: z.literal("deleted").optional(),
 }).strict();
 
 export const knowledgeAnswerSchema = z.object({
@@ -169,7 +173,7 @@ export const epistemeMetadataSchema = z.object({ space_id: z.string().min(1), ti
 export type EpistemeSearchRequest = z.input<typeof epistemeSearchSchema>;
 export const epistemeIngestSchema = epistemeMetadataSchema.extend({
   filename: id,
-  bytes: z.string().min(1).max(64 * 1024 * 1024),
+  bytes: z.string().min(1).max(4 * Math.ceil(KNOWLEDGE_FILE_MAX_BYTES / 3)),
   idempotency_key: id,
 });
 export type EpistemeIngestRequest = z.input<typeof epistemeIngestSchema>;

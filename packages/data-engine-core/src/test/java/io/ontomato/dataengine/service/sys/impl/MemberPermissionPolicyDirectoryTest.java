@@ -34,10 +34,11 @@ class MemberPermissionPolicyDirectoryTest {
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         when(db.query(anyString(), any(RowMapper.class), eq("domain"), any(SqlArrayValue.class))).thenAnswer(call ->
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
-        when(db.query(anyString(), any(RowMapper.class), eq("domain"), eq(PolicyTypes.BUSINESS_DATA))).thenAnswer(call ->
+        when(db.query(anyString(), any(RowMapper.class), eq("domain"), eq(PolicyTypes.BUSINESS_DATA),
+            eq(PolicyTypes.FULL_DATA_FLAG))).thenAnswer(call ->
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         when(db.query(anyString(), any(RowMapper.class), eq(ID_PADDING), eq("domain"),
-            eq(PolicyTypes.BUSINESS_DATA), anyString())).thenAnswer(call ->
+            eq(PolicyTypes.BUSINESS_DATA), eq(PolicyTypes.FULL_DATA_FLAG), anyString())).thenAnswer(call ->
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
 
         var domainMemberPolicy = mock(DomainMemberPolicy.class);
@@ -55,13 +56,13 @@ class MemberPermissionPolicyDirectoryTest {
         queries.verify(db).query(contains("FROM sys_post WHERE domain_id=?"), any(RowMapper.class), eq("domain"));
         queries.verify(db).query(contains("post.domain_id=role.domain_id\nWHERE role.domain_id=?"), any(RowMapper.class), eq("domain"));
         queries.verify(db).query(argThat((String sql) -> sql.contains("SELECT DISTINCT permission.post_id, permission.class_name")
-            && sql.contains("WHERE post.domain_id=? AND post.post_type=? AND permission.class_name ~ '[^[:space:]]'")),
-            any(RowMapper.class), eq("domain"), eq(PolicyTypes.BUSINESS_DATA));
+            && sql.contains("WHERE post.domain_id=? AND post.post_type=? AND post.full_data IS DISTINCT FROM ? AND permission.class_name ~ '[^[:space:]]'")),
+            any(RowMapper.class), eq("domain"), eq(PolicyTypes.BUSINESS_DATA), eq(PolicyTypes.FULL_DATA_FLAG));
         queries.verify(db).query(contains("WHERE domain_id=? AND id = ANY (?)"), any(RowMapper.class), eq("domain"), any(SqlArrayValue.class));
         queries.verify(db).query(contains("AND post.id=? AND scoped.type_id<>''"), any(RowMapper.class),
-            eq(ID_PADDING), eq("domain"), eq(PolicyTypes.BUSINESS_DATA), eq("post"));
+            eq(ID_PADDING), eq("domain"), eq(PolicyTypes.BUSINESS_DATA), eq(PolicyTypes.FULL_DATA_FLAG), eq("post"));
         queries.verify(db).query(contains("AND scoped.type_id=?"), any(RowMapper.class),
-            eq(ID_PADDING), eq("domain"), eq(PolicyTypes.BUSINESS_DATA), eq("Orders"));
+            eq(ID_PADDING), eq("domain"), eq(PolicyTypes.BUSINESS_DATA), eq(PolicyTypes.FULL_DATA_FLAG), eq("Orders"));
         queries.verifyNoMoreInteractions();
     }
 }

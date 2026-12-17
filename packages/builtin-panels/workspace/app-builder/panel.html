@@ -1,5 +1,4 @@
 <style>
-  .ab-package-hint { color: var(--sdk-text-color-secondary); font-size: var(--text-sm); line-height: var(--leading-base); }
   .ab-shell {
     display: flex;
     width: 100%;
@@ -753,6 +752,31 @@
     flex: 1;
     min-height: 0;
     display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .ab-files-bar {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-bottom: 1px solid var(--sdk-border-color-lighter);
+    background: var(--sdk-fill-color-lighter);
+  }
+
+  .ab-files-upload-hint {
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+
+  .ab-files-split {
+    flex: 1;
+    min-height: 0;
+    display: flex;
     overflow: hidden;
   }
 
@@ -960,14 +984,6 @@
       <span>{{ t("rail.newApp") }}</span>
     </button>
 
-    <button type="button" class="ab-nav-btn" @click="importPackageOpen = true">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></svg>
-      <span>{{ t("package.import") }}</span>
-    </button>
-    <sdk-dialog v-model="importPackageOpen" :title="t('package.import')" width="520px" append-to-body destroy-on-close>
-      <p>{{ t("package.intro") }}</p><p class="ab-package-hint">{{ t("package.rules") }}</p>
-      <template #footer><sdk-button @click="importPackageOpen = false">{{ t("package.cancel") }}</sdk-button><Projection v-if="importPackageOpen" slot="importPackage" @uploaded="onPackageImported" /></template>
-    </sdk-dialog>
     <div class="ab-rail-section">{{ t("rail.appsSection") }}</div>
 
     <div class="ab-rail-list">
@@ -1133,9 +1149,6 @@
           </div>
 
           <div class="ab-pane-tools">
-            <sdk-tooltip :content="t('package.export')" placement="bottom-end">
-              <button type="button" class="ab-tool-btn" :aria-label="t('package.export')" @click="exportPackage"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 8l5-5 5 5M12 3v12" /></svg></button>
-            </sdk-tooltip>
             <sdk-tooltip v-if="activeTab === 'preview'" :content="refreshTooltip" placement="bottom-end">
               <button
                 type="button"
@@ -1254,11 +1267,17 @@
 
           <!-- Tab 2: Files -->
           <div v-else-if="activeTab === 'files'" class="ab-files-tab">
-            <div class="ab-files-tree">
-              <Projection ref="sourceFilesRef" slot="sourceFiles" />
+            <div class="ab-files-bar">
+              <Projection slot="uploadAsset" @uploaded="onAssetUploaded" />
+              <span class="ab-files-upload-hint">{{ t("files.uploadHint") }}</span>
             </div>
-            <div class="ab-files-reader">
-              <Projection ref="sourceFileRef" slot="sourceFile" />
+            <div class="ab-files-split">
+              <div class="ab-files-tree">
+                <Projection ref="sourceFilesRef" slot="sourceFiles" />
+              </div>
+              <div class="ab-files-reader">
+                <Projection ref="sourceFileRef" slot="sourceFile" />
+              </div>
             </div>
           </div>
 

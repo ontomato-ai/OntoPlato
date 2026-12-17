@@ -140,6 +140,9 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var protectedRows = jdbc.queryForList("SELECT * FROM sys_application WHERE id IN ('ontology','app-domain','app-persisted') ORDER BY id");
         catalog.reconcileBuiltins("workbench", List.of(current));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sys_application WHERE id IN ('agent-builder','old-link')", Integer.class));
+        verify(access).retireBuiltin("agent-builder");
+        verify(access).retireBuiltin("old-link");
+        verify(access, never()).retireBuiltin("agents");
         assertEquals("agents", catalog.require("agents").getString("id"));
         assertEquals(protectedRows, jdbc.queryForList("SELECT * FROM sys_application WHERE id IN ('ontology','app-domain','app-persisted') ORDER BY id"));
     }
@@ -149,6 +152,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
             () -> catalog.reconcileBuiltins("workbench", List.of(builtin("bad-app", "hosted"))));
         assertEquals(400, error.getStatusCode().value());
+        verify(access, never()).retireBuiltin(anyString());
         assertEquals(before, records());
     }
     @Test void partialDataEngineDeclarationsKeepPreviouslyLoadedFiles() {

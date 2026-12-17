@@ -22,13 +22,19 @@ const state = vi.hoisted(() => ({
   pinnedSessions: [] as string[],
   pinnedObjects: [] as HomePinnedObject[],
   dashboardsById: {} as Record<string, unknown>,
+  agents: [] as Record<string, unknown>[],
   metricDescribe: vi.fn(),
   metricExecute: vi.fn(),
 }));
 
+vi.mock("../../assistant/agents", async (actual) => ({
+  ...await actual<typeof import("../../assistant/agents")>(),
+  listAssistantAgentsInRange: vi.fn(async () => ({ agents: state.agents })),
+}));
+
 vi.mock("../../platform-home/store", () => ({
   platformHomeStore: {
-    preferences: vi.fn(async () => ({ favorites: [...state.favorites], dashboardIds: [...state.dashboardIds], builtAppOrder: [] })),
+    preferences: vi.fn(async () => ({ favorites: [...state.favorites], dashboardIds: [...state.dashboardIds], railDefaults: [] })),
     saveFavorites: vi.fn(async (_owner, items: HomeItemRef[]) => { state.favorites = [...items]; }),
     saveDashboards: vi.fn(async (_owner, ids: string[]) => { state.dashboardIds = [...ids]; }),
     dashboardCards: vi.fn(async () => ({ ...state.dashboardCards })),
@@ -100,7 +106,6 @@ import { readViaJava, type JavaPanelReadResult } from "../java-panel-reads";
 import { registeredPanelOperation } from "../server-operations";
 import { PanelReadBatchCache } from "../member-path";
 
-
 const owner = { domainId: "domain-1", userId: "user-1" };
 const credentials = { token: "tok", locale: "en" };
 const actor = { owner, credentials };
@@ -111,7 +116,10 @@ const host: PanelOperationHost = {
   requestWorkbench: vi.fn(),
   locale: "en",
 };
-async function presentFavoriteRead(method: string, params: Record<string, unknown>, facts: JavaPanelReadResult[] = []) {
+async function presentFavoriteRead(
+  method: string, params: Record<string, unknown>, facts: JavaPanelReadResult[] = [], firstPayload: unknown = null,
+  firstVisibility?: Extract<JavaPanelReadResult, { status: "ready" }>["visibility"],
+) {
   const registration = favoriteDataReadRegistrations.find(read => read.method === method)!;
   const context = {
     owner, credentials, params, inputs: {}, projection: {} as ProductProjection,
@@ -119,7 +127,10 @@ async function presentFavoriteRead(method: string, params: Record<string, unknow
     cache: new PanelReadBatchCache(owner, credentials),
   };
   const plan = await registration.plan(context);
-  return plan.present([{ status: "ready", payload: null }, ...facts], context);
+  return plan.present([
+    { status: "ready", payload: firstPayload, ...(firstVisibility !== undefined && { visibility: firstVisibility }) },
+    ...facts,
+  ], context);
 }
 
 async function listFavorites(targetGroup: "objects" | "sessions" | "dashboardCards"): Promise<PanelRecord[]> {
@@ -147,8 +158,64 @@ beforeEach(() => {
   state.pinnedSessions = [];
   state.pinnedObjects = [];
   state.dashboardsById = {};
+  state.agents = [];
   state.metricDescribe.mockReset();
   state.metricExecute.mockReset();
+});
+
+it("opens favorited agents at their application's page and keeps agent platform agents in conversation", async () => {
+  state.favorites = [
+    { kind: "agent", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    { kind: "agent", id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+  ];
+  state.agents = [
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      name: "Builder",
+      description: "",
+      icon: null,
+      enabled: true,
+      applicationId: "app-builder",
+      attachments: { files: true, images: false },
+    },
+    {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      name: "Analyst",
+      description: "",
+      icon: null,
+      enabled: true,
+      applicationId: "agents",
+      attachments: { files: true, images: false },
+    },
+  ];
+  const catalog = [{
+    id: "app-builder",
+    kind: "native",
+    names: { en: "App builder" },
+    descriptions: { en: "Build applications" },
+    icon: "hammer",
+    rail: "builders",
+    category: "build",
+    sort: 1,
+    entry: { path: "/app-builder", renderer: "app-builder", home: "/app-builder" },
+    scheduleAdapter: null,
+    releaseId: null,
+  }];
+
+  const rows = await presentFavoriteRead(
+    "list", { targetGroup: "agents" }, [], catalog,
+    { AGENT: { USE: { all: true, authorId: null, objectIds: [] } } },
+  ) as PanelRecord[];
+  expect(rows.map(row => ({ id: row.primaryKey, openPath: row.outputs?.openPath }))).toEqual([
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      openPath: "/app-builder",
+    },
+    {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      openPath: "/agents/chat?agentId=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    },
+  ]);
 });
 
 it("lists real object identities, checks status, and adds/removes/reorders across target types", async () => {
@@ -172,7 +239,7 @@ it("lists real object identities, checks status, and adds/removes/reorders acros
       className: "Order", primaryKey: "ord-1", label: "ord-1", fields: { id: "ord-1" },
     },
   }] });
-  const added = await addOp.execute(host, orderTarget as never, { title: "Order #1" }, "intent-1");
+  const added = await addOp.execute(host, orderTarget as never, {}, "intent-1");
   expect(readViaJava).toHaveBeenCalledWith(host.executor.owner, [{
     source: { kind: "direct" }, call: { type: "customer:ObjectType", name: "record", parameters: { className: "Order", primaryKey: "ord-1" } },
   }], host.executor.credentials);
@@ -184,12 +251,13 @@ it("lists real object identities, checks status, and adds/removes/reorders acros
       objects: [{ objectType: "Order", primaryKey: "ord-1" }],
     },
   });
+  expect(state.pinnedObjects).toEqual([{ className: "Order", primaryKey: "ord-1" }]);
+  expect(addOp.inputSchema.safeParse({ title: "Order #1" }).success).toBe(false);
 
-  expect((await readFavoriteStatus(owner, credentials.locale, { objectType: "Order", primaryKey: "ord-1" })).outputs).toMatchObject({
+  expect((await readFavoriteStatus(owner, credentials.locale, { objectType: "Order", primaryKey: "ord-1" })).outputs).toEqual({
     favorited: true,
     className: "Order",
     primaryKey: "ord-1",
-    title: "Order #1",
   });
 
   const objectRows = await listFavorites("objects");
@@ -207,6 +275,18 @@ it("lists real object identities, checks status, and adds/removes/reorders acros
       },
     },
   ]);
+
+  // Renaming the underlying target immediately updates the displayed favorite name.
+  const renamedRows = await presentFavoriteRead("list", { targetGroup: "objects" }, [{
+    status: "ready",
+    payload: { className: "Order", primaryKey: "ord-1", label: "Renamed Order #1", fields: { id: "ord-1", name: "Renamed Order #1" } },
+  }]) as PanelRecord[];
+  expect(renamedRows[0]).toMatchObject({
+    className: "Order",
+    primaryKey: "ord-1",
+    label: "Renamed Order #1",
+    fields: { title: "Renamed Order #1" },
+  });
 
   // Add and reorder sessions
   await addOp.execute(host, { kind: "object", objectType: AGENT_SESSION, primaryKey: sessionA } as never, {}, "intent-2");
@@ -338,11 +418,11 @@ it.each([
 
 it("isolates 403/404 unavailable keys and 5xx/timeout row errors alongside healthy favorites", async () => {
   state.pinnedObjects = [
-    { className: "Customer", primaryKey: "cust-ok", title: "Saved ok" },
-    { className: "Customer", primaryKey: "cust-403", title: "Revoked secret title" },
-    { className: "Order", primaryKey: "ord-404", title: "Deleted order title" },
-    { className: "Order", primaryKey: "ord-500", title: "Broken upstream" },
-    { className: "Invoice", primaryKey: "inv-timeout", title: "Slow upstream" },
+    { className: "Customer", primaryKey: "cust-ok" },
+    { className: "Customer", primaryKey: "cust-403" },
+    { className: "Order", primaryKey: "ord-404" },
+    { className: "Order", primaryKey: "ord-500" },
+    { className: "Invoice", primaryKey: "inv-timeout" },
   ];
   const rows = await presentFavoriteRead("list", { targetGroup: "objects" }, [
     { status: "ready", payload: { className: "Customer", primaryKey: "cust-ok", label: "Acme Corp", fields: { name: "Acme Corp" } } },
@@ -371,7 +451,6 @@ it("isolates 403/404 unavailable keys and 5xx/timeout row errors alongside healt
     outputs: { openPath: "", unavailable: true },
   });
   expect(rows[1]!.error).toBeUndefined();
-  expect(JSON.stringify(rows[1])).not.toContain("Revoked secret title");
 
   expect(rows[2]).toMatchObject({
     className: "Order",

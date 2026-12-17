@@ -99,7 +99,8 @@ function snapshot(seq: number, stream = streamId, stopped = false): RuntimeRunSn
     pendingMessages: [],
     pendingQuestions: [{ requestId: questionId, source: question.source, message: question.content, defaultAssumption: "April" }],
     toolExecutions: [{
-      toolCallId: "tool-1", toolName: "bash", args: { command: "node skills/demo/run.mjs" }, status: "completed",
+      toolCallId: "tool-1", toolName: "bash", args: { command: "node skills/demo/run.mjs" },
+      display: { kind: "command", command: "node skills/demo/run.mjs" }, status: "completed",
       result: { content: [{ type: "text", text: "Partial rows" }], details: { artifactIds: [], data: { private: "Private tool facts" } } },
     }],
     artifacts: [],
@@ -244,7 +245,7 @@ it("resumes the admitted child, replaces its cut when required, and releases the
     first.send(frame(3, { type: "message_end", messageId: instructionId, messageSeq: 1, contextSeq: 1, message: instruction }));
     first.send(frame(4, { type: "usage_updated", usage: { last: usageCounts, total: null, turn: null, messageId: noteId } }));
     first.send(frame(5, { type: "tool_execution_update", toolCallId: "tool-1", toolName: "bash", args: { command: "echo demo" },
-      partialResult: { text: "Still working", data: { private: "Hidden partial data" } } }));
+      display: { kind: "command", command: "echo demo" }, partialResult: { text: "Still working", data: { private: "Hidden partial data" } } }));
     first.send(frame(6, { type: "message_end", messageId: inputId, messageSeq: 4, contextSeq: 4, message: input }));
     await vi.waitFor(() => expect(output.append).toHaveBeenCalledTimes(2));
     expect(output.calls).toMatchObject([
@@ -408,7 +409,7 @@ function siblingRuntime(order: readonly Card[]) {
       const release = vi.fn();
       sources.set(run, { release, send(seq) {
         const item = frame(seq, { type: "tool_execution_update", toolCallId: "tool-1", toolName: "bash",
-          args: {}, partialResult: { text: "row " + seq } });
+          args: {}, display: { kind: "other" }, partialResult: { text: "row " + seq } });
         item.envelope.cursor.runId = run;
         item.envelope.sessionId = intents.find(intent => intent.id === run)!.session.sessionId;
         emit(item);

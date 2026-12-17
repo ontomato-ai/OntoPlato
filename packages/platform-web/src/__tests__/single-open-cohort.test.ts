@@ -315,6 +315,7 @@ describe("single application-entry open, cohort route sharing, and outer frame r
       icon: "ontology",
       category: "build",
       prefix: "/ontology",
+      openAddress: "/ontology",
       framePanelId: ontologyFrame.id,
       groups: [],
     }];

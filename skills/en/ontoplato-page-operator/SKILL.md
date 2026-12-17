@@ -1,6 +1,6 @@
 ---
 name: ontoplato-page-operator
-description: Discover OntoPlato applications and pages, read the current page projections, fill live forms, and invoke declared page operations.
+description: Discover OntoPlato applications and pages, read live page projections, fill live forms, and invoke declared page operations inside a platform page context. When the user's intent is clear and an authorized direct tool can handle the task, use that tool instead of forcing page navigation.
 compatibility: Only available inside a live OntoPlato platform page context (requires Node.js 24+ and host-injected panel callbacks).
 ---
 
@@ -8,7 +8,12 @@ compatibility: Only available inside a live OntoPlato platform page context (req
 
 > This skill is only available inside a live OntoPlato platform page context (requires host-injected panel callbacks and live browser tools `present`, `observe_display`, `fill_form`, and `page_action`).
 
-Use this skill to work with product pages through the platform's page boundary. It teaches method only. Do not assume that a page, entrance, projection, operation, or permission exists until the discovery client, generated page description, current page context, or a tool receipt supplies it.
+## When to Use Page Operations vs Direct Tools
+
+- **Prefer authorized direct tools when available**: If a dedicated skill provides an official authorized command or tool that can complete the user's clear request directly, use that tool—**do not navigate to a page, fill a form just to wait for manual submission, or ask again verbally**; not having a page open is not a reason to refuse.
+- **When to use this skill**: Use this skill through the platform's page boundary when the user wants to open or switch product pages, read live page projections, inspect or edit the form currently on screen or its unsaved draft, preview page state, or invoke an operation only exposed through the current page's declarations.
+- **Stop at the step the user asked for**: Stay read-only when inspecting a page or data; stop at `fill_form` without saving when the user only wants to review a draft; when the user has explicitly asked to save or run an action, invoke the declared `page_action` directly after filling—**do not ask again verbally before invoking it**, and let the platform apply its active confirmation mode.
+- **Check the tools available this turn.** Page descriptions list supported operations, but invoking one also requires the corresponding tool. The discovery client only locates and reads pages. If neither a dedicated write tool nor the matching page tool is available, report what you could read and what remains unsaved. Do not guess callback routes, try undeclared endpoints or infer that the user lacks permission.
 
 ## Discovery client
 
@@ -20,6 +25,7 @@ node <this-skill>/scripts/client.mjs catalog <applicationId>
 node <this-skill>/scripts/client.mjs search <query>
 node <this-skill>/scripts/client.mjs description <applicationId> <entryKey> <pageKey>
 node <this-skill>/scripts/client.mjs read '<read-request-json>'
+node <this-skill>/scripts/client.mjs read @work/request.json
 ```
 
 The client reads the run callback URL, credential, and run ID from the injected environment. Never copy or print those credentials.
@@ -28,7 +34,7 @@ Discovery is permission-bound and hierarchical:
 
 1. `catalog` with no application lists only applications the initiating user can enter.
 2. `catalog <applicationId>` lists that application's admitted groups and entries.
-3. `search <query>` searches admitted applications, groups, entries, and usable panel metadata. If several entrances match, ask the user to choose instead of guessing.
+3. `search <query>` searches admitted applications, groups, entries, and usable panel metadata. If several entrances match and the current application, page context, and user goal do not distinguish them, ask the user to choose instead of guessing.
 4. `description ...` generates the current Markdown description for one exact admitted entrance. Use it only after choosing the entrance; do not fetch descriptions speculatively for many pages.
 5. `read ...` reads named projection data using the exact registered source, member path, data name, and inputs documented by the generated page description or current page context.
 
@@ -44,8 +50,8 @@ Use platform tools when exposed:
 
 - `present({ target })` opens a canonical entry path beside the conversation; `present({ target, state })` also updates declared public page state. Read the receipt and stop if the target is refused.
 - `observe_display` is the sole full read-only snapshot channel, returning the live display, selections, declared public state, and complete `values` and unsaved status of all open forms.
-- `fill_form` fills explicit field paths. If existing unsaved edits are reported, do not overwrite them silently.
-- `page_action` invokes only operations declared in the generated page description. It uses the same permission and confirmation boundary as the signed-in user; never call the underlying write endpoint directly.
+- `fill_form` fills explicit field paths. When target fields already have unsaved edits made by the user, the tool refuses without overwriting (`not_filled` / `blocked_unsaved`)—ask the user first and pass `overwriteUnsaved: true` only after explicit confirmation. Changing a field configured to save on blur or change triggers its registered save operation (returning `awaiting_confirmation` or `executed` according to the session mode).
+- `page_action` invokes only operations declared in the generated page description (fill form fields with `fill_form` first; never pass form field values to `page_action`). It uses the same permission and confirmation boundary as the signed-in user; when working through a page, never call underlying write endpoints directly to bypass that boundary. When multiple page calls are emitted in the same turn, if an earlier step fails or returns `awaiting_confirmation`, `reobserveRequired`, or `unknown`, later calls in the batch are skipped (`previous_step_failed`).
 
 ### Compact receipts and when to re-observe
 
@@ -89,6 +95,18 @@ Minimal example (editing a nested field `/function/name` that triggers linkage a
 
 In this example, `/function/name` landed verbatim so it appears only in `filledFields`; the linked `/function/returnType` update appears in `changedFields`; the oversized `/function/files` object moves to `truncatedFields`. Call `observe_display()` whenever you need the full value from `forms[].values`.
 
-For a write returning `awaiting_confirmation`, do not poll or retry. Finish the round or continue independent work; the host resumes after the user answers. While waiting for confirmation, re-rendering, closing the drawer or dialog, or leaving the page and coming back does not invalidate the confirmation — clicking execute in the conversation runs the frozen version. Only when that page entry is still open and the user edits its values on the page does clicking execute in the conversation run neither version, show a platform notice asking the user to submit on the page or ask the agent to start again with the new values, and settle the confirmation. Completing the same operation on the page or choosing not to execute in the conversation also settles the confirmation. None of these platform notices wake the agent. Use the declared discard operation when the user asks to abandon unsaved edits.
+## Platform Confirmation Modes, Pending Confirmation, and Actual Completion
 
-Write platform links as site-relative paths beginning with `/`. Page access, panel/projection use, object/data permissions, write permissions, and confirmation remain enforced by the platform; this skill grants no extra access. If catalogue or search omits an entrance, treat it as unavailable to the initiating user.
+The platform handles page writes under the session's active confirmation mode; base your reply strictly on the receipt:
+
+- **Default confirmation mode**: Business writes (as well as discarding dirty form edits and auto-save field changes) return `status: "awaiting_confirmation"` and ask the user to confirm in the conversation.
+- **Full-auto session mode**: Writes execute immediately after verifying that live page state is unchanged and return `status: "executed"`.
+- **Distinguish unsaved, awaiting confirmation, executed, and unknown**:
+  - `status: "filled"` only means fields were filled into the live form and are **still unsaved** (unless an auto-save field returned `executed`); never report it as saved.
+  - `status: "awaiting_confirmation"` means the write has **not executed yet** and is waiting for the user's confirmation in the conversation; never report it as completed, and do not poll or retry—finish the round or continue independent work so the host resumes after the user answers.
+  - Only `status: "executed"` confirms that the page operation actually ran (still check the receipt for `partially_executed`, skipped items, or rejections).
+  - If a receipt returns `status: "unknown"` (missing outcome), do not blindly retry the write; check the returned `intentId` or call `observe_display` to inspect live page state first.
+
+While waiting for confirmation, re-rendering, closing the drawer or dialog, or leaving the page and coming back does not invalidate the confirmation — clicking execute in the conversation runs the frozen version. Only when that page entry is still open and the user edits its values on the page does clicking execute in the conversation run neither version, show a platform notice asking the user to submit on the page or ask the agent to start again with the new values, and settle the confirmation. Completing the same operation on the page or choosing not to execute in the conversation also settles the confirmation. None of these platform notices wake the agent. Use the declared discard operation when the user asks to abandon unsaved edits.
+
+Write platform links as site-relative paths beginning with `/`. Page access, panel/projection use, object/data permissions, write permissions, and confirmation remain enforced by the platform; this skill grants no extra access. If catalogue or search omits an entrance, treat it as unavailable to the initiating user. Report back in plain business terms what was opened, filled, still unsaved, awaiting confirmation, executed, or refused.

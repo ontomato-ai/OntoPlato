@@ -7,8 +7,8 @@
 | `begin` | 可选 `message`（默认 `"Govern knowledge through standard skills"`）与 `id`（续接已有治理记录）；平台外开启/续接外部治理窗口，平台内由宿主自动管理窗口，切勿切换至外部 `begin` |
 | `close` | `{}`；关闭外部治理窗口（仅限平台外运行，平台内调用会报错） |
 | `read-input` | `{}`；读取并登记当前用户的原始消息作为抽取来源 |
-| `import-knowledge` | `items`：`{id, title, text, sourceIds, tags?}` 数组。平台内查询现有业务知识并返回实时表单所需的 `items[].page`、`mode`、`form` 及更新用 `id`（不直接落库）；平台外按稳定 ID 经外部窗口导入待审记录 |
-| `import-pending` | 参数同 `import-knowledge`。在无页面工具的平台运行中，经明确要求时通过当前治理窗口写入新建待审记录 |
+| `import-knowledge` | `items`：`{id, title, text, sourceIds, tags?}` 数组。平台内用于修订已有条目或用户要求先在表单审阅：查询现有业务知识并返回实时表单所需的 `items[].page`、`mode`、`form` 及更新用 `id`（不直接落库）；平台外按稳定 ID 经外部窗口直接导入新建待审记录 |
+| `import-pending` | 参数同 `import-knowledge`。在平台内外均通过当前治理窗口写入新建待审记录。 |
 | `read-knowledge` | `query?`、`id?`、`index?`、`offset?`、`maxChars?`（1000–20000）；首次从 `{}` 开始 |
 | `read-ontology` | 分页参数同 `read-knowledge` |
 | `search-history` | `query?`、`agentId?`、`from?`、`to?`、`offset?`、`limit?`（1–100）；首次从 `{}` 开始 |
@@ -32,7 +32,7 @@
 
 ## 待审导入回执与回调说明
 
-在无页面工具的平台运行中，完成来源登记后执行：
+在平台托管运行中，完成来源登记后可直接执行：
 
 ```sh
 node <this-skill>/scripts/governance.mjs import-pending @work/arguments.json

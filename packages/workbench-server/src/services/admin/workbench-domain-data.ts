@@ -60,6 +60,9 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
   },
   { table: "app_builder_projects", deleteSql: (t) => `DELETE FROM ${t("app_builder_projects")} WHERE domain_id=$1` },
   { table: "application_assets", deleteSql: (t) => `DELETE FROM ${t("application_assets")} WHERE domain_id=$1` },
+  { table: "application_file_access", deleteSql: (t) => `DELETE FROM ${t("application_file_access")} WHERE domain_id=$1` },
+  { table: "application_files", deleteSql: (t) => `DELETE FROM ${t("application_files")} WHERE domain_id=$1` },
+  { table: "application_file_spaces", deleteSql: (t) => `DELETE FROM ${t("application_file_spaces")} WHERE domain_id=$1` },
   { table: "definition_triggers", deleteSql: (t) => `DELETE FROM ${t("definition_triggers")} WHERE domain_id=$1` },
   { table: "business_definitions", deleteSql: (t) => `DELETE FROM ${t("business_definitions")} WHERE domain_id=$1` },
   {

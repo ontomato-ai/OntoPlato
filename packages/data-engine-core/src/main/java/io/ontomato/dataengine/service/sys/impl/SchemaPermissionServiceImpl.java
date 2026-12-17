@@ -16,6 +16,8 @@ import io.ontomato.dataengine.dao.sys.CSysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.CSysRoleUserRlt;
 import io.ontomato.dataengine.dao.sys.SysDataPermission;
 import io.ontomato.dataengine.dao.sys.SysDataPermissionDao;
+import io.ontomato.dataengine.dao.sys.SysPost;
+import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
@@ -34,12 +36,22 @@ public class SchemaPermissionServiceImpl {
 	@Autowired
 	private SysDataPermissionDao dataPermissionDao;
 
+	@Autowired
+	private SysPostDao postDao;
+
 	public SchemaImportAuthorization prepareImport(User user) {
 		List<String> dataPostIds = getDataPostIdsByUser(user);
-		if (!dataPostIds.isEmpty()) {
-		    dataPermissionDao.deleteByCdt(CSysDataPermission.builder().postIds(dataPostIds).build());
+		java.util.Set<String> fullDataIds = fullDataPostIds(dataPostIds);
+		List<String> editablePostIds = dataPostIds.stream()
+				.filter(id -> !fullDataIds.contains(id))
+				.toList();
+		if (!editablePostIds.isEmpty()) {
+		    dataPermissionDao.deleteByCdt(CSysDataPermission.builder().postIds(editablePostIds).build());
 		}
-		return new SchemaImportAuthorization(dataPostIds);
+		List<String> grantTargets = !dataPostIds.isEmpty() && fullDataIds.contains(dataPostIds.getFirst())
+				? List.of()
+				: editablePostIds;
+		return new SchemaImportAuthorization(grantTargets);
 	}
 
 	public void grantImport(SchemaImportAuthorization authorization, List<Map<String, Object>> classDefs) {
@@ -86,5 +98,15 @@ public class SchemaPermissionServiceImpl {
 	        }
 	    }
 	    return dataPostIds;
+	}
+
+	private java.util.Set<String> fullDataPostIds(List<String> postIds) {
+		if (postIds.isEmpty()) {
+			return java.util.Set.of();
+		}
+		return postDao.getByIds(postIds).stream()
+				.filter(post -> PolicyTypes.isFullData(post.getPostType(), post.getFullData()))
+				.map(SysPost::getId)
+				.collect(java.util.stream.Collectors.toSet());
 	}
 }

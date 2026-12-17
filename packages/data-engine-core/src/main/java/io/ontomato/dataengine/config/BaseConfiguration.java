@@ -57,7 +57,7 @@ import jakarta.servlet.http.HttpSession;
 @Configuration
 // @EnableAsync
 @PropertySource({"classpath:datarag-enterprise.properties"})
-@EnableConfigurationProperties({SSOProps.class, DataGovernanceProps.class})
+@EnableConfigurationProperties(SSOProps.class)
 public class BaseConfiguration implements WebMvcConfigurer {
 
     Set<String> permitAll = new HashSet<>(Arrays.asList("/rsm/**", "/favicon.*", "/**/*.js", "/**/*.css", "/**/*.jpg", "/**/*.jpeg", "/**/*.bmp", //
@@ -157,6 +157,8 @@ public class BaseConfiguration implements WebMvcConfigurer {
                     if (PraxisServiceAuthentication.allowsPath(requestPath)
                             && praxisAuth.authenticated(servletRequest)) return;
                     if (servletRequest.getAttribute(io.ontomato.dataengine.service.QueryGrantService.ATTRIBUTE) != null) return;
+                    // A trigger decides itself whether its HTTP ingress admits events without sign-in.
+                    if (SaRouter.isMatch(io.ontomato.dataengine.schedules.PlatformTaskController.EVENTS_PATH, requestPath)) return;
                     if (io.ontomato.dataengine.util.SystemUtils.getCurUser() == null) {
                         // Return 401
                         if (publicQueryPaths.contains(requestPath) || SaHolder.getRequest().isAjax()) {

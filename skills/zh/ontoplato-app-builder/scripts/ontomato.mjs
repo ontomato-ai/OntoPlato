@@ -89,6 +89,7 @@ function applyPackage(dir, files, digest) {
   const staging = `${dir}.sync-${process.pid}`;
   fs2.rmSync(staging, { recursive: true, force: true });
   for (const [file, bytes] of incoming) {
+    if (LOCAL_FILES.has(file)) continue;
     const target = path.resolve(staging, file);
     if (!target.startsWith(staging + path.sep)) throw new Error(`Refusing skill file outside the package: ${file}`);
     fs2.mkdirSync(path.dirname(target), { recursive: true });
@@ -214,8 +215,11 @@ function loadApplicationYml({ cwd = process.cwd(), skillDir } = {}) {
   const candidates = [];
   if (cwd) candidates.push(path2.join(cwd, "application.yml"));
   if (skillDir) {
-    const skillCfg = path2.join(skillDir, "application.yml");
+    const resolvedSkillDir = path2.resolve(skillDir);
+    const skillCfg = path2.join(resolvedSkillDir, "application.yml");
     if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
+    const skillsRootCfg = path2.join(path2.dirname(resolvedSkillDir), "application.yml");
+    if (!candidates.includes(skillsRootCfg)) candidates.push(skillsRootCfg);
   }
   for (const file of candidates) {
     if (fs3.existsSync(file)) {
@@ -1127,15 +1131,6 @@ async function checkPanelAuthoringSources({
   }
   if (violations.length) throw new Error(formatAuthoringViolations(violations));
 }
-var UNCONFIRMED_IMPORT_PREFIX = "unconfirmed:";
-function assertConfirmedReference(location, value, kind, checks) {
-  if (typeof value !== "string" || !value.startsWith(UNCONFIRMED_IMPORT_PREFIX)) return;
-  const original = value.slice(UNCONFIRMED_IMPORT_PREFIX.length);
-  const isDomainRef = kind === "package" ? checks.componentPackageRefSchema.safeParse(original).success && checks.parseComponentPackageRef(original).scope === "domain" : checks.componentReferenceIdSchema.safeParse(original).success && ["domain-package", "domain-component"].includes(checks.parseComponentReference(original).source);
-  if (isDomainRef) {
-    throw new Error(`${location}: unconfirmed imported reference '${value}'. Run 'component list' to choose a target-domain entry and replace it before checking.`);
-  }
-}
 function assertScopedReferenceChecks(checks) {
   if (typeof checks?.parseComponentReference !== "function" || typeof checks?.parseComponentPackageRef !== "function" || typeof checks?.packageComponentId !== "function" || !checks?.componentReferenceIdSchema || !checks?.componentPackageRefSchema) {
     throw new Error("Use an SDK release that exports scoped component reference parsers");
@@ -1271,7 +1266,6 @@ async function expandInlineProjections(descriptorFile, manifest, panel, checks, 
   const declared = Object.entries(manifest?.members ?? {}).filter(([, member]) => member?.component !== void 0);
   if (!declared.length) return { manifest, inline: [], charts: /* @__PURE__ */ new Map() };
   for (const [member, item] of declared) {
-    assertConfirmedReference(`${descriptorFile}: manifest.members.${member}.component`, item.component, "component", checks);
     if (item.id !== void 0) requireDomainProductId(`Member ${member} id ${item.id}`, item.id, checks);
   }
   const [[first]] = declared;
@@ -1348,9 +1342,6 @@ async function workspaceDefinition(directory, files, checks, panel, loadAuthorin
     throw new Error(`${descriptorFile}: expected an object with a manifest`);
   }
   const { content = {}, manifest, ...descriptor } = document;
-  for (const [tag, compId] of Object.entries(manifest?.components ?? {})) {
-    assertConfirmedReference(`${descriptorFile}: manifest.components.${tag}`, compId, "component", checks);
-  }
   if (appSource) {
     const inline = Object.entries(manifest?.members ?? {}).find(([, member]) => member?.component !== void 0);
     if (inline) {
@@ -1689,9 +1680,6 @@ async function sourceEntries(directory) {
 async function readApplicationWorkspace(directory, checks) {
   const file = resolve2(directory, "application.json");
   const rawApplication = await readJson(file);
-  for (const pkgRef of rawApplication?.delivery?.packages ?? []) {
-    assertConfirmedReference(`${file}: delivery.packages`, pkgRef, "package", checks);
-  }
   const result = checks.applicationSourceManifestSchema.safeParse(rawApplication);
   if (!result.success) throw new Error(`${file}: ${result.error.message}`);
   const application = result.data;
@@ -1735,7 +1723,6 @@ async function readApplicationWorkspace(directory, checks) {
       );
     }
     const rawProjection = await readJson(file2);
-    assertConfirmedReference(`${file2}: componentId`, rawProjection?.componentId, "component", checks);
     const result2 = checks.productProjectionInputSchema.safeParse(rawProjection);
     if (!result2.success) {
       throw new Error(`${file2}: ${result2.error.message}`);
@@ -1998,6 +1985,10 @@ async function checkWorkspacePanel(workspace, applications, records, {
       for (const [id, decl] of fetched) resolvedDomainMembers.set(id, decl);
     }
   }
+  checks.validatePanelStagedReads(manifest.members, (member) => {
+    const target = manifest.members[member]?.target;
+    return target?.projectionId && resolvedReferences.get(`projection:${target.projectionId}`);
+  });
   const resolverCtx = {
     checks,
     sdkComponents: components,
@@ -2325,7 +2316,8 @@ function usage() {
   panel applications
   panel uses <applicationId>
   panel preview <working|commit> [--workspace <id>]
-  panel register <directory> [--material <registration file>]  # legacy single-panel material only; full apps publish via Application Builder UI
+  panel register <directory>                                  # publish an application directory outside the platform
+  panel register <directory> --material <registration file>    # legacy single-panel material only
   panel register <json|@file>                                  # legacy single-panel material only
   panel delete application <id>
   workspace list [<page json|@file>]

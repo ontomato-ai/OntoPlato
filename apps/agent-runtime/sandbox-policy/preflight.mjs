@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import console from "node:console";
+import process from "node:process";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { chown, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -69,6 +70,7 @@ try {
       `127.0.0.1:${extra.port}`, `${outerAddress}:${extra.port}`,
       `${outerAddress}:5432`, "1.1.1.1:443",
     ].join(" "),
+    ...(process.env.PREFLIGHT_SITE_ENGINE_FILE ? { PREFLIGHT_SITE_ENGINE_FILE: process.env.PREFLIGHT_SITE_ENGINE_FILE } : {}),
   });
   const channel = createInterface({ input: probe.channel });
   let request;

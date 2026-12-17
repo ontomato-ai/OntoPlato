@@ -1,5 +1,25 @@
 [
   {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_DELETED",
+    "value": "The document was deleted. Restore it from the recycle bin first"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_PROCESSING",
+    "value": "Document processing is still running. Wait for completion or cancel the task before retrying"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_TASK_STATUS_UNAVAILABLE",
+    "value": "Cannot verify document task status. Deletion is blocked; try again later"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DEFAULT_SPACE_PROTECTED",
+    "value": "La knowledge base personale predefinita non può essere eliminata"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_SPACE_REVISION_CHANGED",
+    "value": "Questo spazio è stato modificato. Aggiorna la pagina e riprova"
+  },
+  {
     "key": "panels.modelSettings.modelCount",
     "value": "{count} modelli"
   },
@@ -63,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "Embedding"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "Riordinamento" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "Chat predefinito"
@@ -124,10 +145,6 @@
     "value": "Ruolo predefinito"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Generazione del codice Action"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "Recupero dati"
   },
@@ -142,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "Seguire il predefinito del dominio segue anche il suo livello di ragionamento. Scegli un modello per impostare un livello."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "Agenti del servizio di ontologia"
   },
   {
     "key": "panels.modelSettings.reasoning.default",
@@ -203,6 +216,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} dim"
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "Modello di riordinamento" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "Usato da"
@@ -246,6 +260,14 @@
   {
     "key": "panels.modelSettings.usage.followDefaultCurrent",
     "value": "Segui il predefinito del dominio ({name} · {level})"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Segui il predefinito del dominio (nessun modello predefinito impostato)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "Nessun modello predefinito impostato per questo dominio. Configuralo in «Impostazioni di sistema → Modelli» oppure seleziona un modello specifico qui."
   },
   {
     "key": "panels.modelSettings.usage.followDefaultLevel",
@@ -2260,6 +2282,14 @@
     "value": "Il numero deve essere maggiore o uguale a {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "Questo trigger di attività accetta al massimo {limit} eventi al minuto. Riprova più tardi."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "L’evento è troppo grande. Gli eventi inviati senza accesso non possono superare {limit} KB."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "Sono supportati solo effetti di tipo azione e workflow"
   },
@@ -2821,7 +2851,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "Il file supera il limite di 48 MiB"
+    "value": "Il file supera il limite di 256 MiB"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -2974,5 +3004,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "Mostra dettagli tecnici grezzi"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "This document is offline. Explicitly put it online before publishing or uploading a new version."}
 ]

@@ -6,7 +6,7 @@ Read as needed: for user batch/keys see "General User and Credential APIs", for 
 
 ## Connection and Identity
 
-Inside the platform use Node.js `fetch`. Append the path directly to `ONTOMATO_ONTOLOGY_URL`, set the `X-Ontomato-Callback-Credential` header to `ONTOMATO_EXECUTION_CALLBACK` and send `Content-Type: application/json` for JSON. Reuse the initiator’s identity without logging in again or printing credentials. Check the user and domain with `GET /user/getCur`.
+Inside the platform use Node.js `fetch`. Append the path directly to `ONTOMATO_ONTOLOGY_URL`, set the `X-Ontomato-Callback-Credential` header to `ONTOMATO_EXECUTION_CALLBACK` and send `Content-Type: application/json` for JSON. Interactive runs use the signed-in user. Unattended runs may use a configured execution identity. Do not log in again or print credentials. Check the user and domain with `GET /user/getCur`.
 
 Outside the platform use `<envUrl>/api/data-query` with an existing domain `tk` or `X-API-Key` header. For interactive login, get `data.publicKey` (X.509 SPKI Base64) from `GET /sso/publicKey`. Encrypt `loginCode` and `password` separately using RSA PKCS#1 v1.5, UTF-8 and Base64 and send them with `domainId` to `POST /sso/doLogin`. On `AUTH_KEY_EXPIRED`, refresh the key and retry once.
 
@@ -357,11 +357,11 @@ Re-invoke policy rule read endpoints after saving to verify. The legacy frontend
 
 When creating a regular role is required, `POST /role/saveOrUpdate` uses `{"id":null,"roleName":"Role Name","roleType":0,"roleDesc":"Purpose"}`; response `data` is the role ID; `roleDesc` cannot be omitted as null. Read existing roles first to prevent duplicate creation. This data role does not automatically provide menus/APIs; do not grant administrator roles merely to supply functionality.
 
-The following operations all **replace the entire relation set**: read the complete original set first, add or remove specified IDs for this run, and retain the remainder:
+Use the incremental operations below for role policies. Role membership replaces the full set, so read existing users and preserve unrelated members.
 
 | Operation | Method & Path | Request Body |
 | --- | --- | --- |
-| Associate role with policies | POST `/role/addRolePostRlt` | `{"roleId":"ROLE_ID","postIds":["RETAINED_POLICY_ID","TARGET_POLICY_ID"]}` |
+| Add or remove policies for a role | POST `/panel/governance/roles/add-policies` or `/panel/governance/roles/remove-policies` | `{"id":"ROLE_ID","policyIds":["POLICY_ID"]}` |
 | Grant role directly to users | POST `/role/addRoleUserRlt` | `{"roleId":"ROLE_ID","userIds":["RETAINED_USER_ID","TARGET_USER_ID"]}` |
 
 Organization shared grants and position grants uniformly use `grant/save` described above. When reading `roleGrants`, match both `grantType` and `sourceId`; do not confuse "direct only" with "including sub-organizations", nor omit `grantScopes` for the same object. When modifying only an attribute or row condition, do not create accounts, organizations, positions, or new grants by default.
@@ -374,7 +374,7 @@ Organization shared grants and position grants uniformly use `grant/save` descri
 | Delete policy | POST `/post/deleteById` | `{"id":"POLICY_ID"}`; does not equal deleting organizations or positions |
 | Delete one row/column config | POST `/platform/governance/policy-configuration/data/delete` | `{"id":"CONFIG_RECORD_ID"}`; read to locate first; cannot use resource name instead of record ID |
 
-Check usage before changing an existing policy. If a grant for one role would affect others through a shared policy, select or create a policy specific to the intended role. To create one, use `/post/saveOrUpdate` as above with the appropriate `postType` and read the ID from `data`. Save grants first and bind roles as needed. Separate requests take effect independently. Read back actual state after a failure.
+Check the policy audience first. Use the bundled commands for role-specific Action and interface grants. Requests take effect independently. Read back actual state after a failure.
 
 ## Result Verification
 
@@ -402,21 +402,7 @@ Use `postType=3`. Call `POST /panel/governance/policies/save` directly as the cu
 
 ### Actions
 
-1. Read the policy’s object grants as above. Locate a published Action by name with `POST /action/queryList` and `{"status":"PUBLISHED"}`, or look it up by ID with `POST /action/queryById` and `{"id":"ACTION_ID"}`. Preserve distinct scopes for the same Action.
-2. For each `EXECUTE` row with `target.kind=ACTION`, map `target.id` and `scope.kind` to `actionId` and `scopeKind`. For restricted scopes, also preserve `scope.className` and `scope.field` as `className` and `field`. Apply the requested change and submit `actionGrants`. This example retains an organization-scoped expense approval and adds permission to publish across all records.
-
-```json
-{
-  "id": "policy-id",
-  "actionGrants": [
-    {"actionId":"approve-id","scopeKind":"self_organization","className":"Expense","field":"department"},
-    {"actionId":"publish-id","scopeKind":"all"}
-  ]
-}
-```
-
-3. Use `all` only for an explicit all-records grant. For `self_organization`, `self_subtree`, `self_descendants`, `initiated_by_self` or `assigned_to_self`, use the Action target class and the corresponding organization or account field. If the requested scope cannot be expressed, explain why and keep the scope unchanged.
-4. Edit access is independent. Omit `actionEditGrants` when only execution changes. To change editing, build `actionEditGrants` from all `ACTION` rows with `EDIT`, keyed by Action ID with value `"edit"`. To revoke, remove only the specified items from the relevant set. Read the grants back and compare Action, permission and scope without executing a business Action.
+Use [permission commands](../SKILL.md#apply-action-and-interface-grants) to change execution scopes and edit access for published Actions. `GET /platform/governance/policy-configuration/action-catalog` requires policy read permission and returns `id`, `name` and `targetClass` from the policy editor’s catalog. Personal visibility and execution lists cannot substitute for it.
 
 ### Other objects and entries
 

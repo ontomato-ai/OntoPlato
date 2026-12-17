@@ -29,6 +29,10 @@
         },
         "neighborFilter": {
           "kind": "json"
+        },
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
         }
       },
       "outputs": {
@@ -70,7 +74,11 @@
             }
           },
           "read": "instanceGraphOverview",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         },
         "connections": {
           "source": {
@@ -80,7 +88,11 @@
             }
           },
           "read": "instanceGraphConnections",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         },
         "counts": {
           "source": {
@@ -90,7 +102,11 @@
             }
           },
           "read": "instanceGraphStatistics",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         },
         "neighbors": {
           "source": {
@@ -120,7 +136,12 @@
     "id": "builtin-product-9f3c1e20-4b7d-4e92-a814-000000000002",
     "input": {
       "componentId": "@ontomato/sdk:ReferencePicker",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -136,7 +157,11 @@
             }
           },
           "read": "instanceGraphClasses",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -166,6 +191,10 @@
         "version": {
           "kind": "scalar",
           "type": "string"
+        },
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
         }
       },
       "outputs": {},
@@ -187,6 +216,9 @@
             },
             "version": {
               "input": "version"
+            },
+            "modelLayer": {
+              "input": "modelLayer"
             }
           }
         }
@@ -282,7 +314,12 @@
     "id": "builtin-product-9f3c1e20-4b7d-4e92-a814-000000000006",
     "input": {
       "componentId": "@ontomato/sdk:ReferencePicker",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -298,7 +335,11 @@
             }
           },
           "read": "browsable",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -315,7 +356,12 @@
     "id": "builtin-product-9f3c1e20-4b7d-4e92-a814-000000000007",
     "input": {
       "componentId": "@ontomato/sdk:ObjectList",
-      "inputs": {},
+      "inputs": {
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "outputs": {
         "selected": {
           "kind": "object",
@@ -331,7 +377,11 @@
             }
           },
           "read": "browsable",
-          "params": {}
+          "params": {
+            "modelLayer": {
+              "input": "modelLayer"
+            }
+          }
         }
       },
       "config": {
@@ -353,6 +403,10 @@
         "className": {
           "kind": "scalar",
           "type": "string"
+        },
+        "modelLayer": {
+          "kind": "scalar",
+          "type": "string"
         }
       },
       "outputs": {},
@@ -368,6 +422,9 @@
           "params": {
             "className": {
               "input": "className"
+            },
+            "modelLayer": {
+              "input": "modelLayer"
             }
           }
         }
@@ -1072,6 +1129,39 @@
       },
       "name": "Four-layer instance records table",
       "description": "Paginated multi-column table of four-layer instances with dynamic columns, column visibility toggle, and current-page CSV export.",
+      "visibility": "platform"
+    }
+  },
+  {
+    "id": "builtin-product-db-instance-type",
+    "input": {
+      "componentId": "@ontomato/sdk:ObjectHeader",
+      "inputs": {
+        "className": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "outputs": {},
+      "data": {
+        "record": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:ObjectType"
+            }
+          },
+          "read": "instanceType",
+          "params": {
+            "className": {
+              "input": "className"
+            }
+          }
+        }
+      },
+      "config": {},
+      "name": "Browsable instance type scope",
+      "description": "Resolves the model layer of a selected instance type using the current reader scope.",
       "visibility": "platform"
     }
   }

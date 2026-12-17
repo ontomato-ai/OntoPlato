@@ -77,7 +77,7 @@ function reset() { cancel(); feedbackTarget.value = undefined; turns.value = [];
 watch(() => props.spaceId, reset);
 onBeforeUnmount(() => { cancel(); if (copyTimer) clearTimeout(copyTimer); });
 function showRecord(turn: InquiryTurn) { cancel(); feedbackTarget.value = undefined; turns.value = [turn]; question.value = ""; void toBottom(); }
-function startQuestion() { question.value = text("请根据当前知识库，说明", "Using this knowledge space, explain "); input.value?.focus(); }
+function startQuestion() { question.value = text("请根据当前知识空间，说明", "Using this knowledge space, explain "); input.value?.focus(); }
 async function ask(value = question.value) {
   const query = value.trim();
   if (!query || !props.spaceId || loading.value) return;
@@ -172,7 +172,7 @@ defineExpose({ reset, showRecord, collapse, focus: () => input.value?.focus() })
                 <div v-for="(sentence, index) in turn.answer.sentences" :key="index" class="inquiry-sentence"><KnowledgeAnswerText :content="sentence.text" :citations="sentence.citations.map(source => ({ source, number: sourceNumber(turn.answer!, source) }))" @cite="emit('cite', $event)" /></div>
               </div>
               <footer class="answer-footer">
-                <details v-if="sources(turn.answer).length" class="answer-sources"><summary><BookOpen :size="13" />{{ text(`查看全部依据 · ${sources(turn.answer).length}`, `View all sources · ${sources(turn.answer).length}`) }}<ChevronDown :size="13" /></summary><ol><li v-for="source in sources(turn.answer)" :key="source.kind + source.id"><button type="button" @click="emit('cite', source)"><span class="source-number">{{ sourceNumber(turn.answer, source) }}</span><span class="source-title">{{ source.title }}<small>{{ source.kind === 'fact' ? t('fact') : t('narrative') }}</small></span><ArrowUpRight :size="13" /></button></li></ol></details>
+                <details v-if="sources(turn.answer).length" class="answer-sources"><summary><BookOpen :size="13" />{{ text(`查看全部依据 · ${sources(turn.answer).length}`, `View all sources · ${sources(turn.answer).length}`) }}<ChevronDown :size="13" /></summary><ol><li v-for="source in sources(turn.answer)" :key="source.kind + source.id"><button type="button" :disabled="source.availability === 'deleted'" @click="emit('cite', source)"><span class="source-number">{{ sourceNumber(turn.answer, source) }}</span><span class="source-title">{{ source.title }}<small>{{ source.availability === 'deleted' ? text('来源已删除', 'Source deleted') : source.kind === 'fact' ? t('fact') : t('narrative') }}</small></span><ArrowUpRight :size="13" /></button></li></ol></details>
                 <div class="answer-actions">
                   <button type="button" class="answer-action" :title="text('复制回答', 'Copy answer')" :aria-label="text('复制回答', 'Copy answer')" @click="copyAnswer(turn)"><Check v-if="copiedTurn === turn.id" :size="14" /><Copy v-else :size="14" /><span>{{ copiedTurn === turn.id ? text('已复制', 'Copied') : text('复制', 'Copy') }}</span></button>
                   <KnowledgeFeedbackActions v-if="turn.answer.recordId" :disabled="turn.feedbackPending" :received="turn.feedback" :kind="turn.feedbackKind" @feedback="feedback(turn, $event)" />
@@ -218,11 +218,12 @@ defineExpose({ reset, showRecord, collapse, focus: () => input.value?.focus() })
           <button v-if="loading" type="button" class="send-question" :aria-label="text('停止等待', 'Stop waiting')" @click="stop"><Square :size="15" fill="currentColor" /></button><button v-else type="submit" class="send-question" :disabled="!spaceId || !question.trim()" :aria-label="t('ask')"><ArrowUp :size="18" /></button>
         </div>
       </form>
-      <p class="composer-hint">{{ text('回答基于所选知识库与可访问的业务事实，请结合引用核对。', 'Answers use this knowledge space and accessible business facts. Check the cited evidence.') }}</p>
+      <p class="composer-hint">{{ text('回答基于所选知识空间与可访问的业务事实，请结合引用核对。', 'Answers use this knowledge space and accessible business facts. Check the cited evidence.') }}</p>
     </div>
   </section>
 </template>
 <style scoped>
+.answer-sources button:disabled { color: var(--el-text-color-placeholder); cursor: not-allowed; }
 .knowledge-conversation { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; background: var(--el-bg-color); }
 .conversation-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-md); padding: var(--spacing-lg) var(--spacing-xl); min-height: 28px; flex-shrink: 0; font-size: var(--text-sm); color: var(--el-text-color-secondary); }
 .conversation-heading-title, .conversation-heading-title > span, .conversation-heading-actions, .conversation-heading-actions > button { display: flex; gap: var(--spacing-sm); align-items: center; min-width: 0; }

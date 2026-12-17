@@ -45,7 +45,7 @@ public class EpistemeParser {
             "domainId", user.getDomainId(), "fileHash", version.getString("file_hash"), "parseRevision", body.getIntValue("parse_revision"));
         if (version.getString("chunking_json") != null) input.put("chunking", JSONObject.parseObject(version.getString("chunking_json")));
         var request = HttpRequest.newBuilder(URI.create(workbench.replaceAll("/$", "") + "/internal/episteme/parse"))
-            .timeout(Duration.ofSeconds(240)).header("Content-Type", "application/json")
+            .timeout(Duration.ofSeconds(660)).header("Content-Type", "application/json")
             .header("X-Episteme-Parser-Token", token).header("Accept-Language", lang)
             .POST(HttpRequest.BodyPublishers.ofString(input.toJSONString(JSONWriter.Feature.LargeObject))).build();
         try {

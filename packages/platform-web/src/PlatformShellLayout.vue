@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
-import { HOME_PREFERENCES_CHANGED, readHomeState, saveBuiltAppOrder } from "./features/home/api";
+import { HOME_PREFERENCES_CHANGED, readConversationAgents, readHomeState, saveFavorites } from "./features/home/api";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
@@ -23,7 +23,7 @@ import type { PlatformShownPage } from "./PlatformLayout.vue";
 import { appDeclarations } from "./partition";
 import { catalogPartition, type NativeLayout } from "./native-layouts";
 import type { PlatformBrand } from "@ontomato/platform-shell";
-import { isPanelApplication } from "@ontomato/contracts/platform-identity";
+import { agentOpenAddress, allowsStandalone, isPanelApplication } from "@ontomato/contracts/platform-identity";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { builtinApplicationForPath, panelEntryApplication, resetApplicationCatalog, useApplicationCatalog } from "./catalog";
 import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
@@ -36,7 +36,9 @@ import { createRecentVisitReporter, recentDestination } from "./recent-work";
 import { openApplicationKey, platformApplicationsKey, platformBrandKey, type PlatformAppDeclaration } from "./apps";
 import { useApplicationOpening } from "./application-opening";
 import { installPanelApplicationOpener } from "./panel-navigate";
-import { agentBuilderShortcut } from "./application-shortcuts";
+import { agentBuilderShortcut, reorderFavorites, type RailAgent } from "./application-shortcuts";
+import { conversationAgentKey, createConversationAgentChannel } from "./conversation-agent";
+import type { HomeItemRef } from "@ontomato/contracts/platform-home";
 
 /**
  * The platform's one shell around the router: the rail, the current application's column and the page area, with the
@@ -60,53 +62,129 @@ const route = useRoute();
 const router = useRouter();
 
 const catalog = useApplicationCatalog();
-const pinnedAppIds = ref<string[] | null>(null);
-const builtAppOrder = ref<string[]>([]);
-let confirmedBuiltAppOrder: string[] = [];
-let orderSaveSeq = 0;
+/** The reader's favorites and the domain's defaults, as last read or as last confirmed by a save. */
+const favorites = ref<HomeItemRef[] | null>(null);
+const railDefaults = ref<HomeItemRef[]>([]);
+let confirmedFavorites: HomeItemRef[] = [];
+let favoritesSaveSeq = 0;
 const shortcutReadError = ref<string | null>(null);
-const dynamicAppIds=computed(()=>catalog.mergedApplications.value.filter(app=>['connected','link'].includes(app.kind)).map(app=>app.id));
+/** The agents the conversation application offers the reader; the rail names those the defaults or favorites list. */
+const railAgents = ref<RailAgent[]>([]);
+const agentsReadError = ref<string | null>(null);
+let agentsReadSeq = 0;
 
 async function readShortcuts() {
-  const readSeq = orderSaveSeq;
+  const readSeq = favoritesSaveSeq;
   try {
-    const { favorites, builtAppOrder: savedBuiltAppOrder } = await readHomeState();
-    pinnedAppIds.value = favorites.filter(item => item.kind === "application").map(item => item.id);
-    if (readSeq === orderSaveSeq) {
-      confirmedBuiltAppOrder = savedBuiltAppOrder;
-      builtAppOrder.value = savedBuiltAppOrder;
+    const home = await readHomeState();
+    railDefaults.value = home.railDefaults;
+    if (readSeq === favoritesSaveSeq) {
+      confirmedFavorites = home.favorites;
+      favorites.value = home.favorites;
     }
     shortcutReadError.value = null;
   } catch (error) {
     console.error(error);
-    if (pinnedAppIds.value === null) {
+    if (favorites.value === null) {
       shortcutReadError.value = (error instanceof Error ? error.message : String(error)).trim();
     }
   }
 }
 
-async function reorderBuiltApps(ids: string[]) {
-  const seq = ++orderSaveSeq;
-  builtAppOrder.value = ids;
+/**
+ * The application the conversation route belongs to, when the reader may open that conversation: its agents are the ones
+ * the rail can show, and a reader who may not open it gets no agent rows.
+ */
+const conversationApplicationId = computed(() =>
+  host.access.canEnter(platformRoutes.chat.path) ? appAt(declarations.value, platformRoutes.chat.path)?.id ?? null : null);
+async function readAgents() {
+  const seq = ++agentsReadSeq;
+  const applicationId = conversationApplicationId.value;
+  if (!applicationId) {
+    railAgents.value = [];
+    agentsReadError.value = null;
+    return;
+  }
   try {
-    const saved = await saveBuiltAppOrder(ids);
-    if (seq !== orderSaveSeq) return;
-    confirmedBuiltAppOrder = saved;
-    builtAppOrder.value = saved;
+    const agents = await readConversationAgents(applicationId);
+    if (seq !== agentsReadSeq) return;
+    railAgents.value = agents.filter(agent => agent.enabled).map(agent => {
+      // Where the agent opens and whether it may open standalone follow its own application, as everywhere else.
+      const application = catalog.mergedApplications.value.find(app => app.id === agent.applicationId) ?? null;
+      return {
+        id: agent.id,
+        name: agent.name,
+        icon: agent.icon,
+        ...(application && allowsStandalone(application)
+          ? { standaloneAddress: agentOpenAddress({ id: agent.id, applicationId: agent.applicationId }, application) }
+          : {}),
+      };
+    });
+    agentsReadError.value = null;
+  } catch (error) {
+    if (seq !== agentsReadSeq) return;
+    console.error(error);
+    agentsReadError.value = (error instanceof Error ? error.message : String(error)).trim();
+  }
+}
+
+/**
+ * Writes the reader's whole favorites list after a rail edit. A later edit builds on the optimistic list of the one
+ * before it, so a second drag, pin or unpin before the first save returns does not lose the first change.
+ */
+async function writeRailFavorites(next: HomeItemRef[]) {
+  const seq = ++favoritesSaveSeq;
+  favorites.value = next;
+  try {
+    const saved = await saveFavorites(next);
+    if (seq !== favoritesSaveSeq) return;
+    confirmedFavorites = saved;
+    favorites.value = saved;
   } catch (error) {
     console.error(error);
-    if (seq !== orderSaveSeq) return;
-    builtAppOrder.value = confirmedBuiltAppOrder;
+    if (seq !== favoritesSaveSeq) return;
+    favorites.value = confirmedFavorites;
     const reason = (error instanceof Error ? error.message : String(error)).trim();
     ElMessage.error(reason || t("platform.dataUnreachable"));
   }
 }
 
-const shortcutReadFailure = computed(() => shortcutReadError.value === null ? undefined : {
-  reason: shortcutReadError.value || t("platform.dataUnreachable"),
-  label: `${t("home.favorites")} · ${t("common.retry")}`,
-  retry: readShortcuts,
+/** The reader dragged their own favorites of one kind into a new order. */
+async function reorderRailFavorites(kind: HomeItemRef["kind"], ids: string[]) {
+  await writeRailFavorites(reorderFavorites(favorites.value ?? confirmedFavorites, kind, ids));
+}
+
+const sameFavorite = (left: HomeItemRef, right: HomeItemRef) => left.kind === right.kind && left.id === right.id;
+
+/** Pins a temporary row by appending it to the same favorites the home and the application gallery show. */
+async function pinRailFavorite(item: HomeItemRef) {
+  const current = favorites.value ?? confirmedFavorites;
+  if (current.some(existing => sameFavorite(existing, item))) return;
+  await writeRailFavorites([...current, item]);
+}
+
+/** Unpins a personal row by removing it from the same favorites; the row becomes temporary while it is still open. */
+async function unpinRailFavorite(item: HomeItemRef) {
+  const current = favorites.value ?? confirmedFavorites;
+  if (!current.some(existing => sameFavorite(existing, item))) return;
+  await writeRailFavorites(current.filter(existing => !sameFavorite(existing, item)));
+}
+
+const shortcutReadFailure = computed(() => {
+  const reason = shortcutReadError.value ?? agentsReadError.value;
+  return reason === null ? undefined : {
+    reason: reason || t("platform.dataUnreachable"),
+    label: `${t("home.favorites")} · ${t("common.retry")}`,
+    retry: () => {
+      void readShortcuts();
+      void readAgents();
+    },
+  };
 });
+
+/** The conversation on the page reports the agent it talks to, so the rail can mark it. */
+const conversationAgents = createConversationAgentChannel();
+provide(conversationAgentKey, conversationAgents.channel);
 const railVisible = ref(false);
 let railDataLoaded = false;
 function loadRailData() {
@@ -143,6 +221,28 @@ const partition = computed(() => catalogPartition(catalog.mergedApplications.val
 const declarations = computed<PlatformAppDeclaration[]>(() =>
   appDeclarations(host.navigation.value, host.access, partition.value, (key) => t(key)),
 );
+/**
+ * Single shell-level reload for every server-supplied resource whose payload depends on the active UI locale
+ * (navigation catalog, cached application entry tables, and rail agents). Home shortcuts hold ID references only.
+ */
+function refreshLocalizedShellData() {
+  const tasks: Promise<unknown>[] = [catalog.refreshLoaded()];
+  if (railVisible.value) {
+    tasks.push(readAgents());
+  }
+  return Promise.all(tasks);
+}
+watch(
+  () => host.preferences.locale.value,
+  (next, previous) => {
+    if (previous !== undefined && next !== previous) {
+      void refreshLocalizedShellData();
+    }
+  },
+);
+watch([railVisible, conversationApplicationId], ([visible]) => {
+  if (visible) void readAgents();
+});
 // Static native routes opened standalone without the rail still need their owning application summary to verify `allowStandalone`.
 watch(
   [railVisible, () => route.path, () => Boolean(appAt(declarations.value, route.path))],
@@ -173,7 +273,8 @@ const agentBuilder = computed(() => agentBuilderShortcut(
   host.access.canEnter(platformRoutes.agents.path),
   t("platform.agentBuilder"),
 ));
-const railDeclarations = computed(() => agentBuilder.value ? [...declarations.value, agentBuilder.value] : declarations.value);
+// The synthesized agent builder heads the builders, ahead of the catalog's.
+const railDeclarations = computed(() => agentBuilder.value ? [agentBuilder.value, ...declarations.value] : declarations.value);
 
 /** The page the navigation names for this address; a screen of a page (a detail) names the page it belongs to. */
 function pageAt(path: string): PlatformPage | undefined {
@@ -225,6 +326,8 @@ const labels = computed(() => ({
   signOut: t("platform.signOut"),
   opensInNewTab: t("platform.openInNewTab"),
   openStandalone: t("platform.openStandalone"),
+  pinToRail: t("platform.pinToRail"),
+  unpinFromRail: t("platform.unpinFromRail"),
   pages: t("platform.pages"),
   save: t("platform.save"),
   discard: t("platform.discard"),
@@ -242,7 +345,8 @@ const uninstallApplicationOpener = installPanelApplicationOpener((address, { bes
 });
 onBeforeUnmount(uninstallApplicationOpener);
 function selectRailApp(id: string) {
-  if (id !== "agent-builder") openApplication(id);
+  if (id.startsWith("agent:")) void router.push({ path: platformRoutes.chat.path, query: { agentId: id.slice("agent:".length) } });
+  else if (id !== "agent-builder") openApplication(id);
   else if (agentBuilder.value?.home) void router.push(agentBuilder.value.home);
 }
 provide(openApplicationKey, openApplication);
@@ -374,9 +478,10 @@ const blocked = computed(() => {
 <template>
   <PlatformLayout
     :apps="railDeclarations"
-    :dynamic-app-ids="dynamicAppIds"
-    :pinned-app-ids="pinnedAppIds ?? undefined"
-    :built-app-order="builtAppOrder"
+    :agents="railAgents"
+    :rail-defaults="railDefaults"
+    :favorites="favorites ?? undefined"
+    :conversation-agent="conversationAgents.current.value"
     :shortcut-read-failure="shortcutReadFailure"
     :loading="railLoading"
     :shown-page="shownPage"
@@ -391,7 +496,9 @@ const blocked = computed(() => {
     :blocked="catalog.error.value ? { reason: 'no-pages', message: catalog.error.value } : blocked"
     @select-app="selectRailApp"
     @rail-visible="railVisible = $event"
-    @reorder-built-apps="reorderBuiltApps"
+    @reorder-favorites="reorderRailFavorites"
+    @pin-favorite="pinRailFavorite"
+    @unpin-favorite="unpinRailFavorite"
   >
     <template v-if="$slots['application-identity']" #application-identity="scope">
       <slot name="application-identity" v-bind="scope" />

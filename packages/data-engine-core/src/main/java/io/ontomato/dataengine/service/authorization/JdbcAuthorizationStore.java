@@ -127,6 +127,27 @@ public class JdbcAuthorizationStore {
                 (rs, row) -> readGrant(rs));
     }
 
+    public boolean hasAnyObjectGrant(ObjectTarget target) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM object_policy_grant
+                    WHERE domain_id = :domain AND target_kind = :kind AND target_key = :key
+                )
+                """, Map.of("domain", target.domainId(), "kind", target.kind().name(), "key", target.id()),
+                Boolean.class));
+    }
+
+    public boolean hasObjectGrant(ObjectTarget target, Verb verb) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM object_policy_grant
+                    WHERE domain_id = :domain AND target_kind = :kind AND target_key = :key AND verb = :verb
+                )
+                """, Map.of("domain", target.domainId(), "kind", target.kind().name(), "key", target.id(),
+                        "verb", verb.name()),
+                Boolean.class));
+    }
+
     public Map<String, String> domainObjectPolicyNames(String domainId) {
         String reservedPolicyId = domainPolicy(domainId).policyId();
         Map<String, String> names = new HashMap<>();
@@ -529,6 +550,23 @@ public class JdbcAuthorizationStore {
                 DELETE FROM object_policy_grant
                 WHERE domain_id=:domain AND target_kind=:kind AND target_key=:target
                 """, key);
+    }
+
+    @Transactional
+    public int retireObjectAllDomains(Kind kind, String objectId) {
+        return jdbc.update("""
+                DELETE FROM object_policy_grant
+                WHERE target_kind = :kind AND target_key = :target
+                """, Map.of("kind", kind.name(), "target", objectId));
+    }
+
+    @Transactional
+    public int retireApplicationEntriesAllDomains(String applicationId) {
+        return jdbc.update("""
+                DELETE FROM object_policy_grant
+                WHERE target_kind = 'ENTRY'
+                  AND (target_key = :app OR LEFT(target_key, LENGTH(:prefix)) = :prefix)
+                """, Map.of("app", applicationId, "prefix", applicationId + "/"));
     }
 
     public void grantManagementOperation(String domainId, String policyId, String operationId) {

@@ -232,7 +232,9 @@ function extractProjectionTargetBindings(projection: RawProductProjection): Extr
     }
   }
 
-  for (const { operation, target } of Object.values(def.operations ?? {})) {
+  for (const binding of Object.values(def.operations ?? {})) {
+    if (!("operation" in binding)) continue;
+    const { operation, target } = binding;
     if (operation.kind === "Action") {
       record({ className: ACTION, primaryKey: operation.id }, { operation: operation.id });
     } else if (operation.kind === "PlatformOperation") {

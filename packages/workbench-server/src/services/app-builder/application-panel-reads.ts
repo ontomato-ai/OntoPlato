@@ -22,7 +22,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { cachedZodToRuntimeJsonSchema as jsonSchema } from "../../utils/zod-json-schema";
 import type { AssistantOwner } from "../assistant/store";
 import { APPLICATION_NAVIGATION_READ } from "../product-panels/application-catalogue";
-import { localReadRegistration, ownerFactsRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
+import { formParams, localReadRegistration, ownerFactsRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { withReadDirective } from "../product-panels/read-directive";
 import { requireAppBuilderNavigation } from "./access";
 import {
@@ -33,6 +33,7 @@ import {
   mergeBuilderProjects,
   prepareBuilderProjectFacts,
   prepareBuilderProjectMetadataRead,
+  readBuilderCommitEntryChoices,
   readBuilderCommitPage,
   readBuilderProjectDetail,
   readOtherActiveRunCount,
@@ -44,6 +45,7 @@ import {
   type AuthorizedProjectContext,
   type BuilderProjectDetail,
   type BuilderProjectSummary,
+  type BuilderPublishEntryChoices,
 } from "./project-service";
 
 import { tForLocale as builderOperationText } from "../../i18n";
@@ -62,6 +64,8 @@ export const builderPublishFieldsSchema = z.object({
   icon: applicationDeclarationSchema.shape.icon.optional(),
   /** Empty publishes the latest content. */
   commit: paramsSchema.workspaceCommit.nullish(),
+  /** Entries to open to everyone in the domain on first publish (ignored on subsequent publishes). */
+  initialOpenEntryIds: z.array(z.string().min(1)).optional(),
 }).strict();
 
 function formDescription(
@@ -70,8 +74,9 @@ function formDescription(
   operation: string,
   requestPath: string,
   bodySchema: PanelFormDescription["save"]["bodySchema"],
+  errors: PanelFormDescription["errors"] = [],
 ): PanelFormDescription {
-  return { fields, values, errors: [], save: { operation, path: requestPath, method: "POST", bodySchema } };
+  return { fields, values, errors, save: { operation, path: requestPath, method: "POST", bodySchema } };
 }
 
 export class ApplicationBuilderReadAdapter {
@@ -236,6 +241,7 @@ export class ApplicationBuilderReadAdapter {
         content: isText ? file.bytes.toString("utf8") : "",
         language,
         isText,
+        binary: !isText,
         nonTextNotice: isText ? "" : this.text("notText"),
       },
     };
@@ -391,7 +397,11 @@ export class ApplicationBuilderReadAdapter {
   }
 
   presentBuilderPublishForm(
-    detail: BuilderProjectDetail, commits: readonly WorkspaceCommit[], values?: PanelFormValues,
+    detail: BuilderProjectDetail,
+    commits: readonly WorkspaceCommit[],
+    values?: PanelFormValues,
+    entryChoices?: BuilderPublishEntryChoices | null,
+    changedField?: string | null,
   ): PanelFormDescription {
     const options = commits.map(commit => {
       const disabledReason = !commit.parentIds.length ? this.text("initialCommit") : null;
@@ -404,7 +414,20 @@ export class ApplicationBuilderReadAdapter {
       };
     });
     const block = builderPublishBlock(detail);
-    const blocked = block && builderOperationText(this.credentials.locale, `panels.appBuilder.${block}`);
+    const blocked = detail.managed
+      ? detail.managedReason
+      : block && builderOperationText(this.credentials.locale, `panels.appBuilder.${block}`);
+
+    const parsedEntryChoices = !detail.published && entryChoices?.kind === "entries" ? entryChoices : null;
+    const openEntryOptions = parsedEntryChoices && parsedEntryChoices.entries.length > 0
+      ? parsedEntryChoices.entries.map(entry => ({
+          value: entry.id,
+          label: entry.label,
+          description: entry.path,
+          disabled: false,
+          disabledReason: null,
+        }))
+      : null;
 
     const fields: PanelFormField[] = [
       {
@@ -438,15 +461,61 @@ export class ApplicationBuilderReadAdapter {
         label: this.text("commit"),
         required: false,
         readOnly: false,
+        ...(!detail.published && { refreshOnChange: true }),
         valueSchema: jsonSchema(builderPublishFieldsSchema.shape.commit),
         control: { kind: "select", options, clearable: true, placeholder: this.text("latestCommit") },
       },
+      ...(openEntryOptions
+        ? [{
+            path: "/initialOpenEntryIds",
+            label: this.text("openEntries"),
+            help: this.text("openEntriesHelp"),
+            required: false,
+            readOnly: false,
+            valueSchema: jsonSchema(z.array(z.string().min(1))),
+            control: {
+              kind: "select" as const,
+              multiple: true,
+              presentation: "checkbox" as const,
+              options: openEntryOptions,
+            },
+          }]
+        : []),
     ];
 
     const draftValues = values ? { ...values } : {};
     delete draftValues.appId;
-    if (detail.published) delete draftValues.name;
+    if (detail.published) {
+      delete draftValues.name;
+      delete draftValues.initialOpenEntryIds;
+    }
     if (!options.some(opt => opt.value === draftValues.commit && !opt.disabled)) delete draftValues.commit;
+
+    let initialOpenEntryIds: string[] | undefined;
+    let pinnedCommit: string | undefined;
+    if (parsedEntryChoices) {
+      if (draftValues.commit === undefined && options.some(opt => opt.value === parsedEntryChoices.commit && !opt.disabled)) {
+        pinnedCommit = parsedEntryChoices.commit;
+      }
+      if (openEntryOptions) {
+        const validIds = new Set(openEntryOptions.map(opt => opt.value));
+        const supplied = changedField === "/commit" ? undefined : draftValues.initialOpenEntryIds;
+        if (Array.isArray(supplied)) {
+          initialOpenEntryIds = supplied.filter((id): id is string => typeof id === "string" && validIds.has(id));
+        } else {
+          initialOpenEntryIds = (parsedEntryChoices.initialOpenEntryIds ?? []).filter(id => validIds.has(id));
+        }
+      } else {
+        initialOpenEntryIds = [];
+      }
+      delete draftValues.initialOpenEntryIds;
+    } else {
+      delete draftValues.initialOpenEntryIds;
+    }
+
+    const errors: PanelFormDescription["errors"] = !detail.published && entryChoices?.kind === "invalid"
+      ? [{ field: "/commit", code: "invalid_format", message: entryChoices.reason }]
+      : [];
 
     return formDescription(
       blocked ? fields.map(field => ({ ...field, readOnly: true, readOnlyReason: blocked })) : fields,
@@ -454,11 +523,14 @@ export class ApplicationBuilderReadAdapter {
         appId: detail.appId,
         ...(!detail.published && { name: detail.name }),
         icon: detail.icon,
+        ...(pinnedCommit !== undefined && { commit: pinnedCommit }),
+        ...(initialOpenEntryIds !== undefined && { initialOpenEntryIds }),
         ...draftValues,
       },
       APPLICATION_PUBLISH_BUILDER_SOURCE,
       `/api/app-builder/projects/${encodeURIComponent(detail.appId)}/publish`,
       jsonSchema(builderPublishFieldsSchema),
+      errors,
     );
   }
 }
@@ -540,7 +612,7 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
   ownerFactsRegistration(APPLICATION, "builderPublishForm", async ({ owner, credentials, params }) => {
     const appId = builderPublishFieldsSchema.shape.appId.parse(params.appId);
     const project = await prepareBuilderProjectFacts(owner, appId, { live: true });
-    const values = builderFormValues(params);
+    const { values, changedField } = formParams(params);
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
     return {
       facts: project.facts,
@@ -548,7 +620,14 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
         const context = await project.context(results);
         const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
         const { items } = await readBuilderCommitPage(context, 0, 50);
-        return adapter.presentBuilderPublishForm(detail, items, values);
+        const selectedCommit = typeof values?.commit === "string"
+          && items.some(item => item.id === values.commit && item.parentIds.length > 0)
+          ? values.commit
+          : detail.headCommit;
+        const entryChoices = !detail.published && detail.materialized
+          ? await readBuilderCommitEntryChoices(context, selectedCommit, credentials.locale)
+          : null;
+        return adapter.presentBuilderPublishForm(detail, items, values, entryChoices, changedField);
       },
     };
   }),

@@ -8,6 +8,7 @@ import io.ontomato.dataengine.service.DslService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyModelException;
+import io.ontomato.dataengine.service.OntologyModelLayer;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.QueryPermissions;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeView;
@@ -190,12 +191,25 @@ class CustomerRecordPanelReads {
 
     @Bean
     WorkbenchPanelRead objectTypeBrowsable() {
-        return WorkbenchPanelRead.callerScopedLiveData(OBJECT_TYPE, "browsable", (subject, parameters, target) ->
-            model.objectTypes(subject.identity().domainId(), language()).stream()
+        return WorkbenchPanelRead.callerScopedLiveData(OBJECT_TYPE, "browsable", (subject, parameters, target) -> {
+            var layer = OntologyModelLayer.from(parameters);
+            return model.objectTypes(subject.identity().domainId(), language()).stream()
+                .filter(type -> layer.includes(type.className()))
                 .filter(type -> canBrowseClass(subject, target, type.className()))
                 .map(type -> Map.of("primaryKey", type.className(),
                     "label", type.displayLabel(), "fields", Map.of()))
-                .toList());
+                .toList();
+        });
+    }
+
+    @Bean
+    WorkbenchPanelRead objectTypeInstanceType() {
+        return WorkbenchPanelRead.callerScopedLiveData(OBJECT_TYPE, "instanceType", (subject, parameters, target) -> {
+            String className = scopedClassName(subject, parameters.get("className"), target);
+            var type = modelFacts(() -> model.objectType(className, subject.identity().domainId(), language()));
+            return Map.of("primaryKey", className, "label", type.displayLabel(), "fields", Map.of(),
+                    "outputs", Map.of("className", className, "modelLayer", OntologyModelLayer.forClass(className).id()));
+        });
     }
 
     @Bean

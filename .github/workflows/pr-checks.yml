@@ -1,8 +1,5 @@
 name: Checks
 
-# Unified repository checks: Node lint, typecheck, sharded unit tests, script tests,
-# and app Java tests run in parallel alongside Postgres-backed integration and Java
-# contract tests. Runs on pull requests and on post-merge pushes to develop.
 on:
   push:
     branches: ["develop"]
@@ -15,6 +12,12 @@ on:
         description: Run the ArangoDB adapter contract against a real database
         type: boolean
         default: false
+
+# Keep the running develop check and only the latest pending push.
+# A new PR revision also cancels the previous run for that PR.
+concurrency:
+  group: checks-${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 'develop' || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -35,9 +38,6 @@ jobs:
       - name: Stop test containers
         if: always()
         run: bash scripts/ci-test.sh cleanup
-
-      - name: Check the workflow guard
-        run: node --test scripts/workflow-guard.node-test.mjs
 
       # The quick start the README gives: the template, the generated secrets and
       # the Compose files must still render together.
@@ -127,50 +127,12 @@ jobs:
         if: always()
         run: bash scripts/ci-test.sh cleanup
 
+  # Java tests start the real agent runtime. Keep its dependencies and the wire
+  # assertions here, on a separate database from the runtime and workbench tests.
   java-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      CI_JOB_ID: ${{ github.run_id }}-${{ github.run_attempt }}-java-tests
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Java tests
-        run: bash scripts/ci-test.sh java-tests
-
-      - name: Stop test containers
-        if: always()
-        run: bash scripts/ci-test.sh cleanup
-
-  # Stable aggregate status check name required by branch protection rulesets.
-  checks:
-    needs: [lint, typecheck, node-tests, script-tests, java-tests]
-    if: always()
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Verify all check jobs succeeded
-        env:
-          LINT_RESULT: ${{ needs.lint.result }}
-          TYPECHECK_RESULT: ${{ needs.typecheck.result }}
-          NODE_TESTS_RESULT: ${{ needs.node-tests.result }}
-          SCRIPT_TESTS_RESULT: ${{ needs.script-tests.result }}
-          JAVA_TESTS_RESULT: ${{ needs.java-tests.result }}
-        run: |
-          for name in LINT_RESULT TYPECHECK_RESULT NODE_TESTS_RESULT SCRIPT_TESTS_RESULT JAVA_TESTS_RESULT; do
-            result="${!name}"
-            echo "$name=$result"
-            if [ "$result" != "success" ]; then
-              echo "::error::Check job $name finished with result '$result'"
-              exit 1
-            fi
-          done
-
-  # The workbench/runtime integration tests, full data-engine-core and data-engine-app Java suites,
-  # and non-Testcontainers data-adapter contract tests share this job's PostgreSQL service.
-  # External-container adapter suites (Testcontainers) stay on demand with `./mvnw test`.
-  integration:
-    runs-on: ubuntu-24.04
-    services:
+    services: &postgres
       postgres:
         image: pgvector/pgvector:pg18
         env:
@@ -181,7 +143,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U ontomato -d ontomato"
           --health-interval 5s --health-timeout 5s --health-retries 20
-    env:
+    env: &database
       ONTOMATO_TEST_POSTGRES_URL: jdbc:postgresql://127.0.0.1:5432/ontomato
       ONTOMATO_TEST_POSTGRES_USER: ontomato
       ONTOMATO_TEST_POSTGRES_PASSWORD: ontomato
@@ -190,48 +152,35 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v5
+      - &java
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
           cache: maven
           cache-dependency-path: "**/pom.xml"
 
-      - uses: actions/setup-python@v5
+      - &python
+        uses: actions/setup-python@v5
         with:
           # The runtime image's interpreter: the integration tests start the runtime as it is deployed.
           python-version: "3.10"
 
-      - uses: actions/setup-node@v5
+      - &node
+        uses: actions/setup-node@v5
         with:
           node-version: 24
 
-      - name: Install runtime dependencies
+      - &workspace
+        name: Install workspace dependencies
         run: |
           npm install --global pnpm@9.15.9
           pnpm install --frozen-lockfile
 
       # The runtime starts its model gateway from the same pinned environment the image installs.
-      - name: Install the runtime's Python dependencies
+      - &gateway
+        name: Install the runtime's Python dependencies
         run: python3 -m pip install -r packages/agent-runtime/requirements-py310.txt
-
-      - name: Test model gateway egress
-        run: LITELLM_LOCAL_MODEL_COST_MAP=true python3 -B -m unittest discover -s packages/agent-runtime/gateway
-
-      - name: Test runtime session engine integration
-        run: pnpm --filter @ontomato/agent-runtime exec vitest run --maxWorkers=2 --minWorkers=1 src/__tests__/session-engine.integration.test.ts src/__tests__/http.integration.test.ts
-
-      - name: Test pinned Codex through the runtime session engine
-        run: |
-          sh apps/agent-runtime/codex/install.sh amd64 "$RUNNER_TEMP/ontomato-codex"
-          LITELLM_LOCAL_MODEL_COST_MAP=true ONTO_TEST_CODEX="$RUNNER_TEMP/ontomato-codex/bin/codex" \
-            pnpm --filter @ontomato/agent-runtime exec vitest run --maxWorkers=2 --minWorkers=1 src/__tests__/codex-engine.integration.test.ts
-
-      - name: Test workbench server integration
-        run: pnpm --filter @ontomato/workbench-server test:integration
-
-      - name: Install Python HTTP helper dependency
-        run: python3 -m pip install requests==2.32.5
 
       - name: Test the full data-engine Java suites and adapter contracts, and verify wire responses
         env:
@@ -243,6 +192,41 @@ jobs:
           MVNW_REPOURL="$maven_repo_url" ./mvnw -B -ntp -s .github/maven-settings.xml -Pcontract test
 
           pnpm --filter @ontomato/workbench-server exec vitest run src/services/assistant/__tests__/ontology-wire.integration.test.ts src/services/admin/__tests__/audit-log-wire.integration.test.ts src/services/admin/__tests__/governance-form-wire.integration.test.ts
+
+  # Stable aggregate status check name required by branch protection rulesets.
+  checks:
+    needs: [lint, typecheck, node-tests, script-tests, java-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify all check jobs succeeded
+        run: |
+          for result in ${{ join(needs.*.result, ' ') }}; do
+            test "$result" = success
+          done
+
+  integration:
+    runs-on: ubuntu-24.04
+    services: *postgres
+    env: *database
+    steps:
+      - uses: actions/checkout@v5
+      - *python
+      - *node
+      - *workspace
+      - *gateway
+
+      - name: Test model gateway egress
+        run: LITELLM_LOCAL_MODEL_COST_MAP=true python3 -B -m unittest discover -s packages/agent-runtime/gateway
+
+      - name: Test runtime session engine integration
+        run: pnpm --filter @ontomato/agent-runtime exec vitest run --maxWorkers=2 --minWorkers=1 src/__tests__/session-engine.integration.test.ts src/__tests__/http.integration.test.ts src/__tests__/tool-display-backfill.integration.test.ts
+
+      - name: Test engine adapters and conformance
+        run: node scripts/agent-runtime/engines.mjs run-integration-tests
+
+      - name: Test workbench server integration
+        run: pnpm --filter @ontomato/workbench-server test:integration
 
   arangodb:
     if: inputs.arangodb
@@ -259,12 +243,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-          cache-dependency-path: "**/pom.xml"
+      - *java
 
       - name: Run the ArangoDB adapter contract
         env:

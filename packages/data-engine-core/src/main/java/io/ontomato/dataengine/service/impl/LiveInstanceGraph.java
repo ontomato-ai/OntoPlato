@@ -44,6 +44,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.OntologyModelLayer;
 import io.ontomato.dataengine.service.QueryPermissions;
 import io.ontomato.dataengine.service.QuerySourceAnalysis;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
@@ -75,7 +76,7 @@ public class LiveInstanceGraph {
     });
     private record CachedStatistics(long expiresAt, JSONObject data) {}
     private record CachedOverview(long expiresAt, JSONObject data) {}
-    private record CacheKey(String domainId, String version, int connections, String permission, Set<String> classScope, boolean nodesOnly) {}
+    private record CacheKey(String domainId, String version, int connections, String permission, Set<String> classScope, OntologyModelLayer modelLayer, boolean nodesOnly) {}
     private record Reader(DataAdapter adapter, Map<String, Object> schema, UserDataPermission permission) {}
     private record SchemaSnapshot(String version, Map<String, Object> schema,
             Map<String, ObjectType> types, long expiresAt) {}
@@ -180,9 +181,12 @@ public class LiveInstanceGraph {
             String version = snapshot.version;
             if (request.getString("version") != null && !version.equals(request.getString("version")))
                 return JSONObject.of("success", false, "code", "GRAPH_VERSION_CHANGED", "message", "Ontology changed. Reload the overview.");
-            // Samples and counts also depend on the caller's class scope.
+            // Discovery scope is independent of authorization; neighborhoods still follow every permitted edge.
+            OntologyModelLayer modelLayer = "neighborhood".equals(operation)
+                    ? OntologyModelLayer.ALL : OntologyModelLayer.from(request);
+            // Samples and counts also depend on the caller's class scope and selected model layer.
             CacheKey cacheKey = new CacheKey(domainId, version, config.getDataAdapterConnections().hashCode(),
-                    JSON.toJSONString(permission), Set.copyOf(target.classNames()), "nodes".equals(operation) || "connections".equals(operation));
+                    JSON.toJSONString(permission), Set.copyOf(target.classNames()), modelLayer, "nodes".equals(operation) || "connections".equals(operation));
             if ("statistics".equals(operation)) {
                 CachedStatistics cached = statisticsCache.get(cacheKey);
                 if (cached != null && cached.expiresAt > System.currentTimeMillis())
@@ -194,6 +198,7 @@ public class LiveInstanceGraph {
                     return ready(cached.data);
             }
             Map<String, ObjectType> types = visibleTypes(snapshot.types, permission, target);
+            types.keySet().removeIf(name -> !modelLayer.includes(name));
             Map<String, ObjectType> nodeTypes = new LinkedHashMap<>();
             types.forEach((name, type) -> {
                 if (QueryPermissions.allowed(permission, name, type.pk, QueryPermissions.Use.DETAIL)) nodeTypes.put(name, type);
@@ -457,7 +462,7 @@ public class LiveInstanceGraph {
 
     private JSONObject cachedStatistics(Reader adapter, AdapterPool pool,
             Map<String, ObjectType> types, CacheKey cacheKey) throws Exception {
-        cacheKey = new CacheKey(cacheKey.domainId, cacheKey.version, cacheKey.connections, cacheKey.permission, cacheKey.classScope, false);
+        cacheKey = new CacheKey(cacheKey.domainId, cacheKey.version, cacheKey.connections, cacheKey.permission, cacheKey.classScope, cacheKey.modelLayer, false);
         CachedStatistics cached = statisticsCache.get(cacheKey);
         if (cached != null && cached.expiresAt > System.currentTimeMillis()) return cached.data;
         JSONObject data = statistics(adapter, pool, types);

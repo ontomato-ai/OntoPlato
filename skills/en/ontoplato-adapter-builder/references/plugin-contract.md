@@ -13,28 +13,55 @@ backend_data/adapters/
     └── <vendor-jdbc-driver>.jar
 ```
 
+Recommended standalone Maven project layout for an external plugin:
+
+```text
+adapter-<name>/
+├── pom.xml
+└── src/
+    ├── main/
+    │   ├── java/<vendor-package>/
+    │   │   ├── <Engine>Adapter.java
+    │   │   └── <Engine>AdapterProvider.java
+    │   └── resources/META-INF/services/
+    │       └── io.ontomato.dataengine.dataAdapter.DataAdapterProvider
+    └── test/java/<vendor-package>/
+        ├── <Engine>AdapterTest.java
+        └── <Engine>AdapterProviderTest.java
+```
+
 - Each plugin owns one immediate subdirectory; JARs dropped directly under `adapters/` are ignored with a warning log.
 - Keep vendor-signed JDBC drivers as separate JARs in the same plugin subdirectory—never shade them into the adapter JAR.
 - Discovery uses standard Java SPI: include `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` containing the provider FQCN (one per line, public no-arg constructor, no Spring `@Component`).
 - Third-party plugins should use their own vendor package (e.g. `com.example.adapter.<name>`) rather than occupying `io.ontomato.dataengine.dataAdapter`.
-- Every plugin JAR must declare the adapter API version header in `META-INF/MANIFEST.MF` (single source of truth: `DataAdapterPluginApi.VERSION = 1`):
+- Every plugin JAR must declare the adapter API version header in `META-INF/MANIFEST.MF` (single source of truth: `DataAdapterPluginApi.VERSION`, currently `1`) via `maven-jar-plugin` in `pom.xml`:
 
-```text
-OntoPlato-Adapter-Api-Version: 1
+```xml
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-jar-plugin</artifactId>
+  <configuration>
+    <archive>
+      <manifestEntries>
+        <OntoPlato-Adapter-Api-Version>1</OntoPlato-Adapter-Api-Version>
+      </manifestEntries>
+    </archive>
+  </configuration>
+</plugin>
 ```
 
-- Before loading any bytecode, the loader inspects the JAR manifest: only matching versions receive an isolated `URLClassLoader` (auto-registering `java.sql.Driver` inside that subdirectory). Missing, malformed, incompatible versions or duplicate `type()` values are skipped safely with an explicit reason without breaking startup.
+- Before loading any bytecode, the loader inspects the JAR manifest: only matching versions receive an isolated `URLClassLoader` (auto-registering `java.sql.Driver` inside that subdirectory). Missing, malformed, incompatible versions or duplicate `type()` values are skipped safely with an explicit reason without breaking startup. Add or remove the `<name>/` subdirectory and restart `data-engine` to install or uninstall.
 
 ## 2. Compile and Test Dependency Versions
 
-Declare runtime-supplied dependencies with `<scope>provided</scope>` and **never** bundle product JARs, `fastjson2`, or `slf4j` into the plugin directory:
+Declare runtime-supplied dependencies with `<scope>provided</scope>` and **never** bundle product JARs, `fastjson2`, or `slf4j` into the plugin directory. Take exact versions from the target OntoPlato root `pom.xml` and locally installed `io.ontomato:data-engine-core` POM (current reference baseline below):
 
-| Dependency | Reference Version / Alignment | Scope | Purpose |
+| Dependency | Alignment (governed by target `pom.xml`) | Scope | Purpose |
 | --- | --- | --- | --- |
-| `io.ontomato:data-engine-core` | Match target OntoPlato (e.g. `5.0.0`) | `provided` | Public contracts (`DataAdapter`, `DataAdapterProvider`, `DataAdapterPluginLoader`, etc.) |
-| `com.alibaba.fastjson2:fastjson2` | `2.0.57` | `provided` | `JSONObject` / `JSONArray` method parameters and return values |
-| `org.slf4j:slf4j-api` | Aligned with Spring Boot `3.5.0` (`2.0.17`) | `provided` | Logging API |
-| `io.ontomato:data-adapter-test-support` | Match target OntoPlato (e.g. `5.0.0`) | `test` | Shared contract suite `AbstractDataAdapterTest` and `DataAdapterCapability` |
+| `io.ontomato:data-engine-core` | Match target OntoPlato version | `provided` | Public contracts (`DataAdapter`, `DataAdapterProvider`, `DataAdapterPluginLoader`, etc.) |
+| `com.alibaba.fastjson2:fastjson2` | Aligned with root `pom.xml` (currently `2.0.57`) | `provided` | `JSONObject` / `JSONArray` method parameters and return values |
+| `org.slf4j:slf4j-api` | Aligned with root `pom.xml` Spring Boot BOM | `provided` | Logging API |
+| `io.ontomato:data-adapter-test-support` | Match target OntoPlato version | `test` | Shared contract suite `AbstractDataAdapterTest` and `DataAdapterCapability` |
 
 Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, private product modules, or Spring Beans):
 
@@ -90,6 +117,8 @@ When implementing `io.ontomato.dataengine.dataAdapter.DataAdapter`, distinguish 
 | --- | --- |
 | `default JSONObject testConnection() throws Exception` | Runs `DataAdapterConnectionTester` and returns a standard `catalog` structure (non-JDBC must override with `catalog` or `search` shape) |
 | `default boolean timeConditionsAsEpochMillis()` / `default TimeZone timeConditionZone()` | Defaults to `false` / `null` |
+| `default boolean handlesTextCondition()` | Defaults to `false` (the engine validates `conditions.text` and rewrites it into an `or` of `like` conditions over resolved fields before `executeDsl`; override to `true` when evaluated natively) |
+| `default boolean supportsTimeseriesCondition()` | Defaults to `false` (the engine rejects `conditions.timeseries` with `UNSUPPORTED_CONSTRUCT` before `executeDsl`; override to `true` when timeseries conditions are supported) |
 | `default Optional<ClassNameRejection> rejectClassName(String className)` | The only check on a new object class name: refuses anything but a plain identifier (`[A-Za-z_][A-Za-z0-9_]*`) with `ClassNameRejection.IDENTIFIER`. Override only when the source names classes another way (M3 overrides it for `/namespace/name`); the rejection carries a language-pack key and its `%s` values, and the message must say which form the source expects |
 | `default boolean supportsSandbox()` / `default boolean supportsWriteActions()` | Defaults to `false` (`supportsWriteActions()` delegates to `supportsSandbox()`) |
 | `default boolean supportsSandbox(List<String> classes)` | Delegates to `supportsSandbox()` |

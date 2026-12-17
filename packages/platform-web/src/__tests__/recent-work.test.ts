@@ -7,12 +7,12 @@ describe("recent business destinations", () => {
   it("retains the object view primary key so the saved link reopens the same object", async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/browser/views/:className", component: { template: "<div />" } }] });
     await router.push({ path: "/browser/views/Person", query: { key: "person:1", token: "secret" } });
-    expect(recentDestination(router.currentRoute.value, { id: "browser", label: "Objects", prefix: "/browser", icon: "objects", category: "business" })?.path).toBe("/browser/views/Person?key=person%3A1");
+    expect(recentDestination(router.currentRoute.value, { id: "browser", label: "Objects", prefix: "/browser", openAddress: "/browser", icon: "objects", category: "business" })?.path).toBe("/browser/views/Person?key=person%3A1");
   });
   it("keeps resumable parameters and discards credentials and unrelated query strings", async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/agents/chat", component: { template: "<div />" } }] });
     await router.push("/agents/chat?sessionId=conversation&apiKey=secret&token=secret#details");
-    expect(recentDestination(router.currentRoute.value, { id: "agents", label: "Assistant", prefix: "/agents", icon: "agents", category: "business" }))
+    expect(recentDestination(router.currentRoute.value, { id: "agents", label: "Assistant", prefix: "/agents", openAddress: "/agents", icon: "agents", category: "business" }))
       .toEqual({ appId: "agents", title: "Assistant", path: "/agents/chat?sessionId=conversation" });
   });
   it.each(["//example.com", "/%2fexample.com", "/agents/chat?token=secret", "/agents/chat#secret", "/%5cexample.com"])("rejects unsafe stored destinations: %s", path => {
@@ -21,16 +21,16 @@ describe("recent business destinations", () => {
   it("records hosted applications at their catalog route and excludes settings", async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/:pathMatch(.*)*", component: { template: "<div />" } }] });
     await router.push("/applications/orders");
-    expect(recentDestination(router.currentRoute.value, { id: "orders", label: "Orders", prefix: "/applications/orders", icon: "pages", category: "business" })?.path).toBe("/applications/orders");
+    expect(recentDestination(router.currentRoute.value, { id: "orders", label: "Orders", prefix: "/applications/orders", openAddress: "/applications/orders", icon: "pages", category: "business" })?.path).toBe("/applications/orders");
     await router.push("/settings/model-config");
-    expect(recentDestination(router.currentRoute.value, { id: "settings", label: "Settings", prefix: "/settings", icon: "pages", category: "admin" })).toBeNull();
+    expect(recentDestination(router.currentRoute.value, { id: "settings", label: "Settings", prefix: "/settings", openAddress: "/settings", icon: "pages", category: "admin" })).toBeNull();
   });
 
   it("skips the bare root of a panel application and reports a redirect-and-state chain only once with the final destination", async () => {
     vi.useFakeTimers();
     try {
       const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/:pathMatch(.*)*", component: { template: "<div />" } }] });
-      const app = { id: "app-relations", label: "Relations", prefix: "/applications/app-relations", icon: "pages", category: "business" as const };
+      const app = { id: "app-relations", label: "Relations", prefix: "/applications/app-relations", openAddress: "/applications/app-relations", icon: "pages", category: "business" as const };
       const sent: string[] = [];
       const reporter = createRecentVisitReporter((payload) => sent.push(payload));
 

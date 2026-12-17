@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "required": ["project_id", "datasource_id", "op"],
+  "properties": {
+    "user_confirmed": {"type": "boolean", "description": "op=remove_field 专用：用户已确认删除该字段。必须先用 ask 说明影响（哪张表、多少个已有行会丢掉这一列的值、会连带影响多少条字段映射、不可恢复），得到明确同意后再带 true 重试；未带该参数时平台会拒绝并回可执行指引。"},
+    "project_id": {"type": "integer"},
+    "datasource_id": {"type": "integer"},
+    "op": {"type": "string", "enum": ["add_field", "remove_field", "correct_type", "set_comment", "set_display_name", "set_semantic_description", "set_primary_key", "set_value_binding"], "description": "add_field=给托管表追加字段（只加结构，默认不动已有行数据）；remove_field=删除字段（删结构 + 抹掉已有行里的该键，破坏性、需用户确认）；其余为语义修正。"},
+    "key_path": {"type": "string", "description": "set_value_binding 专用：连接/身份取值的JSON路径，如 [*].sid、$.accountId。原始值与属性映射保持不变；不是regex或映射规则ID。姓名路径只能在证据确认其与目标键唯一匹配时使用。"},
+    "key_priority": {"type": "array", "items": {"type": "string"}, "description": "set_value_binding 可选：键优先序。"},
+    "clear": {"type": "boolean", "description": "set_value_binding 专用：清除人工覆盖并恢复自动取值；默认false。"},
+    "data_type": {"type": "string", "description": "op=add_field 专用：字段类型（string/int/bigint/double/decimal/boolean/date/timestamp，允许常见别名 integer/float/datetime）。默认 string。"},
+    "nullable": {"type": "boolean", "description": "op=add_field 专用：是否允许为空（默认 true）。设 false 时必须同时给 default_value。"},
+    "default_value": {"description": "op=add_field 专用：回填到已有行的默认值（非空字段必填）。不给时已有行保持原样（该字段为空）。"},
+    "table_name": {"type": "string", "minLength": 1},
+    "field_name": {"type": "string", "minLength": 1, "description": "add_field / remove_field / correct_type / set_comment / set_display_name / set_semantic_description 专用"},
+    "family": {"type": "string", "enum": ["identifier", "numeric", "date", "timestamp", "boolean", "text"], "description": "correct_type 专用"},
+    "reason": {"type": "string", "description": "correct_type 专用：修正理由"},
+    "evidence": {"type": "array", "items": {"type": "string"}, "description": "correct_type 专用：样本/说明依据"},
+    "repairs": {
+      "type": "array", "minItems": 1, "maxItems": 100,
+      "description": "correct_type 批量形态：每项含 table_name/field_name/family（reason/evidence 可选），每张表流式单次扫描、原子写入",
+      "items": {
+        "type": "object", "required": ["table_name", "field_name", "family"],
+        "properties": {
+          "table_name": {"type": "string", "minLength": 1},
+          "field_name": {"type": "string", "minLength": 1},
+          "family": {"type": "string", "enum": ["identifier", "numeric", "date", "timestamp", "boolean", "text"]},
+          "reason": {"type": "string"},
+          "evidence": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": false
+      }
+    },
+    "comment": {"type": "string", "description": "set_comment 专用：字段的**来源注释/业务解释**（长文本，说清这列是什么、取值含义）。**不是中文短名**——界面显示的是 display_name。"},
+    "display_name": {"type": "string", "description": "set_display_name 专用：字段的**中文业务名（短名，建议不超过 20 字）**，用户在界面上看到的就是它。不要填英文技术名。"},
+    "semantic_description": {"type": "string", "description": "set_semantic_description 专用：字段的**业务语义说明**（说清口径/取值范围/与其他字段的区别），不是短名、也不替代中文名。"},
+    "primary_key_fields": {"type": "array", "items": {"type": "string"}, "description": "set_primary_key 专用：主键字段列表，空数组清除"}
+  },
+  "additionalProperties": false
+}

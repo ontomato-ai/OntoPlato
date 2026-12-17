@@ -16,6 +16,23 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class EpistemeKnowledgeOperationsTest {
+    @Test void equivalentEvaluationSourcesRemainAuthorizedAndLegacyCasesStayStrict() {
+        var jdbc = mock(JdbcTemplate.class);
+        var authority = mock(EpistemeAuthority.class);
+        var user = new QueryAccessService.GrantUser("reader", "domain");
+        when(jdbc.queryForObject(anyString(), eq(String.class), eq("space"))).thenReturn("[\"public\"]");
+        when(jdbc.queryForMap(anyString(), eq("p"))).thenReturn(Map.of("space_id", "space", "document_id", "doc", "version_id", "v", "content_hash", "hash"));
+        var operations = new EpistemeKnowledgeOperations(jdbc, authority);
+        var body = JSONObject.of("space_id", "space", "title", "Inspection", "question", "How often?", "passage_ids", List.of("p"));
+        var strict = JSONObject.from(operations.execute("save-evaluation", body, user));
+        assertNull(JSONArray.parseArray(strict.getString("sources_json")).getJSONObject(0).get("alternative_group"));
+        body.put("evidence_mode", "any");
+        var equivalent = JSONObject.from(operations.execute("save-evaluation", body, user));
+        assertEquals("equivalent", JSONArray.parseArray(equivalent.getString("sources_json")).getJSONObject(0).getString("alternative_group"));
+        doThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN))
+            .when(authority).require(user, "episteme_passage", "p");
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> operations.execute("save-evaluation", body, user));
+    }
     @Test void scenarioAnswersPreserveSourceIdentityAndRejectRevokedSourceAccess() {
         var jdbc = mock(JdbcTemplate.class);
         var authority = mock(EpistemeAuthority.class);

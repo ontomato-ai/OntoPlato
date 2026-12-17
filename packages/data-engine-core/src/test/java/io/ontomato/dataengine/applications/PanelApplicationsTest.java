@@ -286,6 +286,82 @@ class PanelApplicationsTest {
         assertEquals(false, declared.getValue().includePlatformAgentsInChat());
     }
 
+    @Test void reconcileBuiltinsRetiresRemovedBuiltinApplicationsAndTheirGrants() {
+        doAnswer(call -> {
+            call.<java.util.function.Consumer<org.springframework.transaction.TransactionStatus>>getArgument(0).accept(null);
+            return null;
+        }).when(tx).executeWithoutResult(any());
+        when(db.queryForList(contains("SELECT id FROM sys_application"), eq(String.class), eq("data-engine"), anyString()))
+            .thenReturn(List.of("data-governance"));
+        var keep = new ApplicationCatalog.Builtin("ontology", "native", "apps", "build", 1,
+            JSONObject.of("renderer", "panels", "path", "/ontology", "entryKey", "main"), null,
+            new ApplicationCatalog.Declaration(Map.of("en", "Ontology"), Map.of(), "ontology", List.of(), List.of()));
+
+        catalog.reconcileBuiltins("data-engine", List.of(keep));
+
+        verify(db).update(contains("DELETE FROM sys_application"), eq("data-engine"), contains("ontology"));
+        verify(access).retireBuiltin("data-governance");
+        verify(access, never()).retireBuiltin("ontology");
+    }
+
+    @Test void retireBuiltinDeletesBothApplicationAndEntryGrantsAcrossDomains() {
+        var authStore = mock(io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore.class);
+        var realAccess = new ApplicationAccess(null, null, authStore, null, null);
+
+        realAccess.retireBuiltin("data-governance");
+
+        verify(authStore).retireObjectAllDomains(
+            io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind.APPLICATION, "data-governance");
+        verify(authStore).retireApplicationEntriesAllDomains("data-governance");
+
+        var mockJdbc = mock(JdbcTemplate.class);
+        var realStore = new io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore(mockJdbc, null);
+        realStore.retireApplicationEntriesAllDomains("data-governance");
+        var creator = ArgumentCaptor.forClass(org.springframework.jdbc.core.PreparedStatementCreator.class);
+        verify(mockJdbc).update(creator.capture());
+        var sqlProvider = (org.springframework.jdbc.core.SqlProvider) creator.getValue();
+        assertTrue(sqlProvider.getSql().contains("DELETE FROM object_policy_grant"));
+        assertTrue(sqlProvider.getSql().contains("target_kind = 'ENTRY'"));
+        assertFalse(sqlProvider.getSql().contains("domain_id ="));
+    }
+
+    @Test void sourcePublicationStoresOptionalGalleryCategoryAndDefaultsToBusiness() {
+        var id = "app-panel-a";
+        doReturn(app(id, "panels", List.of(use("main", null)))).when(catalog).require(id);
+        when(icons.contains("governance")).thenReturn(true);
+        var governanceMeta = new ApplicationCatalog.Declaration(Map.of("en", "Data Governance"), Map.of(), "governance", List.of(), List.of());
+
+        var withBuild = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/" + id, "panels"),
+            List.of(use("main", null)), governanceMeta, List.of(), null, null, null, null, "build");
+        publish(id, withBuild, user);
+
+        var sql = ArgumentCaptor.forClass(String.class);
+        var args = ArgumentCaptor.forClass(Object[].class);
+        verify(db, atLeastOnce()).update(sql.capture(), args.capture());
+        var saveIdx = sql.getAllValues().indexOf(sql.getAllValues().stream().filter(s -> s.contains("INSERT INTO sys_application")).findFirst().orElseThrow());
+        assertEquals("build", args.getAllValues().get(saveIdx)[9]);
+
+        var invalid = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/" + id, "panels"),
+            List.of(use("main", null)), governanceMeta, List.of(), null, null, null, null, "agents");
+        var bad = assertThrows(ResponseStatusException.class, () -> publish(id, invalid, user));
+        assertEquals(400, bad.getStatusCode().value());
+
+        var existing = app(id, "panels", List.of(use("main", null)));
+        existing.put("names", JSONObject.of("en", "Data Governance"));
+        existing.put("descriptions", new JSONObject());
+        existing.put("icon", "governance");
+        existing.put("groups", List.of());
+        existing.put("category", "build");
+        doReturn(existing).when(catalog).require(id);
+        doReturn(List.of(existing)).when(catalog).all();
+        EntryAuthorizationFixture.allowEdit(authorization, user, existing);
+        when(grants.principalNames(any(), anyList())).thenReturn(Map.of());
+        assertEquals("build", catalog.managePanelUses(id, user).getString("category"));
+        assertEquals("build", catalog.catalogueRecord(id, user).getString("category"));
+    }
+
     @Test void rejectsDomainPathsOutsideTheAssignedSpaceAndNormalizedDuplicatesWithoutWrites() {
         for (var path : List.of("/ontology/agents", "/applications/app-panel-b/tasks", "/applications/app-panel-ab/tasks",
             "/applications/app-panel-a/%2e%2e/app-panel-b/tasks", "/applications/app-panel-a/%2Ftasks",
@@ -641,18 +717,25 @@ class PanelApplicationsTest {
             Map.of("en", "Missing"), null, null, "records", "activity", null);
         assertThrows(ResponseStatusException.class, () -> ApplicationPanelUse.validate(List.of(missingPanelId), true));
 
-        // Shipped settings.json parses cleanly with its 4 groups, 7 panel entries, and shared system-monitor native entry.
+        // Shipped settings.json parses cleanly with its groups, its panel entries and the shared system-monitor native entry.
         var settings = ApplicationCatalogUpgrade.Builtins.readDeclaration(
             new org.springframework.core.io.ClassPathResource("applications/settings.json"));
         assertEquals("settings", settings.id());
         assertEquals(4, settings.declaration().groups().size());
         var uses = ApplicationPanelUse.canonical(settings.declaration().panelUses(), true);
-        assertEquals(8, uses.size());
+        var railDefaults = uses.stream().filter(use -> "rail-defaults".equals(use.id())).findFirst().orElseThrow();
+        assertEquals("/settings/system-config/rail-defaults", railDefaults.path());
+        assertEquals("system-settings", railDefaults.groupKey());
         var monitor = uses.stream().filter(use -> "system-monitor".equals(use.id())).findFirst().orElseThrow();
         assertTrue(monitor.nativeEntry());
         assertEquals("/settings/records/system-monitor", monitor.path());
         assertEquals("records", monitor.groupKey());
         assertEquals("activity", monitor.icon());
+        var egress = uses.stream().filter(use -> "sandbox-egress".equals(use.id())).findFirst().orElseThrow();
+        assertFalse(egress.nativeEntry());
+        assertEquals("/settings/network/egress", egress.path());
+        assertEquals("connections", egress.groupKey());
+        assertEquals("shield-check", egress.icon());
         var iconsById = uses.stream().collect(java.util.stream.Collectors.toMap(ApplicationPanelUse::id, ApplicationPanelUse::icon));
         assertEquals("sliders-horizontal", iconsById.get("general-settings"));
         assertEquals("cable", iconsById.get("external-mcp"));

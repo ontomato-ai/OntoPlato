@@ -1,5 +1,25 @@
 [
   {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_DELETED",
+    "value": "文档已删除，请先从回收站恢复"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_PROCESSING",
+    "value": "文档仍有处理任务，请等待结束或取消任务后重试"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_TASK_STATUS_UNAVAILABLE",
+    "value": "无法确认文档处理任务状态，暂不能删除，请稍后重试"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DEFAULT_SPACE_PROTECTED",
+    "value": "默认“我的知识空间”不能删除"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_SPACE_REVISION_CHANGED",
+    "value": "知识空间已被其他操作更新，请刷新后重试"
+  },
+  {
     "key": "panels.modelSettings.modelCount",
     "value": "{count} 个模型"
   },
@@ -63,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "向量"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "重排序" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "默认对话"
@@ -124,10 +145,6 @@
     "value": "默认角色"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action 代码生成"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "取数员"
   },
@@ -142,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "跟随域默认时不能单独设档位，请改选具体模型。"
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "本体服务智能体"
   },
   {
     "key": "panels.modelSettings.reasoning.default",
@@ -203,6 +216,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} 维"
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "重排序模型" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "使用位置"
@@ -246,6 +260,14 @@
   {
     "key": "panels.modelSettings.usage.followDefaultCurrent",
     "value": "跟随域默认（{name} · {level}）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "跟随域默认（本域尚未设置默认模型）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "本域尚未设置默认模型，请前往「系统设置 → 模型」设置，或在此直接选择具体模型。"
   },
   {
     "key": "panels.modelSettings.usage.followDefaultLevel",
@@ -2548,6 +2570,14 @@
     "value": "数字必须大于或等于 {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "该任务触发每分钟最多接收 {limit} 个事件，请稍后再试。"
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "事件过大：免登录发送的事件不能超过 {limit} KB。"
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "当前仅支持动作和工作流两种触发目标"
   },
@@ -3109,7 +3139,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "文件大小超过 48 MB 限制"
+    "value": "文件大小超过 256 MB 限制"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -3262,5 +3292,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "查看原始技术细节"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "文档已下线，请先确认重新上线，再发布或上传新版本。"}
 ]

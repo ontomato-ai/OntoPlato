@@ -1,6 +1,6 @@
 # Independent execution runtime. Business helpers remain provider-owned skill resources.
-ARG NODE_RUNTIME_IMAGE=docker.io/library/node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
-ARG NODE_BUILDER_IMAGE=docker.io/library/node:24.21.0@sha256:64af3819f9275802414d7cdc38c27e9d82bd564dec4d4da87d008255d36c63b4
+ARG NODE_RUNTIME_IMAGE=docker.io/library/node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+ARG NODE_BUILDER_IMAGE=docker.io/library/node:24.24.0@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
 ARG PYTHON_RUNTIME_IMAGE=docker.io/library/python:3.10-slim-bookworm@sha256:2559be987fd64d61badbdafd303ea58a9ccab36d6c3c08bce219e762177d2eca
 FROM ${NODE_RUNTIME_IMAGE} AS node-runtime
 FROM ${NODE_BUILDER_IMAGE} AS sandbox-builder
@@ -17,14 +17,15 @@ RUN --mount=type=bind,source=tools/apt-install.sh,target=/tmp/apt-install.sh \
       bison flex libprotobuf-dev protobuf-compiler libnl-route-3-dev pkg-config \
  && PINNED_DOWNLOADS_DIR=/downloads /bin/sh /sandbox-policy/build-nsjail.sh
 
-FROM ${NODE_BUILDER_IMAGE} AS codex-builder
+FROM ${NODE_BUILDER_IMAGE} AS engine-binaries
 ARG TARGETARCH
 ARG GITHUB_DOWNLOAD_PROXIES=
-# Keep the repository layout that install.sh uses to find the download helper.
-COPY codex/ /codex-source/apps/agent-runtime/codex/
-COPY tools/github-download.sh /codex-source/scripts/github-download.sh
+COPY engine-installers/ /engine-installers/
+COPY tools/github-download.sh /tmp/tools/github-download.sh
+COPY tools/agent-runtime/engines.mjs /tmp/tools/agent-runtime/engines.mjs
 RUN --mount=type=bind,source=downloads,target=/downloads \
-    PINNED_DOWNLOADS_DIR=/downloads sh /codex-source/apps/agent-runtime/codex/install.sh "$TARGETARCH" /codex
+    PINNED_DOWNLOADS_DIR=/downloads GITHUB_DOWNLOAD_SCRIPT=/tmp/tools/github-download.sh \
+    node /tmp/tools/agent-runtime/engines.mjs install-binaries /engine-installers /engines/lib "$TARGETARCH"
 
 FROM ${NODE_RUNTIME_IMAGE} AS dependencies
 RUN npm install -g pnpm@9.15.9
@@ -45,32 +46,7 @@ COPY workspace/ /build/workspace/
 COPY inputs.json /inputs.json
 COPY tools/ /tmp/tools/
 RUN TARGETPLATFORM=${TARGETPLATFORM} node /tmp/tools/workbench/stage-app.mjs
-# The bundled PI CLI resolves its extension loader and image-resize worker
-# externally. They must be in the PI tree under /usr, visible inside nsjail.
-RUN <<'EOF'
-set -eu
-cd packages/agent-runtime
-mkdir -p /pi/node_modules/@earendil-works
-cp -LR node_modules/@earendil-works/pi-coding-agent /pi/node_modules/@earendil-works/
-node --input-type=module <<'NODE'
-import { cpSync, mkdirSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-
-const require = createRequire(import.meta.resolve("@earendil-works/pi-coding-agent"));
-for (const name of ["jiti", "@silvia-odwyer/photon-node"]) {
-  const source = dirname(require.resolve(name + "/package.json"));
-  const target = join("/pi/node_modules", name);
-  mkdirSync(dirname(target), { recursive: true });
-  cpSync(source, target, { recursive: true, dereference: true });
-}
-NODE
-cp src/adapters/pi/import.mjs src/adapters/pi/extension.mjs /pi/
-node /pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js --version | grep -Fx 1.4.0
-EOF
-RUN mkdir /codex-launcher \
- && cp packages/agent-runtime/src/adapters/codex/launch.mjs packages/agent-runtime/src/adapters/codex/config.toml \
-       packages/agent-runtime/src/adapters/codex/model-template.json /codex-launcher/
+RUN node /tmp/tools/agent-runtime/engines.mjs stage-payload /build/workspace /engines
 COPY LICENSE NOTICE /stage/licenses/
 FROM ${PYTHON_RUNTIME_IMAGE} AS python-runtime
 ARG PIP_INDEX_URL=https://pypi.org/simple
@@ -90,12 +66,11 @@ COPY --from=dependencies /tmp/npm-licenses.json /tmp/npm-licenses.json
 COPY tools/third_party_notices.py /tmp/third_party_notices.py
 # Scan the installed Python environment and mount the npm production closure whose paths the report contains.
 RUN --mount=type=bind,from=dependencies,source=/opt/runtime,target=/opt/runtime \
-    python /tmp/third_party_notices.py /runtime-notices.txt --python --npm /tmp/npm-licenses.json <<'EOF'
+    --mount=type=bind,from=payload,source=/engines/system-notices.txt,target=/tmp/engine-notices.txt \
+    { cat; cat /tmp/engine-notices.txt; } <<'EOF' | python /tmp/third_party_notices.py /runtime-notices.txt --python --npm /tmp/npm-licenses.json
 Node.js: /usr/local/share/node/LICENSE
 Python interpreter and standard library: /usr/local/lib/python3.10/LICENSE.txt
 Debian packages: /usr/share/doc/<package>/copyright
-PI CLI 1.4.0 (https://github.com/earendil-works/pi/releases/tag/v1.4.0): /app/licenses/pi-MIT.txt
-Codex CLI 0.171.0 (https://github.com/openai/codex/releases/tag/rust-v0.171.0): /app/licenses/codex-Apache-2.0.txt
 EOF
 RUN rm -rf /usr/local/lib/python3.10/site-packages/pip* /usr/local/lib/python3.10/site-packages/setuptools* /usr/local/lib/python3.10/site-packages/pkg_resources /usr/local/bin/pip* \
  && node --version && python -c "import requests, numpy, pandas, sympy, litellm, starlette, uvicorn" \
@@ -113,11 +88,7 @@ RUN --mount=type=bind,source=tools/apt-install.sh,target=/tmp/apt-install.sh \
 ENV NODE_ENV=production AGENT_RUNTIME_HOST=0.0.0.0 AGENT_RUNTIME_ROOT=/data LITELLM_LOCAL_MODEL_COST_MAP=true
 COPY --from=dependencies /opt/runtime/node_modules /opt/runtime/node_modules
 COPY LICENSE NOTICE /licenses/
-COPY --from=codex-builder /codex/ /usr/local/lib/ontomato-codex/
-COPY codex/LICENSE /app/licenses/codex-Apache-2.0.txt
-COPY codex/NOTICE /app/licenses/codex-NOTICE.txt
-COPY codex/sources.lock /app/licenses/codex-sources.lock
-LABEL io.ontomato.agent-runtime.codex="0.171.0"
+COPY --from=engine-binaries /engines/lib/ /usr/local/lib/
 COPY --from=python-runtime /runtime-notices.txt /app/licenses/THIRD_PARTY_NOTICES.txt
 COPY requirements-py310.txt /app/licenses/python-requirements.txt
 COPY --from=sandbox-builder /output/nsjail /usr/local/sbin/nsjail
@@ -131,11 +102,10 @@ RUN sha256sum /usr/local/sbin/nsjail /usr/bin/socat /usr/sbin/ip > /app/licenses
  && cp /usr/share/doc/socat/copyright /app/licenses/socat.txt \
  && cp /usr/share/doc/iproute2/copyright /app/licenses/iproute2.txt
 COPY --from=payload /stage/ /app/
-COPY --from=payload /pi/ /usr/local/lib/ontomato-pi/
-COPY --from=payload /codex-launcher/ /usr/local/lib/ontomato-codex/
-COPY --from=payload /stage/packages/agent-runtime/src/adapters/pi/UPSTREAM-LICENSE /app/licenses/pi-MIT.txt
+COPY --from=payload /engines/lib/ /usr/local/lib/
+COPY --from=payload /engines/licenses/ /app/licenses/
 COPY tools/workbench/runtime-layout.mjs /tmp/runtime-layout.mjs
-RUN node -e 'import("/tmp/runtime-layout.mjs").then(m => m.checkNoBrokenSymlinks("/app"))' && rm /tmp/runtime-layout.mjs && mkdir /data
+RUN node -e 'import("/tmp/runtime-layout.mjs").then(m => m.checkNoBrokenSymlinks("/app"))' && rm /tmp/runtime-layout.mjs && mkdir -p /data /usr/local/lib/ontoplato-engines
 LABEL org.opencontainers.image.source="https://github.com/ontomato-ai/OntoPlato" \
       org.opencontainers.image.licenses="LicenseRef-OntoPlato"
 WORKDIR /app/apps/agent-runtime

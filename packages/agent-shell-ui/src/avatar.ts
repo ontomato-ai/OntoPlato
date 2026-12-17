@@ -2,6 +2,7 @@ import type { Component } from "vue";
 import {
   Activity,
   BarChart3,
+  BookOpenCheck,
   Brain,
   Database,
   MessageSquare,
@@ -25,6 +26,7 @@ const lucideIconMap: Record<string, Component> = {
   Users,
   Settings,
   MessageSquare,
+  BookOpenCheck,
 };
 
 export const avatarIconOptions = Object.entries(lucideIconMap).map(([key, icon]) => ({

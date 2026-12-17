@@ -60,6 +60,7 @@ function applyPackage(dir, files, digest) {
   const staging = `${dir}.sync-${process.pid}`;
   fs.rmSync(staging, { recursive: true, force: true });
   for (const [file, bytes] of incoming) {
+    if (LOCAL_FILES.has(file)) continue;
     const target = path.resolve(staging, file);
     if (!target.startsWith(staging + path.sep)) throw new Error(`Refusing skill file outside the package: ${file}`);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -185,8 +186,11 @@ function loadApplicationYml({ cwd = process.cwd(), skillDir } = {}) {
   const candidates = [];
   if (cwd) candidates.push(path2.join(cwd, "application.yml"));
   if (skillDir) {
-    const skillCfg = path2.join(skillDir, "application.yml");
+    const resolvedSkillDir = path2.resolve(skillDir);
+    const skillCfg = path2.join(resolvedSkillDir, "application.yml");
     if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
+    const skillsRootCfg = path2.join(path2.dirname(resolvedSkillDir), "application.yml");
+    if (!candidates.includes(skillsRootCfg)) candidates.push(skillsRootCfg);
   }
   for (const file of candidates) {
     if (fs2.existsSync(file)) {
@@ -861,7 +865,8 @@ if (cmd === "login") {
   const runs = await praxisGet("/runs?limit=1", domainId);
   console.log(JSON.stringify({ ok: true, domainId, praxis: PRAXIS, runs: Array.isArray(runs) ? runs.length : void 0 }, null, 2));
 } else if (cmd === "subjects") {
-  console.log(JSON.stringify(await post("/workflow/subjects", {}), null, 2));
+  const res = await post("/platform/governance/members", {});
+  console.log(JSON.stringify(res?.members || [], null, 2));
 } else if (cmd === "business-config") {
   console.log(JSON.stringify(await get("/businessConfig/getConfig"), null, 2));
 } else if (cmd === "datasource-multi") {
@@ -978,12 +983,13 @@ if (cmd === "login") {
   console.log(JSON.stringify(result, null, 2));
 } else if (cmd === "verify") {
   const workflowId = requireArg(args, 0, "verify <workflowId>");
-  const [workflow, subjects, roles, publishedMetrics] = await Promise.all([
+  const [workflow, subjectsRes, roles, publishedMetrics] = await Promise.all([
     post("/workflow/query", { id: workflowId, status: "ACTIVE" }),
-    post("/workflow/subjects", {}),
+    post("/platform/governance/members", {}),
     post("/role/getRoleInfoPage", page),
     post("/metricView/queryList", { status: "PUBLISHED" })
   ]);
+  const subjects = subjectsRes?.members || [];
   const roleIdsByCode = /* @__PURE__ */ new Map();
   for (const role of rowsOf(roles)) {
     const code = String(role.roleName || "").toUpperCase();
@@ -1015,6 +1021,22 @@ if (cmd === "login") {
       checks.push({ check: `node ${id} capability`, ok: typeof node?.capability === "string" && node.capability.length > 0, value: node?.capability });
       checks.push({ check: `node ${id} performer`, ok: ["human", "service", "agent"].includes(node?.performer), value: node?.performer });
       checks.push({ check: `node ${id} completionPolicy`, ok: completion(node?.completionPolicy), value: node?.completionPolicy });
+      if (node?.timeout !== void 0) {
+        const afterSeconds = Number(node?.timeout?.afterSeconds);
+        checks.push({ check: `node ${id} timeout performer`, ok: node?.performer === "human", value: node?.performer });
+        checks.push({
+          check: `node ${id} timeout afterSeconds`,
+          ok: Number.isFinite(afterSeconds) && afterSeconds > 0 && afterSeconds <= 365 * 24 * 60 * 60,
+          value: node?.timeout?.afterSeconds
+        });
+        checks.push({ check: `node ${id} timeout wait conflict`, ok: !node?.wait, value: node?.wait || null });
+        const hasTimedOutTransition = transitions.some((transition) => String(transition?.from || "") === id && String(transition?.outcome || "") === "timed_out");
+        checks.push({
+          check: `node ${id} timed_out transition`,
+          ok: hasTimedOutTransition,
+          value: hasTimedOutTransition
+        });
+      }
       if (node?.performer === "human") {
         checks.push({ check: `node ${id} actor`, ok: Boolean(node?.actor), value: node?.actor || "missing" });
         checks.push({ check: `node ${id} executionIdentity`, ok: node?.executionIdentity === "actor", value: node?.executionIdentity });

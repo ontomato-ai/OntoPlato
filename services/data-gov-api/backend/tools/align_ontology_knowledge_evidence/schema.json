@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "required": ["project_id", "ontology_id"],
+  "properties": {
+    "project_id": {"type": "integer", "description": "项目 ID"},
+    "ontology_id": {"type": "integer", "description": "本体模型 ID"},
+    "auto_discover": {
+      "type": "boolean",
+      "default": true,
+      "description": "没有已有建模依据结论时，是否使用受控模型自动识别可靠关联。"
+    }
+  },
+  "additionalProperties": false
+}

@@ -7,6 +7,7 @@
  * and manage temporary workflows (DRAFT -> ACTIVE -> run -> deactivate/delete).
  */
 import fs from 'node:fs';
+import { executeStandaloneAction } from '../shared/action-execution.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -389,33 +390,8 @@ async function executeAction(actionId, param) {
     return { ok: true, dryRun: true };
   }
   await login();
-  const fd = new FormData();
-  fd.append('id', actionId);
-  fd.append('param', JSON.stringify(param || {}));
-  const r = await fetch(`${BASE}/action/execute`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: fd,
-  });
-  const text = await r.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    die(msg(`/action/execute 返回非 JSON（HTTP ${r.status}）`, `/action/execute returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
-  }
-  if (!r.ok || json.success !== true) {
-    return actionFailure(actionId, json.message || `HTTP ${r.status}`);
-  }
-  const data = json.data || {};
-  if (data.error) return actionFailure(actionId, data.error);
-  let result = data.result;
-  try {
-    result = JSON.parse(result);
-  } catch {
-    /* keep string */
-  }
-  return { ok: true, result };
+  const out = await executeStandaloneAction(BASE, authHeaders(), actionId, param);
+  return out.ok ? { ok: true, result: out.result } : actionFailure(actionId, out.message);
 }
 
 function rowsOf(data) {
@@ -551,7 +527,8 @@ if (cmd === 'login') {
 } else if (cmd === 'org-graph') {
   console.log(JSON.stringify(await post('/org-scope/graph', {}), null, 2));
 } else if (cmd === 'subjects') {
-  console.log(JSON.stringify(await post('/workflow/subjects', {}), null, 2));
+  const res = await post('/platform/governance/members', {});
+  console.log(JSON.stringify(res?.members || [], null, 2));
 } else if (cmd === 'roles') {
   const data = await post('/role/getRoleInfoPage', { pageNum: 1, pageSize: 200, cdt: '' });
   console.log(JSON.stringify(rowsOf(data).map((r) => ({ id: r.id, roleName: r.roleName, roleDesc: r.roleDesc })), null, 2));
@@ -644,7 +621,7 @@ if (cmd === 'login') {
   console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(runId)}/case/close`, {}), null, 2));
 } else if (cmd === 'start') {
   const workflowId = requireArg(args, 0, 'start <workflowId> [inputsJson] [--no-auto]');
-  const inputs = args[1] && !args[1].startsWith('--') ? JSON.parse(args[1]) : {};
+  const inputs = args[1] && !args[1].startsWith('--') ? readJsonArg(args[1]) : {};
   const requester = DRY ? CODE : (await me()).loginCode;
   const run = await praxis('POST', '/runs', { workflowId, requester, inputs, auto: !args.includes('--no-auto') });
   console.log(JSON.stringify(run, null, 2));
@@ -658,8 +635,8 @@ if (cmd === 'login') {
 } else if (cmd === 'tick') {
   console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(requireArg(args, 0, 'tick <runId>'))}/tick`, {}), null, 2));
 } else if (cmd === 'run') {
-  const actionId = requireArg(args, 0, 'run <actionId> <paramJson>');
-  const param = args[1] ? JSON.parse(args[1]) : {};
+  const actionId = requireArg(args, 0, 'run <actionId> <paramJson|@file>');
+  const param = args[1] ? readJsonArg(args[1]) : {};
   const out = await executeAction(actionId, param);
   console.log(JSON.stringify(out, null, 2));
   if (!out.ok) process.exit(2);
@@ -790,11 +767,11 @@ if (cmd === 'login') {
   my-actions                       当前主体可独立执行的已发布动作
   workflows [需求]                 在 ACTIVE Workflow 中匹配流程、步骤、Action 和角色，决定调用链
   action <actionId>                看动作完整参数（类型/枚举/返回）
-  find <需求> [className]          语义找动作，并标记我是否有权限
+  find <需求> [className]          按关键词和可选类名筛选当前可独立执行的动作
   dsl <json|@json>                 直接执行 DSL（用于读自己的数据/验证行权限）
 
 执行（两条路径）
-  run <actionId> <paramJson>       OntoPlato 拉式执行动作；前置条件判定是否轮到
+  run <actionId> <paramJson|@file>       OntoPlato 拉式执行动作；前置条件判定是否轮到
   inbox                            Praxis 我的待办（唯一待办来源，含流程名、节点名、发起人与 actsOn）
   item <runId> <workItemId>        读取 canonical WorkItem 与节点定义
   runs [status] / run-status <id>  账本列表 / 单个 Run
@@ -824,8 +801,8 @@ if (cmd === 'login') {
 注意：
 - OntoPlato 的“流转”是拉式的：run 只是显式执行一个动作，是否允许由动作自己的
   submissionCriteria 和角色授权决定。
-- Praxis 的 run 是账本：inbox 找 waiting 步，decide 让引擎以决定人身份执行审批动作。
-  同一件事不要既 run 又 decide，会重复执行。
+- inbox 只查待办。用户明确同意或驳回时，用 decide-item 办理对应的工作项。
+  不要再对同一步调用 run。
 - 临时 Workflow 不是平台原生概念，是“唯一命名的 DRAFT→ACTIVE→运行→停用/删除”生命周期。
   它需要当前账号有 workflow 保存/激活权限；没有就先用 ontoplato-workflow-admin。
 `, `OntoPlato Workflow Operator Client
@@ -850,11 +827,11 @@ Identity & Discovery
   my-actions                       Published Actions the current subject can execute standalone
   workflows [query]                Match ACTIVE workflows, steps, Actions, and roles
   action <actionId>                Inspect full Action parameters (types/enums/returns)
-  find <query> [className]         Search executable Actions and check permission
+  find <query> [className]         Filter standalone candidates by keyword and optional class
   dsl <json|@json>                 Execute DSL directly (read data / verify row permissions)
 
 Execution (Two Paths)
-  run <actionId> <paramJson>       OntoPlato pull-based Action execution (submissionCriteria + grants)
+  run <actionId> <paramJson|@file>       OntoPlato pull-based Action execution (submissionCriteria + grants)
   inbox                            Praxis inbox (single source of to-do items, with workflow/node names, requester, and actsOn)
   item <runId> <workItemId>        Read a canonical WorkItem and its node definition
   runs [status] / run-status <id>  Ledger run list / single Run detail
@@ -884,8 +861,8 @@ Temporary Workflows
 Notes:
 - OntoPlato flow progression is pull-based: run executes an Action explicitly; eligibility is
   enforced by submissionCriteria and role grants.
-- Praxis runs are ledger records: use inbox to find waiting steps and decide to let the engine
-  execute the approval Action. Do not call both run and decide for the same step.
+- Use inbox to list tasks. Use decide-item only for a requested approval or rejection.
+  Never also call run for the same step.
 - A temporary workflow uses a uniquely named DRAFT -> ACTIVE -> Run -> deactivate/delete lifecycle.
   It requires workflow save/activate permissions; otherwise configure them with ontoplato-workflow-admin.
 `));

@@ -22,17 +22,20 @@ export async function prepareRegisteredOperationRead(
   credentials: AssistantCredentials,
 ) {
   const { locale } = credentials;
-  const context = { owner: viewer, credentials, locale };
+  const effectiveCredentials = viewer.interactiveLogin !== undefined
+    ? { ...credentials, interactiveLogin: viewer.interactiveLogin }
+    : credentials;
+  const context = { owner: viewer, credentials: effectiveCredentials, locale };
   const descriptions = prepareOperationDescriptions(placement, inputs, locale);
   const actions = descriptions.flatMap(description => description.kind === "action" ? [description] : []);
   const actionRead = actions.length ? [actionDefinitionsRead(actions)] : [];
   const management = planManagementAvailability(descriptions.flatMap(description =>
     description.kind === "platform" ? [description.handler] : []));
   const platformDescriptions = await Promise.all(descriptions.map(async description => {
-    if (description.kind === "action") return undefined;
+    if (description.kind !== "platform") return undefined;
     const { name, target, handler, calls } = description;
     const planned = await planDescription(context, handler, calls,
-      inputSchema => describeServerOperation(handler, locale, placement.slot, target, inputSchema));
+      inputSchema => describeServerOperation(handler, locale, placement.slot, target, inputSchema, undefined, context));
     return { name, ...planned } satisfies PlannedDescription;
   }));
   return {
@@ -45,6 +48,10 @@ export async function prepareRegisteredOperationRead(
       const refusal = management.present(results.slice(actionRead.length, index));
       const entries = [];
       for (const [position, description] of descriptions.entries()) {
+        if (description.kind === "unmapped") {
+          entries.push([description.name, description.descriptor] as const);
+          continue;
+        }
         if (description.kind === "action") {
           const descriptor = actionEntries.get(description.name);
           if (descriptor) entries.push([description.name, descriptor] as const);

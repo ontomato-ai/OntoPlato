@@ -3,7 +3,6 @@ package io.ontomato.dataengine.service.agent;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import jakarta.annotation.PostConstruct;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,16 +30,15 @@ public class OntologyAgentModelSettings {
     jdbc.execute("ALTER TABLE ontology_agent_settings ALTER COLUMN model_reference_migrated SET DEFAULT true");
   }
 
+  public static final List<String> TASK_KINDS =
+      List.of("describe", "explain", "metric", "quality");
+
   public record Agent(String id, String kind, String name) {}
 
   public static List<Agent> availableAgents() {
-    var agents = new ArrayList<Agent>();
-    agents.add(new Agent(OntologyAgentStore.RETRIEVER, "retrieval", "Data retrieval"));
-    var modelTasks = new java.util.TreeSet<>(OntologyGenerationService.KINDS);
-    modelTasks.add("explain");
-    for (String kind : modelTasks)
-      agents.add(new Agent(OntologyGenerationService.agentId(kind), kind, "Generate " + kind));
-    return agents;
+    return TASK_KINDS.stream()
+        .map(kind -> new Agent(OntologyGenerationService.agentId(kind), kind, "Generate " + kind))
+        .toList();
   }
 
   public List<Agent> catalog() {
@@ -62,9 +60,8 @@ public class OntologyAgentModelSettings {
         "applicationId", null, "modelSelection", selection(domain, agent.id()));
   }
 
-  public JSONObject list(String domain, boolean retrieverVisible) {
+  public JSONObject list(String domain) {
     return JSONObject.of("agents", catalog().stream()
-        .filter(agent -> retrieverVisible || !OntologyAgentStore.RETRIEVER.equals(agent.id()))
         .map(agent -> view(domain, agent)).toList());
   }
 

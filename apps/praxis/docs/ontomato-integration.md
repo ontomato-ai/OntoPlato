@@ -239,22 +239,21 @@ Praxis 使用共享的 `ONTOPRAXIS_ADMIN_TOKEN` 调用 data-engine 的私有接�
 - 步骤的 `executor` 一律是 `requester`；
 - 步骤的 `input` 一律来自调用方 `body.inputs`，不是定义。
 
-### 5.4 读域内主体（谁在这个域、持有哪些角色）
+### 5.4 读域内主体（管理员目录与流程候选人）
 
-`POST /api/data-query/workflow/subjects`，body `{}`
+- 管理员目录：`POST /api/data-query/platform/governance/members`，body `{}`（需 `members.read` 管理权限）
 
 ```json
 {
-  "success": true,
-  "data": [
+  "members": [
     { "id": "u1", "loginCode": "rnd1", "displayName": "研发一号", "roleIds": ["r-1", "r-2"] }
   ]
 }
 ```
 
-- 产品侧：`MemberSubjectDirectory`，角色是 `UserPermissionSvc.getEffectiveRoleIds` 的**有效角色**（含组织/岗位继承）。
-- 没有主体目录的域：结果为空数组。
-- Praxis 的 `RoleDirectoryLoader` 缓存这份结果（默认 5 秒）。
+- 流程步骤候选人（按角色、指定主体或域内任意成员统一入口）：`POST /internal/praxis/step-candidates`（由 Praxis 服务身份调用，不借用办理人的 `members.read` 权限）。
+- 产品侧：`MemberSubjectDirectory`，角色是 `UserPermissionSvc.getEffectiveRoleIds` 的**有效角色**（含组织/岗位继承与隐式 `domain_member` 域全员角色）。
+- 没有主体目录的域：返回 `degraded: true` 与空候选列表。
 
 ### 5.5 读角色-能力授权（roleCode → roleId 的翻译表）
 
@@ -676,7 +675,7 @@ applyInputs(template, inputs):
 | 事项 | 归属 | 实现 |
 |---|---|---|
 | 指派动作（把步骤钉到某人） | Praxis 产品代码 | `assignment.ts` + `assigned_to` 列 |
-| 候选人解析（role → subjects） | Ontomato 治理数据 | `/workflow/subjects` + `/workflow/grants` |
+| 候选人解析（role / principal / any → subjects） | Ontomato 治理数据 | `/internal/praxis/step-candidates`（服务身份统一解析） |
 | 指派策略（负载最小/按从属/轮转） | **调用方 / Skill** | 不在产品里 |
 
 ### 9.1 表达式

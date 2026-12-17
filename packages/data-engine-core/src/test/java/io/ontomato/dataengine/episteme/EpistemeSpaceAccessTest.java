@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DslPermissionUtil;
+import io.ontomato.dataengine.service.QueryAccessService;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
@@ -12,6 +13,36 @@ import org.junit.jupiter.api.Test;
 
 class EpistemeSpaceAccessTest {
     private final EpistemeSpaceAccess access = new EpistemeSpaceAccess(null);
+
+    @Test void readOnlySpaceStillRejectsWritesFromAnIngestionRequester() {
+        var jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var scoped = org.mockito.Mockito.spy(new EpistemeSpaceAccess(jdbc));
+        var user = new QueryAccessService.GrantUser("reader", "domain");
+        org.mockito.Mockito.when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("SELECT space_id"),
+            org.mockito.ArgumentMatchers.<Object>any())).thenReturn(List.of(Map.of("space_id", "shared")));
+        org.mockito.Mockito.doReturn(JSONObject.of("id", "shared", "state", "active", "scope_type", "personal",
+            "owner_id", "owner", "access_json", JSONArray.of(JSONObject.of("kind", "user", "id", "reader", "role", "reader"))))
+            .when(scoped).space("domain", "shared");
+        var denied = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> scoped.requireDocumentWrite(user, "document"));
+        assertEquals(403, denied.getStatusCode().value());
+    }
+
+    @Test void explicitLegacySharingDoesNotRetainImplicitContribution() {
+        var space = JSONObject.of("state", "active", "owner_id", "owner", "access_json",
+            JSONArray.of(JSONObject.of("kind", "user", "id", "reader", "role", "reader")));
+        assertEquals(1, access.role("reader", space, Set.of(), Set.of()));
+        assertEquals(0, access.role("stranger", space, Set.of(), Set.of()));
+        assertEquals(3, access.role("owner", space, Set.of(), Set.of()));
+    }
+
+    @Test void organizationSharingIncludesChildrenOnlyWhenSelected() {
+        var grant = JSONObject.of("kind", "organization", "id", "parent", "role", "reader");
+        var space = JSONObject.of("state", "active", "owner_id", "owner", "scope_type", "personal", "access_json", JSONArray.of(grant));
+        assertEquals(0, access.role("child-member", space, Set.of("child"), Set.of("child", "parent")));
+        grant.put("include_descendants", true);
+        assertEquals(1, access.role("child-member", space, Set.of("child"), Set.of("child", "parent")));
+    }
 
     @Test void scenarioEvidenceRequiresSelectionAndCannotWidenPhysicalSpaces() {
         var scoped = org.mockito.Mockito.spy(new EpistemeSpaceAccess(null));

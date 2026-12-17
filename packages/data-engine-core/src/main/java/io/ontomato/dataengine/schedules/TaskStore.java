@@ -349,12 +349,12 @@ public class TaskStore {
     return db.update("UPDATE trigger_run SET status='running' WHERE id=? AND status='queued'", id) == 1;
   }
 
-  boolean cancel(UUID id, String reason) {
+  boolean cancel(UUID id) {
     return db.update("""
         UPDATE trigger_run
-           SET status='cancelled',error_code='cancelled',error_message=?,finished_at=now()
+           SET status='cancelled',error_code=NULL,error_message=NULL,finished_at=now()
          WHERE id=? AND status IN ('queued','running')
-        """, reason, id) == 1;
+        """, id) == 1;
   }
 
   record RunViews(String id, UUID active, UUID latestResult, JsonNode link, Run lastRun) {}
@@ -404,6 +404,13 @@ public class TaskStore {
         INSERT INTO trigger_run(id,task_id,definition_snapshot,trigger,scheduled_at) VALUES(?,?,?::jsonb,?,?) ON CONFLICT DO NOTHING
         """, id, task.id(), snapshot(task, executor, definition), trigger, timestamp(scheduledAt));
     return rows == 1 ? run(id) : null;
+  }
+
+  /** Runs this trigger admitted during the last minute, whatever became of them. */
+  public int admittedInLastMinute(String taskId) {
+    return db.queryForObject(
+        "SELECT count(*)::integer FROM trigger_run WHERE task_id=? AND started_at > now() - interval '1 minute'",
+        Integer.class, taskId);
   }
 
   public Run admitEvent(Trigger task, String executor, UUID id, String trigger,

@@ -8,14 +8,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
-import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import java.io.BufferedWriter;
 import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentMatchers;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
@@ -60,9 +62,44 @@ class LegacyAuthorizationUpgradeTest {
         verify(store).grantManagementOperation("d", "p", "skills.library.read");
         verify(authority).decide(subject, new Management("skills.library.read"));
         verify(entries).initializeDomainMemberDefaults("d");
-        verify(presets).initialize("d", List.of(OntologyAgentStore.RETRIEVER));
+        verify(entries, never()).recordCurrentBuiltinBaseline();
         verify(presets).initialize("d", workbenchPresets);
         verifyNoMoreInteractions(presets);
+    }
+
+    @Test
+    void recordsCurrentBuiltinBaselineInsideTransactionAfterVerificationSucceeds() throws Exception {
+        var transactions = immediateTransaction();
+        var store = mock(JdbcAuthorizationStore.class);
+        when(store.domainPolicy("d")).thenReturn(new PolicyRef("member", "member-policy", PolicyKind.OBJECT));
+        var authority = mock(AuthorizationService.class);
+        var subject = mock(SubjectContext.class);
+        when(authority.resolveSubject(new VerifiedIdentity("d", "u", CredentialLimit.UNRESTRICTED))).thenReturn(subject);
+        when(authority.resolveData(subject, new Data(List.of()))).thenReturn(new UserDataPermission());
+        when(authority.decide(subject, new Management("skills.library.read")))
+                .thenReturn(Decision.ALLOWED);
+        var presets = mock(PresetAgentPolicies.class);
+        var entries = mock(ApplicationEntryPolicies.class);
+        var reconfiguration = mock(SavePermissionReconfiguration.class);
+        when(reconfiguration.read(List.of("d"))).thenReturn(List.of());
+        var initializer = mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class);
+        var upgrade = new LegacyAuthorizationUpgrade(null, transactions, null, null, null, null, store,
+                authority, mock(AuthorizationPolicies.class), reconfiguration, presets, null, entries, initializer);
+        var target = new LegacyAuthorizationUpgrade.Target("MANAGEMENT", "skills.library.read", null, null, null);
+        var candidate = new LegacyAuthorizationUpgrade.Candidate("skill", target, List.of("p"), false, false,
+                Set.of("u"), Set.of("u"), Map.of("u", List.of("p")));
+        var person = new LegacyAuthorizationUpgrade.Person("u", true, false, false, List.of("r"), List.of());
+        var domain = new LegacyAuthorizationUpgrade.DomainPlan("d", "admin", List.of(), List.of(person), List.of(candidate), List.of());
+        var plan = new LegacyAuthorizationUpgrade.Plan(List.of(domain));
+        var text = new StringWriter();
+
+        try (var output = new BufferedWriter(text)) {
+            upgrade.run(plan, new ObjectMapper(), output);
+        }
+
+        var order = inOrder(authority, entries);
+        order.verify(authority).decide(subject, new Management("skills.library.read"));
+        order.verify(entries).recordCurrentBuiltinBaseline();
     }
 
     @Test
@@ -96,8 +133,27 @@ class LegacyAuthorizationUpgradeTest {
                     .findFirst().orElseThrow();
             assertEquals(6, settings.required("targets").size());
             assertTrue(java.util.stream.StreamSupport.stream(rules.spliterator(), false)
+                    .anyMatch(rule -> "settings/sandbox-egress".equals(rule.path("target").path("key").asText())));
+            assertTrue(java.util.stream.StreamSupport.stream(rules.spliterator(), false)
+                    .anyMatch(rule -> "operation:settings.egress.read".equals(rule.path("id").asText())));
+            assertTrue(java.util.stream.StreamSupport.stream(rules.spliterator(), false)
+                    .anyMatch(rule -> "operation:settings.egress.change".equals(rule.path("id").asText())));
+            assertTrue(java.util.stream.StreamSupport.stream(rules.spliterator(), false)
                     .noneMatch(rule -> rule.path("id").asText().startsWith("create:")));
         }
+    }
+
+    @Test
+    void writeContractExportsCatalogPresetAgentKinds(@TempDir Path tempDir) throws Exception {
+        var mapper = new ObjectMapper();
+        var output = tempDir.resolve("permission-contract.json");
+        LegacyAuthorizationUpgrade.writeContract(mapper, output);
+        var contract = mapper.readTree(Files.readString(output));
+        var kinds = java.util.stream.StreamSupport.stream(contract.required("presetAgentKinds").spliterator(), false)
+                .map(com.fasterxml.jackson.databind.JsonNode::asText)
+                .toList();
+        assertEquals(List.of("regular", "analysis", "knowledge-governance", "app-builder", "ops-diagnosis", "retrieval"),
+                kinds);
     }
 
     private static TransactionTemplate immediateTransaction() {

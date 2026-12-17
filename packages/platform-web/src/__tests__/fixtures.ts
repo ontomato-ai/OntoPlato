@@ -31,20 +31,22 @@ export function partitionOf(): readonly AppPartition[] {
   return [
     {
       id: "browser",
-      labelKey: "platform.objectBrowser",
+      label: "Object browser",
       icon: "objects",
       category: "business",
       prefix: "/browser",
+      openAddress: "/browser",
       sections: [
-        { key: "browser:pages", titleKey: "platform.objectBrowser", paths: ["/ontology/playground", "/browser/data"] },
+        { key: "browser:pages", titleKey: "nav.dataBrowser", paths: ["/ontology/playground", "/browser/data"] },
       ],
     },
     {
       id: "ontology",
-      labelKey: "platform.ontologyManager",
+      label: "Ontology manager",
       icon: "ontology",
       category: "build",
       prefix: "/ontology",
+      openAddress: "/ontology",
       sections: [
         { key: "ontology:model", titleKey: "nav.groupOntology", paths: ["/ontology/objects"] },
         { key: "ontology:knowledge", titleKey: "nav.groupKnowledge", paths: ["/ontology/knowledge"] },
@@ -76,6 +78,7 @@ export function readApplicationDeclarations(directory: string): BuiltinApplicati
     .map(file => builtinApplicationSchema.parse(JSON.parse(readFileSync(join(directory, file), "utf8"))));
 }
 
+const RAIL_ORDER = ["top", "shortcuts", "builders", "apps", "bottom"];
 export function catalogFixture(additional: BuiltinApplication[] = []) {
   return applicationCatalogSchema.parse([...builtinApplications(), ...additional]
     .map(({ declaration, ...app }) => {
@@ -88,7 +91,7 @@ export function catalogFixture(additional: BuiltinApplication[] = []) {
         ownerService: "data-engine",
         entryPaths: panelUses.map(use => use.path) };
     })
-    .sort((a,b) => ["top","apps","bottom"].indexOf(a.rail) - ["top","apps","bottom"].indexOf(b.rail) || a.sort-b.sort || a.id.localeCompare(b.id)));
+    .sort((a,b) => RAIL_ORDER.indexOf(a.rail) - RAIL_ORDER.indexOf(b.rail) || a.sort-b.sort || a.id.localeCompare(b.id)));
 }
 export function catalogPartitionFixture() { return catalogPartition(catalogFixture(), "en"); }
 

@@ -16,11 +16,10 @@ import {
 import { defaultAgentSchema } from "./default-agent";
 import { AGENT_DEFINITION } from "./platform-object-types";
 import { skillCatalogDiagnosticsSchema } from "./skills";
-export const assistantEngineSchema = z.enum(["pi", "codex"]);
 // What the agent can use attachments for is derived from its model when listed, never stored with its definition.
 export const assistantAgentDefinitionSchema = agentHostAgentSchema.omit({ workspaceBound: true, attachments: true }).extend({
   executionUserId: z.string().trim().min(1).nullable(),
-  engine: assistantEngineSchema.default("pi"),
+  engine: runtimeKeySchema.nullable().default(null),
   modelSelection: modelSelectionSchema,
   skills: z.array(runtimeSkillSelectionSchema),
   classNames: z.array(z.string().trim().min(1)).default([]),
@@ -83,14 +82,14 @@ export const assistantAgentInputSchema = assistantAgentDefinitionSchema
     publicationAccess: firstPublicationAccessSchema.optional(),
   });
 /** An omitted skills field preserves the definition's existing selection. */
-export const assistantAgentUpdateInputSchema = assistantAgentInputSchema.omit({ publicationAccess: true }).extend({ engine: assistantEngineSchema.optional() }).partial({ skills: true, knowledgeSpaceIds: true, starterPrompts: true });
+export const assistantAgentUpdateInputSchema = assistantAgentInputSchema.omit({ publicationAccess: true }).extend({ engine: runtimeKeySchema.nullable().optional() }).partial({ skills: true, knowledgeSpaceIds: true, starterPrompts: true });
 export type AssistantAgentUpdateInput = z.infer<typeof assistantAgentUpdateInputSchema>;
 
 /** The settings panel carries unedited MCP and avatar values, and leaves sorting to the native owner. */
 export const assistantAgentPanelValuesSchema = assistantAgentInputSchema.omit({ sortOrder: true }).extend({
   enabledMcpServiceIds: assistantAgentInputSchema.shape.enabledMcpServiceIds.removeDefault(),
 });
-export const assistantAgentPanelUpdateValuesSchema = assistantAgentPanelValuesSchema.omit({ publicationAccess: true }).extend({ engine: assistantEngineSchema.optional() }).partial({ skills: true, knowledgeSpaceIds: true, starterPrompts: true });
+export const assistantAgentPanelUpdateValuesSchema = assistantAgentPanelValuesSchema.omit({ publicationAccess: true }).extend({ engine: runtimeKeySchema.nullable().optional() }).partial({ skills: true, knowledgeSpaceIds: true, starterPrompts: true });
 const agentValidationTargetSchema = z.object({ objectType: z.literal(AGENT_DEFINITION) }).strict();
 export const assistantAgentValidationSchema = z.union([
   z.object({ target: agentValidationTargetSchema.extend({ id: z.string().uuid() }), form: assistantAgentUpdateInputSchema }).strict(),

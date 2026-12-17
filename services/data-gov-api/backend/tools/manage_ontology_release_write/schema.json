@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "create",
+        "refresh",
+        "prepare_preview",
+        "accept_identity_rebuild",
+        "analyze_identity_aliases",
+        "approve_identity_aliases",
+        "prepare_identity_rebuild_target",
+        "start_identity_rebuild_sync"
+      ],
+      "description": "暂存工作稿用 create，重新检查用 refresh，按需生成样例用 prepare_preview。身份策略用 accept_identity_rebuild、analyze_identity_aliases、approve_identity_aliases。已发布版本的首次隔离全量同步用 start_identity_rebuild_sync。"
+    },
+    "payload": {
+      "type": "object",
+      "description": "create 可传 ontology_id、version、description。prepare_preview 和 refresh 传 candidate_id。accept_identity_rebuild 传 ontology_id、expected_effect，以及预览时使用的可选 candidate_id。",
+      "additionalProperties": true,
+      "properties": {
+        "ontology_id": {
+          "type": "integer",
+          "description": "create：要创建候选的本体 ID；缺省用当前项目本体。"
+        },
+        "version": {
+          "type": "string",
+          "description": "create：版本号，如 v1.2；缺省由服务端计算。"
+        },
+        "description": {
+          "type": "string",
+          "description": "create：候选说明。"
+        },
+        "source_target_id": {"type": "integer", "minimum": 1, "description": "prepare_identity_rebuild_target 使用已有来源目标 ID，服务根据已发布版本确定独立目标空间。"},
+        "target_id": {"type": "integer", "minimum": 1, "description": "start_identity_rebuild_sync 使用同步范围预览中已核验的目标 ID。"},
+        "migration_id": {
+          "type": "integer", "minimum": 1,
+          "description": "approve_identity_aliases 使用已完成分析的迁移任务 ID。"
+        },
+        "expected_effect": {
+          "type": "string", "pattern": "^[a-f0-9]{64}$",
+          "description": "accept_identity_rebuild 使用 identity_rebuild_scope 返回的 effect。approve_identity_aliases 使用 identity_alias_review 返回的 effect。start_identity_rebuild_sync 使用 identity_rebuild_sync_scope 返回的 effect。用户通过会话确认卡授权。"
+        },
+        "candidate_id": {
+          "type": "integer",
+          "description": "prepare_preview / refresh：指定候选 ID。"
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MARKET_OPERATIONS } from "./market";
 import { sdkGenericPanelReadResultShapes } from "./panel-operations";
 import type { PanelReadResultShape } from "./panel-read-results";
 import {
@@ -136,6 +137,8 @@ export function isPlatformFormSaveOperation(operationId: string): boolean {
 
 /** Platform operation IDs whose server handler is a read operation targeting a form draft (`effect: "read"`, `target.source === "draft"`). */
 export const draftReadOperationIds: readonly string[] = [
+  MARKET_OPERATIONS.exportApplication,
+  MARKET_OPERATIONS.downloadBundle,
   TEST_METRIC_VIEW,
   TEST_EXECUTE_METRIC_VIEW,
   EXPLAIN_FUNCTION_DRAFT,

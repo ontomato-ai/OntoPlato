@@ -16,7 +16,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
 
@@ -209,11 +208,11 @@ public class VectorResourceController {
 
 	@GetMapping("/vectorResource/resource/{indexName}/{fileName}")
 	public ResponseEntity<Resource> download(@PathVariable String indexName, @PathVariable String fileName,
-			@RequestParam(value = "download", required = false) boolean download) {
-		File file = vectorResourceService.getFile(indexName, fileName);
-		Resource resource = file == null ? null : new FileSystemResource(file);
+			@RequestParam(value = "download", required = false) boolean download) throws Exception {
+		var stored = vectorResourceService.download(indexName, fileName);
+		Resource resource = stored == null ? null : new FileSystemResource(stored.file());
 		if (resource != null && resource.exists() && resource.isReadable()) {
-			String storedName = VectorResource.normalizeName(vectorResourceService.storedFileName(indexName, fileName));
+			String storedName = stored.name();
 			String downloadName = storedName == null ? fileName : storedName;
 			ContentDisposition disposition = (download ? ContentDisposition.attachment() : ContentDisposition.inline())
 					.filename(downloadName, StandardCharsets.UTF_8)

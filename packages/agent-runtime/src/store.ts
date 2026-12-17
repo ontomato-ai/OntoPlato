@@ -18,8 +18,8 @@ import type {
   RuntimeEventEnvelope,
 } from "@ontomato/contracts/agent-runtime-events";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import type { RuntimeMessage, RuntimeRunInput } from "@ontomato/contracts/agent-runtime-messages";
-import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
+import type { RuntimeMessage, RuntimeRunInput, RuntimeToolDisplay } from "@ontomato/contracts/agent-runtime-messages";
+import type { RuntimeJsonObject, RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
 import { RuntimeError, missing } from "./errors";
 import { answerMessageId } from "./answer";
 
@@ -231,6 +231,53 @@ export class RuntimeStore {
         CREATE INDEX IF NOT EXISTS artifact_references_session_idx ON ${this.table("artifact_references")}(host_id,domain_id,session_id);
         CREATE INDEX IF NOT EXISTS artifact_references_sha256_idx ON ${this.table("artifact_references")}(sha256);
       `);
+      await c.query(`
+        CREATE TABLE IF NOT EXISTS ${this.table("egress_policies")} (
+          domain_id text PRIMARY KEY,
+          policy jsonb NOT NULL,
+          updated_at timestamptz NOT NULL DEFAULT now()
+        );
+        CREATE TABLE IF NOT EXISTS ${this.table("egress_records")} (
+          id uuid PRIMARY KEY,
+          domain_id text NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          source_kind text NOT NULL,
+          host_id text NOT NULL,
+          session_id uuid,
+          run_id uuid,
+          actor_user_id text,
+          caller_kind text,
+          caller_id text,
+          caller_name text,
+          method text NOT NULL,
+          scheme text NOT NULL,
+          host text NOT NULL,
+          port int NOT NULL,
+          path text NOT NULL,
+          decision text NOT NULL,
+          decision_source text NOT NULL,
+          matched_rule text,
+          approver_user_id text,
+          status_code int,
+          duration_ms int NOT NULL,
+          error_code text
+        );
+        CREATE INDEX IF NOT EXISTS egress_records_domain_created_idx ON ${this.table("egress_records")}(domain_id,created_at DESC,id DESC);
+        CREATE INDEX IF NOT EXISTS egress_records_created_idx ON ${this.table("egress_records")}(created_at);
+        CREATE INDEX IF NOT EXISTS egress_records_domain_host_idx ON ${this.table("egress_records")}(domain_id,lower(host));
+        CREATE TABLE IF NOT EXISTS ${this.table("egress_pending_questions")} (
+          question_id uuid PRIMARY KEY,
+          host_id text NOT NULL,
+          domain_id text NOT NULL,
+          session_id uuid NOT NULL,
+          method text NOT NULL,
+          host text NOT NULL,
+          path text NOT NULL,
+          language text NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now()
+        );
+        CREATE INDEX IF NOT EXISTS egress_pending_questions_domain_idx ON ${this.table("egress_pending_questions")}(domain_id);
+      `);
       if (!versions.some(row => row.version === 4)) await this.backfillAnswers(c);
     });
     this.lease = await this.pool.connect();
@@ -247,6 +294,84 @@ export class RuntimeStore {
     this.lease.on("error", () => {
       runtimeLogger.error("Runtime ownership connection lost");
       process.exit(1);
+    });
+  }
+  /**
+   * Tool calls stored before they carried a display get it once, from their own session's engine. Each call is
+   * described once, from the record that carries its arguments (its assistant tool-call block, else its execution
+   * start), and that display is written to the call's block and to all its execution events, as live records have it.
+   */
+  async backfillToolDisplay(describe: (engine: string, name: string, args: RuntimeJsonObject) => RuntimeToolDisplay) {
+    await this.transaction(async (c) => {
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${this.schema}:migrations`]);
+      if ((await c.query(`SELECT 1 FROM ${this.table("schema_migrations")} WHERE version=8`)).rowCount) return;
+      type Stored = { role: string; content: { type: string; id: string; name: string; arguments: RuntimeJsonObject; display?: RuntimeToolDisplay }[] };
+      // One run, and one page of its rows, at a time: the stored history can be far larger than the runtime's heap.
+      const runs = (await c.query(
+        `SELECT r.host_id,r.domain_id,r.id,COALESCE(s.engine,$1) AS engine FROM ${this.table("runs")} r
+         JOIN ${this.table("sessions")} s ON s.host_id=r.host_id AND s.domain_id=r.domain_id AND s.id=r.session_id
+         WHERE EXISTS (SELECT 1 FROM ${this.table("messages")} m WHERE m.host_id=r.host_id AND m.domain_id=r.domain_id
+           AND m.run_id=r.id AND m.message->>'role'='assistant' AND m.message::text LIKE '%"toolCall"%')
+         OR EXISTS (SELECT 1 FROM ${this.table("events")} e WHERE e.host_id=r.host_id AND e.domain_id=r.domain_id
+           AND e.run_id=r.id AND e.envelope->'event'->>'type'='tool_execution_start')`,
+        [defaultEngineId],
+      )).rows as { host_id: string; domain_id: string; id: string; engine: string }[];
+      const pageSize = 200;
+      for (const run of runs) {
+        const key = [run.host_id, run.domain_id, run.id];
+        const displays = new Map<string, RuntimeToolDisplay>();
+        const decide = (id: string, name: string, args: RuntimeJsonObject) => {
+          if (!displays.has(id)) displays.set(id, describe(run.engine, name, args));
+          return displays.get(id)!;
+        };
+        const blocks = (message: Stored) => {
+          if (message.role !== "assistant") return;
+          for (const block of message.content)
+            if (block.type === "toolCall") block.display = decide(block.id, block.name, block.arguments);
+        };
+        for (let after = -1; ;) {
+          const page = (await c.query(
+            `SELECT id,seq,message FROM ${this.table("messages")} WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND seq>$4
+               AND message->>'role'='assistant' AND message::text LIKE '%"toolCall"%' ORDER BY seq LIMIT ${pageSize}`,
+            [...key, after],
+          )).rows;
+          for (const row of page) {
+            blocks(row.message);
+            await c.query(`UPDATE ${this.table("messages")} SET message=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
+              [run.host_id, run.domain_id, row.id, row.message]);
+          }
+          if (page.length < pageSize) break;
+          after = Number(page.at(-1)!.seq);
+        }
+        for (let after = -1; ;) {
+          const page = (await c.query(
+            `SELECT seq,envelope FROM ${this.table("events")} WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND seq>$4
+               AND (envelope->'event'->>'type' IN ('tool_execution_start','tool_execution_update','tool_execution_end')
+                 OR (envelope->'event'->>'type' IN ('message_start','message_end','turn_end','agent_end')
+                   AND envelope::text LIKE '%"toolCall"%'))
+             ORDER BY seq LIMIT ${pageSize}`,
+            [...key, after],
+          )).rows;
+          for (const row of page) {
+            const event = row.envelope.event;
+            switch (event.type) {
+              case "message_start": case "message_end": case "turn_end": blocks(event.message); break;
+              case "agent_end": for (const message of event.messages) blocks(message); break;
+              case "tool_execution_start": case "tool_execution_update":
+                event.display = decide(event.toolCallId, event.toolName, event.args);
+                break;
+              case "tool_execution_end":
+                event.display = displays.get(event.toolCallId)!;
+                break;
+            }
+            await c.query(`UPDATE ${this.table("events")} SET envelope=$5 WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND seq=$4`,
+              [...key, row.seq, row.envelope]);
+          }
+          if (page.length < pageSize) break;
+          after = Number(page.at(-1)!.seq);
+        }
+      }
+      await c.query(`INSERT INTO ${this.table("schema_migrations")} VALUES (8)`);
     });
   }
   /** Runs stored before answer identities get theirs from the same rule, in the run and in its agent_end event. */
@@ -1164,7 +1289,7 @@ export class RuntimeStore {
       const { toolCallId, toolName } = event;
       const result = event.type === "tool_execution_end" ? event : {
         type: "tool_execution_end" as const,
-        toolCallId, toolName, isError: true, outcome: "unknown" as const,
+        toolCallId, toolName, display: event.display, isError: true, outcome: "unknown" as const,
         result: { content: [{ type: "text" as const, text: unknownToolMessage }], details: { artifactIds: [] } },
       };
       if (event.type === "tool_execution_start") await append(result);

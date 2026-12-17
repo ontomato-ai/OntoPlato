@@ -12,6 +12,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore;
+import io.ontomato.dataengine.productstorage.RailDefaults;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
@@ -24,6 +26,8 @@ import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.service.FunctionService;
 import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.agent.AgentHttpException;
+import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
@@ -48,9 +52,11 @@ import io.ontomato.dataengine.dao.KnowledgeEntity;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.ComponentReferences;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.MetricViewService.DomainConfigBinding;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
+import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
@@ -67,6 +73,7 @@ import java.util.LinkedHashMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -77,7 +84,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class DomainConfigImportService {
     private static final String EXTERNAL_REFERENCE =
             "Target Actions or Functions are referenced by platform schedules outside the package. Resolve those task references before replacing configuration.";
-    private static final Set<Kind> JAVA_KINDS = Set.of(Kind.ENTRY, Kind.APPLICATION, Kind.WORKFLOW, Kind.TRIGGER, Kind.AGENT);
+    private static final Set<Kind> JAVA_KINDS = Set.of(Kind.ENTRY, Kind.APPLICATION, Kind.WORKFLOW, Kind.TRIGGER);
     private static final Set<Kind> PRODUCT_STORAGE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT, Kind.SKILL);
 
     private static final List<DomainDataTable> TABLES = DomainDataTable.CONFIG_PACKAGE_TABLES;
@@ -144,6 +151,8 @@ public class DomainConfigImportService {
                     Function.OPERATION_PRODUCT,
                     Function.OPERATION_PRODUCT,
                     Function.ORIGIN_SYSTEM);
+    private static final String BUILTIN_APPLICATIONS =
+            "SELECT id FROM sys_application WHERE domain_id IS NULL AND kind IN ('native', 'link')";
     private static final String REASON_NON_MIGRATED_OBJECT_TYPE = "non_migrated_object_type";
     private static final String REASON_RETAINED_ASSET = "retained_asset";
     private static final String REASON_UNPUBLISHED_METRIC = "unpublished_metric";
@@ -227,6 +236,9 @@ public class DomainConfigImportService {
             )
             SELECT jsonb_build_object(
                 'removedGrants', (SELECT count(*) FROM removed),
+                'removedGrantKeys', (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                    'policyId', value->>'policy_id', 'targetKind', value->>'target_kind', 'targetId', value->>'target_key',
+                    'verb', value->>'verb')), '[]'::jsonb) FROM removed),
                 'removedWorkflowGrants', (SELECT count(*) FROM removed r WHERE (r.value->>'target_kind', r.value->>'target_key') IN
                     (SELECT target_kind, target_key FROM excluded_targets WHERE metric_id IS NOT NULL)),
                 'removedProductGrants', (SELECT count(*) FROM removed r WHERE (r.value->>'target_kind', r.value->>'target_key') IN
@@ -247,6 +259,11 @@ public class DomainConfigImportService {
                         + String.join(", ", table.keys()) + "), '[]'::jsonb) FROM release_object_grants t WHERE t.excluded_reason IS NULL)";
             }
             String row = switch (table) {
+                case DOMAIN_RAIL_DEFAULT -> release ? """
+                        to_jsonb(t) || jsonb_build_object('builtin_applications', (SELECT coalesce(jsonb_agg(id ORDER BY id), '[]'::jsonb)
+                            FROM (%s) builtins WHERE EXISTS (SELECT FROM jsonb_array_elements(t.items) item
+                                WHERE item ->> 'kind' = 'application' AND item ->> 'id' = builtins.id)))
+                        """.formatted(BUILTIN_APPLICATIONS) : "to_jsonb(t)";
                 case OBJECT_POLICY_GRANT -> "CASE WHEN " + RETAINED
                         + " THEN to_jsonb(t) || '{\"retained_asset_target\":true}'::jsonb ELSE to_jsonb(t) END";
                 default -> "to_jsonb(t)";
@@ -285,13 +302,18 @@ public class DomainConfigImportService {
     private final PostPermissionSvc permissions;
     private final GovernedProductStorageService products;
     private final EpistemeStartupReconciler episteme;
+    private final AgentRuntimeClient runtime;
+    private final MarketInstallationStore installations;
+    @Autowired
+    private RailDefaults railDefaults;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public DomainConfigImportService(JdbcTemplate jdbc, TransactionTemplate transactions, ObjectMapper json, UserSvc users,
             FunctionService functions, MetricViewService metrics, VectorRebuildService vectors,
             OntologyScheduleReferences schedules, AuthorizationPolicyGovernanceController registrations,
             AuthorizationPolicies policies, AdminService admin, ActionService actions, KnowledgeService knowledge,
             OrganizationSvc organizations, PostSvc posts, RoleSvc roles, PostPermissionSvc permissions,
-            GovernedProductStorageService products, EpistemeStartupReconciler episteme) {
+            GovernedProductStorageService products, EpistemeStartupReconciler episteme, AgentRuntimeClient runtime, MarketInstallationStore installations) {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.json = json;
@@ -311,6 +333,8 @@ public class DomainConfigImportService {
         this.permissions = permissions;
         this.products = products;
         this.episteme = episteme;
+        this.runtime = runtime;
+        this.installations = installations;
     }
 
     public record ImportRequest(String targetDomainId, JsonNode bundle, JsonNode expectedTables) {}
@@ -318,11 +342,18 @@ public class DomainConfigImportService {
     public record IdMapping(String from, String to) {}
     public record SkippedGrant(String table, int row, String policyId, Kind targetKind, String targetKey, Verb verb, JsonNode scope) {}
     private record GrantDiff(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
-            long preservedGrants, long restoredGrants, List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions) {}
+            long preservedGrants, long restoredGrants, List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions,
+            List<MarketInstallationStore.Grant> removedGrantKeys) {}
     public record GrantImpact(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
             List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions,
             long preservedGrants, long restoredGrants, List<SkippedGrant> skippedGrants) {}
-    public record ImportResult(Map<String, Integer> counts, Map<String, List<IdMapping>> idMap, GrantImpact authorizationChanges) {}
+    public record SkippedRailDefault(String kind, String id, String reason) {}
+    public record MarketInputImpact(String key, String targetId, String mappedTargetId, List<String> usePoints) {}
+    public record MarketImpact(java.util.UUID instanceId, String id, List<MarketInputImpact> inputsToConfirm,
+            List<MarketInstallationStore.Grant> grantsToRestore) {}
+    public record ImportResult(Map<String, Integer> counts, Map<String, List<IdMapping>> idMap,
+            GrantImpact authorizationChanges, List<SkippedRailDefault> skippedRailDefaults,
+            List<MarketImpact> marketInstallations) {}
 
     public JsonNode snapshot(String domain, String kind) throws JsonProcessingException {
         return snapshot(domain, kind, Locale.SIMPLIFIED_CHINESE);
@@ -356,6 +387,30 @@ public class DomainConfigImportService {
         if (release && hasVectorRows(result.path("tables"))
                 && vectors.status(domain).getState() != VectorRebuildStatus.State.READY)
             throw invalid("Source vectors are not ready; finish the vector rebuild before exporting a release");
+        if (runtime != null && result instanceof ObjectNode root) {
+            try {
+                JSONObject snapshot = runtime.json(domain, "domain-config-export", "/v1/egress/policy", "GET", null, null);
+                JSONObject domainPolicy = snapshot.getJSONObject("domain");
+                if (domainPolicy != null) {
+                    root.set("sandboxEgressPolicy", json.readTree(domainPolicy.toJSONString()));
+                }
+            } catch (Exception error) {
+                throw new ServiceException("Failed to export domain sandbox egress policy", error);
+            }
+        }
+        if (release) {
+            for (var row : result.path("tables").path(DOMAIN_RAIL_DEFAULT.key())) {
+                var refs = RailDefaults.parseItems(row.path("items"));
+                var agents = ((ObjectNode) row).putObject("preset_agents");
+                var agentIds = refs.stream().filter(item -> RailDefaults.AGENT.equals(item.kind()))
+                        .map(RailDefaults.Item::id).collect(Collectors.toSet());
+                if (!agentIds.isEmpty()) {
+                    railDefaults.presetKinds(domain).forEach((id, preset) -> {
+                        if (agentIds.contains(id)) agents.put(id, preset);
+                    });
+                }
+            }
+        }
         enrichExcludedReasons(result, release, locale);
         return result;
     }
@@ -462,6 +517,24 @@ public class DomainConfigImportService {
         }
         if (hasVectorRows(request.bundle().path("tables")) && request.bundle().get("embedding") == null)
             throw invalid("Source and target Embedding URL, model and dimensions differ. Align them before importing.");
+        if (bundle.sandboxEgressPolicy() != null && runtime != null) {
+            try {
+                runtime.json(
+                        domain,
+                        "domain-config-validate",
+                        "/v1/egress/policy/validate",
+                        "POST",
+                        JSON.parseObject(bundle.sandboxEgressPolicy().toString()),
+                        null);
+            } catch (AgentHttpException error) {
+                if (error.status() == 400) {
+                    throw invalid("sandboxEgressPolicy: " + error.getMessage());
+                }
+                throw new ServiceException("Failed to validate sandbox egress policy", error);
+            } catch (Exception error) {
+                throw new ServiceException("Failed to validate sandbox egress policy", error);
+            }
+        }
         return new Prepared(bundle, grants);
     }
 
@@ -571,7 +644,6 @@ public class DomainConfigImportService {
 
     void requireExternalTargets(String domain, Map<RegistrationTarget, Row> external) {
         var javaTargets = external.keySet().stream().filter(target -> JAVA_KINDS.contains(target.kind()))
-                .filter(target -> target.kind() != Kind.AGENT || OntologyAgentStore.RETRIEVER.equals(target.key()))
                 .filter(target -> !isObjectDetailEntry(target))
                 .toList();
         Map<RegistrationTarget, Integer> matches = new HashMap<>();
@@ -580,7 +652,6 @@ public class DomainConfigImportService {
                     .forEach(target -> matches.merge(target, 1, Integer::sum));
         }
         external.keySet().stream().filter(target -> PRODUCT_STORAGE_KINDS.contains(target.kind()))
-                .filter(target -> target.kind() != Kind.AGENT || !OntologyAgentStore.RETRIEVER.equals(target.key()))
                 .filter(target -> products.registered(domain, ProductStorageTypes.Kind.valueOf(target.kind().name()), target.key()))
                 .forEach(target -> matches.put(target, 1));
         external.keySet().stream().filter(DomainConfigImportService::isObjectDetailEntry)
@@ -604,16 +675,48 @@ public class DomainConfigImportService {
 
     public ImportResult replace(ImportRequest request, User actor, Locale locale) {
         var prepared = validate(request, actor, locale);
-        ImportResult result = transactions.execute(status -> apply(prepared, request, actor, locale, false));
+        String domain = actor.getDomainId();
+        com.alibaba.fastjson2.JSONObject previousEgress = null;
+        if (prepared.bundle().sandboxEgressPolicy() != null && runtime != null) {
+            try {
+                com.alibaba.fastjson2.JSONObject current = runtime.json(
+                        domain, "domain-config-import", "/v1/egress/policy", "GET", null, null);
+                previousEgress = current == null ? null : current.getJSONObject("domain");
+            } catch (Exception error) {
+                throw new ServiceException("Failed to read current domain sandbox egress policy before restore", error);
+            }
+        }
+        boolean[] egressWritten = {false};
+        ImportResult result;
+        try {
+            result = transactions.execute(status -> apply(prepared, request, actor, locale, false, egressWritten));
+        } catch (RuntimeException error) {
+            if (egressWritten[0] && previousEgress != null && runtime != null) {
+                try {
+                    runtime.json(domain, "domain-config-import-rollback", "/v1/egress/policy", "PUT", previousEgress, null);
+                } catch (Exception ignored) {
+                    // Best-effort compensation when database commit fails after runtime policy write.
+                }
+            }
+            throw error;
+        }
         SaTokenSession.invalidateAuthorizationCache();
         return result;
     }
 
     private ImportResult apply(Prepared prepared, ImportRequest request, User actor, Locale locale, boolean dryRun) {
+        return apply(prepared, request, actor, locale, dryRun, null);
+    }
+
+    private ImportResult apply(
+            Prepared prepared, ImportRequest request, User actor, Locale locale, boolean dryRun, boolean[] egressWritten) {
         var bundle = prepared.bundle();
         String domain = actor.getDomainId();
         if (!dryRun && episteme != null) {
             episteme.acquireReconciliationLock();
+        }
+        if (!dryRun) {
+            jdbc.execute("SELECT pg_advisory_xact_lock(" + ApplicationEntryPolicies.PLATFORM_COMPONENT_LOCK_KEY + ")");
         }
         String lockMode = dryRun ? "ROW EXCLUSIVE" : "SHARE ROW EXCLUSIVE";
         jdbc.execute("LOCK TABLE " + TABLES.stream().map(DomainDataTable::sql).collect(Collectors.joining(", "))
@@ -625,13 +728,26 @@ public class DomainConfigImportService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "TARGET_CHANGED");
         requireTargetVectors(request.bundle(), domain);
         requireNoScheduleReferences(request.expectedTables());
+        if (!dryRun) {
+            for (var item : prepared.grants()) {
+                var target = item.grant().target();
+                if (target.kind() == Kind.COMPONENT
+                        && ComponentReferences.isPlatformComponent(target.id())
+                        && !products.registered(domain, ProductStorageTypes.Kind.COMPONENT, target.id())) {
+                    throw item.row().invalid("no owner registration for " + target.kind() + ", key " + target.id());
+                }
+            }
+        }
 
         String previousGrants = dryRun ? null : jdbc.queryForObject(OBJECT_ROWS, String.class, domain);
         var ids = mapIds(bundle, domain);
+        var installed = dryRun ? List.<MarketInstallationStore.Installation>of() : installations.list(domain);
+        var before = marketInputSnapshots(domain, installed);
         var memberIds = restoreMembers(bundle, actor);
         remapRows(bundle, domain, ids, memberIds);
         deleteReplacedRows(bundle, domain);
         var counts = restoreRows(bundle, domain, ids, memberIds, locale);
+        var skippedRailDefaults = restoreRailDefaults(bundle, domain, counts);
         EpistemeStartupReconciler.ReconcileStep epistemeStep =
                 !dryRun && episteme != null ? episteme.reconcileSchemaAndActionsIfInstalled(domain) : null;
         List<SkippedGrant> skipped = restoreGrants(prepared.grants(), domain, ids, bundle);
@@ -650,7 +766,23 @@ public class DomainConfigImportService {
         Map<String, List<IdMapping>> report = new LinkedHashMap<>();
         ids.forEach((table, pairs) -> report.put(table.key(), pairs.entrySet().stream()
                 .map(entry -> new IdMapping(entry.getKey(), entry.getValue())).toList()));
-        return new ImportResult(counts, report, impact);
+        if (bundle.sandboxEgressPolicy() != null && runtime != null) {
+            try {
+                runtime.json(
+                        domain,
+                        "domain-config-import",
+                        "/v1/egress/policy",
+                        "PUT",
+                        JSON.parseObject(bundle.sandboxEgressPolicy().toString()),
+                        null);
+                if (egressWritten != null) egressWritten[0] = true;
+            } catch (Exception error) {
+                throw new ServiceException("Failed to restore domain sandbox egress policy", error);
+            }
+        }
+        var market = marketImpact(installed, before, marketInputSnapshots(domain, installed), ids,
+                Set.copyOf(diff.removedGrantKeys()));
+        return new ImportResult(counts, report, impact, skippedRailDefaults, market);
     }
 
     private void requireNoScheduleReferences(JsonNode snapshot) {
@@ -661,10 +793,80 @@ public class DomainConfigImportService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, EXTERNAL_REFERENCE);
     }
 
+    private Map<java.util.UUID, Map<String, JsonNode>> marketInputSnapshots(String domain,
+            List<MarketInstallationStore.Installation> installed) {
+        var snapshots = new HashMap<java.util.UUID, Map<String, JsonNode>>();
+        JsonNode schema = null;
+        for (var installation : installed) {
+            var values = new HashMap<String, JsonNode>();
+            for (var entry : installation.facts().inputs().entrySet()) {
+                var input = entry.getValue();
+                if (!domain.equals(input.path("scope").path("domainId").asText())) continue;
+                String type = input.path("inputType").asText();
+                String id = input.path("id").asText();
+                var table = marketInputTable(type);
+                if (table != null) {
+                    var rows = jdbc.queryForList("SELECT to_jsonb(t)::text FROM " + table.sql()
+                            + " t WHERE domain_id = ? AND id = ?", String.class, domain, id);
+                    values.put(entry.getKey(), rows.isEmpty() ? null : json.valueToTree(JSON.parseObject(rows.getFirst())));
+                } else if (type.equals("OBJECT_TYPE") || type.equals("FIELD")) {
+                    if (schema == null) schema = json.valueToTree(admin.getJSONRule(domain));
+                    var objectType = type.equals("FIELD") ? input.path("objectType").asText() : id;
+                    JsonNode value = null;
+                    for (var definition : schema.path("classDef")) {
+                        if (!objectType.equals(definition.path("className").asText())) continue;
+                        if (type.equals("OBJECT_TYPE")) value = definition;
+                        else for (var field : definition.path("attrs")) {
+                            if (id.equals(field.path("name").asText())) value = field;
+                        }
+                        break;
+                    }
+                    values.put(entry.getKey(), value);
+                }
+            }
+            snapshots.put(installation.instanceId(), values);
+        }
+        return snapshots;
+    }
+
+    private static DomainDataTable marketInputTable(String type) {
+        return switch (type) {
+            case "ACTION" -> ACTION;
+            case "METRIC" -> METRIC_VIEW;
+            case "READ_FUNCTION", "WRITE_FUNCTION" -> FUNCTION;
+            default -> null;
+        };
+    }
+
+    private List<MarketImpact> marketImpact(List<MarketInstallationStore.Installation> installed,
+            Map<java.util.UUID, Map<String, JsonNode>> before, Map<java.util.UUID, Map<String, JsonNode>> after,
+            Map<DomainDataTable, Map<String, String>> ids, Set<MarketInstallationStore.Grant> removedGrants) {
+        var impacts = new ArrayList<MarketImpact>();
+        for (var record : installed) {
+            var inputs = new ArrayList<MarketInputImpact>();
+            for (var entry : before.get(record.instanceId()).entrySet()) {
+                String key = entry.getKey();
+                var input = record.facts().inputs().get(key);
+                String target = input.path("id").asText();
+                var table = marketInputTable(input.path("inputType").asText());
+                String mapped = table == null ? null : ids.getOrDefault(table, Map.of()).get(target);
+                if (!Objects.equals(entry.getValue(), after.get(record.instanceId()).get(key))
+                        || mapped != null && !target.equals(mapped)) {
+                    var points = new ArrayList<String>();
+                    input.path("usePoints").forEach(point -> points.add(point.asText()));
+                    inputs.add(new MarketInputImpact(key, target, mapped, points));
+                }
+            }
+            var grants = record.facts().grants().stream().filter(removedGrants::contains).toList();
+            if (!inputs.isEmpty() || !grants.isEmpty()) impacts.add(new MarketImpact(record.instanceId(), record.facts().id(), inputs, grants));
+        }
+        return impacts;
+    }
+
     private Map<DomainDataTable, Map<String, String>> mapIds(DomainConfigPackage bundle, String domain) {
         Map<DomainDataTable, Map<String, String>> ids = new EnumMap<>(DomainDataTable.class);
         bundle.tables().forEach((table, rows) -> {
-            if (table.keys().size() != 1) return;
+            if (table == DOMAIN_RAIL_DEFAULT || table.keys().size() != 1) return;
             Map<String, String> mapping = new LinkedHashMap<>();
             for (Row row : rows) {
                 String id = row.text(table.id());
@@ -731,8 +933,10 @@ public class DomainConfigImportService {
     }
 
     private void deleteReplacedRows(DomainConfigPackage bundle, String domain) {
-        for (DomainDataTable table : DELETES)
-            jdbc.update(SCOPE + "DELETE FROM " + table.sql() + " WHERE " + table.packageWhere(), domain);
+        for (DomainDataTable table : DELETES) {
+            if (bundle.tables().containsKey(table))
+                jdbc.update(SCOPE + "DELETE FROM " + table.sql() + " WHERE " + table.packageWhere(), domain);
+        }
 
         for (DomainDataTable table : List.of(SYS_ROLE, SYS_POST)) {
             var ids = bundle.tables().get(table).stream().map(row -> row.text("id")).toArray();
@@ -748,6 +952,29 @@ public class DomainConfigImportService {
             if (Objects.equals(type, PolicyTypes.OBJECT)) policies.restoreObjectGrants(domain, policy, List.of());
             if (Objects.equals(type, PolicyTypes.MANAGEMENT)) policies.restoreManagementOperations(domain, policy, List.of());
         }
+    }
+
+    private List<SkippedRailDefault> restoreRailDefaults(DomainConfigPackage bundle, String domain,
+            Map<String, Integer> counts) {
+        if (!bundle.tables().containsKey(DOMAIN_RAIL_DEFAULT)) return List.of();
+        var skipped = new ArrayList<SkippedRailDefault>();
+        saveRows(DOMAIN_RAIL_DEFAULT, bundle.tables(), counts, row -> {
+            List<RailDefaults.Item> items = row.payload("items");
+            if (bundle.sourceDomain().equals(domain)) {
+                railDefaults.save(domain, items);
+                return;
+            }
+            var sourceApps = row.node("builtin_applications").valueStream().map(JsonNode::textValue).collect(Collectors.toSet());
+            var targetApps = sourceApps.isEmpty() ? Set.<String>of() : Set.copyOf(jdbc.queryForList(BUILTIN_APPLICATIONS, String.class));
+            var sourcePresets = new LinkedHashMap<String, String>();
+            row.node("preset_agents").properties().forEach(entry -> sourcePresets.put(entry.getKey(), entry.getValue().textValue()));
+            var targetPresets = sourcePresets.isEmpty() ? Map.<String, String>of() : railDefaults.presetIds(domain);
+            var release = RailDefaults.release(items, sourceApps, sourcePresets, targetApps, targetPresets);
+            release.skipped().forEach(item -> skipped.add(new SkippedRailDefault(item.item().kind(), item.item().id(),
+                    item.builtin() ? "missing_target" : REASON_NON_MIGRATED_OBJECT_TYPE)));
+            railDefaults.save(domain, release.items());
+        });
+        return List.copyOf(skipped);
     }
 
     private Map<String, Integer> restoreRows(DomainConfigPackage bundle, String domain, Map<DomainDataTable, Map<String, String>> ids,

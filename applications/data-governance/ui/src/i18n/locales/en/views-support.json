@@ -1,0 +1,20 @@
+{
+  "版本更新日志": "Version changelog",
+  "帮助文档": "Help documentation",
+  "从左侧目录选择文档查看": "Select a document from the left directory to view",
+  "发布于 {0}": "Published on {0}",
+  "加载帮助文档目录失败": "Failed to load the help documentation directory",
+  "加载文档内容失败": "Failed to load document content",
+  "收起文档目录": "Collapse document list",
+  "收起章节目录": "Collapse table of contents",
+  "无章节": "No sections",
+  "暂无帮助文档": "No help documentation",
+  "展开文档目录": "Expand document list",
+  "展开章节目录": "Expand table of contents",
+  "文档目录": "Document list",
+  "{0} 篇": "{0} items",
+  "搜索文档": "Search documents",
+  "没有匹配的文档": "No matching documents",
+  "本页目录": "On this page",
+  "简版": "Brief"
+}

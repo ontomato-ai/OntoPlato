@@ -1,7 +1,7 @@
 {
   "id": "browser",
   "kind": "native",
-  "rail": "top",
+  "rail": "shortcuts",
   "category": "business",
   "sort": 40,
   "entry": {
@@ -16,11 +16,23 @@
   "declaration": {
     "names": {
       "en": "Object browser",
-      "zh-CN": "对象浏览器"
+      "zh-CN": "对象浏览器",
+      "zh-TW": "物件瀏覽器",
+      "ja": "オブジェクトブラウザ",
+      "ar": "مستعرض الكائنات",
+      "fr": "Navigateur d'objets",
+      "de": "Objektbrowser",
+      "it": "Browser oggetti"
     },
     "descriptions": {
       "en": "Browse object records and explore relationships between instances",
-      "zh-CN": "浏览对象记录，查看实例之间的关系"
+      "zh-CN": "浏览对象记录，查看实例之间的关系",
+      "zh-TW": "瀏覽物件紀錄，檢視實例之間的關係",
+      "ja": "オブジェクトのレコードを閲覧し、インスタンス間の関係を確認",
+      "ar": "تصفح سجلات الكائنات واستكشف العلاقات بين المثيلات",
+      "fr": "Parcourez les enregistrements d’objets et explorez les relations entre instances",
+      "de": "Objektdatensätze durchsuchen und Beziehungen zwischen Instanzen erkunden",
+      "it": "Sfoglia i record degli oggetti ed esplora le relazioni tra istanze"
     },
     "icon": "objects",
     "groups": [],
@@ -44,7 +56,13 @@
         },
         "descriptions": {
           "en": "Browse object records and explore relationships between instances",
-          "zh-CN": "浏览对象记录，查看实例之间的关系"
+          "zh-CN": "浏览对象记录，查看实例之间的关系",
+          "zh-TW": "瀏覽物件紀錄，檢視實例之間的關係",
+          "ja": "オブジェクトのレコードを閲覧し、インスタンス間の関係を確認",
+          "ar": "تصفح سجلات الكائنات واستكشف العلاقات بين المثيلات",
+          "fr": "Parcourez les enregistrements d’objets et explorez les relations entre instances",
+          "de": "Objektdatensätze durchsuchen und Beziehungen zwischen Instanzen erkunden",
+          "it": "Sfoglia i record degli oggetti ed esplora le relazioni tra istanze"
         }
       },
       {

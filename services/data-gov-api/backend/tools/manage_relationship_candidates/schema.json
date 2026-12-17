@@ -1,0 +1,119 @@
+{
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "profile",
+        "verify",
+        "list",
+        "resolve"
+      ],
+      "description": "操作：profile=值重叠候选池分析（只提名）；verify=受控样本候选核验（不校验业务谓词、对象身份或声明基数）；list=复核队列；resolve=确认/拒绝候选。"
+    },
+    "relationship_keys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ontology_id": {
+      "type": "integer"
+    },
+    "project_id": {
+      "type": "integer"
+    },
+    "datasource_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "profile：参与画像的数据源；省略用项目全部结构化源。"
+    },
+    "table_names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "profile：缩小到指定表；只用于定位，不代替项目级覆盖。"
+    },
+    "sample_size": {
+      "type": "integer",
+      "minimum": 20,
+      "maximum": 1000,
+      "description": "profile/verify 样本行数，默认 200。"
+    },
+    "max_candidates": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "description": "profile 候选上限，默认 200。"
+    },
+    "max_pairs": {
+      "type": "integer",
+      "description": "profile 列对枚举预算；默认 200000，大项目按表簇分批。"
+    },
+    "enable_semantic_recall": {
+      "type": "boolean",
+      "description": "profile 是否启用列语义向量召回。"
+    },
+    "semantic_threshold": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "semantic_top_k": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "profile_run_id": {
+      "type": "integer",
+      "description": "profile：回读已落库画像运行，不重算。"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "返回的 source/target 是物理引用方向；semantic_endpoints 保留提交方向。",
+        "properties": {
+          "cardinality": {
+            "type": "string",
+            "description": "可选业务读法。one_to_many 时按成员端 FK → 一端键核验；不推断业务基数。"
+          }
+        }
+      },
+      "description": "verify 必填：Agent 已选择的候选。"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "confirmed",
+        "rejected"
+      ],
+      "description": "list：复核状态过滤。"
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "resolve：{review_id 或 source/target, action: confirm|reject, reason, semantic_reason}。"
+      },
+      "description": "resolve 必填：确认/拒绝决策。"
+    }
+  },
+  "additionalProperties": true
+}

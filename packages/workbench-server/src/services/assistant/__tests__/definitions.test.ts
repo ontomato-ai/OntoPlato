@@ -12,6 +12,7 @@ import { BackendResponseError } from "../../../utils/backend-client";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 
 const mocks = vi.hoisted(() => ({
+  validateEngineSelection: vi.fn(),
   validateModelSelection: vi.fn(),
   validateExecutionSetting: vi.fn(),
   prepareExecutionSetting: vi.fn(),
@@ -30,6 +31,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../episteme/service", () => ({ queryKnowledge: mocks.queryKnowledge }));
 
+vi.mock("../../../platform/agent-runtime/engine-selection", () => ({
+  validateEngineSelection: mocks.validateEngineSelection,
+}));
 vi.mock("../../../platform/agent-runtime/model-selection", () => ({
   validateModelSelection: mocks.validateModelSelection,
 }));
@@ -280,6 +284,39 @@ describe("agent definitions via thin product-storage-client stubs", () => {
       credentials,
     );
     expect(cleared.definition.starterPrompts).toEqual([]);
+  });
+
+  it("keeps null engine untouched when editing another field and clears a pinned engine back to null when cleared", async () => {
+    const id = "11111111-1111-4111-8111-111111111113";
+    const record = agentRecord(id, "Follow-default agent");
+    record.definition!.engine = null;
+    stored.set(id, record);
+
+    const promptUpdated = await saveAgentDefinitionSnapshot(
+      id,
+      { values: { systemPrompt: "Updated prompt", engine: null }, submittedFields: ["/systemPrompt"] },
+      owner,
+      credentials,
+    );
+    expect(promptUpdated.definition.engine).toBeNull();
+    expect(stored.get(id)?.definition?.engine).toBeNull();
+
+    const pinned = await saveAgentDefinitionSnapshot(
+      id,
+      { values: { engine: "codex" }, submittedFields: ["/engine"] },
+      owner,
+      credentials,
+    );
+    expect(pinned.definition.engine).toBe("codex");
+
+    const cleared = await saveAgentDefinitionSnapshot(
+      id,
+      { values: { engine: null }, submittedFields: ["/engine"] },
+      owner,
+      credentials,
+    );
+    expect(cleared.definition.engine).toBeNull();
+    expect(stored.get(id)?.definition?.engine).toBeNull();
   });
 
   it("blocks deleting an agent referenced by visible and hidden projections without leaking unauthorized projection names", async () => {

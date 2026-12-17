@@ -721,6 +721,28 @@ class OntologyModelPanelReadsTest {
     }
 
     @Test
+    void browserLayerFilteringRetainsLiveDataScopeAndResolvesDeepLinkedTypes() {
+        var owner = new CustomerRecordPanelReads(model, mock(DataService.class), mock(DslService.class), messages);
+        var knowledge = new ObjectTypeView("/episteme_document", "Document", "", 0, 0, 0, Map.of(), List.of());
+        var business = new ObjectTypeView("episteme_customer", "Customer", "", 0, 0, 0, Map.of(), List.of());
+        String lang = LocaleContextHolder.getLocale().toLanguageTag();
+        when(model.objectTypes("d1", lang)).thenReturn(List.of(business, knowledge));
+        when(model.objectType("/episteme_document", "d1", lang)).thenReturn(knowledge);
+        var permission = new UserDataPermission();
+        permission.setFullData(true);
+        var viewer = subject.withLiveDataPermission(permission);
+        var listing = (WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeBrowsable().handler();
+        assertEquals(List.of(Map.of("primaryKey", "/episteme_document", "label", "Document", "fields", Map.of())),
+                listing.read(viewer, Map.of("modelLayer", "knowledge"), ExecutionTarget.LIVE));
+        assertEquals(List.of(), listing.read(viewer, Map.of("modelLayer", "knowledge"), new ExecutionTarget(null, null, List.of("episteme_customer"), null)));
+        var type = (WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstanceType().handler();
+        var result = (Map<?, ?>) type.read(viewer, Map.of("className", "/episteme_document"), ExecutionTarget.LIVE);
+        assertEquals(Map.of("className", "/episteme_document", "modelLayer", "knowledge"), result.get("outputs"));
+        permission.setFullData(false);
+        assertThrows(ResponseStatusException.class, () -> type.read(viewer, Map.of("className", "/episteme_document"), ExecutionTarget.LIVE));
+    }
+
+    @Test
     void browsableAttributesReturnTheSameOrderedDefinitionsWithinThePermittedClass() {
         var owner = new CustomerRecordPanelReads(model, mock(DataService.class), mock(DslService.class), messages);
         var read = owner.attributeBrowsable();

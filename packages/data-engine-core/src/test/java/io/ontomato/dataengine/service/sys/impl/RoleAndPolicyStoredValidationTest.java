@@ -282,6 +282,35 @@ class RoleAndPolicyStoredValidationTest {
         assertEquals("/rows/0", rowField(memberRefusal));
     }
 
+    @Test
+    void postPermissionSvcReturnsEmptyRulesAndRefusesEditsForFullDataPolicies() {
+        var fullData = policy("p-full", ROOT, PolicyTypes.BUSINESS_DATA);
+        fullData.setFullData(1);
+        when(postDao.getById("p-full")).thenReturn(fullData);
+        var dataPermissionDao = mock(io.ontomato.dataengine.dao.sys.SysDataPermissionDao.class);
+        var rowPermissionSvc = mock(ParameterizedRowPermissionSvc.class);
+        var service = new PostPermissionSvcImpl(postDao, dataPermissionDao, rowPermissionSvc);
+
+        assertTrue(service.getAllDataPermissionByPostId("p-full", DOMAIN).isEmpty());
+        verifyNoInteractions(dataPermissionDao);
+
+        var rule = new io.ontomato.dataengine.dao.sys.SysDataPermission();
+        rule.setId("dp-1");
+        rule.setPostId("p-full");
+        rule.setClassName("Order");
+        rule.setDataType(2);
+        rule.setPermission("{\"id\":1}");
+
+        var saveRefusal = assertThrows(io.ontomato.dataengine.service.OwnerRefusal.class,
+                () -> service.saveOrUpdateDataPermission(rule, DOMAIN));
+        assertEquals("POLICY_FULL_DATA_READ_ONLY", saveRefusal.code());
+
+        when(dataPermissionDao.getById("dp-1")).thenReturn(rule);
+        var deleteRefusal = assertThrows(io.ontomato.dataengine.service.OwnerRefusal.class,
+                () -> service.deleteDataPermissionById("dp-1", DOMAIN));
+        assertEquals("POLICY_FULL_DATA_READ_ONLY", deleteRefusal.code());
+    }
+
     private static String rowField(OwnerFieldRefusal refusal) {
         return refusal.errors().getFirst().get("field").asText();
     }

@@ -3,6 +3,7 @@ import { appsSdkComponentDatum, type AppsSdkComponentCatalogEntry } from "./apps
 import type { ComponentDeclaration } from "./component-declaration";
 import { dashboardCardPrimaryKey } from "./dashboard";
 import type { PanelAuthoringMember } from "./panel-authoring";
+import { PANEL_UPLOAD_RECEIPTS } from "./panel-upload";
 import { panelConversationEntrySchema } from "./panel-conversation-entry";
 import {
   matchesDirectPanelValue, matchesObjectType, panelPortAccepts, panelStateInputType,
@@ -43,7 +44,7 @@ export function expandPanelAuthoringMember(
   },
 ): {
   projection: DirectProjectionPorts;
-  placement: Pick<PanelMember, "inputs" | "outputs" | "readOperationInputs" | "operationDrafts">;
+  placement: Pick<PanelMember, "inputs" | "outputs" | "readOperationInputs" | "operationDrafts" | "upload">;
 } {
   const fail = (field: string, message: string): never => {
     throw new Error(`Member '${key}', field '${field}': ${message}`);
@@ -148,6 +149,7 @@ export function expandPanelAuthoringMember(
   const inputTypes = new Map<string, DirectProjectionPorts["inputs"][string]>();
   const inputBindings = new Map<string, PanelMemberInput>();
   const outputTypes = new Map<string, DirectPanelPortType>();
+  if (member.upload) outputTypes.set(PANEL_UPLOAD_RECEIPTS, { kind: "upload-receipts" });
   const outputBindings = new Map<string, PanelStateRef>();
   const consumedState = new Set<string>();
 
@@ -199,6 +201,7 @@ export function expandPanelAuthoringMember(
 
   function parameterPortType(parameterId: ReturnType<typeof panelReadParameterId>): DirectPanelPortType {
     if (!parameterId) return { kind: "json" };
+    if (panelReadInputMatches(parameterId, { kind: "upload-receipts" })) return { kind: "upload-receipts" };
     if (panelReadInputMatches(parameterId, { kind: "scalar", type: "string" })) return { kind: "scalar", type: "string" };
     if (panelReadInputMatches(parameterId, { kind: "scalar", type: "number" })) return { kind: "scalar", type: "number" };
     if (panelReadInputMatches(parameterId, { kind: "scalar", type: "boolean" })) return { kind: "scalar", type: "boolean" };
@@ -626,6 +629,7 @@ export function expandPanelAuthoringMember(
       data, config, ...(operations && { operations }), ...(conversationEntry && { conversationEntry }),
     },
     placement: {
+      ...(member.upload && { upload: member.upload }),
       ...(inputBindings.size && { inputs: Object.fromEntries(inputBindings) }),
       ...(outputBindings.size && { outputs: Object.fromEntries(outputBindings) }),
       ...(readOperationInputs && { readOperationInputs }),

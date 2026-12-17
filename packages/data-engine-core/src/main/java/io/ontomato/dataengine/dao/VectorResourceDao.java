@@ -6,6 +6,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
@@ -414,23 +416,38 @@ public class VectorResourceDao extends BaseDao {
 		}
 	}
 
-	public File getFile(String indexName, String fileName) {
-		if (!VectorResourceNaming.isValidResourceDownload(indexName, fileName)) return null;
-		return new File("conf/" + dirName + "/" + indexName + "/" + fileName);
+	/** Historical same-domain directory aliases resolve to the current attachment registry. */
+	public VectorResource.StoredFile browserFile(String indexName, String fileId) throws java.io.IOException {
+		if (!VectorResourceNaming.isValidResourceDownload(indexName, fileId)
+				|| VectorResourceNaming.parsePathLogicalName(indexName + "/" + fileId) == null) return null;
+		Path directory = resolveIndexDir(indexName);
+		if (Files.isSymbolicLink(directory)) {
+			Path canonical = directory.toRealPath();
+			if (!canonical.getParent().equals(resourceRoot().toRealPath())
+					|| !VectorResourceNaming.directoryBelongsToDomain(canonical.getFileName().toString(),
+							VectorResourceNaming.extractDomainId(indexName))) return null;
+			indexName = canonical.getFileName().toString();
+		}
+		return storedFile(indexName, fileId, false);
 	}
 
-	/** Original filename recorded for a resource file, or {@code null} when absent/unreadable. */
-	public String storedFileName(String indexName, String fileName) {
-		if (!VectorResourceNaming.isValidResourceDownload(indexName, fileName)) return null;
-		String id = fileName.substring(0, fileName.lastIndexOf('.'));
-		try {
-			String tableName = physicalTable(indexName);
-			List<String> names = jdbcTemplate.query("SELECT file_name FROM " + quotedTable(tableName) + " WHERE id = ?",
-					(rs, rowNum) -> VectorResource.normalizeName(rs.getString("file_name")), id);
-			return names.stream().filter(name -> name != null).findFirst().orElse(null);
-		} catch (Exception unreadable) {
-			return null;
-		}
+	/** The sandbox index, if any, is assigned by the execution's data adapter. */
+	public VectorResource.StoredFile storedFile(String indexName, String fileId, boolean sandbox) {
+		if (!VectorResourceNaming.isValidFileId(fileId)) return null;
+		Path directory = resolveIndexDir(indexName);
+		Path file = directory.resolve(fileId);
+		if (Files.isSymbolicLink(directory) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return null;
+		String table = sandbox ? indexName : physicalTable(indexName);
+		String path = indexName + "/" + fileId;
+		String id = fileId.substring(0, fileId.lastIndexOf('.'));
+		// Older indexes may predate the optional original filename column.
+		List<VectorResource.StoredFile> rows = jdbcTemplate.query(
+				"SELECT class_name, attr_name, object_id, to_jsonb(v)->>'file_name' AS original_name FROM "
+						+ quotedTable(table) + " v WHERE id = ? AND path = ?",
+				(rs, n) -> new VectorResource.StoredFile(file.toFile(),
+						VectorResource.normalizeName(rs.getString("original_name")), rs.getString("class_name"),
+						rs.getString("attr_name"), rs.getString("object_id"), path), id, path);
+		return rows.isEmpty() ? null : rows.get(0);
 	}
 
 	/**

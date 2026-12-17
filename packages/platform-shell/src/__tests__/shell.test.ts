@@ -72,7 +72,7 @@ async function mount(component: unknown, props: Record<string, unknown>, slots: 
 describe("platform rail", () => {
   it.each([false, true])("identifies published builder applications when collapsed is %s", async (collapsed) => {
     const root = await mount(PlatformRail, {
-      apps: [...apps, { id: "app-sales", label: "Sales", icon: "pages", rail: "builders", built: true, href: "#/applications/app-sales" }],
+      apps: [...apps, { id: "app-sales", label: "Sales", icon: "pages", rail: "apps", built: true, href: "#/applications/app-sales" }],
       activeAppId: "app-sales", account, preferences: preferences(), labels, collapsed,
     });
     const row = root.querySelector<HTMLAnchorElement>('a[aria-label="Sales · App Builder · Opens in a new tab"]')!;
@@ -137,6 +137,76 @@ describe("platform rail", () => {
       collapsed: true,
     });
     expect(collapsed.querySelectorAll("a.rail-standalone")).toHaveLength(0);
+  });
+
+  it("gives each row at most two hover actions with pin only on temporary and personal rows", async () => {
+    const onPin = vi.fn();
+    const onUnpin = vi.fn();
+    const onSelect = vi.fn();
+    const actionApps: PlatformApp[] = [
+      { id: "temp", label: "Temporary", icon: "pages", rail: "applications", temporary: true, standaloneHref: "https://example.test/#/temp?standalone=1" },
+      { id: "mine", label: "Mine", icon: "pages", rail: "applications", personal: true, standaloneHref: "https://example.test/#/mine?standalone=1" },
+      { id: "domain", label: "Domain default", icon: "pages", rail: "applications", standaloneHref: "https://example.test/#/domain?standalone=1" },
+      { id: "plain", label: "Plain", icon: "pages", rail: "applications" },
+      { id: "external", label: "External mine", icon: "pages", rail: "applications", personal: true, href: "https://external.example.test/" },
+    ];
+    const root = await mount(PlatformRail, {
+      apps: actionApps,
+      activeAppId: "temp",
+      account,
+      preferences: preferences(),
+      labels: { ...labels, pinToRail: "Pin to sidebar", unpinFromRail: "Unpin (also removes from favorites)" },
+      collapsed: false,
+      onPin,
+      onUnpin,
+      onSelectApp: onSelect,
+    });
+    const item = (id: string) => root.querySelector<HTMLElement>(`li[data-app-id="${id}"]`)!;
+
+    for (const id of ["temp", "mine", "domain", "plain", "external"]) {
+      expect(item(id).querySelectorAll(".rail-action").length).toBeLessThanOrEqual(2);
+    }
+    const temporaryPin = item("temp").querySelector<HTMLButtonElement>(".rail-pin")!;
+    expect(temporaryPin.getAttribute("aria-label")).toBe("Temporary · Pin to sidebar");
+    expect(item("temp").querySelector(".rail-unpin")).toBeNull();
+    expect(item("temp").querySelector(".rail-standalone")).not.toBeNull();
+    expect(item("temp").querySelector(".rail-temporary-dot")).not.toBeNull();
+    expect(item("temp").querySelector(".rail-item")!.classList.contains("action-count-2")).toBe(true);
+
+    const personalUnpin = item("mine").querySelector<HTMLButtonElement>(".rail-unpin")!;
+    expect(personalUnpin.getAttribute("aria-label")).toBe("Mine · Unpin (also removes from favorites)");
+    expect(personalUnpin.querySelector("svg")?.getAttribute("fill")).toBe("currentColor");
+    expect(item("mine").querySelector(".rail-standalone")).not.toBeNull();
+    expect(item("mine").querySelector(".rail-temporary-dot")).toBeNull();
+
+    expect(item("domain").querySelector(".rail-pin")).toBeNull();
+    expect(item("domain").querySelector(".rail-standalone")).not.toBeNull();
+    expect(item("domain").querySelector(".rail-item")!.classList.contains("action-count-1")).toBe(true);
+    expect(item("plain").querySelector(".rail-actions")).toBeNull();
+    expect(item("external").querySelector(".rail-row.external")).not.toBeNull();
+    expect(item("external").querySelector(".rail-external")).not.toBeNull();
+    expect(item("external").querySelector(".rail-unpin")).not.toBeNull();
+
+    temporaryPin.click();
+    personalUnpin.click();
+    expect(onPin).toHaveBeenCalledWith("temp");
+    expect(onUnpin).toHaveBeenCalledWith("mine");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("shows no row actions while the rail is collapsed", async () => {
+    const root = await mount(PlatformRail, {
+      apps: [
+        { id: "temp", label: "Temporary", icon: "pages", rail: "applications", temporary: true, standaloneHref: "https://example.test/#/temp?standalone=1" },
+        { id: "mine", label: "Mine", icon: "pages", rail: "applications", personal: true, standaloneHref: "https://example.test/#/mine?standalone=1" },
+      ],
+      activeAppId: "temp",
+      account,
+      preferences: preferences(),
+      labels,
+      collapsed: true,
+    });
+    expect(root.querySelectorAll(".rail-action")).toHaveLength(0);
   });
 
   it("draws no external application when the edition has none", async () => {
@@ -244,17 +314,17 @@ describe("platform rail", () => {
     expect(onCollapse).toHaveBeenCalledWith(true);
   });
 
-  it("folds registered builder applications beyond 5, always displays the active one, and remembers expand state per user", async () => {
+  it("folds a section's personal rows beyond 5 after its default rows, always displays the active one, and remembers expand state per user", async () => {
     const builtApps: PlatformApp[] = Array.from({ length: 7 }, (_, i) => ({
       id: `built-${i + 1}`,
       label: `App ${i + 1}`,
       icon: "pages",
-      rail: "builders",
-      built: true,
+      rail: "applications",
+      personal: true,
     }));
     const railApps: PlatformApp[] = [
-      { id: "agent-builder", label: "Agent Builder", icon: "agent-builder", rail: "builders" },
-      { id: "app-builder", label: "App Builder", icon: "builder", rail: "builders" },
+      { id: "agent-builder", label: "Agent Builder", icon: "agent-builder", rail: "applications" },
+      { id: "app-builder", label: "App Builder", icon: "builder", rail: "applications" },
       ...builtApps,
     ];
 
@@ -267,15 +337,20 @@ describe("platform rail", () => {
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
     });
-    const labelsText = () => [...root.querySelectorAll('.rail-section[data-section="builders"] .rail-label')].map((el) => el.textContent?.trim());
-    expect(labelsText()).toEqual(["Agent Builder", "App Builder", "App 1", "App 2", "App 3", "App 4", "App 5", "More"]);
+    // The rows shown in the section: every default row, and the personal rows that are not folded.
+    const shown = (scope: ParentNode) => new Set([...scope.querySelectorAll('.rail-section[data-section="applications"] li[data-app-id]')]
+      .map((el) => el.getAttribute("data-app-id")));
+    const personalShown = (scope: ParentNode) => builtApps.filter((app) => shown(scope).has(app.id)).map((app) => app.id);
+    expect(shown(root).has("agent-builder") && shown(root).has("app-builder")).toBe(true);
+    expect(personalShown(root)).toHaveLength(5);
+    expect(root.querySelector(".rail-more-toggle")).not.toBeNull();
     expect(root.querySelector(".rail-more-count")?.textContent?.trim()).toBe("2");
 
     // Clicking More expands all 7 registered apps and persists per user.
     root.querySelector<HTMLButtonElement>(".rail-more-toggle")?.click();
     await nextTick();
-    expect(labelsText()).toEqual(["Agent Builder", "App Builder", "App 1", "App 2", "App 3", "App 4", "App 5", "App 6", "App 7", "Collapse"]);
-    expect(localStorage.getItem("ontomato.platform.railBuildersExpanded:Ada")).toBe("true");
+    expect(personalShown(root)).toHaveLength(builtApps.length);
+    expect(localStorage.getItem("ontomato.platform.railMoreExpanded:Ada")).toBe('["applications"]');
     app?.unmount();
 
     // Another user starts folded; the currently active folded app (App 6) is always visible while App 7 stays folded.
@@ -287,8 +362,10 @@ describe("platform rail", () => {
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
     });
-    const bobLabels = [...bobRoot.querySelectorAll('.rail-section[data-section="builders"] .rail-label')].map((el) => el.textContent?.trim());
-    expect(bobLabels).toEqual(["Agent Builder", "App Builder", "App 1", "App 2", "App 3", "App 4", "App 5", "App 6", "More"]);
+    // The active row stays visible even though it is beyond the first five.
+    expect(personalShown(bobRoot)).toHaveLength(6);
+    expect(shown(bobRoot).has("built-6")).toBe(true);
+    expect(shown(bobRoot).has("built-7")).toBe(false);
     expect(bobRoot.querySelector(".rail-more-count")?.textContent?.trim()).toBe("1");
     expect(bobRoot.querySelector(".rail-row.active")?.textContent).toContain("App 6");
     app?.unmount();
@@ -302,30 +379,19 @@ describe("platform rail", () => {
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
     });
-    expect([...adaAgain.querySelectorAll('.rail-section[data-section="builders"] .rail-label')].map((el) => el.textContent?.trim())).toEqual([
-      "Agent Builder",
-      "App Builder",
-      "App 1",
-      "App 2",
-      "App 3",
-      "App 4",
-      "App 5",
-      "App 6",
-      "App 7",
-      "Collapse",
-    ]);
+    expect(personalShown(adaAgain)).toHaveLength(builtApps.length);
   });
 
-  it("omits the More toggle when there are 5 or fewer registered builder apps, or when the 6th is active while folded", async () => {
+  it("omits the More toggle when a section has 5 or fewer personal rows, or when the 6th is active while folded", async () => {
     const fiveBuilt: PlatformApp[] = Array.from({ length: 5 }, (_, i) => ({
       id: `built-${i + 1}`,
       label: `App ${i + 1}`,
       icon: "pages",
-      rail: "builders",
-      built: true,
+      rail: "applications",
+      personal: true,
     }));
     const rootFive = await mount(PlatformRail, {
-      apps: [{ id: "app-builder", label: "App Builder", icon: "builder", rail: "builders" }, ...fiveBuilt],
+      apps: [{ id: "app-builder", label: "App Builder", icon: "builder", rail: "applications" }, ...fiveBuilt],
       activeAppId: "built-1",
       account,
       preferences: preferences(),
@@ -335,9 +401,9 @@ describe("platform rail", () => {
     expect(rootFive.querySelector(".rail-more-toggle")).toBeNull();
     app?.unmount();
 
-    const sixBuilt: PlatformApp[] = [...fiveBuilt, { id: "built-6", label: "App 6", icon: "pages", rail: "builders", built: true }];
+    const sixBuilt: PlatformApp[] = [...fiveBuilt, { id: "built-6", label: "App 6", icon: "pages", rail: "applications", personal: true }];
     const rootSixActive = await mount(PlatformRail, {
-      apps: [{ id: "app-builder", label: "App Builder", icon: "builder", rail: "builders" }, ...sixBuilt],
+      apps: [{ id: "app-builder", label: "App Builder", icon: "builder", rail: "applications" }, ...sixBuilt],
       activeAppId: "built-6",
       account,
       preferences: preferences(),
@@ -348,18 +414,18 @@ describe("platform rail", () => {
     expect(rootSixActive.querySelector(".rail-row.active")?.textContent).toContain("App 6");
   });
 
-  it("reorders only built applications via drag-and-drop across folded and expanded lists without affecting built-in rows", async () => {
+  it("reorders only a section's personal rows via drag-and-drop across folded and expanded lists without affecting other rows", async () => {
     const builtApps: PlatformApp[] = Array.from({ length: 7 }, (_, i) => ({
       id: `built-${i + 1}`,
       label: `App ${i + 1}`,
       icon: "pages",
-      rail: "builders",
-      built: true,
+      rail: "applications",
+      personal: true,
     }));
     const railApps: PlatformApp[] = [
       { id: "home", label: "Home", icon: "home", rail: "top" },
-      { id: "agent-builder", label: "Agent Builder", icon: "agent-builder", rail: "builders" },
-      { id: "app-builder", label: "App Builder", icon: "builder", rail: "builders" },
+      { id: "agent-builder", label: "Agent Builder", icon: "agent-builder", rail: "apps" },
+      { id: "app-builder", label: "App Builder", icon: "builder", rail: "apps" },
       ...builtApps,
       { id: "ontology", label: "Ontology", icon: "ontology", rail: "apps" },
       { id: "settings", label: "Settings", icon: "settings", rail: "bottom" },
@@ -374,12 +440,12 @@ describe("platform rail", () => {
       preferences: preferences(),
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
-      onReorderBuiltApps: onReorder,
+      onReorderPersonal: onReorder,
       onSelectApp: onSelect,
     });
 
     const itemOf = (id: string) => root.querySelector<HTMLLIElement>(`li[data-app-id="${id}"]`)!;
-    // Only built apps are draggable; platform built-ins are not.
+    // Only personal rows are draggable; the platform's and the domain's rows are not.
     expect(itemOf("home").getAttribute("draggable")).toBe("false");
     expect(itemOf("agent-builder").getAttribute("draggable")).toBe("false");
     expect(itemOf("app-builder").getAttribute("draggable")).toBe("false");
@@ -387,7 +453,7 @@ describe("platform rail", () => {
     expect(itemOf("built-1").getAttribute("draggable")).toBe("true");
     expect(itemOf("built-6").getAttribute("draggable")).toBe("true");
 
-    // Clicking a built app still selects it.
+    // Clicking a personal row still selects it.
     itemOf("built-2").querySelector<HTMLButtonElement>(".rail-row")?.click();
     expect(onSelect).toHaveBeenCalledWith("built-2");
 
@@ -460,11 +526,11 @@ describe("platform rail", () => {
     expect(onReorder).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps an unpinned floating rail expanded while dragging a built app", async () => {
+  it("keeps an unpinned floating rail expanded while dragging a personal row", async () => {
     const railApps: PlatformApp[] = [
-      { id: "app-builder", label: "App Builder", icon: "builder", rail: "builders" },
-      { id: "built-1", label: "App 1", icon: "pages", rail: "builders", built: true },
-      { id: "built-2", label: "App 2", icon: "pages", rail: "builders", built: true },
+      { id: "app-builder", label: "App Builder", icon: "builder", rail: "apps" },
+      { id: "built-1", label: "App 1", icon: "pages", rail: "applications", personal: true },
+      { id: "built-2", label: "App 2", icon: "pages", rail: "applications", personal: true },
     ];
     const root = await mount(PlatformRail, {
       apps: railApps,
@@ -614,6 +680,146 @@ describe("account menu", () => {
     // The host opens its own dialog; the menu only closes.
     expect(openApiKeys).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("mirrors submenu chevron and keyboard arrow navigation between LTR and RTL", async () => {
+    const setLocale = vi.fn();
+    const locales = ["en", "zh-CN", "ar"];
+    const localeNames = { en: "English", "zh-CN": "简体中文", ar: "العربية" };
+
+    // LTR: ArrowRight opens language submenu and focuses active locale; ArrowLeft closes and restores focus.
+    const ltrRoot = await mount(PlatformAccountMenu, {
+      account,
+      preferences: preferences({ locales, locale: "en", setLocale }),
+      labels,
+      localeNames,
+    });
+    const ltrTrigger = ltrRoot.querySelector<HTMLButtonElement>(".menu-submenu-trigger")!;
+    expect(ltrTrigger.querySelector(".menu-chevron")?.getAttribute("data-direction")).toBe("ltr");
+    ltrTrigger.focus();
+    ltrTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    await nextTick();
+    await nextTick();
+    const ltrItems = [...ltrRoot.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+    expect(ltrItems).toHaveLength(3);
+    expect(document.activeElement).toBe(ltrItems[0]);
+
+    const ltrSubmenu = ltrRoot.querySelector<HTMLElement>(".account-submenu")!;
+    ltrSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(ltrItems[1]);
+    ltrSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    await nextTick();
+    expect(ltrRoot.querySelector(".account-submenu")).toBeNull();
+    expect(document.activeElement).toBe(ltrTrigger);
+    app?.unmount();
+
+    // RTL: ArrowLeft opens language submenu, ArrowRight closes it, and keyboard navigation switches back to zh-CN.
+    document.documentElement.dir = "rtl";
+    try {
+      const rtlRoot = await mount(PlatformAccountMenu, {
+        account,
+        preferences: preferences({ locales, locale: "ar", setLocale }),
+        labels,
+        localeNames,
+      });
+      const rtlTrigger = rtlRoot.querySelector<HTMLButtonElement>(".menu-submenu-trigger")!;
+      expect(rtlTrigger.querySelector(".menu-chevron")?.getAttribute("data-direction")).toBe("rtl");
+      rtlTrigger.focus();
+      // ArrowRight does not open in RTL.
+      rtlTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      await nextTick();
+      expect(rtlRoot.querySelector(".account-submenu")).toBeNull();
+
+      // ArrowLeft opens in RTL and focuses active locale (ar).
+      rtlTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+      await nextTick();
+      await nextTick();
+      const rtlItems = [...rtlRoot.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+      expect(rtlItems).toHaveLength(3);
+      expect(document.activeElement).toBe(rtlItems[2]);
+
+      const rtlSubmenu = rtlRoot.querySelector<HTMLElement>(".account-submenu")!;
+      rtlSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(rtlItems[1]);
+
+      // ArrowRight closes in RTL and restores focus to trigger.
+      rtlSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      await nextTick();
+      expect(rtlRoot.querySelector(".account-submenu")).toBeNull();
+      expect(document.activeElement).toBe(rtlTrigger);
+
+      // Re-open with ArrowLeft, move to zh-CN, and activate it.
+      rtlTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+      await nextTick();
+      await nextTick();
+      rtlRoot.querySelector<HTMLElement>(".account-submenu")!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      );
+      (document.activeElement as HTMLButtonElement).click();
+      expect(setLocale).toHaveBeenCalledWith("zh-CN");
+    } finally {
+      document.documentElement.dir = "ltr";
+    }
+  });
+
+  it("stacks the language submenu in narrow RTL viewports, keeps keyboard-focused submenus open on mouseleave, and restores focus to the rail trigger on close", async () => {
+    vi.useFakeTimers();
+    document.documentElement.dir = "rtl";
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 320 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 400 });
+    try {
+      const root = await mount(PlatformRail, {
+        apps,
+        activeAppId: "agents",
+        account,
+        preferences: preferences({ locales: ["en", "zh-CN", "ar"], locale: "ar" }),
+        labels,
+        collapsed: false,
+      });
+      const trigger = root.querySelector<HTMLButtonElement>(".account-trigger")!;
+      trigger.focus();
+      trigger.click();
+      await nextTick();
+
+      const menu = root.querySelector<HTMLElement>(".platform-account-menu")!;
+      const langTrigger = root.querySelector<HTMLButtonElement>(".menu-submenu-trigger")!;
+      vi.spyOn(menu, "getBoundingClientRect").mockReturnValue({
+        left: 120, right: 300, top: 240, bottom: 360, width: 180, height: 120, x: 120, y: 240, toJSON: () => ({}),
+      });
+      vi.spyOn(langTrigger, "getBoundingClientRect").mockReturnValue({
+        left: 124, right: 296, top: 244, bottom: 276, width: 172, height: 32, x: 124, y: 244, toJSON: () => ({}),
+      });
+
+      langTrigger.focus();
+      langTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+      await nextTick();
+      await nextTick();
+
+      const submenu = root.querySelector<HTMLElement>(".account-submenu")!;
+      expect(submenu.classList.contains("stacked")).toBe(true);
+      expect(submenu.querySelector(".account-submenu-list")).not.toBeNull();
+
+      // Mouseleave does not close a keyboard-focused submenu.
+      submenu.dispatchEvent(new MouseEvent("mouseleave"));
+      vi.advanceTimersByTime(200);
+      await nextTick();
+      expect(root.querySelector(".account-submenu")).not.toBeNull();
+
+      // Closing the primary account menu via Escape restores focus to the rail account button.
+      langTrigger.focus();
+      menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      await nextTick();
+      await nextTick();
+      expect(root.querySelector(".platform-account-menu")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: originalHeight });
+      document.documentElement.dir = "ltr";
+      vi.useRealTimers();
+    }
   });
 });
 

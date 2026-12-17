@@ -87,7 +87,7 @@ import { agentInVisibilityRange } from "../assistant/authorization";
 import { opsDiagnosisPath } from "../applications/builtins";
 import { APPLICATION_NAVIGATION_READ, applicationNavigationFactsSchema } from "../product-panels/application-catalogue";
 import { requirePanelEntry } from "../product-panels/application-use";
-import { sendSessionMessage, sessionAction } from "../assistant/session-operation-owner";
+import { sendSessionMessage, sessionAction, type SessionUnknownOutcome } from "../assistant/session-operation-owner";
 import { readyPayload } from "../product-panels/registered-data-read";
 import type {
   PanelImpactInspector,
@@ -364,7 +364,7 @@ const diagnosisTurnAvailability: PanelOperationAvailability<{ entry: boolean; us
 };
 
 async function diagnoseTurn(host: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
-  input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt> {
+  input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt | SessionUnknownOutcome> {
   const { runId } = input as z.infer<typeof diagnosisTurnInput>;
   const { assistantService } = await import("../assistant/service");
   await assistantService.ownRun(sessionId, runId, host.executor.owner);
@@ -423,7 +423,7 @@ const feedbackDiagnosisAvailability: PanelOperationAvailability<{ entry: boolean
 };
 
 async function diagnoseFeedback(host: PanelOperationHost, { primaryKey }: PanelRecordTarget,
-  _input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt> {
+  _input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt | SessionUnknownOutcome> {
   const { owner, credentials } = host.executor;
   const row = await readableFeedback(host.executor, primaryKey, host.locale);
   const run = { sessionId: row.threadId!, runId: row.runId };

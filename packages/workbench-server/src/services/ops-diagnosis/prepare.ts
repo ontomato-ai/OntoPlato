@@ -1,82 +1,53 @@
+import { assistantAgentDefinitionSchema } from "@ontomato/contracts/assistant-chat";
 import type { RuntimeStartRunRequest } from "@ontomato/contracts/agent-runtime";
 import type { RuntimeBusinessCallbacks } from "@ontomato/contracts/agent-runtime-business-callbacks";
-import { environment } from "../../config/environment";
 import { resolveLocale } from "../../i18n";
 import { runDefinition } from "../../platform/agent-runtime/runtime";
 import { agentVisibilityPrompt } from "../agent-host/visibility";
-import { callbackCredential } from "../agent-runtime/callback-credential";
-import type { AssistantPreparation } from "../assistant/prepare";
-import { publishPlatformSkillsForLocale, validateCurrentPageContext } from "../assistant/skills";
-import { diagnosisEvidenceCallback } from "../assistant/execution-callback";
+import { diagnosisEvidenceCallback, panelOperationsCallback } from "../assistant/execution-callback";
+import { prepareSkillCallbacks, type AssistantPreparation } from "../assistant/prepare";
+import { prepareSystemAgentSkills } from "../assistant/skills";
 import { OPS_DIAGNOSIS, opsDiagnosisSystemPrompt } from "./definition";
 
 /**
  * Prepares a quality diagnosis turn on the unified `assistant_sessions` host.
  * Dispatched by agent definition `kind === "ops-diagnosis"` rather than a hardcoded agent ID.
  */
-export async function prepareOpsDiagnosisRun({
-  a,
-  turn,
-  input,
-  owner,
-  credentials,
-  executionCredentials,
-  pageSkillContext,
-  reader,
-}: AssistantPreparation): Promise<RuntimeStartRunRequest> {
+export async function prepareOpsDiagnosisRun(preparation: AssistantPreparation): Promise<RuntimeStartRunRequest> {
+  const { a, turn, input, owner, credentials, pageSkillContext, reader } = preparation;
   const language = resolveLocale(credentials.locale);
-  const [published, pagePrepared] = await Promise.all([
-    publishPlatformSkillsForLocale(OPS_DIAGNOSIS.skills, language),
-    pageSkillContext ? validateCurrentPageContext(owner.domainId, credentials, pageSkillContext, owner.userId) : Promise.resolve(null),
-  ]);
-  const { skills, callbacks } = published;
-  const pageControl = callbacks.has("page-control");
-  const diagnosisEvidence = callbacks.has("diagnosis-evidence");
+  const { skills, callbacks, pageControl, currentPage } = await prepareSystemAgentSkills(
+    owner.domainId, OPS_DIAGNOSIS.skills, a.skills, { ...credentials, locale: language }, pageSkillContext, owner.userId,
+  );
+  const needsScope = callbacks.has("retrieval") || callbacks.has("knowledge-submit") || callbacks.has("governance")
+    || Boolean(a.knowledge_space_ids?.length);
+  const businessCallbacks: RuntimeBusinessCallbacks = needsScope
+    ? (await prepareSkillCallbacks(callbacks, { ...preparation, knowledgeSpaceIds: a.knowledge_space_ids })).businessCallbacks
+    : {
+      ...(callbacks.has("diagnosis-evidence") && { diagnosisEvidence: diagnosisEvidenceCallback(turn.id, preparation.executionCredentials) }),
+      ...(pageControl ? { panelOperations: panelOperationsCallback(turn.id, credentials) } : {}),
+    };
+  const dataScopeContext = turn.class_names.length
+    ? `Configured data scope for this run: only these ontology classes are in scope: ${turn.class_names.join(", ")}.`
+    : undefined;
   const instructions = [
     opsDiagnosisSystemPrompt(language),
     ...(reader ? [agentVisibilityPrompt(reader)] : []),
-    ...(pagePrepared
-      ? [`Current panel placement for this turn (data):\n${JSON.stringify(pagePrepared)}`]
-      : []),
+    ...(dataScopeContext ? [dataScopeContext] : []),
+    ...(currentPage ? [`Current panel placement for this turn (data):\n${JSON.stringify(currentPage)}`] : []),
   ].join("\n\n");
   const definition = runDefinition(
     instructions,
     a.model_selection,
     skills,
     language,
-    [],
+    a.enabled_mcp_service_ids.map(id => ({ id })),
     pageControl,
   );
   definition.agentId = a.id;
-  definition.delegationTargets = a.delegation_targets ?? [...OPS_DIAGNOSIS.delegationTargets];
-
-  const callbackRoot = environment.agentRuntime().callbackUrl.replace(/\/$/, "");
-  // Live diagnosis runs (interactive UI, scheduled inspections, and external MCP) always execute as the
-  // initiating caller (`executionCredentials === credentials`). Using `executionCredentials` preserves that
-  // identity while honoring an explicit preview execution actor when invoked from a preview run.
-  const businessCallbacks: RuntimeBusinessCallbacks = {
-    ...(diagnosisEvidence && { diagnosisEvidence: diagnosisEvidenceCallback(turn.id, executionCredentials) }),
-    ...(pageControl
-      ? (() => {
-          const panelPath = `/api/assistant/executions/${turn.id}/panels`;
-          const panelUrl = callbackRoot + panelPath;
-          return {
-            panelOperations: {
-              owner: "workbench" as const,
-              baseUrl: panelUrl,
-              pathPrefix: new URL(panelUrl).pathname,
-              credentialHeader: "X-Ontomato-Callback-Credential",
-              credential: callbackCredential({
-                scope: { purpose: "execution", capability: "panels" },
-                runId: turn.id,
-                token: executionCredentials.token ?? "",
-                apiKey: executionCredentials.apiKey ?? "",
-              }).value,
-            },
-          };
-        })()
-      : {}),
-  };
+  const engine = assistantAgentDefinitionSchema.shape.engine.parse(a.engine);
+  if (engine !== null) definition.engine = engine;
+  definition.delegationTargets = a.delegation_targets;
 
   return {
     language,

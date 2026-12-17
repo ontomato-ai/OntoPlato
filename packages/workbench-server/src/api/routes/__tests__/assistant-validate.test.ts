@@ -7,9 +7,14 @@ import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { errorHandler } from "../../middleware/error-handler";
 import { HttpError } from "../../../utils/errors";
 
-const mocks = vi.hoisted(() => ({ model: vi.fn(), skills: vi.fn(), references: vi.fn(),
+const mocks = vi.hoisted(() => ({ model: vi.fn(), engineCatalog: vi.fn(), validateEngine: vi.fn(), skills: vi.fn(), references: vi.fn(),
   grant: vi.fn(), save: vi.fn(), canEdit: vi.fn(), setting: vi.fn(), options: vi.fn(), skillView: vi.fn(), hiddenSkills: vi.fn(), visibleSkills: vi.fn(), prepare: vi.fn(), agent: vi.fn(), pool: vi.fn(), choices: vi.fn(), knowledgeSpaces: vi.fn(), firstPublicationOptions: vi.fn() }));
 vi.mock("../../../platform/agent-runtime/model-selection", () => ({ validateModelSelection: mocks.model }));
+vi.mock("../../../platform/agent-runtime/engine-selection", async (original) => ({
+  ...await original<typeof import("../../../platform/agent-runtime/engine-selection")>(),
+  readEngineCatalog: mocks.engineCatalog,
+  validateEngineSelection: mocks.validateEngine,
+}));
 vi.mock("../../../services/assistant/skills", () => ({
   readAssistantSkillView: mocks.skillView,
   hasHiddenAssistantSkillRefs: mocks.hiddenSkills,
@@ -52,6 +57,14 @@ const defaultFirstPublicationOptions = {
   policies: [],
 };
 beforeEach(() => {
+  mocks.engineCatalog.mockResolvedValue({
+    defaultEngine: "pi",
+    engines: [
+      { id: "pi", displayName: "PI" },
+      { id: "codex", displayName: "Codex" },
+    ],
+  });
+  mocks.validateEngine.mockResolvedValue(undefined);
   mocks.choices.mockResolvedValue({ options: [followChoice] });
   mocks.knowledgeSpaces.mockResolvedValue([]);
   mocks.firstPublicationOptions.mockResolvedValue(defaultFirstPublicationOptions);

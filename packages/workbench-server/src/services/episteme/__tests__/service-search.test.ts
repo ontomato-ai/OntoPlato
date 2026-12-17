@@ -19,8 +19,8 @@ const hits = [
   { id: "passage-c", document_id: "doc-b", text: "Inspection archive", score: 0.3 },
 ];
 
-function setup(output: string, current = hits) {
-  mocks.runtime.mockResolvedValue({ content: output });
+function setup(output: { order: unknown; relevance?: Record<string, number> }, current = hits) {
+  mocks.runtime.mockResolvedValue(output);
   mocks.post.mockImplementation(async (name: string, _url: string, body: { passage_ids?: string[] }) => {
     let result: unknown;
     if (name === "episteme-read-capabilities") result = { term: false };
@@ -36,29 +36,28 @@ afterEach(() => { vi.resetAllMocks(); });
 
 describe("knowledge search reranking", () => {
   it("maps request-local ranks back to evidence and preserves candidates omitted or repeated by the model", async () => {
-    setup('{"order":[2,2]}');
+    setup({ order: [2, 2] });
     const result = await searchKnowledgeService(caller, request);
     expect(result.map(hit => hit.id)).toEqual(["passage-c", "passage-a", "passage-b"]);
     expect(result.map(hit => hit.score)).toEqual([0.3, 0.5, 0.4]);
     const body = mocks.runtime.mock.calls[0][2];
-    expect(body.preferLowestReasoning).toBe(true);
-    expect(JSON.parse(body.prompt).candidates).toEqual(hits.map((hit, index) => ({ index, text: hit.text })));
+    expect(body).toEqual({ query: "inspection", documents: hits.map(hit => hit.text) });
   });
 
-  it.each(['{"order":[-1]}', '{"order":[3]}', '{"order":[1.5]}', '{"order":["1"]}', '{"order":null}', 'not json', 'null'])(
-    "rejects an invalid model ranking: %s", async output => {
-      setup(output);
+  it.each([[ -1 ], [3], [1.5], ["1"], null] as unknown[])(
+    "rejects an invalid model ranking: %s", async order => {
+      setup({ order });
       await expect(searchKnowledgeService(caller, request)).rejects.toMatchObject({ status: 422, code: "RERANK_INVALID" });
     },
   );
 
   it("does not return evidence revoked while the model is ranking", async () => {
-    setup('```json\n{"order":[1,0,2]}\n```', [hits[0], hits[2]]);
+    setup({ order: [1, 0, 2] }, [hits[0], hits[2]]);
     expect((await searchKnowledgeService(caller, request)).map(hit => hit.id)).toEqual(["passage-a", "passage-c"]);
   });
 
   it("returns revalidated fused results when a source cannot be sent to the model", async () => {
-    setup('{"order":[0,1,2]}', [hits[0], hits[2]]);
+    setup({ order: [0, 1, 2] }, [hits[0], hits[2]]);
     const post = mocks.post.getMockImplementation()!;
     mocks.post.mockImplementation((name: string, ...args: unknown[]) => {
       if (name === "episteme-egress") throw new HttpError(403, "Egress forbidden");
@@ -69,14 +68,21 @@ describe("knowledge search reranking", () => {
   });
 
   it("does not broaden a Definition that becomes empty during ranking", async () => {
-    setup('{"order":[0,1,2]}');
+    setup({ order: [0, 1, 2] });
     mocks.scope.mockResolvedValueOnce({ objects: [{ className: "Pump", objectId: "1" }] }).mockResolvedValueOnce({ objects: [] });
     expect(await searchKnowledgeService(caller, { ...request, definitionId: "definition1" })).toEqual([]);
+  });
+
+  it("keeps authorized retrieval available when no dedicated reranker is configured", async () => {
+    setup({ order: [] }, [hits[0], hits[2]]);
+    mocks.runtime.mockRejectedValue(new HttpError(422, "No reranker", "MODEL_NOT_CONFIGURED"));
+    expect((await searchKnowledgeService(caller, { ...request, min_relevance: 0.35 })).map(hit => hit.id))
+      .toEqual(["passage-a", "passage-c"]);
   });
 });
 
 it("keeps only relevant results after reranking and current permission revalidation", async () => {
-  setup('{"order":[2,1,0],"relevance":{"0":0.9,"1":0.2,"2":0.98}}', [hits[0], hits[1]]);
+  setup({ order: [2, 1, 0], relevance: { "0": 0.9, "1": 0.2, "2": 0.98 } }, [hits[0], hits[1]]);
   const result = await searchKnowledgeService(caller, { ...request, limit: 2, candidate_limit: 3, min_relevance: 0.5 });
   expect(result.map(hit => hit.id)).toEqual(["passage-a"]);
 });

@@ -210,8 +210,8 @@ class VectorResourceUploadBoundaryTest {
 		ReflectionTestUtils.setField(controller, "vectorResourceService", vectors);
 		java.io.File file = java.nio.file.Files.createTempFile("vector-resource", ".pdf").toFile();
 		java.nio.file.Files.writeString(file.toPath(), "pdf bytes", StandardCharsets.UTF_8);
-		when(vectors.getFile("vector-x", "u1.pdf")).thenReturn(file);
-		when(vectors.storedFileName("vector-x", "u1.pdf")).thenReturn("年度报告 中文.pdf");
+		when(vectors.download("vector-x", "u1.pdf")).thenReturn(
+				new VectorResource.StoredFile(file, "年度报告 中文.pdf", "x", "photo", "1", "vector-x/u1.pdf"));
 
 		var inline = controller.download("vector-x", "u1.pdf", false);
 		var attachment = controller.download("vector-x", "u1.pdf", true);
@@ -224,7 +224,8 @@ class VectorResourceUploadBoundaryTest {
 		assertTrue(inlineDisposition.contains("%E4%B8%AD%E6%96%87"));
 		assertTrue(attachmentDisposition.contains("%E5%B9%B4%E5%BA%A6%E6%8A%A5%E5%91%8A"));
 
-		when(vectors.storedFileName("vector-x", "u1.pdf")).thenReturn(null);
+		when(vectors.download("vector-x", "u1.pdf")).thenReturn(
+				new VectorResource.StoredFile(file, null, "x", "photo", "1", "vector-x/u1.pdf"));
 		var fallback = controller.download("vector-x", "u1.pdf", true);
 		String fallbackDisposition = fallback.getHeaders().getFirst(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION);
 		assertTrue(fallbackDisposition.startsWith("attachment;"));

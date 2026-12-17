@@ -108,23 +108,45 @@ public class PythonExecuteServiceImpl implements PythonExecuteService {
                   authority.identity(),
                   com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue)));
     Map<String, String> values = new java.util.HashMap<>();
-    values.put("ONTOMATO_ONTOLOGY_URL", runtime.ontologyUrl());
+    Map<String, String> callbacks = new java.util.HashMap<>();
+    if (runtime.ontologyUrl() != null && !runtime.ontologyUrl().isBlank()) {
+      callbacks.put("ontology", runtime.ontologyUrl());
+    }
     if (workbenchInternalUrl != null && !workbenchInternalUrl.isBlank()) {
-      values.put(
-          "ONTOMATO_PRAXIS_URL",
-          workbenchInternalUrl.replaceAll("/+$", "") + "/api/praxis");
+      callbacks.put("praxis", workbenchInternalUrl.replaceAll("/+$", "") + "/api/praxis");
     } else if (praxisBaseUrl != null && !praxisBaseUrl.isBlank()) {
-      values.put("ONTOMATO_PRAXIS_URL", praxisBaseUrl.replaceAll("/+$", ""));
+      callbacks.put("praxis", praxisBaseUrl.replaceAll("/+$", ""));
+    }
+    Map<String, String> attribution = new java.util.HashMap<>();
+    String actorUserId = authority.initiatorUserId() != null ? authority.initiatorUserId() : authority.userId();
+    if (actorUserId != null && !actorUserId.isBlank()) {
+      attribution.put("actorUserId", actorUserId);
+    }
+    if (authority.action() != null) {
+      attribution.put("callerKind", "action");
+      if (authority.action().actionId() != null && !authority.action().actionId().isBlank()) {
+        attribution.put("callerId", authority.action().actionId());
+      }
+    } else if (authority.purpose() != null && !authority.purpose().isBlank()) {
+      attribution.put("callerKind", authority.purpose());
+    } else {
+      attribution.put("callerKind", "code_execution");
     }
     Map<String, String> secrets = new java.util.HashMap<>();
     if (token != null) secrets.put("ONTOMATO_TK", token);
     if (authority.callerToken() != null) secrets.put("ONTOMATO_CALLER_TK", authority.callerToken());
-    Map<String, Object> request = Map.of(
-        "language", "python", "locale", lang == null ? "en" : lang, "files", files, "entry", FunctionPackage.ENTRY_PATH, "arguments", List.of(),
-        "outputPaths", token == null ? List.of() : List.of("query-status.json"),
-        "environment", Map.of("values", values, "secrets", secrets),
-        "libraries", List.of(),
-        "limits", Map.of("wallTimeMs", timeout, "cpuSeconds", Math.max(1, timeoutMinutes) * 60));
+    Map<String, Object> request = new java.util.LinkedHashMap<>();
+    request.put("language", "python");
+    request.put("locale", lang == null ? "en" : lang);
+    request.put("files", files);
+    request.put("entry", FunctionPackage.ENTRY_PATH);
+    request.put("arguments", List.of());
+    request.put("outputPaths", token == null ? List.of() : List.of("query-status.json"));
+    request.put("environment", Map.of("values", values, "secrets", secrets));
+    if (!callbacks.isEmpty()) request.put("callbacks", callbacks);
+    if (!attribution.isEmpty()) request.put("attribution", attribution);
+    request.put("libraries", List.of());
+    request.put("limits", Map.of("wallTimeMs", timeout, "cpuSeconds", Math.max(1, timeoutMinutes) * 60));
     boolean settled = false;
     try {
       if (Thread.currentThread().isInterrupted() || BackendSessionEntrance.isCancelled(sessionId))
@@ -157,9 +179,13 @@ public class PythonExecuteServiceImpl implements PythonExecuteService {
       // notices). The host owns execution failure: status, exit code and its error message.
       if (!"stopped".equals(snapshot.getString("status"))
           || !Integer.valueOf(0).equals(snapshot.getInteger("exitCode"))
-          || snapshot.getString("errorMessage") != null) {
-        result.setError(io.ontomato.dataengine.util.ErrorText.pythonError(stderr, grants.queryError(authority.domainId(), id),
-            files.stream().map(file -> file.get("path")).toList()));
+          || snapshot.getString("errorMessage") != null
+          || snapshot.getString("egressDenialMessage") != null) {
+        result.setError(io.ontomato.dataengine.util.ErrorText.pythonError(
+            stderr,
+            grants.queryError(authority.domainId(), id),
+            snapshot.getString("egressDenialMessage"),
+            files.stream().map(file -> file.get("path")).toList(), lang));
         result.setResult(null);
       }
       if (outputs.contains("query-status.json")) {

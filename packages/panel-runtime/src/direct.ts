@@ -19,6 +19,8 @@ export {
 export { memberComponentId } from "./core/projection-element";
 export { panelHumanOperations, type ConfirmPanelOperation, type PanelHumanOperations } from "./core/human-operations";
 export type { PlatformRequests } from "./core/platform-objects";
+export { useApplicationFiles } from "./core/application-files";
+export type { ApplicationFilesClient, ApplicationFileMetadata, ApplicationFileSource, ApplicationFileWriteOptions, ApplicationResourceAccess } from "@ontomato/contracts/application-files";
 export { readProjectionForRender } from "./core/platform-requests";
 
 export * from "./core/member-api";

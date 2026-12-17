@@ -43,6 +43,8 @@ const props = withDefaults(
     ariaLabelKey?: string;
     /** Maximum number of inline options shown before collapsing remaining options into a "More" dropdown menu. */
     maxVisible?: number;
+    /** Floats the switch at the top center of its positioned graph canvas. */
+    floating?: boolean;
     /** Disables all options. */
     disabled?: boolean;
   }>(),
@@ -55,6 +57,7 @@ const props = withDefaults(
     ariaLabelKey: undefined,
     maxVisible: undefined,
     disabled: false,
+    floating: false,
   },
 );
 
@@ -213,6 +216,7 @@ function onKeydown(event: KeyboardEvent, currentIndex: number) {
 <template>
   <div
     class="sdk-segmented-control"
+    :class="{ floating }"
     role="radiogroup"
     :aria-label="resolvedAriaLabel"
     :aria-disabled="disabled || undefined"
@@ -328,5 +332,27 @@ function onKeydown(event: KeyboardEvent, currentIndex: number) {
 .sdk-segmented-overflow-selected {
   color: var(--el-color-primary);
   font-weight: var(--font-medium);
+}
+/* Canvas scopes share one placement and surface across graph and modeling views. */
+.sdk-segmented-control.floating {
+  position: absolute;
+  z-index: 10;
+  top: var(--spacing-lg);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--spacing-lg));
+  overflow-x: auto;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color-overlay);
+  box-shadow: var(--elevation-overlay);
+  padding: var(--spacing-xs);
+}
+.floating .sdk-segmented-option {
+  flex-shrink: 0;
+}
+.floating .sdk-segmented-option.active {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 </style>

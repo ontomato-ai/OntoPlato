@@ -1,8 +1,14 @@
+import type { AttachmentTray } from "./composer-attachments";
 import type { ShellContext } from "./context";
 import type { ConversationDisplay } from "./conversation-display";
 import { inject, type Component, type InjectionKey } from "vue";
 import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import type { ArtifactActionsSlotScope, ArtifactRendererOverride, ConversationArtifacts, ShellFeedbackPort, ShellPanelOperationsPort } from "./types";
+
+export interface PanelChatSendErrorOwner {
+  clear(): void;
+  fail(reason: unknown, fallbackCode?: string): void;
+}
 
 /** Authenticated artifact access and page services for mounted conversation components. */
 export interface PanelChatHost {
@@ -27,6 +33,16 @@ export interface PanelChatHost {
    * `PageComposer` and never shows two places to ask on the same page. Returns a release function called on unmount.
    */
   claimComposer?: () => () => void;
+  /**
+   * Registers the mounted `AgentChat` as the single owner of this conversation's send error state so host-side
+   * pre-send failures (such as attachment upload or preview entry dispatch) write through the same owner.
+   */
+  registerSendErrorOwner?: (owner: PanelChatSendErrorOwner) => () => void;
+  /**
+   * Optional host hook that intercepts a composer submission when the draft still carries a failed preview entry,
+   * ensuring the retry goes through the preview counter instead of sending into the live session.
+   */
+  interceptSend?: (text: string, attachments?: AttachmentTray) => Promise<"handled" | "pass">;
 }
 
 export const panelChatHostKey: InjectionKey<PanelChatHost> = Symbol("panel-chat-host");

@@ -30,6 +30,15 @@ class DomainComponentPackageStore {
         this.json = json;
     }
 
+    List<PackageRecord> listPackages(String domainId) {
+        return sql.query("""
+                SELECT domain_id, name, version, digest, release::text AS release_json
+                FROM domain_component_package
+                WHERE domain_id = :domain
+                ORDER BY name ASC
+                """, Map.of("domain", domainId), packageMapper());
+    }
+
     PackageRecord findPackage(String domainId, String name) {
         return DataAccessUtils.singleResult(sql.query("""
                 SELECT domain_id, name, version, digest, release::text AS release_json

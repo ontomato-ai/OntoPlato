@@ -20,6 +20,8 @@ export interface PlatformPageAction {
   danger?: boolean;
   /** Keep a destructive action visible inline in the header bar (used by full-width detail views) instead of overflowing into More. */
   inline?: boolean;
+  /** Begin a separate group in the overflow menu. */
+  dividerBefore?: boolean;
   disabled?: boolean;
   loading?: boolean;
   onClick(): void;

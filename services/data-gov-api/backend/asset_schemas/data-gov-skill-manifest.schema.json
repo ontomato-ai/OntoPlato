@@ -1,0 +1,611 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-gov.local/schemas/data-gov-skill-manifest.schema.json",
+  "title": "Data Gov Skill Extension Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "skill_key",
+    "name",
+    "provider_id",
+    "source_scope"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "skill_key": {
+      "$ref": "#/$defs/stableKey"
+    },
+    "name": {
+      "$ref": "#/$defs/kebabName"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provider_id": {
+      "$ref": "#/$defs/providerId"
+    },
+    "source_scope": {
+      "$ref": "#/$defs/sourceScope"
+    },
+    "knowledge_scope": {
+      "$ref": "#/$defs/knowledgeScope"
+    },
+    "project_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "revision": {
+      "$ref": "#/$defs/digest"
+    },
+    "replaces": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._-]*(?:@sha256:[0-9a-f]{64})?$"
+    },
+    "compatibility": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "$ref": "#/$defs/compatibility"
+        }
+      ]
+    },
+    "priority": {
+      "type": "integer"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "agent_type": {
+      "$ref": "#/$defs/stableKey"
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dimension": {
+      "type": "string",
+      "minLength": 1
+    },
+    "enable_human_review": {
+      "type": "boolean"
+    },
+    "enabled_for_harness": {
+      "type": "boolean"
+    },
+    "execution_mode": {
+      "type": "string",
+      "minLength": 1
+    },
+    "max_iterations": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "min_quality_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "node_kind": {
+      "type": "string",
+      "minLength": 1
+    },
+    "quality_gates": {
+      "$ref": "#/$defs/stringList"
+    },
+    "rule_domains": {
+      "$ref": "#/$defs/stringList"
+    },
+    "runtime_flow": {
+      "$ref": "#/$defs/runtimeFlow"
+    },
+    "strategy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tool_refs": {
+      "$ref": "#/$defs/stableKeyList"
+    },
+    "workflow": {
+      "$ref": "#/$defs/stringList"
+    },
+    "module": {
+      "$ref": "#/$defs/stableKey"
+    },
+    "stage": {
+      "$ref": "#/$defs/stableKey"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "draft",
+        "deprecated",
+        "disabled"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "skill_type": {
+      "$ref": "#/$defs/stableKey"
+    },
+    "category": {
+      "$ref": "#/$defs/stableKey"
+    },
+    "when_to_use": {
+      "$ref": "#/$defs/stringList"
+    },
+    "not_when_to_use": {
+      "$ref": "#/$defs/stringList"
+    },
+    "tags": {
+      "$ref": "#/$defs/stringList"
+    },
+    "runtime_requirements": {
+      "$ref": "#/$defs/stringList"
+    },
+    "dependencies": {
+      "$ref": "#/$defs/stringList"
+    },
+    "entry_actions": {
+      "$ref": "#/$defs/stringList"
+    },
+    "recommended_tool_keys": {
+      "$ref": "#/$defs/stableKeyList"
+    },
+    "deepagents_builtin_tools": {
+      "$ref": "#/$defs/stringList"
+    },
+    "allowed_tools": {
+      "description": "Compatibility metadata only; this field never grants ToolGateway authorization.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/stringList"
+        }
+      ]
+    },
+    "tool_policy": {
+      "$ref": "#/$defs/toolPolicy"
+    },
+    "entry_tool_policy": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/stableKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/toolPolicy"
+      }
+    },
+    "intent_policies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": true
+      }
+    },
+    "output_contract": {
+      "type": "object"
+    },
+    "response_format": {
+      "type": "object"
+    },
+    "rubric": {
+      "type": "string"
+    },
+    "rubric_max_iterations": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "rubric_criteria": {
+      "$ref": "#/$defs/stringList"
+    },
+    "quality_policy": {
+      "$ref": "#/$defs/qualityPolicy"
+    },
+    "platform_support": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "workbench_support": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "refresh_events": {
+      "$ref": "#/$defs/stringList"
+    },
+    "business_refresh_events": {
+      "$ref": "#/$defs/stringList"
+    },
+    "memory": {
+      "$ref": "#/$defs/memoryConfig"
+    },
+    "memory_profiles": {
+      "$ref": "#/$defs/stringList"
+    },
+    "deepagents_memory_sources": {
+      "$ref": "#/$defs/stringList"
+    },
+    "artifact_types": {
+      "$ref": "#/$defs/stableKeyList"
+    },
+    "declared_resources": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/relativePath"
+      }
+    },
+    "rule_refs": {
+      "$ref": "#/$defs/stableKeyList"
+    },
+    "prompt_refs": {
+      "description": "Legacy migration metadata only; sidecars are not registered as Prompt assets by this field.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/relativePath"
+      }
+    },
+    "subagents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "permissions": {
+      "type": "array"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "source_scope": {
+            "const": "project_published"
+          }
+        },
+        "required": [
+          "source_scope"
+        ]
+      },
+      "then": {
+        "required": [
+          "project_id"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "providerId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+    },
+    "sourceScope": {
+      "type": "string",
+      "enum": [
+        "builtin",
+        "system_published",
+        "project_published",
+        "user_published",
+        "plugin"
+      ]
+    },
+    "knowledgeScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "const": "source_incremental"
+        },
+        "historical_curation": {
+          "const": "explicit_project_curation"
+        }
+      },
+      "minProperties": 1
+    },
+    "stableKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]{0,255}$"
+    },
+    "kebabName": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\)[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
+    },
+    "stringList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "stableKeyList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/stableKey"
+      }
+    },
+    "toolPolicy": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/stableKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/stableKeyList"
+      }
+    },
+    "runtimeFlow": {
+      "type": "object",
+      "properties": {
+        "phases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "action_overrides": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseline_revision": {
+          "$ref": "#/$defs/digest"
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minimum_platform_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "maximum_platform_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requires": {
+          "$ref": "#/$defs/stringList"
+        }
+      },
+      "minProperties": 1
+    },
+    "qualityPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "required",
+            "optional",
+            "disabled"
+          ]
+        },
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rubric": {
+          "type": "string"
+        },
+        "criteria": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/stringList"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/qualityCriterion"
+              }
+            }
+          ]
+        },
+        "trigger": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "actions": {
+              "$ref": "#/$defs/stringList"
+            },
+            "when_completion_persistence_required": {
+              "type": "boolean"
+            },
+            "when_multiple_active_contracts": {
+              "type": "boolean"
+            },
+            "when_multi_resource": {
+              "type": "boolean"
+            }
+          }
+        },
+        "action_overrides": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/qualityPolicyOverride"
+          }
+        },
+        "support_criteria": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/stringList"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/qualityCriterion"
+              }
+            }
+          ]
+        },
+        "readback": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tool_refs": {
+              "$ref": "#/$defs/stableKeyList"
+            },
+            "required_tool_refs": {
+              "$ref": "#/$defs/stableKeyList"
+            },
+            "required_tool_args": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/stableKey"
+              },
+              "additionalProperties": {
+                "type": "object"
+              }
+            },
+            "require_all": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "minProperties": 1
+    },
+    "qualityCriterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "statement"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stableKey"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "blocker",
+            "warning"
+          ]
+        },
+        "evidence_requirement": {
+          "type": "string",
+          "enum": [
+            "transcript",
+            "readback",
+            "deterministic_result"
+          ]
+        }
+      }
+    },
+    "qualityPolicyOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "required",
+            "optional",
+            "disabled"
+          ]
+        },
+        "rubric": {
+          "type": "string"
+        },
+        "criteria": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/stringList"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/qualityCriterion"
+              }
+            }
+          ]
+        },
+        "readback": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tool_refs": {
+              "$ref": "#/$defs/stableKeyList"
+            },
+            "required_tool_refs": {
+              "$ref": "#/$defs/stableKeyList"
+            },
+            "required_tool_args": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/stableKey"
+              },
+              "additionalProperties": {
+                "type": "object"
+              }
+            },
+            "require_all": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "memoryConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "$ref": "#/$defs/stringList"
+        },
+        "sources": {
+          "$ref": "#/$defs/stringList"
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "write": {
+          "type": "boolean"
+        }
+      },
+      "minProperties": 1
+    }
+  }
+}

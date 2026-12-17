@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "inspect_uploaded_file",
+  "description": "解析会话上传的文档并返回正文：PDF/Word/PPT/Markdown/TXT。扫描件或图片型 PDF 由平台内置的离线 OCR（RapidOCR，模型随包内置）识别，无需联网、无需在脚本沙箱安装 OCR 引擎。只读，不写任何状态。",
+  "type": "object",
+  "properties": {
+    "file_id": {
+      "type": "string",
+      "description": "可选。上传文件的 file_xxx 标识（推荐）。"
+    },
+    "attachment_id": {
+      "type": "string",
+      "description": "可选。会话附件的 attachment_id。"
+    },
+    "file_path": {
+      "type": "string",
+      "description": "可选。工作区或存储路径（如 uploads/xxx.pdf）；与 file_id/attachment_id 至少提供一个。"
+    },
+    "file_name": {
+      "type": "string",
+      "description": "可选。文件名，用于按名匹配（唯一匹配才接受）与识别文件类型。"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "可选。正文起始字符偏移，默认 0；上一次返回 truncated=true 时用 next_offset 继续。"
+    },
+    "max_chars": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 200000,
+      "default": 20000,
+      "description": "可选。本次返回的最大字符数，默认 20000。"
+    }
+  },
+  "additionalProperties": true
+}

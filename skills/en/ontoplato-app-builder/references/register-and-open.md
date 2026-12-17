@@ -19,7 +19,7 @@ You need access to Application Builder and permission to publish the application
 
    Set `APP_DIR` to the directory containing `application.json`. The component single page, `components.json`, and
    this check share the camelCase `config` names. Use the keys listed in the error to correct an unpublished key.
-3. Publish with the user's agreement.
+3. For a requested publication, run the command below.
 
    ```sh
    node <this-skill>/scripts/ontomato.mjs panel register "$APP_DIR"

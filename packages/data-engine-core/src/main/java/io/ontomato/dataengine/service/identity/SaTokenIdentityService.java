@@ -72,6 +72,10 @@ public class SaTokenIdentityService {
         return SaTokenSession.getVerifiedCurrentUser();
     }
 
+    public boolean isInteractiveLogin() {
+        return SaTokenSession.isInteractiveLogin();
+    }
+
     public String getCurrentUserId() {
         User user = getCurrentUser();
         return user == null ? null : user.getId();

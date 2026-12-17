@@ -131,11 +131,11 @@ function stubOwnerHttp(overrides: Partial<Record<string, () => Response>> = {}) 
         { id: "act-3", name: "Archive Customer", status: "PUBLISHED", target: { className: "Customer" }, createdBy: "user-2" },
       ]);
     }
-    if (path === "/workflow/subjects") {
-      return jsonResponse([
+    if (path === "/platform/governance/members") {
+      return jsonResponse({ members: [
         { id: "user-1", loginCode: "alice", displayName: "Alice", roleIds: ["role-1"] },
         { id: "user-2", loginCode: "bob", displayName: "Bob", roleIds: [] },
-      ]);
+      ] });
     }
     if (path === "/workflow/grants") {
       return jsonResponse([{ roleId: "role-1", roleCode: "ops", capabilityKind: "ACTION", capabilityId: "act-1", inForce: true }]);
@@ -249,7 +249,7 @@ describe("createPlatformOntologyReadAdapter", () => {
 
   it("falls back to authenticated callerUserName for start when subject directory is refused", async () => {
     stubOwnerHttp({
-      "/workflow/subjects": () => new Response(JSON.stringify({ message: "Forbidden" }), { status: 403 }),
+      "/platform/governance/members": () => new Response(JSON.stringify({ message: "Forbidden" }), { status: 403 }),
     });
     const reads = createPlatformOntologyReadAdapter(owner, viewer, "Authenticated Admin");
 
@@ -351,7 +351,7 @@ describe("platform ontology catalogue reads", () => {
   it("lists declared four-layer types synchronously without fetching counts and serves distinct count statuses in countRows", async () => {
     const { seenRequests } = stubOwnerHttp({
       "/action/queryList": () => Response.json({ message: "No action permission" }, { status: 403 }),
-      "/workflow/subjects": () => Response.json({ message: "Subjects unavailable" }, { status: 500 }),
+      "/platform/governance/members": () => Response.json({ message: "Subjects unavailable" }, { status: 500 }),
     });
     const reads = createPlatformOntologyReadAdapter(owner, viewer);
     const rows = panelReadResultSchemas.panelRecordList.parse(reads.list());
@@ -572,7 +572,7 @@ describe("platform ontology catalogue reads", () => {
   it("keeps counts and graph labels distinct for readable, refused and failed owners", async () => {
     stubOwnerHttp({
       "/action/queryList": () => jsonResponse({}, 403),
-      "/workflow/subjects": () => jsonResponse({}, 500),
+      "/platform/governance/members": () => jsonResponse({}, 500),
     });
     const reads = createPlatformOntologyReadAdapter(owner, viewer);
     const classes = panelReadResultSchemas.panelRecordList.parse(await reads.instanceGraphClasses());
@@ -635,7 +635,7 @@ describe("platform ontology catalogue reads", () => {
   it("distinguishes owner refusal from an empty single-type result and a missing object", async () => {
     stubOwnerHttp({
       "/workflow/query": () => jsonResponse({}, 403),
-      "/workflow/subjects": () => jsonResponse({}, 500),
+      "/platform/governance/members": () => jsonResponse({}, 500),
     });
     const reads = createPlatformOntologyReadAdapter(owner, viewer);
     await expect(reads.instanceSearch({ className: "platform:Workflow" })).rejects.toMatchObject({ status: 403 });

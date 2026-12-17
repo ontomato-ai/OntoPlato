@@ -1,12 +1,16 @@
 ---
 name: ontoplato-data-retrieval
-description: Deliver a pure DSL or Python query logic package as a formal dataset (.dataset.json) by rerunning it through OntoPlato under the user's authorization.
+description: Deliver reproducible OntoPlato tables. Record the business scope and run DSL or Python logic under the current user's permissions to obtain a dataset and receipt.
 compatibility: Requires Node.js 24+ and an authorized OntoPlato ontology service credential.
 ---
 
 # Data Retrieval
 
-Every result table must be delivered as a formal dataset (`.dataset.json`): the server reruns your query logic under the user's permissions, records column-level lineage and an execution receipt, and writes the immutable result file. Run commands from the workspace root as `node <this-skill>/scripts/dataset.mjs <command>`, where `<this-skill>` is the directory containing this `SKILL.md`; `@file` paths are relative to the workspace root.
+When a new dataset is needed, use the question, agreed definitions and business knowledge to establish the population and what each row represents. Raise only business ambiguities that affect the conclusion. Use `ontoplato-query` for schema and DSL. The `ontoplato-analyst` skill handles metric matching and interpretation for the user.
+
+Check that the fields needed for grouping and calculation are available. If a required field has no accessible equivalent, explain to the caller which calculation is unavailable and deliver only supported results. For example, an unavailable gender field cannot justify assigning everyone a constant “unfilled” label or reporting total headcount as a null count.
+
+Prepare the query logic and table description, then call `deliver` once per table. The server runs it as the current user and records column lineage and a receipt. Run `node <this-skill>/scripts/dataset.mjs <command>` from the workspace root. `<this-skill>` is the directory containing this `SKILL.md`. Resolve `@file` from the workspace root.
 
 ## Connection and Commands
 
@@ -49,12 +53,12 @@ Choose the smallest set of files that produces one result table:
 - `assumptions`: Every scope decision you made (filters, deduplication, grouping) and why.
 - `selfCheck`: Short text for each field explaining the covered population (`scope`), applied filters (`filters`), single-row grain (`grain`), denominator if a share exists (`denominator`), and treatment of empty/unknown groups (`nullGroups`); write `"not applicable"` where one does not apply.
 
-The host fills in the question, decisions, column source graph, file hashes, and receipt automatically. A delivery is your own query logic; do not search for or reuse a published metric here.
+The host adds the original question, decisions, column lineage, file hashes and execution receipt.
 
 ## Delivery Rules
 
 - **One table per delivery**: Each `deliver` produces one table. A question needing multiple tables gets multiple `deliver` calls with distinct `--out` paths; do not merge unrelated results with Python.
-- **Write directly into the delivered file**: Deliver as soon as the logic is ready—`deliver` executes the query and reports any error. To inspect rows first, run that exact file with `ontoplato-query`'s `execute-dsl`, then deliver it unchanged rather than rewriting it. Use `preview` only for a real doubt about the result.
+- **Use the delivered result.** Call `deliver` once the logic is ready. To investigate a single query use `execute-dsl` from `ontoplato-query` on the same file. Use `preview` to inspect the whole package if needed. Neither command produces a formal delivery file.
 - **Reuse small-table receipts**: When the receipt includes `rows` (≤ 10 rows), use them directly without reopening the file.
 - **Never edit delivered artifacts**: Reference the returned formal `.dataset.json` path; never hand-edit its rows or receipt.
 
@@ -74,7 +78,7 @@ work/main.py
 work/queries/staff.json    one DSL object, identical to what ontoplato-query execute-dsl accepts
 ```
 
-Test each query on its own with `ontoplato-query`'s `execute-dsl @work/queries/staff.json`, then deliver all files in one command:
+In a hosted retrieval, deliver the entry point and its supporting files together.
 
 ```sh
 node <this-skill>/scripts/dataset.mjs deliver work/main.py work/queries/staff.json --meta @work/delivery.json --active

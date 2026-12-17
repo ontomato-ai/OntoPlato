@@ -1,6 +1,4 @@
-import { tmpdir } from "node:os";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-markdown";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
@@ -15,22 +13,23 @@ import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 
 const mocks = vi.hoisted(() => ({
   summaries: vi.fn(), countVisible: vi.fn(), findAgent: vi.fn(),
-  appBuilder: vi.fn(), opsDiagnosis: vi.fn(), saveDiagnosis: vi.fn(), saveBuilder: vi.fn(),
-  channelAgents: vi.fn(), favorites: vi.fn(),
+  channelAgents: vi.fn(), favorites: vi.fn(), saveSnapshot: vi.fn(),
 }));
 vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://owner.test" } } }));
-vi.mock("../../app-builder/agents", () => ({ saveBuilderModel: mocks.saveBuilder }));
-vi.mock("../../ops-diagnosis/model-settings", () => ({
-  saveOpsDiagnosisModel: mocks.saveDiagnosis,
-}));
 vi.mock("../../assistant/store", () => ({
   assistantStore: {
     agentDefinitionSummaries: mocks.summaries, countVisibleAgentDefinitions: mocks.countVisible,
     channelAgents: mocks.channelAgents,
-    findAgent: mocks.findAgent, appBuilder: mocks.appBuilder,
-    opsDiagnosis: mocks.opsDiagnosis, agent: mocks.findAgent,
+    findAgent: mocks.findAgent, agent: mocks.findAgent,
   },
 }));
+vi.mock("../../assistant/definitions", async original => {
+  const actual = await original<typeof import("../../assistant/definitions")>();
+  return {
+    ...actual,
+    saveAgentDefinitionSnapshot: mocks.saveSnapshot,
+  };
+});
 vi.mock("../../platform-home/service", async original => ({
   ...await original<typeof import("../../platform-home/service")>(),
   readFavorites: mocks.favorites,
@@ -38,7 +37,8 @@ vi.mock("../../platform-home/service", async original => ({
 
 const { createAgentDefinitionDirectory } = await import("../agent-definition-directory");
 const { APP_BUILDER_KIND, appBuilderSkills } = await import("../../app-builder/definition");
-const { OPS_DIAGNOSIS } = await import("../../ops-diagnosis/definition");
+const { OPS_DIAGNOSIS, opsDiagnosisBasePrompt } = await import("../../ops-diagnosis/definition");
+const { RETRIEVAL_BUILT_IN_SKILLS } = await import("../../assistant/preset-definitions");
 const { defaultSystemPrompt } = await import("../../assistant/prompts");
 const { registeredDataReads } = await import("../registered-data-reads");
 const { panelServerOperation } = await import("../server-operations");
@@ -54,11 +54,44 @@ const diagnosisId = "64348621-8f48-4734-b498-a265598c19f0";
 const retrievalId = RETRIEVAL_AGENT_ID;
 const systemIds = [builderId, diagnosisId, retrievalId];
 const modelSelection = { modelId: "chat-model", reasoningLevel: "low" } as const;
-const retrieval = { id: retrievalId, kind: "retrieval", name: "Data retrieval", applicationId: null, modelSelection };
-const builder = { id: builderId, domain_id: owner.domainId, owner_id: null, kind: "app-builder", application_id: "app-builder", model_selection: modelSelection, skills: [] };
-const diagnosis = { id: diagnosisId, domain_id: owner.domainId, owner_id: null, kind: "ops-diagnosis", application_id: "operations", model_selection: modelSelection, skills: [] };
-const preset = { id: presetId, domain_id: owner.domainId, owner_id: null, name: "Preset", description: "", enabled: true, kind: "regular", application_id: "agents", icon: '{"key":"Sparkles","color":"#EEF7FF"}', model_selection: modelSelection, skills: [] };
-const custom = { id: customId, domain_id: owner.domainId, owner_id: "original-author", name: "Custom", description: "", enabled: false, kind: customId, application_id: "agents", icon: null, model_selection: modelSelection, skills: [] };
+const baseDefaults = {
+  icon: null,
+  enabled: true,
+  system_prompt: null,
+  engine: "pi" as const,
+  model_selection: modelSelection,
+  skills: [],
+  class_names: [],
+  knowledge_space_ids: [],
+  enabled_mcp_service_ids: [],
+  delegation_targets: [],
+  starter_prompts: [],
+  sort_order: 0,
+  execution_user_id: null,
+};
+const builder = {
+  ...baseDefaults, id: builderId, domain_id: owner.domainId, owner_id: null, kind: "app-builder",
+  name: "App builder", description: "Build and publish hosted applications", application_id: "app-builder",
+};
+const diagnosis = {
+  ...baseDefaults, id: diagnosisId, domain_id: owner.domainId, owner_id: null, kind: "ops-diagnosis",
+  name: "Quality diagnosis", description: "Diagnose platform issues", application_id: "operations",
+};
+const retrieval = {
+  ...baseDefaults, id: retrievalId, domain_id: owner.domainId, owner_id: null, kind: "retrieval",
+  name: "Data retrieval", description: "Answer a data question using the ontology", application_id: null,
+};
+const preset = {
+  ...baseDefaults, id: presetId, domain_id: owner.domainId, owner_id: null, name: "Preset", description: "",
+  kind: "regular", application_id: "agents", icon: '{"key":"Sparkles","color":"#EEF7FF"}',
+  system_prompt: "Preset prompt", delegation_targets: null,
+};
+const custom = {
+  ...baseDefaults, id: customId, domain_id: owner.domainId, owner_id: "original-author", name: "Custom", description: "",
+  enabled: false, kind: customId, application_id: "agents", system_prompt: "Custom prompt", delegation_targets: null,
+};
+const local = [preset, custom, builder, diagnosis, retrieval];
+
 const fetchOwner = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>();
 const target = (primaryKey: string) => ({ kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey });
 const save = panelServerOperation(`${AGENT_DEFINITION}.save`);
@@ -74,18 +107,10 @@ async function deleteRefusal(id: string) {
   expect(reads).toEqual([]);
   return refusal;
 }
-const local = [preset, custom, builder, diagnosis];
 const range = (...objectIds: string[]) => ({ all: false, authorId: null, objectIds });
 const allLocal = range(...local.map(agent => agent.id));
 const applicationNames = { agents: "Agents", "app-builder": "Builder" };
-const definition = (id: string, ownerId: string | null = null) => ({
-  target: { domainId: owner.domainId, kind: "AGENT", id },
-  ownerFacts: { ownerId, state: "PUBLISHED" },
-});
-const retrievalPath = `/ontology/ai/agent-models/${retrievalId}`;
 const decision = vi.fn<[ObjectDecisionRequest], boolean>();
-const retrievalRead = vi.fn<[], Response>();
-const retrievalWrite = vi.fn<[], Response>();
 
 function rpcCalls(path: string) {
   return fetchOwner.mock.calls.filter(([url]) => new URL(String(url)).pathname === `/authorization/objects/${path}`);
@@ -97,27 +122,25 @@ function nonStorageOwnerCalls() {
   return fetchOwner.mock.calls.filter(([url]) => !new URL(String(url)).pathname.startsWith("/internal/product-storage/"));
 }
 
-
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "workbench-test-token");
   vi.spyOn(RuntimeClient.prototype, "modelOptions").mockResolvedValue({ models: [], defaultModel: null, embeddingModel: null });
+  vi.spyOn(RuntimeClient.prototype, "engines").mockResolvedValue({
+    defaultEngine: "pi",
+    engines: [
+      { id: "pi", displayName: "PI" },
+      { id: "codex", displayName: "Codex" },
+    ],
+  });
   decision.mockReturnValue(true);
-  mocks.summaries.mockImplementation(async (_domainId, view: ObjectVisibilityRange, { editRange }: { editRange: ObjectVisibilityRange }) =>
-    local.filter(agent => view.objectIds.includes(agent.id)).map(agent => ({ ...agent, editable: editRange.objectIds.includes(agent.id) })));
+  mocks.summaries.mockImplementation(async (_domainId, view: ObjectVisibilityRange, { editRange }: { editRange?: ObjectVisibilityRange } = {}) =>
+    local.filter(agent => view.objectIds.includes(agent.id)).map(agent => ({ ...agent, editable: editRange ? editRange.objectIds.includes(agent.id) : false })));
   mocks.countVisible.mockImplementation(async (_domainId, view: ObjectVisibilityRange) =>
     local.filter(agent => view.objectIds.includes(agent.id)).length);
-  mocks.appBuilder.mockResolvedValue(builder);
-  mocks.opsDiagnosis.mockResolvedValue(diagnosis);
   mocks.findAgent.mockImplementation(async (id: string) => local.find(agent => agent.id === id));
-  mocks.saveBuilder.mockResolvedValue({ modelSelection });
-  mocks.saveDiagnosis.mockResolvedValue({ modelSelection });
-  retrievalRead.mockImplementation(() => Response.json({ success: true, data: { ...retrieval, editable: true } }));
-  retrievalWrite.mockImplementation(() => Response.json({ success: true, data: retrieval }));
   fetchOwner.mockImplementation(async (url, init) => {
     const path = new URL(String(url)).pathname;
-    if (path === retrievalPath && init?.method === "GET") return retrievalRead();
-    if (path === retrievalPath && init?.method === "PUT") return retrievalWrite();
     if (path === "/authorization/objects/decide-batch") {
       const { requests } = JSON.parse(String(init?.body)) as { requests: ObjectDecisionRequest[] };
       return Response.json({ decisions: requests.map(request => decision(request)
@@ -169,15 +192,13 @@ async function planDirectoryRead(
   return { plan, context };
 }
 
-async function presentDirectoryCount(objectIds: string[], payload: 0 | 1) {
+async function presentDirectoryCount(objectIds: string[]) {
   const { plan, context } = await planDirectoryRead("count");
   expect(plan.reads).toEqual([{
-    call: { type: AGENT_DEFINITION, name: "count", parameters: {} },
     visibleKinds: [{ kind: "AGENT", verbs: ["VIEW"] }],
   }]);
   return plan.present([{
     status: "ready",
-    payload,
     visibility: { AGENT: { VIEW: { all: false, authorId: null, objectIds } } },
   }], context);
 }
@@ -194,7 +215,7 @@ function candidateFacts() {
     { ...preset, id: otherDomainId, domain_id: "another-domain" },
     { ...builder, name: "Builder", enabled: true, description: "", icon: null },
     { ...diagnosis, name: "Diagnosis", enabled: true, description: "", icon: null },
-    { ...preset, id: retrievalId, kind: "retrieval", application_id: null },
+    retrieval,
   ]);
   return {
     status: "ready" as const,
@@ -243,31 +264,26 @@ it("forwards non-empty starterPrompts on conversationCandidates rows", async () 
   expect(offered.find(row => row.primaryKey === customId)?.fields).not.toHaveProperty("starterPrompts");
 });
 
-it("reads delegationCandidates with AGENT/USE visibility and includes retriever only when Java returns it", async () => {
+it("reads delegationCandidates uniformly with AGENT/USE visibility and maps retrieval to ontology provider", async () => {
   const { plan, context } = await planDirectoryRead("delegationCandidates");
   expect(plan.reads).toEqual([{
     call: { type: AGENT_DEFINITION, name: "delegationCandidates", parameters: {} },
     visibleKinds: [{ kind: "AGENT", verbs: ["USE"] }],
   }]);
-  mocks.summaries.mockResolvedValue([
-    { ...preset, editable: false },
-  ]);
-  const useRange = { all: false, authorId: null, objectIds: [presetId] };
+  const useRangeWithoutRetriever = range(presetId);
   const withoutRetriever = panelRecordListSchema.parse(await plan.present([{
     status: "ready",
-    payload: { retriever: null, applicationNames: { agents: "Agents" } },
-    visibility: { AGENT: { USE: useRange } },
+    payload: { applicationNames: { agents: "Agents" } },
+    visibility: { AGENT: { USE: useRangeWithoutRetriever } },
   }], context));
   expect(withoutRetriever.map(row => row.primaryKey)).toEqual([presetId]);
-  expect(mocks.summaries).toHaveBeenCalledWith(requester.owner.domainId, useRange, { includeSystem: true });
+  expect(mocks.summaries).toHaveBeenCalledWith(requester.owner.domainId, useRangeWithoutRetriever, { includeSystem: true });
 
+  const useRangeWithRetriever = range(presetId, retrievalId);
   const withRetriever = panelRecordListSchema.parse(await plan.present([{
     status: "ready",
-    payload: {
-      retriever: { ...retrieval, editable: false },
-      applicationNames: { agents: "Agents" },
-    },
-    visibility: { AGENT: { USE: useRange } },
+    payload: { applicationNames: { agents: "Agents" } },
+    visibility: { AGENT: { USE: useRangeWithRetriever } },
   }], context));
   expect(withRetriever.map(row => row.primaryKey)).toEqual([presetId, retrievalId]);
   expect(withRetriever.find(row => row.primaryKey === retrievalId)?.fields).toMatchObject({
@@ -311,11 +327,9 @@ it("does not present candidates when this member's batch read is refused", async
   expect(mocks.channelAgents).not.toHaveBeenCalled();
 });
 
-it("combines four sources with localized category fields and stable outputs", async () => {
+it("lists all five agents from unified storage with localized category fields and stable outputs", async () => {
   const directory = createAgentDefinitionDirectory(owner, credentials);
-  const rows = await directory.listFromBatch({ VIEW: allLocal, EDIT: allLocal }, {
-    retriever: { ...retrieval, editable: true }, applicationNames,
-  });
+  const rows = await directory.listFromBatch({ VIEW: allLocal, EDIT: allLocal }, { applicationNames });
   expect(rows.map(row => [row.primaryKey, row.outputs?.category, row.fields?.category])).toEqual([
     [presetId, "preset", "Preset"], [customId, "custom", "Custom"],
     [builderId, "system", "System"], [diagnosisId, "system", "System"], [retrievalId, "system", "System"],
@@ -332,14 +346,12 @@ it("combines four sources with localized category fields and stable outputs", as
     [retrievalId, "", ["Data retrieval", ""]],
   ]);
   expect(fetchOwner).not.toHaveBeenCalled();
-  await expect(presentDirectoryCount(local.map(agent => agent.id), 1)).resolves.toEqual({ rows: [], total: 5 });
+  await expect(presentDirectoryCount(local.map(agent => agent.id))).resolves.toEqual({ rows: [], total: 5 });
 });
 
 it("projects delegation candidate owner references without a duplicate observe row", async () => {
   const directory = createAgentDefinitionDirectory(owner, credentials);
-  const rows = await directory.listFromBatch({ VIEW: allLocal, EDIT: allLocal }, {
-    retriever: { ...retrieval, editable: true }, applicationNames,
-  });
+  const rows = await directory.listFromBatch({ VIEW: allLocal, EDIT: allLocal }, { applicationNames });
   const refs = rows.map(row => [row.primaryKey, row.fields?.delegationProviderId, row.fields?.delegationAgentId]);
   expect(refs).toEqual([
     [presetId, "workbench", presetId],
@@ -352,38 +364,28 @@ it("projects delegation candidate owner references without a duplicate observe r
   expect(rows.find(row => row.primaryKey === customId)?.fields?.enabledValue).toBe(false);
 });
 
-it("omits hidden local system agents without loading their model settings and keeps the other sources", async () => {
+it("omits hidden agents uniformly by AGENT/VIEW range", async () => {
   const directory = createAgentDefinitionDirectory(owner, credentials);
-  decision.mockImplementation(request => "target" in request &&
-    (request.target.id === customId || (request.target.id === builderId && request.verb === "VIEW")));
-  retrievalRead.mockImplementation(() => Response.json({ success: false, code: 403 }, { status: 403 }));
-  const rows = await directory.listFromBatch({ VIEW: range(customId, builderId), EDIT: range(customId) }, {
-    retriever: null, applicationNames,
-  });
+  const rows = await directory.listFromBatch({ VIEW: range(customId, builderId), EDIT: range(customId) }, { applicationNames });
   expect(rows.map(row => row.primaryKey)).toEqual([customId, builderId]);
   expect(rows.find(row => row.primaryKey === builderId)?.outputs).toMatchObject({ category: "system", canEdit: false, canViewPermissions: false });
-  await expect(presentDirectoryCount([customId, builderId], 0)).resolves.toMatchObject({ total: 2 });
-  expect(mocks.opsDiagnosis).not.toHaveBeenCalled();
-  decision.mockReturnValue(false);
-  await expect(directory.listFromBatch({ VIEW: range(), EDIT: range() }, { retriever: null, applicationNames })).resolves.toEqual([]);
-  await expect(presentDirectoryCount([], 0)).resolves.toMatchObject({ total: 0 });
-  await expect(directory.listFromBatch({ VIEW: range(), EDIT: range() }, {
-    retriever: { ...retrieval, editable: false }, applicationNames,
-  })).resolves.toMatchObject([{ primaryKey: retrievalId, outputs: { canEdit: false, canViewPermissions: false } }]);
-  await expect(presentDirectoryCount([], 1)).resolves.toMatchObject({ total: 1 });
+  await expect(presentDirectoryCount([customId, builderId])).resolves.toMatchObject({ total: 2 });
+  await expect(directory.listFromBatch({ VIEW: range(), EDIT: range() }, { applicationNames })).resolves.toEqual([]);
+  await expect(presentDirectoryCount([])).resolves.toMatchObject({ total: 0 });
+  await expect(directory.listFromBatch({ VIEW: range(retrievalId), EDIT: range() }, { applicationNames }))
+    .resolves.toMatchObject([{ primaryKey: retrievalId, outputs: { canEdit: false, canViewPermissions: false } }]);
+  await expect(presentDirectoryCount([retrievalId])).resolves.toMatchObject({ total: 1 });
 });
 
 it("shows all system definitions with editable models in the administrator settings directory", async () => {
   const directory = createAgentDefinitionDirectory(owner, credentials);
-  const scopes = { VIEW: range(presetId, customId, builderId, diagnosisId), EDIT: range(customId, builderId, diagnosisId) };
-  const rows = await directory.listFromBatch(scopes, { retriever: { ...retrieval, editable: true }, applicationNames });
+  const scopes = { VIEW: allLocal, EDIT: range(customId, builderId, diagnosisId, retrievalId) };
+  const rows = await directory.listFromBatch(scopes, { applicationNames });
   expect(rows.filter(row => row.outputs?.category === "system").map(row => [row.primaryKey, row.outputs?.canEdit]))
     .toEqual(expect.arrayContaining(systemIds.map(id => [id, true])));
   expect(mocks.summaries).toHaveBeenCalledWith(owner.domainId, scopes.VIEW, { includeSystem: true, editRange: scopes.EDIT });
-  mocks.opsDiagnosis.mockClear();
-  const restricted = await directory.listFromBatch({ VIEW: range(customId), EDIT: range() }, { retriever: null, applicationNames });
+  const restricted = await directory.listFromBatch({ VIEW: range(customId), EDIT: range() }, { applicationNames });
   expect(restricted.map(row => row.primaryKey)).toEqual([customId]);
-  expect(mocks.opsDiagnosis).not.toHaveBeenCalled();
   expect(fetchOwner).not.toHaveBeenCalled();
 });
 
@@ -402,30 +404,28 @@ async function readSystemAgentForm(id: string, facts: JavaPanelReadResult) {
 const modelChoices = { options: [{
   value: { modelId: null }, label: "Follow domain default", description: null, disabled: false, disabledReason: null,
 }] };
-
-/** What the ontology service answers for the retriever it defines. */
-const retrieverDefinition = {
-  systemPrompt: "Retrieve datasets",
-  skills: [{ ...platformSkillRef("ontoplato-query"), preload: true }, { ...platformSkillRef("ontoplato-data-retrieval"), preload: true }],
-  delegationTargets: [],
-};
+const retrieverSystemPrompt = "Retrieve datasets";
 
 function systemFormFacts(id: string, editable: boolean): JavaPanelReadResult {
-  return { status: "ready", payload: id === retrievalId
-    ? { retriever: { ...retrieval, editable }, modelChoices, definition: retrieverDefinition } : { editable, modelChoices } };
+  return {
+    status: "ready",
+    payload: {
+      editable,
+      canSetExecutionUser: false,
+      modelChoices,
+      knowledgeSpaceOptions: [],
+      ...(id === retrievalId ? { systemPrompt: retrieverSystemPrompt } : {}),
+    },
+  };
 }
 
-it.each(systemIds)("checks view and edit separately for system agent %s", async id => {
+it.each(systemIds)("checks view and edit uniformly for system agent %s", async id => {
   const directory = createAgentDefinitionDirectory(owner, credentials);
-  decision.mockImplementation(request => "verb" in request && request.verb === "VIEW");
-  retrievalRead.mockImplementation(() => Response.json({ success: true, data: { ...retrieval, editable: false } }));
-  retrievalWrite.mockImplementation(() => Response.json({ success: false, code: 403 }, { status: 403 }));
-  const agent = local.find(agent => agent.id === id)!;
-  const record = id === retrievalId
-    ? directory.retrievalRecordFromBatch({ retriever: { ...retrieval, editable: false } })
-    : await directory.localRecordFromBatch(agent as unknown as Parameters<typeof directory.localRecordFromBatch>[0], {
-      editable: false, applicationName: "Linked application",
-    });
+  const agent = local.find(item => item.id === id)!;
+  const record = directory.localRecordFromBatch(agent as unknown as Parameters<typeof directory.localRecordFromBatch>[0], {
+    editable: false,
+    ...(agent.application_id !== null ? { applicationName: "Linked application" } : {}),
+  });
   const expectedApplicationId = id === builderId ? "app-builder" : id === diagnosisId ? "operations" : null;
   expect(record.outputs).toEqual({ category: "system", canEdit: false, canViewPermissions: false, applicationId: expectedApplicationId });
   expect(record.fields?.domainShared).toBeUndefined();
@@ -434,43 +434,36 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
   expect(form.fields.find(field => field.path === "/modelSelection")).toMatchObject({
     readOnly: true, readOnlyReason: en["panels.agentForm.editReadOnly"],
   });
-  const host = operationHost(requester);
-  const input = { values: { modelSelection }, submittedFields: ["/modelSelection"] };
-  const saveCode = id === retrievalId ? "FORBIDDEN" : "OBJECT_FORBIDDEN";
-  await expect(save.execute(host, target(id), input, "intent")).resolves.toMatchObject({ kind: "refusal", code: saveCode });
   expect(await deleteRefusal(id)).toEqual({ reason: cannotDeleteSystemAgent });
-  expect(mocks.saveBuilder).not.toHaveBeenCalled();
-  expect(mocks.saveDiagnosis).not.toHaveBeenCalled();
-  if (id === retrievalId) {
-    expect(rpcBodies("decide-batch")).toEqual([]);
-    expect(retrievalWrite).toHaveBeenCalledTimes(1);
-  } else {
-    expect(retrievalWrite).not.toHaveBeenCalled();
-  }
-  decision.mockReturnValue(false);
-  retrievalRead.mockImplementation(() => Response.json({ success: false, code: 403 }, { status: 403 }));
   await expect(readSystemAgentForm(id, { status: "forbidden", error: "Agent VIEW required" })).rejects.toMatchObject({ status: 403 });
 });
 
-it.each(systemIds)("exposes only the model as an editable field for %s", async id => {
+it.each(systemIds)("opens all ordinary fields for editing on %s while locking only prompt, enabled, built-in skills, and deletion", async id => {
   const form = await readSystemAgentForm(id, systemFormFacts(id, true));
-  // Each system agent also shows what it runs with, read-only, as its owner defines it.
-  expect(form.sections?.map(section => section.key)).toEqual(["basics", "model", "prompt", "capabilities"]);
-  expect(form.fields.map(field => [field.path, field.readOnly, field.section])).toEqual([
-    ["/name", true, "basics"], ["/description", true, "basics"], ["/modelSelection", false, "model"],
-    ["/systemPrompt", true, "prompt"], ["/skills", true, "capabilities"], ["/delegationTargets", true, "capabilities"],
-  ]);
-  expect(form.fields[2].control).toEqual({ kind: "select", presentation: "cascade", options: modelChoices.options });
-  expect(form.fields.slice(3).map(field => field.readOnlyReason)).toEqual(Array(3).fill(en["panels.agentForm.systemReadOnly"]));
-  // The diagnosis prompt carries the server time, so it is compared by the parts the run puts in.
+  expect(form.sections?.map(section => section.key)).toEqual(["basics", "model", "prompt", "capabilities", "execution", "data"]);
+  expect(form.fields.find(field => field.path === "/name")).toMatchObject({ readOnly: false });
+  expect(form.fields.find(field => field.path === "/description")).toMatchObject({ readOnly: false });
+  expect(form.fields.find(field => field.path === "/modelSelection")).toMatchObject({ readOnly: false });
+  expect(form.fields.find(field => field.path === "/skills")).toMatchObject({ readOnly: false });
+  expect(form.fields.find(field => field.path === "/delegationTargets")).toMatchObject({ readOnly: false });
+  expect(form.fields.find(field => field.path === "/enabled")).toMatchObject({
+    readOnly: true,
+    readOnlyReason: en["panels.agentForm.systemCannotDisable"],
+  });
+  expect(form.fields.find(field => field.path === "/systemPrompt")).toMatchObject({
+    readOnly: true,
+    readOnlyReason: en["panels.agentForm.systemPromptReadOnly"],
+  });
+
   if (id === builderId) expect(form.values.systemPrompt).toEqual(defaultSystemPrompt(APP_BUILDER_KIND, "en"));
-  else if (id === diagnosisId) expect(form.values.systemPrompt).toEqual(expect.stringContaining(ARTIFACT_MARKDOWN_PROMPT));
-  else expect(form.values.systemPrompt).toBe(retrieverDefinition.systemPrompt);
-  // The retriever's session skill is not one the app builder's run can serve, so its page does not list it.
+  else if (id === diagnosisId) expect(form.values.systemPrompt).toEqual(opsDiagnosisBasePrompt());
+  else expect(form.values.systemPrompt).toBe(retrieverSystemPrompt);
+
   expect(form.values.skills).toEqual(id === builderId
     ? (await appBuilderSkills("en")).filter(skill => skill.name !== "ontoplato-data-retrieval")
-    : id === diagnosisId ? [...OPS_DIAGNOSIS.skills] : retrieverDefinition.skills);
+    : id === diagnosisId ? [...OPS_DIAGNOSIS.skills] : [...RETRIEVAL_BUILT_IN_SKILLS]);
   expect(form.values.delegationTargets).toEqual([]);
+
   const host = operationHost(requester);
   expect(await deleteRefusal(id)).toEqual({ reason: cannotDeleteSystemAgent });
   await expect(remove.execute(host, target(id), {}, "intent")).resolves.toEqual({
@@ -478,81 +471,37 @@ it.each(systemIds)("exposes only the model as an editable field for %s", async i
   });
 });
 
-it("routes model saves to the three owners with the initiator's credentials", async () => {
+it("saves all three system agents through the unified saveAgentDefinitionSnapshot path with initiator credentials", async () => {
   const host = operationHost(requester, undefined, { owner, credentials: { token: "executor-token" } });
-  // The form sends back the read-only values it shows; only the model is written.
-  const input = { values: {
-    name: "Read-only name", modelSelection, systemPrompt: "Read-only prompt", skills: [...OPS_DIAGNOSIS.skills], delegationTargets: [],
-  }, submittedFields: ["/modelSelection"] };
+  const input = {
+    values: { name: "Renamed system agent", modelSelection },
+    submittedFields: ["/name", "/modelSelection"],
+  };
   for (const id of [builderId, diagnosisId, retrievalId]) {
-    expect(save.draftInput(input, target(id))).toEqual({ modelSelection });
-    await expect(save.execute(host, target(id), input, "intent")).resolves.toMatchObject({
-      kind: "success", data: { modelSelection }, affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: id }] },
+    mocks.saveSnapshot.mockResolvedValueOnce({
+      definition: {
+        id, name: "Renamed system agent", description: "", icon: null, enabled: true,
+        systemPrompt: "Prompt", engine: "pi", modelSelection, skills: [], classNames: [],
+        knowledgeSpaceIds: [], enabledMcpServiceIds: [], delegationTargets: [], starterPrompts: [],
+        executionUserId: null, applicationId: null, sortOrder: 0,
+      },
+      skillView: { skills: [], byKey: new Map() },
     });
+    await expect(save.execute(host, target(id), input, "intent")).resolves.toMatchObject({
+      kind: "success",
+      data: expect.objectContaining({ id, name: "Renamed system agent", modelSelection }),
+      affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: id }] },
+    });
+    expect(mocks.saveSnapshot).toHaveBeenLastCalledWith(
+      id,
+      { values: input.values, submittedFields: input.submittedFields },
+      owner,
+      { token: "executor-token" },
+      expect.objectContaining({ credentials: expect.objectContaining({ token: "reader-token" }) }),
+    );
   }
-  expect(rpcBodies("decide-batch")).toEqual([builderId, diagnosisId].map(id => ({
-    requests: [{ ...definition(id), verb: "EDIT" }],
-  })));
-  for (const [, init] of rpcCalls("decide-batch")) {
-    expect(new Headers(init?.headers).get("tk")).toBe("reader-token");
-  }
-  expect(mocks.saveBuilder).toHaveBeenCalledWith(owner, builderId, modelSelection);
-  expect(mocks.saveDiagnosis).toHaveBeenCalledWith(owner, diagnosisId, modelSelection);
-  expect(fetchOwner).toHaveBeenCalledWith(`http://owner.test/ontology/ai/agent-models/${retrievalId}`, expect.objectContaining({
-    method: "PUT", body: JSON.stringify({ modelSelection }), headers: expect.any(Headers),
-  }));
-  const retrievalPut = fetchOwner.mock.calls.find(([, init]) => init?.method === "PUT");
-  expect(new Headers(retrievalPut?.[1]?.headers).get("tk")).toBe("reader-token");
-  expect(save.projectResult!({ modelSelection }, {} as never)).toEqual({ modelSelection });
-
-  retrievalWrite.mockReturnValueOnce(Response.json({ success: false, code: 403, message: "Grant denied by owner" }, { status: 403 }));
-  await expect(save.execute(host, target(retrievalId), input, "intent")).resolves.toEqual({
-    kind: "refusal", code: "FORBIDDEN", message: "Grant denied by owner",
-  });
-});
-
-it("reads the stored retriever model for an empty selection", async () => {
-  const host = operationHost(requester);
-  const values = { modelSelection: { modelId: "unsaved-model" }, name: "Unsaved name" };
-  await expect(save.execute(host, target(retrievalId), { values, submittedFields: [] }, "intent")).resolves.toEqual({
-    kind: "success", data: { modelSelection },
-    affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: retrievalId }], objectTypes: [AGENT_DEFINITION] },
-  });
-  expect(retrievalRead).toHaveBeenCalledTimes(1);
-  expect(retrievalWrite).not.toHaveBeenCalled();
-});
-
-it.each([
-  {
-    locale: "en", hostLocale: undefined,
-    invalid: "Invalid system agent model selection", selectionOnly: "Only the model selection can be changed",
-  },
-  {
-    locale: "zh-CN", hostLocale: "zh-CN",
-    invalid: "系统智能体的模型选择无效", selectionOnly: "只能修改模型选择",
-  },
-])("uses the request locale for system model save refusals and writes valid selections in $locale", async ({ hostLocale, invalid, selectionOnly }) => {
-  const initiator = { owner, credentials: { ...credentials, locale: hostLocale ? "en" : "zh-CN" } };
-  const executor = { owner, credentials: { token: "executor-token", locale: "en" } };
-  const host = { ...operationHost(initiator, undefined, executor), locale: hostLocale };
-  const selected = target(retrievalId);
-  const values = { modelSelection, name: "Read-only name" };
-  await expect(save.execute(host, selected, { values, submittedFields: ["/name"] }, "intent")).resolves.toEqual({
-    kind: "refusal", code: "INVALID_REQUEST", message: selectionOnly,
-  });
-  await expect(save.execute(host, selected, {
-    values: { modelSelection: { modelId: 42 } }, submittedFields: ["/modelSelection"],
-  }, "intent")).resolves.toEqual({ kind: "refusal", code: "INVALID_REQUEST", message: invalid });
+  // No calls to legacy /ontology/ai/agent-models endpoints.
   expect(fetchOwner).not.toHaveBeenCalled();
-
-  await expect(save.execute(host, selected, { values, submittedFields: ["/modelSelection"] }, "intent")).resolves.toEqual({
-    kind: "success", data: { modelSelection },
-    affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: retrievalId }], objectTypes: [AGENT_DEFINITION] },
-  });
-  expect(retrievalWrite).toHaveBeenCalledTimes(1);
-  const [[, request]] = fetchOwner.mock.calls;
-  expect(request).toMatchObject({ method: "PUT", body: JSON.stringify({ modelSelection }) });
-  expect(new Headers(request?.headers).get("tk")).toBe(initiator.credentials.token);
 });
 
 it("removes the transitional types from the platform contract", () => {

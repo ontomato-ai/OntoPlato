@@ -72,7 +72,7 @@ const LEGACY_PUBLIC_VISUALIZATION_SKILLS = new Set([
 
 const LEGACY_PPT_SKILLS = new Set(["generate-ppt", "ppt-generation"]);
 
-// Fallback list of the 22 built-in 5.0 platform skill names used only when skillsRoot cannot be scanned.
+// Fallback list of the 23 built-in 5.0 platform skill names used only when skillsRoot cannot be scanned.
 const FALLBACK_BUILTIN_SKILL_NAMES = [
   "ontoplato-query",
   "ontoplato-data-retrieval",
@@ -90,6 +90,7 @@ const FALLBACK_BUILTIN_SKILL_NAMES = [
   "ontoplato-permission",
   "ontoplato-domain-config",
   "ontoplato-report",
+  "ontoplato-feedback",
   "ontoplato-agent-builder",
   "ontoplato-page-operator",
   "ontoplato-ops-diagnosis",
@@ -1578,7 +1579,7 @@ export async function runOfflineAgentsAndSkillsUpgrade(
     const enablement = skillPhase.enablements.get(domainId);
     const convertedSkills = skillPhase.convertedDomainSkills.get(domainId) ?? new Set<string>();
 
-    // 1. Materialize / preserve all 5 platform preset agents for this domain.
+    // 1. Materialize / preserve all platform preset & system agents for this domain.
     for (const [presetIndex, preset] of presetAgents.entries()) {
       const roleForPreset =
         preset.kind === "regular" || preset.kind === "analysis"
@@ -1587,7 +1588,9 @@ export async function runOfflineAgentsAndSkillsUpgrade(
             ? "knowledgeGovernance"
             : preset.kind === "ops-diagnosis"
               ? "diagnosis"
-              : null;
+              : preset.kind === "retrieval"
+                ? "query"
+                : null;
       const modelSelection = resolveModelSelectionForRole(
         domainId,
         roleForPreset,
@@ -1639,9 +1642,8 @@ export async function runOfflineAgentsAndSkillsUpgrade(
       }
 
       const matchedThisPreset = preset.kind === "analysis" ? matchedDefaultAgent : null;
-      const targetId = matchedThisPreset
-        ? deterministicAgentUuid(domainId, matchedThisPreset.id)
-        : randomUUID();
+      const targetId = preset.id
+        ?? (matchedThisPreset ? deterministicAgentUuid(domainId, matchedThisPreset.id) : randomUUID());
       const presetResolution = matchedThisPreset
         ? resolveAnalysisPresetSkills(matchedThisPreset, enablement)
         : null;
@@ -1655,7 +1657,7 @@ export async function runOfflineAgentsAndSkillsUpgrade(
         icon,
         enabled: true,
         systemPrompt: null,
-        engine: "pi",
+        engine: null,
         modelSelection,
         skills,
         classNames: [],
@@ -1882,7 +1884,7 @@ export async function runOfflineAgentsAndSkillsUpgrade(
         enabled,
         applicationId: "agents",
         executionUserId: null,
-        engine: "pi",
+        engine: null,
         modelSelection,
         skills,
         classNames: scope.classNames,
@@ -1899,7 +1901,7 @@ export async function runOfflineAgentsAndSkillsUpgrade(
         icon,
         enabled,
         systemPrompt: promptBuild.systemPrompt,
-        engine: "pi",
+        engine: null,
         modelSelection,
         skills,
         classNames: scope.classNames,

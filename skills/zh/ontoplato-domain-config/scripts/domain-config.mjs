@@ -59,6 +59,7 @@ function applyPackage(dir, files, digest) {
   const staging = `${dir}.sync-${process.pid}`;
   fs.rmSync(staging, { recursive: true, force: true });
   for (const [file, bytes] of incoming) {
+    if (LOCAL_FILES.has(file)) continue;
     const target = path.resolve(staging, file);
     if (!target.startsWith(staging + path.sep)) throw new Error(`Refusing skill file outside the package: ${file}`);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -184,8 +185,11 @@ function loadApplicationYml({ cwd = process.cwd(), skillDir: skillDir2 } = {}) {
   const candidates = [];
   if (cwd) candidates.push(path2.join(cwd, "application.yml"));
   if (skillDir2) {
-    const skillCfg = path2.join(skillDir2, "application.yml");
+    const resolvedSkillDir = path2.resolve(skillDir2);
+    const skillCfg = path2.join(resolvedSkillDir, "application.yml");
     if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
+    const skillsRootCfg = path2.join(path2.dirname(resolvedSkillDir), "application.yml");
+    if (!candidates.includes(skillsRootCfg)) candidates.push(skillsRootCfg);
   }
   for (const file of candidates) {
     if (fs2.existsSync(file)) {
@@ -551,7 +555,7 @@ async function importBundle(client, bundle, backupFile) {
   await client.call("/domain-config/preflight", request);
   await saveBundle(backupFile, target);
   console.error(`Backup saved: ${resolve(backupFile)}`);
-  const { counts, idMap, authorizationChanges } = await client.call("/domain-config/import", request);
+  const { counts, idMap, authorizationChanges, skippedRailDefaults } = await client.call("/domain-config/import", request);
   assert(counts && idMap && authorizationChanges, "/domain-config/import: incomplete import report");
   const notices = buildAuthorizationNotices(client, bundle.kind, authorizationChanges);
   return {
@@ -561,6 +565,7 @@ async function importBundle(client, bundle, backupFile) {
     excluded: { source: bundle.excluded ?? null, target: target.excluded },
     authorizationChanges: { ...authorizationChanges, notices },
     counts,
+    skippedRailDefaults,
     identity: "Existing accounts, domain memberships and API Keys retained; missing members joined",
     idMap
   };

@@ -46,7 +46,7 @@ function workspaceResponse(request: Sent) {
   }
   if (request.path === "/api/data-query/platform/applications") return Response.json({ success: true, data: catalog });
   if (request.path === "/api/data-query/platform/applications/home") return Response.json({ success: true, data: home });
-  if (request.path === "/api/platform/home") return Response.json({ favorites: [], dashboardIds: [], builtAppOrder: [], recentApplications: [], recentConversations: [] });
+  if (request.path === "/api/platform/home") return Response.json({ favorites: [], dashboardIds: [], railDefaults: [], recentApplications: [], recentConversations: [] });
   if (request.path === "/api/platform/home/panel") return Response.json({ panel: null });
   if (request.path === `/api/product-panels/${panel.id}`) return panelAnswer(panel, request);
   if (request.path === `/api/product-panels/${panel.id}/snapshot`) return panelSnapshot(panel, {}, request);
@@ -97,7 +97,8 @@ it("keeps the workspace header and rail during a failed layout read, then retrie
   });
   try {
     const body = element.querySelector(".platform-page-body")!;
-    await vi.waitFor(() => expect(body.querySelector("[role=alert]")?.textContent).toBe(reason));
+    await vi.waitFor(() => expect(body.querySelector("[role=alert]")?.textContent).toBe(publicEn.platform.errorGenericFallback));
+    expect(body.querySelector("[role=alert]")?.textContent).not.toContain(reason);
     expect(element.querySelector("nav.platform-rail")).not.toBeNull();
     expect(body.querySelector("header h1")?.textContent).toBe(use.names!.en);
     expect(body.querySelector("h2")?.textContent).toBe(publicEn.home.personalLayoutReadFailed);
@@ -118,7 +119,7 @@ it("shows an entry read failure in the shell, retries the same address and lets 
   const address = `${path}?view=details#section`;
   let reason = "Entry service is unavailable";
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const { app, element, router } = await open(address, (request) => {
+  const { app, element, router, sent } = await open(address, (request) => {
     if (request.path === APPLICATION_ENTRY_PATH && new URLSearchParams(request.search).get("path") === path) {
       return errorResponse(reason);
     }
@@ -127,7 +128,8 @@ it("shows an entry read failure in the shell, retries the same address and lets 
   try {
     const body = element.querySelector(".platform-page-body")!;
     expect(body.querySelector("header h1")?.textContent).toBe(publicEn.platform.entryReadFailed);
-    expect(body.querySelector("[role=alert]")?.textContent).toBe(reason);
+    expect(body.querySelector("[role=alert]")?.textContent).toBe(publicEn.platform.errorGenericFallback);
+    expect(body.querySelector("[role=alert]")?.textContent).not.toContain(reason);
     const rail = element.querySelector("nav.platform-rail")!;
     const homeButton = await vi.waitFor(() => {
       const button = rail.querySelector<HTMLButtonElement>(`button[title="${home.names.en}"]`);
@@ -135,15 +137,83 @@ it("shows an entry read failure in the shell, retries the same address and lets 
       return button!;
     });
 
+    // The failure's own words are collapsed in the details, so a retry's new failure can be told from the old one.
+    expect(body.querySelector("[data-error-detail-body]")).toBeNull();
+    body.querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
+    await vi.waitFor(() => expect(body.querySelector("[data-error-detail-body]")?.textContent).toContain(reason));
+
+    const firstReason = reason;
     reason = "Entry service is still unavailable";
+    const entryReadsBefore = sent.filter((request) => request.path === APPLICATION_ENTRY_PATH).length;
     body.querySelector<HTMLButtonElement>(".fui-data-state-error button")!.click();
-    await vi.waitFor(() => expect(body.querySelector("[role=alert]")?.textContent).toBe(reason));
+    await vi.waitFor(() => expect(sent.filter((request) => request.path === APPLICATION_ENTRY_PATH).length).toBeGreaterThan(entryReadsBefore));
+    await vi.waitFor(() => expect(body.querySelector("[role=alert]")?.textContent).toBe(publicEn.platform.errorGenericFallback));
     expect(router.currentRoute.value.fullPath).toBe(address);
+    // After the retry the collapsed detail is the second answer's, never a stale copy of the first.
+    await vi.waitFor(() => expect(body.querySelector("[data-error-detail-body]")?.textContent).toContain(reason));
+    expect(body.querySelector("[data-error-detail-body]")?.textContent).not.toContain(firstReason);
 
     homeButton.click();
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(platformRoutes.home.path));
     expect(element.querySelector("nav.platform-rail")).toBe(rail);
     await vi.waitFor(() => expect(body.querySelector("[data-layout]")?.textContent).toBe("saved layout"));
+  } finally {
+    app.unmount();
+  }
+});
+
+it("shows localized 1202 error display and restore-default button when a custom home panel fails to mount, then restores default workspace", async () => {
+  const brokenPanel = {
+    ...panelRecord("custom-home-missing-asset", "Broken media home", definePanel({ state: {}, members: {} })),
+    content: {
+      html: `<div id="app"><img src="app-asset:assets/missing.png" /></div>`,
+    },
+  };
+  let customHomeActive = true;
+  const { app, element, sent } = await open(use.path, (request) => {
+    if (request.path === APPLICATION_ENTRY_PATH && new URLSearchParams(request.search).get("path") === use.path) {
+      const effectiveUse = customHomeActive ? { ...use, panelId: brokenPanel.id } : use;
+      return Response.json({
+        applicationId: home.id, use: effectiveUse, allowStandalone: false, frame: null, content: null,
+        menu: { singleEntry: true, groups: [], panelUses: [effectiveUse] },
+      });
+    }
+    if (request.path === "/api/platform/home/panel" && request.method === "GET") {
+      return Response.json({ panel: customHomeActive ? brokenPanel : null });
+    }
+    if (request.path === "/api/platform/home/panel" && request.method === "PUT") {
+      customHomeActive = false;
+      return Response.json({ homePanelId: null });
+    }
+    if (request.path === `/api/product-panels/${brokenPanel.id}`) return panelAnswer(brokenPanel, request);
+    if (request.path === `/api/product-panels/${brokenPanel.id}/snapshot`) return panelSnapshot(brokenPanel, {}, request);
+    if (request.path === "/api/application-assets/home") {
+      return Response.json({ applicationId: "home", assets: {} });
+    }
+    return workspaceResponse(request);
+  });
+  try {
+    const body = element.querySelector(".platform-page-body")!;
+    await vi.waitFor(() => {
+      expect(body.querySelector("[data-testid='custom-home-mount-failed']")).not.toBeNull();
+      expect(body.querySelector("[data-error-display]")).not.toBeNull();
+    });
+    expect(body.querySelector("[data-testid='custom-home-mount-failed']")?.textContent)
+      .toContain(publicEn.home.customHomeMountFailed);
+    expect(body.querySelector("[data-error-display] .fui-error-display-headline")?.textContent)
+      .toBe(publicEn.platform.panelScriptRejected);
+    // Raw technical detail stays collapsed by default.
+    expect(body.querySelector("[data-error-detail-body]")).toBeNull();
+    body.querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
+    await vi.waitFor(() => {
+      expect(body.querySelector("[data-error-detail-body]")?.textContent)
+        .toContain("does not provide asset 'assets/missing.png'");
+    });
+
+    body.querySelector<HTMLButtonElement>("[data-testid='restore-default-home-btn']")!.click();
+    await vi.waitFor(() => expect(body.querySelector("[data-layout]")?.textContent).toBe("saved layout"));
+    expect(body.querySelector("[data-testid='custom-home-mount-failed']")).toBeNull();
+    expect(sent.some((request) => request.path === "/api/platform/home/panel" && request.method === "PUT")).toBe(true);
   } finally {
     app.unmount();
   }

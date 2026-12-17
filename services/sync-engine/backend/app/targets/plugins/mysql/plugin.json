@@ -1,0 +1,38 @@
+{
+  "name": "builtin.mysql_target",
+  "version": "1.0.0",
+  "display_name": "MySQL 数据同步目标",
+  "description": "将本体对象和关系发布为可供问数与 AI 检索的 MySQL 表结构。",
+  "plugin_type": "target_sink",
+  "extension_points": ["target_sink"],
+  "target_type": "mysql",
+  "target_label": "MySQL",
+  "target_category": "database",
+  "factory": "app.targets.plugins.mysql.sink:build_mysql_sink",
+  "connection_test": "app.targets.plugins.mysql.driver:test_mysql_connection",
+  "driver": {"package": "PyMySQL", "module": "pymysql"},
+  "config_schema": {
+    "host": {"type": "string", "label": "主机", "required": true},
+    "port": {"type": "integer", "label": "端口", "required": true, "default": 3306},
+    "database": {"type": "string", "label": "数据库", "required": true},
+    "schema": {"type": "string", "label": "Schema", "required": false},
+    "ssl": {"type": "boolean", "label": "启用 SSL", "required": false, "default": false},
+    "username": {"type": "string", "label": "用户名", "required": true},
+    "password": {"type": "string", "label": "密码", "required": false, "secret": true}
+  },
+  "capabilities": {
+    "incremental": true,
+    "ddl": true,
+    "upsert": true,
+    "delete": true,
+    "tombstone": true,
+    "idempotency": true,
+    "checkpoint": true,
+    "max_parallelism": 1,
+    "max_batch_size": 5000,
+    "foreign_keys": true,
+    "many_to_many_link_tables": true,
+    "transactions": true
+  },
+  "enabled": true
+}

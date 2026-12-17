@@ -1,0 +1,153 @@
+{
+  "type": "object",
+  "required": [
+    "project_id",
+    "op",
+    "strategy"
+  ],
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "batch_compile"
+      ],
+      "description": "声明本次执行的操作：batch_compile 为确定性批量编译（零 LLM 推理）。"
+    },
+    "project_id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "当前项目 ID。"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "可选本体模型 ID；缺省取项目最新本体。"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "可选数据源 ID，收缩编译范围。"
+    },
+    "table_names": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "可选表名清单，收缩编译范围。**单次保存最多写入 2000 条字段处置事实（映射+忽略+未解决）**；预计超过时按业务域拆成多批 table_names，再合并结果。"
+    },
+    "source_kind": {
+      "type": "string",
+      "minLength": 1,
+      "description": "可选数据源形态提示（excel/csv/json/parquet/postgresql 等），不传时按数据源类型推断。"
+    },
+    "save_compiled": {
+      "type": "boolean",
+      "description": "缺省 true：确定性候选经 save 契约写入；false 只预览。写入上限 2000 条/次，超限会整批拒绝并提示拆批。"
+    },
+    "scope_hash": {
+      "type": "string",
+      "description": "可选。平台按当前建模范围自行校验，不需要填写；传了旧值也不会阻断（仅记录）。"
+    },
+    "table_class_bindings": {
+      "type": "object",
+      "description": "可选补充绑定表→本体对象：key 为 datasource_id:table_name，value 为 class_name 或 class_name 数组。一张源表拆成多个对象时传数组，编译器按字段名选属性所在对象；已有映射/逐字段 target_bindings 优先。",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ]
+      }
+    },
+    "strategy": {
+      "type": "string",
+      "enum": [
+        "exact_name",
+        "explicit_bindings",
+        "dispositions_only"
+      ],
+      "description": "AI 的编译策略，必填。exact_name=仅对本次范围授权按同名匹配；explicit_bindings=AI 给逐字段 target_bindings；dispositions_only=只写 AI 指定的 ignored_fields/unresolved_fields。工具不再自行选目标，也不再把未匹配字段写成 unresolved。"
+    },
+    "target_bindings": {
+      "type": "array",
+      "description": "explicit_bindings 必填：AI 指定的源字段→目标属性绑定。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "object",
+            "properties": {
+              "datasource_id": {
+                "type": "integer"
+              },
+              "table_name": {
+                "type": "string"
+              },
+              "field_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "datasource_id",
+              "table_name",
+              "field_name"
+            ]
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "class_name": {
+                "type": "string"
+              },
+              "attribute_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "class_name",
+              "attribute_name"
+            ]
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ]
+      }
+    },
+    "ignored_fields": {
+      "type": "array",
+      "description": "AI 明确忽略的源字段及理由。",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "unresolved_fields": {
+      "type": "array",
+      "description": "AI 明确判定为依据不足的源字段及理由；工具不会自动产生。",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "reprocess_unresolved": {
+      "type": "boolean",
+      "description": "默认 false：历史 unresolved 视为已处置并跳过。true 时把范围内 unresolved 重新纳入编译（用于补齐属性后重新评估历史依据不足）；仍无匹配属性的字段不会自动建属性。"
+    }
+  },
+  "additionalProperties": false
+}

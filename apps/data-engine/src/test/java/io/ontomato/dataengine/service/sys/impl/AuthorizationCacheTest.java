@@ -131,9 +131,7 @@ class AuthorizationCacheTest {
                 .findFirst().orElseThrow().setIsAdmin(1);
         world.users.records().add(DomainIdentityContractTest.account(SystemUtils.SUPER_ADMIN));
 
-        var members = mock(DomainMemberPolicy.class);
-        when(members.require("A")).thenReturn(new PolicyRef("member", "policy", PolicyKind.OBJECT));
-        var subjects = new AuthorizationSubjects(world.permissions, world.organization, members);
+        var subjects = new AuthorizationSubjects(world.permissions, world.organization);
 
         var inherited = subjects.resolveRoles("A", "emp1");
         assertTrue(inherited.administrator());

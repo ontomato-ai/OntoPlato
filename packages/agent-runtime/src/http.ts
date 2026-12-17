@@ -226,6 +226,10 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     identity(req);
     res.json(await runtime.logs.query(req.query));
   }));
+  app.get("/v1/engines", route(async (req, res) => {
+    identity(req);
+    res.json(runtime.options.engineRegistry.catalog());
+  }));
   app.get("/health", (_req, res) => {
     res.json({ status: "ready" });
   });
@@ -240,7 +244,10 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
       const result = config.type === "embedding"
         ? { type: "embedding" as const, dimensions: (await runtime.gateway.embeddings(lease, config.name, [prompt],
           config.dimensions!, controller.signal, "MODEL_TEST_FAILED")).dimensions }
-        : await runtime.gateway.chat(lease, config.name, prompt, ctx.correlationId, controller.signal);
+        : config.type === "rerank"
+          ? { type: "rerank" as const, ...await runtime.gateway.rerank(lease, config.name, prompt,
+            ["A relevant result about the requested topic.", "An unrelated document about another subject."], controller.signal, "MODEL_TEST_FAILED") }
+          : await runtime.gateway.chat(lease, config.name, prompt, ctx.correlationId, controller.signal);
       if (!controller.signal.aborted) res.json(result);
     } finally {
       await runtime.gateway.release(lease);
@@ -309,6 +316,18 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
       await runtime.gateway.release(lease);
     }
   }));
+  app.post("/v1/models/rerank", route(async (req, res) => {
+    const ctx = scope(req).scope;
+    const { query, documents } = z.object({ query: z.string().min(1), documents: z.array(z.string().min(1)).min(1).max(50) }).strict().parse(req.body);
+    const config = await runtime.models.resolveRerank(ctx.domainId);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const lease = await runtime.gateway.lease({ [config.name]: litellmEntry(config) });
+    try {
+      const results = await runtime.gateway.rerank(lease, config.name, query, documents, controller.signal);
+      if (!controller.signal.aborted) res.json(results);
+    } finally { await runtime.gateway.release(lease); }
+  }));
   /** A vector rebuild has no session: its lease lasts the batch, and is revoked when the batch ends or is cancelled. */
   app.post("/v1/models/embeddings", route(async (req, res) => {
     const config = await runtime.models.resolve(scope(req).scope.domainId, null, "embedding");
@@ -335,6 +354,23 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
   }));
   app.put("/v1/models/settings", route(async (req, res) => {
     res.json(await runtime.models.save(scope(req).scope.domainId, req.body));
+  }));
+  app.get("/v1/egress/policy", route(async (req, res) => {
+    res.json(await runtime.egress.getSnapshot(scope(req).scope.domainId));
+  }));
+  app.put("/v1/egress/policy", route(async (req, res) => {
+    res.json(await runtime.egress.saveDomainPolicy(scope(req).scope.domainId, req.body));
+  }));
+  app.post("/v1/egress/policy/validate", route(async (req, res) => {
+    scope(req);
+    const policy = runtime.egress.validateDomainPolicy(req.body);
+    res.json({ valid: true, policy });
+  }));
+  app.get("/v1/egress/records", route(async (req, res) => {
+    res.json(await runtime.egress.queryRecords(scope(req).scope.domainId, req.query));
+  }));
+  app.get("/v1/egress/records/:id", route(async (req, res) => {
+    res.json(await runtime.egress.getRecord(scope(req).scope.domainId, runtimeIdSchema.parse(req.params.id)));
   }));
   app.get("/v1/mcp/services/names", route(async (req, res) => {
     res.json(await runtime.mcp.options(scope(req).scope));

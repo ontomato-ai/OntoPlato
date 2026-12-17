@@ -1,0 +1,67 @@
+name: data-quality-assessment
+skill_key: data_quality_assessment
+module: data_access
+entry_actions:
+- assess_quality
+- start_quality_run
+- explain_quality_run
+- review_quality_run
+- investigate_quality_finding
+memory_profiles:
+- project
+output_contract:
+  required_fields:
+  - summary
+  - evidence_refs
+  - recommendations
+  issue_fields:
+    required_when_applicable:
+    - title
+    - dimension
+    - severity
+    - description
+    - table_name
+    - field_name
+    - scan_scope
+    - sample_size
+    - affected_count
+    - sample_rows
+    - recommendation
+  dimension_scores: []
+response_format:
+  type: json_schema
+  json_schema:
+    name: data_quality_assessment_result
+    schema:
+      type: object
+      additionalProperties: true
+      properties:
+        summary:
+          type: string
+        evidence_refs:
+          type: array
+          items:
+            type: string
+        recommendations:
+          type: array
+          items:
+            type: string
+        clarifications_needed:
+          type: array
+          items:
+            type: string
+      required:
+      - summary
+      - evidence_refs
+      - recommendations
+artifact_types:
+- quality_report
+rule_refs:
+- data_quality_assessment
+compatibility: data-gov-harness
+display_name: 数据质量评估
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

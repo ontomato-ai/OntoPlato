@@ -60,7 +60,9 @@ class JacksonAgentBoundaryTest {
     when(retrieval.canUse(caller)).thenReturn(true, false);
     var labels = mock(OntologyAgentLabels.class);
     when(labels.localize(anyString(), any(), anyString())).thenAnswer(call -> call.getArgument(1));
-    var host = new OntologyAgentHost(null, null, retrieval, null, labels);
+    var definitions = mock(io.ontomato.dataengine.service.agent.OntologyAgentDefinitions.class);
+    when(definitions.readRetrieverDefinition(caller.domainId())).thenReturn(new JSONObject());
+    var host = new OntologyAgentHost(null, null, retrieval, null, labels, definitions);
     var access = new OntologyAgentAccess(null, identity, null, null);
     var mvc = statusBoundary(host, access);
     var retriever = "$.agents[?(@.id == '%s')]".formatted(OntologyAgentStore.RETRIEVER);

@@ -4,8 +4,10 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DslPermissionUtil;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -28,6 +31,14 @@ public class EpistemeSpaceAccess {
     private final JdbcTemplate jdbc;
 
     public EpistemeSpaceAccess(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    public static String personalSpaceId(String domain, String owner) {
+        return UUID.nameUUIDFromBytes(("episteme:personal:" + domain + ":" + owner).getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    public static boolean isDefaultPersonalSpace(String domain, JSONObject space) {
+        return personalSpaceId(domain, space.getString("owner_id")).equals(space.getString("id"));
+    }
 
     private String table(String domain, String kind) { return EpistemeSchema.table(domain, "episteme_" + kind); }
 
@@ -63,8 +74,8 @@ public class EpistemeSpaceAccess {
         if (!"active".equals(space.getString("state"))) return 0;
         if (Objects.equals(user, space.getString("owner_id"))) return 3;
         String type = space.getString("scope_type");
-        // Existing spaces retain the former data-policy behavior until their owner explicitly configures access.
-        int role = type == null || type.isBlank() ? 2 : "enterprise".equals(type) ? 1 : 0;
+        // Legacy spaces retain their former access only until explicit sharing is configured.
+        int role = type == null || type.isBlank() ? (array(space, "access_json").isEmpty() ? 2 : 0) : "enterprise".equals(type) ? 1 : 0;
         if ("department".equals(type) && (space.getBooleanValue("include_descendants") ? ancestors : direct).contains(space.getString("organization_id"))) role = 2;
         for (Object item : array(space, "access_json")) {
             var grant = JSONObject.from(item);
@@ -99,7 +110,7 @@ public class EpistemeSpaceAccess {
     }
 
     public void requireDocumentWrite(User user, String document) {
-        var rows = jdbc.queryForList("SELECT space_id FROM " + table(user.getDomainId(), "document") + " WHERE id=?", document);
+        var rows = jdbc.queryForList("SELECT space_id FROM " + table(user.getDomainId(), "document") + " WHERE id=? AND state IS DISTINCT FROM 'deleted'", document);
         if (rows.size() != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Knowledge document unavailable");
         require(user, Objects.toString(rows.getFirst().get("space_id")), 2);
     }
@@ -116,14 +127,14 @@ public class EpistemeSpaceAccess {
         var visible = spaces(domain).stream().filter(space -> role(user, space, direct, ancestors) > 0).toList();
         List<String> all = visible.stream().map(space -> space.getString("id")).toList();
         List<String> physical = visible.stream().filter(space -> !"scenario".equals(space.getString("scope_type"))).map(space -> space.getString("id")).toList();
-        List<String> documents = physical.isEmpty() ? List.of() : jdbc.queryForList("SELECT id FROM " + table(domain, "document") + " WHERE space_id=ANY(?)", String.class, new SqlArrayValue("text", physical.toArray()));
+        List<String> documents = physical.isEmpty() ? List.of() : jdbc.queryForList("SELECT id FROM " + table(domain, "document") + " WHERE space_id=ANY(?) AND state IS DISTINCT FROM 'deleted'", String.class, new SqlArrayValue("text", physical.toArray()));
         Map<String, JSONObject> required = new LinkedHashMap<>();
         for (var entry : EpistemeSchema.TABLES.entrySet()) {
             String type = entry.getKey();
             var fields = entry.getValue();
             JSONObject condition = null;
             if ("episteme_space".equals(type)) condition = in("id", all);
-            else if ("episteme_document".equals(type)) condition = in("space_id", physical);
+            else if ("episteme_document".equals(type)) condition = in("id", documents);
             else {
                 if (fields.containsKey("space_id")) condition = in("space_id", all);
                 if (fields.containsKey("document_id") && !"episteme_feedback".equals(type)) condition = and(condition, in("document_id", documents));
@@ -152,7 +163,7 @@ public class EpistemeSpaceAccess {
         var sourceSpaces = readable.stream().filter(space -> !"scenario".equals(space.getString("scope_type"))).map(space -> space.getString("id")).toList();
         var ids = new ArrayList<String>();
         var sourceIds = new HashSet<String>();
-        if (!sourceSpaces.isEmpty()) for (var row : jdbc.queryForList("SELECT id,space_id FROM " + table(domain, "document") + " WHERE space_id=ANY(?)", new SqlArrayValue("text", sourceSpaces.toArray()))) {
+        if (!sourceSpaces.isEmpty()) for (var row : jdbc.queryForList("SELECT id,space_id FROM " + table(domain, "document") + " WHERE space_id=ANY(?) AND state IS DISTINCT FROM 'deleted'", new SqlArrayValue("text", sourceSpaces.toArray()))) {
             String id = Objects.toString(row.get("id")), source = Objects.toString(row.get("space_id"));
             if (physical.contains(source) || references.contains(id)) { ids.add(id); sourceIds.add(source); }
         }
@@ -167,6 +178,35 @@ public class EpistemeSpaceAccess {
             if (required != null) permission.getRequiredRowPermissions().put(entry.getKey(), and(permission.getRequiredRowPermissions().get(entry.getKey()), required));
         }
         permission.setKnowledgeSpaceIds(List.copyOf(selected));
+    }
+
+    /**
+     * Metadata-only access to deleted documents. This replaces only this service's document predicate;
+     * caller field/row policies remain intact, and child evidence keeps its ordinary exclusion.
+     * Delegated runs cannot use this interactive recovery path to expand their captured scope.
+     */
+    QueryAccessService.Access deletedMetadataAccess(QueryAccessService.Access access, boolean managersOnly) {
+        if (access.grant() != null || access.target().testing())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Recovery requires a current user session");
+        var user = access.user();
+        Set<String> direct = organizations(user.getDomainId(), user.getId(), false);
+        Set<String> ancestors = organizations(user.getDomainId(), user.getId(), true);
+        var readable = spaces(user.getDomainId()).stream()
+            .filter(space -> !"scenario".equals(space.getString("scope_type")) && role(user.getId(), space, direct, ancestors) > 0).toList();
+        var all = readable.stream().map(space -> space.getString("id")).toList();
+        JSONObject condition = and(in("space_id", all), EpistemeReadService.eq("state", "deleted"));
+        if (managersOnly) {
+            var managed = readable.stream().filter(space -> role(user.getId(), space, direct, ancestors) == 3)
+                .map(space -> space.getString("id")).toList();
+            var writable = readable.stream().filter(space -> role(user.getId(), space, direct, ancestors) >= 2)
+                .map(space -> space.getString("id")).toList();
+            condition = and(condition, JSONObject.of("operator", "logic", "or", List.of(in("space_id", managed),
+                and(in("space_id", writable), EpistemeReadService.eq("owner_id", user.getId())))));
+        }
+        var permission = access.permission();
+        permission.getRequiredRowPermissions().put("episteme_document", condition);
+        return new QueryAccessService.Access(user, permission, access.grant(), access.credential(), access.expiresAt(),
+            access.classNames(), access.target(), access.executionUserId(), access.initiatorUserId());
     }
 
     /** A virtual space selects documents but cannot confer access to their original spaces. */

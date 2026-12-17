@@ -1,0 +1,254 @@
+import type { MarketApplyRequest, MarketDependencyConflictDetails, MarketOperationErrorResponse, MarketPackageInspection, MarketPreflightResponse } from "@ontomato/contracts/market";
+import { readBuildInfo } from "../../content/build-info";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
+import type { AssistantCredentials } from "../../utils/assistant-credentials";
+import { HttpError } from "../../utils/errors";
+import { applicationMarketOwner, applicationMarketCall } from "../app-builder/market-owner";
+import { componentPackageMarketOwner } from "../component-packages/market-owner";
+import { skillMarketOwner } from "../skills/market-owner";
+import { readFirstPublicationOptions } from "../product-governance/authorization";
+import { MarketApplyFailure, MarketInstaller } from "./installer";
+import { javaMarketInstallations, readMarketAccess } from "./installation-store";
+import { marketText } from "./text";
+import { describeMarketPrepare, marketDraftRequest, selectedMarketRoot } from "./panel-forms";
+import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
+import { PANEL_UPLOAD_MAX_FILES, type PanelFileInput } from "@ontomato/contracts/panel-upload";
+import type { PanelUploadedFile } from "../product-panels/upload-store";
+import {
+  isMarketBundleArchive, MARKET_PACKAGE_BYTE_LIMIT, marketKindOf, MarketPackageError, MarketPlatformVersionError,
+  parseMarketPackageArchive, readMarketArchive, readMarketPackage, type MarketKind, type MarketPackage,
+} from "./manifest";
+import type { MarketOwner } from "./owners";
+
+const marketOwners = new Map<MarketKind, MarketOwner>([
+  ["application", applicationMarketOwner],
+  ["component-package", componentPackageMarketOwner],
+  ["skill", skillMarketOwner],
+]);
+export const marketInstaller = new MarketInstaller(marketOwners, javaMarketInstallations, () => readBuildInfo().version);
+
+export function hasMarketOwner(kind: MarketKind): boolean {
+  return marketOwners.has(kind);
+}
+
+export function getMarketOwner(kind: MarketKind): MarketOwner | undefined {
+  return marketOwners.get(kind);
+}
+
+export interface MarketCaller {
+  userId: string;
+  credentials: AssistantCredentials;
+}
+
+export async function readMarketInventory(credentials: AssistantCredentials) {
+  const access = await readMarketAccess(credentials);
+  const firstPublicationOptions = access.scope.kind === "domain" && access.canChange
+    ? await readFirstPublicationOptions(credentials)
+    : null;
+  return { ...access, firstPublicationOptions };
+}
+
+export const marketChangeRefusal = { reason: "Market changes require market.change" };
+export const marketReadRefusal = { reason: "Market catalog requires market.read" };
+
+export async function marketReaderAccess(credentials: AssistantCredentials) {
+  const access = await readMarketAccess(credentials);
+  if (!access.canRead) throw new HttpError(403, marketReadRefusal.reason, "MANAGEMENT_FORBIDDEN");
+  return access;
+}
+
+export async function installerActor(caller: MarketCaller) {
+  const { scope, canChange } = await readMarketAccess(caller.credentials);
+  if (!canChange) throw new HttpError(403, marketChangeRefusal.reason, "MANAGEMENT_FORBIDDEN");
+  return { ...caller, scope };
+}
+
+export function formatMarketPlanProblem(error: unknown, locale?: string): string {
+  if (!(error instanceof HttpError) || ![400, 409, 413, 422, 502].includes(error.status)) throw error;
+  let problem = error.message;
+  if (error.code === "MARKET_DEPENDENCY_CONFLICT") {
+    const { constraints } = error.details as MarketDependencyConflictDetails;
+    problem = [problem, ...constraints.map(({ from, versionRange, scopes, uses }) =>
+      marketText(locale, "dependencyConstraint", {
+        artifact: `${from.id}@${from.version}`, range: versionRange,
+        scopes: scopes.map(scope => marketText(locale, scope)).join(", "), uses: uses.join(", "),
+      }))].join("\n");
+  }
+  return problem;
+}
+
+export function marketArchives(files: readonly Buffer[], locale?: string): MarketPackage[] {
+  if (files.reduce((total, file) => total + file.length, 0) > MARKET_PACKAGE_BYTE_LIMIT)
+    throw new HttpError(413, "Market packages exceed the upload limit", "UPLOAD_TOO_LARGE", { maxBytes: MARKET_PACKAGE_BYTE_LIMIT });
+  const keys = new Set<string>();
+  const packages: MarketPackage[] = [];
+  let totalPackageBytes = 0;
+
+  function addPackage(pack: MarketPackage, byteLength: number) {
+    totalPackageBytes += byteLength;
+    if (totalPackageBytes > MARKET_PACKAGE_BYTE_LIMIT) {
+      throw new HttpError(413, "Market packages exceed the upload limit", "UPLOAD_TOO_LARGE", { maxBytes: MARKET_PACKAGE_BYTE_LIMIT });
+    }
+    const { id, version } = pack.manifest;
+    const key = `${id}@${version}`;
+    if (keys.has(key)) throw new HttpError(400, `Duplicate supplied artifact: ${key}`, "MARKET_PACKAGE_DUPLICATE");
+    keys.add(key);
+    packages.push(pack);
+  }
+
+  for (const file of files) {
+    try {
+      const archive = readMarketArchive(file);
+      if (isMarketBundleArchive(archive)) {
+        const entries = [...archive.entries()].sort(([left], [right]) => left.localeCompare(right));
+        if (packages.length + entries.length > PANEL_UPLOAD_MAX_FILES) {
+          throw new HttpError(
+            413,
+            marketText(locale, "bundleTooManyFiles", {
+              count: String(packages.length + entries.length), max: String(PANEL_UPLOAD_MAX_FILES),
+            }),
+            "MARKET_BUNDLE_TOO_MANY_FILES",
+            { count: packages.length + entries.length, maxFiles: PANEL_UPLOAD_MAX_FILES },
+          );
+        }
+        // Unpack only one outer bundle layer; each inner ZIP must itself be a verified market package.
+        for (const [, inner] of entries) {
+          const innerBytes = Buffer.from(inner);
+          addPackage(readMarketPackage(innerBytes), innerBytes.byteLength);
+        }
+      } else {
+        if (packages.length + 1 > PANEL_UPLOAD_MAX_FILES) {
+          throw new HttpError(
+            413,
+            marketText(locale, "bundleTooManyFiles", {
+              count: String(packages.length + 1), max: String(PANEL_UPLOAD_MAX_FILES),
+            }),
+            "MARKET_BUNDLE_TOO_MANY_FILES",
+            { count: packages.length + 1, maxFiles: PANEL_UPLOAD_MAX_FILES },
+          );
+        }
+        addPackage(parseMarketPackageArchive(archive), file.byteLength);
+      }
+    } catch (error) {
+      if (!(error instanceof MarketPackageError)) throw error;
+      throw new HttpError(400, error.message, "MARKET_PACKAGE_INVALID");
+    }
+  }
+  return packages;
+}
+
+/** Identify a unique root package from parsed dependency declarations, or list installable root candidates when ambiguous. */
+export function resolveMarketRootCandidates(packages: readonly MarketPackage[]): {
+  autoRoot?: MarketPackage;
+  candidates: readonly MarketPackage[];
+} {
+  if (packages.length === 1) return { autoRoot: packages[0], candidates: packages };
+  const dependedIds = new Set<string>();
+  for (const pack of packages) {
+    for (const input of pack.manifest.inputs) {
+      if (input.type === "package" && input.id !== pack.manifest.id) dependedIds.add(input.id);
+    }
+  }
+  const topLevel = packages.filter(pack => !dependedIds.has(pack.manifest.id));
+  if (topLevel.length === 1) return { autoRoot: topLevel[0], candidates: topLevel };
+  const pool = topLevel.length > 0 ? topLevel : packages;
+  const installable = pool.filter(pack => hasMarketOwner(pack.manifest.kind));
+  return { candidates: installable.length > 0 ? installable : pool };
+}
+
+export async function inspectMarketArchives(caller: MarketCaller, files: readonly Buffer[]): Promise<MarketPackageInspection> {
+  await installerActor(caller);
+  const parsed = marketArchives(files, caller.credentials.locale);
+  const { autoRoot } = resolveMarketRootCandidates(parsed);
+  return {
+    packages: parsed.map(({ manifest: { id, version, kind, title, description } }) =>
+      ({ id, version, kind, title, description })),
+    root: autoRoot ? { id: autoRoot.manifest.id, version: autoRoot.manifest.version } : null,
+  };
+}
+
+export async function prepareMarketForm(caller: MarketCaller, selection: {
+  references: PanelFileInput[];
+  files: PanelUploadedFile[];
+}, instanceId: string | undefined, incoming: RuntimeJsonObject) {
+  const actor = await installerActor(caller);
+  const { locale } = actor.credentials;
+  const packages = marketArchives(selection.files.map(file => file.bytes), locale);
+  let previousInputs: Readonly<Record<string, unknown>> | undefined;
+  let autoRoot: MarketPackage | undefined;
+  let candidates: readonly MarketPackage[];
+  let problem: string | undefined;
+  if (instanceId) {
+    const previous = await javaMarketInstallations.get(actor.credentials, instanceId);
+    previousInputs = previous.inputs;
+    const matching = packages.filter(pack => pack.manifest.id === previous.id);
+    if (matching.length === 1) {
+      autoRoot = matching[0];
+      candidates = matching;
+    } else if (matching.length > 1) {
+      candidates = matching;
+    } else {
+      candidates = [];
+      problem = marketText(locale, "upgradeMismatch");
+    }
+  } else {
+    ({ autoRoot, candidates } = resolveMarketRootCandidates(packages));
+  }
+  const roots = candidates.map(({ manifest: { id, version, title, description } }) => ({ id, version, title, description }));
+  const selected = autoRoot
+    ? { id: autoRoot.manifest.id, version: autoRoot.manifest.version }
+    : selectedMarketRoot(roots, incoming.root);
+  let plan: MarketPreflightResponse = [];
+  if (selected && !problem) {
+    try {
+      plan = await marketInstaller.preflight(actor, marketDraftRequest(incoming, selected, instanceId), packages);
+    } catch (error) {
+      problem = formatMarketPlanProblem(error, locale);
+    }
+  }
+  const needsPublication = !instanceId && actor.scope.kind === "domain"
+    && (!selected || marketKindOf(selected.id) !== "skill");
+  const publication = needsPublication ? await readFirstPublicationOptions(caller.credentials) : undefined;
+  return describeMarketPrepare({
+    references: selection.references, instanceId, incoming, selected, roots,
+    showRootPicker: autoRoot === undefined && roots.length > 0,
+    plan, publication, previousInputs, problem, locale,
+  });
+}
+
+export async function preflightMarket(caller: MarketCaller, request: MarketApplyRequest, files: readonly Buffer[]) {
+  const actor = await installerActor(caller);
+  return marketInstaller.preflight(actor, request, marketArchives(files, actor.credentials.locale));
+}
+
+export async function applyMarket(caller: MarketCaller, request: MarketApplyRequest, files: readonly Buffer[]) {
+  const actor = await installerActor(caller);
+  return marketInstaller.apply(actor, request, marketArchives(files, actor.credentials.locale), "file");
+}
+
+export async function preflightMarketUninstall(caller: MarketCaller, instanceId: string) {
+  return marketInstaller.preflightUninstall(await installerActor(caller), instanceId);
+}
+
+export async function uninstallFromMarket(caller: MarketCaller, instanceId: string) {
+  return marketInstaller.uninstall(await installerActor(caller), instanceId);
+}
+
+export function transferMarketApplication(credentials: AssistantCredentials, appId: string) {
+  return applicationMarketCall("local-maintenance", appId, credentials, {});
+}
+
+export function marketError(error: unknown): { cause: unknown; status: number; body: MarketOperationErrorResponse } {
+  const cause = error instanceof MarketApplyFailure ? error.cause : error instanceof MarketPlatformVersionError
+    ? new HttpError(503, error.message, "MARKET_PLATFORM_VERSION_UNAVAILABLE")
+    : error;
+  const status = cause instanceof HttpError ? cause.status : 500;
+  const details = error instanceof MarketApplyFailure
+    ? { completed: error.completed, failed: error.failed, ownerApplied: error.ownerApplied }
+    : cause instanceof HttpError ? cause.details as MarketOperationErrorResponse["details"] : undefined;
+  return {
+    cause, status,
+    body: { success: false, error: normalizeErrorBody(cause, { status, source: "workbench" }),
+      ...(details !== undefined && { details }) },
+  };
+}

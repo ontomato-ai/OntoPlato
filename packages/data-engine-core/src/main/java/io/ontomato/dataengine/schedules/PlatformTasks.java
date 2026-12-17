@@ -51,7 +51,9 @@ public class PlatformTasks {
   @org.springframework.stereotype.Component
   static final class Operations implements ManagementOperations.Contributor {
     @Override public List<ManagementOperations.Operation> managementOperations() {
-      return List.of(new ManagementOperations.Operation(CHANGE, "Publish triggers for another member", ManagementOperations.Access.CHANGE));
+      return List.of(new ManagementOperations.Operation(CHANGE,
+          "Publish triggers that run as another member or accept events without sign-in",
+          ManagementOperations.Access.CHANGE));
     }
   }
 
@@ -72,6 +74,16 @@ public class PlatformTasks {
 
   @Value("${SCHEDULE_TIMEZONE:}")
   private String configuredZone;
+
+  /** The largest serialized CloudEvent a public HTTP ingress admits. */
+  static final int PUBLIC_EVENT_MAX_BYTES = 64 * 1024;
+
+  /** A refusal text localized at the HTTP boundary; {limit} is replaced by the limit. */
+  record LocalizedMessage(String key, int limit) {
+    String in(io.ontomato.dataengine.service.LangService language, String locale) {
+      return language.get(locale, key).replace("{limit}", String.valueOf(limit));
+    }
+  }
 
   public record Created(JsonNode task, boolean created) {}
   private record Prepared(TaskDefinition definition, JsonNode summary) {}
@@ -416,8 +428,13 @@ public class PlatformTasks {
     return id;
   }
 
-  private String review(User actor, String executor, String author, List<String> coauthors) {
-    if (actor.getId().equals(executor) && (author.equals(executor) || coauthors.contains(executor))) return null;
+  /**
+   * Publishing a trigger that runs as another member, or that a public ingress lets anyone start, needs the
+   * trigger change operation; the publisher is recorded as its reviewer.
+   */
+  private String review(User actor, TaskDefinition definition, String executor, String author, List<String> coauthors) {
+    if (!definition.publicIngress() && actor.getId().equals(executor)
+        && (author.equals(executor) || coauthors.contains(executor))) return null;
     definitions.require(definitions.subject(actor), new Management(CHANGE));
     return actor.getId();
   }
@@ -464,7 +481,7 @@ public class PlatformTasks {
     String id = key.toString();
     String executor = executorId(input, user.getId());
     var coauthors = coauthors(input, List.of());
-    String reviewer = enabled ? review(user, executor, user.getId(), coauthors) : null;
+    String reviewer = enabled ? review(user, definition, executor, user.getId(), coauthors) : null;
     var secured = sourceSecrets == null
         ? new TriggerSourceSecrets.Prepared(definition, object())
         : sourceSecrets.prepare(id, definition);
@@ -505,7 +522,7 @@ public class PlatformTasks {
     var coauthors = coauthors(input, old.coauthors());
     requireNewCoauthors(user, coauthors, old.coauthors());
     boolean publish = Trigger.PUBLISHED.equals(old.status());
-    String reviewer = publish ? review(user, executor, old.creator(), old.coauthors()) : old.reviewer();
+    String reviewer = publish ? review(user, definition, executor, old.creator(), old.coauthors()) : old.reviewer();
     var secured = sourceSecrets == null
         ? new TriggerSourceSecrets.Prepared(definition, object())
         : sourceSecrets.prepare(id, definition);
@@ -550,7 +567,9 @@ public class PlatformTasks {
     String state = status == null ? previous.status() : status;
     if (enabled && !Trigger.PUBLISHED.equals(state)) throw bad("Publish a trigger before enabling it");
     boolean publish = Trigger.PUBLISHED.equals(status);
-    String reviewer = publish || enabled ? review(user, previous.executor(), previous.creator(), previous.coauthors()) : previous.reviewer();
+    String reviewer = publish || enabled
+        ? review(user, previous.definition(), previous.executor(), previous.creator(), previous.coauthors())
+        : previous.reviewer();
     var prepared = publish || enabled ? prepare(previous.definition(), user, previous.executor(), locale, true) : null;
     return transactions.execute(tx -> {
       var task = accessible(id, user, Verb.EDIT, true);
@@ -599,22 +618,46 @@ public class PlatformTasks {
     });
   }
 
-  /** Admit one canonical CloudEvent from an HTTP ingress as the current user. */
-  public JsonNode event(String id, UUID eventId, CloudEvent event, String locale, boolean preview) {
-    return admitEvent(id, event, current(), locale, preview);
+  /**
+   * Admit one CloudEvent sent to the HTTP ingress. A public ingress admits it as the trigger executor whoever sends
+   * it, within its per-minute limit, and answers with the run id and status only; every other trigger admits it as
+   * the signed-in caller.
+   */
+  public JsonNode event(String id, JsonNode body, UUID idempotencyKey, String locale, boolean preview) {
+    var task = store.get(id, false);
+    if (task == null || !task.definition().publicIngress()) {
+      var caller = current();
+      return admitEvent(id, CloudEvent.parse(body, idempotencyKey), caller, true, locale, preview).wire(caller.getId());
+    }
+    if (body != null && body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > PUBLIC_EVENT_MAX_BYTES)
+      throw new ScheduleException(413, "EVENT_TOO_LARGE", "The event exceeds " + PUBLIC_EVENT_MAX_BYTES + " bytes",
+          Map.of("message", new LocalizedMessage("platformSchedules.publicEvent.tooLarge", PUBLIC_EVENT_MAX_BYTES / 1024)));
+    var run = admitEvent(id, CloudEvent.parse(body, idempotencyKey), activeExecutor(task), false, task.locale(), preview);
+    return object("id", run.id(), "status", run.status());
   }
 
   /** Admit one broker-sourced CloudEvent as the trigger executor. Called by the MQ ingress supervisor. */
   public JsonNode eventFromIngress(String id, CloudEvent event) {
     var task = store.get(id, false);
     if (task == null) throw missing();
+    var executor = activeExecutor(task);
+    return admitEvent(id, event, executor, false, task.locale(), false).wire(executor.getId());
+  }
+
+  private User activeExecutor(Trigger task) {
     var executor = identity.creator(task.domain(), task.executor());
     if (executor == null || !executor.isEnable())
       throw new ScheduleException(422, "TARGET_UNAVAILABLE", "The Trigger executor is unavailable");
-    return admitEvent(id, event, executor, task.locale(), false);
+    return executor;
   }
 
-  private JsonNode admitEvent(String id, CloudEvent event, User user, String locale, boolean preview) {
+  /**
+   * An event sent from the executor's own signed-in session prepares that member's background credential as a manual
+   * run does. An event admitted on the executor's behalf (a broker or a public HTTP ingress) only checks the target:
+   * dispatch obtains the credential for an active executor.
+   */
+  private TaskStore.Run admitEvent(String id, CloudEvent event, User user, boolean online, String locale,
+      boolean preview) {
     var subject = definitions.subject(user);
     var task = accessible(id, subject, Verb.USE, false);
     if (preview) throw new ScheduleException(422, PreviewExecution.WRITE_CODE, PreviewExecution.WRITE_MESSAGE);
@@ -632,22 +675,29 @@ public class PlatformTasks {
     if (old != null) return replayEvent(id, old, user, trigger);
     var definition = task.definition().withEvent(event);
     String orderingKey = task.definition().orderingKey(event.data());
-    prepare(definition, user, user.getId(), locale, true);
+    if (online) prepare(definition, user, user.getId(), locale, true);
+    else capabilities.authorize(definition, user, locale);
     return transactions.execute(tx -> {
       var locked = accessible(id, subject, Verb.USE, true);
       checkRevision(locked, task.revision());
       var existing = store.run(event.id());
       if (existing != null) return replayEvent(id, existing, user, locked.definition().source().ingressKind());
+      if (locked.definition().publicIngress()) {
+        int limit = locked.definition().maxPerMinute();
+        if (store.admittedInLastMinute(id) >= limit)
+          throw new ScheduleException(429, "RATE_LIMITED", "The trigger admits at most " + limit + " events per minute",
+              Map.of("message", new LocalizedMessage("platformSchedules.publicEvent.rateLimited", limit)));
+      }
       var run = store.admitEvent(locked, user.getId(), event.id(), trigger, definition, orderingKey);
       if (run == null) throw new ScheduleException(409, "IDEMPOTENCY_CONFLICT", "Event id was already used");
-      return run.wire(user.getId());
+      return run;
     });
   }
 
-  private JsonNode replayEvent(String id, TaskStore.Run old, User actor, String trigger) {
+  private TaskStore.Run replayEvent(String id, TaskStore.Run old, User actor, String trigger) {
     if (id.equals(old.taskId()) && trigger.equals(old.trigger())
         && actor.getId().equals(old.snapshot().executorId()))
-      return old.wire(actor.getId());
+      return old;
     throw new ScheduleException(409, "IDEMPOTENCY_CONFLICT", "Event id was already used");
   }
 
@@ -707,8 +757,7 @@ public class PlatformTasks {
       var current = run(locked, runId, user.getId());
       if (List.of("completed", "failed", "skipped", "cancelled").contains(current.status()))
         return current.wire(user.getId());
-      store.cancel(runId,
-          reason == null ? "Cancelled by " + user.getId() : reason);
+      store.cancel(runId);
       return store.run(runId).wire(user.getId());
     });
   }

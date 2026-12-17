@@ -16,18 +16,21 @@ public class OntologyAgentHost {
   private final AgentRuntimeClient runtime;
   private final OntologyRetrievalService retrieval;
   private final OntologyGenerationService generation;
+  private final OntologyAgentDefinitions definitions;
 
   public OntologyAgentHost(
       OntologyAgentStore store,
       AgentRuntimeClient runtime,
       OntologyRetrievalService retrieval,
       OntologyGenerationService generation,
-      OntologyAgentLabels labels) {
+      OntologyAgentLabels labels,
+      OntologyAgentDefinitions definitions) {
     this.labels=labels;
     this.store = store;
     this.runtime = runtime;
     this.retrieval = retrieval;
     this.generation = generation;
+    this.definitions = definitions;
   }
 
   private boolean isRetrieval(String session, Owner owner) {
@@ -68,8 +71,15 @@ public class OntologyAgentHost {
   public JSONObject agents(Owner caller, String language) {
     var agents = new JSONArray();
     if (retrieval.canUse(caller)) {
-      agents.add(labels.localize(RETRIEVER, JSONObject.of("id", RETRIEVER, "name", "Data retrieval",
-          "description", "Answer a data question using the ontology", "icon", null, "enabled", true, "applicationId", null), language));
+      var stored = definitions.readRetrieverDefinition(caller.domainId());
+      var entry = new JSONObject();
+      entry.put("id", RETRIEVER);
+      entry.put("name", stored.getString("name"));
+      entry.put("description", stored.containsKey("description") ? stored.getString("description") : null);
+      entry.put("icon", stored.get("icon"));
+      entry.put("enabled", true);
+      entry.put("applicationId", null);
+      agents.add(labels.localize(RETRIEVER, entry, language));
     }
     return JSONObject.of("agents", agents);
   }

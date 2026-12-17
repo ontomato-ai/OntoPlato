@@ -123,12 +123,3 @@ export function useSharedText() {
   const t = (key: SharedKey, params?: TextParams) => translate(key, params ?? {});
   return { t };
 }
-
-/**
- * The platform's own words, from its groups (`platform`, ...) of the page's vue-i18n tree: an application's name is one
- * entry, read by the rail and by the application's own column, so the two cannot name it differently.
- */
-export function usePlatformText() {
-  const { t: translate } = useI18n();
-  return { pt: (key: "platform.operations") => translate(key) };
-}

@@ -1,0 +1,24 @@
+skill_key: ontology_question_validation
+name: ontology-question-validation
+module: ontology_modeling
+stage: validation
+category: ontology
+skill_type: business
+entry_actions:
+- validate_business_questions
+dependencies:
+- ontology_modeling
+memory_profiles:
+- project
+- case
+tool_refs: []
+refresh_events:
+- ontology_model_updated
+- modeling_report_updated
+compatibility: data-gov-harness
+display_name: 业务问题验证
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

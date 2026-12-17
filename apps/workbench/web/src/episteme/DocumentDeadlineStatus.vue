@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { documentDeadlines, type DatedDocument } from "./document-deadlines";
 import { useEpistemeText } from "./text";
 
-const props = defineProps<{ document: DatedDocument }>();
+const props = defineProps<{ document: DatedDocument; editable?: boolean }>();
 const emit = defineEmits<{ edit: [] }>();
 const t = useEpistemeText(), { locale } = useI18n();
 const deadlines = computed(() => documentDeadlines(props.document));
@@ -20,7 +20,7 @@ function date(value?: string | null) {
       <el-tag size="small" effect="light" :type="entry.kind === 'expiry' ? 'danger' : 'warning'">{{ t(entry.kind === 'expiry' ? 'validityExpired' : 'reviewDateDue') }}</el-tag>
       <time :datetime="entry.date">{{ date(entry.date) }}</time>
     </span>
-    <button type="button" class="deadline-edit" @click.stop="emit('edit')">{{ t('manageDeadline') }}</button>
+    <button v-if="editable !== false" type="button" class="deadline-edit" @click.stop="emit('edit')">{{ t('manageDeadline') }}</button>
   </div>
   <span v-else class="deadline-date">{{ date(document.review_at) }}</span>
 </template>

@@ -9,7 +9,7 @@ import type { PanelOwnerOperationDescriptor, PanelReadOperationResult } from "@o
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
 import { classifyDispatchResponseForAction } from "@ontomato/panel-runtime/core/instance";
-import { useMember, useMemberOperations } from "@ontomato/panel-runtime/core/member";
+import { useMember, useMemberHostHidden, useMemberOperations } from "@ontomato/panel-runtime/core/member";
 import { missingOperationDescriptorResult } from "@ontomato/panel-runtime/core/member-operations";
 import { usePanelOperation } from "@ontomato/panel-runtime/core/panel-operation";
 import { matchesExpectedCheckedKeys, matchesExpectedTarget, sameSubmissionValue } from "@ontomato/panel-runtime/core/operation-binding";
@@ -297,6 +297,8 @@ const hiddenByAvailability = computed(() => {
   // Fail closed: only render when operations are ready and the owner admits this operation without unavailability.
   return operations.value.status !== "ready" || !descriptor.value || Boolean(descriptor.value.unavailable);
 });
+
+useMemberHostHidden(hiddenByAvailability);
 
 const ready = computed(() => {
   if (isLocalTrigger) return !props.disabled && !props.loading && !unavailableReason.value;

@@ -5,6 +5,7 @@ import {
   validateApplicationAssetBytes,
   validateApplicationSourceTotalSize,
   type ApplicationAssetManifest,
+  type ApplicationAssetMime,
 } from "@ontomato/contracts/application-assets";
 import type { WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { tForLocale } from "../../i18n";
@@ -19,12 +20,60 @@ export function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+const ASSET_BYTES_ERROR_KEY = {
+  INVALID_ASSET_PATH: "panels.appBuilder.assetPathInvalid",
+  UNSUPPORTED_ASSET_TYPE: "panels.appBuilder.assetTypeUnsupported",
+  EMPTY_ASSET_FILE: "panels.appBuilder.assetFileEmpty",
+  ASSET_FILE_TOO_LARGE: "panels.appBuilder.assetFileTooLarge",
+  ASSET_CONTENT_MISMATCH: "panels.appBuilder.assetContentMismatch",
+} as const;
+
+/** Validates one static asset file against the single contract authority and throws a localized refusal on violation. */
+export function assertValidApplicationAssetBytes(
+  filePath: string,
+  bytes: Uint8Array,
+  declaredMime?: string,
+  locale?: string,
+): { path: string; mime: ApplicationAssetMime; size: number } {
+  const checked = validateApplicationAssetBytes(filePath, bytes, declaredMime);
+  if (checked.ok) return checked;
+  const status = checked.code === "ASSET_FILE_TOO_LARGE" ? 413 : 400;
+  const params = { path: filePath };
+  throw new HttpError(
+    status,
+    locale ? tForLocale(locale, ASSET_BYTES_ERROR_KEY[checked.code], params) : checked.message,
+    checked.code,
+    { path: filePath },
+    locale ? { localized: true, params, technicalDetail: checked.message } : { technicalDetail: checked.message },
+  );
+}
+
+/** Validates single-file (8 MiB) and total-source (20 MiB) byte limits via the single contract authority. */
+export function assertValidApplicationSourceTotalSize(
+  files: readonly { path: string; size: number }[],
+  locale?: string,
+): number {
+  const sizeCheck = validateApplicationSourceTotalSize(files);
+  if (sizeCheck.ok) return sizeCheck.totalBytes;
+  const key = sizeCheck.code === "SOURCE_FILE_TOO_LARGE"
+    ? "panels.appBuilder.assetFileTooLarge"
+    : "panels.appBuilder.assetTotalTooLarge";
+  const params = sizeCheck.path ? { path: sizeCheck.path } : undefined;
+  throw new HttpError(
+    413,
+    locale ? tForLocale(locale, key, params) : sizeCheck.message,
+    sizeCheck.code,
+    sizeCheck.path ? { path: sizeCheck.path } : undefined,
+    locale ? { localized: true, ...(params ? { params } : {}), technicalDetail: sizeCheck.message } : { technicalDetail: sizeCheck.message },
+  );
+}
+
 /**
  * Extracts and validates every `assets/**` file from a workspace source tree while enforcing
  * workspace single-file (8 MiB) and total-source (20 MiB) byte limits, allowed types, magic bytes,
  * and duplicate-path rejection.
  */
-export function extractApplicationAssets(files: readonly WorkspaceFile[]): ApplicationAssetRecord[] {
+export function extractApplicationAssets(files: readonly WorkspaceFile[], locale?: string): ApplicationAssetRecord[] {
   const decodedFiles: Array<{ file: WorkspaceFile; bytes: Buffer }> = [];
   const seenPaths = new Set<string>();
   for (const file of files) {
@@ -35,20 +84,15 @@ export function extractApplicationAssets(files: readonly WorkspaceFile[]): Appli
     decodedFiles.push({ file, bytes: decodeWorkspaceFileBytes(file) });
   }
 
-  const sizeCheck = validateApplicationSourceTotalSize(
+  assertValidApplicationSourceTotalSize(
     decodedFiles.map(({ file, bytes }) => ({ path: file.path, size: bytes.byteLength })),
+    locale,
   );
-  if (!sizeCheck.ok) {
-    throw new HttpError(400, sizeCheck.message, sizeCheck.code, sizeCheck.path ? { path: sizeCheck.path } : undefined);
-  }
 
   const assets: ApplicationAssetRecord[] = [];
   for (const { file, bytes } of decodedFiles) {
     if (!isApplicationAssetSourcePath(file.path)) continue;
-    const checked = validateApplicationAssetBytes(file.path, bytes);
-    if (!checked.ok) {
-      throw new HttpError(400, checked.message, checked.code, { path: file.path });
-    }
+    const checked = assertValidApplicationAssetBytes(file.path, bytes, undefined, locale);
     assets.push({
       path: checked.path,
       digest: sha256Hex(bytes),

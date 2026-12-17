@@ -1,6 +1,6 @@
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { panelUsePath } from "@ontomato/contracts/panel-host";
-import { applicationRootPath, isPanelApplication, isPlatformCatalogApplication, type CatalogApplication } from "@ontomato/contracts/platform-identity";
+import { applicationOpenAddress, applicationRootPath, isPanelApplication, isPlatformCatalogApplication, opensAtApplicationRoot, type CatalogApplication } from "@ontomato/contracts/platform-identity";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import type { AppPartition } from "./partition";
 
@@ -21,7 +21,7 @@ export function firstVisiblePanelPath(app: CatalogApplication): string | null {
   const first = ordered.find((use) => use.inMenu !== false) ?? ordered[0];
   return first ? panelUsePath(first.path) : null;
 }
-export type NativeLayout = Pick<AppPartition, "sections" | "foot" | "home" | "homePage" | "entryHome" | "open" | "descriptionKey">;
+export type NativeLayout = Pick<AppPartition, "sections" | "foot" | "home" | "homePage" | "entryHome" | "open">;
 const layouts: readonly (NativeLayout & { renderer: string })[] = [
   { renderer: "personal-workspace", sections: [] },
   // The platform's home draws its own page: no column, no header of the shell's.
@@ -56,13 +56,13 @@ export const nativeLayouts: Record<string, NativeLayout> = Object.fromEntries(la
 
 export function catalogPartition(applications: import("@ontomato/contracts/platform-identity").CatalogApplication[], locale: string,
   renderers: Record<string, NativeLayout> = {}): AppPartition[] {
-  return applications.filter(app => isPlatformCatalogApplication(app) && (app.kind === "connected" || isPanelApplication(app)
+  return applications.filter(app => isPlatformCatalogApplication(app) && (opensAtApplicationRoot(app)
     || Boolean(nativeLayouts[app.entry.renderer!] || renderers[app.entry.renderer!])
     || Boolean(app.panelUses?.length)
     || Boolean(app.framePanelId))).map((app) => {
     const embedded = app.kind === "connected";
     const panels = isPanelApplication(app);
-    const applicationRoute = embedded || panels;
+    const applicationRoute = opensAtApplicationRoot(app);
     const hasLegacyLayout = Boolean(nativeLayouts[app.entry.renderer!] || renderers[app.entry.renderer!]);
     const detailLoaded = app.panelUses !== undefined;
     // Entry names, icons and menu placement are entry-table facts: use them only after the application's detail arrived.
@@ -83,12 +83,13 @@ export function catalogPartition(applications: import("@ontomato/contracts/platf
     const entryHome = layout.entryHome
       ? (app.entryPaths?.some(path => panelUsePath(path) === layout.entryHome) ? layout.entryHome : undefined)
       : (!applicationRoute && !hasLegacyLayout && firstPanelPath ? firstPanelPath : undefined);
-    return { ...layout, entryHome, entries, id: app.id, label: localizedApplicationText(app.names, locale) ?? app.id, description: app.descriptions[locale] ?? ("descriptionKey" in layout && layout.descriptionKey ? undefined : localizedApplicationText(app.descriptions, locale) ?? null), icon: app.icon, rail: app.rail, category: app.category,
+    return { ...layout, entryHome, entries, id: app.id, label: localizedApplicationText(app.names, locale) ?? app.id, description: localizedApplicationText(app.descriptions, locale) ?? null, icon: app.icon, rail: app.rail, category: app.category,
       allowStandalone: app.allowStandalone,
       framePanelId: app.framePanelId,
       ...(app.singleEntry !== undefined ? { singleEntry: app.singleEntry } : {}),
       built: app.kind === "product" && panels,
       prefix: applicationRoute ? applicationRootPath(app.id) : app.entry.path,
-      home: applicationRoute ? applicationRootPath(app.id) : admittedHome ?? firstPanelPath ?? app.entry.path };
+      home: applicationRoute ? applicationRootPath(app.id) : admittedHome ?? firstPanelPath ?? app.entry.path,
+      openAddress: applicationOpenAddress(app) };
   });
 }

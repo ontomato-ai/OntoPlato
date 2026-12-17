@@ -128,7 +128,16 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final DomainMemberPolicy domainMemberPolicy = mock(DomainMemberPolicy.class);
     private final ObjectPermissionService objectPermissionService = mock(ObjectPermissionService.class);
     private final LangService langService = mock(LangService.class);
-    private final OntologyAgentLabels ontologyAgentLabels = new OntologyAgentLabels(langService);
+    private final OntologyAgentLabels ontologyAgentLabels = createOntologyAgentLabels(langService);
+
+    private static OntologyAgentLabels createOntologyAgentLabels(LangService langService) {
+        try {
+            return new OntologyAgentLabels(langService,
+                    new io.ontomato.dataengine.productstorage.PresetAgentCatalog(new com.fasterxml.jackson.databind.ObjectMapper()));
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+    }
 
     private final InMemoryAuthorizationStore store = new InMemoryAuthorizationStore();
     private final ManagementOperations managementOperations = new ManagementOperations(List.of(
@@ -142,7 +151,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final AuthorizationPolicies authorizationPolicies = new AuthorizationPolicies(
             store, managementOperations, authorizationService, actionDao, admin, null, null, null);
     private final PermissionPolicyObjectForm objectForm = new PermissionPolicyObjectForm(
-            applications, actionDao, metricViewDao, functionDao, workflowDao, platformTasks, admin, ontologyAgentLabels);
+            applications, actionDao, metricViewDao, functionDao, workflowDao, platformTasks, admin);
     private final PermissionPolicyDataForm dataForm = new PermissionPolicyDataForm(grants, admin, users);
     private final PermissionPolicyGovernancePanelSvc owner = ownerWithObjectForm(objectForm);
 
@@ -232,7 +241,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         var realTasks = new PlatformTasks(taskStore, new SaTokenIdentityService(null, null), null,
                 null, null, null, definitions, null);
         var formOwner = ownerWithObjectForm(new PermissionPolicyObjectForm(
-                applications, actionDao, metricViewDao, functionDao, workflowDao, realTasks, admin, ontologyAgentLabels));
+                applications, actionDao, metricViewDao, functionDao, workflowDao, realTasks, admin));
 
         JSONObject form = formOwner.form(reader, POST, null, null, COPY);
 
@@ -455,7 +464,10 @@ class PermissionPolicyGovernancePanelSvcTest {
                 new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, OntologyAgentStore.RETRIEVER), Verb.USE, null),
                 new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, missingAgentId), Verb.USE, null))));
         JSONObject workbenchCatalog = JSONObject.of(
-                "agents", JSONArray.of(JSONObject.of("id", liveAgentId, "label", "智能助手")));
+                "agents", JSONArray.of(
+                        JSONObject.of("id", liveAgentId, "label", "智能助手"),
+                        JSONObject.of("id", OntologyAgentStore.RETRIEVER, "label", "取数员",
+                                "description", "基于当前本体回答完整的数据问题")));
 
         JSONObject zhForm = owner.form(actor, POST, null, workbenchCatalog, COPY);
         JSONArray zhRows = fieldByPath(zhForm.getJSONArray("fields"), "/agentGrants")
@@ -475,9 +487,14 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals(missingAgentId, missingRow.getString("label"));
         assertEquals("已不存在", missingRow.getString("badge"));
 
-        // English locale switches retriever name consistently
+        // English locale switches retriever name consistently via workbench catalog
         GovernancePanelCopy enCopy = GovernancePanelCopy.of("en");
-        JSONObject enForm = owner.form(actor, POST, null, workbenchCatalog, enCopy);
+        JSONObject enCatalog = JSONObject.of(
+                "agents", JSONArray.of(
+                        JSONObject.of("id", liveAgentId, "label", "Assistant"),
+                        JSONObject.of("id", OntologyAgentStore.RETRIEVER, "label", "Data retrieval",
+                                "description", "Answer a data question using the ontology")));
+        JSONObject enForm = owner.form(actor, POST, null, enCatalog, enCopy);
         JSONObject enRetrieverRow = fieldByPath(enForm.getJSONArray("fields"), "/agentGrants")
                 .getJSONObject("control").getJSONArray("rows").stream().map(JSONObject.class::cast)
                 .filter(row -> OntologyAgentStore.RETRIEVER.equals(row.getString("key")))
@@ -489,7 +506,7 @@ class PermissionPolicyGovernancePanelSvcTest {
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true),
                 Map.of(), Set.of(), Set.of());
         assertEquals("取数员", objectForm.objectName(reader, Kind.AGENT, OntologyAgentStore.RETRIEVER, workbenchCatalog, COPY));
-        assertEquals("Data retrieval", objectForm.objectName(reader, Kind.AGENT, OntologyAgentStore.RETRIEVER, workbenchCatalog, enCopy));
+        assertEquals("Data retrieval", objectForm.objectName(reader, Kind.AGENT, OntologyAgentStore.RETRIEVER, enCatalog, enCopy));
 
         // When retriever is not granted in saved grants or draft, it appears in the Add Object -> Agent picker
         store.objectGrants.put(POST, new LinkedHashSet<>());
@@ -1191,6 +1208,65 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertTrue(owner.dataClassCandidates(DOMAIN, POST, withDraftOrg, null, COPY).getJSONArray("options").isEmpty());
         assertEquals(1, owner.dataClassCandidates(DOMAIN, POST, JSONObject.of("dataPermissions", new JSONObject()), null, COPY)
                 .getJSONArray("options").size());
+    }
+
+    @Test
+    void fullDataPolicyReportsFullDataAcrossRecordFormCandidatesAndRefusesPerClassWrites() {
+        post.setPostType(PolicyTypes.BUSINESS_DATA);
+        post.setPostName("All Data Permissions");
+        post.setFullData(1);
+        // Even if legacy per-class rows exist on disk, full-data policies report dataRuleCount=0 and fullData=true.
+        SysDataPermission legacyRow = dataRule("legacy-1", 2, "{\"id\":1}");
+        legacyRow.setPostId(POST);
+        when(dataDao.queryList(any())).thenReturn(List.of(legacyRow));
+
+        JSONObject record = owner.record(DOMAIN, POST, COPY);
+        JSONObject recordFields = record.getJSONObject("fields");
+        assertEquals(true, recordFields.getBoolean("fullData"));
+        JSONObject summaryValue = recordFields.getJSONObject("permissionSummary").getJSONObject("value");
+        assertEquals(true, summaryValue.getBoolean("fullData"));
+        assertEquals(0L, summaryValue.getLongValue("dataRuleCount"));
+
+        when(postDao.queryList(any())).thenReturn(List.of(post));
+        when(postDao.getByIds(any())).thenReturn(List.of(post));
+        String expectedOptionDesc = COPY.get("policy.type.businessData") + " · " + COPY.get("policy.fullData.summary");
+        assertEquals(expectedOptionDesc,
+                owner.options(DOMAIN, COPY).getJSONArray("options").getJSONObject(0).getString("description"));
+        assertEquals(expectedOptionDesc,
+                owner.resolve(DOMAIN, List.of(POST), COPY).getJSONArray("options").getJSONObject(0).getString("description"));
+
+        JSONObject form = owner.form(actor, POST, null, COPY);
+        assertEquals(true, form.getJSONObject("values").getBoolean("fullData"));
+        assertTrue(form.getJSONObject("values").getJSONObject("dataPermissions").isEmpty());
+        JSONObject dataField = form.getJSONArray("fields").stream()
+                .map(JSONObject.class::cast)
+                .filter(f -> "/dataPermissions".equals(f.getString("path")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("hidden", dataField.getJSONObject("control").getString("kind"));
+        assertEquals(true, dataField.getBoolean("readOnly"));
+        assertEquals(COPY.get("policy.readonly.fullData"), dataField.getString("readOnlyReason"));
+        verify(admin, never()).getJSONRule(any());
+
+        JSONObject candidates = owner.dataClassCandidates(DOMAIN, POST, null, null, COPY);
+        assertTrue(candidates.getJSONArray("options").isEmpty());
+        assertEquals(0, candidates.getIntValue("total"));
+
+        GovernancePanelRefusal refusal = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
+                "id", POST,
+                "dataPermissions", JSONObject.of("Order", JSONObject.of("fieldPermissions", JSONObject.of("id", 1), "rowPermission", "")),
+                "submittedFields", List.of("/dataPermissions")), COPY));
+        assertEquals("POLICY_INVALID_INPUT", refusal.code());
+        assertEquals(1, refusal.fieldErrors().size());
+        assertEquals("/dataPermissions", refusal.fieldErrors().get(0).get("field").asText());
+        assertEquals(COPY.get("policy.readonly.fullData"), refusal.fieldErrors().get(0).get("message").asText());
+
+        when(posts.saveOrUpdate(any(), eq(COPY.tag()))).thenReturn(POST);
+        JSONObject savedBasic = owner.save(actor, JSONObject.of(
+                "id", POST,
+                "postDesc", "Updated description",
+                "submittedFields", List.of("/postDesc")), COPY);
+        assertEquals(POST, savedBasic.getString("id"));
     }
 
     private void setupDataCatalog() {

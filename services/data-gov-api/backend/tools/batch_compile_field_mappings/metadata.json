@@ -1,0 +1,26 @@
+{
+  "tool_key": "batch_compile_field_mappings",
+  "name": "编译已有字段映射",
+  "category": "ontology_modeling",
+  "toolset": "ontology",
+  "module": "ontology_modeling",
+  "adapter_name": "batch_compile_field_mappings",
+  "tool_layer": "commit",
+  "capability_domain": "artifact",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "refresh_mapping",
+    "refresh_ontology"
+  ],
+  "source_scope": "business"
+}

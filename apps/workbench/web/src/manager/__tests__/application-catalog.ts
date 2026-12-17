@@ -28,8 +28,7 @@ export function productApplicationCatalog(granted: readonly string[]) {
     if (!entryPaths.length) return [];
     const home = app.entry.home && entryPaths.includes(app.entry.home) ? app.entry.home
       : panelUses.find(use => use.names)?.path ?? entryPaths[0];
-    return [{ ...app, panelUses, entryPaths, entry: { ...app.entry, home },
-      names: { ...app.names, ...extension?.names } }];
+    return [{ ...app, panelUses, entryPaths, entry: { ...app.entry, home } }];
   });
   return applicationCatalogSchema.parse(applications);
 }

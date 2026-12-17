@@ -1,0 +1,24 @@
+{
+  "id": "codex",
+  "version": "0.171.0",
+  "targetDir": "ontomato-codex",
+  "pinnedLock": "sources.lock",
+  "downloadInstall": {
+    "script": "install.sh",
+    "files": ["install.sh", "sources.lock"]
+  },
+  "payloadFiles": ["launch.mjs", "config.toml", "model-template.json"],
+  "licenses": {
+    "codex-Apache-2.0.txt": "UPSTREAM-LICENSE",
+    "codex-NOTICE.txt": "UPSTREAM-NOTICE",
+    "codex-sources.lock": "sources.lock"
+  },
+  "notices": [
+    "Codex CLI {{version}} (https://github.com/openai/codex/releases/tag/rust-v{{version}}): /app/licenses/codex-Apache-2.0.txt"
+  ],
+  "integrationTest": {
+    "binaryEnv": "ONTO_TEST_CODEX",
+    "binaryPath": "bin/codex",
+    "testFile": "src/adapters/codex/__tests__/codex-engine.integration.test.ts"
+  }
+}

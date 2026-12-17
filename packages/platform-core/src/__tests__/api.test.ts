@@ -92,6 +92,20 @@ describe("shared request boundary", () => {
     expect(init.body).toBe(form);
   });
 
+  it("sends a binary file unchanged through the shared node request boundary", async () => {
+    setToken("tok");
+    const fetchMock = vi.fn(async (..._args: Parameters<typeof fetch>) => jsonResponse(200, {}));
+    vi.stubGlobal("fetch", fetchMock);
+    const bytes = new Blob([new Uint8Array([0, 255, 128])]);
+    await nodeApiRequest("/api/application-files/app/files/model.glb?use=main", {
+      method: "PUT", headers: { "Content-Type": "application/octet-stream", "If-None-Match": "*" }, body: bytes,
+    });
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.body).toBe(bytes);
+    expect(headerValue(init.headers as Record<string, string>, "content-type")).toBe("application/octet-stream");
+    expect(headerValue(init.headers as Record<string, string>, "tk")).toBe("tok");
+  });
+
   it("non-identity statuses produce a generic ApiRequestError without clearing the current login", async () => {
     setToken("tok");
     vi.stubGlobal("fetch", async () =>

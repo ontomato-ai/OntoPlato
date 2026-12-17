@@ -1,7 +1,7 @@
 # Workbench final image: Node 24 + Python 3.10, Chromium, production
 # dependencies in virtual store, and assembled application payload in /app.
-ARG NODE_RUNTIME_IMAGE=docker.io/library/node:24.21.0-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
-ARG NODE_BUILDER_IMAGE=docker.io/library/node:24.21.0@sha256:64af3819f9275802414d7cdc38c27e9d82bd564dec4d4da87d008255d36c63b4
+ARG NODE_RUNTIME_IMAGE=docker.io/library/node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+ARG NODE_BUILDER_IMAGE=docker.io/library/node:24.24.0@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
 ARG PYTHON_RUNTIME_IMAGE=docker.io/library/python:3.10-slim-bookworm@sha256:2559be987fd64d61badbdafd303ea58a9ccab36d6c3c08bce219e762177d2eca
 ARG PIP_INDEX_URL=https://pypi.org/simple
 ARG DEBIAN_MIRROR=https://deb.debian.org/debian
@@ -43,18 +43,19 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
       || { cat /tmp/npm-licenses.json >&2; exit 1; }; }
 
 COPY workspace/ /build/workspace/
-COPY inputs.json /inputs.json
-COPY tools/ /tmp/tools/
-COPY launch.sh /tmp/launch.sh
-
 WORKDIR /build/workspace/apps/workbench
 # The web bundle needs close to 2 GB of heap. Node's default limit follows host
 # memory and is about 2.2 GB on a 16 GB build host, so set it explicitly.
 RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm build:web
 # The current apps SDK release is staged beside the web bundle in the Workbench image.
 RUN pnpm build:sdk
-# Build runtime-only binaries for ontoplato-report into /build/workspace/skills before staging.
+
+# These resources are staged at runtime and do not affect the Web or SDK builds.
+COPY assembly/ /build/workspace/
 RUN pnpm --filter @ontomato/skill-scripts build:binaries
+COPY inputs.json /inputs.json
+COPY tools/ /tmp/tools/
+COPY launch.sh /tmp/launch.sh
 RUN TARGETPLATFORM=${TARGETPLATFORM} node /tmp/tools/workbench/stage-app.mjs
 RUN cp /tmp/launch.sh /stage/launch.sh \
  && chmod 0755 /stage/launch.sh \
@@ -147,6 +148,7 @@ FROM runtime-base AS final
 
 COPY --from=app-builder /stage/ /app/
 COPY build-info.json /app/build-info.json
+COPY market-builtins.json /app/market-builtins.json
 COPY --from=app-builder /stage/licenses/THIRD_PARTY_NOTICES.txt /licenses/WEB_THIRD_PARTY_NOTICES.txt
 
 COPY tools/workbench/runtime-layout.mjs /tmp/tools/workbench/runtime-layout.mjs

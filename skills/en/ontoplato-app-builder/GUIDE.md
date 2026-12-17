@@ -9,7 +9,7 @@ JSON arguments accept inline JSON or `@file`; pass `--lang <tag>` to choose the 
 - **Inside the platform**: the host injects `ONTOMATO_WORKBENCH_URL`, `ONTOMATO_ONTOLOGY_URL`, and session credentials, and the CLI resolves the active workspace automatically. Edit the mounted `work/` directory directly—never import it into itself, never run `git commit`, and never write credentials into it. Commit with `commit_files` (paths relative to `work/`) as described in [SKILL.md Preview, committing, and publishing](SKILL.md#preview-committing-and-publishing).
 - **Outside the platform**: set `ONTOMATO_URL` to the deployment root URL (including any deployment prefix, or configure `envUrl` in `application.yml`) and set `ONTOMATO_TK` (browser session token) or `ONTOMATO_API_KEY` (API key takes precedence). See [Check, preview, and publish](references/register-and-open.md) for the external workflow.
 
-The workspace is the application source tree. Keep business definitions on the backend—never copy them into the workspace as a second source of truth—and keep downloaded reference docs or temporary files outside the source tree.
+The workspace’s `work/` directory holds application source. Keep business definitions on the backend. In hosted sessions put temporary payloads, catalog results and downloaded references in `$TMPDIR` and keep them out of commits.
 
 ### Connect the CLI from a signed-in browser
 
@@ -32,7 +32,6 @@ Omit the path prefix when the deployment runs at the origin root; if the token e
 | --- | --- |
 | `sdk icons` | List application icon names supported by the current SDK |
 | `panel applications`, `panel uses <applicationId>` | List navigable applications; `panel uses` lists only entries the caller may enter and cannot verify declared entries (`application.json` is the source of truth) |
-| `panel preview <working\|commit> [--workspace <id>]` | Fetch the single-panel preview candidate JSON for a personal workspace |
 | `panel register <dir\|json\|@file> [--material <file>]` | Publish an application directory externally or register legacy single-panel material |
 | `panel delete application <id>` | Delete a trial application through its owner (delete panels via `ontoplato-panel-builder`) |
 | `workspace list\|create\|get\|tree\|commits\|sessions\|content\|diff\|rename\|delete\|import\|restore` | Manage personal workspaces and commits outside the platform |
@@ -59,8 +58,14 @@ assets/
 
 File contracts and authoring rules for `panels/` and `projections/` live in `ontoplato-panel-builder`. Application definition and entries live in `application.json`:
 
-- `application.json` holds the full application definition: `declaration` has multilingual `names` and `descriptions`, `icon` (chosen from `sdk icons`, e.g., `"app-window"`; `"chat"` and `"settings"` are reserved for built-in platform apps), and `groups`; `entry` contains only `path` and `renderer: "panels"` (**never write `entry.home` or `entryKey`**—the platform derives them); preserve `panelUses` and any present `allowStandalone`, `framePanelId`, `theme`, and `delivery`. `delivery.packages` is a string array of package references returned by the catalogue (for example `"charts"` for a platform package and `"domain-package:charts"` for a domain package).
-- Drafts imported from cross-domain application packages keep domain-relative component and domain-package references as unbound `unconfirmed:<originalRef>` placeholders (even when a same-named, wiring-compatible entry exists in the target domain), while `IMPORT.md` lists usage locations, sources, target-domain candidates, and action hints. **Deleting `IMPORT.md` does not skip confirmation**; select target-domain entries via `ontoplato-panel-builder` `component list` and replace every `unconfirmed:` reference before preview or publish verification can pass.
+- `application.json` holds the full application definition: `declaration` has multilingual `names` and `descriptions`, `icon` (chosen from `sdk icons`, e.g., `"app-window"`; `"chat"` and `"settings"` are reserved for built-in platform apps), and `groups`; `entry` contains only `path` and `renderer: "panels"` (**never write `entry.home` or `entryKey`**—the platform derives them); preserve `panelUses` and any present `allowStandalone`, `framePanelId`, `theme`, and `delivery`.
+- Omit `delivery` when there are no extra resources to deliver. Preserve existing declarations on edits. If specified, include all five arrays and use `[]` for unused ones. Copy package references from the catalog, including the `domain-package:` prefix for domain packages. This example includes only the platform chart package.
+
+```json
+{"delivery":{"panels":[],"projections":[],"packages":["charts"],"agents":[],"skills":[]}}
+```
+
+- To move an application across environments, use the market in Application gallery (export a market package under **Export & maintenance**, then install it from file under **Market management** in the target environment); agents must not assemble application packages manually.
 - Each entry (`panelUse`) has a stable `id`, domain-unique `pageKey`, `panelId`, `path`, and multilingual `names` (required—used in menus, page catalogs, and permission policies); optionally configure `inputs` (wiring a panel's `external: true` state, including paths to sibling entries) and `defaultAgent` (overriding the default assistant with `{"kind":"id","id":"<agentId>"}` or `{"kind":"preset","agentKind":"<kind>"}`).
 - **Menu visibility and entry admission are separate.** `inMenu: false` only hides an entry from the application menu—used for detail pages reached by navigating with an object; it still opens by path and checks admission as usual. Authors and co-authors can always enter every entry of their own application; for everyone else, entry admission is decided solely by permission-policy grants on that entry—being in the menu or being a domain admin does not grant access.
 - **`initialOpenEntryIds` applies only on first publish (application creation) and governs only users other than authors and co-authors**: listed entries open to all members of the domain; dependent objects the registrant lacks authority to grant are skipped and reported in the response so an administrator can fill gaps from the permission policy's **Entries** tab. Include every entry other users must enter, including `inMenu: false` detail pages; pass `[]` to keep the app accessible only to authors and co-authors. Later publishes ignore `initialOpenEntryIds`; grant newly added entries via permission policies.
@@ -71,9 +76,11 @@ Place images or videos owned by this application directly under `assets/` in the
 
 ## Preview and publishing
 
+Use the [builder preview pane](SKILL.md#preview-committing-and-publishing) for a complete application. A personal workspace’s single-panel candidate only returns a descriptor and cannot open the current application.
+
 Before publishing, run `panel check <app-root>` via `ontoplato-panel-builder` until there are zero errors.
 
-Preview the candidate in Application Builder and, with user consent, publish through the page's registered **Publish** operation (confirmed in chat by default, or without confirmation in autonomous sessions). If the platform reports drift, run **Sync** and resolve conflicts in source before publishing. After publishing, open the declared entries to verify the live pages.
+For a requested in-platform publication, use Application Builder's registered Publish operation. The platform handles confirmation in default mode and execution in full-auto mode. Do not ask again. If the platform reports drift, sync and resolve source conflicts first. Check the deployed entry after publication.
 
 - **Inside the platform**: publishing includes only committed content—uncommitted edits are not published; leaving commit blank publishes the latest commit.
 - **Outside the platform**: once `panel check` passes with zero errors, run `panel register <app-dir>` to submit the directory as a new commit on the application's Application Builder project and publish it under the same rules; see [Check, preview, and publish](references/register-and-open.md).
@@ -92,7 +99,6 @@ Positional arguments (names, IDs, paths) are strings; unbracketed arguments are 
 | --- | --- |
 | `sdk icons` | No arguments; returns the application icon names supported by the current SDK. |
 | `panel applications` / `panel uses <id>` | `uses` requires an application ID. |
-| `panel preview <working\|commit>` | Requires `--workspace <id>` outside the platform; resolves the current workspace automatically inside the platform. |
 | `panel register` | Requires an application directory or registration JSON/`@file`; use `--material` for legacy single-panel directories. |
 | `panel delete application <id>` | Requires an application ID. |
 | `workspace list/commits/sessions/tree/create/get/rename/delete/content/diff/restore/import` | Every subcommand except `list` requires its ID, path, or commit message; never invent missing IDs or commits. |

@@ -85,6 +85,20 @@ public final class ErrorText {
    * own file (`calculate.py line 27`) rather than the launcher that runs it.
    */
   public static String pythonError(String stderr, String queryError, java.util.Collection<String> submittedFiles) {
+    return pythonError(stderr, queryError, null, submittedFiles, null);
+  }
+
+  public static String pythonError(
+      String stderr,
+      String queryError,
+      String egressDenial,
+      java.util.Collection<String> submittedFiles, String language) {
+    if ((stderr == null || stderr.isBlank())
+        && (queryError == null || queryError.isBlank())
+        && egressDenial != null
+        && !egressDenial.isBlank()) {
+      return egressDenial;
+    }
     String type = "Exception";
     String file = null;
     Integer line = null;
@@ -97,10 +111,18 @@ public final class ErrorText {
         catch (NumberFormatException invalid) { line = null; file = null; }
       }
       var exceptions = PYTHON_EXCEPTION.matcher(stderr);
-      while (exceptions.find()) type = PYTHON_BUILTINS.contains(exceptions.group(1)) ? exceptions.group(1) : "Exception";
+      while (exceptions.find()) type = exceptions.group(1);
+      if ("query_runtime.VectorFileTooLarge".equals(type)) return Reason.VECTOR_FILE_TOO_LARGE.message(language);
+      if (!PYTHON_BUILTINS.contains(type)) type = "Exception";
     }
-    String message = type + (line == null ? "" : " at " + file + " line " + line);
-    return queryError == null || queryError.isBlank() ? message : message + "\nQuery failed: " + queryError;
+    StringBuilder message = new StringBuilder(type + (line == null ? "" : " at " + file + " line " + line));
+    if (queryError != null && !queryError.isBlank()) {
+      message.append("\nQuery failed: ").append(queryError);
+    }
+    if (egressDenial != null && !egressDenial.isBlank()) {
+      message.append("\n").append(egressDenial);
+    }
+    return message.toString();
   }
 
   /** The submitted path a traceback frame points at, shown relative to the query package directory. */

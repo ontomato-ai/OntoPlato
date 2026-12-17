@@ -15,15 +15,32 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../assistant/skills", () => ({
+  prepareSystemAgentSkills: async (
+    _domainId: string,
+    builtInSkills: unknown[],
+    _extraSkills: unknown[],
+    _credentials: unknown,
+    pageSkillContext: unknown,
+  ) => {
+    const published = await mocks.publishPlatformSkillsForLocale(builtInSkills);
+    const pageControl = published.callbacks.has("page-control");
+    const currentPage = pageControl && pageSkillContext ? await mocks.validateCurrentPageContext(pageSkillContext) : null;
+    return { ...published, pageControl, currentPage };
+  },
   publishPlatformSkillsForLocale: mocks.publishPlatformSkillsForLocale,
   validateCurrentPageContext: mocks.validateCurrentPageContext,
 }));
-vi.mock("../../../config/environment", () => ({
-  environment: {
-    agentRuntime: () => ({ token: "test-callback-secret", callbackUrl: "http://workbench.test" }),
-    queryTimeout: () => 30_000,
-  },
-}));
+vi.mock("../../../config/environment", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../config/environment")>();
+  return {
+    ...actual,
+    environment: {
+      ...actual.environment,
+      agentRuntime: () => ({ token: "test-callback-secret", callbackUrl: "http://workbench.test" }),
+      queryTimeout: () => 30_000,
+    },
+  };
+});
 vi.mock("../../../config/query-settings", () => ({ getQueryTimeoutMs: () => 900_000 }));
 vi.mock("../../../core/prompts/loader", () => ({ renderPrompt: () => "Diagnosis system prompt" }));
 vi.mock("../../../i18n", () => ({
@@ -60,6 +77,7 @@ const agent: AgentRow = {
   skills: [{ namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-ops-diagnosis" }],
   class_names: [],
   enabled_mcp_service_ids: [],
+  delegation_targets: [],
   sort_order: 3,
   application_id: "operations",
 };
@@ -162,6 +180,40 @@ it("validates and narrates the current placement when invoked from an operations
     baseUrl: `http://workbench.test/api/assistant/executions/${runId}/panels`,
     credential: expect.stringMatching(/^wbc2\./),
   });
+});
+
+it("seals panelOperations with initiator credentials while diagnosisEvidence uses executionCredentials", async () => {
+  const app = express();
+  app.use(unwrapCallbackCredential);
+  app.all("*", (req, res) => { res.json({ tk: req.headers.tk ?? null, apiKey: req.headers["x-api-key"] ?? null }); });
+  const server = app.listen(0, "127.0.0.1");
+  servers.push(server);
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  const prepared = runtimeStartRunRequestSchema.parse(await prepareOpsDiagnosisRun({
+    a: agent,
+    session,
+    turn,
+    message: "Diagnose with separate executor",
+    input: { role: "user", content: "Diagnose with separate executor", timestamp: 1 },
+    inputId: "44444444-4444-4444-8444-444444444444",
+    ontologyContext: null,
+    owner: { domainId: "domain-1", userId: "initiator-1" },
+    credentials: { token: "initiator-token", locale: "en" },
+    executionUserId: "executor-1",
+    executionCredentials: { token: "executor-token", locale: "en" },
+  }));
+
+  const evidenceUnwrapped = await (await fetch(`${base}/api/observe/evidence/logs/workbench`, {
+    headers: { "X-Ontomato-Callback-Credential": prepared.businessCallbacks!.diagnosisEvidence!.credential, "X-Ontomato-Run-Id": runId },
+  })).json();
+  expect(evidenceUnwrapped).toEqual({ tk: "executor-token", apiKey: null });
+
+  const panelsUnwrapped = await (await fetch(`${base}/api/assistant/executions/${runId}/panels/read`, {
+    headers: { "X-Ontomato-Callback-Credential": prepared.businessCallbacks!.panelOperations!.credential, "X-Ontomato-Run-Id": runId },
+  })).json();
+  expect(panelsUnwrapped).toEqual({ tk: "initiator-token", apiKey: null });
 });
 
 it("seals callback credentials from executionCredentials (initiator on live runs, bound actor on preview runs)", async () => {

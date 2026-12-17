@@ -3,6 +3,7 @@ package io.ontomato.dataengine.controller;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.episteme.EpistemeReadService;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
@@ -80,14 +81,12 @@ public class ModelSettingsController {
   private final AgentRuntimeClient runtime;
   private final OntologyAgentAccess access;
   private final OntologyAgentModelSettings agents;
-  private final RetrieverAccess retrieverAccess;
 
-  public ModelSettingsController(AgentRuntimeClient runtime, OntologyAgentAccess access, OntologyAgentModelSettings agents, RetrieverAccess retrieverAccess,
+  public ModelSettingsController(AgentRuntimeClient runtime, OntologyAgentAccess access, OntologyAgentModelSettings agents,
       ManagementRequestAccess management) {
     this.runtime = runtime;
     this.access = access;
     this.agents = agents;
-    this.retrieverAccess = retrieverAccess;
     this.management = management;
   }
 
@@ -225,15 +224,8 @@ public class ModelSettingsController {
   @ManagementEndpoint(value = AGENTS_READ, enforced = false)
   @GetMapping("/ontology/ai/agent-models")
   @Owned
-  public Object agents(HttpServletRequest request) {
-    management.require(AGENTS_READ);
-    var caller = access.authenticated(request).owner();
-    return success(readAgentModels(retrieverAccess.subject(caller)));
-  }
-
-  private JSONObject readAgentModels(SubjectContext subject) {
-    boolean retrieverVisible = retrieverAccess.decide(subject, Verb.VIEW).allowed();
-    return agents.list(subject.identity().domainId(), retrieverVisible);
+  public Object agents() {
+    return success(agents.list(management.require(AGENTS_READ).getDomainId()));
   }
 
   @Bean
@@ -241,8 +233,9 @@ public class ModelSettingsController {
     return new WorkbenchPanelRead("platform:ModelConnection", "usages", (subject, parameters) -> {
       management.require(subject, READ);
       management.require(subject, AGENTS_READ);
+      String domain = subject.identity().domainId();
       return panel.connectionUsages((String) parameters.get("primaryKey"),
-          panelSettings(subject.identity().domainId()), readAgentModels(subject),
+          panelSettings(domain), agents.list(domain),
           LocaleContextHolder.getLocale().toLanguageTag());
     });
   }
@@ -256,37 +249,21 @@ public class ModelSettingsController {
       management.require(subject, READ);
       management.require(subject, AGENTS_READ);
       String domain = subject.identity().domainId();
-      return panel.form(panelSettings(domain), readAgentModels(subject),
-          retrieverAccess.decide(subject, Verb.EDIT).allowed(),
+      return panel.form(panelSettings(domain), agents.list(domain),
           parameters.get("values"), LocaleContextHolder.getLocale().toLanguageTag());
     });
   }
 
   @Bean
-  WorkbenchPanelRead agentDefinitionPanelCount() {
-    // Workbench counts its own definitions. Java contributes the one definition it owns.
-    return new WorkbenchPanelRead("platform:AgentDefinition", "count", (subject, parameters) ->
-        retrieverAccess.decide(subject, Verb.VIEW).allowed() ? 1 : 0);
-  }
-
-  @Bean
   WorkbenchPanelRead agentDefinitionPanelList(ApplicationCatalog applications) {
     return new WorkbenchPanelRead("platform:AgentDefinition", "list", (subject, parameters) ->
-        JSONObject.of("retriever", retrieverAccess.decide(subject, Verb.VIEW).allowed() ? readVisibleRetriever(subject) : null,
-            "applicationNames", applications.catalogueApplicationNames(subject, LocaleContextHolder.getLocale())));
+        JSONObject.of("applicationNames", applications.catalogueApplicationNames(subject, LocaleContextHolder.getLocale())));
   }
 
   @Bean
   WorkbenchPanelRead agentDefinitionDelegationCandidates(ApplicationCatalog applications) {
     return new WorkbenchPanelRead("platform:AgentDefinition", "delegationCandidates", (subject, parameters) ->
-        JSONObject.of("retriever", retrieverAccess.decide(subject, Verb.USE).allowed() ? readVisibleRetriever(subject) : null,
-            "applicationNames", applications.catalogueApplicationNames(subject, LocaleContextHolder.getLocale())));
-  }
-
-  private JSONObject readVisibleRetriever(SubjectContext subject) {
-    var model = agents.read(subject.identity().domainId(), OntologyAgentStore.RETRIEVER);
-    model.put("editable", retrieverAccess.decide(subject, Verb.EDIT).allowed());
-    return model;
+        JSONObject.of("applicationNames", applications.catalogueApplicationNames(subject, LocaleContextHolder.getLocale())));
   }
 
   @Bean
@@ -295,19 +272,6 @@ public class ModelSettingsController {
     return new WorkbenchPanelRead("platform:AgentDefinition", "record", (subject, parameters) -> {
       var definition = agentDefinitionFacts(subject, parameters);
       var target = definition.target();
-      if (OntologyAgentStore.RETRIEVER.equals(target.id())) {
-        retrieverAccess.require(subject, Verb.VIEW);
-        var model = readVisibleRetriever(subject);
-        var result = JSONObject.of("retriever", model);
-        boolean canViewPermissions = model.getBooleanValue("editable") || policies.canReadPolicies(subject);
-        result.put("canViewPermissions", canViewPermissions);
-        if (canViewPermissions)
-          result.put("shared", policies.domainUseGranted(target, store.domainPolicy(target.domainId()).policyId()));
-        var applicationId = model.getString("applicationId");
-        if (applicationId != null)
-          result.put("applicationName", applications.catalogueApplicationName(applicationId, subject, LocaleContextHolder.getLocale()));
-        return result;
-      }
       var applicationId = parameters.get("applicationId");
       if (parameters.containsKey("applicationId") && (!(applicationId instanceof String id) || id.isBlank()))
         throw AgentHttpException.invalid("Invalid agent definition application ID");
@@ -327,21 +291,22 @@ public class ModelSettingsController {
       ChatModelChoices choices, OntologyAgentDefinitions definitions, EpistemeReadService knowledgeReads) {
     return new WorkbenchPanelRead("platform:AgentDefinition", "form", (subject, parameters) -> {
       var definition = agentDefinitionFacts(subject, parameters);
-      if (OntologyAgentStore.RETRIEVER.equals(definition.target().id())) {
-        retrieverAccess.require(subject, Verb.VIEW);
-        var retriever = readVisibleRetriever(subject);
-        var held = parameters.containsKey("modelSelection") ? formSelection(parameters.get("modelSelection"), "modelSelection")
-            : retriever.getJSONObject("modelSelection");
-        return JSONObject.of("retriever", retriever, "modelChoices", modelChoices(choices, subject, held),
-            "definition", definitions.retrieverDefinition(LocaleContextHolder.getLocale().toLanguageTag()));
-      }
       var facts = JSONObject.of("editable", agentDefinitionEditable(authorization, subject, definition),
           "canSetExecutionUser", subject.roles().administrator(),
           "modelChoices", modelChoices(choices, subject, formSelection(parameters.get("modelSelection"), "modelSelection")),
           "knowledgeSpaceOptions", knowledgeReads.readableSpaceOptions(subject.identity().domainId(), subject.javaUserId()));
+      if (OntologyAgentStore.RETRIEVER.equals(definition.target().id())) {
+        facts.put("systemPrompt", definitions.retrieverSystemPrompt(LocaleContextHolder.getLocale().toLanguageTag()));
+      }
       addAgentFormValidation(facts, subject, parameters, execution);
       return facts;
     });
+  }
+
+  @Bean
+  WorkbenchPanelRead agentDefinitionRetrieverPrompt(OntologyAgentDefinitions definitions) {
+    return new WorkbenchPanelRead("platform:AgentDefinition", "retrieverPrompt", (subject, parameters) ->
+        definitions.retrieverSystemPrompt(LocaleContextHolder.getLocale().toLanguageTag()));
   }
 
   @Bean
@@ -376,10 +341,15 @@ public class ModelSettingsController {
 
   /** The model and reasoning level choices an agent definition form offers for the selection it holds. */
   private JSONObject modelChoices(ChatModelChoices choices, SubjectContext subject, JSONObject held) {
+    String language = LocaleContextHolder.getLocale().toLanguageTag();
     var library = ChatModelChoices.Library.fromOptions(panelRuntimeFacts(() -> readModelOptions(subject.identity().domainId())));
-    var offered = choices.choices(library, true, held, LocaleContextHolder.getLocale().toLanguageTag());
+    var offered = choices.choices(library, true, held, language);
     var result = JSONObject.of("options", offered.options());
-    if (offered.warning() != null) result.put("warning", offered.warning());
+    String warning = offered.warning();
+    if (warning == null && library.defaultModel() == null && held.getString("modelId") == null) {
+      warning = choices.followDefaultUnsetHint(language);
+    }
+    if (warning != null) result.put("warning", warning);
     return result;
   }
 
@@ -388,7 +358,7 @@ public class ModelSettingsController {
     if (!(value instanceof Map<?, ?> fields) || !(fields.get("modelId") == null || fields.get("modelId") instanceof String)
         || fields.containsKey("reasoningLevel") && !(fields.get("reasoningLevel") instanceof String))
       throw AgentHttpException.invalid("Invalid agent form " + name);
-    return JSONObject.from(fields);
+    return JSONObject.from(fields, JSONWriter.Feature.WriteMapNullValue);
   }
 
   private void addAgentFormValidation(JSONObject facts, SubjectContext subject, Map<String, Object> parameters, AgentExecutionSettings execution) {
@@ -447,8 +417,6 @@ public class ModelSettingsController {
     if (!(parameters.get("primaryKey") instanceof String id) || id.isBlank())
       throw AgentHttpException.invalid("An agent definition ID is required");
     var target = new ObjectTarget(subject.identity().domainId(), Kind.AGENT, id);
-    if (OntologyAgentStore.RETRIEVER.equals(id))
-      return new AgentDefinitionFacts(target, new OwnerFacts(null, DefinitionState.PUBLISHED));
     var ownerId = parameters.get("ownerId");
     if (!parameters.containsKey("ownerId") || ownerId != null && !(ownerId instanceof String))
       throw AgentHttpException.invalid("The agent definition owner is required");
@@ -458,24 +426,15 @@ public class ModelSettingsController {
   @ManagementEndpoint(value = AGENTS_READ, enforced = false)
   @GetMapping("/ontology/ai/agent-models/{id}")
   @Owned
-  public Object agent(@PathVariable String id, HttpServletRequest request) {
-    if (!OntologyAgentStore.RETRIEVER.equals(id))
-      return success(agents.read(management.require(AGENTS_READ).getDomainId(), id));
-    var owner = access.authenticated(request).owner();
-    var subject = retrieverAccess.subject(owner);
-    retrieverAccess.require(subject, Verb.VIEW);
-    return success(readVisibleRetriever(subject));
+  public Object agent(@PathVariable String id) {
+    return success(agents.read(management.require(AGENTS_READ).getDomainId(), id));
   }
 
   @ManagementEndpoint(value = AGENTS_CHANGE, enforced = false)
   @PutMapping("/ontology/ai/agent-models/{id}")
   @Owned
-  public Object agent(@PathVariable String id, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
-    if (!OntologyAgentStore.RETRIEVER.equals(id))
-      return success(agents.save(management.require(AGENTS_CHANGE).getDomainId(), id, body));
-    var owner = access.authenticated(request).owner();
-    retrieverAccess.require(retrieverAccess.subject(owner), Verb.EDIT);
-    return success(agents.save(owner.domainId(), id, body));
+  public Object agent(@PathVariable String id, @RequestBody JSONObject body) throws Exception {
+    return success(agents.save(management.require(AGENTS_CHANGE).getDomainId(), id, body));
   }
 
   public static List<io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration> panelOperationDeclarations() {
@@ -496,7 +455,7 @@ public class ModelSettingsController {
         case "delete-connection" -> deleteConnection(call.target().selected(CONNECTION), settings);
         case "add-model", "save-model" -> saveModel(call, settings, "add-model".equals(operation));
         case "delete-model" -> deleteModel(call.target().selected(ENTRY), settings);
-        case "save-usage" -> saveUsage(call, settings, domain, request);
+        case "save-usage" -> saveUsage(call, settings, domain);
         default -> throw new IllegalStateException(operation);
       };
     } catch (AgentHttpException refusal) {
@@ -570,9 +529,9 @@ public class ModelSettingsController {
     return of("kind", "success", "data", result);
   }
 
-  private JSONObject saveUsage(Call call, JSONObject settings, String domain, HttpServletRequest request) throws Exception {
+  private JSONObject saveUsage(Call call, JSONObject settings, String domain) throws Exception {
     requireUsage(call.target());
-    var listed = panelAgents(request);
+    var listed = panelAgents();
     var change = ModelSettingsUsageChange.prepare(settings, listed, call.input());
     var errors = new ArrayList<>(change.errors());
     var explicit = change.tasks().stream().map(task -> task.selection().getString("modelId"))
@@ -597,7 +556,7 @@ public class ModelSettingsController {
     for (var task : change.tasks()) {
       try {
         String id = task.agent().getString("id");
-        var response = (JSONObject) agent(id, of("modelSelection", task.selection()), request);
+        var response = (JSONObject) agent(id, of("modelSelection", task.selection()));
         var saved = response.getJSONObject("data");
         updated.set(updated.indexOf(task.agent()), saved);
         savedFields.put(task.path(), saved.getJSONObject("modelSelection"));
@@ -648,7 +607,7 @@ public class ModelSettingsController {
         notes.add(impactText("deleteConnection", "name", key));
         if (!removed.isEmpty()) notes.add(impactText("connectionModels", "count", removed.size()));
         addClearNotes(notes, settings, removed);
-        var names = agentReferences(panelAgents(request), removed, modelUsagePanel);
+        var names = agentReferences(panelAgents(), removed, modelUsagePanel);
         if (!names.isEmpty()) notes.add(impactText("affectedAgents", "names", names));
       }
       case "delete-model" -> {
@@ -656,13 +615,13 @@ public class ModelSettingsController {
         key = call.target().selected(type);
         notes.add(impactText("deleteModel", "name", key));
         addClearNotes(notes, settings, Set.of(key));
-        var names = agentReferences(panelAgents(request), Set.of(key), modelUsagePanel);
+        var names = agentReferences(panelAgents(), Set.of(key), modelUsagePanel);
         if (!names.isEmpty()) notes.add(impactText("affectedAgents", "names", names));
       }
       case "save-model" -> {
         type = ENTRY;
         key = call.target().selected(type);
-        var listed = panelAgents(request);
+        var listed = panelAgents();
         var existing = settings.getJSONObject("models").getJSONObject(key);
         if (existing == null) return success(null);
         var draft = model(call.input(), settings, existing.getString("connection"), key);
@@ -754,8 +713,8 @@ public class ModelSettingsController {
     return of("kind", "json", "value", value);
   }
 
-  private List<JSONObject> panelAgents(HttpServletRequest request) {
-    return ((JSONObject) agents(request)).getJSONObject("data").getJSONArray("agents").stream()
+  private List<JSONObject> panelAgents() {
+    return ((JSONObject) agents()).getJSONObject("data").getJSONArray("agents").stream()
         .map(JSONObject.class::cast).toList();
   }
 

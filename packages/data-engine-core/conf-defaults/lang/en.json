@@ -1,5 +1,25 @@
 [
   {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_DELETED",
+    "value": "The document was deleted. Restore it from the recycle bin first"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_PROCESSING",
+    "value": "Document processing is still running. Wait for completion or cancel the task before retrying"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_TASK_STATUS_UNAVAILABLE",
+    "value": "Cannot verify document task status. Deletion is blocked; try again later"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DEFAULT_SPACE_PROTECTED",
+    "value": "The default personal knowledge space cannot be deleted"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_SPACE_REVISION_CHANGED",
+    "value": "This knowledge space was updated elsewhere. Refresh and try again"
+  },
+  {
     "key": "panels.modelSettings.modelCount",
     "value": "{count} models"
   },
@@ -63,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "Embedding"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "Rerank" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "Default chat"
@@ -128,10 +149,6 @@
     "value": "Data retrieval"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action code generation"
-  },
-  {
     "key": "panels.modelSettings.reasoning.default",
     "value": "Default"
   },
@@ -187,6 +204,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} dim"
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "Reranking model" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "Used by"
@@ -228,6 +246,14 @@
     "value": "Follow domain default ({name} · {level})"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Follow domain default (no default model set)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "No default chat model is set for this domain. Configure one in System settings → Models, or choose a specific model here."
+  },
+  {
     "key": "panels.modelSettings.usage.reasoningDefault",
     "value": "Default (omit)"
   },
@@ -238,10 +264,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "Following the domain default takes its reasoning level too. Choose a model to set a level."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "Ontology service agents"
   },
   {
     "key": "panels.modelSettings.usage.sections.defaults",
@@ -2540,6 +2562,14 @@
     "value": "Number must be greater than or equal to {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "This task trigger accepts at most {limit} events per minute. Try again later."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "The event is too large. Events sent without sign-in must not exceed {limit} KB."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "Only action and workflow effects are supported"
   },
@@ -3101,7 +3131,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "File exceeds the 48 MiB limit"
+    "value": "File exceeds the 256 MiB limit"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -3254,5 +3284,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "View raw details"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "This document is offline. Explicitly put it online before publishing or uploading a new version."}
 ]

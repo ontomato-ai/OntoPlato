@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { knowledgeAnswerRequestSchema, knowledgeAnswerSchema, knowledgeRetrievalSchema, type KnowledgeRetrieval } from "@ontomato/contracts/episteme";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { z } from "zod";
-import { retrievalMetrics } from "./retrieval-metrics";
+import { evidenceOutcome, retrievalMetrics } from "./retrieval-metrics";
 import { answerKnowledge } from "./answer";
 import { sourcePassageIds } from "./governance";
+import { epistemeError } from "./errors";
 import { HttpError } from "../../utils/errors";
 import { knowledgeAction, queryKnowledge, type EpistemeCaller } from "./service";
 
@@ -21,14 +22,17 @@ export async function evaluateKnowledge(caller: EpistemeCaller, space: string, i
   const expected = sourcePassageIds(evaluation);
   const actual = [...new Set(answer.sentences.flatMap(sentence => sentence.citations.map(item => item.id)))];
   const hits = expected.filter(id => actual.includes(id));
-  const state = expected.length ? hits.length === expected.length ? "passed" : "failed" : answer.status === "insufficient" ? "passed" : "failed";
+  const snapshots = JSON.parse(String(evaluation.sources_json ?? "[]")) as { alternative_group?: string }[];
+  const mode = snapshots.length && snapshots.every(source => source.alternative_group === "equivalent") ? "any" : "all";
+  const outcome = evidenceOutcome(expected, answer.retrievedPassageIds ?? [], actual, answer.status, mode);
+  const state = outcome.passed ? "passed" : "failed";
   const ids = [...new Set([...expected, ...actual, ...(answer.contextPassageIds ?? []), ...(answer.retrievedPassageIds ?? [])])].slice(0, 100);
   const sources = ids.length ? await queryKnowledge(caller, "passage", { field: "id", operator: "in", value: ids }) : [];
   const versionIds = [...new Set(sources.map(row => row.version_id))];
   const versions = versionIds.length ? await queryKnowledge(caller, "version", { field: "id", operator: "in", value: versionIds }) : [];
   return knowledgeAction(caller, "save-evaluation-run", {
     space_id: space, evaluation_id: id, passage_ids: ids, state,
-    result: { expected, actual, hits, latencyMs: Math.round(performance.now() - started), status: answer.status, retrieved: answer.retrievedPassageIds,
+    result: { expected, actual, hits, ...outcome, latencyMs: Math.round(performance.now() - started), status: answer.status, retrieved: answer.retrievedPassageIds,
       metrics: retrievalMetrics(expected, answer.retrievedPassageIds ?? [], actual, answer.status) },
     configuration: { answerPolicy: "cited-sentences/v1", models: options, retrieval: input.retrieval, retrievalMode: answer.effectiveRetrievalMode, route: input.route, versionScope: input.version_scope,
       sources: versions.map(version => ({ id: version.id, parser: version.parser_version, revision: version.parse_revision })) },
@@ -41,7 +45,7 @@ export async function generateKnowledgeArticle(caller: EpistemeCaller, input: {
   const answer = await answerKnowledge(caller,
     knowledgeAnswerRequestSchema.parse({ space_id: input.space_id, query: input.query, object: input.object, route: "narrative" }),
     "ui", signal, false);
-  if (!answer.sentences.length) throw new HttpError(422, "There is insufficient evidence to generate an article", "KNOWLEDGE_NO_EVIDENCE");
+  if (!answer.sentences.length) throw epistemeError(422, "KNOWLEDGE_NO_EVIDENCE", caller.credentials.locale);
   return knowledgeAction(caller, "save-article", {
     space_id: input.space_id, title: input.title, text: answer.sentences.map(row => row.text).join("\n"), context: { sentences: answer.sentences, query: input.query },
     subject_class: input.object?.class_name, subject_id: input.object?.object_id,

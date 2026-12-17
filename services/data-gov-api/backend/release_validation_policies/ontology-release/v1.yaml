@@ -1,0 +1,139 @@
+policy_key: ontology-release
+policy_version: v1
+checks:
+  - check_key: release_content_integrity
+    category: 发布内容完整性
+    severity: fatal
+    waivable: false
+    blocks_version_publish: true
+    blocks_data_sync: true
+    principle_code: RELEASE_CONTENT_INTEGRITY
+    principle_title: 组合发布内容必须完整且属于当前项目
+    principle_description: 语义修订、映射包、规则版本和引用哈希必须存在并且项目归属一致。
+  - check_key: release_hash_integrity
+    category: 哈希与引用完整性
+    severity: fatal
+    waivable: false
+    blocks_version_publish: true
+    blocks_data_sync: true
+    principle_code: RELEASE_HASH_INTEGRITY
+    principle_title: 固定内容哈希必须可复算
+    principle_description: 候选、映射包、可执行映射规则和校验快照的哈希必须相互一致。
+  - check_key: version_compatibility
+    category: 版本兼容性
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    blocks_data_sync: true
+    principle_code: VERSION_COMPATIBILITY
+    principle_title: 版本号变化必须符合结构化差异
+    principle_description: MAJOR、MINOR、PATCH 变化要和本体及映射差异相匹配。
+  - check_key: ontology_core
+    category: 本体核心
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    # 分层：本体核心问题是本体发布阶段的事（发布候选/校验已拦截），不再阻断数据同步
+    blocks_data_sync: false
+    principle_code: ONTOLOGY_CORE
+    principle_title: 对象身份、关系端点和属性约束必须可执行
+    principle_description: 技术标识、身份规则、关系物化和属性合同必须通过确定性检查。
+  - check_key: mapping_coverage
+    category: 映射覆盖
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    blocks_data_sync: false
+    principle_code: MAPPING_COVERAGE
+    principle_title: 必要本体属性必须有来源映射
+    principle_description: 发布范围内的必要属性必须指向当前语义修订中的来源字段。
+  - check_key: mapping_ir
+    category: 可执行映射规则
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    blocks_data_sync: false
+    principle_code: MAPPING_IR
+    principle_title: 精确规则版本必须有合法可执行 IR
+    principle_description: 规则目标类型、节点引用和 IR hash 必须与候选绑定版本一致。
+  - check_key: mapping_dry_run
+    category: 样例试跑
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    blocks_data_sync: false
+    principle_code: MAPPING_DRY_RUN
+    principle_title: 中高风险规则的样例试跑证据
+    principle_description: 样例试跑只证明当前版本在受控样本上的执行结果；尚未执行、样本不足与执行失败分别处理。
+  - check_key: llm_structuring
+    category: LLM 结构化
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    blocks_data_sync: false
+    principle_code: LLM_STRUCTURING
+    principle_title: LLM 结构化输出必须有契约和证据
+    principle_description: 抽取说明、输出合同、证据字段和可复用缓存结果必须有效。
+  - check_key: aggregated_preview
+    category: 聚合数据预览
+    severity: warning
+    waivable: true
+    blocks_version_publish: false
+    blocks_data_sync: false
+    principle_code: AGGREGATED_PREVIEW
+    principle_title: 表级预览应能说明样例处理结果
+    principle_description: 表级行数、失败单元格、空样例和缺失规则需要可视化。
+  - check_key: source_readiness
+    category: 数据源准备度
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    blocks_data_sync: false
+    principle_code: SOURCE_READINESS
+    principle_title: 数据源 Schema 和读取能力必须可用
+    principle_description: Schema fingerprint、权限、文件全量解析和 API binding 必须有效。
+  # 2026-10-09 拆分：来源引用**收集本身失败**（表名歧义 / 引用的数据源不存在 / 数据源类型不支持
+  # 同步 / 读取 Schema 抛错）此前被塞进 release_content_integrity（fatal、不可豁免），
+  # 于是"数据源侧的事"会以「发布内容完整性」的名义硬卡本体发布与数据同步，连豁免都不给，
+  # 排查方向也会被带偏到内容/哈希上。这不是内容完整性问题，单独成一项：
+  # 分类落在数据源侧、可记录风险豁免、不再连坐数据同步（同步有自己的预检与计划契约）。
+  - check_key: source_reference
+    category: 数据源引用与读取
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    blocks_data_sync: false
+    principle_code: SOURCE_REFERENCE
+    principle_title: 映射引用的数据源必须存在且可唯一确定
+    principle_description: 表名歧义、引用的数据源不存在或数据源类型不支持同步时，无法确定来源数据；先修正映射或恢复数据源，确属数据源侧临时状态可记录风险豁免。
+  - check_key: target_compatibility
+    category: 同步目标
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    blocks_data_sync: true
+    principle_code: TARGET_COMPATIBILITY
+    principle_title: 每个目标必须单独评估能力和配置
+    principle_description: M3、SmartQA 和 SQL 目标的协议、命名空间与能力检查独立保存。
+  - check_key: publication_plan
+    category: 同步计划
+    severity: error
+    waivable: true
+    blocks_version_publish: true
+    blocks_data_sync: true
+    principle_code: PUBLICATION_PLAN
+    principle_title: 可执行计划必须绑定正式版本和 checksum
+    principle_description: data-sync-plan/v1 只能包含元数据，且 checksum 与候选固定内容一致。
+
+  # 结构体检（2026-11-01）：warning、不阻断、可豁免。发布时只读本体快照，提示
+  # "业务编码当身份 / 关系基数未声明 / 全单值关系（多对多可能被压成单值外键）"。
+  # 与建模侧（modeling_prescan 的 A_* 信号、直映提案 structure_review）同一批判据的镜像。
+  - check_key: ontology_structure_risk
+    category: 本体结构体检
+    severity: warning
+    waivable: true
+    blocks_version_publish: false
+    blocks_data_sync: false
+    principle_code: ONTOLOGY_STRUCTURE_RISK
+    principle_title: 身份键、关系基数与多值语义应可长期维护
+    principle_description: 业务编码做身份、基数缺失或全部单值关系不阻断发布，但会让下游同步与后续变更承担结构风险；建议逐条处置并留痕。

@@ -137,6 +137,13 @@ public class EpistemeKnowledgeOperations {
             }
             case "evaluation" -> {
                 row.put("question", required(body, "question")); row.put("title", required(body, "title"));
+                String mode = body.getString("evidence_mode");
+                if (mode != null && !List.of("all", "any").contains(mode)) throw new IllegalArgumentException("Invalid evaluation evidence mode");
+                if ("any".equals(mode)) {
+                    // Store grouping with authorized source snapshots, preserving legacy strict evaluations.
+                    sources.forEach(source -> source.put("alternative_group", "equivalent"));
+                    row.put("sources_json", JSON.toJSONString(sources));
+                }
                 row.put("state", "active");
             }
             case "proposal" -> {
@@ -507,6 +514,10 @@ public class EpistemeKnowledgeOperations {
             if (reviewers < 2) throw new IllegalArgumentException("This Action requires two distinct approvers");
         }
         return "praxis:" + id + ":action:" + action.getId();
+    }
+
+    JSONObject ingestionRun(User user, String runId) {
+        return praxis(user, "/runs/" + UUID.fromString(runId), null);
     }
 
     private JSONObject praxis(User user, String path, JSONObject body) {

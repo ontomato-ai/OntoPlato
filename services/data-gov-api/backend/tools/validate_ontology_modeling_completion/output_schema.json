@@ -1,0 +1,101 @@
+{
+  "type": "object",
+  "required": [
+    "validation_scope",
+    "passed",
+    "selected_scope_ready",
+    "selected_scope_blocking_issues",
+    "selected_scope_warnings",
+    "scope_contract",
+    "ontology_ready",
+    "mapping_ready",
+    "mapping_rules_ready",
+    "application_ready",
+    "stage_status",
+    "blocking_issues",
+    "warnings",
+    "metrics"
+  ],
+  "properties": {
+    "validation_scope": {
+      "type": "string",
+      "enum": ["ontology_core", "mapping", "question_validation", "quality", "application"]
+    },
+    "passed": { "type": "boolean" },
+    "selected_scope_ready": { "type": "boolean" },
+    "selected_scope_blocking_issues": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "selected_scope_warnings": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "scope_contract": {
+      "type": "object",
+      "required": [
+        "verdict_fields",
+        "other_stage_readiness_is_informational",
+        "later_stage_artifacts_can_block_selected_scope"
+      ],
+      "properties": {
+        "verdict_fields": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "other_stage_readiness_is_informational": { "type": "boolean" },
+        "later_stage_artifacts_can_block_selected_scope": { "type": "boolean" }
+      }
+    },
+    "ontology_ready": { "type": "boolean" },
+    "mapping_ready": { "type": "boolean" },
+    "mapping_rules_ready": { "type": "boolean" },
+    "application_ready": { "type": "boolean" },
+    "stage_status": { "type": "object" },
+    "blocking_issues": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "upstream_blocking_issues": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "cumulative_blocking_issues": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "metrics": { "type": "object" },
+    "missing_artifacts": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "publish_ready": {
+      "type": ["boolean", "null"],
+      "description": "「能不能发布」的唯一权威结论，取自页面「发布检查」（governance-todos）；null 表示本次没读到发布检查，原因见 publish_check_unavailable_reason。"
+    },
+    "publish_check_unavailable_reason": {
+      "type": ["string", "null"],
+      "description": "没读到发布检查时的具体原因（缺用户上下文 / 作用域解析失败 / 读取异常）。"
+    },
+    "publish_check_authority": {
+      "type": "string",
+      "description": "发布检查口径来源：页面「发布检查」TAB / 本体发布弹框 / manage_ontology_release(op=check)，与页面同一实现。"
+    },
+    "publish_gate": {
+      "type": ["object", "null"],
+      "description": "与页面「发布检查」/ 本体发布弹框逐条一致的实时清单：can_publish、blocking_count、blocking_items（含 blocking 标识/标题/定位/建议）、hint_items 与截断说明。本工具的 passed 只代表所选阶段，不能代替它回答能否发布。"
+    },
+    "publish_gate_blocking_issues": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "next_required_actions": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

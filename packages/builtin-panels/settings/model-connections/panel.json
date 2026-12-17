@@ -60,6 +60,7 @@
           "statusStyle": "dot",
           "statusField": "statusLabel",
           "subtitleField": "summary",
+          "subtitleLines": 2,
           "fallbackToFirst": true,
           "emptyText": "connections.empty",
           "noMatchText": "connections.noMatch"

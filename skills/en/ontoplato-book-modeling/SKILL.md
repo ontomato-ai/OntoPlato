@@ -1,11 +1,23 @@
 ---
 name: ontoplato-book-modeling
-description: "Build a book-specific ontology for OntoPlato from full reading, with precise properties, property-specific evidence and meaningful analysis. Deliver one ontology Excel, one readable Markdown guide and a matching import package. Use with ontoplato-model-builder for deployment, not for ordinary book summaries."
+description: "Build a book-specific ontology for OntoPlato from full reading, with precise properties, property-specific evidence and meaningful analysis. Deliver an ontology Excel, a readable Markdown guide and, when requested, a matching OntoPlato import handoff package. Hand off table creation, loading and deployment to ontoplato-model-builder; not for ordinary book summaries."
 ---
 
 # Book Modeling
 
-Explain what makes this book distinctive through a sourced, queryable model. Deliver **one ontology Excel, one readable Markdown design guide and one matching OntoPlato import package** from the same accepted version. All required workflow rules are here; use the [guide template](#markdown-guide-template) when writing the Markdown. No bundled scripts, CLI or historical catalogues are required.
+Explain what makes this book distinctive through a sourced, queryable model. A standard full delivery produces **one ontology Excel, one readable Markdown design guide and one matching OntoPlato import package** from the same accepted version. This skill covers the path from source text to the accepted ontology and import handoff package; it ships no scripts, CLI or historical catalogues.
+
+## Choose the requested scope
+
+Match the requested milestone instead of forcing platform import or deployment steps on users who only want book modeling. Stop at the requested milestone and report ontology acceptance, import readiness and deployment separately.
+
+| User goal | Action and completion basis |
+| --- | --- |
+| First backbone and samples | Complete the scoped read, derive the smallest useful model, populate a small connected set of real source-backed samples and demonstrate a central query, contrasting case and meaningful unknown. Continue automatically if full extraction is already authorized. |
+| Deliver workbook and design guide | Complete coverage checks and default local analysis, then export the ontology Excel and Markdown guide using [Workbook, guide and final checks](references/deliverables.md). |
+| Prepare an OntoPlato import handoff | Derive the synchronized `ontoplato/` handoff package from the same accepted version as the final Excel and run the bidirectional checks in [OntoPlato mapping and handoff package](references/import-handoff.md). Take target adapter rules from `ontoplato-model-builder`; if prerequisites are missing, leave import readiness pending. |
+| Live import, schema changes and deployment | Hand off to `ontoplato-model-builder`. This skill does **not** connect data sources, create business tables, replace an ontomap, upload resources or run platform queries, does not vendor `ontomato.mjs` or `application.yml`, and never reports generated files as completed deployment. |
+| Follow-up, new properties or local repairs | Reuse a reliable completed read and the immediately preceding published export, making minimal faithful edits while preserving stable IDs and user edits (§6). |
 
 ## OntoPlato: work through one ontology
 
@@ -20,25 +32,17 @@ OntoPlato is an ontology platform: it describes a domain and uses that shared me
 | Evidence | Exact source passages and property-specific links identifying support, contradiction or context, with attribution and limits. |
 | Analysis | A sourced judgment about a record: conclusion, reason, limits and method. It is data, not commentary kept outside the workbook. |
 
-Maintain **one accepted ontology** across Excel, the guide and OntoPlato. The final Excel is the authoritative import specification: classes, properties, records, IDs, relationships, evidence, analysis and uncertainty must correspond 1:1. Explicit naming and lossless storage conversions may differ (§7); import must not silently add, omit or change meaning.
-
-## This skill's role
-
-Own the path from source text to an accepted ontology and matching import package: read the declared scope, derive the smallest useful model, retain evidence and analysis, and prepare the synchronized deliverables.
-
-This skill does **not** connect data sources, create business tables, replace an ontomap, upload resources or run questions. Those are deployment actions with their own authorization and verification rules; `ontoplato-model-builder` owns them. This package ships no `ontomato.mjs` and no `application.yml`; do not vendor a second client.
+Maintain **one accepted ontology** across Excel, the guide and OntoPlato. The final Excel is the authoritative import specification: classes, properties, records, IDs, relationships, evidence, analysis and uncertainty must correspond 1:1. Explicit naming and lossless storage conversions may differ (see [OntoPlato mapping and handoff package](references/import-handoff.md)); import must not silently add, omit or change meaning.
 
 ## Prerequisites
 
 - The authoritative book files and the requested milestone.
-- One recording language for names and prose, confirmed once per project.
-- For import preparation: the target adapter's confirmed format and `ontoplato-model-builder` guidance. Actual deployment also needs OntoPlato and an authorized data source. Identify missing prerequisites and report import readiness and deployment separately.
-
-Reading can proceed independently. Use the companion builder's confirmed import rules when checking the initial sample; ask only for missing details needed to resolve its mappings.
+- One recording language for names and prose, confirmed once per project (reuse it directly when already clear from the request; reading can still start while the language choice is pending).
+- Import preparation needs the target adapter's confirmed format and `ontoplato-model-builder` guidance; actual deployment also needs OntoPlato and an authorized data source. Reading and modeling can proceed independently; ask only for missing details needed to resolve sample mappings.
 
 ## 1. Establish scope and read
 
-- Identify the authoritative source, edition, volumes and requested milestone. Confirm the recording language once per project unless already explicit; apply it consistently while preserving original quotations and stable IDs. Reading can proceed while the language choice is pending.
+- Identify the authoritative source, edition, volumes and requested milestone. Apply the confirmed recording language consistently while preserving original quotations and stable IDs.
 - Preserve the original source and its hash. Check completeness, encoding/OCR, chapter order and meaningful material such as notes, tables and images. Record necessary normalization and unreadable content. Freeze the prepared text with stable chapter/paragraph locators; changed text requires affected span checks.
 - Read the entire declared scope continuously from the beginning for an initial ontology, a redesign that replaces its central modeling questions, or an explicit fresh read or independent fresh verification. Collect provisional observations, then finalize the model. Summaries, search hits and old databases cannot substitute for this pass.
 - Track reading separately from extraction; resume interruptions at the saved location. For follow-ups, new properties, local repairs and exports, reuse a reliable completed pass and existing data while reviewing affected source passages and dependencies. Read newly added source scope fully. For source changes, review changed passages and dependencies; reread the full scope when changes cannot be bounded reliably or prior reading coverage is unreliable. Never claim reused reading was newly performed.
@@ -61,7 +65,7 @@ Split parts or phases only when both a source-supported boundary and an independ
 
 Make important filters, changes and joins structured; incidental context can remain supported prose. Preserve uncertainty, native quantities/units and time precision. Separate occurrence time from reporting time, attributed belief from established fact, intention from execution, capability from use, and immediate outcome from final objective. Later revelations do not give characters earlier knowledge. Do not invent reciprocal links, causal continuity, unnamed identities or considered alternatives.
 
-Before bulk population, fix stable text primary keys and check the connected sample against §7's import mappings. Resolve required structural adaptations in the workbook model before scaling. Reuse confirmed platform rules; missing rules leave compatibility pending.
+Before bulk population, fix stable text primary keys; if the task includes an OntoPlato import package, check the connected sample against [OntoPlato mapping and handoff package](references/import-handoff.md) and resolve required structural adaptations in the workbook model before scaling.
 
 ## 3. Keep evidence inside the ontology
 
@@ -103,170 +107,21 @@ Apply these checks to the declared milestone:
 
 Check **analytical coverage independently**: selected questions, eligible records, completed/pending judgments and justified exclusions. Reconcile counts with retrievable records. Retrieve conclusions, reasons, limits, methods and source support; verify reasoning is case-specific and supported, rather than merely nonempty.
 
-**Ontology acceptance gate (always):** record pass, pending, fail or justified not-applicable separately for **structure/export (§6), source/extraction coverage and analytical coverage**, with checked scope, results and remaining issues. Declare the milestone complete only when every applicable gate passes. Known omissions, unsupported material claims and unchecked material blanks block completion; verified uncertainty does not. Sample acceptance is not full extraction, and extraction completion cannot close pending analysis. New defects reopen the affected gate.
+**Ontology acceptance gate (always):** record pass, pending, fail or justified not-applicable separately for **structure/export (see [Workbook, guide and final checks](references/deliverables.md)), source/extraction coverage and analytical coverage**, with checked scope, results and remaining issues. Declare the milestone complete only when every applicable gate passes. Known omissions, unsupported material claims and unchecked material blanks block completion; verified uncertainty does not. Sample acceptance is not full extraction, and extraction completion cannot close pending analysis. New defects reopen the affected gate.
 
-**Import readiness:** the saved package passes §7's Excel correspondence checks with no unresolved mappings. **Deployment acceptance:** the deployment skill completes the authorized import, reads back the model/data/evidence for reconciliation, and verifies the declared central questions. Report ontology acceptance, import readiness and deployment acceptance separately; creating files alone cannot establish deployment.
+**Report import readiness and deployment acceptance separately:** **Import readiness** holds only when the saved package passes the Excel correspondence checks in [OntoPlato mapping and handoff package](references/import-handoff.md) with no unresolved mappings. **Deployment acceptance** requires `ontoplato-model-builder` to complete the authorized import, read back the model/data/evidence for reconciliation and verify the declared central questions. Creating files alone cannot establish deployment.
 
-## 6. Deliver readable, verified files
-
-### Excel
-
-Use one sheet per accepted class, including evidence and any declared parents/subclasses. Each data row is an instance and each column a property. **关系表 is the sole non-class sheet**, using the confirmed language's equivalent name if needed. It maps every declared reference, including unpopulated variants, qualified/polymorphic endpoints and inheritance mappings: source class/property → relationship phrase → target class/property, with cardinality and qualifiers. Instance facts belong in class records.
-
-| Row | Contents |
-|---|---|
-| 1 | Canonical property names matching the schema |
-| 2 | Datatypes, including `vector` for original passage content |
-| 3 | Short definitions and necessary method/interpretation guidance |
-| 4 onward | Accepted instances; null remains blank |
-
-Freeze the first three rows, wrap prose and use readable widths. Preserve IDs/source strings as text and numerical/boolean types correctly. Never interpret source text beginning with `=` as a formula. Give scalar references clickable targets and collections a clear sheet/key lookup; document lossless array/object serialization. Do not filter metadata rows as instances or truncate evidence/reasons. Keep duplicate views and helper tables outside the workbook.
-
-### Markdown
-
-Write for someone unfamiliar with the schema and chat. Localize and adapt the [template](#markdown-guide-template):
-
-- Open with the purpose, why this book fits the chosen lens and concrete questions. Introduce recognizable examples before technical terms; put counts and process details later.
-- Explain important choices as **book phenomenon → modeling choice → useful question**, including what separate relationship/assessment rows mean and why needed.
-- Work through a central question using readable names, a supported finding, the connections that reveal it and remaining uncertainty. Then give minimal real IDs/fields for locating records, accepted reasoning and full evidence.
-- Include a compact inline fenced Mermaid diagram using actual classes and labelled directed relationships. Label partial views and distinguish inheritance from composition.
-- **After the diagram, include a table of every accepted class:** object class | plain-language explanation of one record | **all properties in exact Excel column order**. Include evidence/analysis classes. Explain shared ID/blank conventions once and identify the relationship map separately as a non-class sheet. Keep the explanatory prose and worked example.
-- Give short navigation instructions, source/milestone and material limits. Report reading, extraction and analysis separately; distinguish supported unknowns from unfinished work. Keep detailed audits internal.
-
-### Final checks
-
-Apply §2's usefulness test to every exported class/property; remove bookkeeping-only content. Check keys, types, vocabularies, cardinalities, references, inheritance/identity, relevant cycles, exact evidence spans and analytical support. Compare exported class sheets, headers, types, IDs and values with the accepted data; reconcile the Markdown inventory and relationship map with the workbook. Walk an actual central query through records → property-specific support → full source, including analysis and a meaningful unknown when available. Inspect workbook presentation; preview Mermaid when a renderer is available and state any rendering limitation. Read the guide independently for clarity.
-
-Use these results in the §5 acceptance gates. Preserve earlier releases and deliver the workbook, guide and import package together with their exact milestone, material changes and remaining limits. Successful export does not establish source, analytical or deployment acceptance.
-
-## 7. OntoPlato mapping and import
-
-Derive the ontomap, import files and evidence manifest from the same accepted schema and data as the final saved Excel. Check mappings on the initial sample; finalize the package after ontology acceptance. Later changes reopen affected checks.
-
-### 1:1 correspondence
-
-| Excel content | Required correspondence in OntoPlato |
-| --- | --- |
-| Class sheets and instance rows | Same classes, record grain, ID sets and values. |
-| Properties and definitions | Matching attributes/references, types, units, null meaning and interpretation rules. Preserve shared analytical methods in visible metadata. |
-| Relationship map and reference values | Same predicates, endpoints, direction, multiplicity and instance links, including their qualifiers. |
-| Evidence Passage | Same passage IDs, source locators and exact text; storage resources remain bound to those records. |
-| Evidence Support | Same support IDs, exact targets/properties, passages, roles and qualifiers; all links remain navigable. |
-| Analysis and uncertainty | Same conclusions, reasons, limits, attribution, methods and justified unknowns. |
-
-Excel rows 1–3 become schema metadata; the relationship map becomes relationship definitions, not extra object rows. Presentation settings need no database equivalent. Declare physical-name, serialization and resource-storage conversions and decode them for comparison.
-
-Any required structural adaptation must appear in the Excel class sheets, relationship map and guide before final export. Do not add runtime-only ontology classes/properties, omit accepted content or treat documented information loss as success. If no faithful mapping is available, identify the affected construct/questions and keep import readiness pending.
-
-### Names and identity
-
-- Use safe ASCII snake_case physical identifiers and a project prefix for table names. Keep the recording language in display names and descriptions; follow the target adapter's confirmed identifier rules.
-- Maintain one map from Excel classes/properties to physical names and display names. Apply it consistently to references and evidence target class/property fields.
-- Every class has one stable, non-empty text primary key already present in Excel. Use the companion builder's confirmed key declaration; do not generate replacement IDs during import or derive them from row order.
-- Physical renames require explicit mappings and migration checks; they do not by themselves change object identity.
-
-### Relationships and structural adaptations
-
-Map every declared reference with its actual predicate, join fields, direction and multiplicity. For polymorphic targets, constrain joins by target class through a confirmed discriminator-aware or typed mapping; an ID match alone must not join the wrong class. Keep the complete Evidence Support class and its target identity.
-
-If time, claimant or another qualifier varies per relationship occurrence, retain it on that scoped relationship record. Do not move it to a single field on the source object. Any required association classes or typed endpoint fields must already be represented in the final Excel.
-
-When native inheritance or multi-value support is unavailable, adapt the workbook model using faithful class/relationship records or explicit membership discriminators. Preserve canonical identity and membership rules. Serialized lists are suitable only when display is sufficient and decoding is lossless; values needed for joins require queryable structure. Never create numbered columns such as `member_1`, `member_2`.
-
-### Evidence storage
-
-- Excel retains the complete original text in the `vector`-typed content property. Storage references must not replace that text in Excel.
-- Use the companion builder's confirmed resource format. Cover every non-empty passage or declared segment exactly once in the upload manifest, with its stable class/property/object binding. Preserve logical-passage links and segment order; reassembled text must match Excel and the source.
-- Retain property-specific Evidence Support records independently of resource storage. Retrieval must follow target → support → passage, including multiple passages, contradictions and qualified claims.
-- Upload, embedding configuration and retry handling belong to the deployment skill. Verify existing bindings before retries so references are not duplicated; a resource success message alone does not prove exact content or correct attribution.
-
-### Handoff package
-
-Create `ontoplato/` beside the workbook:
-
-| Artifact | Contents |
-|---|---|
-| `ontomap.draft.json` | Matching classes, attributes, metadata, primary keys and relationship definitions. |
-| `ddl.sql` | Non-destructive table/index definitions for the confirmed adapter, matching the workbook classes and keys. |
-| `import/<class>.csv` | One file per class with mapped headers, identical records and explicit lossless type/null/list encoding. |
-| `upload-manifest.jsonl` | Exact evidence text and stable resource bindings, including any declared segments. |
-| `import-map.md` | Name/type/storage mappings, readiness results and unresolved prerequisites. Keep repair history and detailed audits in the existing project review. |
-
-Each line of `upload-manifest.jsonl` is one JSON object with the minimal field contract `resource_id`, `paragraph_id`, `path`, `sha256`, `media_type`, `target_class`, `target_record_id` (plus optional `segment_index` when split into declared segments), and `text` (exact verbatim passage text). Example:
-
-```json
-{"resource_id":"res_p001","paragraph_id":"p001","path":"evidence/p001.txt","sha256":"<hex>","media_type":"text/plain","target_class":"evidence_passage","target_record_id":"p001","text":"<exact passage>"}
-```
-
-- **Normative handbooks and synthetic smoke-test boundary**: when the source is a normative policy, specification, or handbook that contains no real operational ledger records, never fabricate rows presented as factual records from the book. Mark schema-level rule citations explicitly (for example `target_record_id: "*"`), and if synthetic smoke-test rows are included solely to verify the import pipeline, label them explicitly as non-factual test fixtures in both `import-map.md` and the guide, keeping them strictly separated from extracted records.
-
-Read the saved Excel and package independently and reconcile them in both directions against a machine-verifiable checklist:
-- **Schema parity**: identical class and attribute sets across Excel class sheets/headers, `ontomap.draft.json`, `ddl.sql`, and `import/<class>.csv` headers;
-- **Key and reference integrity**: non-null unique primary keys per class, and every foreign-key or relationship endpoint resolves to an existing target record ID;
-- **Lossless values and nulls**: bidirectional match on full ID sets, values, nulls, and decoded relationship links/qualifiers and support targets;
-- **Manifest coverage**: `upload-manifest.jsonl` covers every non-empty passage or declared segment exactly once with zero duplicate bindings, and both file `sha256` and `text` match the workbook and original source.
-
-Counts alone are insufficient; any unexplained addition, omission or value change blocks readiness.
-
-### Deployment verification
-
-Hand the package to `ontoplato-model-builder`; this skill does not execute deployment commands.
-
-- The deployment skill must save the current domain definition and confirm the intended replacement scope before writing. A table prefix does not isolate a whole-domain ontomap replacement.
-- After import, read back the actual model, records and evidence resources and repeat the Excel reconciliation above. Check model metadata as well as data, preserving shared methods and blank semantics.
-- Execute the declared central questions through actual imported records and evidence. Include multiple supports and a meaningful unknown or conflicting claim when available. Verify returned values, supporting record IDs, attribution and time scope; a plausible answer alone is insufficient.
-- Unresolved differences, unavailable readback or unsupported required questions keep deployment acceptance pending. Never place credentials or tokens in the workbook, guide or package.
-
-## 8. Continue without rebuilding
+## 6. Continue without rebuilding
 
 For follow-ups, test the current model/data first. Distinguish missing population, missing query, schema limitation and source uncertainty; make the smallest faithful change. Compare retained IDs and assertion meanings with the **immediately preceding published export**, including IDs first issued there. Persist newly allocated IDs independently of row/sort order; retire changed identities with explicit mappings instead of reassigning or reusing IDs. Preserve user edits and history, documenting changed meanings or language. Recheck affected evidence, definitions, queries and guide examples together. Existing project layouts need no migration merely to follow this skill.
 
-When an import package or deployed ontology exists, recheck §7 correspondence after affected changes, including name mappings, keys, relationship endpoints and evidence bindings. Record migrations explicitly; preserve stable object identities.
+When an import package or deployed ontology exists, recheck correspondence in [OntoPlato mapping and handoff package](references/import-handoff.md) after affected changes, including name mappings, keys, relationship endpoints and evidence bindings. Record migrations explicitly; preserve stable object identities.
 
 While work remains, keep a short `CONTINUE_HERE.md` with source/pass, accepted versus draft work, versions, next location, unresolved issues and latest checks. Reuse existing review files instead of creating parallel registries.
 
 Invoking the skill does not authorize unrelated project changes, delegation, uploads or background work.
 
-## Markdown guide template
+## On-demand references
 
-Use the following outline for the companion guide. Replace its placeholders with the book-specific content required by §6. State ontology acceptance, import readiness and deployment separately.
-
-````markdown
-# {{Book title}} — Ontology design guide
-
-{{Purpose, why this book fits the chosen lens, and concrete reader questions.}}
-
-[Open the ontology Excel]({{Workbook filename}})
-
-## Why these objects and properties
-
-{{Recognizable book examples → design choices → useful questions.}}
-
-## A worked example
-
-{{Question, situation, supported finding, connections and uncertainty. Follow with minimal actual IDs/fields for finding the evidence and analysis.}}
-
-## How the model connects
-
-{{Inline fenced Mermaid diagram of the explained path, with actual classes and labelled directed relationships.}}
-
-## Objects and properties
-
-| Object class | What one record represents | All properties in Excel column order |
-|---|---|---|
-| {{Class}} | {{Plain-language explanation}} | {{Complete ordered property list}} |
-
-{{Shared ID/blank conventions; identify the relationship map as a non-class sheet.}}
-
-## How to use the workbook
-
-{{Entry point and short path through records, property support and full passages.}}
-
-## OntoPlato handoff
-
-{{Package location, the 1:1 Excel/OntoPlato mapping and necessary storage conversions; import readiness, deployment status and any unresolved prerequisites.}}
-
-## Scope and limits
-
-{{Source, milestone, separate reading/extraction/analysis coverage, remaining work and material uncertainties. Distinguish facts from analysis and explain scoring if used.}}
-````
+- Read [Workbook, guide and final checks](references/deliverables.md) when exporting the ontology Excel, writing the readable Markdown design guide (includes the full guide template), or running final delivery checks.
+- Read [OntoPlato mapping and handoff package](references/import-handoff.md) when generating the `ontoplato/` handoff package, running bidirectional 1:1 checks, or handing off to `ontoplato-model-builder`.

@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 import { provideUnsavedChanges } from "@ontomato/platform-shell";
@@ -79,7 +80,7 @@ const members = Object.fromEntries(
       typeTable: { objectTypes },
       components: catalogue,
     });
-    projections.set(definition.id!, {
+    projections.set(definition.id!, productProjectionSchema.parse({
       ...projection,
       id: definition.id!,
       name,
@@ -91,7 +92,7 @@ const members = Object.fromEntries(
       revision: 1,
       createdAt: "2026-11-23T00:00:00Z",
       updatedAt: "2026-11-23T00:00:00Z",
-    });
+    }));
     return [name, { ...placement, target: { projectionId: definition.id! } }];
   }),
 );
@@ -1168,10 +1169,10 @@ describe("ontology-attributes builtin panel", () => {
     ];
 
     const rowFormProjection = projections.get("builtin-product-83e60864-e754-4960-aaf4-c1be3208e597");
-    expect(rowFormProjection?.operations?.save?.operation).toEqual({
+    expect(rowFormProjection?.operations?.save).toMatchObject({ operation: {
       kind: "PlatformOperation",
       id: `${ATTRIBUTE}.save`,
-    });
+    } });
 
     const saveCalls: Array<{ operationId: string; targetKey: string; values: Record<string, unknown> }> = [];
     const route = mountAttributesRoute({

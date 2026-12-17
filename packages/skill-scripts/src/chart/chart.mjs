@@ -90,7 +90,7 @@ export async function chartFile(input, skill = "ontoplato-chart", regions) {
   };
   const converted = legacyChartToFile({
     type: chartType, fields: input.fields, display: input.display,
-    seriesNames: input.seriesNames, axisNames: input.axisNames, graphInput: input.graphInput,
+    seriesNames: input.seriesNames, axisNames: input.axisNames, graphInput: input.graphInput, graph: input.graph,
     ...(map ? { map } : {}),
   });
   if (!converted.ok) throw new Error(describeConversion(converted));
@@ -98,11 +98,13 @@ export async function chartFile(input, skill = "ontoplato-chart", regions) {
   const file = converted.file;
   const dimensions = file.dataset[0].dimensions;
   file.dataset[0].source = rows.map((row) => Object.fromEntries(dimensions.map((column) => [column, row[column]])));
-  // A chart that read a dataset without an explicit MetricView records that file; an explicit source wins.
+  // Temporary input rows can drive a preview without becoming a reusable dataset reference.
   if (source) {
     const reference = Object.hasOwn(source, "metric") ? { metric: source.metric } : { dataset: source.dataset };
     file.ontomato = { ...file.ontomato, ...reference };
-  } else if (input.dataset !== undefined) file.ontomato = { ...file.ontomato, dataset: { path: input.dataset } };
+  } else if (input.dataset !== undefined && !path.relative(process.cwd(), input.dataset).startsWith(`work${path.sep}`)) {
+    file.ontomato = { ...file.ontomato, dataset: { path: input.dataset } };
+  }
   if (chartType === "admin-choropleth-map") {
     if (!regions) throw new Error("admin-choropleth-map requires the bundled region check");
     await regions(rows, input.fields.name, input.featureNameProperty ?? "name");

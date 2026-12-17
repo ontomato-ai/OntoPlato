@@ -2,6 +2,23 @@ import { expect, it, vi } from "vitest";
 vi.mock("../document-parser", () => ({ parseKnowledgeDocument: vi.fn().mockResolvedValue({ parser: "test", blocks: [] }) }));
 import { parseEvidence } from "../parse-evidence";
 import { knowledgeHash } from "../passages";
+import { parseKnowledgeDocument } from "../document-parser";
+
+it("keeps sparse OCR field labels with their values and preserves page boundaries", async () => {
+  const ocr = (text: string, page: number, bbox: number[]) => ({ text, kind: "text" as const, headingPath: [],
+    location: { kind: "image" as const, page, bbox, unit: "pixel" as const, ocr: true, ocrConfidence: 90 } });
+  vi.mocked(parseKnowledgeDocument).mockResolvedValueOnce({ parser: "ocr", pageCount: 2, blocks: [
+    ocr("核对短语", 1, [20, 200, 120, 230]), ocr("青禾归档-1234", 1, [250, 201, 450, 231]),
+    ocr("下一页", 2, [20, 20, 120, 50]),
+  ] });
+  const bytes = new Uint8Array([1]);
+  const result = await parseEvidence(bytes, "资料交接单.png", { id: "v", documentId: "d", spaceId: "s", domainId: "domain", fileHash: knowledgeHash(bytes), parseRevision: 1 });
+  const phrase = result.passages.find(p => p.text.includes("青禾归档"))!;
+  expect(phrase.text).toBe("核对短语 青禾归档-1234");
+  expect(phrase.retrieval_text).toContain("资料交接单");
+  expect(phrase.location).toMatchObject({ page: 1, bbox: [20, 200, 450, 231] });
+  expect(phrase.text).not.toContain("下一页");
+});
 it("separates the parser envelope from the strict immutable version contract", async () => {
   const bytes = new TextEncoder().encode("# Knowledge\n\nA source paragraph.");
   const result = await parseEvidence(bytes, "source.md", { id: "v1", documentId: "d1", spaceId: "s1", domainId: "domain1", fileHash: knowledgeHash(bytes), parseRevision: 1, bytes: "extra", filename: "source.md" } as never);

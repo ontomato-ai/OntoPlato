@@ -6,11 +6,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.applications.ApplicationCatalog;
+import io.ontomato.dataengine.applications.ApplicationEntryEvents;
 import io.ontomato.dataengine.dao.sys.CSysPost;
 import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
+import io.ontomato.dataengine.episteme.EpistemeGovernance;
+import io.ontomato.dataengine.productstorage.BuiltinProductCatalog;
+import io.ontomato.dataengine.productstorage.PlatformComponentPackageStore;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes;
+import io.ontomato.dataengine.service.sys.ApplicationRegistry;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.impl.PostSvcImpl;
 import java.nio.file.Path;
@@ -25,6 +32,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -53,6 +61,34 @@ class DomainDefaultObjectGrantsTest {
         var union = new LinkedHashSet<>(DomainDefaultObjectGrants.memberEntries());
         union.addAll(DomainDefaultObjectGrants.administratorRoleEntries());
         assertEquals(DomainDefaultObjectGrants.allBuiltinEntries(), union);
+    }
+
+    @Test
+    void everyNonEpistemeShippedBuiltinEntryHasDefaultGrantRuleIncludingRailDefaultsAndSandboxEgress() throws Exception {
+        var mapper = new ObjectMapper();
+        var registry = new ApplicationRegistry();
+        var declared = new TreeSet<String>();
+        for (var resource : new PathMatchingResourcePatternResolver().getResources("classpath*:applications/*.json")) {
+            var root = mapper.readTree(resource.getInputStream());
+            String appId = root.required("id").asText();
+            var rawDeclaration = mapper.treeToValue(root.required("declaration"), ApplicationCatalog.Declaration.class);
+            var extended = registry.extendBuiltinDeclaration(appId, rawDeclaration);
+            if (!extended.panelUses().isEmpty()) {
+                for (var use : extended.panelUses()) {
+                    declared.add(ApplicationEntryEvents.entryId(appId, use.id()));
+                }
+            } else {
+                String entryKey = root.path("entry").path("entryKey").asText("main");
+                declared.add(ApplicationEntryEvents.entryId(appId, entryKey));
+            }
+        }
+        declared.remove(EpistemeGovernance.OPERATOR_ENTRY_ID);
+
+        assertEquals(declared, new TreeSet<>(DomainDefaultObjectGrants.allBuiltinEntries()));
+        assertTrue(DomainDefaultObjectGrants.administratorRoleEntries().contains("settings/rail-defaults"));
+        assertTrue(DomainDefaultObjectGrants.administratorRoleEntries().contains("settings/sandbox-egress"));
+        assertFalse(DomainDefaultObjectGrants.memberEntries().contains("settings/rail-defaults"));
+        assertFalse(DomainDefaultObjectGrants.memberEntries().contains("settings/sandbox-egress"));
     }
 
     @Test
@@ -169,6 +205,35 @@ class DomainDefaultObjectGrantsTest {
                 new ObjectTarget("d", Kind.ENTRY, "browser/browser-data"), Verb.ENTER, null));
         for (String operation : DomainDefaultObjectGrants.userManagementOperations()) {
             verify(store).grantManagementOperation("d", "preset-policy-4", operation);
+        }
+    }
+
+    @Test
+    void newDomainGrantsAllSdkAndRegisteredPlatformPackageComponentsToDomainMemberDefault() {
+        var members = mock(DomainMemberPolicy.class);
+        when(members.require("d")).thenReturn(new PolicyRef("member-role", "member-policy", PolicyKind.OBJECT));
+        when(members.requireManagement("d")).thenReturn(new PolicyRef("member-role", "management-policy", PolicyKind.MANAGEMENT));
+        var store = mock(JdbcAuthorizationStore.class);
+        when(store.objectGrantsForVerbs(any(), any(), any())).thenReturn(List.of());
+        var posts = mock(PostSvc.class);
+        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("user-policy", "admin-policy", "user-read-mgmt-policy");
+        var deps = mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class);
+        when(deps.readRegistered(anyString(), any())).thenReturn(List.of());
+        var presets = mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class);
+        var builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(
+                new BuiltinProductCatalog.Item(ProductStorageTypes.Kind.COMPONENT, "@ontomato/sdk:EChart", "EChart", null, List.of(), null),
+                new BuiltinProductCatalog.Item(ProductStorageTypes.Kind.COMPONENT, "@ontomato/sdk:TwoPaneLayout", "TwoPaneLayout", null, List.of(), null),
+                new BuiltinProductCatalog.Item(ProductStorageTypes.Kind.PANEL, "builtin-product-home", "Home", true, List.of(), null))));
+        var platformPackages = mock(PlatformComponentPackageStore.class);
+        when(platformPackages.listComponentIds()).thenReturn(List.of("chora:Card", "chora:Editor"));
+
+        var policies = new ApplicationEntryPolicies(members, store, posts, mock(SysRolePostRltDao.class),
+                deps, presets, null, null, builtins, platformPackages);
+        policies.initializeDomain("d", "user-role", "admin-role");
+
+        for (String componentId : List.of("@ontomato/sdk:EChart", "@ontomato/sdk:TwoPaneLayout", "chora:Card", "chora:Editor")) {
+            verify(store).grantObject(new ObjectGrant("member-policy",
+                    new ObjectTarget("d", Kind.COMPONENT, componentId), Verb.USE, null));
         }
     }
 

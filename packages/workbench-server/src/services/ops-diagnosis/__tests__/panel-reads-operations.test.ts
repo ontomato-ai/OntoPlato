@@ -307,7 +307,8 @@ it("uses the intent for authorization and the official owners for the separate s
       error: { code: "DOCTOR_REFUSED", message: "The doctor refused the first turn" },
     }, { status: 403 }));
     await expect(sendSessionMessage(host, { kind: "object", objectType: AGENT_SESSION, primaryKey: sessionId }, { message }, intentId))
-      .resolves.toEqual({ kind: "refusal", code: "DOCTOR_REFUSED", message: "The doctor refused the first turn" });
+      .resolves.toEqual({ kind: "refusal", code: "DOCTOR_REFUSED", message: "The doctor refused the first turn",
+        error: { code: "DOCTOR_REFUSED", message: "The doctor refused the first turn" } });
     expect(host.requestWorkbench).toHaveBeenCalledWith(`/assistant/sessions/${sessionId}/runs`, {
       method: "POST", headers: { "Idempotency-Key": intentId }, body: JSON.stringify({ message }),
     });

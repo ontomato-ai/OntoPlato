@@ -219,3 +219,13 @@ Take demonstration documents offline afterward and restore recorded object value
 
 - [Ontology-enhanced knowledge base interfaces](../reference/episteme-kernel.md)
 - [Earlier P0 implementation and acceptance record](../../design/EPISTEME-P0.md)
+
+## Edit source documents online
+
+Install a compatible domain document editor component, configure the Workbench environment variable `EPISTEME_DOCUMENT_EDITORS` as a JSON map from domain IDs to component IDs, for example `{"example-domain":"domain-component:11111111-1111-4111-8111-111111111111"}`, and restart Workbench. The component must declare `documentFile`, `mode`, and `exportRequest` props and `document-status` and `document-exported` events. Its current revision is obtained through the authorized component reader; no deployment-specific ID is built into the platform. Install the component separately: its third-party editing engines are not bundled with the platform. Operators must review component and engine licensing and source availability requirements.
+
+Contributors can select **Edit online** in the latest document version's details. The first release supports Markdown and TXT up to 2 MiB, and DOCX up to 10 MiB. Historical versions, offline documents, and other formats do not offer editing. Read-only citation views keep the existing preview.
+
+**Save as new version** sends the complete file through parsing and indexing while retaining the active version. Publish the new version from its details when processing finishes. Saving rechecks permissions and checks the document revision, active version, and latest draft inside the version registration transaction to reject intervening updates. Old passage corrections are not reused for changed source text. Failed saves retain edits and allow downloading an exported copy. Leaving unsaved edits prompts for confirmation; server autosave and collaboration are not provided. Validate complex DOCX layouts with real documents. Large files such as a 48 MB document continue to use download, offline editing, and new-version upload.
+
+Each Office-to-PDF conversion has a five-minute deadline, and complete parsing has a ten-minute deadline. A timeout is reported explicitly and does not establish file corruption; administrators can inspect parser service error codes and processing resources.

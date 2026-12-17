@@ -12,8 +12,8 @@
     3) For business data policies (`postType === 2`): the per-class column/row rule editor;
     4) For entry-and-object policies (`postType === 3`): two tabs writing the same form draft —
        entries (Application -> Entry -> Objects file tree with inline tier/action controls and inline gap fill)
-       and objects (full domain catalog grouped by layer then kind, collapsed by default, with IME-safe search
-       and granted-only filter).
+       and objects (full domain catalog grouped by layer then kind, collapsed by default, with IME-safe search,
+       granted-only filter, and per-kind bulk tier/clear controls scoped to the current filtered rows).
 -->
 <style>
   [v-cloak] {
@@ -504,9 +504,18 @@
     align-items: center;
     gap: var(--spacing-xs);
     width: 100%;
-    padding: 8px var(--spacing-sm);
-    border: 0;
+    padding: 4px var(--spacing-sm);
     background: var(--sdk-fill-color-lighter, transparent);
+  }
+
+  .policy-object-kind-expander {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    min-width: 0;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
     color: var(--sdk-text-color-primary);
     font: inherit;
     font-size: var(--text-sm, 13px);
@@ -515,8 +524,20 @@
     cursor: pointer;
   }
 
-  .policy-object-kind-head:hover {
-    background: var(--sdk-fill-color-light, rgba(0, 0, 0, 0.04));
+  .policy-object-kind-expander:hover {
+    color: var(--sdk-color-primary);
+  }
+
+  .policy-object-kind-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: var(--spacing-xs);
+  }
+
+  .policy-object-kind-actions .el-button + .el-button,
+  .policy-object-kind-actions .sdk-button + .sdk-button {
+    margin-inline-start: 0;
   }
 
   .policy-object-kind-count {
@@ -1213,8 +1234,8 @@
                                         {{ opt.label }}
                                       </button>
                                     </div>
-                                    <span v-else class="policy-inline-badge">
-                                      {{ effectiveLevels(obj)[0]?.label ?? draftObjectTier(obj) }}
+                                    <span v-else-if="effectiveLevels(obj).length === 1" class="policy-inline-badge">
+                                      {{ effectiveLevels(obj)[0].label }}
                                     </span>
                                   </template>
                                   <div v-else class="policy-action-inline">
@@ -1315,17 +1336,59 @@
                           class="policy-object-kind-group"
                           :data-object-kind-group="kindGroup.kind"
                         >
-                          <button
-                            type="button"
-                            class="policy-object-kind-head"
-                            :aria-expanded="isObjectKindExpanded(kindGroup.kind)"
-                            :data-object-kind-expand="kindGroup.kind"
-                            @click="toggleObjectKindExpanded(kindGroup.kind)"
-                          >
-                            <span aria-hidden="true">{{ isObjectKindExpanded(kindGroup.kind) ? "▾" : "▸" }}</span>
-                            <span>{{ kindGroup.kindLabel }}</span>
+                          <div class="policy-object-kind-head">
+                            <button
+                              type="button"
+                              class="policy-object-kind-expander"
+                              :aria-expanded="isObjectKindExpanded(kindGroup.kind)"
+                              :data-object-kind-expand="kindGroup.kind"
+                              @click="toggleObjectKindExpanded(kindGroup.kind)"
+                            >
+                              <span aria-hidden="true">{{ isObjectKindExpanded(kindGroup.kind) ? "▾" : "▸" }}</span>
+                              <span>{{ kindGroup.kindLabel }}</span>
+                            </button>
+                            <div class="policy-object-kind-actions">
+                              <sdk-dropdown
+                                trigger="click"
+                                placement="bottom-start"
+                                :disabled="!canSetObjectKind(kindGroup)"
+                                @command="(tier) => applyObjectKindTier(kindGroup, tier)"
+                              >
+                                <sdk-button
+                                  size="small"
+                                  text
+                                  :disabled="!canSetObjectKind(kindGroup)"
+                                  :title="savePolicyUnavailableReason || undefined"
+                                  :data-object-kind-set-all="kindGroup.kind"
+                                >
+                                  {{ t("detail.objectSetAll") }}
+                                </sdk-button>
+                                <template #dropdown>
+                                  <sdk-dropdown-menu>
+                                    <sdk-dropdown-item
+                                      v-for="level in objectKindBulkLevels(kindGroup)"
+                                      :key="level.id"
+                                      :command="level.id"
+                                      :data-object-kind-set-tier="`${kindGroup.kind}:${level.id}`"
+                                    >
+                                      {{ level.label }}
+                                    </sdk-dropdown-item>
+                                  </sdk-dropdown-menu>
+                                </template>
+                              </sdk-dropdown>
+                              <sdk-button
+                                size="small"
+                                text
+                                :disabled="!canClearObjectKind(kindGroup)"
+                                :title="savePolicyUnavailableReason || undefined"
+                                :data-object-kind-clear="kindGroup.kind"
+                                @click="clearObjectKind(kindGroup)"
+                              >
+                                {{ t("detail.objectClear") }}
+                              </sdk-button>
+                            </div>
                             <span class="policy-object-kind-count">{{ kindGroup.grantedCount }} / {{ kindGroup.totalCount }}</span>
-                          </button>
+                          </div>
 
                           <div
                             v-if="isObjectKindExpanded(kindGroup.kind)"
@@ -1436,10 +1499,18 @@
                 <header class="policy-card-header">
                   <div class="policy-card-heading">
                     <h2 class="policy-card-title">{{ t("detail.dataTitle") }}</h2>
-                    <p class="policy-card-hint">{{ t("detail.dataHint") }}</p>
+                    <p class="policy-card-hint">{{ isFullDataPolicy ? t("detail.fullDataHint") : t("detail.dataHint") }}</p>
                   </div>
                   <div class="policy-card-actions">
+                    <sdk-tag
+                      v-if="isFullDataPolicy"
+                      size="small"
+                      type="warning"
+                      effect="light"
+                      data-full-data-badge
+                    >{{ t("detail.fullDataBadge") }}</sdk-tag>
                     <operation-button
+                      v-else
                       operation="policyForm.save"
                       trigger-only
                       size="small"
@@ -1459,7 +1530,16 @@
                   :title="dataPermissionsError"
                   data-data-permissions-error
                 ></sdk-alert>
-                <div v-if="configuredDataClasses.length > 0" class="policy-grant-table" role="table">
+                <sdk-alert
+                  v-if="isFullDataPolicy"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                  :title="t('detail.fullDataTitle')"
+                  :description="t('detail.fullDataDescription')"
+                  data-full-data-notice
+                ></sdk-alert>
+                <div v-else-if="configuredDataClasses.length > 0" class="policy-grant-table" role="table">
                   <div class="policy-data-row policy-grant-head" role="row">
                     <span>{{ t("detail.classColumn") }}</span>
                     <span>{{ t("detail.rowRuleColumn") }}</span>

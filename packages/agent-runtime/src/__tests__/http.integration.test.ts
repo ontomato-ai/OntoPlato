@@ -444,7 +444,7 @@ describe("standard runtime real HTTP/PG/processes", () => {
       expect((await api(path, undefined, extra)).body).toEqual({ services: [] });
       expect((await api(`${path}/${service.id}/tools`, undefined, extra)).status).toBe(404);
     }
-    const foreign = await api(path, { name: "Orders", url: base + "/mcp" }, { authorization: "Bearer other-host" });
+    const foreign = await api(path, { name: "Orders", url: base + "/mcp" }, { "x-domain-id": "other-domain" });
     expect(foreign.status).toBe(201);
     expect(foreign.body.service.id).not.toBe(service.id);
     const renamed = await api(`${path}/${service.id}`, { name: "Orders renamed", url: base + "/mcp", headers: { authorization: null } }, {}, "PUT");
@@ -455,23 +455,30 @@ describe("standard runtime real HTTP/PG/processes", () => {
     expect((await settle(first.id)).run.stopReason, logs).toBe("stop");
     expect(mcpCalls).toEqual(["fixture-secret"]);
     expect(inputs.find((i) => i.tools?.some((t: any) => t.function.name === "fixture_mcp"))?.tools.map((t: any) => t.function.name)).toContain("fixture_second");
+    // Host "b" (same domain) resolves and invokes host "a"'s domain MCP service while still ignoring other-domain IDs.
+    const hostBSession = randomUUID();
+    expect((await api("/v1/sessions", {}, { authorization: "Bearer other-host", "idempotency-key": hostBSession })).status).toBe(201);
+    const hostBRun = randomUUID();
+    expect((await api(`/v1/sessions/${hostBSession}/runs`, input("MCP cross-host", selected), { authorization: "Bearer other-host", "idempotency-key": hostBRun })).status).toBe(202);
+    expect((await api(`/v1/runs/${hostBRun}/status?waitFor=stopped&timeoutMs=20000`, undefined, { authorization: "Bearer other-host" })).body.run.stopReason).toBe("stop");
+    expect(mcpCalls).toEqual(["fixture-secret", "fixture-secret"]);
     const none = await run(await session(), "MCP unselected");
     expect((await settle(none.id)).run.stopReason).toBe("stop");
-    expect(mcpCalls).toHaveLength(1);
+    expect(mcpCalls).toHaveLength(2);
     await api(`${path}/${service.id}`, { name: "Orders renamed", url: base + "/mcp", headers: { authorization: "rotated-secret" } }, {}, "PUT");
     const next = await run(await session(), "MCP next run", selected);
     expect((await settle(next.id)).run.stopReason).toBe("stop");
-    expect(mcpCalls).toEqual(["fixture-secret", "rotated-secret"]);
+    expect(mcpCalls).toEqual(["fixture-secret", "fixture-secret", "rotated-secret"]);
     const snapshot = (await api(`/v1/runs/${first.id}`)).body;
     expect(JSON.stringify(snapshot)).not.toContain("fixture-secret");
     expect((await api(`/v1/sessions/${snapshot.run.sessionId}/runs`, first.request, { "idempotency-key": first.id })).body.replayed).toBe(true);
-    expect(mcpCalls).toHaveLength(2);
+    expect(mcpCalls).toHaveLength(3);
     expect((await api(`${path}/${service.id}`, undefined, {}, "DELETE")).status).toBe(204);
     const replacement = await api(path, { name: "Orders renamed", url: base + "/mcp" });
     expect(replacement.body.service.id).not.toBe(service.id);
     const stale = await run(await session(), "MCP deleted selection", selected);
     expect((await settle(stale.id)).run.stopReason).toBe("stop");
-    expect(mcpCalls).toHaveLength(2);
+    expect(mcpCalls).toHaveLength(3);
   });
   it("searches only the message text of the named runs in the caller's scope", async () => {
     const named = await run(await session(), "MCP search Question");

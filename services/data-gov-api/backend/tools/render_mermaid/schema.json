@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "diagram": {"type": "string", "description": "Mermaid 图表源码。"},
+    "title": {"type": "string", "description": "图表标题。"}
+  },
+  "required": ["diagram"]
+}

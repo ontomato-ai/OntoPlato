@@ -2,8 +2,9 @@ import { z } from "zod";
 import { runtimeIdSchema } from "./agent-runtime-values";
 import { panelDownloadBasenameSchema } from "./panel-download";
 
-/** The platform's hard limit for one staged file; an owner declares its own lower limit. */
-export const PANEL_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+/** The platform ceiling for a single selection. Each owner declares the limit for its input. */
+export const PANEL_UPLOAD_MAX_BYTES = 256 * 1024 * 1024;
+export const PANEL_UPLOAD_MAX_FILES = 16;
 /** Node path, under `/api`, where a person stages a file for an operation that declares an upload. */
 export const PANEL_UPLOADS_PATH = "/panel-operations/uploads";
 /** A staged file is kept this long for the operation it was staged for, including an owner's retry after a refusal. */
@@ -74,7 +75,12 @@ export const panelUploadDeclarationSchema = z.object({
   input: panelUploadInputPointerSchema,
   /** Omit or pass `"any"` to accept any file, or require a match against a nonempty list of extensions. */
   accept: z.union([z.literal("any"), z.array(panelUploadAcceptSchema).nonempty()]).optional(),
+  /** Limit on total bytes of the selection. */
   maxBytes: z.number().int().positive().max(PANEL_UPLOAD_MAX_BYTES),
+  /** An omitted count receives one file reference; a count uses an ordered array, even for one file. */
+  maxFiles: z.number().int().positive().max(PANEL_UPLOAD_MAX_FILES).optional(),
+  /** Owner-declared key shared by operations on the same panel placement. */
+  group: z.string().min(1).max(120).optional(),
 }).strict();
 export type PanelUploadDeclaration = z.infer<typeof panelUploadDeclarationSchema>;
 
@@ -114,6 +120,16 @@ export type PanelUploadFile = z.infer<typeof panelUploadFileSchema>;
 /** Response of `POST /api/panel-operations/uploads`. */
 export const panelUploadReceiptSchema = panelUploadFileSchema.extend({ uploadId: runtimeIdSchema }).strict();
 export type PanelUploadReceipt = z.infer<typeof panelUploadReceiptSchema>;
+export const panelUploadBatchReceiptSchema = z.object({
+  files: z.array(panelUploadReceiptSchema).min(1).max(PANEL_UPLOAD_MAX_FILES),
+}).strict();
+export const panelUploadResponseSchema = z.union([panelUploadReceiptSchema, panelUploadBatchReceiptSchema]);
+export type PanelUploadResponse = z.infer<typeof panelUploadResponseSchema>;
+export const panelFilesInputSchema = z.array(panelFileInputSchema).min(1).max(PANEL_UPLOAD_MAX_FILES);
+
+/** A staged selection travels between members as opaque file references. */
+export const PANEL_UPLOAD_RECEIPTS = "receipts";
+export const panelUploadReceiptsTypeSchema = z.object({ kind: z.literal("upload-receipts") }).strict();
 
 type PanelUploadAcceptDeclaration = {
   readonly input: string;

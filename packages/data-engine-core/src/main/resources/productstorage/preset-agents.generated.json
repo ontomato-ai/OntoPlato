@@ -10,10 +10,10 @@
         "kind": "regular",
         "name": "Assistant",
         "description": "Ask questions about your data",
-        "icon": null,
+        "icon": "{\"key\":\"MessageSquare\",\"color\":\"#EEF7FF\"}",
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
@@ -46,6 +46,13 @@
               "provider": "platform"
             },
             "name": "ontoplato-report"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-feedback"
           },
           {
             "namespace": {
@@ -93,10 +100,10 @@
         "kind": "analysis",
         "name": "Analyst",
         "description": "Investigate questions and produce reports",
-        "icon": null,
+        "icon": "{\"key\":\"BarChart3\",\"color\":\"#F1EFFF\"}",
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
@@ -135,6 +142,13 @@
               "kind": "provider",
               "provider": "platform"
             },
+            "name": "ontoplato-feedback"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
             "name": "ontoplato-chart"
           }
         ],
@@ -162,10 +176,10 @@
         "kind": "knowledge-governance",
         "name": "Knowledge governance",
         "description": "Review business knowledge with traceable evidence",
-        "icon": null,
+        "icon": "{\"key\":\"BookOpenCheck\",\"color\":\"#EFFFF8\"}",
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
@@ -221,7 +235,7 @@
         "icon": null,
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
@@ -241,6 +255,29 @@
       "name": "Quality diagnosis",
       "sortOrder": 4,
       "applicationId": "operations",
+      "builtInSkills": [
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-ops-diagnosis"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-chart"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-page-operator"
+        }
+      ],
       "definition": {
         "kind": "ops-diagnosis",
         "name": "Quality diagnosis",
@@ -248,39 +285,67 @@
         "icon": "wrench",
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
-        "skills": [
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-ops-diagnosis"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-chart"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-page-operator"
-          }
-        ],
+        "skills": [],
         "classNames": [],
         "enabledMcpServiceIds": [],
         "delegationTargets": [],
         "starterPrompts": [],
         "sortOrder": 4,
         "applicationId": "operations",
+        "executionUserId": null
+      },
+      "references": []
+    },
+    {
+      "id": "dd3b91b9-9214-4aa6-9937-fb07fd37b232",
+      "kind": "retrieval",
+      "name": "Data retrieval",
+      "sortOrder": 5,
+      "applicationId": null,
+      "builtInSkills": [
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-query",
+          "preload": true
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-data-retrieval",
+          "preload": true
+        }
+      ],
+      "supportedCallbacks": [
+        "retrieval",
+        "retrieval-session"
+      ],
+      "definition": {
+        "kind": "retrieval",
+        "name": "Data retrieval",
+        "description": "Answer a data question using the ontology",
+        "icon": null,
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": null,
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [],
+        "starterPrompts": [],
+        "sortOrder": 5,
+        "applicationId": null,
         "executionUserId": null
       },
       "references": []

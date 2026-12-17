@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "scan_modeling_scope",
+  "description": "零 LLM 的建模前置扫描：把项目里已识别结构的表元数据算成一份「从哪下手」的清单——排除候选（技术表/日志表/备份表/无注释表，只提案不改范围）、结构异常（无主键、宽表、字段大面积重叠、疑似码表、自引用层级、长文本列、无外键依据…每条带机器判据与证据）、可机械直映的表，以及**必须模型判断**的表与要判断什么。只读，不写本体、不改建模范围。",
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID；缺省时取当前会话所属项目。"
+    },
+    "datasource_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "只扫描这些数据源；留空表示项目内全部已识别结构的数据源。"
+    },
+    "max_tables": {
+      "type": "integer",
+      "description": "最多扫描多少张表（按数据源+表名排序截断，报告里会标注 truncated）；0 表示不限。"
+    },
+    "include_table_plans": {
+      "type": "boolean",
+      "description": "是否返回逐表计划（默认 true）。表特别多时可以关掉，只看 summary 与 anomalies。"
+    },
+    "include_anomalies": {
+      "type": "boolean",
+      "description": "是否返回逐条异常；扫描体量较大（表多或字段多）默认只返回计数，显式 true 才返回明细。"
+    },
+    "thresholds": {
+      "type": "object",
+      "description": "覆盖判据阈值（一般不用改）：wide_absolute / wide_median_multiple / overlap_min_shared / overlap_ratio / code_table_max_columns / code_table_max_rows / isolated_max_shared_fields。宽表判据取「绝对值」与「本数据源列数中位数 × 倍数」的较大者——不同项目形态差别极大，固定阈值会要么没信号要么全是噪声。",
+      "additionalProperties": true
+    },
+    "include_decisions": {
+      "type": "boolean",
+      "description": "是否返回逐表决策明细；扫描体量较大（表多或字段多）默认只返回计数，显式 true 才返回。"
+    },
+    "include_overlap_details": {
+      "type": "boolean",
+      "description": "扫描体量较大（表多或字段多）是否返回 overlap_clusters 的逐对 pair_overlaps/shared_fields 明细；默认 false，只返回表簇摘要。"
+    }
+  },
+  "required": [],
+  "additionalProperties": true
+}

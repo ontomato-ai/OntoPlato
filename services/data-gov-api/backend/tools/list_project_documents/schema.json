@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "list_project_documents",
+  "description": "列出当前项目「资料库」已上传文件（只返回清单，不读正文），带 file_id 与摄取状态；未摄取的文件可用 inspect_uploaded_file 读原文。工作区文件列表不是资料库，不能用来判断用户是否上传过资料。只读，不写任何状态。",
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "可选。按文件名模糊匹配（不区分大小写），用于定位具体文件。"
+    },
+    "file_types": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string" },
+      "description": "可选，最多 20 个：文件类别（document/spreadsheet/json/xml/parquet/sql/archive）或扩展名（docx/xlsx/pdf/md/csv 等）。不传则不按类型过滤。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 50,
+      "description": "可选。最多返回的文件数，默认 50，上限 200。"
+    },
+    "include_intake_state": {
+      "type": "boolean",
+      "default": true,
+      "description": "可选。是否回查摄取状态（intake_state / knowledge_source_id / chunk_count）；默认 true。false 时只返回文件清单，少做查询。"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,7 +1,7 @@
 {
   "id": "app-builder",
   "kind": "native",
-  "rail": "apps",
+  "rail": "builders",
   "category": "build",
   "sort": 1,
   "entry": {
@@ -40,7 +40,13 @@
         "key": "entry",
         "names": {
           "en": "Application entry",
-          "zh-CN": "应用入口"
+          "zh-CN": "应用入口",
+          "zh-TW": "應用入口",
+          "ja": "アプリ入口",
+          "ar": "مدخل التطبيق",
+          "fr": "Entrée d'application",
+          "de": "Anwendungseinstieg",
+          "it": "Voce applicazione"
         },
         "sort": 0
       }
@@ -65,7 +71,13 @@
         },
         "descriptions": {
           "en": "Build and publish applications from conversations",
-          "zh-CN": "通过对话构建并发布应用"
+          "zh-CN": "通过对话构建并发布应用",
+          "zh-TW": "透過對話構建並發佈應用",
+          "ja": "会話からアプリを構築して公開",
+          "ar": "أنشئ التطبيقات وانشرها عبر المحادثات",
+          "fr": "Créez et publiez des applications à partir de conversations",
+          "de": "Anwendungen im Gespräch erstellen und veröffentlichen",
+          "it": "Crea e pubblica applicazioni dalle conversazioni"
         }
       }
     ]

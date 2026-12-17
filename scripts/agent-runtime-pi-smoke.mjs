@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { piPlugin } from "/app/packages/agent-runtime/src/adapters/pi/index.ts";
+import { EngineTurn } from "/app/packages/agent-runtime/src/engine-turn.ts";
 import { openSessionSandbox } from "/app/packages/agent-runtime/src/sandbox/launch.ts";
 import { codeLimitsSchema } from "/app/packages/contracts/src/agent-runtime-code.ts";
 
@@ -48,19 +49,23 @@ try {
     prompt: { system: "Answer only with the requested text." },
     tools: [], engineTools: false, limits, language: "en", signal,
   });
+  // The runtime assembles the engine's facts into events; the smoke test does the same.
   const events = [];
-  const consumed = [];
+  const turn = new EngineTurn(async event => { events.push(event); }, piPlugin, model);
+  // The whole turn has the same 30 seconds; ending the sandbox ends a turn that runs over.
+  const deadline = setTimeout(() => void sandbox.stop(), 30000);
   const result = await engine.startTurn({
     runId: "pi-smoke", context: null,
-    inputs: [{ id: "smoke-input", message: { role: "user", content: prompt, timestamp: Date.now() }, context: null }],
+    input: { id: "smoke-input", message: { role: "user", content: prompt, timestamp: Date.now() }, context: null },
     host: {
-      async emit(event) { events.push(event); },
-      async consumed(id) { consumed.push(id); },
+      emit: fact => turn.fact(fact),
       async invokeTool() { throw new Error("Unexpected tool in the PI image smoke test"); },
     },
-  }, signal);
+  });
+  clearTimeout(deadline);
+  await turn.finish(result.stopReason);
   assert.equal(result.stopReason, "stop", result.errorMessage);
-  assert.deepEqual(consumed, ["smoke-input"]);
+  assert.deepEqual(events.filter(event => event.type === "input_consumed").map(event => event.inputId), ["smoke-input"]);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].path, "/v1/chat/completions");
   assert.equal(requests[0].authorization, "Bearer " + token);

@@ -5,4 +5,5 @@ export interface RequestIdentity {
   roles: string[];
   domainId?: string;
   domainName?: string;
+  interactiveLogin?: boolean;
 }

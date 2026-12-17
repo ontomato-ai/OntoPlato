@@ -1,0 +1,53 @@
+{
+  "id": "opencode",
+  "version": "2.5.1",
+  "targetDir": "ontomato-opencode",
+  "pinnedLock": "sources.lock",
+  "downloadInstall": {
+    "script": "install.sh",
+    "files": ["install.sh", "sources.lock"]
+  },
+  "payloadFiles": [
+    "launch.mjs",
+    "bridge-plugin/package.json",
+    "bridge-plugin/index.mjs",
+    "bridge-plugin/native-tools.json"
+  ],
+  "licenses": {
+    "opencode-MIT.txt": "UPSTREAM-LICENSE",
+    "opencode-bun-1.4.4-LICENSE.txt": "UPSTREAM-BUN-LICENSE",
+    "opencode-ripgrep-16.0.0-MIT.txt": "licenses/ripgrep-16.0.0-MIT.txt",
+    "opencode-ripgrep-16.0.0-UNLICENSE.txt": "licenses/ripgrep-16.0.0-UNLICENSE.txt",
+    "opencode-parcel-watcher-MIT.txt": "licenses/parcel-watcher-MIT.txt",
+    "opencode-iroh-1.2.0-MIT.txt": "licenses/iroh-1.2.0-MIT.txt",
+    "opencode-iroh-1.2.0-APACHE.txt": "licenses/iroh-1.2.0-APACHE.txt",
+    "opencode-opentui-0.9.13-MIT.txt": "licenses/opentui-0.9.13-MIT.txt",
+    "opencode-fff-0.10.5-MIT.txt": "licenses/fff-0.10.5-MIT.txt",
+    "opencode-bun-pty-0.4.11-MIT.txt": "licenses/bun-pty-0.4.11-MIT.txt",
+    "opencode-photon-0.3.4-APACHE.txt": "licenses/photon-0.3.4-APACHE.txt",
+    "opencode-web-tree-sitter-0.25.10-MIT.txt": "licenses/web-tree-sitter-0.25.10-MIT.txt",
+    "opencode-tree-sitter-javascript-MIT.txt": "licenses/tree-sitter-javascript-MIT.txt",
+    "opencode-tree-sitter-typescript-MIT.txt": "licenses/tree-sitter-typescript-MIT.txt",
+    "opencode-tree-sitter-markdown-MIT.txt": "licenses/tree-sitter-markdown-MIT.txt",
+    "opencode-tree-sitter-zig-MIT.txt": "licenses/tree-sitter-zig-MIT.txt",
+    "opencode-sources.lock": "sources.lock"
+  },
+  "notices": [
+    "OpenCode CLI {{version}} and embedded @opencode/pty 0.6.0 (https://github.com/anomalyco/opencode/releases/tag/v{{version}}): /app/licenses/opencode-MIT.txt",
+    "Bun 1.4.4 runtime and statically linked components embedded in OpenCode CLI {{version}} (https://github.com/oven-sh/bun/blob/bun-v1.4.4/LICENSE.md): /app/licenses/opencode-bun-1.4.4-LICENSE.txt",
+    "ripgrep 16.0.0 embedded in OpenCode CLI {{version}} (https://github.com/BurntSushi/ripgrep/releases/tag/16.0.0, Unlicense OR MIT): /app/licenses/opencode-ripgrep-16.0.0-MIT.txt /app/licenses/opencode-ripgrep-16.0.0-UNLICENSE.txt",
+    "@parcel/watcher native addon embedded in OpenCode CLI {{version}} (https://github.com/parcel-bundler/watcher): /app/licenses/opencode-parcel-watcher-MIT.txt",
+    "@number0/iroh 1.2.0 native addon embedded in OpenCode CLI {{version}} (https://github.com/n0-computer/iroh-ffi, MIT OR Apache-2.0): /app/licenses/opencode-iroh-1.2.0-MIT.txt /app/licenses/opencode-iroh-1.2.0-APACHE.txt",
+    "@opentui/core 0.9.13 native library embedded in OpenCode CLI {{version}} (https://github.com/anomalyco/opentui/tree/v0.9.13): /app/licenses/opencode-opentui-0.9.13-MIT.txt",
+    "@ff-labs/fff-bun 0.10.5 native library embedded in OpenCode CLI {{version}} (https://github.com/dmtrKovalenko/fff): /app/licenses/opencode-fff-0.10.5-MIT.txt",
+    "bun-pty 0.4.11 native library embedded in OpenCode CLI {{version}} (https://github.com/sursatech/bun-pty): /app/licenses/opencode-bun-pty-0.4.11-MIT.txt",
+    "@silvia-odwyer/photon-node 0.3.4 WebAssembly module embedded in OpenCode CLI {{version}} (https://github.com/silvia-odwyer/photon): /app/licenses/opencode-photon-0.3.4-APACHE.txt",
+    "web-tree-sitter 0.25.10 WebAssembly runtime embedded in OpenCode CLI {{version}} (https://github.com/tree-sitter/tree-sitter/tree/v0.25.10): /app/licenses/opencode-web-tree-sitter-0.25.10-MIT.txt",
+    "tree-sitter-javascript, tree-sitter-typescript, tree-sitter-markdown, and tree-sitter-zig parser WASMs embedded in OpenCode CLI {{version}}: /app/licenses/opencode-tree-sitter-javascript-MIT.txt /app/licenses/opencode-tree-sitter-typescript-MIT.txt /app/licenses/opencode-tree-sitter-markdown-MIT.txt /app/licenses/opencode-tree-sitter-zig-MIT.txt"
+  ],
+  "integrationTest": {
+    "binaryEnv": "ONTO_TEST_OPENCODE",
+    "binaryPath": "bin/opencode",
+    "testFile": "src/adapters/opencode/__tests__/opencode-engine.integration.test.ts"
+  }
+}

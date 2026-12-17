@@ -170,7 +170,7 @@ function workspaceDetailsFromRaw(raw: unknown): {
   );
   const pinnedObjects: HomePinnedObject[] = [];
   for (const item of parsed.data.pinnedObjects) {
-    const valid = homePinnedObjectSchema.safeParse(item);
+    const valid = homePinnedObjectSchema.safeParse({ className: item.className, primaryKey: item.primaryKey });
     if (valid.success) pinnedObjects.push(valid.data);
   }
   return { dashboardCards, pinnedSessions, pinnedObjects };

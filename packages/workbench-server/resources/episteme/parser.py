@@ -8,27 +8,43 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import statistics
 import tempfile
 from difflib import SequenceMatcher
+from collections import Counter, defaultdict
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from zipfile import ZipFile
 
-VERSION = "episteme-parser/4"
-MAX_BYTES = 64 * 1024 * 1024
+VERSION = "episteme-parser/7"
+MAX_BYTES = 256 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024
 MAX_PAGES = 1000
 MAX_EMBEDDED_IMAGE_OCR = 64
+OFFICE_TIMEOUT_SECONDS = 300
 
 
-def run(args):
+def run(args, timeout=120):
     try:
-        completed = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   timeout=120, check=True)
-        if len(completed.stdout) > MAX_BYTES:
+        with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              start_new_session=True) as process:
+            try:
+                output, errors = process.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired as error:
+                # Office launches descendants; kill the whole conversion before removing its profile.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.communicate()
+                raise ValueError("PARSER_TIMEOUT: " + Path(args[0]).name) from error
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, args, output, errors)
+        if len(output) > MAX_BYTES:
             raise ValueError("PARSER_OUTPUT_TOO_LARGE")
-        return completed.stdout
+        return output
     except FileNotFoundError as error:
         raise ValueError("PARSER_DEPENDENCY_MISSING: " + args[0]) from error
     except subprocess.CalledProcessError as error:
@@ -59,7 +75,8 @@ def ocr(path, page=1, kind="image"):
     language = os.environ.get("EPISTEME_OCR_LANGUAGES", "chi_sim+eng")
     result = run(["tesseract", str(Path(path).resolve()), "stdout", "-l", language, "--psm", "11", "-c", "tessedit_create_tsv=1"]).decode("utf-8")
     groups = {}
-    for row in csv.DictReader(io.StringIO(result), delimiter="\t"):
+    # Tesseract TSV contains literal quotes, not CSV-escaped text fields.
+    for row in csv.DictReader(io.StringIO(result), delimiter="\t", quoting=csv.QUOTE_NONE):
         if row["level"] != "5" or not row.get("text", "").strip():
             continue
         key = (row["block_num"], row["par_num"])
@@ -311,10 +328,12 @@ class HTMLBlocks(HTMLParser):
 def office(path, extension):
     with ZipFile(path) as archive:
         entries = archive.infolist()
-        if len(entries) > 10000 or sum(entry.file_size for entry in entries) > MAX_BYTES:
+        if len(entries) > 10000 or sum(entry.file_size for entry in entries) > MAX_ARCHIVE_BYTES:
             raise ValueError("PARSER_ARCHIVE_LIMIT")
 
         def xml(name):
+            if archive.getinfo(name).file_size > 64 * 1024 * 1024:
+                raise ValueError("PARSER_XML_LIMIT")
             data = archive.read(name)
             if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
                 raise ValueError("PARSER_XML_ENTITY")
@@ -366,8 +385,15 @@ def office(path, extension):
         strings = []
         if "xl/sharedStrings.xml" in archive.namelist():
             strings = ["".join(t.text or "" for t in node.iter() if local_name(t) == "t") for node in xml("xl/sharedStrings.xml")]
-        sheets = sorted(name for name in archive.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name))
-        for name in sheets:
+        relationships = {node.get("Id"): node.get("Target", "") for node in xml("xl/_rels/workbook.xml.rels")}
+        sheets = []
+        for sheet in (node for node in xml("xl/workbook.xml").iter() if local_name(node) == "sheet"):
+            relation = next((value for key, value in sheet.attrib.items() if key.endswith("}id")), "")
+            target = relationships.get(relation, "")
+            name = target.lstrip("/") if target.startswith("/") else "xl/" + target
+            if name in archive.namelist():
+                sheets.append((name, sheet.get("name", name)))
+        for name, title in sheets:
             rows, locations = [], []
             for row in (node for node in xml(name).iter() if local_name(node) == "row"):
                 cells = {}
@@ -389,31 +415,65 @@ def office(path, extension):
             if nonempty:
                 first = next((index for index, (row, _) in enumerate(nonempty) if sum(bool(cell.strip()) for cell in row) > 1), 0)
                 for row, location in nonempty[:first]:
-                    blocks.append(block(" ".join(cell for cell in row if cell), location, [name]))
+                    blocks.append(block(" ".join(cell for cell in row if cell), location, [title]))
                 values, positions = zip(*nonempty[first:])
                 occupied = [index for row in values for index, cell in enumerate(row) if cell.strip()]
                 left, right = min(occupied), max(occupied) + 1
                 trimmed = [(row + [""] * right)[left:right] for row in values]
-                blocks.append(table_block(trimmed, {"kind": "source", "path": name}, [name], list(positions)))
+                blocks.append(table_block(trimmed, {"kind": "source", "path": name}, [title], list(positions)))
         return blocks, len(sheets)
 
 
 def office_pdf(path, temporary):
     run([os.environ.get("EPISTEME_OFFICE_COMMAND", "libreoffice"), "-env:UserInstallation=file://" + temporary + "/profile",
-         "--headless", "--convert-to", "pdf", "--outdir", temporary, str(path.resolve())])
+         "--headless", "--convert-to", "pdf", "--outdir", temporary, str(path.resolve())], timeout=OFFICE_TIMEOUT_SECONDS)
     return Path(temporary) / (path.stem + ".pdf")
 
 
 def attach_layout(blocks, rendered):
+    """Locate source text without comparing every paragraph to every PDF block."""
     normalize = lambda text: re.sub(r"\s+", "", text).lower()
+    candidates, exact, index = [], defaultdict(list), defaultdict(list)
+
+    def grams(text):
+        return {text[offset:offset + 3] for offset in range(0, len(text) - 2)}
+
+    for candidate in rendered:
+        text = normalize(candidate["text"])
+        if candidate["kind"] == "image" or not text:
+            continue
+        ordinal = len(candidates)
+        candidates.append((text, candidate))
+        exact[text].append(ordinal)
+        # A large table spans multiple pages and has no single reliable fuzzy rectangle.
+        if len(text) <= 4096:
+            for gram in grams(text):
+                index[gram].append(ordinal)
+    used = Counter()
     for item in blocks:
         text = normalize(re.sub(r"\b[A-Z]+\d+: ", "", item["text"]))
-        candidates = [(SequenceMatcher(None, text, normalize(candidate["text"])).ratio(), candidate)
-                      for candidate in rendered if candidate["kind"] != "image" and candidate["text"].strip()]
-        if candidates:
-            score, candidate = max(candidates, key=lambda match: match[0])
-            if score >= 0.45:
-                item["location"].update({key: candidate["location"][key] for key in ["page", "bbox", "unit"]})
+        match = None
+        if text in exact:
+            occurrences = exact[text]
+            match = candidates[occurrences[min(used[text], len(occurrences) - 1)]][1]
+            used[text] += 1
+        elif 3 <= len(text) <= 4096:
+            overlap = Counter()
+            for gram in grams(text):
+                overlap.update(index.get(gram, []))
+            score = 0.45
+            for ordinal, _ in overlap.most_common(16):
+                value, candidate = candidates[ordinal]
+                if 2 * min(len(text), len(value)) / (len(text) + len(value)) < score:
+                    continue
+                matcher = SequenceMatcher(None, text, value)
+                if matcher.quick_ratio() < score:
+                    continue
+                ratio = matcher.ratio()
+                if ratio >= score:
+                    score, match = ratio, candidate
+        if match:
+            item["location"].update({key: match["location"][key] for key in ["page", "bbox", "unit"]})
 
 
 def parse(path, name):
@@ -429,16 +489,18 @@ def parse(path, name):
         elif extension in {".docx", ".pptx", ".xlsx"}:
             blocks, pages = office(path, extension)
             rendered, pages = pdf(office_pdf(path, temporary), temporary)
-            attach_layout(blocks, rendered)
+            if extension != ".xlsx":
+                attach_layout(blocks, rendered)
             blocks.extend(item for item in rendered if item["kind"] == "image")
         elif extension in {".doc", ".ppt", ".xls"}:
             modern = {".doc": ".docx", ".ppt": ".pptx", ".xls": ".xlsx"}[extension]
             run([os.environ.get("EPISTEME_OFFICE_COMMAND", "libreoffice"), "-env:UserInstallation=file://" + temporary + "/profile",
-                 "--headless", "--convert-to", modern[1:], "--outdir", temporary, str(path.resolve())])
+                 "--headless", "--convert-to", modern[1:], "--outdir", temporary, str(path.resolve())], timeout=OFFICE_TIMEOUT_SECONDS)
             converted = Path(temporary) / (path.stem + modern)
-            blocks, _ = office(converted, modern)
+            blocks, pages = office(converted, modern)
             rendered, pages = pdf(office_pdf(path, temporary), temporary)
-            attach_layout(blocks, rendered)
+            if modern != ".xlsx":
+                attach_layout(blocks, rendered)
             blocks.extend(item for item in rendered if item["kind"] == "image")
         elif extension in {".html", ".htm"}:
             parser = HTMLBlocks()

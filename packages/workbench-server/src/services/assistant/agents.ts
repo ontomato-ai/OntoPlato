@@ -23,6 +23,7 @@ type CandidateContext = {
   entryApplication?: EntryApplication;
   legacyApplicationId?: string;
   page?: PageEntrance;
+  allApplications?: boolean;
 };
 
 export function listAssistantAgents(owner: AssistantOwner, credentials: AssistantCredentials, query: AssistantAgentsQuery = {}) {
@@ -34,14 +35,15 @@ export function listAssistantAgents(owner: AssistantOwner, credentials: Assistan
 
 export function listAssistantAgentsInRange(
   owner: AssistantOwner, credentials: AssistantCredentials, range: DefinitionVisibilityRange, entryApplication?: EntryApplication,
+  { allApplications = false }: { allApplications?: boolean } = {},
 ) {
-  return readAssistantAgents(owner, credentials, { entryApplication }, agents =>
+  return readAssistantAgents(owner, credentials, { entryApplication, allApplications }, agents =>
     agents.filter(agent => agent.enabled && agentInVisibilityRange(agent, range, owner.domainId)),
   );
 }
 
 async function readAssistantAgents(
-  owner: AssistantOwner, credentials: AssistantCredentials, { entryApplication, legacyApplicationId, page }: CandidateContext,
+  owner: AssistantOwner, credentials: AssistantCredentials, { entryApplication, legacyApplicationId, page, allApplications = false }: CandidateContext,
   admit: (agents: AgentRow[]) => AgentRow[] | Promise<AgentRow[]>,
 ) {
   const admitted = await admit(await assistantStore.channelAgents(owner.domainId));
@@ -58,8 +60,10 @@ async function readAssistantAgents(
     if (registration.kind === "error") throw new HttpError(registration.status, registration.error, registration.code);
     includePlatformAgents = registration.entry.includePlatformAgentsInChat !== false;
   }
-  const definitions = admitted.filter(agent => agent.application_id === applicationId ||
-    (includePlatformAgents && agent.application_id === AGENTS_APPLICATION));
+  const definitions = allApplications
+    ? admitted
+    : admitted.filter(agent => agent.application_id === applicationId ||
+      (includePlatformAgents && agent.application_id === AGENTS_APPLICATION));
   const builder = definitions.find(agent => isAppBuilderKind(agent.kind));
   const [options, registry] = await Promise.all([
     new RuntimeClient(owner.domainId, undefined, owner.userId).modelOptions(),

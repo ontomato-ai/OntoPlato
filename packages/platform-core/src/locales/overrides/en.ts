@@ -70,16 +70,7 @@ export default {
     "discard": "Discard",
     "unsavedChanges": "Unsaved changes",
     "openInNewTab": "Opens in a new tab",
-    "pages": "Pages",
-    "agentPlatform": "Agent platform",
-    "operations": "Quality diagnosis",
-    "governance": "Knowledge governance",
-    "objectBrowser": "Object browser",
-    "ontologyManager": "Ontology manager",
-    "schedules": "Task triggers",
-    "permissions": "Permissions",
-    "settings": "System settings",
-    "dataGovernance": "Data governance platform"
+    "pages": "Pages"
   },
   "stores": {
     "fetchMenuPermissionFailed": "Fetch Menu Permission Failed"

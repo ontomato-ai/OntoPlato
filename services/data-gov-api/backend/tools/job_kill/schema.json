@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Celery 任务 ID（由提交任务的业务 Tool 返回）。"
+    },
+    "terminate": {
+      "type": "boolean",
+      "description": "是否强制终止（SIGTERM/SIGKILL）。默认 true。"
+    }
+  },
+  "required": ["task_id"],
+  "additionalProperties": false
+}

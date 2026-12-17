@@ -159,9 +159,13 @@ test("all owner operations remain declared including unified object permissions"
   assert.equal(members.permissions.operations.change.operation, "permissionPolicies.changeObjectPermission");
   assert.match(html, /<operation-button[\s\S]*?operation="chat\.createSession"[\s\S]*?trigger-only[\s\S]*?@trigger="openChat"/u);
   assert.equal(html.includes('slot="chat"'), false, "chat trigger-only button uses qualified operation binding");
-  assert.equal(html.includes('slot="remove"'), false, "remove has no hidden projection");
+  assert.equal(panel.manifest.state.selected.leaveWhenRemoved, "catalogPath");
+  assert.match(html, /<projection\b[\s\S]*?slot="remove"/u, "remove is a visible page-header operation");
+  assert.equal(html.includes("<sdk-dropdown"), false, "delete is not hidden in an overflow menu");
+  assert.equal(html.includes("onMoreCommand"), false);
   assert.match(html, /slot="permissions"/u, "permissions projection stays mounted");
   assert.equal(html.includes("agent-detail-operation-sources"), false);
+  assert.equal(moduleSource.includes("usePanelOperation"), false);
   assert.equal(moduleSource.includes("entry: false"), false);
   assert.equal(moduleSource.includes("onShareDone"), false);
   assert.equal(moduleSource.includes("onRemoveDone"), false);
@@ -244,25 +248,28 @@ test("detail polish keeps scroll reset, plural save text, bounded scope controls
   assert.match(moduleSource, /screenRef\.value\.scrollTop = 0/u);
 
   const messages = panel.content.messages;
-  assert.equal(messages.en["sectionHint.sharingSystem"], "Manage audience and policy access.");
-  assert.equal(messages["zh-CN"]["sectionHint.sharingSystem"], "管理谁能用和策略授权。");
-  assert.equal(messages["zh-CN"]["sectionHint.sharingSystem"].includes("执行身份"), false);
+  assert.equal(messages.en["sectionHint.sharing"], "Manage audience, policy access and unattended execution identity.");
+  assert.equal(messages["zh-CN"]["sectionHint.sharing"], "管理谁能用、策略授权和无人值守执行身份。");
   for (const locale of Object.values(messages)) {
     assert.equal(typeof locale["form.avatarPreview"], "string");
-    assert.equal(typeof locale["sectionHint.sharingSystem"], "string");
+    assert.equal(typeof locale["detail.systemNotice"], "string");
     for (const key of ["skills.addTitle", "skills.addConfirm", "tools.addTitle", "tools.addConfirm"]) {
       assert.equal(locale[key].includes("{count}"), false, `${key} does not imply a delta count`);
     }
   }
+  assert.match(html, /v-if="row\.locked"/u);
+  assert.match(html, /:disabled="disabled \|\| Boolean\(row\.locked\)"/u);
+  assert.match(html, /v-if="field\.readOnly && field\.readOnlyReason"/u);
   assert.equal(messages.en["skills.addTitle"], "Select skills");
   assert.equal(messages.en["tools.addTitle"], "Select external tools");
   assert.equal(messages.en["skills.addConfirm"], "OK");
   assert.equal(messages.en["tools.addConfirm"], "OK");
 
   assert.match(html, /agent-detail-avatar-preview-label/u);
-  assert.match(html, /agent-detail-avatar-preview-circle/u);
-  assert.match(html, /:is="avatarGlyph"/u);
-  assert.match(moduleSource, /avatarGlyph: AvatarGlyph/u);
+  // Avatars are the platform's: drawn by <agent-avatar> and chosen from the SDK's icon options, never a local copy.
+  assert.match(html, /<agent-avatar :icon="value \?\? null"/u);
+  assert.match(html, /v-for="option in avatarIconOptions"/u);
+  assert.doesNotMatch(moduleSource, /AVATAR_ICON_KEYS|AVATAR_COLORS/u);
   assert.match(html, /t\("form\.avatarPreview"\)/u);
   assert.match(html, /agent-detail-scope-mode-switch/u);
   assert.match(html, /max-width: min\(400px, 100%\)/u);

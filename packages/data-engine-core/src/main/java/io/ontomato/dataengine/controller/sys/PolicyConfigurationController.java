@@ -12,6 +12,7 @@ import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.PostPermissionSvc;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.PermissionPolicyObjectForm;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -31,10 +32,21 @@ public class PolicyConfigurationController {
     private final AuthorizationService authorization;
     private final SaTokenIdentityService identity;
     private final PostPermissionSvc dataPermissions;
+    private final PermissionPolicyObjectForm objectForm;
 
     public record Policy(String policyId) {}
     public record ManagementSelection(String policyId, List<String> managementOperations) {}
     public record Rule(String id) {}
+
+    public record PolicyAction(String id, String name, String targetClass) {}
+
+    @GetMapping("/action-catalog")
+    @ManagementEndpoint(AuthorizationPolicies.READ)
+    public R<List<PolicyAction>> actionCatalog() {
+        return R.ok(objectForm.actionCatalog(identity.getCurrentUser().getDomainId()).stream()
+                .map(item -> new PolicyAction(item.id(), item.label(), item.description()))
+                .toList());
+    }
 
     @GetMapping("/management-catalog")
     @ManagementEndpoint(AuthorizationPolicies.READ)

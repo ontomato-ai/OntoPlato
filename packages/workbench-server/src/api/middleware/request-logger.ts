@@ -5,7 +5,8 @@ import type { AuthenticatedRequest } from "../../utils/request-identity";
 const logger = createLogger("http");
 export function requestLogger(req: Request, res: Response, next: NextFunction): void {
   const started = performance.now(), context = { ...getServiceLogContext() };
-  const requestPath = req.originalUrl.split(/[?#]/u, 1)[0];
+  const requestPath = req.originalUrl.split(/[?#]/u, 1)[0]
+    .replace(/(\/api\/application-file-resources\/)[^/]+/u, "$1[redacted]");
   res.once("close", () => {
     if (/^\/api\/(health|observe\/(logs|runtime-logs|backend-logs|live-logs))(?:\/|$)/u.test(requestPath)) return;
     const authenticated = req as AuthenticatedRequest;

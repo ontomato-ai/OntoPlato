@@ -38,14 +38,10 @@ vi.mock("../../app-builder/project-service", async original => ({
   },
 }));
 
-// Agent deletion reads its stored owner from Node to build the Java read; no system agent and every agent stored.
-vi.mock("../agent-definition-directory", async original => ({
-  ...await original<typeof import("../agent-definition-directory")>(),
-  createSystemAgentOwners: () => ({ forTarget: async () => undefined }),
-}));
+// Agent deletion reads its stored owner from Node to build the Java read.
 vi.mock("../../assistant/store", async original => {
   const actual = await original<typeof import("../../assistant/store")>();
-  return { ...actual, assistantStore: { ...actual.assistantStore, agent: async (id: string) => ({ id, owner_id: "contract-owner" }) } };
+  return { ...actual, assistantStore: { ...actual.assistantStore, agent: async (id: string) => ({ id, owner_id: "contract-owner", kind: "custom" }) } };
 });
 
 let readBuiltinProducts: typeof import("../builtin-products").readBuiltinProducts;

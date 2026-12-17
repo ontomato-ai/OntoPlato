@@ -20,6 +20,7 @@ export type { PanelDefinitionContent } from "@ontomato/contracts/product-panels"
 export type { PanelComponent, PanelMount } from "@ontomato/panel-runtime/core/panel-api";
 export { mountPanel, Projection } from "@ontomato/panel-runtime/core/panel-api";
 export { useProjectionSlot, useProjectionForm } from "@ontomato/panel-runtime/core/context";
+export { useApplicationFiles } from "@ontomato/panel-runtime/core/application-files";
 export { registerHandler, handlerFor, registeredHandlers, type RegisteredHandler } from "@ontomato/panel-runtime/core/handlers";
 export {
   provideEntryTargets,
@@ -74,3 +75,15 @@ export type { PanelStateStore } from "@ontomato/panel-runtime/core/state";
  * fallback): a panel shows an application by `<component :is="appIcon(key)">`, never by the key's text.
  */
 export { appIcon } from "@ontomato/foundation-ui/icons";
+/**
+ * How an editor chooses an agent's avatar (an agent definition's `icon`, drawn by `<agent-avatar>`): it offers
+ * `avatarIconOptions` on the light and dark swatches, reads a stored value with `agentAvatar` and writes one with
+ * `storedAgentAvatar`.
+ */
+export {
+  agentAvatar,
+  avatarIconOptions,
+  darkAvatarColorOptions,
+  lightAvatarColorOptions,
+  storedAgentAvatar,
+} from "@ontomato/agent-shell-ui/avatar";

@@ -4,5 +4,6 @@ import { vitestTimeouts } from "../../scripts/vitest-defaults";
 export default defineConfig({
   test: {
     ...vitestTimeouts(),
+    include: ["src/**/*.test.ts"],
   },
 });

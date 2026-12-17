@@ -1,6 +1,8 @@
+import { marketDataReads } from "../market/panel-capability";
 import { dataAdapterDataReadRegistrations } from "../admin/data-adapters-panel";
 import { feedbackDataReadRegistrations } from "../admin/feedback-panel-reads";
 import { modelSettingsDataReadRegistrations } from "../admin/model-settings-panel";
+import { sandboxEgressDataReadRegistrations } from "../admin/sandbox-egress-panel";
 import { applicationBuilderPanelDataReadRegistrations } from "../app-builder/application-panel-reads";
 import { applicationBuilderSourceDataReadRegistrations } from "../app-builder/registered-source-reads";
 import { agentDefinitionDirectoryReadRegistrations } from "../assistant/definition-directory-reads";
@@ -24,6 +26,9 @@ import { workflowDataReadRegistrations } from "../workflow/panel-reads";
 import { agentDefinitionDataReadRegistrations } from "./agent-definition-directory";
 import { agentSessionDataReadRegistrations } from "./agent-session-panel";
 import { applicationGalleryDataReadRegistration } from "../applications/gallery";
+import {
+  railDefaultCandidatesDataReadRegistration, railDefaultsDataReadRegistration,
+} from "../applications/rail-defaults";
 import { applicationCatalogueDataReadRegistrations } from "./application-catalogue";
 import { assetGraphDataReadRegistrations } from "./asset-graph-read";
 import { productCatalogueDataReadRegistrations } from "./catalog-reads";
@@ -38,7 +43,10 @@ import type { RegisteredDataReadRegistration } from "./registered-data-read";
 export const registeredDataReads: readonly RegisteredDataReadRegistration[] = [
   ...customerDataReadRegistrations,
   ...applicationCatalogueDataReadRegistrations,
+  ...marketDataReads,
   applicationGalleryDataReadRegistration,
+  railDefaultsDataReadRegistration,
+  railDefaultCandidatesDataReadRegistration,
   ...agentDefinitionDataReadRegistrations,
   ...agentDefinitionDirectoryReadRegistrations,
   ...agentDefinitionFormReadRegistrations,
@@ -55,6 +63,7 @@ export const registeredDataReads: readonly RegisteredDataReadRegistration[] = [
   ...publishedMcpDataReadRegistrations,
   ...externalMcpDataReadRegistrations,
   ...modelSettingsDataReadRegistrations,
+  ...sandboxEgressDataReadRegistrations,
   ...workflowDataReadRegistrations,
   ...skillDataReadRegistrations,
   ...ontologyDataReadRegistrations,

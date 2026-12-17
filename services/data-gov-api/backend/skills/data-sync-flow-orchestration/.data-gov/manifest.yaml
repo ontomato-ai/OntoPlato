@@ -1,0 +1,17 @@
+name: data-sync-flow-orchestration
+skill_key: data_sync_flow_orchestration
+workflow:
+- read_context
+- draft_script_or_flow
+- validate_or_dry_run
+- publish_or_run
+module: data_sync
+stage: execution
+refresh_events:
+- sync_script_version_published
+- sync_flow_version_published
+compatibility: data-gov-harness
+display_name: 同步流程编排
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin

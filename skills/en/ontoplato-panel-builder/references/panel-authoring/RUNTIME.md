@@ -355,6 +355,20 @@ Saves one file for the reader, under its own name, and says what was saved.
 function savePanelFile(file: { mime: "image/png" | "text/csv" | "application/zip" | "application/pdf" | "application/octet-stream"; bytes: ArrayBuffer | Uint8Array<ArrayBuffer> | Blob; suggestedName: string; }): { kind: "file"; name: string; mime: "image/png" | "text/csv" | "application/zip" | "application/pdf" | "application/octet-stream"; }
 ```
 
+## Personal application files
+
+The host binds this client to the registered application and the current user. Preview panels cannot access it.
+Writes require either `ifNoneMatch: "*"` or the revision returned by the last read as `ifMatch`.
+Store relative resource paths in documents, never temporary resource URLs or login credentials.
+
+### useApplicationFiles
+
+Only the host's registered application placement can open a personal file space.
+
+```ts
+function useApplicationFiles(): ApplicationFilesClient
+```
+
 ## Projection outputs and operations
 
 A mounted `ObjectList` or `ObjectHeader` exposes its datum status as `ready`, `empty`, `error`, `forbidden`, `loading`. Before the member

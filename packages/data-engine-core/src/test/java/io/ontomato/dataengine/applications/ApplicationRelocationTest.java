@@ -104,4 +104,25 @@ class ApplicationRelocationTest {
         assertEquals("/applications/app-new", plan.panelUses().get(0).path());
         assertEquals("/applications/app-new/detail", plan.panelUses().get(1).path());
     }
+    @Test
+    void upgradeRetainsLocalIdentityAndReservesOldPathsForRetainedEntries() {
+        var kept = new ApplicationPanelUse("old", "app-x:old", "app-x-panel-1", "/applications/app-x/main",
+                null, Map.of("en", "Original"));
+        var incoming = List.of(
+                new ApplicationPanelUse("new", "source:new", "p-new", "/source/main", null, Map.of("en", "New")),
+                new ApplicationPanelUse("old", "source:old", "p-old", "/source/renamed", null, Map.of("en", "Renamed")));
+        var previous = new ApplicationRelocation.Existing(List.of(kept),
+                Map.of("p-old", "app-x-panel-1"), Map.of("view-old", "app-x-projection-1"));
+        var upgrade = ApplicationRelocation.relocate("app-x", "/source", incoming, null, null,
+                List.of("p-new", "p-old"), List.of("view-new", "view-old"), previous);
+
+        var retained = upgrade.panelUses().get(1);
+        assertEquals(kept.id(), retained.id());
+        assertEquals(kept.pageKey(), retained.pageKey());
+        assertEquals(kept.path(), retained.path());
+        assertEquals(kept.panelId(), retained.panelId());
+        assertEquals("app-x-projection-1", upgrade.projectionIdMap().get("view-old"));
+        assertNotEquals(kept.path(), upgrade.panelUses().getFirst().path());
+        assertNotEquals(kept.panelId(), upgrade.panelIdMap().get("p-new"));
+    }
 }

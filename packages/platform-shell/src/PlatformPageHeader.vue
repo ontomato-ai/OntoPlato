@@ -193,20 +193,21 @@ watch(moreOpen, (open, _previous, onCleanup) => {
             <MoreHorizontal :size="16" aria-hidden="true" />
           </button>
           <div v-if="moreOpen" class="page-more-menu" role="menu">
-            <button
-              v-for="action in partitionedActions.moreRegular"
-              :key="action.id"
-              type="button"
-              role="menuitem"
-              class="page-more-item"
-              :disabled="action.disabled || action.loading"
-              :aria-busy="action.loading || undefined"
-              @click="pick(action)"
-            >
-              <LoaderCircle v-if="action.loading" class="action-spinner" :size="16" aria-hidden="true" />
-              <component :is="action.icon" v-else-if="action.icon" :size="16" aria-hidden="true" />
-              <span>{{ action.label }}</span>
-            </button>
+            <template v-for="(action, index) in partitionedActions.moreRegular" :key="action.id">
+              <div v-if="index > 0 && action.dividerBefore" role="separator" class="page-more-divider" />
+              <button
+                type="button"
+                role="menuitem"
+                class="page-more-item"
+                :disabled="action.disabled || action.loading"
+                :aria-busy="action.loading || undefined"
+                @click="pick(action)"
+              >
+                <LoaderCircle v-if="action.loading" class="action-spinner" :size="16" aria-hidden="true" />
+                <component :is="action.icon" v-else-if="action.icon" :size="16" aria-hidden="true" />
+                <span>{{ action.label }}</span>
+              </button>
+            </template>
             <div
               v-if="partitionedActions.moreRegular.length && partitionedActions.moreDanger.length"
               role="separator"
@@ -363,6 +364,9 @@ watch(moreOpen, (open, _previous, onCleanup) => {
 .page-back:hover,
 .page-back:focus-visible {
   color: var(--el-color-primary);
+}
+.page-back > svg:dir(rtl) {
+  transform: scaleX(-1);
 }
 .page-back-divider {
   align-self: center;

@@ -7,8 +7,8 @@ Every command runs as `node <this-skill>/scripts/governance.mjs <command> [<json
 | `begin` | Optional `message` (default `"Govern knowledge through standard skills"`) and `id` (to resume an existing governance record); opens or resumes an external governance window outside the platform (in platform runs the host manages windows automatically—do not switch to external `begin`) |
 | `close` | `{}`; closes the external governance window (external runs only; fails in platform runs) |
 | `read-input` | `{}`; reads and registers the current user's original message as an extraction source |
-| `import-knowledge` | `items`: array of `{id, title, text, sourceIds, tags?}`. In platform runs, queries existing business knowledge and returns live-form payloads (`items[].page`, `mode`, `form`, and `id` for updates) without writing directly; outside the platform, imports pending records with stable IDs through the external window |
-| `import-pending` | Same input as `import-knowledge`. In a platform run without page tools, writes new pending records through the active governance window when explicitly requested |
+| `import-knowledge` | `items`: array of `{id, title, text, sourceIds, tags?}`. In platform runs (for revising existing entries or when the user asks to inspect/edit in a live form), queries existing business knowledge and returns live-form payloads (`items[].page`, `mode`, `form`, and `id` for updates) without writing directly; outside the platform, directly imports new pending records with stable IDs through the external window |
+| `import-pending` | Same input as `import-knowledge`. Submit new pending entries through the current governance window in hosted and external runs. |
 | `read-knowledge` | `query?`, `id?`, `index?`, `offset?`, `maxChars?` (1000–20000); start with `{}` |
 | `read-ontology` | Same pagination arguments as `read-knowledge` |
 | `search-history` | `query?`, `agentId?`, `from?`, `to?`, `offset?`, `limit?` (1–100); start with `{}` |
@@ -32,7 +32,7 @@ Every command runs as `node <this-skill>/scripts/governance.mjs <command> [<json
 
 ## Pending Import Receipts and Callbacks
 
-In a platform run without page tools, run after registering sources:
+In a platform-hosted run, after registering sources, run directly:
 
 ```sh
 node <this-skill>/scripts/governance.mjs import-pending @work/arguments.json

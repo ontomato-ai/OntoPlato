@@ -76,7 +76,7 @@ class EpistemeWorkflowTest {
         assertEquals(4, definition.getJSONArray("nodes").size());
         assertEquals(3, definition.getJSONArray("transitions").size());
         assertTrue(EpistemeWorkflow.hasValidIngestionDefinition(
-                definition, ROLE_NAME, EpistemeWorkflow.ingestionActionIds(DOMAIN)));
+                definition, "domain_member", EpistemeWorkflow.ingestionActionIds(DOMAIN)));
 
         List<WorkflowStep> expectedSteps = WorkflowDao.parseDefinitionSteps(definition);
         assertEquals(4, expectedSteps.size());
@@ -84,7 +84,7 @@ class EpistemeWorkflowTest {
         assertEquals(EpistemeWorkflow.ingestionActionIds(DOMAIN),
                 saved.getSteps().stream().map(WorkflowStep::getActionId).toList());
         assertTrue(saved.getSteps().stream().allMatch(step ->
-                ROLE_NAME.equals(step.getRoleCode())
+                "domain_member".equals(step.getRoleCode())
                         && WorkflowStep.ACTION_TYPE_EXECUTE.equals(step.getActionType())
                         && GrantScope.Kind.all == step.getScope()
                         && "service".equals(step.getPerformer())
@@ -101,7 +101,7 @@ class EpistemeWorkflowTest {
         legacyActive.setName("致知文档入库");
         legacyActive.setStatus(Workflow.STATUS_ACTIVE);
         legacyActive.setDefinition(null);
-        legacyActive.setSteps(WorkflowDao.parseDefinitionSteps(EpistemeWorkflow.ingestionDefinition(DOMAIN, ROLE_NAME)));
+        legacyActive.setSteps(WorkflowDao.parseDefinitionSteps(EpistemeWorkflow.ingestionDefinition(DOMAIN, "domain_member")));
 
         var legacyDraft = new Workflow();
         legacyDraft.setId(id);
@@ -120,7 +120,7 @@ class EpistemeWorkflowTest {
         verify(f.dao()).updateDraft(captor.capture());
         verify(f.workflows()).activate(id, DOMAIN, USER_ID);
         assertTrue(EpistemeWorkflow.hasValidIngestionDefinition(
-                captor.getValue().getDefinition(), ROLE_NAME, EpistemeWorkflow.ingestionActionIds(DOMAIN)));
+                captor.getValue().getDefinition(), "domain_member", EpistemeWorkflow.ingestionActionIds(DOMAIN)));
         assertEquals(WorkflowDao.parseDefinitionSteps(captor.getValue().getDefinition()), captor.getValue().getSteps());
     }
 
@@ -142,7 +142,7 @@ class EpistemeWorkflowTest {
         assertEquals(id, f.installer().install(f.user()));
 
         verify(f.dao()).updateDraft(argThat(wf -> EpistemeWorkflow.hasValidIngestionDefinition(
-                wf.getDefinition(), ROLE_NAME, EpistemeWorkflow.ingestionActionIds(DOMAIN))));
+                wf.getDefinition(), "domain_member", EpistemeWorkflow.ingestionActionIds(DOMAIN))));
         verify(f.workflows()).activate(id, DOMAIN, USER_ID);
     }
 
@@ -150,7 +150,7 @@ class EpistemeWorkflowTest {
     void skipsRewriteWhenActiveWorkflowAlreadyHasValidV2Definition() {
         var f = fixture();
         String id = EpistemeWorkflow.id(DOMAIN);
-        var validDefinition = EpistemeWorkflow.ingestionDefinition(DOMAIN, ROLE_NAME);
+        var validDefinition = EpistemeWorkflow.ingestionDefinition(DOMAIN, "domain_member");
         var active = new Workflow();
         active.setId(id);
         active.setDomainId(DOMAIN);
@@ -178,7 +178,7 @@ class EpistemeWorkflowTest {
         legacyActive.setName("致知文档入库");
         legacyActive.setStatus(Workflow.STATUS_ACTIVE);
         legacyActive.setDefinition(null);
-        legacyActive.setSteps(WorkflowDao.parseDefinitionSteps(EpistemeWorkflow.ingestionDefinition(DOMAIN, ROLE_NAME)));
+        legacyActive.setSteps(WorkflowDao.parseDefinitionSteps(EpistemeWorkflow.ingestionDefinition(DOMAIN, "domain_member")));
 
         when(f.workflows().queryActiveById(id, DOMAIN)).thenReturn(legacyActive);
         when(f.workflows().queryById(id, DOMAIN)).thenReturn(legacyActive);
@@ -188,7 +188,7 @@ class EpistemeWorkflowTest {
         assertTrue(result.ingestionUpdated());
         assertTrue(result.approvalsCreated().isEmpty());
         verify(f.dao()).updateDraft(argThat(wf -> EpistemeWorkflow.hasValidIngestionDefinition(
-                wf.getDefinition(), ROLE_NAME, EpistemeWorkflow.ingestionActionIds(DOMAIN))));
+                wf.getDefinition(), "domain_member", EpistemeWorkflow.ingestionActionIds(DOMAIN))));
         verify(f.workflows()).activate(id, DOMAIN, USER_ID);
     }
 
@@ -196,7 +196,7 @@ class EpistemeWorkflowTest {
     void reconcileSkipsAlreadyValidV2WorkflowWithZeroWrites() {
         var f = fixture();
         String id = EpistemeWorkflow.id(DOMAIN);
-        var validDefinition = EpistemeWorkflow.ingestionDefinition(DOMAIN, ROLE_NAME);
+        var validDefinition = EpistemeWorkflow.ingestionDefinition(DOMAIN, "domain_member");
         var active = new Workflow();
         active.setId(id);
         active.setDomainId(DOMAIN);

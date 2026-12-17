@@ -240,7 +240,8 @@ function usage() {
   panel applications
   panel uses <applicationId>
   panel preview <working|commit> [--workspace <id>]
-  panel register <directory> [--material <registration file>]  # legacy single-panel material only; full apps publish via Application Builder UI
+  panel register <directory>                                  # publish an application directory outside the platform
+  panel register <directory> --material <registration file>    # legacy single-panel material only
   panel register <json|@file>                                  # legacy single-panel material only
   panel delete application <id>
   workspace list [<page json|@file>]

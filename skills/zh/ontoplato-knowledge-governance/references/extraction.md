@@ -5,23 +5,30 @@
 1. **确认来源并登记**：使用治理来源命令（`read-input` 读取当前用户消息，或 `read-history`/`read-evidence` 读取历史对话与文本产物）完整读取相关材料，保留宿主返回的来源 ID，严禁自造来源 ID。
 2. **对照本体与现有知识**：读取本体结构与已有业务知识，提炼离散、有依据的术语、事实与归属声明；保留适用范围、时间、不确定性与原始证据，不编造规则、指标、对象类或关系。
 3. **准备 `items`**：为每条知识准备稳定 ID、简洁标题、完整可读正文（内含来源说明）、标签与已登记的 `sourceIds`。避免重复导入，仅当内容完全一致时复用同一 ID。
-4. **按运行环境选择交付路径**：
+4. **按任务目标与运行环境选择交付路径**：
 
-## 实时页面模式
+## 直接导入新建待审条目
 
-运行 `import-knowledge`，使用返回项中的 `page`（`/ontology/knowledge`）与 `form`：
+当用户明确要求将抽取的新知识保存或导入为待审业务知识时，优先直接办理，**不再重复追问是否保存，也不强制先打开页面逐条填表**：
 
-- `mode: "create"`：调用 `present({ target: item.page, state: { mode: "create", selected: null, formTarget: null } })`，使用 `item.form`（含 `status: 0` 待审）填写新建条目。
-- `mode: "update"`：设 `target = { className: "platform:BusinessKnowledge", primaryKey: item.id }`，调用 `present({ target: item.page, state: { mode: "edit", selected: target, formTarget: target } })`，向 `fill_form` 仅传入发生变动的字段（如 `knowledgeTitle`、`knowledgeText`、`knowledgeTags`），**省略 `status`** 以保留现有审批状态（包括准备表单之后发生的新审批）。
-- 调用 `fill_form({ member: "form", values })` 前先核对页面快照中挂载表单的目标，填写后保持表单打开供用户审阅；仅当用户明确要求保存时调用 `page_action({ operation: "form.save" })`（默认由用户在对话中确认）。
+- 完成来源登记后用 [`import-pending`](commands.md) 在当前平台或外部治理窗口提交新条目（`status = 0`）。
+- 按服务端回执如实汇报 `imported`（新导入的待审条目，须管理员批准后生效）与 `skipped`（已存在且标题正文完全一致，未作改动且回执不代表其审批状态）。绝不把待审条目说成已生效。
 
-`form` 成员一次只能展示一张实时表单。有多条待处理时，逐条展示并填写、等用户审阅保存成功后再处理下一条；收到 `awaiting_confirmation` 回执时表单尚未保存，余项留待下一轮继续。
+## 实时页面表单与页面操作
 
-## 无页面工具模式
+仅在以下情况使用实时页面工具（`present`、`fill_form`、`page_action`）：需要**修订已有条目**、用户明确要求**先在页面表单审阅/编辑**、对应表单已有未保存修改，或用户明确要求**审核/删除已有条目**。
 
-- 在平台后台或委派运行中，若明确要求导入新建待审条目，完成来源登记后使用 [`import-pending`](commands.md)。
-- 涉及更新、审批、删除或需保存前复核的建议，返回结构化条目与 `sourceIds`，并明确说明哪些变更尚未落库。
-- 平台外运行时，使用 `import-knowledge` 经外部治理窗口导入待审记录：如实报告 `imported`（新导入待审）与 `skipped`（已存在未变更；回执不代表其审批状态）。
+- **准备与填写表单**：先运行 `import-knowledge`，使用返回项中的 `page`（`/ontology/knowledge`）与 `form`：
+  - `mode: "create"`：调用 `present({ target: item.page, state: { mode: "create", selected: null, formTarget: null } })`，使用 `item.form`（含 `status: 0` 待审）填写新建条目。
+  - `mode: "update"`：设 `target = { className: "platform:BusinessKnowledge", primaryKey: item.id }`，调用 `present({ target: item.page, state: { mode: "edit", selected: target, formTarget: target } })`，向 `fill_form` 仅传入发生变动的字段（如 `knowledgeTitle`、`knowledgeText`、`knowledgeTags`），**省略 `status`** 以保留现有审批状态（包括准备表单之后发生的新审批）。
+  - 调用 `fill_form({ member: "form", values })` 前先核对页面快照中挂载表单的目标。用户仅要求草稿或先审阅时，保持表单打开供用户核对；用户已明确要求保存时，填完后直接调用 `page_action({ operation: "form.save" })`，由平台按当前确认模式处理，不再额外口头反问。
+- **单表顺序处理**：`form` 成员一次只能展示一张实时表单。有多条待在页面处理的条目时逐条展示与填写：若 `form.save` 返回 `awaiting_confirmation`，表单尚未保存，停下等用户确认并将余项留待下一轮；仅在回执确认 `executed` 保存成功后继续下一条。
+- **审核与删除**：仅当用户明确要求审核通过或删除已有条目且具备权限时，按 `/ontology/knowledge` 当前页面说明声明的操作通过 `ontoplato-page-operator` 发起，保留平台鉴权与确认，绝不把导入或审查请求扩大为审批或删除。
+
+## 无页面工具时的已有条目变更与仅提案任务
+
+- 用户只要求审查、抽取草稿或提出建议而未要求保存时，不写入任何业务知识条目。
+- 平台后台/委派或平台外运行（无实时页面工具）涉及更新、审批、删除已有条目时，没有直接写入命令；返回带 `sourceIds` 的结构化提案并明确说明哪些变更尚未落库，须由有权限人员在业务知识管理页办理。
 
 ## 业务对象边界
 

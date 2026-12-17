@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import java.io.IOException;
@@ -11,13 +12,11 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
 final class ModelUsagePanelReads {
-    private static final Set<String> BACKGROUND_TASKS = Set.of("quality", "describe", "explain", "metric");
     private static final String MODEL_SETTINGS = "panels.modelSettings.";
     private static final String NO_MODEL = "@none";
     private static final List<String> LEVELS = reasoningLevels();
@@ -69,7 +68,7 @@ final class ModelUsagePanelReads {
                 "fieldLabels", fieldLabels);
     }
 
-    JSONObject form(JSONObject settings, JSONObject agents, boolean retrieverEditable, Object drafts, String language) {
+    JSONObject form(JSONObject settings, JSONObject agents, Object drafts, String language) {
         var visibleAgents = agents.getJSONArray("agents").stream().map(JSONObject.class::cast).toList();
         var values = values(settings, visibleAgents, drafts);
         var tasks = values.getJSONObject("taskSelections");
@@ -91,7 +90,7 @@ final class ModelUsagePanelReads {
         var models = settings.getJSONObject("models");
         for (String name : models.keySet()) {
             var model = models.getJSONObject(name);
-            if ("chat".equals(model.getString("type"))) continue;
+            if (!"embedding".equals(model.getString("type"))) continue;
             String dimensions = text(language, "specs.dimensions").replace("{n}", model.getString("dimensions"));
             embeddings.add(option(name, name + " · " + dimensions, model.getString("connection") + " · " + model.getString("model"), null));
         }
@@ -113,23 +112,18 @@ final class ModelUsagePanelReads {
 
         var sections = new ArrayList<JSONObject>();
         sections.add(JSONObject.of("key", "defaults", "title", text(language, "usage.sections.defaults")));
-        if (visibleAgents.stream().anyMatch(agent -> BACKGROUND_TASKS.contains(agent.getString("kind")))) {
+        if (!visibleAgents.isEmpty()) {
             sections.add(JSONObject.of("key", "backgroundTasks", "title", text(language, "usage.sections.backgroundTasks"),
                     "hint", text(language, "usage.sections.backgroundTasksHint")));
         }
-        if (visibleAgents.stream().anyMatch(agent -> !BACKGROUND_TASKS.contains(agent.getString("kind")))) {
-            sections.add(JSONObject.of("key", "ontologyAgents", "title", text(language, "usage.sections.ontologyAgents")));
-        }
         for (var agent : visibleAgents) {
             String kind = agent.getString("kind");
-            boolean background = BACKGROUND_TASKS.contains(kind);
-            boolean readOnly = "retrieval".equals(kind) && !retrieverEditable;
             var task = choices.choices(library, true, tasks.getJSONObject(kind), language);
             String path = "/taskSelections/" + kind;
-            var taskField = field(path, background ? "backgroundTasks" : "ontologyAgents",
-                    selectionLabel(path, language), true, readOnly, schema(selectionSchema()), cascade(task.options()));
+            var taskField = field(path, "backgroundTasks",
+                    selectionLabel(path, language), true, false, schema(selectionSchema()), cascade(task.options()));
             taskField.put("defaultValue", JSONObject.of("modelId", null));
-            if (background) taskField.put("help", text(language, "usage.tasks." + kind + ".help"));
+            taskField.put("help", text(language, "usage.tasks." + kind + ".help"));
             if (task.warning() != null) taskField.put("warning", task.warning());
             fields.add(taskField);
         }
@@ -142,13 +136,13 @@ final class ModelUsagePanelReads {
         var tasks = new JSONObject();
         for (var agent : agents) tasks.put(agent.getString("kind"), new JSONObject(agent.getJSONObject("modelSelection")));
         if (draft instanceof Map<?, ?> fields) {
-            var values = JSONObject.from(fields);
+            var values = JSONObject.from(fields, JSONWriter.Feature.WriteMapNullValue);
             if (values.containsKey("taskSelections")) {
                 if (!(values.get("taskSelections") instanceof Map<?, ?> draftTasks)
                         || draftTasks.values().stream().anyMatch(selection -> !(selection instanceof Map<?, ?>))) {
                     throw new OwnerRefusal("PANEL_READ_OWNER_RESPONSE_INVALID", "Task selections must be an object of model selections");
                 }
-                tasks.putAll(JSONObject.from(draftTasks));
+                tasks.putAll(JSONObject.from(draftTasks, JSONWriter.Feature.WriteMapNullValue));
             }
             if (!(values.get("defaultSelection") instanceof Map<?, ?>)) {
                 throw new OwnerRefusal("PANEL_READ_OWNER_RESPONSE_INVALID", "The default selection must be a model selection");
@@ -226,8 +220,6 @@ final class ModelUsagePanelReads {
     }
 
     String agentLabel(String kind, String language) {
-        return messages.get(language, BACKGROUND_TASKS.contains(kind)
-                ? MODEL_SETTINGS + "usage.tasks." + kind + ".label"
-                : "panels.agentDefinition." + kind + "Name");
+        return messages.get(language, MODEL_SETTINGS + "usage.tasks." + kind + ".label");
     }
 }

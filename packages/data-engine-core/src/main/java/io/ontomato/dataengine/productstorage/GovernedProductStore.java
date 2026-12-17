@@ -172,6 +172,16 @@ class GovernedProductStore {
                 """, Map.of("domain", domain, "kind", targetKind.name(), "ids", targetIds), mapper(false, false));
     }
 
+    List<StoredRecord> referringAnyAllDomains(TargetKind targetKind, List<String> targetIds) {
+        if (targetIds.isEmpty()) return List.of();
+        return sql.query(select(false, false) + """
+                WHERE EXISTS (SELECT 1 FROM governed_product_reference r
+                WHERE (r.domain_id, r.source_kind, r.source_id) = (o.domain_id, o.kind, o.id)
+                AND r.target_kind = :kind AND r.target_id IN (:ids))
+                ORDER BY o.domain_id, o.kind, o.id
+                """, Map.of("kind", targetKind.name(), "ids", targetIds), mapper(false, false));
+    }
+
     List<String> domainIds() {
         return db.queryForList("SELECT id FROM sys_domain ORDER BY id", String.class);
     }
@@ -189,12 +199,12 @@ class GovernedProductStore {
         return sql.update("""
                 UPDATE governed_product_object o SET definition = jsonb_set(
                     jsonb_set(definition, '{sortOrder}', to_jsonb(CAST(:sortOrder AS integer))),
-                    '{applicationId}', to_jsonb(CAST(:applicationId AS text))),
+                    '{applicationId}', COALESCE(to_jsonb(CAST(:applicationId AS text)), 'null'::jsonb)),
                     revision = revision + 1, updated_at = now()
                 WHERE
                 """ + KEY + """
                  AND (definition -> 'sortOrder' IS DISTINCT FROM to_jsonb(CAST(:sortOrder AS integer))
-                  OR definition -> 'applicationId' IS DISTINCT FROM to_jsonb(CAST(:applicationId AS text)))
+                  OR definition -> 'applicationId' IS DISTINCT FROM COALESCE(to_jsonb(CAST(:applicationId AS text)), 'null'::jsonb))
                 """, values);
     }
 

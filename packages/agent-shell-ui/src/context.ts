@@ -96,6 +96,7 @@ export interface MessageContext {
 }
 
 export const shellContextKey: InjectionKey<ShellContext> = Symbol("agent-shell");
+export const promptRefillKey: InjectionKey<(text: string) => void> = Symbol("agent-shell-prompt-refill");
 export const messageContextKey: InjectionKey<Ref<MessageContext>> = Symbol("agent-shell-message");
 /** Markdown drawn as the artifact in a panel: nested attachment cards are not the panel chrome's download target. */
 export const panelArtifactContentKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("agent-shell-panel-artifact-content");

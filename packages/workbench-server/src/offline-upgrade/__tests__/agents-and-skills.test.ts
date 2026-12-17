@@ -447,11 +447,11 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect("modelReferenceMigrated" in loopItem.definition).toBe(false);
     expect(loopDef.kind).toBe(loopAgentId);
     expect(loopDef.applicationId).toBe("agents");
-    expect(loopDef.engine).toBe("pi");
+    expect(loopDef.engine).toBeNull();
     expect(loopDef.executionUserId).toBeNull();
     expect(loopDef.delegationTargets).toBeNull();
     expect(loopDef.enabled).toBe(true);
-    expect(loopDef.sortOrder).toBe(5);
+    expect(loopDef.sortOrder).toBe(6);
     expect(loopDef.classNames).toEqual(["Order", "Customer"]);
     expect(loopDef.enabledMcpServiceIds).toEqual([mcpUuid]);
     expect(loopDef.systemPrompt).toBe("Focus on Q4 sales.");
@@ -716,7 +716,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     });
     const analysisPreset = findAgentItem(result.storageItems, (item, def) => item.domainId === "d1" && def.kind === "analysis")!;
     expect(analysisPreset.id).toBe(seededDefaultId);
-    expect(result.storageItems.filter((item) => item.kind === "AGENT" && item.domainId === "d1")).toHaveLength(6);
+    expect(result.storageItems.filter((item) => item.kind === "AGENT" && item.domainId === "d1")).toHaveLength(7);
 
     const customItem = findAgentItem(result.storageItems, (item) => item.id === customWithTrailerId)!;
     const customDef = customItem.definition as unknown as StoredAgentDefinition;

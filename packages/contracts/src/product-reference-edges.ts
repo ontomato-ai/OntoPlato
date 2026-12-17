@@ -336,7 +336,7 @@ export function extractProjectionReferenceEdges(definition: unknown): ProductRef
   if (operations) {
     for (const rawBinding of Object.values(operations)) {
       const binding = asRecord(rawBinding);
-      if (!binding) continue;
+      if (!binding || typeof binding.unmappedInput === "string") continue;
 
       const target = asRecord(binding.target);
       if (target) {

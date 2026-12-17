@@ -1,12 +1,12 @@
 ---
 name: ontoplato-agent-builder
-description: 创建和编辑 OntoPlato 智能体定义（提示词、模型、技能、可访问对象类、外部 MCP 服务与默认自动化执行身份），支持平台内实时页面操作与平台外 CLI 直接写入。
+description: 按用户的业务目标创建或修改 OntoPlato 智能体，配置提示词、开场问题、模型、技能、数据范围、外部 MCP 服务及自动化执行身份。
 compatibility: 需要 Node.js 24+。平台内自动使用宿主注入地址与凭据；平台外设置 ONTOMATO_URL 与 ONTOMATO_TK 或 ONTOMATO_API_KEY。
 ---
 
 # 智能体配置
 
-智能体设置页管理当前域内的全部智能体定义（本体管理器产品层共用同一页面）：`/agents/settings`（或 `/ontology/agents`）为列表页，`/agents/settings/<id>` 为单个智能体，`/agents/settings/new` 用于新建。
+先看现有智能体能否完成任务。用户想改原助手的说法、开场问题或能力时，只改对应配置。需要单独的职责、受众或数据范围时再新建。根据用户目的拟好提示词和能力组合，只澄清影响结果且无法查明的业务选择。
 
 ## 连接方式与 CLI
 
@@ -22,34 +22,24 @@ node <this-skill>/scripts/page.mjs execution-users [keyword]
 
 读命令与页面地址见[页面与读命令](references/pages.md)，表单字段、校验与直接写入命令见[表单与直接写入](references/forms.md)，常见步骤见[常见做法](references/tasks.md)。
 
-## 字段规范
+## 按任务选择操作
 
-| 字段 | 含义 |
-| --- | --- |
-| `name`、`description`、`icon` | 列表标识信息；`description` 为单行说明。 |
-| `enabled` | 是否允许在对话中使用。 |
-| `systemPrompt` | 智能体专属提示词：角色、不同问题选用的能力以及答复格式。 |
-| `modelSelection` | `{"modelId":"<provider>/<model>","reasoningLevel":"low"}`（取自 `models` 中的 `type: "chat"` 模型，级别须在该模型 `levels` 内，省略则不传推理参数）；`{"modelId":null}` 跟随域默认模型与推理级别且不带 `reasoningLevel`。 |
-| `skills` | 智能体技能清单，每项 `{namespace, name}` 原样取自 `skills` 目录。传入数组会整组替换，`[]` 清空，更新时省略则保留已存技能。 |
-| `classNames` | 允许查询的本体对象类（数据范围）；空数组表示不限制。 |
-| `enabledMcpServiceIds` | 允许调用的外部 MCP 服务 ID 数组。 |
-| `sortOrder` | 列表排序号。 |
-| `executionUserId` | 仅用于无用户在场的自动化/后台运行的默认执行身份（默认 `null`）；交互式对话始终继承当前登录用户权限。 |
+- 明确要求创建或修改时，使用本次身份执行[直接写入命令](references/forms.md#直接写入)。无须先打开页面或再问是否保存。只要建议时给出方案，不写入。
+- 用户要求在当前表单中填写、查看草稿，或已有相关未保存编辑时，按 `ontoplato-page-operator` 使用[实时表单](references/forms.md#平台内实时页面入口与操作)。要求保存时发起保存，由平台处理确认。不要另发请求覆盖草稿或绕过待确认操作。
+- 选择模型或技能时查相应目录。未指定模型时新建可跟随域默认，修改时保留原配置。名称、描述、开场问题和提示词用用户的语言。
+- 创建和修改需要对应保存权限，修改还需要目标的编辑权。权限配置见 `ontoplato-permission`。服务拒绝时说清未完成项和原因，不自行提权。
 
-选择模型或技能前务必先查 `models` 与 `skills` 目录；名称、描述与提示词使用用户语言编写。实时页面表单只填写本次要求改动的字段；平台外 CLI 更新须提交完整定义（详见[表单与直接写入](references/forms.md)）。
+## 创建和修改时分清三件事
+
+- **谁能用**。首次创建默认仅本人使用。用户没有要求共享就保留默认值。启用只说明智能体可用，不表示已向全域开放。
+- **能读哪些数据**。`classNames: []` 表示没有额外的对象类限制。用户原有权限仍然有效。不能据此声称数据访问已被禁止。
+- **会用什么工具**。提示词说明任务边界，技能选择决定装入哪些技能。两者都不能代替访问控制。
 
 ### 受保护技能与执行身份规则
 
 - **受保护技能**：部分技能（如 `selectionScope: "system-only"`）对无权查看的调用方隐藏；页面、`get` 与目录只返回当前调用方可见的技能。若目标智能体持有不可见技能，任何携带 `skills` 字段的更新请求都会整体被拒（同请求其他字段也不会写入，且报错不透露技能名）。除非用户明确要求调整技能，更新时务必省略 `skills`；若明确改技能被拒，应按属主提示告知需由能查看完整技能清单的人操作，绝不要把 `get` 返回的子集回传绕过。
 - **默认自动化执行身份（`executionUserId`）**：仅域治理管理员可增、删、改该字段（以 `execution-users` 返回的 `canSetExecutionUser` 为准）；其他编辑者尝试改动会被 403 拒绝，省略该字段或保留原值则正常通过，新建默认写 `null`。若配置的成员后续停用、删除或离开本域，自动化运行会明确失败，绝不回退到当前读者。
 
-## 新建、编辑与删除
+## 定位与交付
 
-- **新建与编辑权限**：按 `ontoplato-permission` 的接口权限策略核对智能体保存操作。编辑已有智能体还需要该智能体的编辑权。
-- **平台内实时页面**：遵循 `ontoplato-page-operator` 技能操作实时智能体设置页；本页具体入口、表单成员名（`form`）与操作名（`form.save`、`remove.delete`）见[表单与直接写入](references/forms.md)。
-- **平台后台/委派运行（无页面工具）**：不提供无页面的写回调，向用户或委派方返回目标 ID 与结构化修改或删除提案。
-- **平台外直连**：使用 `scripts/page.mjs` 的[直接写入命令](references/forms.md#平台外直接写入)（`create`、`update`、`delete`）。
-
-## 当前页上下文与链接
-
-当前页上下文给出的选中项是智能体定义 ID（`/agents/settings/<id>` 中的 `:id`），不是显示名称；修改前先执行 `get <id>`，不要按名称猜测（`/agents/settings` 与 `/agents/settings/new` 无选中项）。站内链接直接写路径，如 `[客户助手](/agents/settings/<id>)`。
+使用[页面上下文或列表](references/pages.md)定位目标。只有用户明确要求删除且已确定对象时才删除。按用户要求只说实际变化和未完成项。未被问及时省略内部 ID 和字段名。保存定义不能证明实际运行效果。

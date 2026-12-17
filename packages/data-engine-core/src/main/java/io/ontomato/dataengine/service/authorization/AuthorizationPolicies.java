@@ -337,6 +337,14 @@ public class AuthorizationPolicies {
         store.retireObject(target);
     }
 
+    /** Called by a platform-scoped definition owner after admitting deployment-wide removal. */
+    public int retireObjectAllDomains(Kind kind, String objectId) {
+        if (kind == Kind.ENTRY || kind == Kind.APPLICATION) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The definition owner must retire an object.");
+        }
+        return store.retireObjectAllDomains(kind, objectId);
+    }
+
     private static void requireRetirable(ObjectTarget target) {
         if (target.kind() == Kind.ENTRY || target.kind() == Kind.APPLICATION)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The definition owner must retire an object.");

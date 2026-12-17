@@ -1,0 +1,18 @@
+# CAD / BIM 模型解析可选依赖（2026-10-27）
+#
+# 说明：
+# - 这些依赖**不是运行前置条件**：未安装时 services/model_parsers 自动降级到内置的
+#   STEP 文本通道（IFC）与 DXF 组码通道，功能可用、精度略低；
+# - 安装后 IFC 走 ifcopenshell（可精确解析属性集与空间包含）、DXF 走 ezdxf（可解析几何包围盒）；
+# - 故意不写进 requirements.txt：装它需要重建后端镜像，首发可先用零依赖通道。
+#
+# 安装（Windows / Linux 均为二进制 wheel，无需编译）：
+#   pip install -r requirements-model-parsers.txt
+#
+# IFC（BIM 模型）
+ifcopenshell==0.9.0.post1
+# CAD 图纸（DXF；DWG 原生解析需商业 SDK，不在此列）
+ezdxf==1.4.5
+
+# 上述两个包共同依赖（显式钉住，避免离线环境解析版本）：
+# numpy、shapely、isodate、python-dateutil、six、lark、pyparsing、typing-extensions、fonttools

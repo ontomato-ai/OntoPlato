@@ -2,7 +2,7 @@ import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import { ARTIFACT_CHART_SKILLS, ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-markdown";
 import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { OPS_DIAGNOSIS_KIND } from "@ontomato/contracts/ops-diagnosis";
-import { renderPrompt } from "../../core/prompts/loader";
+import { getPromptTemplate, renderPrompt } from "../../core/prompts/loader";
 import { resolveLocale } from "../../i18n";
 
 export { OPS_DIAGNOSIS_KIND };
@@ -21,6 +21,11 @@ export const OPS_DIAGNOSIS = {
   ],
   delegationTargets: [] as readonly AgentRef[],
 };
+
+/** Static platform prompt displayed and compared in agent settings (without runtime server time or output suffixes). */
+export function opsDiagnosisBasePrompt(): string {
+  return getPromptTemplate("diagnosis-agent.main.system");
+}
 
 /** The diagnosis agent's own instructions, before the run adds its reader and current page. */
 export function opsDiagnosisSystemPrompt(locale?: string) {

@@ -1,18 +1,16 @@
 # Typical Procedures
 
-Read `skills` and `models` before selecting catalog entries, and call `get <id>` before editing an existing agent. See [forms](forms.md) for field definitions, page operation IDs, and direct write commands, and follow `ontoplato-page-operator` for general live page tool rules. In platform background or delegated runs without page tools, return a structured proposal instead.
+See [Choose the operation](../SKILL.md#choose-the-operation) for the choice between direct and live form edits and [forms](forms.md) for commands and payloads.
+
+Pass inline JSON when convenient. In a hosted session put temporary payloads in `tmp/` relative to the workspace root, outside application source.
 
 ## Create an agent
 
-1. Read `skills` and `models`, and ask the user for any undecided items (role, prompt, skills, model, and accessible object classes).
-2. Live page inside the platform: open `/agents/settings/new`, fill `form`, and leave it visible for review; invoke `form.save` when asked to save. Keep `executionUserId` as `null` unless the user wants a default automation identity.
-3. Outside the platform: write the complete definition (without `id`) to `work/agent.json`, run `create @work/agent.json`, and include the agent name and `/agents/settings/<id>` link in the reply.
+Look for an existing agent that fits. Draft its role, prompt and conversation starters from the task. Consult `skills draft` and `models` as needed. Choose skills and data scope for the task. Leave `executionUserId` at its default unless the user requests an automation identity. Run `create @tmp/agent.json`.
 
-## Change prompt, skills, or model
+## Change a prompt, conversation starters, skills or model
 
-1. Call `get <id>`, and read `models` / `skills` whenever changing them.
-2. Live page inside the platform: open `/agents/settings/<id>`, fill only the changed fields, and invoke `form.save` when asked to save.
-3. Outside the platform: copy the definition into `work/agent.json` without `id`, keep `executionUserId` as returned, omit `skills` unless changing them, and run `update <id> @work/agent.json`.
+Locate the agent from the [current page or list](pages.md). Use `get <id>` if you need the original content. Put only changed fields in `tmp/changes.json` and run `update <id> @tmp/changes.json`.
 
 ### Change the skill selection
 
@@ -27,8 +25,8 @@ Read `skills` and `models` before selecting catalog entries, and call `get <id>`
 
 ## Delete an agent
 
-On a live page inside the platform, pass the target ID as described in [forms](forms.md#live-page-targets-and-operations-inside-the-platform), confirm the snapshot selection matches, and invoke `remove.delete`; outside the platform, run `delete <id>`.
+For an explicit deletion request, identify the target and run `delete <id>`. For live page operations see [forms](forms.md#live-page-targets-and-operations-inside-the-platform).
 
 ## Verify the result
 
-After saving, run `get <id>` to verify every field, including `executionUserId`. Because `get` only returns skills visible to the caller, it does not prove that kept protected skills are active; verifying that the agent uses its skills as intended requires a real conversation opened from `/agents/settings/<id>`.
+Check the changed fields in the save receipt. Open a conversation if actual behavior needs verification. A list of visible skills alone cannot establish whether protected skills are active.

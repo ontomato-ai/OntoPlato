@@ -8,6 +8,12 @@ compatibility: Requires Node.js 24+. Inside the platform, URLs and credentials a
 
 This skill owns **product-layer UI authoring and validation**: selecting SDK base components, registering custom domain components, writing projections (`projections/*.json`) and panels (`panels/<id>/*`), scaffolding management pages, and running `panel check`. Application layer decomposition, `application.json`, entry admission, preview, and publishing belong to `ontoplato-app-builder`; ontology modeling, querying, Actions/MetricViews/Functions, workflows, and permissions belong to `ontoplato-model-builder`, `ontoplato-query`, `ontoplato-capability-builder`, `ontoplato-workflow-admin`, and `ontoplato-permission`.
 
+## Design around the main task
+
+Start with what the user needs to do. Look for reusable panels and projections. A list helps locate a record, a detail view explains it, and a form collects changes. Keep existing data and operations for layout or wording edits. For a new page, select components and look up their data, configuration and events in the current SDK. See the [application design guide](references/application-design.md) for layout work.
+
+Start with [Panel and projection source files](GUIDE.md#panel-and-projection-source-files). Place styles and interaction code in the panel’s `panel.css` and `panel.mjs`. Use `sdk read` for the current component documentation. The browser paths in `sdk current` are not workspace directories. Run `panel check <application-root>` and address the reported issues without inspecting the checker source.
+
 ## Common commands
 
 Run commands via `node <this-skill>/scripts/ontomato.mjs` (see [GUIDE.md](GUIDE.md#connection) for connection setup):
@@ -61,8 +67,8 @@ Pick the row for your task and read only the references or component pages you n
 | Inspect panel/projection file contracts, custom components, management recipes, and the product standard | [Technical guide](GUIDE.md) · [Management pages](references/management-pages.md) · [Product-layer standard](references/standard.md) |
 | Migrate built-in platform management panels | [Platform development](references/platform-development.md) |
 
-## What the checker cannot catch—guarded by the author
+## Check the result
 
-`panel check` automatically blocks structural errors, disallowed imports (only `vue` and `@ontomato/sdk/panel` are allowed; direct `fetch`/`XMLHttpRequest`/`EventSource`/`WebSocket` calls are forbidden), third-party UI/style violations (`el-*`, `v-loading`, `--el-*`, `element-plus`, `:deep`/`::v-deep`), and declaration binding errors. Passing the checker does not by itself satisfy the standard: the authoring clauses and do/don't examples (reads/writes go through projections and operations, no business calculations in panels, container-driven layout, no writes on open, public state declarations, and component reuse order) live in one place—Section 3 of [Product-layer standard](references/standard.md)—and are enforced by the author.
+Read through declared projections and write through registered operations. Opening a page must not write business data. Keep business calculations in the capability layer and access decisions on the server, independent of button visibility. See the [product-layer standard](references/standard.md) for rules and examples.
 
-Read [Application design guide](references/application-design.md) before designing or polishing UI.
+Run `panel check` on the target directory for structural, import and binding errors. Fix the locations it reports. In preview, follow the user’s entry to the main operation and check the target, feedback and available width. Identify any behavior that still requires a live write without triggering it in preview.

@@ -60,6 +60,7 @@ function applyPackage(dir, files, digest) {
   const staging = `${dir}.sync-${process.pid}`;
   fs.rmSync(staging, { recursive: true, force: true });
   for (const [file, bytes] of incoming) {
+    if (LOCAL_FILES.has(file)) continue;
     const target = path.resolve(staging, file);
     if (!target.startsWith(staging + path.sep)) throw new Error(`Refusing skill file outside the package: ${file}`);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -185,8 +186,11 @@ function loadApplicationYml({ cwd = process.cwd(), skillDir: skillDir2 } = {}) {
   const candidates = [];
   if (cwd) candidates.push(path2.join(cwd, "application.yml"));
   if (skillDir2) {
-    const skillCfg = path2.join(skillDir2, "application.yml");
+    const resolvedSkillDir = path2.resolve(skillDir2);
+    const skillCfg = path2.join(resolvedSkillDir, "application.yml");
     if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
+    const skillsRootCfg = path2.join(path2.dirname(resolvedSkillDir), "application.yml");
+    if (!candidates.includes(skillsRootCfg)) candidates.push(skillsRootCfg);
   }
   for (const file of candidates) {
     if (fs2.existsSync(file)) {
@@ -421,7 +425,6 @@ async function resolveConnection(channel, {
 }
 
 // packages/skill-scripts/src/entries/agent-builder.mjs
-var platform = process.env.ONTOMATO_SKILL_SCENARIO === "platform";
 var skillDir = path3.resolve(path3.dirname(fileURLToPath(import.meta.url)), "..");
 var definitionsPath = "/api/assistant/agent-definitions";
 var connections = /* @__PURE__ */ new Map();
@@ -473,11 +476,24 @@ async function form(argument) {
   return value;
 }
 async function directWrite(command, args) {
-  if (platform)
-    throw new Error("Agent settings writes in the platform require live page tools. With `present`, `fill_form` and `page_action`, follow SKILL.md. Without those tools, return the proposed changes as structured content for the user or assigning agent.");
   if (command === "create") return print(await request("workbench", "POST", definitionsPath, await form(args[0]), { "Idempotency-Key": randomUUID() }));
   const agentId = encodeURIComponent(required(args[0], "An agent id"));
-  if (command === "update") return print(await request("workbench", "PUT", `${definitionsPath}/${agentId}`, await form(args[1])));
+  if (command === "update") {
+    const changes = await form(args[1]);
+    const route = `${definitionsPath}/${agentId}`;
+    const { name, description, icon, enabled, systemPrompt, modelSelection, classNames, enabledMcpServiceIds } = await request("workbench", "GET", route);
+    return print(await request("workbench", "PUT", route, {
+      name,
+      description,
+      icon,
+      enabled,
+      systemPrompt,
+      modelSelection,
+      classNames,
+      enabledMcpServiceIds,
+      ...changes
+    }));
+  }
   await request("workbench", "DELETE", `${definitionsPath}/${agentId}`);
   console.log("ok");
 }

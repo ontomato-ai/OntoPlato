@@ -200,6 +200,7 @@ const praxisClassDefs = [
       ["output", "text", "输出，JSON 文本"],
       ["error", "text", "错误"],
       ["attempt", "int", "尝试次数"],
+      ["expires_at", "timestamp", "处理期限；到期后由系统产生超时结果"],
       ["created_at", "timestamp", "创建时间"],
       ["updated_at", "timestamp", "更新时间"],
       ["completed_at", "timestamp", "完成时间"],

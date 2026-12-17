@@ -9,7 +9,10 @@
  * No platform token, curl command, host, or credential has to be assembled by the agent.
  */
 import fs from 'node:fs';
-import { resolveConnection } from '../shared/connection.mjs';
+import { inferDefaultLanguage, resolveConnection } from '../shared/connection.mjs';
+
+const zh = inferDefaultLanguage({ skillDir: new URL('../', import.meta.url).pathname }) === 'zh-CN';
+const usage = (args) => `${zh ? '用法' : 'Usage'}: node client.mjs ${args}`;
 
 function die(message, extra) {
   console.error(`✗ ${message}`);
@@ -17,16 +20,16 @@ function die(message, extra) {
   process.exit(1);
 }
 
-function readJsonArg(arg, usage) {
-  if (!arg) die(usage);
-  const text = arg.trim().startsWith('{') ? arg : fs.existsSync(arg) ? fs.readFileSync(arg, 'utf8') : arg.startsWith('@') ? arg.slice(1) : null;
-  if (text === null) die(`Not a JSON object, JSON file path, or @inline JSON: ${arg}`);
+function readJsonArg(arg) {
+  if (!arg) die(usage('read <json|@file>'));
+  const input = arg.trim().replace(/^@/, '').trim();
   try {
+    const text = input.startsWith('{') ? input : fs.readFileSync(input, 'utf8');
     const value = JSON.parse(text);
     if (!value || typeof value !== 'object' || Array.isArray(value)) die('Argument must be a JSON object');
     return value;
   } catch (error) {
-    die(`Invalid JSON: ${error.message}`);
+    die(error.message);
   }
 }
 
@@ -61,17 +64,17 @@ let result;
 if (command === 'catalog') {
   result = await post('/catalog', args[0] ? { applicationId: args[0] } : {});
 } else if (command === 'search') {
-  if (!args[0]) die('用法：node client.mjs search <检索词>');
+  if (!args[0]) die(usage('search <query>'));
   result = await post('/search', { query: args.join(' ') });
 } else if (command === 'description') {
   const [applicationId, entryKey, pageKey] = args;
-  if (!applicationId || !entryKey || !pageKey) die('用法：node client.mjs description <applicationId> <entryKey> <pageKey>');
+  if (!applicationId || !entryKey || !pageKey) die(usage('description <applicationId> <entryKey> <pageKey>'));
   result = await post('/description', { applicationId, entryKey, pageKey });
 } else if (command === 'read') {
-  const request = readJsonArg(args[0], '用法：node client.mjs read <read请求JSON文件|@内联JSON|{...}>');
+  const request = readJsonArg(args[0]);
   if (request.inputs === undefined) request.inputs = {};
   result = await post('/read', request);
 } else {
-  die('用法：node client.mjs catalog [applicationId] | search <检索词> | description <applicationId> <entryKey> <pageKey> | read <read请求JSON>');
+  die(usage('catalog [applicationId] | search <query> | description <applicationId> <entryKey> <pageKey> | read <json|@file>'));
 }
 console.log(JSON.stringify(result, null, 2));

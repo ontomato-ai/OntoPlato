@@ -7,6 +7,7 @@ import io.ontomato.dataengine.controller.FunctionController;
 import io.ontomato.dataengine.controller.MetricViewPanelOperations;
 import io.ontomato.dataengine.controller.ModelSettingsController;
 import io.ontomato.dataengine.controller.OntologyInterfacePanelDeclarations;
+import io.ontomato.dataengine.controller.RailDefaultsController;
 import io.ontomato.dataengine.controller.OntologyModelPanelDeclarations;
 import io.ontomato.dataengine.controller.WorkflowPanelOperations;
 import io.ontomato.dataengine.controller.sys.GovernanceOperationDeclarations;
@@ -23,7 +24,8 @@ final class PanelOperationOwners {
 
     static List<PanelOperationCatalog.Declaration> declarations() {
         return Stream.of(GovernanceOperationDeclarations.declarations(),
-                BusinessConfigController.panelOperationDeclarations(), WorkflowPanelOperations.declarations(),
+                BusinessConfigController.panelOperationDeclarations(), RailDefaultsController.panelOperationDeclarations(),
+                WorkflowPanelOperations.declarations(),
                 TriggerOperationDeclarations.declarations(), AdminController.businessKnowledgePanelOperations(),
                 ActionPanelOperations.declarations(), OntologyModelPanelDeclarations.declarations(),
                 OntologyInterfacePanelDeclarations.declarations(),

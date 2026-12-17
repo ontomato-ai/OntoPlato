@@ -146,16 +146,16 @@ public class BusinessConfigController {
     @Owned
     public JSONObject vectorRebuildStatus() {
         User user = management.require(VECTORS_READ);
-    	JSONObject ret = new JSONObject();
-    	try {
-    		VectorRebuildStatus status = vectorRebuildService.status(user.getDomainId());
-    		ret.put("data", status);
-    		ret.put("success", true);
-    	} catch (Exception e) {
-    		log.error(e.getMessage(), e);
-    		ret.put("success", false);
-    		ret.put("message", e.getMessage());
-    	}
+       JSONObject ret = new JSONObject();
+       try {
+        VectorRebuildStatus status = vectorRebuildService.status(user.getDomainId());
+        ret.put("data", status);
+        ret.put("success", true);
+       } catch (Exception e) {
+        log.error(e.getMessage(), e);
+        ret.put("success", false);
+        ret.put("message", e.getMessage());
+       }
 		return ret;
 	}
 
@@ -246,14 +246,14 @@ public class BusinessConfigController {
 
     private JSONObject readDataAdapterCatalogue(String currentType) {
 		JSONArray adapters = new JSONArray();
-    	for (DataAdapterProvider provider : dataAdapterRegistry.installed()) {
-    		JSONObject item = new JSONObject();
-    		item.put("type", provider.type());
-    		item.put("label", provider.label());
+       for (DataAdapterProvider provider : dataAdapterRegistry.installed()) {
+        JSONObject item = new JSONObject();
+        item.put("type", provider.type());
+        item.put("label", provider.label());
 			item.put("requiresJoinFields", provider.requiresJoinFields());
 			item.put("supportsInterfaceReads", provider.supportsInterfaceReads());
-    		item.put("fields", provider.connectionFields());
-    		item.put("examples", provider.connectionExamples());
+        item.put("fields", provider.connectionFields());
+        item.put("examples", provider.connectionExamples());
 			JSONArray fieldInfos = new JSONArray();
 			for (DataAdapterConnectionField field : provider.connectionFieldDefinitions()) {
 				JSONObject info = new JSONObject();
@@ -267,7 +267,7 @@ public class BusinessConfigController {
 			}
 			item.put("fieldInfos", fieldInfos);
 			adapters.add(item);
-    	}
+       }
 		// The current domain's adapter type without its saved connections: what non-management readers need.
         return JSONObject.of("currentType", currentType, "adapters", adapters);
     }
@@ -280,41 +280,41 @@ public class BusinessConfigController {
     }
 
     private JSONObject useDataAdapter(User user, JSONObject input) {
-    	JSONObject ret = new JSONObject();
-    	try {
-    		if (input.containsKey("episteme")) {
-    			throw new IllegalArgumentException("episteme storage is managed internally and cannot be modified here");
-    		}
-    		DataAdapterProvider provider = dataAdapterRegistry.provider(input.getString("type"));
-    		if (MULTI.equals(provider.type())) {
-    			throw new IllegalArgumentException("The multi data adapter is saved through /businessConfig/useMultiDataSource");
-    		}
-    		BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
-		Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
-		for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(jsonRule)) {
-			String interfaceName = Objects.toString(definition.get("name"), "");
-			if (!OntologyInterfaceRegistry.implementations(jsonRule, interfaceName).isEmpty()
-					&& !provider.supportsInterfaceReads()) {
-				throw new IllegalArgumentException("Data adapter [" + provider.type()
-						+ "] does not support Interface reads for " + interfaceName);
-			}
-		}
-    		DataAdapterConnection connection = connectionOf(provider, input);
-    		if (connectionSecretCodec != null) {
-    			connectionSecretCodec.keepMasked(provider.type(),
-    					businessConfig.getDataAdapterConnections().get(provider.type()), connection);
-    		}
-    		businessConfig.getDataAdapterConnections().put(provider.type(), connection);
-    		businessConfig.setDataAdapter(provider.type());
-    		businessConfigService.set(businessConfig, user.getDomainId());
+       JSONObject ret = new JSONObject();
+       try {
+        if (input.containsKey("episteme")) {
+              throw new IllegalArgumentException("episteme storage is managed internally and cannot be modified here");
+        }
+        DataAdapterProvider provider = dataAdapterRegistry.provider(input.getString("type"));
+        if (MULTI.equals(provider.type())) {
+              throw new IllegalArgumentException("The multi data adapter is saved through /businessConfig/useMultiDataSource");
+        }
+        BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
+        Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
+        for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(jsonRule)) {
+            String interfaceName = Objects.toString(definition.get("name"), "");
+            if (!OntologyInterfaceRegistry.implementations(jsonRule, interfaceName).isEmpty()
+                    && !provider.supportsInterfaceReads()) {
+                throw new IllegalArgumentException("Data adapter [" + provider.type()
+                        + "] does not support Interface reads for " + interfaceName);
+            }
+        }
+        DataAdapterConnection connection = connectionOf(provider, input);
+        if (connectionSecretCodec != null) {
+              connectionSecretCodec.keepMasked(provider.type(),
+                    businessConfig.getDataAdapterConnections().get(provider.type()), connection);
+        }
+        businessConfig.getDataAdapterConnections().put(provider.type(), connection);
+        businessConfig.setDataAdapter(provider.type());
+        businessConfigService.set(businessConfig, user.getDomainId());
             ret.put("data", JSONObject.of("sandboxCapability",
                     sandboxPermissions.check(user.getDomainId(), businessConfig)));
-    		ret.put("success", true);
-    	} catch (Exception e) {
-    		log.error(e.getMessage(), e);
-    		ret.put("success", false);
-    		ret.put("message", e.getMessage());
-    	}
+        ret.put("success", true);
+       } catch (Exception e) {
+        log.error(e.getMessage(), e);
+        ret.put("success", false);
+        ret.put("message", e.getMessage());
+       }
 		return ret;
 	}
 
@@ -333,54 +333,54 @@ public class BusinessConfigController {
     }
 
     private JSONObject useMultiDataSource(User user, JSONObject input) {
-    	JSONObject ret = new JSONObject();
-    	try {
-    		List<ConfigurationProblem> problems = new ArrayList<>();
-    		if (input.containsKey("episteme")) {
-    			problems.add(new ConfigurationProblem("episteme",
-    					"episteme storage is managed internally and cannot be modified here"));
-    		}
-    		MultiDataSourceDefinition definition = problems.isEmpty() ? input.to(MultiDataSourceDefinition.class) : null;
-    		if (problems.isEmpty()) {
-    			problems = resolveBuiltInSources(definition, user.getDomainId());
-    		}
-    		if (problems.isEmpty()) {
-    			problems = MultiDataSourceValidator.problems(definition, dataAdapterRegistry);
-    		}
-    		if (problems.isEmpty()) {
-    			for (DataSourceEntry source : definition.getDataSources()) {
-    				DataAdapterConnection given = source.getConnection();
-    				source.setConnection(connectionOf(dataAdapterRegistry.provider(source.getAdapterType()),
-    						given == null ? new JSONObject() : JSONObject.from(given)));
-    			}
-    			BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
-    			problems = checkEpistemeClassRoutes(businessConfig, definition);
-    			if (problems.isEmpty()) {
-    				if (connectionSecretCodec != null) {
-    					connectionSecretCodec.keepMaskedMulti(businessConfig, definition);
-    				}
-    				businessConfig.setMultiDataSource(definition);
-    				businessConfig.setDataAdapter(MULTI);
-    				Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
-    				problems = dataAdapterRegistry.create(businessConfig, jsonRule).validateOntoMap(jsonRule);
-    				if (problems.isEmpty()) {
-    					businessConfigService.set(businessConfig, user.getDomainId());
-    					ret.put("data", JSONObject.of("sandboxCapability",
-    							sandboxPermissions.check(user.getDomainId(), businessConfig)));
-    					ret.put("success", true);
-    					return ret;
-    				}
-    			}
-    		}
-    		ret.put("success", false);
-    		ret.put("message", "Invalid multi-source configuration: "
-    				+ String.join("; ", problems.stream().map(ConfigurationProblem::detail).toList()));
-    		ret.put("data", JSONObject.of("problems", problems));
-    	} catch (Exception e) {
-    		log.error(e.getMessage(), e);
-    		ret.put("success", false);
-    		ret.put("message", e.getMessage());
-    	}
+       JSONObject ret = new JSONObject();
+       try {
+        List<ConfigurationProblem> problems = new ArrayList<>();
+        if (input.containsKey("episteme")) {
+              problems.add(new ConfigurationProblem("episteme",
+                    "episteme storage is managed internally and cannot be modified here"));
+        }
+        MultiDataSourceDefinition definition = problems.isEmpty() ? input.to(MultiDataSourceDefinition.class) : null;
+        if (problems.isEmpty()) {
+              problems = resolveBuiltInSources(definition, user.getDomainId());
+        }
+        if (problems.isEmpty()) {
+              problems = MultiDataSourceValidator.problems(definition, dataAdapterRegistry);
+        }
+        if (problems.isEmpty()) {
+              for (DataSourceEntry source : definition.getDataSources()) {
+                DataAdapterConnection given = source.getConnection();
+                source.setConnection(connectionOf(dataAdapterRegistry.provider(source.getAdapterType()),
+                         given == null ? new JSONObject() : JSONObject.from(given)));
+              }
+              BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
+              problems = checkEpistemeClassRoutes(businessConfig, definition);
+              if (problems.isEmpty()) {
+                if (connectionSecretCodec != null) {
+                    connectionSecretCodec.keepMaskedMulti(businessConfig, definition);
+                }
+                businessConfig.setMultiDataSource(definition);
+                businessConfig.setDataAdapter(MULTI);
+                Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
+                problems = dataAdapterRegistry.create(businessConfig, jsonRule).validateOntoMap(jsonRule);
+                if (problems.isEmpty()) {
+                    businessConfigService.set(businessConfig, user.getDomainId());
+                    ret.put("data", JSONObject.of("sandboxCapability",
+                            sandboxPermissions.check(user.getDomainId(), businessConfig)));
+                    ret.put("success", true);
+                    return ret;
+                }
+              }
+        }
+        ret.put("success", false);
+        ret.put("message", "Invalid multi-source configuration: "
+                + String.join("; ", problems.stream().map(ConfigurationProblem::detail).toList()));
+        ret.put("data", JSONObject.of("problems", problems));
+       } catch (Exception e) {
+        log.error(e.getMessage(), e);
+        ret.put("success", false);
+        ret.put("message", e.getMessage());
+       }
 		return ret;
 	}
 
@@ -872,15 +872,15 @@ public class BusinessConfigController {
     @Owned
     public JSONObject getConfig() {
         User user = management.require(CONNECTIONS_READ);
-    	JSONObject ret = new JSONObject();
-    	try {
+       JSONObject ret = new JSONObject();
+       try {
             ret.put("data", readConnectionConfig(user.getDomainId()));
-    		ret.put("success", true);
-    	} catch (Exception e) {
-    		log.error(e.getMessage(), e);
-    		ret.put("success", false);
-    		ret.put("message", e.getMessage());
-    	}
+        ret.put("success", true);
+       } catch (Exception e) {
+        log.error(e.getMessage(), e);
+        ret.put("success", false);
+        ret.put("message", e.getMessage());
+       }
 		return ret;
 	}
 
@@ -1034,18 +1034,18 @@ public class BusinessConfigController {
     @Owned
     public JSONObject getConfigAndDesc() {
         User user = management.require(DIAGNOSTIC_READ);
-    	JSONObject ret = new JSONObject();
-    	try {
-    		JSONObject data = new JSONObject();
+       JSONObject ret = new JSONObject();
+       try {
+        JSONObject data = new JSONObject();
 			data.put("config", businessConfigService.getDiagnosticConfig(user.getDomainId()));
-    		data.put("desc", businessConfigService.getWholeConfigDesc());
-    		ret.put("data", data);
-    		ret.put("success", true);
-    	} catch (Exception e) {
-    		log.error(e.getMessage(), e);
-    		ret.put("success", false);
-    		ret.put("message", e.getMessage());
-    	}
+        data.put("desc", businessConfigService.getWholeConfigDesc());
+        ret.put("data", data);
+        ret.put("success", true);
+       } catch (Exception e) {
+        log.error(e.getMessage(), e);
+        ret.put("success", false);
+        ret.put("message", e.getMessage());
+       }
 		return ret;
 	}
 	

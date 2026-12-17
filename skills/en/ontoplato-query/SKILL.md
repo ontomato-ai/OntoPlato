@@ -6,7 +6,11 @@ compatibility: Requires Node.js 24+ and an authorized OntoPlato ontology service
 
 # Query
 
-This skill is the single authoritative ontology query and DSL specification across OntoPlato. Run commands from the workspace root as `node <this-skill>/scripts/ontomato.mjs <command>`, where `<this-skill>` is the directory containing this `SKILL.md`; `@file` arguments are resolved relative to the workspace root.
+For classes, fields, relationships and terms, look up only the missing structure or business knowledge. Use the DSL on this page and reuse known class and field names. Use `ontoplato-analyst` to answer natural-language data questions and `ontoplato-data-retrieval` to deliver formal query datasets.
+
+**Distinguish query visibility from model registration.** `classes` lists classes visible to the current identity and session. A missing `schema` result means “not found in the current query scope.” It cannot establish domain-wide absence, zero business records or a missing role grant. If the user needs to know whether a model exists, check its definition with `ontoplato-model-builder` when authorized to read definitions. A catalog entry alone does not grant row access.
+
+Run `node <this-skill>/scripts/ontomato.mjs <command>` from the workspace root. `<this-skill>` is the directory containing this `SKILL.md`. Resolve `@file` relative to the workspace root.
 
 ## Connection
 
@@ -41,6 +45,8 @@ Argument and output conventions:
 - A command that succeeds prints its result on stdout and exits 0. A command that fails prints only the service's own error message on stderr (for example `limit must be between 1 and 100`), prints nothing on stdout, and exits 1.
 - Downstream scripts must check the exit status first and parse stdout only after success. Never merge stderr into a file you parse (no `2>&1`), or an error string will be parsed as JSON and hide the real failure.
 - Parse JSON output with `node` or `python3` (`jq` is not installed).
+
+**Field visibility.** You can distinguish populated and null values only for readable attributes. If the schema omits a field and there is no equivalent source, its distribution, null count and completion rate are unavailable.
 
 ## Ontology DSL Specification
 

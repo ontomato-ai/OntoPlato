@@ -1,4 +1,5 @@
-import { installedHarnesses } from "@ontomato/agent-runtime/adapters/installed";
+import { discoverInstalledHarnesses } from "@ontomato/agent-runtime/adapters/installed";
+import type { HarnessRegistry } from "@ontomato/agent-runtime/adapters/registry";
 import type { SessionEngineSandboxFactory } from "@ontomato/agent-runtime/session-engines";
 import { runtimeLogger } from "@ontomato/agent-runtime/logging";
 import "dotenv/config";
@@ -9,6 +10,7 @@ import {
   AgentRuntime,
   RuntimeStore,
   createRuntimeHttp,
+  parseDeploymentEgressPolicy,
 } from "@ontomato/agent-runtime";
 import { ModelGatewayProcess } from "@ontomato/agent-runtime/gateway-process";
 import { ModelGatewayClient } from "@ontomato/agent-runtime/gateway-client";
@@ -36,8 +38,13 @@ const hostSchema = z
     }),
   )
   .min(1);
-export async function startAgentRuntime(sandboxFactory: (store: RuntimeStore, root: string) => SessionEngineSandboxFactory) {
+export async function startAgentRuntime(
+  sandboxFactory: (store: RuntimeStore, root: string) => SessionEngineSandboxFactory,
+  engineRegistry?: HarnessRegistry,
+) {
   const hosts = hostSchema.parse(jsonSetting("AGENT_RUNTIME_HOSTS"));
+  const egressPolicy = parseDeploymentEgressPolicy(process.env.SANDBOX_EGRESS_POLICY);
+  const resolvedEngines = engineRegistry ?? (await discoverInstalledHarnesses());
   const store = new RuntimeStore(
     databaseUrl(process.env),
     process.env.AGENT_RUNTIME_SCHEMA || "agent_runtime",
@@ -58,8 +65,9 @@ export async function startAgentRuntime(sandboxFactory: (store: RuntimeStore, ro
     store,
     hosts,
     root,
-    engineRegistry: installedHarnesses,
+    engineRegistry: resolvedEngines,
     openEngineSandbox: sandboxFactory(store, root),
+    egressPolicy,
     modelRuntimeToken: process.env.ONTOMATO_MODEL_RUNTIME_TOKEN,
     modelSeed: { baseUrl: process.env.LLM_BASE_URL, apiKey: process.env.LLM_API_KEY, modelName: process.env.LLM_MODEL },
     agentProviders: z.array(z.object({ id: z.string().min(1), hostId: z.string().min(1), url: z.string().url(), token: z.string().min(1) }).strict()).parse(jsonSetting("AGENT_CHANNEL_PROVIDERS")),
@@ -72,6 +80,26 @@ export async function startAgentRuntime(sandboxFactory: (store: RuntimeStore, ro
       : undefined,
   });
   await runtime.initialize();
+  if (runtime.egressProxy.protectedSubnets.length > 0) {
+    runtimeLogger.info(
+      `Sandbox egress permanently blocks deployment container subnets: ${runtime.egressProxy.protectedSubnets.join(", ")}\n`,
+    );
+    if (
+      runtime.egressProxy.protectedSubnets.every(
+        (cidr) =>
+          (!cidr.includes(":") && cidr.endsWith("/32")) ||
+          (cidr.includes(":") && cidr.endsWith("/128")),
+      )
+    ) {
+      runtimeLogger.warn(
+        "Sandbox egress only detected host-scoped (/32 or /128) container interfaces; peer container subnets in point-to-point networks could not be inferred automatically.\n",
+      );
+    }
+  } else if (!runtime.worker.development) {
+    runtimeLogger.warn(
+      "Sandbox egress detected no deployment container subnets (not running inside a recognized container network); container-subnet protection is inactive.\n",
+    );
+  }
   if (runtime.worker.development)
     runtimeLogger.warn(
       "Agent runtime development mode: worker UID isolation and per-worker process-count limits are disabled; Darwin lacks address-space rlimits and Windows lacks POSIX rlimits. This is not production isolation.\n",

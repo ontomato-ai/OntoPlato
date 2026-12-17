@@ -1,4 +1,5 @@
 import { panelUsePath } from "@ontomato/contracts/panel-host";
+import { applicationRootPath, opensAtApplicationRoot } from "@ontomato/contracts/platform-identity";
 import type { ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
 import type { PlatformAccess } from "@ontomato/platform-admin";
 import { ApiRequestError } from "@ontomato/platform-core";
@@ -72,6 +73,12 @@ function collectOpenableEntryPaths(): Set<string> {
     }
     const rootPath = normalizeEntryAddress(app.entry.path);
     if (rootPath) paths.add(rootPath);
+    // An application opened at its platform entry lands on its first page the reader may open, so that entry opens
+    // whenever one of its pages does; pages that lead to the application (the gallery, favorites) link there.
+    if (opensAtApplicationRoot(app) && (app.entryPaths?.length || app.panelUses?.length)) {
+      const platformEntry = normalizeEntryAddress(applicationRootPath(app.id));
+      if (platformEntry) paths.add(platformEntry);
+    }
     if (app.entry.home) {
       const homePath = normalizeEntryAddress(app.entry.home);
       if (homePath) paths.add(homePath);

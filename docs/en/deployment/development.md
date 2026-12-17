@@ -7,7 +7,7 @@ This page is for OntoPlato developers, covering the repository layout, local dev
 - `apps/`: final application entry points (`workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`).
 - `packages/`: shared TypeScript, Vue, and Java packages (backend `workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*` including `m3`, `skill-scripts`, plus layered frontend and product-layer packages `contracts`, `design-tokens`, `markdown`, `platform-auth`, `platform-core`, `foundation-ui`, `agent-shell-ui`, `panel-runtime`, `apps-sdk`, `platform-shell`, `platform-web`, `builtin-panels`, and `platform-admin`).
 - `applications/`: built-in application sources (`data-agent`).
-- `skills/`: all 22 bilingual built-in `ontoplato-*` skills (`skills/zh/` and `skills/en/`).
+- `skills/`: all 23 bilingual built-in `ontoplato-*` skills (`skills/zh/` and `skills/en/`).
 - `deploy/`: public Docker Compose orchestration, `.env.example`, `initdb.sh`, `prepare-env.py`, and `runtime_policy.py`.
 - `docker/` and `dev/`: container build Dockerfiles and local development Compose files.
 
@@ -19,7 +19,7 @@ Local build aliases are `workbench:deploy-<arch>`, `data-engine:deploy-<arch>`, 
 
 The build host needs Node.js 24+, Git, Make, and Docker with Buildx. `ARCH` defaults to the host architecture, and `PROMPT_LANG` (default `en`, supporting `zh` or `en`) selects the Java prompt language. Base image digests and pnpm versions are pinned in each Dockerfile. Host-level build arguments `DEBIAN_MIRROR`, `DEBIAN_SECURITY_MIRROR`, and `PIP_INDEX_URL` remain supported: when a Debian mirror is set, the build installs packages from it and restores the base image's original sources afterward, automatically falling back once to the original sources on failure; leave them empty to use official sources directly. `GITHUB_DOWNLOAD_PROXIES` optionally accepts space-separated URL prefixes tried in order before GitHub when `agent-runtime` downloads pinned Codex and nsjail binaries; every download is still verified against its locked SHA256.
 
-CI publishes final images: pushes to `develop` publish the moving `dev` tag (`linux/amd64` only); `v<major>.<minor>.<patch>-rc.<N>` tags on `release/*` publish fixed `<version>` and moving `rc` tags (multi-architecture `linux/amd64` and `linux/arm64`, without touching `main` or `latest`); formal `v<major>.<minor>.<patch>` tags on `main` (fast-forwarded from `release/<major>.<minor>`) publish fixed `<version>` and moving `latest` tags (multi-architecture). Other `v*` tag shapes do not publish images. PRs targeting `develop`, `release/*`, or `main` run checks only without publishing images (see `.github/workflows/pr-checks.yml`). GitHub Runners maintain BuildKit cache via `BUILD_CACHE_REF` in a dedicated cache package (`ghcr.io/ontomato-ai/ontoplato-build-cache`): one `<image>-<arch>` ref per image and architecture, read/write with `mode=max` on mainline and release tags and read-only (`BUILD_CACHE_READ_ONLY=true`) on rehearsal branches so intermediate layers are reused on fresh runners. `make build` never pushes images.
+See [Build and release](build-and-release.md) for branch and tag rules. GitHub runners use `BUILD_CACHE_REF` to maintain one `<image>-<arch>` reference per image and architecture in `ghcr.io/ontomato-ai/ontoplato-build-cache`. Development and RC builds read and write the cache with `mode=max`. Rehearsals only read it (`BUILD_CACHE_READ_ONLY=true`). `make build` never pushes images.
 
 ## Local development (Node and unified frontend)
 

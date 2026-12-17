@@ -109,6 +109,31 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
     }
 
     @Bean
+    WorkbenchPanelRead sandboxEgressPolicyRecord(ManagementRequestAccess management) {
+        return managementRead("platform:SandboxEgressPolicy", "record", "settingsEgressRead", management);
+    }
+
+    @Bean
+    WorkbenchPanelRead sandboxEgressPolicyDeploymentRules(ManagementRequestAccess management) {
+        return managementRead("platform:SandboxEgressPolicy", "deploymentRules", "settingsEgressRead", management);
+    }
+
+    @Bean
+    WorkbenchPanelRead sandboxEgressPolicyForm(ManagementRequestAccess management) {
+        return managementRead("platform:SandboxEgressPolicy", "form", "settingsEgressRead", management);
+    }
+
+    @Bean
+    WorkbenchPanelRead sandboxEgressRecordQuery(ManagementRequestAccess management) {
+        return managementRead("platform:SandboxEgressRecord", "query", "settingsEgressRead", management);
+    }
+
+    @Bean
+    WorkbenchPanelRead sandboxEgressRecordRecord(ManagementRequestAccess management) {
+        return managementRead("platform:SandboxEgressRecord", "record", "settingsEgressRead", management);
+    }
+
+    @Bean
     WorkbenchPanelRead objectDetailPanelAccess(AuthorizationService authorization) {
         var operation = new AuthorizationService.Management(operations.get("objectDetailsChange").id());
         return new WorkbenchPanelRead("platform:ObjectType", "detailPanel",

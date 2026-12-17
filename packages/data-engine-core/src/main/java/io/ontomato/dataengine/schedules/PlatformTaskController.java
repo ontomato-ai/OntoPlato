@@ -77,6 +77,8 @@ public class PlatformTaskController {
       schedule.details.forEach(
           (key, value) -> detail.set(key, value instanceof TaskDefinition.FrequencyBound bound
               ? ScheduleJson.array().add(bound.localized(language, locale.toLanguageTag()))
+              : value instanceof PlatformTasks.LocalizedMessage text
+              ? ScheduleJson.JSON.valueToTree(text.in(language, locale.toLanguageTag()))
               : ScheduleJson.JSON.valueToTree(value)));
     return ResponseEntity.status(status)
         .body(
@@ -183,6 +185,9 @@ public class PlatformTaskController {
     return ResponseEntity.accepted().body(service.manual(id, key, locale.toLanguageTag(), PreviewExecution.isPreview(request)));
   }
 
+  /** The HTTP ingress path; the sign-in check lets it through so each trigger decides who may send events. */
+  public static final String EVENTS_PATH = "/platform/triggers/*/events";
+
   /** Event-driven triggers accept one idempotent event per call. */
   @PostMapping("/{id}/events")
   public ResponseEntity<JsonNode> event(
@@ -191,10 +196,8 @@ public class PlatformTaskController {
       @RequestBody(required = false) JsonNode input,
       Locale locale,
       jakarta.servlet.http.HttpServletRequest request) {
-    var event = CloudEvent.parse(input, key);
     return ResponseEntity.accepted().body(
-        service.event(id, event.id(), event, locale.toLanguageTag(),
-            PreviewExecution.isPreview(request)));
+        service.event(id, input, key, locale.toLanguageTag(), PreviewExecution.isPreview(request)));
   }
 
   @PostMapping("/{id}/runs/{runId}/cancel")

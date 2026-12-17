@@ -9,7 +9,11 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.sys.*;
+import io.ontomato.dataengine.applications.ApplicationCatalog;
+import io.ontomato.dataengine.applications.ApplicationCatalogUpgrade;
 import io.ontomato.dataengine.migration.DataEngineMigrationRunner;
+import io.ontomato.dataengine.productstorage.PresetAgentInitializer;
+import io.ontomato.dataengine.productstorage.PresetAgentStartupReconciler;
 import io.ontomato.dataengine.service.AdminService;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -249,13 +253,19 @@ class EpistemeStartupReconcilerTest {
     @Test
     void runsAfterDataEngineMigrationRunnerInSpringOrder() {
         int migrationOrder = OrderUtils.getOrder(DataEngineMigrationRunner.class, Ordered.LOWEST_PRECEDENCE);
+        int presetAgentOrder = OrderUtils.getOrder(PresetAgentStartupReconciler.class, Ordered.LOWEST_PRECEDENCE);
+        int builtinsOrder = OrderUtils.getOrder(ApplicationCatalogUpgrade.Builtins.class, Ordered.LOWEST_PRECEDENCE);
         int reconcilerOrder = OrderUtils.getOrder(EpistemeStartupReconciler.class, Ordered.LOWEST_PRECEDENCE);
         assertTrue(
-                migrationOrder < reconcilerOrder,
-                "DataEngineMigrationRunner order (" + migrationOrder
-                        + ") must be strictly less than EpistemeStartupReconciler order (" + reconcilerOrder + ")");
+                migrationOrder < presetAgentOrder && presetAgentOrder < builtinsOrder && builtinsOrder < reconcilerOrder,
+                "Expected startup order DataEngineMigrationRunner (" + migrationOrder
+                        + ") < PresetAgentStartupReconciler (" + presetAgentOrder
+                        + ") < ApplicationCatalogUpgrade.Builtins (" + builtinsOrder
+                        + ") < EpistemeStartupReconciler (" + reconcilerOrder + ")");
 
         var migrationRunner = new DataEngineMigrationRunner();
+        var presetAgentRunner = new PresetAgentStartupReconciler(mock(PresetAgentInitializer.class));
+        var builtinsRunner = new ApplicationCatalogUpgrade.Builtins(mock(ApplicationCatalog.class));
         var reconciler = new EpistemeStartupReconciler(
                 mock(SysDomainDao.class),
                 mock(SysRoleDao.class),
@@ -266,9 +276,11 @@ class EpistemeStartupReconcilerTest {
                 mock(EpistemeWorkflow.class),
                 mock(JdbcTemplate.class),
                 immediateTransactions());
-        List<ApplicationRunner> runners = new ArrayList<>(List.of(reconciler, migrationRunner));
+        List<ApplicationRunner> runners = new ArrayList<>(List.of(reconciler, builtinsRunner, presetAgentRunner, migrationRunner));
         AnnotationAwareOrderComparator.sort(runners);
         assertSame(migrationRunner, runners.get(0));
-        assertSame(reconciler, runners.get(1));
+        assertSame(presetAgentRunner, runners.get(1));
+        assertSame(builtinsRunner, runners.get(2));
+        assertSame(reconciler, runners.get(3));
     }
 }

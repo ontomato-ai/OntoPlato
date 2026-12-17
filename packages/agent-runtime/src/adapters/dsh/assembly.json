@@ -1,0 +1,22 @@
+{
+  "id": "dsh",
+  "version": "0.3.0-rc.2",
+  "targetDir": "ontomato-dsh",
+  "npmPackage": "@deepseek-ai/dsh-sdk-jsonrpc-server",
+  "payloadFiles": [
+    "launch.mjs",
+    "bridge.mjs",
+    "profile.mjs",
+    "gateway.mjs"
+  ],
+  "stageScript": "stage.mjs",
+  "licenses": {
+    "dsh-MIT.txt": "UPSTREAM-LICENSE"
+  },
+  "notices": [
+    "DeepSeek Harness {{version}} (https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v{{version}}): /app/licenses/dsh-MIT.txt"
+  ],
+  "integrationTest": {
+    "testFile": "src/adapters/dsh/__tests__/dsh-engine.integration.test.ts"
+  }
+}

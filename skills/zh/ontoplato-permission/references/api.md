@@ -6,7 +6,7 @@
 
 ## 连接与身份
 
-平台内用 Node.js `fetch`，以环境变量 `ONTOMATO_ONTOLOGY_URL` 为基址直接追加路径，设置请求头 `X-Ontomato-Callback-Credential` 为 `ONTOMATO_EXECUTION_CALLBACK`，JSON 请求带 `Content-Type: application/json`。沿用发起人身份，不另行登录，不输出凭据。先调 `GET /user/getCur` 核对身份和域。
+平台内用 Node.js `fetch`，以环境变量 `ONTOMATO_ONTOLOGY_URL` 为基址直接追加路径，设置请求头 `X-Ontomato-Callback-Credential` 为 `ONTOMATO_EXECUTION_CALLBACK`，JSON 请求带 `Content-Type: application/json`。交互会话沿用当前登录者，无人在场的自动化任务按平台指定的执行身份运行，不另行登录，不输出凭据。先调 `GET /user/getCur` 核对身份和域。
 
 平台外基址为 `<envUrl>/api/data-query`。使用已有的域内 `tk` 请求头或 `X-API-Key`。需要交互登录时，先调 `GET /sso/publicKey` 取 `data.publicKey`（X.509 SPKI Base64），用 RSA PKCS#1 v1.5、UTF-8 和 Base64 分别加密 `loginCode`、`password` 后连同 `domainId` 提交至 `POST /sso/doLogin`。收到 `AUTH_KEY_EXPIRED` 时刷新公钥重试一次。
 
@@ -357,11 +357,11 @@ roleIds、scopes 是**完整清单**且均必填，`[]` 明确清空对应部分
 
 需要新建普通角色时，`POST /role/saveOrUpdate` 请求为 `{"id":null,"roleName":"本次角色名","roleType":0,"roleDesc":"用途"}`，响应 `data` 为角色 ID；roleDesc 不能省成 null。先读取现有角色防止重复新建。这个数据角色不自动提供菜单/API，也不要为补功能直接授予管理员角色。
 
-下列都是**替换整组关联**，先读完整原集合，加入或移除本次指定 ID，保留其余内容：
+对角色只增减指定策略时使用下面的增量操作。角色成员的接口替换整个集合，先读原集合并保留未涉及的人员。
 
 | 操作 | 方法与路径 | 请求体 |
 | --- | --- | --- |
-| 角色关联策略 | POST `/role/addRolePostRlt` | `{"roleId":"角色ID","postIds":["保留的策略ID","目标策略ID"]}` |
+| 给角色增加或移除策略 | POST `/panel/governance/roles/add-policies` 或 `/panel/governance/roles/remove-policies` | `{"id":"角色ID","policyIds":["目标策略ID"]}` |
 | 角色直接授予人员 | POST `/role/addRoleUserRlt` | `{"roleId":"角色ID","userIds":["保留的用户ID","目标用户ID"]}` |
 
 组织共用及岗位授予统一使用上文 grant/save。读取 roleGrants 时同时按 grantType 与 sourceId 匹配，不能混用“仅直属”和“含下级”，也不能漏掉同一对象的 grantScopes。只修改一个属性或行条件时，不默认创建账号、组织、岗位或新增授权。
@@ -374,7 +374,7 @@ roleIds、scopes 是**完整清单**且均必填，`[]` 明确清空对应部分
 | 删除策略 | POST `/post/deleteById` | `{"id":"策略ID"}`；不等于删除组织岗位 |
 | 删除一条行/列配置 | POST `/platform/governance/policy-configuration/data/delete` | `{"id":"配置记录ID"}`，先读取定位，不能用资源名代替记录ID |
 
-改已有策略前查使用情况。只给某个角色授权时，若改共享策略会影响其他角色，选用或创建仅供目标角色使用的策略。新建时沿用上文 `/post/saveOrUpdate`，按用途填 `postType`，取返回的 `data` 作为 ID。先保存授权，按需关联角色。多次请求各自生效，失败后读回实际状态。
+先检查策略受众。角色专属的动作与接口授权用随包命令办理。多个请求各自生效，失败后先回读实际状态。
 
 ## 结果核对
 
@@ -403,21 +403,7 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 
 ### 动作
 
-1. 按上表先读策略对象授权。用 `POST /action/queryList` 和 `{"status":"PUBLISHED"}` 按名称定位已发布动作，已知 ID 可用 `POST /action/queryById` 和 `{"id":"动作ID"}`。保留同一动作的不同范围。
-2. 对 `target.kind=ACTION` 的每条 `EXECUTE`，将 `target.id` 和 `scope.kind` 映射为 `actionId` 和 `scopeKind`，非全量范围还要保留 `scope.className`、`scope.field` 对应的 `className`、`field`。合并所需变更后提交 `actionGrants`。以下示例保留原来仅限本组织的报销审批，增加对全部记录执行发布的权限。
-
-```json
-{
-  "id": "policy-id",
-  "actionGrants": [
-    {"actionId":"approve-id","scopeKind":"self_organization","className":"Expense","field":"department"},
-    {"actionId":"publish-id","scopeKind":"all"}
-  ]
-}
-```
-
-3. `all` 仅用于明确的全量授权。组织或个人范围可选 `self_organization`、`self_subtree`、`self_descendants`、`initiated_by_self`、`assigned_to_self`，使用动作目标类和对应的组织或账号字段。无法表达所需范围时说明原因，不能改授全量。
-4. 编辑权独立。只改执行权时省略 `actionEditGrants`。改编辑权时从全部 `ACTION` 的 `EDIT` 行构造 `actionEditGrants`，键为动作 ID，值为 `"edit"`。撤销时从对应集合移除指定项，保留其他项。保存后回读策略对象授权，按动作、权限与范围核对，不执行实际业务动作来验证。
+用[权限命令](../SKILL.md#直接办理动作和接口授权)增减已发布动作的执行范围与编辑权。授权候选来自 `GET /platform/governance/policy-configuration/action-catalog`，需要读取权限策略的权限，返回 `id`、`name`、`targetClass`。这里沿用权限页的目录。个人可查看或执行的动作列表不能代替授权目录。
 
 ### 其他对象和入口
 

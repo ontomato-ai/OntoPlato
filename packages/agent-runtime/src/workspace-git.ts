@@ -229,7 +229,7 @@ export class WorkspaceGit {
   async files() {
     return this.scanFiles(name => workspacePathSchema.safeParse(name).success);
   }
-  private async scanFiles(include: (name: string) => boolean) {
+  private async scanFiles(include: (name: string) => boolean, enforceLimits = true) {
     const result: { path: string; size: number }[] = [];
     let total = 0;
     const visit = async (directory: string) => {
@@ -241,7 +241,7 @@ export class WorkspaceGit {
         else {
           const stat = await lstat(file);
           total += stat.size;
-          this.limit(stat.size, total);
+          if (enforceLimits) this.limit(stat.size, total);
           result.push({ path: name, size: stat.size });
         }
       }
@@ -308,6 +308,103 @@ export class WorkspaceGit {
       await writeFile(target, file.bytes, { mode: 0o600 });
     }
     if (uid !== undefined) await this.own(uid);
+  }
+  /** Writes a single file into the working tree and commits only its raw bytes without disturbing other edits. */
+  async writeFile(file: WorkspaceFile, message: string, uid?: number): Promise<{ commit: string; path: string; size: number }> {
+    const name = workspacePathSchema.parse(file.path);
+    const trimmedMessage = message.trim();
+    const bytes = Buffer.from(file.content, file.encoding);
+    if (bytes.length > WORKSPACE_FILE_BYTES) {
+      throw new RuntimeError(413, "SOURCE_TOO_LARGE", "Workspace size limit exceeded");
+    }
+    const head = await this.head();
+    const [workingFiles, headFiles] = await Promise.all([
+      this.scanFiles(candidate => workspacePathSchema.safeParse(candidate).success, false),
+      this.committedFiles(head),
+    ]);
+    for (const existing of headFiles) {
+      if (existing.path.startsWith(`${name}/`) || name.startsWith(`${existing.path}/`)) {
+        throw new RuntimeError(400, "INVALID_SOURCE", "File conflicts with directory");
+      }
+    }
+    for (const fileSet of [workingFiles, headFiles]) {
+      let total = bytes.length;
+      for (const existing of fileSet) {
+        if (existing.path !== name) total += existing.size;
+      }
+      if (total > WORKSPACE_TOTAL_BYTES) {
+        throw new RuntimeError(413, "SOURCE_TOO_LARGE", "Workspace size limit exceeded");
+      }
+    }
+
+    // Validate existing path segments before modifying the repository or working tree.
+    const treeReal = await realpath(this.tree);
+    const parts = name.split("/");
+    let current = this.tree;
+    const dirsToCreate: string[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      current = path.join(current, parts[i]!);
+      const isLeaf = i === parts.length - 1;
+      let stat;
+      try {
+        stat = await lstat(current);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          if (!isLeaf) dirsToCreate.push(current);
+          continue;
+        }
+        throw error;
+      }
+      if (stat.isSymbolicLink()) {
+        throw new RuntimeError(400, "INVALID_SOURCE", `Symbolic link is not allowed at workspace path: ${name}`);
+      }
+      if (isLeaf ? !stat.isFile() : !stat.isDirectory()) {
+        throw new RuntimeError(400, "INVALID_SOURCE", "File conflicts with directory");
+      }
+    }
+
+    const temporary = await mkdtemp(path.join(this.directory, "write-"));
+    let commit: string;
+    try {
+      const stagedBlob = path.join(temporary, "blob");
+      await writeFile(stagedBlob, bytes, { mode: 0o600 });
+      // Store exact raw bytes without .gitattributes or autocrlf filtering.
+      const oid = (await this.git("hash-object", "-w", "--no-filters", "--", stagedBlob)).toString("utf8").trim();
+      try {
+        await this.git("update-index", "--add", "--cacheinfo", `100644,${oid},${name}`);
+      } catch (error) {
+        if (isGitLockError(error)) {
+          throw new RuntimeError(409, "WORKSPACE_BUSY", "Workspace git index is locked");
+        }
+        throw error;
+      }
+      const headFile = headFiles.find(entry => entry.path === name);
+      if (headFile?.oid === oid) {
+        commit = head;
+      } else {
+        const env = { GIT_INDEX_FILE: path.join(temporary, "index") };
+        await this.runGit(this.tree, env, ["read-tree", head]);
+        await this.runGit(this.tree, env, ["update-index", "--add", "--cacheinfo", `100644,${oid},${name}`]);
+        const nextTree = (await this.runGit(this.tree, env, ["write-tree"])).toString("utf8").trim();
+        commit = (await this.git("commit-tree", nextTree, "-p", head, "-m", trimmedMessage)).toString("utf8").trim();
+        await this.git("update-ref", "HEAD", commit, head);
+      }
+    } finally {
+      await rm(temporary, { recursive: true, force: true });
+    }
+
+    for (const dir of dirsToCreate) {
+      await mkdir(dir, { mode: 0o700 });
+      if (uid !== undefined) await chown(dir, uid, uid);
+    }
+    const target = path.join(this.tree, name);
+    const parentReal = await realpath(path.dirname(target));
+    if (parentReal !== treeReal && !parentReal.startsWith(treeReal + path.sep)) {
+      throw new RuntimeError(400, "INVALID_SOURCE", `Path escapes workspace: ${name}`);
+    }
+    await writeFile(target, bytes, { mode: 0o600 });
+    if (uid !== undefined) await chown(target, uid, uid);
+    return { commit: workspaceCommitSchema.parse(commit), path: name, size: bytes.length };
   }
   async own(uid: number) {
     const visit = async (file: string) => {

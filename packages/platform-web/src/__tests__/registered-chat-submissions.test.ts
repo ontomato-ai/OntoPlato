@@ -17,6 +17,33 @@ it("leaves the bound composer draft alone when an independent registered send su
   expect(suite.publicState()?.draft).toBe("My unfinished question");
 });
 
+it("shows an independent send's network failure once below the composer and clears it after a visible recovery", async () => {
+  const session = sessionRow();
+  const suite = await mountRegisteredConsumer({ query: { agentId: sales.id, sessionId: session.id }, sessions: [session] });
+  await vi.waitFor(() => expect(suite.publicState()?.sessionId).toBe(session.id));
+  const host = suite.app.getComponent(NativeConversationPanel);
+  let offline = true;
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const path = new URL(String(url), window.location.href).pathname;
+    if (offline && path.endsWith("/dispatch")) throw new TypeError("Failed to fetch");
+    return respond(url, init);
+  });
+  const message = "Adjust the scope for this dataset";
+
+  await expect(host.vm.invoke("chat.send", { message })).rejects.toThrow("Failed to fetch");
+
+  await vi.waitFor(() => expect(suite.center().find("[data-error-display]").exists()).toBe(true));
+  expect(suite.center().findAll("[data-error-display]")).toHaveLength(1);
+  expect(suite.center().find(".fui-error-display-headline").text()).toBe("Could not connect to the service. Try again later.");
+  expect(suite.center().text()).not.toContain("Failed to fetch");
+
+  offline = false;
+  await host.vm.invoke("chat.send", { message });
+  await vi.waitFor(() => expect(suite.center().find("[data-error-display]").exists()).toBe(false));
+  await vi.waitFor(() => expect(suite.center().text()).toContain(message));
+});
+
 it("restores the bound draft when the existing write immediately refuses a second submission", async () => {
   const session = sessionRow();
   const suite = await mountRegisteredConsumer({ query: { agentId: sales.id, sessionId: session.id }, sessions: [session] });

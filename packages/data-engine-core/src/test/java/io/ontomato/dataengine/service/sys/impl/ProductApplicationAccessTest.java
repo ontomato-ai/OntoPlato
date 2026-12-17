@@ -16,6 +16,7 @@ import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.sys.ApplicationRegistry;
 import io.ontomato.dataengine.applications.ApplicationAccess;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import java.util.List;
@@ -25,7 +26,8 @@ import org.mockito.ArgumentCaptor;
 class ProductApplicationAccessTest {
     @Test void extendsBuiltInPresentationBeforePersistingTheDeclaration() {
         var registry = mock(ApplicationRegistry.class);
-        var access = new ApplicationAccess(mock(UserSvc.class), registry, mock(JdbcAuthorizationStore.class), null);
+        var access = new ApplicationAccess(mock(UserSvc.class), registry, mock(JdbcAuthorizationStore.class), null,
+                mock(MarketInstallationStore.class));
         var declaration = mock(ApplicationCatalog.Declaration.class);
         var presentation = mock(ApplicationCatalog.Declaration.class);
         when(registry.extendBuiltinDeclaration("builtin", declaration)).thenReturn(presentation);

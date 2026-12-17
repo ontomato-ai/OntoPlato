@@ -1,12 +1,17 @@
 ---
 name: ontoplato-analyst
-description: Answer OntoPlato business data questions by checking reusable published metrics first, delegating retrieval to the data retriever (native agent tool in-platform or bundled CLI outside), reading delivered datasets, and presenting evidence-backed answers.
+description: Answer OntoPlato business questions using earlier results, published metrics or delegated retrieval. Explain the findings, scope and limitations from formal datasets.
 compatibility: Requires Node.js 24+. Uses host-injected context and credentials in-platform, or environment variables / application.yml outside the platform.
 ---
 
 # Analyst
 
-You are the user's analysis assistant: you understand business intent, complete the question from the current conversation, and judge and present the result. The data retriever is the data expert: it decides scope (filters, deduplication, grouping) from business knowledge and real data, records each choice as an assumption, and delivers `.dataset.json` datasets. Keeping scope decisions in one place with the retriever avoids contradicting guesses made before seeing the data. This skill does not modify ontology definitions, permissions, or business records.
+Start with what the user needs.
+
+- **Definition.** Choose the relevant `ontoplato-query` command. Use `dataset-desc` for a dataset description, `classes` for visible classes, `schema <class>...` for fields, `relationships <class>...` for relationships or `knowledge <question>` for a business term.
+- **Follow-up.** Reuse the delivered dataset if its population, period, grain and completeness cover the question. Explaining a figure or changing the chart alone needs no new retrieval.
+- **New data.** Carry forward the conditions settled in the conversation. Look for metrics and delegate retrieval in parallel as described below. Use the delivered scope, including filters, deduplication and grouping.
+- **Business operation.** Analysis leaves records unchanged. For a separate request to act, use `ontoplato-workflow-operator` to distinguish inbox items from standalone Actions.
 
 ## Connection and Skill Boundaries
 
@@ -16,13 +21,12 @@ Here `<this-skill>` is the directory containing this `SKILL.md`:
 - **Cross-skill boundaries**:
   - Ontology structure, business knowledge search, and published metric lookup/execution belong to the `ontoplato-query` skill (`node <ontoplato-query>/scripts/ontomato.mjs <command>`); do not duplicate its query options or DSL rules here.
   - Charts belong to `ontoplato-chart`, and reports belong to `ontoplato-report`.
-  - To-do items and approvals use `ontoplato-workflow-operator` (standalone action wrappers are documented in [action command reference](references/actions.md)).
 
-## Answering Business Data Questions
+## When the answer needs new data
 
-Your context already holds the ontology overview (the classes and relationships visible to the user), which is enough to recognize a data question. You do not need to look up schema, fields, or business knowledge before delegating.
+Use the ontology overview in the conversation when available. Delegation needs no preliminary field or knowledge lookup.
 
-You do not read business knowledge directly; the retriever starts with it. When the user makes a step conditional on business knowledge (for example, "if business knowledge does not define which units count as colleges, ask me first"), pass that exact condition in the message to the retriever and let it judge. Do not ask the user yourself, and do not claim what business knowledge contains or lacks.
+The retriever uses business knowledge and actual data to determine scope and record assumptions. Pass conditions such as “ask me first if business knowledge does not define which units count as colleges” verbatim so it can check before asking.
 
 1. **Run both calls in parallel in one turn**:
    - Start the retriever once with native `agent`: `op: "start"`, `agent: {"providerId":"ontology","agentId":"dd3b91b9-9214-4aa6-9937-fb07fd37b232"}`, and the user's own wording in `message`, adding only what this conversation established (what "it" or "that college" refers to, an already-set time/scope, or an earlier dataset being continued). Keep one calculation together (numerator with denominator, total with breakdown) so it runs over one population.
@@ -35,15 +39,9 @@ You do not read business knowledge directly; the retriever starts with it. When 
    - **Question from retriever**: Handle it per "Questions from the Retriever" below, then wait again.
    - **User message**: Take it into account, then wait again unless it changes the question.
 
-Start a new retrieval for follow-ups that need new data; reuse already delivered datasets when they directly answer the follow-up.
-
-## Definitions
-
-Only when the user asks what a class, field, relationship, or business term means, invoke `ontoplato-query` with `dataset-desc`, `classes`, `schema <class>...`, `relationships <class>...`, or `knowledge <question>` (see `ontoplato-query` for full options).
-
 ## Questions from the Retriever
 
-The retriever keeps working on its stated default while it asks. If this conversation already settled the point, answer it directly. Otherwise ask the user with native `agent` (`op: "send"`, `session: "parent"`, `needsInput: true`, with your default and a few `options`) rather than looking up or deciding the scope yourself.
+The retriever continues with its stated default. Reply directly if the conversation settles the question. Ask the user only when an unresolved business choice changes the answer or the user requested consultation. Explain the difference with native `agent` (`op: "send"`, `session: "parent"`, `needsInput: true`, a default and a few `options`). Leave field names, query syntax and execution to the retriever and tools.
 
 - If the user chooses the default already used in a delivered result, reuse that result without sending the choice back to the retriever or recomputing.
 - Reply to the retriever with `op: "send"` to the question's source session, putting the answer in `message` and the question ID in `replyTo`. If your reply would only repeat its default, send nothing—the default stays an assumption either way.
@@ -53,13 +51,14 @@ The retriever keeps working on its stated default while it asks. If this convers
 
 This section is the single authoritative evidence-citation policy across OntoPlato:
 
+- **Check whether the data answers the question.** If a grouping is a constant placeholder or the retriever reports a required field is unavailable, explain what cannot be measured. Do not present the placeholder as a null count, derive a rate from it or cite that table as evidence for the breakdown. Carry this limitation into follow-ups.
 - **Parse real dataset files**: Every number you report must come from parsing the corresponding `.dataset.json` file and reading its `rows`. Never copy numbers from the retriever's prose reply, and never inspect dataset files with `head` (which can show only the recipe without rows).
 - **Lead with the answer and name populations accurately**: Start at the level asked (a figure with unit and scope, a brief comparison for a breakdown, or row count and completeness for a list). Name the population covered in the dataset's own terms: for example, a breakdown counting only people with a professional title record is not a count of all active staff and must not be presented as the whole.
 - **Preserve scope and limitations**: Follow with key business scope and material limits from the retriever's `assumptions` and `selfCheck`. Null, zero, partial, and truncated results keep their exact meaning; state any user condition that could not be applied upfront rather than silently dropping it.
 - **Embed only relied-on evidence inline**: Show each dataset the answer relies on—and only those—using Markdown image syntax:
   `![title](outputs/agents/<taskId>/<file>.dataset.json)` or `![title](outputs/metrics/<file>.dataset.json)` for a metric.
   The UI renders interactive sortable/filterable tables, so do not retype dataset rows as Markdown tables; single-value answers still state the figure in text and embed their backing dataset. Never link a path that no tool returned.
-- **Save durable business scope**: If the user settled a recurring business scope not covered by existing business knowledge (such as which units count as colleges or whether staff means full-time faculty), ask once at the end whether to save it as business knowledge. If they agree, submit it in their own words using `ontoplato-knowledge-submit` (it takes effect only after administrator approval). Do not ask to save one-off choices for a single turn.
+- **Saving a definition.** If the user already asked to save it, submit their wording through `ontoplato-knowledge-submit` and report pending administrator review. Ask once only for a reusable definition missing from existing knowledge when the user has given no preference. Keep one-off choices local to this answer.
 
 ## Standalone CLI Delegation and Analysis MCP
 
@@ -73,6 +72,6 @@ Outside the platform, orchestrate the retriever via `node <this-skill>/scripts/o
 | `agent send --session <providerId>/<sessionId>\|parent --message <text\|@file> [--reply-to <questionId>] [--steer] [--needs-input --default-assumption <text>]` | Answer a retriever question by stable question ID, or continue/steer that session |
 | `agent cancel <taskId>` | Cancel the task and its delegated descendants while keeping accepted results |
 
-To-do items and approvals use `ontoplato-workflow-operator`; this skill's bundled CLI retains only thin `actions` and `run` wrappers for standalone Actions, documented in [action command reference](references/actions.md).
+The bundled CLI also exposes `actions` and `run` for standalone Actions. See the [action command reference](references/actions.md).
 
 Outside the platform, OntoPlato also exposes analysis agents as a Streamable HTTP MCP server at `<envUrl>/mcp/analysis-agents` with four tools: `list_analysis_agents`, `run_analysis`, `get_analysis_task`, and `get_analysis_report_pdf`.

@@ -22,7 +22,7 @@ import java.util.Set;
  * {@link #NON_DOMAIN_TABLES}; the architecture guard test enforces zero omissions.</p>
  */
 public enum DomainDataTable {
-    // --- Domain configuration package tables (21 tables; order preserved for package format v4) ---
+    // --- Domain configuration package tables ---
     JSON_RULE("id content"),
     FUNCTION("id name origin description operation parameters return_def files code_segments business_meaning code_hash "
             + "explanation_error frozen_write_classes logic class_names domain_id created_by", "explanation_version", "create_timestamp modify_timestamp", "published", "source_artifact"),
@@ -50,12 +50,14 @@ public enum DomainDataTable {
     OBJECT_POLICY_GRANT("domain_id policy_id target_kind target_key verb", "", "", "", "scope"),
     SYS_ROLE_POST_RLT(SysRolePostRlt.class),
     SYS_ROLE_USER_RLT(SysRoleUserRlt.class),
+    DOMAIN_RAIL_DEFAULT("domain_id", "", "", "", "items"),
 
     // --- Additional backend domain-owned tables (deleted with domain; excluded from config package) ---
     PENDING_POLICY_GRANT,
     SYS_DOMAIN_MEMBERSHIP,
     SYS_API_KEY,
     SYS_APPLICATION,
+    MARKET_INSTALLATION,
     DOMAIN_COMPONENT_PACKAGE_MEMBER,
     DOMAIN_COMPONENT_PACKAGE_FILE,
     DOMAIN_COMPONENT_PACKAGE,
@@ -103,7 +105,7 @@ public enum DomainDataTable {
     private static final String TARGET_DOMAIN = "(SELECT id FROM target_domain)";
     private static final String PACKAGE_DOMAIN = "(SELECT id FROM package_domain)";
 
-    /** Exact 21 tables included in domain configuration backup/release packages. */
+    /** Tables included in domain configuration backup/release packages. */
     public static final List<DomainDataTable> CONFIG_PACKAGE_TABLES = Arrays.stream(values())
             .filter(DomainDataTable::inConfigPackage)
             .toList();
@@ -113,7 +115,7 @@ public enum DomainDataTable {
             SYS_DATA_PERMISSION, SYS_ROLE_POST_RLT, SYS_ROLE_USER_RLT, SYS_USER_PERMISSION_ATTR, SYS_PERMISSION_ATTR_SOURCE,
             SYS_ORG_GRANT_SCOPE,
             SYS_ORG_ROLE_GRANT, SYS_ORG_POSITION_ASSIGNMENT, SYS_ORG_POSITION, SYS_ORG_MEMBERSHIP, SYS_ORG_UNIT,
-            KNOWLEDGEINDEX, METRIC_VIEW_BINDING, METRIC_VIEW, ACTION, FUNCTION, JSON_RULE);
+            KNOWLEDGEINDEX, METRIC_VIEW_BINDING, METRIC_VIEW, ACTION, FUNCTION, JSON_RULE, DOMAIN_RAIL_DEFAULT);
 
     /** Full domain deletion order covering every backend domain-owned table, child before parent. */
     public static final List<DomainDataTable> DOMAIN_DELETE_ORDER = List.of(
@@ -137,6 +139,7 @@ public enum DomainDataTable {
             SYS_API_KEY,
             SYS_DOMAIN_MEMBERSHIP,
             // Applications and entry dependency publication state
+            MARKET_INSTALLATION,
             ENTRY_DEPENDENCY_PUBLICATION_CURSOR,
             SYS_APPLICATION,
             DOMAIN_COMPONENT_PACKAGE_MEMBER,
@@ -190,7 +193,8 @@ public enum DomainDataTable {
             AUDIT_LOG,
             VECTOR_REBUILD_STATE,
             JSON_RULE,
-            BUSINESS_CONFIG);
+            BUSINESS_CONFIG,
+            DOMAIN_RAIL_DEFAULT);
 
     /** Backend tables explicitly outside per-domain child deletion (root, global, event/queue, ephemeral, diagnostic logs). */
     public static final Set<String> NON_DOMAIN_TABLES = Set.of(
@@ -204,6 +208,8 @@ public enum DomainDataTable {
             "platform_deployment_identity",
             "data_engine_migration",
             "builtin_entry_dependency_baseline",
+            "platform_component_package",
+            "platform_component_package_member",
             "session_registry",
             "check_v2",
             "executed_query_lineage",
@@ -276,7 +282,11 @@ public enum DomainDataTable {
     }
 
     String id() {
-        return this == KNOWLEDGEINDEX ? "knowledge_id" : "id";
+        return switch (this) {
+            case KNOWLEDGEINDEX -> "knowledge_id";
+            case DOMAIN_RAIL_DEFAULT -> "domain_id";
+            default -> "id";
+        };
     }
 
     List<String> keys() {

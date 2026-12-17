@@ -2,7 +2,9 @@ import { queryKnowledge } from "../episteme/service";
 import { tForLocale as agentDefinitionOperationText } from "../../i18n";
 import { z } from "zod";
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
+import type { RuntimeEngineCatalog } from "@ontomato/contracts/agent-runtime";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
+import { validateEngineSelection } from "../../platform/agent-runtime/engine-selection";
 import { validateModelSelection } from "../../platform/agent-runtime/model-selection";
 import {
   assistantAgentDefinitionSchema,
@@ -29,8 +31,6 @@ import {
   type AssistantOwner,
   type StoredAgentDefinition,
 } from "./store";
-import { isAppBuilderKind } from "../app-builder/definition";
-import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
 import { HttpError } from "../../utils/errors";
 import { agentObject, allowedAgents, requireAgent, requireAgentCreation } from "./authorization";
 import { decideObjects, readObjectRanges, type ObjectDefinition } from "../product-governance/authorization";
@@ -45,7 +45,7 @@ import {
   visibleAssistantSkillRefs,
   type AssistantSkillView,
 } from "./skills";
-import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import type { RuntimeSkillRef, RuntimeSkillSelection } from "@ontomato/contracts/agent-runtime-skills";
 import type { AgentSkillTarget } from "@ontomato/contracts/skills";
 import { tForLocale } from "../../i18n";
 import { isPresetAgentKind } from "./preset-definitions";
@@ -54,7 +54,22 @@ import { effectiveSystemPrompt, storedSystemPrompt } from "./prompts";
 import { assistantName, assistantDescription, storedAssistantDescription, storedAssistantName } from "./labels";
 import { validateExecutionSetting, prepareExecutionSetting } from "./execution-setting";
 import { type DefinitionVisibilityRange } from "../product-panels/access";
-export const agentDefinitionFromRow = (a: AgentRow, locale?: string) =>
+import { readRetrieverSystemPrompt } from "./model-panel-form";
+import {
+  enforceSystemAgentUpdateLocks,
+  isRetrievalKind,
+  isSystemAgentKind,
+  mergeSystemAgentSkills,
+  systemAgentBuiltInSkills,
+  systemAgentDeletionRestriction,
+  systemAgentPrompt,
+} from "./system-agent-policy";
+
+export const agentDefinitionFromRow = (
+  a: AgentRow,
+  locale?: string,
+  overrides?: { systemPrompt?: string; skills?: readonly RuntimeSkillSelection[] },
+) =>
   assistantAgentDefinitionSchema.parse({
     id: a.id,
     executionUserId: a.execution_user_id,
@@ -63,42 +78,69 @@ export const agentDefinitionFromRow = (a: AgentRow, locale?: string) =>
     icon: a.icon ?? null,
     enabled: a.enabled,
     applicationId: a.application_id,
-    engine: a.engine,
+    engine: a.engine ?? null,
     modelSelection: a.model_selection,
-    skills: a.skills,
+    skills: overrides?.skills ?? a.skills,
     classNames: a.class_names,
     knowledgeSpaceIds: a.knowledge_space_ids ?? [],
     enabledMcpServiceIds: a.enabled_mcp_service_ids,
     delegationTargets: a.delegation_targets ?? null,
     starterPrompts: a.starter_prompts ?? [],
     sortOrder: a.sort_order,
-    systemPrompt: effectiveSystemPrompt(a, locale),
+    systemPrompt: overrides?.systemPrompt ?? effectiveSystemPrompt(a, locale),
   });
-const isReadableDefinition = (agent: Pick<AgentRow, "application_id">) => agent.application_id === "agents";
+
+/**
+ * Resolves a stored agent row into its full effective definition.
+ * For system agents, platform-managed prompt and built-in skills are merged dynamically so product updates
+ * take effect without mutating stored rows or overwriting domain edits.
+ */
+export async function resolveAgentDefinition(
+  agent: AgentRow,
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  options: { retrieverPrompt?: string } = {},
+) {
+  const locale = credentials.locale;
+  if (!isSystemAgentKind(agent.kind)) {
+    return agentDefinitionFromRow(agent, locale);
+  }
+  const [builtInSkills, systemPrompt] = await Promise.all([
+    systemAgentBuiltInSkills(agent.kind, locale),
+    systemAgentPrompt(
+      agent.kind,
+      locale,
+      () => options.retrieverPrompt !== undefined
+        ? Promise.resolve(options.retrieverPrompt)
+        : readRetrieverSystemPrompt(owner, credentials),
+    ),
+  ]);
+  return agentDefinitionFromRow(agent, locale, {
+    systemPrompt,
+    skills: mergeSystemAgentSkills(builtInSkills, agent.skills),
+  });
+}
 
 export async function filterReadableAgentDefinitions(
   owner: AssistantOwner, credentials: AssistantCredentials, ids: readonly string[],
 ): Promise<ReadonlySet<string>> {
   if (!ids.length) return new Set();
   const rows = [...(await assistantStore.findAgentsByIds(owner.domainId, ids)).values()];
-  const visible = await allowedAgents(rows.filter(isReadableDefinition), "VIEW", credentials);
+  const visible = await allowedAgents(rows, "VIEW", credentials);
   return new Set(visible.map(agent => agent.id));
 }
 
 export async function readAgentDefinitionRow(id: string, owner: AssistantOwner) {
-  const agent = await assistantStore.agent(id, owner);
-  if (!isReadableDefinition(agent)) throw new HttpError(404, "Agent definition not found", "NOT_FOUND");
-  return agent;
+  return assistantStore.agent(id, owner);
 }
 
-/**
- * The stored agent a skill read is for: a definition on the agent pages, or a system agent, whose page shows its skills
- * read-only. A system agent holds skills reserved for system agents as its own.
- */
+/** The stored agent a skill read is for; system agents carry platform-locked built-in skills. */
 export async function readSkillTargetAgent(id: string, owner: AssistantOwner) {
   const agent = await assistantStore.agent(id, owner);
-  const systemAgent = isAppBuilderKind(agent.kind) || isOpsDiagnosisKind(agent.kind);
-  if (!systemAgent && !isReadableDefinition(agent)) throw new HttpError(404, "Agent definition not found", "NOT_FOUND");
+  const systemAgent = isSystemAgentKind(agent.kind);
+  if (!systemAgent && agent.application_id !== "agents") {
+    throw new HttpError(404, "Agent not found", "NOT_FOUND");
+  }
   return { agent, systemAgent };
 }
 
@@ -109,8 +151,17 @@ export async function requireAgentSkillSelection(
   await requireAgent(await readAgentDefinitionRow(target, owner), "EDIT", credentials);
 }
 
-export async function readStoredAgentDefinition(id: string, owner: AssistantOwner, locale?: string) {
-  return agentDefinitionFromRow(await readAgentDefinitionRow(id, owner), locale);
+export async function readStoredAgentDefinition(
+  id: string,
+  owner: AssistantOwner,
+  credentialsOrLocale?: AssistantCredentials | string,
+  options?: { retrieverPrompt?: string },
+) {
+  const agent = await readAgentDefinitionRow(id, owner);
+  const credentials: AssistantCredentials = typeof credentialsOrLocale === "string" || credentialsOrLocale === undefined
+    ? { locale: credentialsOrLocale }
+    : credentialsOrLocale;
+  return resolveAgentDefinition(agent, owner, credentials, options);
 }
 
 export function projectAgentDefinitionSkills(
@@ -121,8 +172,9 @@ export function projectAgentDefinitionSkills(
 }
 
 export async function readAgentDefinition(id: string, owner: AssistantOwner, credentials: AssistantCredentials) {
-  await requireAgent(await readAgentDefinitionRow(id, owner), "VIEW", credentials);
-  const definition = await readStoredAgentDefinition(id, owner, credentials.locale);
+  const row = await readAgentDefinitionRow(id, owner);
+  await requireAgent(row, "VIEW", credentials);
+  const definition = await resolveAgentDefinition(row, owner, credentials);
   return projectAgentDefinitionSkills(definition, await readAssistantSkillView(owner.domainId, credentials));
 }
 export interface AgentDefinitionSkillSelection {
@@ -165,7 +217,7 @@ export async function checkedDelegationTargets(
     if (target.providerId === "workbench") {
       if (!delegationTargetIdSchema.safeParse(target.agentId).success) throw unavailable();
       const row = await assistantStore.findAgent(target.agentId, owner.domainId);
-      if (!row) throw unavailable();
+      if (!row || isRetrievalKind(row.kind)) throw unavailable();
       candidates.push({
         object: agentObject(row),
         label: assistantName(row, credentials.locale),
@@ -173,9 +225,10 @@ export async function checkedDelegationTargets(
       });
     } else if (target.providerId === "ontology") {
       if (target.agentId !== RETRIEVAL_AGENT_ID) throw unavailable();
+      const row = await assistantStore.findAgent(RETRIEVAL_AGENT_ID, owner.domainId);
       candidates.push({
-        object: agentObject({ id: RETRIEVAL_AGENT_ID, domain_id: owner.domainId, owner_id: null }),
-        label: tForLocale(credentials.locale, "panels.agentDefinition.retrievalName"),
+        object: agentObject(row ?? { id: RETRIEVAL_AGENT_ID, domain_id: owner.domainId, owner_id: null }),
+        label: row ? assistantName(row, credentials.locale) : tForLocale(credentials.locale, "panels.agentDefinition.retrievalName"),
         publicLabel: true,
       });
     } else {
@@ -215,7 +268,30 @@ export async function checkedDefinition(
   oldSkills: readonly RuntimeSkillRef[],
   selection?: AgentDefinitionSkillSelection,
   oldDelegationTargets: readonly AgentRef[] | null = null,
+  systemLock?: {
+    kind: string;
+    currentSystemPrompt: string;
+    builtInSkills: readonly RuntimeSkillSelection[];
+    changed?: (field: "enabled" | "systemPrompt" | "skills") => boolean;
+  },
+  oldEngine?: string | null,
+  engineCatalog?: RuntimeEngineCatalog,
 ) {
+  let skillsToCheck = input.skills;
+  if (systemLock && isSystemAgentKind(systemLock.kind)) {
+    const resolvedSubmittedSkills = input.skills === undefined
+      ? undefined
+      : resolveAssistantSkillReferences(input.skills, owner.domainId);
+    const { extraSkills } = enforceSystemAgentUpdateLocks(systemLock.kind, {
+      enabled: input.enabled,
+      systemPrompt: input.systemPrompt,
+      currentSystemPrompt: systemLock.currentSystemPrompt,
+      skills: resolvedSubmittedSkills,
+      builtInSkills: systemLock.builtInSkills,
+      changed: systemLock.changed,
+    }, credentials.locale);
+    skillsToCheck = extraSkills;
+  }
   const executionUserId = input.executionUserId === undefined ? oldExecutionUserId : input.executionUserId;
   try {
     await validateExecutionSetting(owner, oldExecutionUserId, executionUserId, credentials);
@@ -224,6 +300,12 @@ export async function checkedDefinition(
       throw AgentDefinitionFieldError.fromOption(error, "/executionUserId", "invalid_option");
     }
     throw error;
+  }
+  try {
+    await validateEngineSelection(owner.domainId, input.engine, oldEngine, engineCatalog);
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 400 || error.code !== "INVALID_REQUEST") throw error;
+    throw AgentDefinitionFieldError.fromOption(error, "/engine", "target_unavailable");
   }
   try {
     await validateModelSelection(owner.domainId, input.modelSelection);
@@ -237,7 +319,7 @@ export async function checkedDefinition(
       throw new AgentDefinitionFieldError(403, "Knowledge scope is unavailable", "KNOWLEDGE_SCOPE_FORBIDDEN", [{ field: "/knowledgeSpaceIds", code: "target_unavailable", message: "Knowledge scope is unavailable" }]);
   }
   await checkedDelegationTargets(input.delegationTargets, oldDelegationTargets, owner, credentials);
-  return { executionUserId, ...await checkedAgentDefinitionSkills(input.skills, owner, credentials, oldSkills, selection) };
+  return { executionUserId, ...await checkedAgentDefinitionSkills(skillsToCheck, owner, credentials, oldSkills, selection, systemLock?.kind) };
 }
 
 export async function checkedAgentDefinitionSkills(
@@ -246,9 +328,10 @@ export async function checkedAgentDefinitionSkills(
   credentials: AssistantCredentials,
   oldSkills: readonly RuntimeSkillRef[],
   selection?: AgentDefinitionSkillSelection,
+  agentKind?: string,
 ) {
   if (submittedSkills === undefined) return {};
-  const access = selection ?? { credentials, view: await readAssistantSkillView(owner.domainId, credentials) };
+  const access = selection ?? { credentials, view: await readAssistantSkillView(owner.domainId, credentials, undefined, agentKind) };
   if (hasHiddenAssistantSkillRefs(oldSkills, access.view)) {
     const message = tForLocale(access.credentials.locale, "panels.agentForm.hiddenSkillSelection");
     throw new AgentDefinitionFieldError(403, message, "SKILL_SELECTION_INCOMPLETE", [
@@ -257,7 +340,11 @@ export async function checkedAgentDefinitionSkills(
   }
   try {
     const skills = resolveAssistantSkillReferences(submittedSkills, owner.domainId);
-    await validateAssistantSkills(owner.domainId, skills, access.credentials, access.view);
+    if (agentKind && isRetrievalKind(agentKind)) {
+      await validateAssistantSkills(owner.domainId, skills, access.credentials, access.view, agentKind);
+    } else {
+      await validateAssistantSkills(owner.domainId, skills, access.credentials, access.view);
+    }
     return { skills };
   } catch (error) {
     if (!(error instanceof HttpError) || error.status !== 400 || !["SKILL_NOT_FOUND", "INVALID_REQUEST"].includes(error.code ?? "")) throw error;
@@ -272,7 +359,17 @@ export async function validateAgentDefinition(
   const old = "id" in draft.target ? await readAgentDefinitionRow(draft.target.id, owner) : null;
   await requireAgentCreation(credentials);
   if (old) await requireAgent(old, "EDIT", credentials);
-  await checkedDefinition(draft.form, owner, credentials, old?.execution_user_id ?? null, old?.skills ?? [], undefined, old?.delegation_targets ?? null);
+  let systemLock: Parameters<typeof checkedDefinition>[7];
+  if (old && isSystemAgentKind(old.kind)) {
+    const [current, builtInSkills] = await Promise.all([
+      resolveAgentDefinition(old, owner, credentials),
+      systemAgentBuiltInSkills(old.kind, credentials.locale),
+    ]);
+    systemLock = { kind: old.kind, currentSystemPrompt: current.systemPrompt, builtInSkills };
+  }
+  await checkedDefinition(
+    draft.form, owner, credentials, old?.execution_user_id ?? null, old?.skills ?? [], undefined, old?.delegation_targets ?? null, systemLock, old ? (old.engine ?? null) : undefined,
+  );
 }
 export async function saveAgentDefinition(
   id: string, input: AssistantAgentUpdateInput, owner: AssistantOwner, credentials: AssistantCredentials,
@@ -290,7 +387,7 @@ function matchesIdempotentCreate(
   executionUserId: string | null,
   skills: RuntimeSkillRef[],
 ) {
-  if (existing.domain_id !== owner.domainId || existing.owner_id !== owner.userId || !isReadableDefinition(existing)) {
+  if (existing.domain_id !== owner.domainId || existing.owner_id !== owner.userId || existing.application_id !== "agents") {
     return null;
   }
   const actual = agentDefinitionFromRow(existing);
@@ -314,10 +411,13 @@ export async function saveAgentDefinitionSnapshot(
   const locale = credentials.locale;
   await requireAgentCreation(credentials);
   return withDomainSkills(owner.domainId, async () => {
-    const access = selection ?? { credentials, view: await readAssistantSkillView(owner.domainId, credentials) };
     const agent = await readAgentDefinitionRow(id, owner);
     await requireAgent(agent, "EDIT", credentials);
-    const current = agentDefinitionFromRow(agent, locale);
+    const access = selection ?? { credentials, view: await readAssistantSkillView(owner.domainId, credentials, undefined, agent.kind) };
+    const systemKind = isSystemAgentKind(agent.kind) ? agent.kind : undefined;
+    const isSystem = systemKind !== undefined;
+    const builtInSkills = systemKind ? await systemAgentBuiltInSkills(systemKind, locale) : [];
+    const current = await resolveAgentDefinition(agent, owner, credentials);
     const partial = "submittedFields" in update ? update : undefined;
     if (partial?.submittedFields.length === 0) return { definition: current, skillView: access.view };
     const changed = (field: keyof AssistantAgentUpdateInput) =>
@@ -340,6 +440,8 @@ export async function saveAgentDefinitionSnapshot(
       agent.skills,
       access,
       agent.delegation_targets ?? null,
+      isSystem ? { kind: agent.kind, currentSystemPrompt: current.systemPrompt, builtInSkills, changed } : undefined,
+      agent.engine ?? null,
     );
     if (input.executionUserId != null && input.executionUserId !== agent.execution_user_id)
       await prepareExecutionSetting(owner, agent.execution_user_id, input.executionUserId, credentials);
@@ -358,8 +460,10 @@ export async function saveAgentDefinitionSnapshot(
     };
     assign("name", "name", storedAssistantName(agent, input.name, locale));
     assign("description", "description", storedAssistantDescription(agent, input.description, locale));
-    assign("enabled", "enabled", input.enabled);
-    assign("systemPrompt", "systemPrompt", storedSystemPrompt(agent.kind, input.systemPrompt, locale));
+    if (!isSystem) {
+      assign("enabled", "enabled", input.enabled);
+      assign("systemPrompt", "systemPrompt", storedSystemPrompt(agent.kind, input.systemPrompt, locale));
+    }
     assign("engine", "engine", input.engine);
     assign("modelSelection", "modelSelection", input.modelSelection);
     assign("icon", "icon", input.icon);
@@ -371,6 +475,10 @@ export async function saveAgentDefinitionSnapshot(
     assign("sortOrder", "sortOrder", input.sortOrder);
     assign("executionUserId", "executionUserId", executionUserId);
     assign("skills", "skills", skills);
+    if (isSystem) {
+      nextDef.enabled = true;
+      nextDef.systemPrompt = null;
+    }
     if (!hasUpdates) return { definition: current, skillView: access.view };
 
     try {
@@ -386,7 +494,14 @@ export async function saveAgentDefinitionSnapshot(
         references: extractAgentReferenceEdges(nextDef),
         enforceUserAuthorization: true,
       }, credentials);
-      return { definition: agentDefinitionFromRow(agentRowFromStoredRecord(record), locale), skillView: access.view };
+      const savedRow = agentRowFromStoredRecord(record);
+      const definition = isSystem
+        ? agentDefinitionFromRow(savedRow, locale, {
+            systemPrompt: current.systemPrompt,
+            skills: mergeSystemAgentSkills(builtInSkills, savedRow.skills),
+          })
+        : agentDefinitionFromRow(savedRow, locale);
+      return { definition, skillView: access.view };
     } catch (error) {
       const conflict = parseProductStorageConflict(error);
       if (conflict?.kind === "OBJECT_NOT_FOUND") {
@@ -494,7 +609,7 @@ export async function listAgentDefinitions(
 ): Promise<AssistantAgentDefinitionList> {
   const after = cursor === undefined ? undefined : decodeAgentDefinitionCursor(cursor);
   const { VIEW } = await readObjectRanges("AGENT", ["VIEW"], credentials);
-  const rows = await assistantStore.agentDefinitionSummaries(owner.domainId, VIEW, { includeSystem: false, limit: limit + 1, after });
+  const rows = await assistantStore.agentDefinitionSummaries(owner.domainId, VIEW, { includeSystem: true, limit: limit + 1, after });
   const last = rows[limit - 1];
   return {
     agents: rows.slice(0, limit).map(agent => ({
@@ -511,16 +626,21 @@ export async function countVisibleAgentDefinitions(
   owner: AssistantOwner, credentials: AssistantCredentials, range?: DefinitionVisibilityRange,
 ) {
   const view = range ?? (await readObjectRanges("AGENT", ["VIEW"], credentials)).VIEW;
-  return assistantStore.countVisibleAgentDefinitions(owner.domainId, view, { includeSystem: false });
+  return assistantStore.countVisibleAgentDefinitions(owner.domainId, view, { includeSystem: true });
 }
 
-function presetDeletionRestriction(kind: string, locale?: string) {
-  if (isPresetAgentKind(kind)) return { reason: agentDefinitionOperationText(locale, "panels.agentDefinition.presetCannotDelete") };
+function builtInDeletionRestriction(kind: string, locale?: string) {
+  const system = systemAgentDeletionRestriction(kind, locale);
+  if (system) return { ...system, code: "SYSTEM_AGENT_READ_ONLY" as const };
+  if (isPresetAgentKind(kind)) {
+    return { reason: agentDefinitionOperationText(locale, "panels.agentDefinition.presetCannotDelete"), code: "PRESET_AGENT_READ_ONLY" as const };
+  }
 }
 
 export async function agentDefinitionDeletionRestriction(id: string, owner: AssistantOwner, locale?: string) {
   const agent = await assistantStore.findAgent(id, owner.domainId);
-  if (agent) return presetDeletionRestriction(agent.kind, locale);
+  if (!agent) return undefined;
+  return builtInDeletionRestriction(agent.kind, locale);
 }
 
 export function presentAgentInUseProjections(usedBy: ProductStorageUsedBy, locale = "en") {
@@ -543,8 +663,8 @@ export function presentAgentInUseProjections(usedBy: ProductStorageUsedBy, local
 
 export async function deleteAgentDefinition(id: string, owner: AssistantOwner, credentials: AssistantCredentials) {
   const agent = await readAgentDefinitionRow(id, owner);
-  const restriction = presetDeletionRestriction(agent.kind, credentials.locale);
-  if (restriction) throw new HttpError(403, restriction.reason, "PRESET_AGENT_READ_ONLY");
+  const restriction = builtInDeletionRestriction(agent.kind, credentials.locale);
+  if (restriction) throw new HttpError(403, restriction.reason, restriction.code);
   try {
     await deleteStoredProduct({
       domainId: owner.domainId,

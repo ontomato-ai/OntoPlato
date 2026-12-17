@@ -24,6 +24,8 @@ When asking questions in **Agent platform** with default presets (such as Assist
 
 Before writing a query, do not guess table or field names: first pull the structure with target-domain credentials as described in [Quickstart](../quickstart.md#discover-a-class-and-read-sample-values), take the exact class names, attribute names, field types, and direct relationships from the response, then assemble the query following the DSL specification in `skills/en/ontoplato-query/SKILL.md`. Any class scope passed by the caller can only narrow access further and can never bypass the current user's data permissions.
 
+The query catalog lists classes visible to the current identity and session. An expense claim class can appear in the management catalog yet be missing from the current query scope. To check whether the class is registered, consult the model definitions you are authorized to read.
+
 Before summarizing results, always check two things:
 
 - **Confirm the query succeeded and was not truncated**: when a result hits a limit, it explicitly carries a truncation flag, the hit limit, and a notice; do not compute full totals from truncated data, and a zero-row partial result does not prove there are no matches in the full dataset—state truncation clearly on delivery.
