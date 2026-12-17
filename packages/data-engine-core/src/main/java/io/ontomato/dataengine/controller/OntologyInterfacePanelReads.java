@@ -274,7 +274,7 @@ public class OntologyInterfacePanelReads {
         fields.put("actionMappingCount", Integer.toString(view.actionMappingCount()));
         var labels = labels(lang,
                 "interfaceName", "Admin.interface.interface",
-                "className", "Admin.form.className",
+                "className", "Admin.interface.implementationClass",
                 "attributeMappingCount", "Admin.interface.attributeMappingCount",
                 "relationshipMappingCount", "Admin.interface.relationshipMappingCount",
                 "actionMappingCount", "Admin.interface.actionMappingCount");

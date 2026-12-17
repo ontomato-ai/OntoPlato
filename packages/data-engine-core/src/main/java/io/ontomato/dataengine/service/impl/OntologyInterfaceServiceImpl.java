@@ -763,10 +763,11 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         values.put("className", className);
         List<ObjectNode> fields = new ArrayList<>();
         fields.add(field("/interfaceName", msg(lang, "Admin.interface.interface"), true,
-                PanelFormFields.text(false), PanelFormFields.schema("string"), true));
+                PanelFormFields.hidden(), PanelFormFields.schema("string"), true));
         JSONArray classOptions = classNameOptions(rule, interfaceName, edit ? className : null);
-        fields.add(field("/className", msg(lang, "Admin.form.className"), true,
-                PanelFormFields.select(classOptions), PanelFormFields.schema("string"), edit, !edit));
+        fields.add(field("/className", msg(lang, "Admin.interface.implementationClass"), true,
+                edit ? PanelFormFields.hidden() : PanelFormFields.select(classOptions),
+                PanelFormFields.schema("string"), edit, !edit));
 
         if (definition != null && !className.isEmpty() && findClass(rule, className) != null) {
             var classDef = findClass(rule, className);

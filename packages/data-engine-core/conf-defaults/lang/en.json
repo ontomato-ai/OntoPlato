@@ -1110,6 +1110,10 @@
     "value": "Implementation class is required"
   },
   {
+    "key": "Admin.interface.implementationClass",
+    "value": "Implementation class"
+  },
+  {
     "key": "Admin.interface.classMissing",
     "value": "Object type does not exist"
   },
@@ -1127,7 +1131,7 @@
   },
   {
     "key": "Admin.interface.relationshipMapping",
-    "value": "Map relationship {name}"
+    "value": "Implementation relationship for {name}"
   },
   {
     "key": "Admin.interface.mappingRequired",

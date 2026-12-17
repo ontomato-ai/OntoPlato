@@ -201,6 +201,13 @@ class OntologyInterfaceServiceImplTest {
                 .filter(field -> "/className".equals(field.path("path").asText()))
                 .findFirst()
                 .orElseThrow();
+        assertEquals("Admin.interface.implementationClass", className.path("label").asText());
+        assertEquals("select", className.path("control").path("kind").asText());
+        var createInterfaceName = form.fields().stream()
+                .filter(field -> "/interfaceName".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("hidden", createInterfaceName.path("control").path("kind").asText());
         var classOption = className.path("control").path("options").get(0);
         assertTrue(classOption.has("description"));
         assertTrue(classOption.has("disabledReason"));
@@ -219,6 +226,41 @@ class OntologyInterfaceServiceImplTest {
         assertTrue(relationshipOption.has("description"));
         assertTrue(relationshipOption.has("disabledReason"));
         assertEquals("Device", form.values().get("className"));
+    }
+
+    @Test
+    void existingImplementationFormHidesContextFieldsAndShowsRelationshipMappings() {
+        interfaces.createInterface(new InterfaceCreate(
+                "Facility", "Facility", "", "name", "Name", "varchar", true), user, "en");
+        interfaces.createInterfaceRelationship(new InterfaceRelationshipCreate(
+                "Facility", "hasSite", "class", "Site", "one", true, "Facility site"), user, "en");
+        interfaces.createInterfaceImplementation(new InterfaceImplementationInput(
+                "Facility", "Device", Map.of("name", "name"),
+                Map.of("hasSite", new InterfaceRelationshipMapping("owns", "")), Map.of()), user, "en");
+
+        var form = interfaces.interfaceImplementationForm(new FormRequest(
+                new FormTarget("object", null, "[\"Facility\",\"Device\"]"), Map.of(), null), "d1", "en");
+        var interfaceField = form.fields().stream()
+                .filter(field -> "/interfaceName".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        var classField = form.fields().stream()
+                .filter(field -> "/className".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        var relationshipField = form.fields().stream()
+                .filter(field -> "/rel__hasSite".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("hidden", interfaceField.path("control").path("kind").asText());
+        assertEquals("hidden", classField.path("control").path("kind").asText());
+        assertEquals("Admin.interface.relationshipMapping", relationshipField.path("label").asText());
+        assertEquals("select", relationshipField.path("control").path("kind").asText());
+        assertEquals("owns", form.values().get("rel__hasSite"));
+        var ownsOption = relationshipField.path("control").path("options").get(0);
+        assertEquals("owns", ownsOption.path("value").asText());
+        assertTrue(ownsOption.path("label").asText().contains("owns"));
+        assertTrue(form.fields().stream().anyMatch(field -> "/attr__name".equals(field.path("path").asText())));
     }
 
     @Test

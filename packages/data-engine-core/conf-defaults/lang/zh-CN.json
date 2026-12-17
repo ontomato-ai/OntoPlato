@@ -2058,6 +2058,10 @@
     "value": "实现类不能为空"
   },
   {
+    "key": "Admin.interface.implementationClass",
+    "value": "实现类"
+  },
+  {
     "key": "Admin.interface.classMissing",
     "value": "对象类型不存在"
   },
@@ -2075,7 +2079,7 @@
   },
   {
     "key": "Admin.interface.relationshipMapping",
-    "value": "映射关系 {name}"
+    "value": "接口关系 {name} 的实现关系"
   },
   {
     "key": "Admin.interface.mappingRequired",
