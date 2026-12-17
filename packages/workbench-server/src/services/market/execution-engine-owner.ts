@@ -1,4 +1,3 @@
-import semver from "semver";
 import { z } from "zod";
 import {
   RUNTIME_ENGINE_PLUGIN_PATHS,
@@ -12,13 +11,15 @@ import {
   type EnginePluginRuntimeStatus,
   type EnginePluginTransferQuery,
 } from "@ontomato/contracts/execution-engine-plugins";
-import type {
-  MarketArchitecture,
-  MarketInstallation,
-  MarketIssue,
-  MarketPluginRuntimeFact,
-  MarketPluginRuntimeReport,
-  MarketPostInstallGuidance,
+import {
+  isCanonicalMarketSemver,
+  isValidMarketSemverRange,
+  type MarketArchitecture,
+  type MarketInstallation,
+  type MarketIssue,
+  type MarketPluginRuntimeFact,
+  type MarketPluginRuntimeReport,
+  type MarketPostInstallGuidance,
 } from "@ontomato/contracts/market";
 import {
   correlationId as normalizeCorrelationId,
@@ -38,11 +39,19 @@ import {
   readJavaPluginDiskAndRuntime,
   type DiskJavaPluginsSnapshot,
 } from "./java-plugin-owners";
-import { createMarketPackage, MarketPackageError, type MarketPackage } from "./manifest";
+import { MarketPackageError, type MarketPackage } from "./manifest";
 import type { MarketActor, MarketOwner } from "./owners";
 import { marketText } from "./text";
 
 const ENGINE_USAGE_PATH = "/internal/product-storage/market-installations/execution-engine-usage";
+
+export const DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS = 10_000;
+let executionEngineRuntimeTimeoutMs = DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS;
+
+/** Override the read-only `GET /v1/engine-plugins/runtime` timeout (intended for tests). */
+export function setExecutionEngineRuntimeTimeoutMsForTest(timeoutMs: number): void {
+  executionEngineRuntimeTimeoutMs = timeoutMs;
+}
 
 const executionEngineAgentUsageSchema = z.object({
   engineId: z.string().min(1),
@@ -95,7 +104,18 @@ function inspectForOwner(pack: MarketPackage): InspectedExecutionEnginePackage {
 }
 
 function packageArchiveBytes(pack: MarketPackage): Buffer {
-  return pack.archiveBytes ?? createMarketPackage(pack.files, pack.manifest, pack.manifest.sourceLevel);
+  if (!pack.archiveBytes) {
+    throw new HttpError(400, "Original market package ZIP archive is required", "MARKET_PACKAGE_INVALID");
+  }
+  return pack.archiveBytes;
+}
+
+function isFetchNetworkOrTimeoutError(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return true;
+  return typeof DOMException !== "undefined"
+    && error instanceof DOMException
+    && (error.name === "TimeoutError" || error.name === "AbortError");
 }
 
 function localizeEnginePluginIssue(
@@ -314,20 +334,27 @@ async function callRuntimeJson<T>(
   parse: (raw: unknown) => T,
   operation?: EngineOperation,
   engineId?: string,
+  timeoutMs?: number,
+  externalSignal?: AbortSignal,
 ): Promise<T> {
   const { baseUrl, headers } = runtimeBaseUrlAndHeaders(
     locale,
     body === undefined ? undefined : "application/json",
   );
+  const signals: AbortSignal[] = [];
+  if (timeoutMs !== undefined) signals.push(AbortSignal.timeout(timeoutMs));
+  if (externalSignal) signals.push(externalSignal);
+  const signal = signals.length === 0 ? undefined : signals.length === 1 ? signals[0] : AbortSignal.any(signals);
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      ...(signal ? { signal } : {}),
     });
   } catch (error) {
-    if (error instanceof TypeError) {
+    if (isFetchNetworkOrTimeoutError(error)) {
       throw new HttpError(503, marketText(locale, "executionEngineRuntimeUnavailable"), "DEPENDENCY_UNAVAILABLE");
     }
     throw error;
@@ -347,15 +374,16 @@ async function callRuntimeZip<T>(
 ): Promise<T> {
   const { baseUrl, headers } = runtimeBaseUrlAndHeaders(locale, "application/zip");
   const url = `${baseUrl}${path}?${buildTransferQueryString(query)}`;
+  const bodyView = new Uint8Array(zipBytes.buffer as ArrayBuffer, zipBytes.byteOffset, zipBytes.byteLength);
   let response: Response;
   try {
     response = await fetch(url, {
       method: "POST",
       headers,
-      body: new Uint8Array(zipBytes),
+      body: bodyView,
     });
   } catch (error) {
-    if (error instanceof TypeError) {
+    if (isFetchNetworkOrTimeoutError(error)) {
       throw new HttpError(503, marketText(locale, "executionEngineRuntimeUnavailable"), "DEPENDENCY_UNAVAILABLE");
     }
     throw error;
@@ -541,15 +569,9 @@ export const executionEngineMarketOwner: MarketOwner = {
   async uninstall({ actor, installation }) {
     requireDeploymentScope(actor);
     const engineId = installedExecutionEngineId(installation) ?? installation.id;
-    const check = await evaluateUninstallChecks(engineId, installation.id, actor.credentials);
-    if (check.issues.length > 0) {
-      throw new HttpError(409, check.issues[0]!.message, check.issues[0]!.code, {
-        installation,
-        issues: check.issues,
-        impacts: check.impacts,
-      });
-    }
     const locale = actor.credentials.locale;
+    // MarketInstaller.uninstall already ran one fresh dual-side preflightUninstall immediately before calling uninstall();
+    // agent-runtime also re-verifies active runs under its per-engine lock before mutating the slot.
     const result = await callRuntimeJson(
       RUNTIME_ENGINE_PLUGIN_PATHS.uninstall,
       "POST",
@@ -574,11 +596,7 @@ export function synthesizeDiskExecutionEngineInstallation(
       || !raw.diskSourceLevel || !raw.diskChecksum) {
     return undefined;
   }
-  const parsedVersion = semver.parse(raw.diskVersion);
-  const canonicalVersion = parsedVersion
-    ? parsedVersion.version + (parsedVersion.build.length ? `+${parsedVersion.build.join(".")}` : "")
-    : undefined;
-  if (!canonicalVersion || raw.diskVersion !== canonicalVersion || semver.validRange(raw.diskPlatformRange) === null) {
+  if (!isCanonicalMarketSemver(raw.diskVersion) || !isValidMarketSemverRange(raw.diskPlatformRange)) {
     return undefined;
   }
   const title = raw.diskTitle ?? raw.displayName;
@@ -590,7 +608,6 @@ export function synthesizeDiskExecutionEngineInstallation(
     platformRange: raw.diskPlatformRange,
     checksum: raw.diskChecksum,
     sourceLevel: raw.diskSourceLevel,
-    acquisition: "source",
     scope: { kind: "deployment" },
     inputs: {},
     products: [{ kind: "execution-engine-adapter", id: raw.engineId, version: raw.diskVersion, ownership: "installed" }],
@@ -603,7 +620,8 @@ function toExecutionEngineRuntimeFact(
   runtimeArchitecture: MarketArchitecture | null,
   synthesized?: MarketInstallation,
 ): MarketPluginRuntimeFact {
-  const marketId = synthesized?.id ?? raw.loadedMarketId ?? raw.diskMarketId ?? undefined;
+  const isLoaded = raw.runtimeStatus === "loaded";
+  const marketId = synthesized?.id ?? (isLoaded ? raw.loadedMarketId : undefined) ?? raw.diskMarketId ?? undefined;
   return {
     kind: "execution-engine-adapter",
     pluginId: raw.engineId,
@@ -611,9 +629,9 @@ function toExecutionEngineRuntimeFact(
     ...(synthesized && { instanceId: synthesized.instanceId }),
     ...(marketId && { marketId }),
     runtimeStatus: raw.runtimeStatus,
-    ...(raw.loadedMarketId && { loadedMarketId: raw.loadedMarketId }),
-    ...(raw.loadedVersion && { loadedVersion: raw.loadedVersion }),
-    ...(raw.loadedChecksum && { loadedChecksum: raw.loadedChecksum }),
+    ...(isLoaded && raw.loadedMarketId && { loadedMarketId: raw.loadedMarketId }),
+    ...(isLoaded && raw.loadedVersion && { loadedVersion: raw.loadedVersion }),
+    ...(isLoaded && raw.loadedChecksum && { loadedChecksum: raw.loadedChecksum }),
     ...(raw.declaredApiVersion && { declaredApiVersion: raw.declaredApiVersion }),
     expectedApiVersion: raw.expectedApiVersion,
     ...(raw.failureReason && { failureReason: raw.failureReason }),
@@ -624,6 +642,7 @@ function toExecutionEngineRuntimeFact(
     ...(raw.diskChecksum && { diskChecksum: raw.diskChecksum }),
     ...(raw.diskDeclaredApiVersion && { diskDeclaredApiVersion: raw.diskDeclaredApiVersion }),
     ...(raw.diskArchitectures && { diskArchitectures: raw.diskArchitectures }),
+    ...(raw.diskProblem && { diskProblem: raw.diskProblem }),
     ...(raw.architectures && { architectures: raw.architectures }),
     ...(runtimeArchitecture && { runtimeArchitecture }),
     restartRequired: raw.restartRequired,
@@ -634,7 +653,9 @@ function toExecutionEngineRuntimeFact(
 /** Reads live execution engine runtime status from `agent-runtime` and synthesizes on-disk installations. */
 export async function readExecutionEngineDiskAndRuntime(
   credentials: AssistantCredentials,
+  options: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<DiskExecutionEnginesSnapshot> {
+  const timeoutMs = options.timeoutMs ?? executionEngineRuntimeTimeoutMs;
   try {
     const report = await callRuntimeJson(
       RUNTIME_ENGINE_PLUGIN_PATHS.runtime,
@@ -642,6 +663,10 @@ export async function readExecutionEngineDiskAndRuntime(
       undefined,
       credentials.locale,
       raw => enginePluginRuntimeReportSchema.parse(raw),
+      undefined,
+      undefined,
+      timeoutMs,
+      options.signal,
     );
     const installations: MarketInstallation[] = [];
     const plugins: MarketPluginRuntimeFact[] = [];

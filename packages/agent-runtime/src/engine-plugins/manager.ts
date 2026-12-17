@@ -386,9 +386,6 @@ export async function loadExternalHarnesses({
         if (refRevision) {
           const refDisk = await readDiskVersionMetadata(root, engineId, refRevision);
           displayName = refDisk.displayName;
-          loadedMarketId = refDisk.diskMarketId;
-          loadedVersion = refDisk.diskVersion;
-          loadedChecksum = refDisk.diskChecksum;
         }
         throw new Error(`External execution engine "${engineId}" conflicts with a built-in execution engine`);
       }
@@ -489,9 +486,6 @@ export async function loadExternalHarnesses({
         engineId,
         ...(displayName ? { displayName } : {}),
         runtimeStatus: "failed",
-        ...(loadedMarketId ? { loadedMarketId } : {}),
-        ...(loadedVersion ? { loadedVersion } : {}),
-        ...(loadedChecksum ? { loadedChecksum } : {}),
         ...(declaredApiVersion ? { declaredApiVersion } : {}),
         ...(architectures ? { architectures } : {}),
         ...(activeRevisionId ? { activeRevisionId } : {}),
@@ -518,6 +512,7 @@ interface DiskVersionMetadata {
   readonly diskDeclaredApiVersion?: string;
   readonly diskArchitectures?: MarketArchitecture[];
   readonly displayName?: string;
+  readonly diskProblem?: string;
 }
 
 async function readDiskVersionMetadata(
@@ -532,10 +527,11 @@ async function readDiskVersionMetadata(
     await assertRegularDirectory(versionDir, "Engine version directory");
     await assertRegularDirectory(payloadDir, "Engine payload directory");
     await assertInsideVersionsDir(root, payloadDir);
-  } catch {
-    return { diskPresent: false };
+  } catch (error) {
+    return { diskPresent: false, diskProblem: safeMessage(error) };
   }
 
+  const problems: string[] = [];
   let diskMarketId: string | undefined;
   let diskVersion: string | undefined;
   let diskPlatformRange: string | undefined;
@@ -550,8 +546,8 @@ async function readDiskVersionMetadata(
     diskSourceLevel = manifest.sourceLevel;
     diskChecksum = manifest.checksum;
     diskTitle = manifest.title;
-  } catch {
-    // Missing or malformed on-disk manifest leaves diskMarketId unset so callers never synthesize invalid records.
+  } catch (error) {
+    problems.push(`Invalid or missing ${MARKET_MANIFEST_NAME}: ${safeMessage(error)}`);
   }
 
   let diskDeclaredApiVersion: string | undefined;
@@ -562,8 +558,8 @@ async function readDiskVersionMetadata(
     diskDeclaredApiVersion = String(declaration.apiVersion);
     diskArchitectures = declaration.architectures;
     displayName = declaration.displayName;
-  } catch {
-    // Missing or malformed adapter declaration leaves disk SPI metadata unset.
+  } catch (error) {
+    problems.push(`Invalid or missing ${ENGINE_PLUGIN_DECLARATION_PATH}: ${safeMessage(error)}`);
   }
 
   return {
@@ -577,6 +573,7 @@ async function readDiskVersionMetadata(
     ...(diskDeclaredApiVersion ? { diskDeclaredApiVersion } : {}),
     ...(diskArchitectures ? { diskArchitectures } : {}),
     ...(displayName ? { displayName } : {}),
+    ...(problems.length > 0 ? { diskProblem: problems.join("; ") } : {}),
   };
 }
 
@@ -652,12 +649,25 @@ export class EnginePluginManager {
       const diskRevisionId = slot && !slot.pendingRemove ? (slot.next ?? slot.active) : null;
       const disk = await readDiskVersionMetadata(this.root, engineId, diskRevisionId);
 
+      let diskProblem: string | undefined = disk.diskProblem;
+      if (slotRead?.status === "corrupt") {
+        diskProblem = slotRead.reason;
+      } else if (!slotRead && snapshot?.runtimeStatus === "loaded") {
+        diskProblem = `Engine plugin slot file for "${engineId}" is missing on disk`;
+      } else if (slot && !slot.pendingRemove && !diskRevisionId) {
+        diskProblem = `Slot "${engineId}" has neither an active nor a staged revision`;
+      }
+
       let pendingStatus: MarketPluginPendingStatus | null;
       let restartRequired: boolean;
       if (snapshot?.runtimeStatus === "loaded") {
-        if (!slot || slot.pendingRemove || !disk.diskPresent) {
+        if (slot?.pendingRemove) {
           pendingStatus = "pending_remove";
           restartRequired = true;
+        } else if (!slot || !disk.diskPresent || diskProblem) {
+          // Never fold a corrupt slot or missing/corrupt on-disk metadata into normal pending_remove.
+          pendingStatus = null;
+          restartRequired = false;
         } else if (
           slot.next !== null ||
           (slot.active !== null && snapshot.activeRevisionId !== undefined && slot.active !== snapshot.activeRevisionId)
@@ -680,7 +690,7 @@ export class EnginePluginManager {
           restartRequired = false;
         }
       } else {
-        if (!slot || slot.pendingRemove || !disk.diskPresent) {
+        if (!slot || slot.pendingRemove || !disk.diskPresent || diskProblem) {
           pendingStatus = null;
           restartRequired = false;
         } else {
@@ -690,14 +700,15 @@ export class EnginePluginManager {
       }
 
       const displayName = snapshot?.displayName ?? disk.displayName;
+      const isLoaded = snapshot?.runtimeStatus === "loaded";
       plugins.push({
         kind: "execution-engine-adapter",
         engineId,
         ...(displayName ? { displayName } : {}),
         runtimeStatus: snapshot?.runtimeStatus ?? "not_found",
-        ...(snapshot?.loadedMarketId ? { loadedMarketId: snapshot.loadedMarketId } : {}),
-        ...(snapshot?.loadedVersion ? { loadedVersion: snapshot.loadedVersion } : {}),
-        ...(snapshot?.loadedChecksum ? { loadedChecksum: snapshot.loadedChecksum } : {}),
+        ...(isLoaded && snapshot.loadedMarketId ? { loadedMarketId: snapshot.loadedMarketId } : {}),
+        ...(isLoaded && snapshot.loadedVersion ? { loadedVersion: snapshot.loadedVersion } : {}),
+        ...(isLoaded && snapshot.loadedChecksum ? { loadedChecksum: snapshot.loadedChecksum } : {}),
         ...(snapshot?.declaredApiVersion ? { declaredApiVersion: snapshot.declaredApiVersion } : {}),
         expectedApiVersion: HARNESS_PLUGIN_API_VERSION,
         ...(snapshot?.architectures ? { architectures: snapshot.architectures } : {}),
@@ -712,6 +723,7 @@ export class EnginePluginManager {
         ...(disk.diskTitle ? { diskTitle: disk.diskTitle } : {}),
         ...(disk.diskDeclaredApiVersion ? { diskDeclaredApiVersion: disk.diskDeclaredApiVersion } : {}),
         ...(disk.diskArchitectures ? { diskArchitectures: disk.diskArchitectures } : {}),
+        ...(diskProblem ? { diskProblem } : {}),
         restartRequired,
         restartService: "agent-runtime",
       });

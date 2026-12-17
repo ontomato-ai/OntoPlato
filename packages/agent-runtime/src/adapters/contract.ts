@@ -10,12 +10,13 @@ import type { RuntimeAgentEvent, RuntimeToolResult, RuntimeUsageUpdate } from "@
 import type { RuntimeRunDetail } from "@ontomato/contracts/agent-runtime-details";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { CodeLimits } from "@ontomato/contracts/agent-runtime-code";
+import { EXECUTION_ENGINE_ADAPTER_API_VERSION } from "@ontomato/contracts/execution-engine-plugins";
 
 /**
- * Single source of truth for the external execution engine plugin SPI version.
- * Increment whenever a breaking change is made to the HarnessPlugin or factory contract surface.
+ * External execution engine plugin SPI version, sourced from `@ontomato/contracts/execution-engine-plugins`.
+ * Increment in contracts whenever a breaking change is made to the HarnessPlugin or factory contract surface.
  */
-export const HARNESS_PLUGIN_API_VERSION = 1 as const;
+export const HARNESS_PLUGIN_API_VERSION = EXECUTION_ENGINE_ADAPTER_API_VERSION;
 
 /**
  * The one interface between the runtime and an execution engine: the layer that runs the model-and-tool loop and

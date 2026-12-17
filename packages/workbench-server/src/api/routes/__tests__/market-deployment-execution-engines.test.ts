@@ -22,6 +22,10 @@ import { createDeploymentMarketRouter } from "../market-deployment";
 import { overrideContentPaths } from "../../../content/layout";
 import { HttpError } from "../../../utils/errors";
 import { diskPluginInstanceId } from "../../../services/market/disk-plugin-id";
+import {
+  DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS,
+  setExecutionEngineRuntimeTimeoutMsForTest,
+} from "../../../services/market/execution-engine-owner";
 import { createMarketPackage, readMarketPackage } from "../../../services/market/manifest";
 
 const mocks = vi.hoisted(() => ({
@@ -77,6 +81,7 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
   });
 
   afterEach(async () => {
+    setExecutionEngineRuntimeTimeoutMsForTest(DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS);
     vi.unstubAllEnvs();
     if (wbServer) {
       await new Promise<void>(resolve => wbServer!.close(() => resolve()));
@@ -120,8 +125,12 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
     }];
     let agentUsage: Array<{ domainId: string; domainName: string; agentId: string; agentName: string }> = [];
     let runtimeOnline = true;
+    let runtimeHung = false;
     let enginePlugins: Array<Record<string, unknown>> = [];
     const seenOperations: string[] = [];
+    let javaUsageCalls = 0;
+    let runtimeUninstallPreflightCalls = 0;
+    let runtimeUninstallCalls = 0;
 
     const runtimeApp = express();
     runtimeApp.post(RUNTIME_ENGINE_PLUGIN_PATHS.preflight, (req, res) => {
@@ -194,6 +203,7 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
     });
     runtimeApp.use(express.json());
     runtimeApp.get(RUNTIME_ENGINE_PLUGIN_PATHS.runtime, (_req, res) => {
+      if (runtimeHung) return;
       if (!runtimeOnline) { res.status(503).json({ error: { code: "UNAVAILABLE", message: "offline" } }); return; }
       res.json({
         expectedApiVersion: 1,
@@ -203,6 +213,7 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
       });
     });
     runtimeApp.post(RUNTIME_ENGINE_PLUGIN_PATHS.uninstallPreflight, (req, res) => {
+      runtimeUninstallPreflightCalls += 1;
       const { engineId } = req.body as { engineId: string };
       res.json({
         engineId,
@@ -217,6 +228,7 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
       });
     });
     runtimeApp.post(RUNTIME_ENGINE_PLUGIN_PATHS.uninstall, (req, res) => {
+      runtimeUninstallCalls += 1;
       const { engineId, expectedMarketId } = req.body as { engineId: string; expectedMarketId?: string };
       expect(expectedMarketId).toBe("example:execution-engine-adapter:spark-agent");
       enginePlugins = [{
@@ -264,13 +276,34 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
         return found;
       }
       if (endpoint === "/internal/product-storage/market-installations/execution-engine-usage") {
+        javaUsageCalls += 1;
         return { engineId: "spark-agent", agents: agentUsage };
       }
       if (endpoint === JAVA_IDENTITY_PLUGIN_MARKET_PATHS.runtime) {
         return { expectedApiVersion: 1, plugins: [] };
       }
       if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.runtime) {
-        return { expectedApiVersion: 1, builtInTypes: ["postgresql"], plugins: [] };
+        return {
+          expectedApiVersion: 1,
+          builtInTypes: ["postgresql"],
+          plugins: [{
+            kind: "data-adapter",
+            pluginId: "dm",
+            runtimeStatus: "loaded",
+            expectedApiVersion: 1,
+            pendingStatus: "active",
+            diskPresent: true,
+            diskMarketId: "example:data-adapter:dm",
+            diskVersion: "1.0.0",
+            diskPlatformRange: "^5.0.0",
+            diskSourceLevel: "public",
+            diskChecksum: `sha256:${"c".repeat(64)}`,
+            restartRequired: false,
+          }],
+        };
+      }
+      if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.uninstallPreflight) {
+        return { pluginDir: "dm", providerTypes: ["dm"], issues: [], impacts: [] };
       }
       throw new Error(`Unexpected postStorage call (must never write market_installation): ${endpoint}`);
     });
@@ -326,22 +359,68 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
     });
     expect(staleRes.status).toBe(404);
 
-    // 3. GET /installations merges disk execution engine + dual-service pluginRuntime
+    // 3. GET /installations merges disk execution engine + Java plugin without fabricating acquisition
     const inv = marketInventorySchema.parse(await (await fetch(`${base}/api/market/deployment/installations`)).json());
-    expect(inv.installations?.map(item => item.id)).toEqual(["example:execution-engine-adapter:spark-agent"]);
+    expect(inv.installations?.map(item => item.id)).toEqual([
+      "example:data-adapter:dm",
+      "example:execution-engine-adapter:spark-agent",
+    ]);
+    for (const item of inv.installations ?? []) {
+      expect(item.acquisition).toBeUndefined();
+    }
     expect(inv.pluginRuntime).toMatchObject({
       readable: true,
       executionEngineReadable: true,
       runtimeArchitecture: "amd64",
     });
-    expect(inv.pluginRuntime?.plugins).toEqual([expect.objectContaining({
+    expect(inv.pluginRuntime?.plugins).toEqual(expect.arrayContaining([expect.objectContaining({
       kind: "execution-engine-adapter",
       pluginId: "spark-agent",
       instanceId: expectedInstanceId,
       pendingStatus: "pending_enable",
       diskArchitectures: ["amd64"],
       restartService: "agent-runtime",
+    })]));
+
+    // 3b. When the entire Java backend is unreachable (503) after superadmin auth, healthy agent-runtime engines are preserved!
+    mocks.postStorage.mockRejectedValueOnce(new HttpError(503, "data-engine restarting", "BACKEND_UNAVAILABLE"));
+    const javaOutageRes = await fetch(`${base}/api/market/deployment/installations`);
+    expect(javaOutageRes.status).toBe(200);
+    const javaOutageInv = marketInventorySchema.parse(await javaOutageRes.json());
+    expect(javaOutageInv.canRead).toBe(true);
+    expect(javaOutageInv.canChange).toBe(false);
+    expect(javaOutageInv.installations?.map(item => item.id)).toEqual(["example:execution-engine-adapter:spark-agent"]);
+    expect(javaOutageInv.pluginRuntime).toMatchObject({
+      readable: false,
+      executionEngineReadable: true,
+      runtimeArchitecture: "amd64",
+    });
+    expect(javaOutageInv.pluginRuntime?.error).toBeTruthy();
+    expect(javaOutageInv.pluginRuntime?.plugins).toEqual([expect.objectContaining({
+      kind: "execution-engine-adapter",
+      pluginId: "spark-agent",
     })]);
+
+    // 3c. When agent-runtime hangs, Java plugin operations resolve immediately without waiting on agent-runtime,
+    // and deployment inventory returns Java plugins cleanly after the read timeout.
+    runtimeHung = true;
+    const dmInstanceId = diskPluginInstanceId("data-adapter", "dm", "example:data-adapter:dm");
+    const javaOpStart = Date.now();
+    const javaPreflightRes = await fetch(`${base}/api/market/deployment/installations/${dmInstanceId}/uninstall-preflight`, {
+      method: "POST",
+    });
+    expect(javaPreflightRes.status).toBe(200);
+    expect(Date.now() - javaOpStart).toBeLessThan(1000);
+
+    setExecutionEngineRuntimeTimeoutMsForTest(50);
+    const hungInvStart = Date.now();
+    const hungInv = marketInventorySchema.parse(await (await fetch(`${base}/api/market/deployment/installations`)).json());
+    expect(Date.now() - hungInvStart).toBeLessThan(2000);
+    expect(hungInv.pluginRuntime?.readable).toBe(true);
+    expect(hungInv.pluginRuntime?.executionEngineReadable).toBe(false);
+    expect(hungInv.installations?.map(item => item.id)).toEqual(["example:data-adapter:dm"]);
+    runtimeHung = false;
+    setExecutionEngineRuntimeTimeoutMsForTest(DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS);
 
     // 4. Upgrade v1 -> v2 via multipart apply
     const upgradeForm = new FormData();
@@ -355,31 +434,43 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
     expect(upgradeRes.status).toBe(200);
     expect(seenOperations).toEqual(["preflight:install", "stage:install", "preflight:upgrade", "stage:upgrade"]);
 
-    // 5. Uninstall blocked when an agent uses the engine
+    // 5. Uninstall blocked when an agent uses the engine — runs ONLY ONE dual-side preflight round
     agentUsage = [{ domainId: "dom-fin", domainName: "Finance", agentId: "ag-1", agentName: "FinBot" }];
+    javaUsageCalls = 0;
+    runtimeUninstallPreflightCalls = 0;
+    runtimeUninstallCalls = 0;
     const blockedRes = await fetch(`${base}/api/market/deployment/installations/${expectedInstanceId}`, { method: "DELETE" });
     expect(blockedRes.status).toBe(409);
     const blockedBody = await blockedRes.json() as { details: { issues: Array<{ code: string; message: string }> } };
     expect(blockedBody.details.issues[0]!.code).toBe("ENGINE_PLUGIN_AGENT_IN_USE");
     expect(blockedBody.details.issues[0]!.message).toContain("FinBot");
+    expect(javaUsageCalls).toBe(1);
+    expect(runtimeUninstallPreflightCalls).toBe(1);
+    expect(runtimeUninstallCalls).toBe(0);
 
-    // 6. Once agent switches away, uninstall succeeds and runtime report shows pending_remove
+    // 6. Once agent switches away, uninstall succeeds in ONE dual-side preflight round + ONE /uninstall call
     agentUsage = [];
+    javaUsageCalls = 0;
+    runtimeUninstallPreflightCalls = 0;
+    runtimeUninstallCalls = 0;
     const delRes = await fetch(`${base}/api/market/deployment/installations/${expectedInstanceId}`, { method: "DELETE" });
     expect(delRes.status).toBe(200);
+    expect(javaUsageCalls).toBe(1);
+    expect(runtimeUninstallPreflightCalls).toBe(1);
+    expect(runtimeUninstallCalls).toBe(1);
     expect(await delRes.json()).toMatchObject({
       instanceId: expectedInstanceId,
       restartRequired: true,
       guidance: expect.objectContaining({ restartService: "agent-runtime" }),
     });
     const invAfter = marketInventorySchema.parse(await (await fetch(`${base}/api/market/deployment/installations`)).json());
-    expect(invAfter.installations).toEqual([]);
-    expect(invAfter.pluginRuntime?.plugins).toEqual([expect.objectContaining({
+    expect(invAfter.installations?.map(item => item.id)).toEqual(["example:data-adapter:dm"]);
+    expect(invAfter.pluginRuntime?.plugins).toEqual(expect.arrayContaining([expect.objectContaining({
       kind: "execution-engine-adapter",
       pluginId: "spark-agent",
       pendingStatus: "pending_remove",
       restartService: "agent-runtime",
-    })]);
+    })]));
 
     // 7. When agent-runtime goes offline, Java runtime remains readable while executionEngineReadable degrades independently
     runtimeOnline = false;

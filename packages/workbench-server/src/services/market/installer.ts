@@ -157,11 +157,16 @@ export class MarketInstaller {
     }
     const available = packages.map(item => item.manifest);
     const drafts = new Map<MarketPackage, PlannedPackage>();
-    let scopedInstallations: readonly MarketInstallation[] | undefined;
+    const scopedByKind = new Map<MarketKind, readonly MarketInstallation[]>();
     const findSingleInstancePrevious = async (packageFile: MarketPackage): Promise<MarketInstallation | undefined> => {
       if (packageFile === root && previous) return previous;
-      if (packageFile.manifest.kind === "application") return undefined;
-      scopedInstallations ??= (await this.storage.list(actor.credentials))?.installations ?? [];
+      const kind = packageFile.manifest.kind;
+      if (kind === "application") return undefined;
+      let scopedInstallations = scopedByKind.get(kind);
+      if (!scopedInstallations) {
+        scopedInstallations = (await this.storage.list(actor.credentials, { kind }))?.installations ?? [];
+        scopedByKind.set(kind, scopedInstallations);
+      }
       const existing = scopedInstallations.find(item => item.id === packageFile.manifest.id);
       if (existing && existing.version === packageFile.manifest.version
           && existing.checksum !== packageFile.manifest.checksum) {

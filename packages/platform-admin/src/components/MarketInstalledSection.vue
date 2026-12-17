@@ -103,8 +103,17 @@ function usesDiskPluginMetadata(fact: MarketPluginRuntimeFact): boolean {
   return fact.runtimeStatus === "not_found" && !fact.loadedVersion && !fact.loadedChecksum;
 }
 
-function acquisitionLabel(acquisition: string): string {
+function acquisitionLabel(acquisition: string | undefined): string {
+  if (!acquisition) return "—";
   return acquisition === "source" ? t("superAdmin.market.acquisitionCatalog") : t("superAdmin.market.acquisitionFile");
+}
+
+function showLoadedExecutionFacts(fact: MarketPluginRuntimeFact): boolean {
+  return !(fact.kind === "execution-engine-adapter" && fact.runtimeStatus !== "loaded");
+}
+
+function showDiskPackageMetadata(fact: MarketPluginRuntimeFact): boolean {
+  return fact.pendingStatus !== "active" || (fact.runtimeStatus === "failed" && !fact.loadedVersion);
 }
 
 function runtimeStatusLabel(status: MarketPluginRuntimeStatus): string {
@@ -229,7 +238,10 @@ function localeList(values: readonly string[]): string {
         <template #default="{ row }">{{ sourceLabel(row.installation.sourceLevel, t) }}</template>
       </el-table-column>
       <el-table-column :label="t('superAdmin.market.acquisition')" width="110">
-        <template #default="{ row }">{{ acquisitionLabel(row.installation.acquisition) }}</template>
+        <template #default="{ row }">
+          <span v-if="!row.installation.acquisition" class="cell-placeholder" data-test="acquisition-placeholder">—</span>
+          <template v-else>{{ acquisitionLabel(row.installation.acquisition) }}</template>
+        </template>
       </el-table-column>
       <el-table-column :label="t('superAdmin.market.scope')" width="110">
         <template #default>
@@ -246,7 +258,7 @@ function localeList(values: readonly string[]): string {
               <el-tag size="small" :type="runtimeStatusTagType(row.runtimeFact.runtimeStatus)" effect="plain">
                 {{ runtimeStatusLabel(row.runtimeFact.runtimeStatus) }}
               </el-tag>
-              <span v-if="row.runtimeFact.loadedVersion" class="mono-value">{{ row.runtimeFact.loadedVersion }}</span>
+              <span v-if="showLoadedExecutionFacts(row.runtimeFact) && row.runtimeFact.loadedVersion" class="mono-value">{{ row.runtimeFact.loadedVersion }}</span>
               <span v-else class="cell-placeholder">—</span>
             </div>
             <div
@@ -257,11 +269,11 @@ function localeList(values: readonly string[]): string {
               {{ row.runtimeFact.failureReason }}
             </div>
             <div class="runtime-meta">
-              <span v-if="row.runtimeFact.loadedMarketId" class="mono-value">
+              <span v-if="showLoadedExecutionFacts(row.runtimeFact) && row.runtimeFact.loadedMarketId" class="mono-value">
                 {{ t('superAdmin.market.runtimeLoadedMarketId', { id: row.runtimeFact.loadedMarketId }) }}
               </span>
               <span v-if="row.runtimeFact.jarName && !usesDiskPluginMetadata(row.runtimeFact)">{{ t('superAdmin.market.runtimeJar', { name: row.runtimeFact.jarName }) }}</span>
-              <span v-if="row.runtimeFact.loadedChecksum" class="mono-value">{{ t('superAdmin.market.runtimeChecksum', { checksum: row.runtimeFact.loadedChecksum }) }}</span>
+              <span v-if="showLoadedExecutionFacts(row.runtimeFact) && row.runtimeFact.loadedChecksum" class="mono-value">{{ t('superAdmin.market.runtimeChecksum', { checksum: row.runtimeFact.loadedChecksum }) }}</span>
               <span v-if="(row.runtimeFact.declaredApiVersion || row.runtimeFact.expectedApiVersion) && !usesDiskPluginMetadata(row.runtimeFact)">
                 {{ t('superAdmin.market.runtimeApi', {
                   declared: row.runtimeFact.declaredApiVersion || '—',
@@ -306,12 +318,15 @@ function localeList(values: readonly string[]): string {
             <span v-if="row.runtimeFact.diskMarketId" class="mono-value">
               {{ t('superAdmin.market.pendingDiskMarketId', { id: row.runtimeFact.diskMarketId }) }}
             </span>
-            <span v-if="row.runtimeFact.pendingStatus !== 'active' && row.runtimeFact.diskVersion" class="cell-subtitle">
+            <span v-if="showDiskPackageMetadata(row.runtimeFact) && row.runtimeFact.diskVersion" class="cell-subtitle">
               {{ t('superAdmin.market.pendingDiskVersion', { version: row.runtimeFact.diskVersion }) }}
             </span>
-            <span v-if="row.runtimeFact.pendingStatus !== 'active' && row.runtimeFact.diskChecksum" class="mono-value">
+            <span v-if="showDiskPackageMetadata(row.runtimeFact) && row.runtimeFact.diskChecksum" class="mono-value">
               {{ t('superAdmin.market.pendingDiskChecksum', { checksum: row.runtimeFact.diskChecksum }) }}
             </span>
+            <div v-if="row.runtimeFact.diskProblem" class="runtime-failure" data-test="disk-problem">
+              {{ row.runtimeFact.diskProblem }}
+            </div>
             <span v-if="row.runtimeFact.pendingStatus !== 'active' && usesDiskPluginMetadata(row.runtimeFact) && row.runtimeFact.jarName">
               {{ t('superAdmin.market.runtimeJar', { name: row.runtimeFact.jarName }) }}
             </span>

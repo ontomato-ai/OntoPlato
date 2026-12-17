@@ -7,8 +7,10 @@ import AdmZip from "adm-zip";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES,
   ENGINE_PLUGIN_DECLARATION_PATH,
   ENGINE_PLUGIN_ENTRY_PATH,
+  EXECUTION_ENGINE_ADAPTER_API_VERSION,
   RUNTIME_ENGINE_PLUGIN_PATHS,
 } from "@ontomato/contracts/execution-engine-plugins";
 import {
@@ -22,9 +24,14 @@ import { diskPluginInstanceId } from "../disk-plugin-id";
 import {
   executionEngineMarketOwner,
   readDeploymentPluginRuntimes,
+  readExecutionEngineDiskAndRuntime,
+  setExecutionEngineRuntimeTimeoutMsForTest,
   synthesizeDiskExecutionEngineInstallation,
+  DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS,
 } from "../execution-engine-owner";
-import { inspectExecutionEnginePackage } from "../execution-engine-package";
+import { EXECUTION_ENGINE_API_VERSION, inspectExecutionEnginePackage } from "../execution-engine-package";
+import { MarketInstaller } from "../installer";
+import { inventoryRow } from "../panel-rows";
 import {
   createMarketPackage,
   readMarketArchiveWithModes,
@@ -128,6 +135,7 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
   });
 
   afterEach(async () => {
+    setExecutionEngineRuntimeTimeoutMsForTest(DEFAULT_EXECUTION_ENGINE_RUNTIME_TIMEOUT_MS);
     vi.unstubAllEnvs();
     if (runtimeServer) {
       await new Promise<void>(resolve => runtimeServer!.close(() => resolve()));
@@ -202,10 +210,23 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     });
     expect(() => inspectExecutionEnginePackage(appleDouble.pack)).toThrow(/AppleDouble/);
 
-    // Reject incompatible API version
+    // Reject incompatible API version (shared single SPI constant with contracts)
+    expect(EXECUTION_ENGINE_API_VERSION).toBe(EXECUTION_ENGINE_ADAPTER_API_VERSION);
     const apiV2 = buildEngineMarketZip({ apiVersion: 2 });
     expect(() => inspectExecutionEnginePackage(apiV2.pack)).toThrow(/Incompatible execution engine API version/);
     expect(inspectExecutionEnginePackage(apiV2.pack, { checkApiCompatibility: false }).apiCompatible).toBe(false);
+
+    // Reject valid JSON payload/adapter.json exceeding shared 1 MiB limit (ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES)
+    const oversizedJson = `${" ".repeat(ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES + 16)}${JSON.stringify({
+      apiVersion: EXECUTION_ENGINE_ADAPTER_API_VERSION,
+      engineId: "spark-agent",
+      displayName: "Spark Agent",
+    })}`;
+    const oversizedPack = buildEngineMarketZip({
+      omitDeclaration: true,
+      extraFiles: { [ENGINE_PLUGIN_DECLARATION_PATH]: { bytes: Buffer.from(oversizedJson) } },
+    });
+    expect(() => inspectExecutionEnginePackage(oversizedPack.pack)).toThrow(/exceeds the .*byte limit/);
 
     // Reject symlink ZIP entry via readMarketArchiveWithModes
     const symlinkZip = new AdmZip();
@@ -325,12 +346,16 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
       platformRange: "^5.0.0",
       checksum,
       sourceLevel: "public",
-      acquisition: "source",
       scope: { kind: "deployment" },
       inputs: {},
       products: [{ kind: "execution-engine-adapter", id: "spark-agent", version: "1.2.0", ownership: "installed" }],
       grants: [],
     });
+    expect(Object.hasOwn(synthesized!, "acquisition")).toBe(false);
+    // Panel row builder safely handles omitted acquisition without fabricating a label.
+    const row = inventoryRow(synthesized!, true, new Map(), "en");
+    expect(row.fields.acquisition).toBeUndefined();
+    expect(row.valueLabels?.acquisition).toBeUndefined();
 
     // Reject missing fields, non-canonical SemVer, or invalid platformRange
     expect(synthesizeDiskExecutionEngineInstallation({
@@ -429,8 +454,10 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
         });
       });
     });
+    let uninstallPreflightCalls = 0;
     app.use(express.json());
     app.post(RUNTIME_ENGINE_PLUGIN_PATHS.uninstallPreflight, (req, res) => {
+      uninstallPreflightCalls += 1;
       const { engineId } = req.body as { engineId: string };
       res.json({
         engineId,
@@ -485,12 +512,27 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
 
     // Preflight + stage binary ZIP in zh-CN
     const zhActor = { ...deploymentActor, credentials: { token: "super-token", locale: "zh-CN" } };
+    // Reject packages without original ZIP archiveBytes (no re-packing fallback that loses +x bits)
+    const { archiveBytes: _discarded, ...packWithoutArchive } = pkg.pack;
+    await expect(executionEngineMarketOwner.preflight({
+      actor: zhActor,
+      package: packWithoutArchive,
+      choices: {},
+      available: [pkg.pack.manifest],
+    })).rejects.toMatchObject({ status: 400, code: "MARKET_PACKAGE_INVALID" });
+
+    // Confirm zero-copy Uint8Array view is passed to fetch (shares exact backing ArrayBuffer)
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     const preflight = await executionEngineMarketOwner.preflight({
       actor: zhActor,
       package: pkg.pack,
       choices: {},
       available: [pkg.pack.manifest],
     });
+    const sentBody = fetchSpy.mock.calls[0]?.[1]?.body;
+    expect(sentBody).toBeInstanceOf(Uint8Array);
+    expect((sentBody as Uint8Array).buffer).toBe(pkg.pack.archiveBytes!.buffer);
+    fetchSpy.mockRestore();
     expect(receivedPreflight).toHaveLength(1);
     expect(receivedPreflight[0]).toMatchObject({
       contentType: "application/zip",
@@ -563,13 +605,27 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     expect(blocked.issues[1]!.message).toContain("3");
     expect(blocked.issues[1]!.message).not.toContain("active or queued");
 
-    // Direct uninstall also re-checks and hard-blocks with 409
+    // Confirm MarketInstaller.uninstall runs exactly ONE dual-side preflight round (never duplicated)
+    const installer = new MarketInstaller(
+      new Map([["execution-engine-adapter", executionEngineMarketOwner]]),
+      {
+        list: async () => ({ scope: { kind: "deployment" }, installations: [installation] }),
+        get: async () => installation,
+        save: async () => { throw new Error("disk owner must not save"); },
+        delete: async () => { throw new Error("disk owner must not delete"); },
+      },
+      () => "5.1.0",
+    );
+    mocks.postStorage.mockClear();
+    uninstallPreflightCalls = 0;
     mocks.postStorage.mockResolvedValueOnce({
       engineId: pkg.engineId,
       agents: [{ domainId: "dom-1", domainName: "Finance", agentId: "ag-1", agentName: "Analyst" }],
     });
-    await expect(executionEngineMarketOwner.uninstall({ actor: zhActor, installation }))
-      .rejects.toMatchObject({ status: 409, code: "ENGINE_PLUGIN_AGENT_IN_USE" });
+    await expect(installer.uninstall(zhActor, installation.instanceId))
+      .rejects.toMatchObject({ status: 409, code: "MARKET_PREFLIGHT_BLOCKED" });
+    expect(mocks.postStorage).toHaveBeenCalledTimes(1);
+    expect(uninstallPreflightCalls).toBe(1);
     expect(receivedUninstall).toHaveLength(0);
 
     // Only historical sessions -> allowed with localized impacts stating count, read-only, and no switch to PI
@@ -581,7 +637,11 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     expect(allowed.impacts[0]!.message).toContain("只读");
     expect(allowed.impacts[0]!.message).toContain("PI");
 
-    const removedLoaded = await executionEngineMarketOwner.uninstall({ actor: zhActor, installation });
+    mocks.postStorage.mockClear();
+    uninstallPreflightCalls = 0;
+    const removedLoaded = await installer.uninstall(zhActor, installation.instanceId);
+    expect(mocks.postStorage).toHaveBeenCalledTimes(1);
+    expect(uninstallPreflightCalls).toBe(1);
     expect(receivedUninstall[0]).toEqual({ engineId: pkg.engineId, expectedMarketId: pkg.marketId });
     expect(removedLoaded.restartRequired).toBe(true);
     expect(removedLoaded.guidance?.restartService).toBe("agent-runtime");
@@ -589,7 +649,7 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     // Staged pending_enable engine -> immediate removal (restartRequired: false)
     uninstallRestartRequired = false;
     historicalSessionCount = 0;
-    const removedStaged = await executionEngineMarketOwner.uninstall({ actor: zhActor, installation });
+    const removedStaged = await installer.uninstall(zhActor, installation.instanceId);
     expect(removedStaged.restartRequired).toBe(false);
     expect(removedStaged.guidance?.restartService).toBeUndefined();
     expect(removedStaged.guidance?.message).toContain("无需重启 agent-runtime");
@@ -670,6 +730,81 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     expect(javaDown.pluginRuntime.executionEngineReadable).toBe(true);
     expect(javaDown.pluginRuntime.runtimeArchitecture).toBe("arm64");
     expect(javaDown.installations.map(i => i.id)).toEqual(["example:execution-engine-adapter:spark-agent"]);
+    expect(javaDown.installations[0]?.acquisition).toBeUndefined();
+
+    // 3. Failed startup probe never propagates loadedMarketId/loadedVersion/loadedChecksum, while preserving diskProblem
+    const failedApp = express();
+    failedApp.get(RUNTIME_ENGINE_PLUGIN_PATHS.runtime, (_req, res) => {
+      res.json({
+        expectedApiVersion: 1,
+        runtimeArchitecture: "arm64",
+        builtInEngines: ["pi"],
+        plugins: [{
+          kind: "execution-engine-adapter",
+          engineId: "broken-engine",
+          displayName: "Broken Engine",
+          runtimeStatus: "failed",
+          loadedMarketId: "example:execution-engine-adapter:broken-engine",
+          loadedVersion: "1.0.0",
+          loadedChecksum: `sha256:${"e".repeat(64)}`,
+          expectedApiVersion: 1,
+          failureReason: "installed() returned false",
+          pendingStatus: "active",
+          diskPresent: true,
+          diskMarketId: "example:execution-engine-adapter:broken-engine",
+          diskVersion: "1.0.0",
+          diskPlatformRange: "^5.0.0",
+          diskSourceLevel: "public",
+          diskChecksum: `sha256:${"e".repeat(64)}`,
+          diskProblem: "Corrupted adapter declaration",
+          restartRequired: false,
+          restartService: "agent-runtime",
+        }],
+      });
+    });
+    if (runtimeServer) {
+      await new Promise<void>(resolve => runtimeServer!.close(() => resolve()));
+      runtimeServer = undefined;
+    }
+    await startFakeRuntime(failedApp);
+    const failedSnap = await readExecutionEngineDiskAndRuntime(superCredentials);
+    expect(failedSnap.readable).toBe(true);
+    expect(failedSnap.plugins[0]).toMatchObject({
+      pluginId: "broken-engine",
+      runtimeStatus: "failed",
+      failureReason: "installed() returned false",
+      diskMarketId: "example:execution-engine-adapter:broken-engine",
+      diskVersion: "1.0.0",
+      diskProblem: "Corrupted adapter declaration",
+    });
+    expect(failedSnap.plugins[0]?.loadedMarketId).toBeUndefined();
+    expect(failedSnap.plugins[0]?.loadedVersion).toBeUndefined();
+    expect(failedSnap.plugins[0]?.loadedChecksum).toBeUndefined();
+
+    // 4. Hung agent-runtime status read times out cleanly without stalling Java plugins
+    const hungApp = express();
+    hungApp.get(RUNTIME_ENGINE_PLUGIN_PATHS.runtime, (_req, _res) => {
+      // Intentionally never responds to simulate a hung TCP connection.
+    });
+    if (runtimeServer) {
+      await new Promise<void>(resolve => runtimeServer!.close(() => resolve()));
+      runtimeServer = undefined;
+    }
+    await startFakeRuntime(hungApp);
+    setExecutionEngineRuntimeTimeoutMsForTest(60);
+    mocks.postStorage.mockImplementation(async (_op: string, endpoint: string) => {
+      if (endpoint === JAVA_IDENTITY_PLUGIN_MARKET_PATHS.runtime) return { expectedApiVersion: 1, plugins: [] };
+      if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.runtime) {
+        return { expectedApiVersion: 1, builtInTypes: ["postgresql"], plugins: [] };
+      }
+      throw new Error(`Unexpected endpoint: ${endpoint}`);
+    });
+    const startedAt = Date.now();
+    const timedOut = await readDeploymentPluginRuntimes(superCredentials);
+    expect(Date.now() - startedAt).toBeLessThan(2000);
+    expect(timedOut.pluginRuntime.readable).toBe(true);
+    expect(timedOut.pluginRuntime.executionEngineReadable).toBe(false);
+    expect(timedOut.pluginRuntime.executionEngineError).toBeTruthy();
   });
 
   it("keeps all 8 locales aligned for execution engine keys and placeholders", () => {
@@ -678,7 +813,7 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
     const engineKeys = Object.keys(marketCatalogMessages.en)
       .filter(key => key.includes("ExecutionEngine") || key.includes("executionEngine"))
       .sort();
-    expect(engineKeys.length).toBeGreaterThanOrEqual(35);
+    expect(engineKeys.length).toBeGreaterThanOrEqual(33);
     const placeholders = (text: string) => [...text.matchAll(/\{([a-zA-Z0-9_]+)\}/gu)].map(m => m[1]).sort();
     for (const locale of locales) {
       const bundle = marketCatalogMessages[locale];

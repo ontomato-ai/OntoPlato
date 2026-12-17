@@ -1,14 +1,16 @@
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
 import {
+  ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES,
   ENGINE_PLUGIN_DECLARATION_PATH,
   ENGINE_PLUGIN_ENTRY_PATH,
+  EXECUTION_ENGINE_ADAPTER_API_VERSION,
   executionEngineAdapterDeclarationSchema,
 } from "@ontomato/contracts/execution-engine-plugins";
 import type { MarketArchitecture } from "@ontomato/contracts/market";
 import { MarketPackageError, type MarketPackage } from "./manifest";
 
-/** Mirrors `HARNESS_PLUGIN_API_VERSION` in `@ontomato/agent-runtime` for offline static validation. */
-export const EXECUTION_ENGINE_API_VERSION = 1;
+/** Shared execution engine plugin SPI version sourced from `@ontomato/contracts/execution-engine-plugins`. */
+export const EXECUTION_ENGINE_API_VERSION = EXECUTION_ENGINE_ADAPTER_API_VERSION;
 
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -65,6 +67,11 @@ export function inspectExecutionEnginePackage(
   const declarationBytes = files.get(ENGINE_PLUGIN_DECLARATION_PATH);
   if (!declarationBytes) {
     throw new MarketPackageError(`Missing required ${ENGINE_PLUGIN_DECLARATION_PATH} in execution engine package`);
+  }
+  if (declarationBytes.byteLength > ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES) {
+    throw new MarketPackageError(
+      `${ENGINE_PLUGIN_DECLARATION_PATH} exceeds the ${ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES}-byte limit`,
+    );
   }
   if (!files.has(ENGINE_PLUGIN_ENTRY_PATH)) {
     throw new MarketPackageError(`Missing required ${ENGINE_PLUGIN_ENTRY_PATH} in execution engine package`);

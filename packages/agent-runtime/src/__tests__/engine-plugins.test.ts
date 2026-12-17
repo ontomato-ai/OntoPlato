@@ -8,6 +8,7 @@ import path from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES,
   ENGINE_PLUGIN_DECLARATION_PATH,
   ENGINE_PLUGIN_ENTRY_PATH,
   ENGINE_PLUGIN_SANDBOX_DIR,
@@ -727,6 +728,26 @@ describe("slim execution engine plugins", () => {
       runtimeStatus: "failed",
       failureReason: "boom at startup",
     });
+    // Failed startup probes must never report loadedMarketId/loadedVersion/loadedChecksum.
+    for (const failedId of ["broken-engine", "absent-bin", "string-false", "num-truthy"]) {
+      const snap = discovered.startupSnapshots.get(failedId);
+      expect(snap?.loadedMarketId).toBeUndefined();
+      expect(snap?.loadedVersion).toBeUndefined();
+      expect(snap?.loadedChecksum).toBeUndefined();
+    }
+    const failedManager = new EnginePluginManager(root, fakeStore, discovered.registry, discovered.startupSnapshots, "arm64");
+    const failedReport = await failedManager.runtimeReport();
+    const brokenRow = failedReport.plugins.find((item) => item.engineId === "broken-engine");
+    expect(brokenRow).toMatchObject({
+      runtimeStatus: "failed",
+      failureReason: "boom at startup",
+      diskMarketId: throwing.marketId,
+      diskVersion: "1.0.0",
+      diskChecksum: throwing.checksum,
+    });
+    expect(brokenRow?.loadedMarketId).toBeUndefined();
+    expect(brokenRow?.loadedVersion).toBeUndefined();
+    expect(brokenRow?.loadedChecksum).toBeUndefined();
     expect(discovered.startupSnapshots.get("absent-bin")).toMatchObject({
       runtimeStatus: "failed",
       failureReason: expect.stringContaining("installed() check must return boolean true"),
@@ -988,5 +1009,71 @@ describe("slim execution engine plugins", () => {
     const uninstalled = await loadedManager.uninstall({ engineId: "kimi-cli", expectedMarketId: pkg.marketId });
     expect(uninstalled.pendingStatus).toBe("pending_remove");
     expect(uninstalled.restartRequired).toBe(true);
+  });
+
+  it("reports diskProblem instead of folding corrupt runtime slots or manifests into pending_remove", async () => {
+    const root = await makeTempDir();
+    const fakeStore = { engineUsage: vi.fn(async () => ({ blockingRunCount: 0, historicalSessionCount: 0 })) } as unknown as RuntimeStore;
+    const builtIns = [stubBuiltIn("pi", "PI", true)];
+    const initialRegistry = new HarnessRegistry(builtIns, builtIns);
+    const stageManager = new EnginePluginManager(root, fakeStore, initialRegistry, new Map(), "arm64");
+
+    const pkg = buildEnginePluginZip({ engineId: "kimi-cli", version: "1.0.0" });
+    const zipPath = path.join(root, "kimi.zip");
+    await writeFile(zipPath, pkg.zip);
+    const staged = await stageManager.stage(zipPath, { operation: "install" });
+    const rev = staged.slot.next!;
+
+    const booted = await discoverHarnessesWithPlugins({ plugins: builtIns, root, arch: "arm64" });
+    expect(booted.registry.ids()).toEqual(["pi", "kimi-cli"]);
+    const loadedManager = new EnginePluginManager(root, fakeStore, booted.registry, booted.startupSnapshots, "arm64");
+
+    // 1. Corrupt payload/adapter.json on disk while engine is loaded
+    const adapterJsonPath = path.join(root, "engine-plugins/versions/kimi-cli", rev, ENGINE_PLUGIN_DECLARATION_PATH);
+    const origAdapterJson = await readFile(adapterJsonPath, "utf8");
+    await writeFile(adapterJsonPath, "{broken-json");
+    const corruptAdapterReport = enginePluginRuntimeReportSchema.parse(await loadedManager.runtimeReport());
+    expect(corruptAdapterReport.plugins[0]?.pendingStatus).toBeNull();
+    expect(corruptAdapterReport.plugins[0]?.restartRequired).toBe(false);
+    expect(corruptAdapterReport.plugins[0]?.diskProblem).toContain(ENGINE_PLUGIN_DECLARATION_PATH);
+
+    // 2. Restore adapter.json, delete ontoplato-market.json while engine is loaded
+    await writeFile(adapterJsonPath, origAdapterJson);
+    const manifestPath = path.join(root, "engine-plugins/versions/kimi-cli", rev, MARKET_MANIFEST_NAME);
+    const origManifest = await readFile(manifestPath, "utf8");
+    await rm(manifestPath);
+    const missingManifestReport = enginePluginRuntimeReportSchema.parse(await loadedManager.runtimeReport());
+    expect(missingManifestReport.plugins[0]?.pendingStatus).toBeNull();
+    expect(missingManifestReport.plugins[0]?.diskProblem).toContain(MARKET_MANIFEST_NAME);
+
+    // 3. Restore manifest, corrupt slot JSON while engine is loaded
+    await writeFile(manifestPath, origManifest);
+    const slotPath = path.join(root, "engine-plugins/slots/kimi-cli.json");
+    await writeFile(slotPath, "{not-valid-slot");
+    const corruptSlotReport = enginePluginRuntimeReportSchema.parse(await loadedManager.runtimeReport());
+    expect(corruptSlotReport.plugins[0]?.pendingStatus).toBeNull();
+    expect(corruptSlotReport.plugins[0]?.restartRequired).toBe(false);
+    expect(corruptSlotReport.plugins[0]?.diskProblem).toBeTruthy();
+  });
+
+  it("rejects valid JSON payload/adapter.json larger than ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES", async () => {
+    const work = await makeTempDir();
+    // Valid JSON exceeding 1 MiB using harmless whitespace padding.
+    const baseDecl = JSON.stringify({
+      apiVersion: HARNESS_PLUGIN_API_VERSION,
+      engineId: "oversized-json",
+      displayName: "Oversized JSON",
+    });
+    const oversizedAdapterJson = `${" ".repeat(ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES + 16)}${baseDecl}`;
+    const pkg = buildEnginePluginZip({
+      engineId: "oversized-json",
+      extraFiles: [{ path: ENGINE_PLUGIN_DECLARATION_PATH, content: oversizedAdapterJson }],
+    });
+    const zipPath = path.join(work, "oversized-adapter.zip");
+    await writeFile(zipPath, pkg.zip);
+    await expect(inspectEnginePluginZip(zipPath)).rejects.toMatchObject({
+      status: 400,
+      code: "INVALID_ENGINE_PLUGIN_PACKAGE",
+    });
   });
 });

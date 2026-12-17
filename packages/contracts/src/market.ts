@@ -363,6 +363,7 @@ export const marketPluginRuntimeFactSchema = z.object({
   diskDeclaredApiVersions: z.array(name).optional(),
   diskMissingApiVersionHeader: z.boolean().optional(),
   diskArchitectures: z.array(marketArchitectureSchema).optional(),
+  diskProblem: name.optional(),
   restartRequired: z.boolean(),
   restartService: marketPluginRestartServiceSchema.optional(),
   architectures: z.array(marketArchitectureSchema).optional(),
@@ -418,7 +419,7 @@ export const marketInstallationSchema = marketFactsSchema.extend({
   platformRange: name,
   checksum: name,
   sourceLevel: marketSourceLevelSchema,
-  acquisition: marketAcquisitionSchema,
+  acquisition: marketAcquisitionSchema.optional(),
   scope: marketScopeSchema,
   inputs: z.record(z.string(), marketInputTargetSchema.extend({
     inputType: name.optional(),

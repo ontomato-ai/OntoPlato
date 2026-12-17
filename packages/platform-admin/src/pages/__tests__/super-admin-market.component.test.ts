@@ -1326,4 +1326,63 @@ describe("super admin deployment market", () => {
     expect(document.body.textContent).toContain("Removed immediately with no agent-runtime restart required");
   });
 
+  it("renders placeholder acquisition for disk-synthesized plugins and omits loaded version on failed execution engine rows", async () => {
+    const failedEngineInstanceId = "00000000-4000-8000-8000-000000000008";
+    const { acquisition: _omitted, ...diskEngineBase } = installation;
+    const diskEngineInstallation = {
+      ...diskEngineBase,
+      instanceId: failedEngineInstanceId,
+      id: "example:execution-engine-adapter:broken-engine",
+      title: "Broken Engine",
+      version: "1.4.0",
+      products: [{ kind: "execution-engine-adapter", id: "broken-engine", version: "1.4.0", ownership: "installed" }],
+    };
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [diskEngineInstallation],
+        [{
+          kind: "execution-engine-adapter",
+          pluginId: "broken-engine",
+          displayName: "Broken Engine",
+          instanceId: failedEngineInstanceId,
+          runtimeStatus: "failed",
+          failureReason: "installed() check must return boolean true",
+          expectedApiVersion: 1,
+          pendingStatus: "active",
+          diskPresent: true,
+          diskMarketId: "example:execution-engine-adapter:broken-engine",
+          diskVersion: "1.4.0",
+          diskChecksum: "sha256:disk-attempt",
+          diskProblem: "Corrupted adapter declaration",
+          restartRequired: false,
+          restartService: "agent-runtime",
+        }],
+        { executionEngineReadable: true },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    // Omitted acquisition renders placeholder `—` instead of fabricating "Catalog"
+    const placeholder = document.querySelector('[data-test="acquisition-placeholder"]');
+    expect(placeholder?.textContent).toBe("—");
+    const table = document.querySelector(".market-installations-table");
+    expect(table!.textContent).not.toContain(t("superAdmin.market.acquisitionCatalog"));
+
+    // Failed execution engine runtime cell shows Failed + failureReason and NO loaded version/checksum
+    const runtimeCell = document.querySelector(`[data-test="runtime-fact-${failedEngineInstanceId}"]`);
+    const pendingCell = document.querySelector(`[data-test="pending-fact-${failedEngineInstanceId}"]`);
+    expect(runtimeCell!.textContent).toContain(t("superAdmin.market.runtimeStatusFailed"));
+    expect(runtimeCell!.textContent).toContain("installed() check must return boolean true");
+    expect(runtimeCell!.textContent).not.toContain("1.4.0");
+    expect(runtimeCell!.textContent).not.toContain("sha256:disk-attempt");
+
+    // Attempted version/checksum and diskProblem are displayed in the disk/pending column
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskMarketId", { id: "example:execution-engine-adapter:broken-engine" }));
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskVersion", { version: "1.4.0" }));
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskChecksum", { checksum: "sha256:disk-attempt" }));
+    expect(pendingCell!.querySelector('[data-test="disk-problem"]')?.textContent).toContain("Corrupted adapter declaration");
+  });
+
 });

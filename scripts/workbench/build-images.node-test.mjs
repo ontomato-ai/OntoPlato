@@ -87,10 +87,12 @@ packages: {}
   const adapterSpi = join(dir, "packages/data-engine-core/src/main/java/io/ontomato/dataengine/dataAdapter");
   mkdirSync(adapterSpi, { recursive: true });
   writeFileSync(join(adapterSpi, "DataAdapterPluginApi.java"), "public final class DataAdapterPluginApi {\n    public static final int VERSION = 1;\n}\n");
+  const engineContracts = join(dir, "packages/contracts/src");
+  mkdirSync(engineContracts, { recursive: true });
+  writeFileSync(join(engineContracts, "execution-engine-plugins.ts"), "export const EXECUTION_ENGINE_ADAPTER_API_VERSION = 1 as const;\n");
   const engineAdapters = join(dir, "packages/agent-runtime/src/adapters");
   mkdirSync(join(engineAdapters, "pi"), { recursive: true });
   mkdirSync(join(engineAdapters, "codex"), { recursive: true });
-  writeFileSync(join(engineAdapters, "contract.ts"), "export const HARNESS_PLUGIN_API_VERSION = 1 as const;\n");
   writeFileSync(join(engineAdapters, "pi/index.ts"), "export default { id: 'pi' };\n");
   writeFileSync(join(engineAdapters, "codex/index.ts"), "export default { id: 'codex' };\n");
   git(["add", "."]);
@@ -308,8 +310,8 @@ test("collectMarketBuiltins gathers application market identities and rejects du
     "public final class DataAdapterPluginApi {\n    public static final int VERSION = 5;\n}\n",
   );
   writeFileSync(
-    join(root, "packages/agent-runtime/src/adapters/contract.ts"),
-    "export const HARNESS_PLUGIN_API_VERSION = 7 as const;\n",
+    join(root, "packages/contracts/src/execution-engine-plugins.ts"),
+    "export const EXECUTION_ENGINE_ADAPTER_API_VERSION = 7 as const;\n",
   );
   assert.deepEqual(collectMarketBuiltins(root).targetPluginSpi, {
     identityApiVersion: 3,
@@ -317,11 +319,11 @@ test("collectMarketBuiltins gathers application market identities and rejects du
     executionEngineApiVersion: 7,
   });
 
-  writeFileSync(join(root, "packages/agent-runtime/src/adapters/contract.ts"), "// missing constant\n");
-  assert.throws(() => collectMarketBuiltins(root), /Unable to extract HARNESS_PLUGIN_API_VERSION/);
+  writeFileSync(join(root, "packages/contracts/src/execution-engine-plugins.ts"), "// missing constant\n");
+  assert.throws(() => collectMarketBuiltins(root), /Unable to extract EXECUTION_ENGINE_ADAPTER_API_VERSION/);
   writeFileSync(
-    join(root, "packages/agent-runtime/src/adapters/contract.ts"),
-    "export const HARNESS_PLUGIN_API_VERSION = 1 as const;\n",
+    join(root, "packages/contracts/src/execution-engine-plugins.ts"),
+    "export const EXECUTION_ENGINE_ADAPTER_API_VERSION = 1 as const;\n",
   );
 
   writeFileSync(join(applications, "duplicate.json"), JSON.stringify({

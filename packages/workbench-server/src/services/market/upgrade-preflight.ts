@@ -244,15 +244,26 @@ export async function runPlatformUpgradePreflight(
   const diskSnapshot = inventory.scope.kind === "deployment"
     ? await (deps.readDiskPlugins ?? readDeploymentPluginRuntimes)(credentials)
     : undefined;
+  const brokenExecutionEngine = inventory.scope.kind === "deployment"
+    ? diskSnapshot?.pluginRuntime.plugins.find(
+      fact => fact.kind === "execution-engine-adapter" && Boolean(fact.diskProblem),
+    )
+    : undefined;
   if (
     inventory.scope.kind === "deployment"
-    && (!diskSnapshot?.pluginRuntime.readable || diskSnapshot.pluginRuntime.executionEngineReadable === false)
+    && (
+      !diskSnapshot?.pluginRuntime.readable
+      || diskSnapshot.pluginRuntime.executionEngineReadable === false
+      || brokenExecutionEngine !== undefined
+    )
   ) {
     throw new HttpError(
       503,
       !diskSnapshot?.pluginRuntime.readable
         ? (diskSnapshot?.pluginRuntime.error ?? marketText(locale, "pluginRuntimeUnavailable"))
-        : (diskSnapshot.pluginRuntime.executionEngineError ?? marketText(locale, "executionEngineRuntimeUnavailable")),
+        : diskSnapshot.pluginRuntime.executionEngineReadable === false
+          ? (diskSnapshot.pluginRuntime.executionEngineError ?? marketText(locale, "executionEngineRuntimeUnavailable"))
+          : `${brokenExecutionEngine!.pluginId}: ${brokenExecutionEngine!.diskProblem!}`,
       "MARKET_PLUGIN_RUNTIME_UNAVAILABLE",
     );
   }
@@ -302,7 +313,9 @@ export async function runPlatformUpgradePreflight(
 
   const conflictingIds = conflictingMarketPackageIds(indexes);
   const targetBuiltinMap = new Map(request.targetBuiltins.builtins.map(entry => [entry.id, entry]));
-  const targetBuiltinExecutionEngines = new Set(request.targetBuiltins.builtinExecutionEngines ?? []);
+  const targetBuiltinExecutionEngines = request.targetBuiltins.builtinExecutionEngines !== undefined
+    ? new Set(request.targetBuiltins.builtinExecutionEngines)
+    : undefined;
 
   const suppliedById = new Map<string, MarketPackage[]>();
   for (const pack of preparedPackages) {
@@ -346,29 +359,19 @@ export async function runPlatformUpgradePreflight(
       continue;
     }
 
+    // 1b. External execution engine adapter colliding with a target built-in engine slot name (not same-ID absorption).
     if (kind === "execution-engine-adapter") {
       const engineId = installedExecutionEngineId(installation);
-      if (engineId && targetBuiltinExecutionEngines.has(engineId)) {
+      if (engineId && targetBuiltinExecutionEngines?.has(engineId)) {
         rows.push({
           ...base,
-          verdict: "builtin_absorbed",
-          reason: marketText(locale, "upgradeReasonExecutionEngineBuiltinAbsorbed", {
+          verdict: "platform_incompatible",
+          reason: marketText(locale, "upgradeReasonExecutionEngineBuiltinConflict", {
             engineId,
             targetVersion: request.targetVersion,
           }),
           candidates: [],
           unconfirmedFacts: [],
-          handoff: {
-            builtinId: engineId,
-            guidance: marketText(locale, "upgradeExecutionEngineBuiltinHandoff", {
-              engineId,
-              targetVersion: request.targetVersion,
-            }),
-            checklist: [
-              marketText(locale, "upgradeChecklistExecutionEngineBuiltinAgents", { engineId }),
-              marketText(locale, "upgradeChecklistExecutionEngineBuiltinRetire", { engineId }),
-            ],
-          },
         });
         continue;
       }
@@ -563,6 +566,20 @@ export async function runPlatformUpgradePreflight(
           reason: marketText(locale, "upgradeReasonExecutionEngineArchUnconfirmed", {
             engineId: engineId ?? installation.id,
             architectures: runtimeFact.diskArchitectures.join(", "),
+            targetVersion: request.targetVersion,
+          }),
+          candidates: [],
+          unconfirmedFacts: ["owner_engine"],
+        });
+        continue;
+      }
+
+      if (targetBuiltinExecutionEngines === undefined) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: marketText(locale, "upgradeReasonExecutionEngineBuiltinsUnconfirmed", {
+            engineId: engineId ?? installation.id,
             targetVersion: request.targetVersion,
           }),
           candidates: [],

@@ -9,7 +9,7 @@ const IDENTITY_API_SOURCE =
   "packages/data-engine-core/src/main/java/io/ontomato/dataengine/identity/spi/IdentityPluginApi.java";
 const ADAPTER_API_SOURCE =
   "packages/data-engine-core/src/main/java/io/ontomato/dataengine/dataAdapter/DataAdapterPluginApi.java";
-const EXECUTION_ENGINE_API_SOURCE = "packages/agent-runtime/src/adapters/contract.ts";
+const EXECUTION_ENGINE_API_SOURCE = "packages/contracts/src/execution-engine-plugins.ts";
 const EXECUTION_ENGINE_ADAPTERS_DIR = "packages/agent-runtime/src/adapters";
 
 function extractPositiveInteger(repoRoot, relativePath, pattern, label) {
@@ -44,8 +44,8 @@ export function collectTargetPluginSpi(repoRoot) {
     executionEngineApiVersion: extractPositiveInteger(
       repoRoot,
       EXECUTION_ENGINE_API_SOURCE,
-      /^\s*export\s+const\s+HARNESS_PLUGIN_API_VERSION\s*=\s*([1-9]\d*)(?:\s+as\s+const)?\s*;/mu,
-      "HARNESS_PLUGIN_API_VERSION",
+      /^\s*export\s+const\s+EXECUTION_ENGINE_ADAPTER_API_VERSION\s*=\s*([1-9]\d*)(?:\s+as\s+const)?\s*;/mu,
+      "EXECUTION_ENGINE_ADAPTER_API_VERSION",
     ),
   };
 }

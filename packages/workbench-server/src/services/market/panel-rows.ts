@@ -148,7 +148,8 @@ export function inventoryRow(installation: MarketInstallation, canChange: boolea
     label: `${title} · ${version}`,
     ...(subtitle && { subtitle }),
     fields: {
-      id, title, version, platformRange, sourceLevel, acquisition,
+      id, title, version, platformRange, sourceLevel,
+      ...(acquisition && { acquisition }),
       scope: scope.kind,
       kind: marketKindOf(id),
       products: products.map(product => formatProductLabel(product, names, locale)),
@@ -160,7 +161,7 @@ export function inventoryRow(installation: MarketInstallation, canChange: boolea
     },
     valueLabels: {
       sourceLevel: marketText(locale, sourceLevel),
-      acquisition: marketText(locale, acquisition),
+      ...(acquisition && { acquisition: marketText(locale, acquisition) }),
       scope: scopeLabel,
     },
   };

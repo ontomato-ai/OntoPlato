@@ -7,6 +7,7 @@ import yauzl, { type Entry as YauzlEntry, type ZipFile } from "yauzl";
 import { z } from "zod";
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
 import {
+  ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES,
   ENGINE_PLUGIN_DECLARATION_PATH,
   ENGINE_PLUGIN_ENTRY_PATH,
   ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
@@ -23,7 +24,6 @@ import {
 } from "@ontomato/contracts/market";
 import { RuntimeError } from "../errors";
 
-const MAX_JSON_ENTRY_BYTES = 1024 * 1024;
 const UNIX_FILE_TYPE_MASK = 0o170000;
 const UNIX_SYMLINK_TYPE = 0o120000;
 const UNIX_DIR_TYPE = 0o040000;
@@ -270,7 +270,7 @@ async function streamEntry(
 }
 
 async function readSmallEntryBuffer(zipfile: ZipFile, scanned: ScannedEntry): Promise<Buffer> {
-  if (scanned.entry.uncompressedSize > MAX_JSON_ENTRY_BYTES) {
+  if (scanned.entry.uncompressedSize > ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES) {
     invalidPackage(`Metadata entry exceeds 1 MiB limit: ${scanned.relativePath}`);
   }
   const chunks: Buffer[] = [];

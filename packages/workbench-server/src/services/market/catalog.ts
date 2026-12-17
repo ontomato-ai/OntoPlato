@@ -249,7 +249,9 @@ export async function browseMarketCatalog(
   items: MarketCatalogItemSummary[];
   diagnostics: string[];
 }> {
-  const access = await marketReaderAccess(credentials);
+  const access = await marketReaderAccess(credentials, {
+    includeDiskPlugins: query.kind && query.kind !== "all" ? query.kind : true,
+  });
   const availability = marketSourcesAvailability(deps.env);
   const requestedSources: MarketSource[] = [];
   if ((query.source === undefined || query.source === "all" || query.source === "public") && availability.publicConfigured) {
@@ -321,7 +323,7 @@ export async function readMarketCatalogEntry(
   ref: { source: MarketSource; id: string; version?: string },
   deps: MarketSourceFetchDeps = {},
 ) {
-  const access = await marketReaderAccess(credentials);
+  const access = await marketReaderAccess(credentials, { includeDiskPlugins: marketKindOf(ref.id) });
   if (marketBuiltinMap().has(ref.id)) {
     throw new HttpError(404, marketText(credentials.locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
   }
@@ -355,7 +357,7 @@ export async function readMarketCatalogVersions(
   ref: { source: MarketSource; id: string },
   deps: MarketSourceFetchDeps = {},
 ) {
-  const access = await marketReaderAccess(credentials);
+  const access = await marketReaderAccess(credentials, { includeDiskPlugins: false });
   if (marketBuiltinMap().has(ref.id)) {
     throw new HttpError(404, marketText(credentials.locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
   }
@@ -496,7 +498,7 @@ export async function computeMarketCatalogPlan(
   request: MarketCatalogPlanRequestBody,
   deps: MarketSourceFetchDeps = {},
 ): Promise<MarketCatalogPlanResult> {
-  await marketReaderAccess(credentials);
+  await marketReaderAccess(credentials, { includeDiskPlugins: false });
   return (await resolvePlanWithIndexes(request, credentials.locale, deps)).plan;
 }
 
@@ -550,7 +552,7 @@ export async function downloadMarketBundle(
   request: MarketCatalogPlanRequestBody,
   deps: MarketSourceFetchDeps = {},
 ): Promise<{ bytes: Buffer; mime: "application/zip"; suggestedName: string }> {
-  await marketReaderAccess(credentials);
+  await marketReaderAccess(credentials, { includeDiskPlugins: false });
   const { plan, indexes } = await resolvePlanWithIndexes(request, credentials.locale, deps);
   enforceBundleFileCount(plan.steps.length, plan.crossScopeSteps, credentials.locale);
   const downloaded = await downloadVerifiedCoordinates(indexes, plan.steps, credentials.locale, deps);
@@ -634,7 +636,7 @@ export async function prepareMarketCatalogPlanForm(
   incoming: RuntimeJsonObject,
   deps: MarketSourceFetchDeps = {},
 ) {
-  const access = await marketReaderAccess(credentials);
+  const access = await marketReaderAccess(credentials, { includeDiskPlugins: false });
   const { locale } = credentials;
   if (marketBuiltinMap().has(ref.id)) {
     throw new HttpError(404, marketText(locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");

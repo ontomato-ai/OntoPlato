@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES,
   ENGINE_PLUGIN_DECLARATION_PATH,
   ENGINE_PLUGIN_ENTRY_PATH,
   ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
   ENGINE_PLUGIN_SANDBOX_DIR,
+  EXECUTION_ENGINE_ADAPTER_API_VERSION,
   RUNTIME_ENGINE_PLUGIN_PATHS,
   enginePluginPreflightResultSchema,
   enginePluginRuntimeReportSchema,
@@ -23,6 +25,7 @@ import {
   MARKET_PACKAGE_BYTE_LIMIT,
   isCanonicalMarketSemver,
   isValidMarketSemverRange,
+  marketInstallationSchema,
   marketPluginRuntimeFactSchema,
   marketSemverRangeSchema,
   marketSemverSchema,
@@ -32,6 +35,8 @@ const SAMPLE_CHECKSUM = `sha256:${"a".repeat(64)}`;
 const SAMPLE_MARKET_ID = "acme:execution-engine-adapter:kimi-cli";
 
 test("exports slim constants and exactly five internal management endpoints", () => {
+  assert.equal(EXECUTION_ENGINE_ADAPTER_API_VERSION, 1);
+  assert.equal(ENGINE_PLUGIN_ADAPTER_JSON_MAX_BYTES, 1024 * 1024);
   assert.equal(ENGINE_PLUGIN_DECLARATION_PATH, "payload/adapter.json");
   assert.equal(ENGINE_PLUGIN_ENTRY_PATH, "payload/index.mjs");
   assert.equal(ENGINE_PLUGIN_SANDBOX_DIR, "/opt/ontoplato-engine");
@@ -246,7 +251,7 @@ test("slot, runtime report, transfer, preflight, stage, and uninstall schemas ro
     null,
   );
 
-  // Verify marketPluginRuntimeFactSchema covers diskArchitectures and displayName for execution engines.
+  // Verify marketPluginRuntimeFactSchema covers diskArchitectures, diskProblem, and displayName for execution engines.
   const fact = marketPluginRuntimeFactSchema.parse({
     kind: "execution-engine-adapter",
     pluginId: "kimi-cli",
@@ -259,10 +264,27 @@ test("slot, runtime report, transfer, preflight, stage, and uninstall schemas ro
     diskChecksum: SAMPLE_CHECKSUM,
     diskDeclaredApiVersion: "1",
     diskArchitectures: ["arm64"],
+    diskProblem: "Corrupted slot metadata",
     architectures: ["amd64", "arm64"],
     runtimeArchitecture: "arm64",
     restartRequired: true,
     restartService: "agent-runtime",
   });
   assert.deepEqual(fact.diskArchitectures, ["arm64"]);
+  assert.equal(fact.diskProblem, "Corrupted slot metadata");
+
+  // Verify marketInstallationSchema allows omitting acquisition for disk-synthesized plugins.
+  const diskInstallation = marketInstallationSchema.parse({
+    instanceId: "00000000-0000-4000-8000-000000000001",
+    id: SAMPLE_MARKET_ID,
+    version: "1.3.0",
+    platformRange: ">=5.0.0 <6.0.0",
+    checksum: SAMPLE_CHECKSUM,
+    sourceLevel: "public",
+    scope: { kind: "deployment" },
+    inputs: {},
+    products: [{ kind: "execution-engine-adapter", id: "kimi-cli", version: "1.3.0", ownership: "installed" }],
+    grants: [],
+  });
+  assert.equal(diskInstallation.acquisition, undefined);
 });
