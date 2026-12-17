@@ -13,7 +13,7 @@ import {
 import { publicReadSignature } from "@ontomato/contracts/platform-read-declarations";
 import type { PlatformReadDeclaration } from "@ontomato/contracts/platform-object-types";
 import type { ProductPanel, ProductProjection } from "@ontomato/contracts/product-panels";
-import { tApp } from "../../i18n";
+import { tApp, tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { BackendUnavailableError } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
@@ -191,13 +191,13 @@ export async function prepareProjectionDataRead(
   const data = projection.data[dataName];
   const ownerRead = directOwnerRead(projection, data);
   if (shared && ownerRead?.shareable !== true)
-    throw new RegisteredDataReadFailure({ status: "forbidden", reason: "The read is unavailable on shared links" });
+    throw new RegisteredDataReadFailure({ status: "forbidden", reason: tForLocale(viewer.locale, "share.readUnavailable") });
   if (!ownerRead) {
     throw new HttpError(422, `Read '${data.read}' is not registered for datum '${dataName}'`, "PANEL_READ_UNAVAILABLE");
   }
   const selection = shared ? readSelection(data, inputs) : undefined;
   if (selection && projectionReadReference(projection, data.source)?.id !== selection.typeId)
-    throw new RegisteredDataReadFailure({ status: "forbidden", reason: "The read is unavailable on shared links" });
+    throw new RegisteredDataReadFailure({ status: "forbidden", reason: tForLocale(viewer.locale, "share.readUnavailable") });
   const declaration = publicReadSignature(ownerRead);
   const params = await readParameters(projection, member, dataName, data, declaration, inputs, runtimeParams, viewer, resolvedComponent);
   if (declaration.parameterMode === "fixed") {

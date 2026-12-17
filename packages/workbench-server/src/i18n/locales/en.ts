@@ -128,6 +128,7 @@ export const en = {
   "panels.favorite.unavailable": "Unavailable",
   "panels.favorite.loadUnavailable": "Favorites could not be loaded. Applications and agents are still available below.",
   "platformOntology.types.applicationShareLink": "Application share link",
+  "share.readUnavailable": "This content is not available through the share link.",
   "panels.applicationShareLink.list": "List share links",
   "panels.applicationShareLink.revoke": "Revoke share link",
   "panels.recentVisit.title": "Title",

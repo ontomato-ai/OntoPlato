@@ -21,6 +21,7 @@ import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -48,7 +49,7 @@ class ApplicationShareLinksTest {
         when(member.getId()).thenReturn("reader");
         when(identity.workbenchSubjectId(member)).thenReturn("reader");
         when(memberships.identity("reader", "domain")).thenReturn(member);
-        when(catalog.shareablePanelUses("domain", "app-a")).thenReturn(Set.of("start"));
+        when(catalog.shareablePanelUses("domain", "app-a")).thenReturn(Optional.of(Set.of("start")));
         when(authorization.resolveSubject(any())).thenAnswer(call ->
                 new SubjectContext(call.getArgument(0), null, Map.of(), Set.of(), Set.of()));
         long now = System.currentTimeMillis();
@@ -223,6 +224,22 @@ class ApplicationShareLinksTest {
         request.addHeader(ApplicationShareLinks.HEADER, "A".repeat(43));
         request.addHeader(WorkbenchServiceAuthentication.HEADER, "workbench");
         return request;
+    }
+
+    @Test
+    void sharingAnApplicationThatCannotBeSharedIsForbiddenNotUnauthenticated() {
+        var member = mock(UserDetail.class);
+        when(member.getId()).thenReturn("operator");
+        when(member.getDomainId()).thenReturn("domain");
+        when(identity.isInteractiveLogin()).thenReturn(true);
+        when(identity.verifyWorkbenchPanelViewer()).thenReturn(member);
+        when(memberships.identity("operator", "domain")).thenReturn(member);
+        when(catalog.shareablePanelUses("domain", "home")).thenReturn(Optional.empty());
+        var input = new ApplicationShareLinks.Create("home", "/home", null, null);
+        var refusal = assertThrows(ResponseStatusException.class, () -> links.create(new MockHttpServletRequest(), input));
+        assertEquals(HttpStatus.FORBIDDEN, refusal.getStatusCode());
+        assertFalse(refusal.getReason() == null || refusal.getReason().isBlank());
+        verifyNoInteractions(repository, authorization);
     }
 
     private static void assertStatus(HttpStatus expected, Runnable call) {
