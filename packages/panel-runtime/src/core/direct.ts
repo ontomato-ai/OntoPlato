@@ -13,7 +13,7 @@ import type { ApplicationEntryMenu, CurrentApplicationEntry, DirectProjection } 
 import type { PanelCurrentUser, ProductPanelLiveReadItem, ProductPanelNestedReadRequest, ProductPanelReadRequest, ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { canOpenEntryAddress } from "../host-ports";
-import { getPanelSdkCatalog } from "../sdk-catalog";
+import { getPanelSdkCatalog, hasPanelSdkCatalog } from "../sdk-catalog";
 import { createPanelInstance, type PanelInstance, type PanelInstanceOptions, type PanelOperationCompletion, type PublisherPath } from "./instance";
 import { createNotifyDeduplicator } from "./notify-dedup";
 import type { ComponentPackageReader } from "./component-packages";
@@ -58,12 +58,11 @@ export {
  * A panel's frame and the platform's document read the same declaration; a member key is what the SDK calls a slot.
  */
 
-const READ_ONLY_OMITTED_CONTROLS = new Set(["OperationButton", "FileUploadControl", "ConversationEntry", "AgentChat"]);
-
-/** Whether a built-in SDK component represents an action or conversation control omitted in read-only hosts. */
+/** Whether an official SDK component declares `omitInReadOnlyHost: true` in the SDK catalogue. */
 export function isReadOnlyOmittedComponent(componentId: string): boolean {
   const name = componentId.startsWith("@ontomato/sdk:") ? componentId.slice("@ontomato/sdk:".length) : componentId;
-  return READ_ONLY_OMITTED_CONTROLS.has(name);
+  if (!hasPanelSdkCatalog() || name.includes(":")) return false;
+  return getPanelSdkCatalog().findComponentMeta(name)?.omitInReadOnlyHost === true;
 }
 
 /** The objects and types an operation reports it changed. */

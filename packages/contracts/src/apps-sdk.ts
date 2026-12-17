@@ -82,6 +82,8 @@ export const appsSdkComponentCatalogEntrySchema = componentDeclarationBaseSchema
   exportName: z.string().min(1),
   /** Every official SDK catalogue entry is usable in panels; platform-only internals stay out of the catalogue. */
   panelUsable: z.literal(true).optional(),
+  /** Whether read-only hosts (such as sign-in-free share links) omit this component instead of mounting it. */
+  omitInReadOnlyHost: z.literal(true).optional(),
 });
 export type AppsSdkComponentCatalogEntry = z.infer<typeof appsSdkComponentCatalogEntrySchema>;
 
