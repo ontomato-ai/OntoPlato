@@ -1,6 +1,6 @@
 ---
 name: ontoplato-agent-builder
-description: 按用户的业务目标创建或修改 OntoPlato 智能体，配置提示词、开场问题、模型、技能、数据范围、外部 MCP 服务及自动化执行身份。
+description: 按用户的业务目标创建或修改 OntoPlato 智能体，配置提示词、开场问题、执行引擎、模型、技能、数据范围、外部 MCP 服务及自动化执行身份。
 compatibility: 需要 Node.js 24+。平台内自动使用宿主注入地址与凭据；平台外设置 ONTOMATO_URL 与 ONTOMATO_TK 或 ONTOMATO_API_KEY。
 ---
 
