@@ -10,6 +10,93 @@ import org.springframework.test.util.ReflectionTestUtils;
 class PostgreInterfaceReadTest {
 
   @Test
+  void preservesMixedCaseInterfaceColumnsInsteadOfFoldingThemAsPhysicalNames() {
+    JSONObject ontology = JSON.parseObject("""
+        {
+          "classDef": [
+            {
+              "className": "research_request",
+              "attrs": [
+                {"name": "id", "type": "varchar", "enable": true, "primaryKey": true},
+                {"name": "request_title", "type": "varchar", "enable": true}
+              ]
+            },
+            {
+              "className": "research_deliverable",
+              "attrs": [
+                {"name": "id", "type": "varchar", "enable": true, "primaryKey": true},
+                {"name": "deliverable_name", "type": "varchar", "enable": true}
+              ]
+            }
+          ],
+          "relationship_rule": {},
+          "interfaceDefs": [{
+            "name": "IResearchArtifact",
+            "attrs": [{"name": "displayName", "type": "varchar", "required": true}]
+          }],
+          "interfaceImplementations": [
+            {"interface": "IResearchArtifact", "className": "research_request",
+              "attributes": {"displayName": "request_title"}},
+            {"interface": "IResearchArtifact", "className": "research_deliverable",
+              "attributes": {"displayName": "deliverable_name"}}
+          ]
+        }
+        """);
+    JSONObject dsl = JSON.parseObject("""
+        {
+          "problem": "List mixed-case interface fields",
+          "answer": {
+            "steps": [{
+              "graph": {
+                "patterns": [{
+                  "objects": [{
+                    "idx": 0,
+                    "variable": "artifact",
+                    "class": "IResearchArtifact",
+                    "conditions": {
+                      "properties": {
+                        "operator": "logic",
+                        "and": [{"field": "displayName", "operator": "like", "value": "Report"}]
+                      }
+                    }
+                  }]
+                }]
+              },
+              "output": {
+                "to_user": true,
+                "fields": [
+                  {"variable": "artifact", "field": "__ontomato_class", "as": "class"},
+                  {"variable": "artifact", "field": "displayName", "as": "name"}
+                ],
+                "group_by": {"fields": [{"variable": "artifact", "field": "displayName"}]},
+                "sort": {"fields": [{"variable": "artifact", "field": "displayName", "order": "asc"}]}
+              }
+            }]
+          }
+        }
+        """);
+    PostgreAdapter adapter = new PostgreAdapter(new DataAdapterConnection(), ontology);
+
+    String sql = ReflectionTestUtils.invokeMethod(
+        adapter, "toSql", dsl, ontology, new DslRowLimit.Tracker());
+
+    assertTrue(sql.contains("\"__if_impl_0\".\"request_title\" as \"displayName\""), sql);
+    assertTrue(sql.contains("\"artifact\".\"displayName\" as \"name\""), sql);
+    assertTrue(sql.contains("\"artifact\".\"displayName\" like '%Report%'"), sql);
+    assertTrue(sql.contains("group by\n    \"artifact\".\"displayName\""), sql);
+    assertTrue(sql.contains("order by\n    \"artifact\".\"displayName\""), sql);
+
+    JSONObject detailDsl = JSON.parseObject(dsl.toJSONString());
+    detailDsl.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+        .getJSONObject("output").remove("group_by");
+    String detailSql = ReflectionTestUtils.invokeMethod(
+        adapter, "toSql", detailDsl, ontology, new DslRowLimit.Tracker());
+    assertTrue(detailSql.contains("\"__if_impl_0\".\"request_title\" as \"__ontomato_visible_displayName\""),
+        detailSql);
+    assertTrue(detailSql.contains("\"artifact\".\"__ontomato_visible_displayName\" as \"name\""), detailSql);
+  }
+
+  @Test
   void compilesInterfaceAsSourceLocalUnionWithIdentityColumns() {
     JSONObject ontology = JSON.parseObject("""
         {

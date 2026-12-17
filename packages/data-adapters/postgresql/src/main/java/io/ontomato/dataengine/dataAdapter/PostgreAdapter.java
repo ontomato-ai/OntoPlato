@@ -139,7 +139,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 					objWhere = propertyConditionsSql(
 							object.getJSONObject("conditions").getJSONObject("properties"),
 							attrTypeMap,
-							alias);
+							alias,
+							OntologyInterfaceRegistry.isInterface(jsonRule, className));
 				}
 				if (!"".equals(objWhere)) {
 					subSelectWhere += objWhere + " and ";
@@ -326,6 +327,10 @@ public class PostgreAdapter extends SandboxDataAdapter {
 			for (String[] classAndAlias : idxMap.values()) {
 				classByVariable.put(classAndAlias[1], classAndAlias[0]);
 			}
+			Set<String> interfaceVariables = classByVariable.entrySet().stream()
+					.filter(entry -> OntologyInterfaceRegistry.isInterface(jsonRule, entry.getValue()))
+					.map(Map.Entry::getKey)
+					.collect(Collectors.toSet());
 			Set<String> groupedFields = new HashSet<>();
 			JSONObject groupBy = firstStep.getJSONObject("output").getJSONObject("group_by");
 			if (groupBy != null && groupBy.getJSONArray("fields") != null) {
@@ -349,7 +354,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 						&& SqlInterfaceReadCompiler.isInterfaceAttribute(jsonRule, sourceClass, fieldName)) {
 					columnName = OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + fieldName;
 				}
-				String column = columnReference(variable, physicalIdentifier(columnName));
+				String column = columnReference(variable,
+						interfaceVariables.contains(variable) ? quoteIdentifier(columnName) : physicalIdentifier(columnName));
 				String colSql;
 				if (function != null && !function.isBlank()) {
 					colSql = function + "(" + (distinct ? "distinct " : "") + column + ")";
@@ -370,8 +376,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 					+ ("".equals(subSelectWhere) ? "" : "where\n    " + subSelectWhere);
 
 			if (steps.size() == 1) {
-				subSelectSql = appendGroupByHaving(firstStep, subSelectSql, null);
-				subSelectSql = appendOrderBy(firstStep, subSelectSql, null);
+				subSelectSql = appendGroupByHaving(firstStep, subSelectSql, null, interfaceVariables);
+				subSelectSql = appendOrderBy(firstStep, subSelectSql, null, interfaceVariables);
 				subSelectSql = appendLimit(firstStep, subSelectSql, rowLimit);
 				return subSelectSql;
 			} else {
@@ -410,8 +416,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 						+ subSelectSql + "\n"
 						+ ") as " + quoteIdentifier(tmpClassAs);
 
-				sql = appendGroupByHaving(secondStep, sql, tmpClassAs);
-				sql = appendOrderBy(secondStep, sql, tmpClassAs);
+				sql = appendGroupByHaving(secondStep, sql, tmpClassAs, interfaceVariables);
+				sql = appendOrderBy(secondStep, sql, tmpClassAs, interfaceVariables);
 				sql = appendLimit(secondStep, sql, rowLimit);
 				return sql;
 			}
@@ -425,7 +431,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 		}
 	}
 
-	private String appendGroupByHaving(JSONObject step, String sql, String tmpClassAs) {
+	private String appendGroupByHaving(JSONObject step, String sql, String tmpClassAs,
+			Set<String> interfaceVariables) {
 		if (step.getJSONObject("output").getJSONObject("group_by") == null) {
 			return sql;
 		}
@@ -437,7 +444,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				if (tmpClassAs != null) {
 					sql += columnReference(tmpClassAs, quoteIdentifier(field.getString("field")));
 				} else {
-					sql += columnReference(field.getString("variable"), physicalIdentifier(field.getString("field")));
+					sql += columnReference(field.getString("variable"),
+							logicalIdentifier(field.getString("variable"), field.getString("field"), interfaceVariables));
 				}
 				sql += (i == groupBy.getJSONArray("fields").size() - 1 ? "" : ",");
 			}
@@ -450,7 +458,9 @@ public class PostgreAdapter extends SandboxDataAdapter {
 							: (havingCond.getBoolean("distinct") != null && havingCond.getBoolean("distinct")
 									? "distinct "
 									: "")
-									+ columnReference(havingCond.getString("variable"), physicalIdentifier(havingCond.getString("field")));
+									+ columnReference(havingCond.getString("variable"),
+											logicalIdentifier(havingCond.getString("variable"),
+													havingCond.getString("field"), interfaceVariables));
 					sql += havingCond.getString("function") + "(" + ref
 							+ ") " + havingCond.getString("operator") + " " + havingCond.get("value")
 							+ (i == groupBy.getJSONArray("having").size() - 1 ? "" : " and ");
@@ -460,7 +470,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 		return sql;
 	}
 
-	private String appendOrderBy(JSONObject step, String sql, String tmpClassAs) {
+	private String appendOrderBy(JSONObject step, String sql, String tmpClassAs,
+			Set<String> interfaceVariables) {
 		JSONObject output = step.getJSONObject("output");
 		JSONObject orderBy = output.getJSONObject("sort");
 		if (orderBy == null) {
@@ -475,7 +486,9 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				String field = order.getString("field");
 				boolean outputAlias = fields.stream().anyMatch(projection -> field.equals(((JSONObject) projection).getString("as")));
 				sql += (variable == null || outputAlias ? quoteIdentifier(field)
-						: columnReference(variable, tmpClassAs == null ? physicalIdentifier(field) : quoteIdentifier(field))) + " "
+						: columnReference(variable, tmpClassAs == null
+								? logicalIdentifier(variable, field, interfaceVariables)
+								: quoteIdentifier(field))) + " "
 						+ ("desc".equals(order.getString("order")) ? "desc" : "")
 						+ (i == orderBy.getJSONArray("fields").size() - 1 ? "" : ",");
 			}
@@ -502,9 +515,9 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	}
 
 	private String propertyConditionsSql(
-			JSONObject condition, Map<String, String> attrTypeMap, String alias) {
+			JSONObject condition, Map<String, String> attrTypeMap, String alias, boolean interfaceSource) {
 		StringBuilder sql = new StringBuilder();
-		appendPropertyCondition(condition, attrTypeMap, alias, sql);
+		appendPropertyCondition(condition, attrTypeMap, alias, interfaceSource, sql);
 		return sql.toString();
 	}
 
@@ -512,19 +525,20 @@ public class PostgreAdapter extends SandboxDataAdapter {
 			JSONObject condition,
 			Map<String, String> attrTypeMap,
 			String alias,
+			boolean interfaceSource,
 			StringBuilder sql) {
 		if (condition == null) return;
 		if (condition.getJSONArray("and") != null && !condition.getJSONArray("and").isEmpty()) {
-			appendLogicalCondition(condition.getJSONArray("and"), " and ", attrTypeMap, alias, sql);
+			appendLogicalCondition(condition.getJSONArray("and"), " and ", attrTypeMap, alias, interfaceSource, sql);
 			return;
 		}
 		if (condition.getJSONArray("or") != null && !condition.getJSONArray("or").isEmpty()) {
-			appendLogicalCondition(condition.getJSONArray("or"), " or ", attrTypeMap, alias, sql);
+			appendLogicalCondition(condition.getJSONArray("or"), " or ", attrTypeMap, alias, interfaceSource, sql);
 			return;
 		}
 		if (condition.getJSONArray("not") != null && !condition.getJSONArray("not").isEmpty()) {
 			sql.append("(not (");
-			appendPropertyCondition(DslGrammarValidator.negated(condition), attrTypeMap, alias, sql);
+			appendPropertyCondition(DslGrammarValidator.negated(condition), attrTypeMap, alias, interfaceSource, sql);
 			sql.append("))");
 			return;
 		}
@@ -536,7 +550,7 @@ public class PostgreAdapter extends SandboxDataAdapter {
 					"property condition requires a non-empty field and operator");
 		}
 		String type = attrTypeMap.get(attr);
-		String column = columnReference(alias, physicalIdentifier(attr));
+		String column = columnReference(alias, interfaceSource ? quoteIdentifier(attr) : physicalIdentifier(attr));
 		String sqlCondition = null;
 		String operator = condition.getString("operator");
 		Object rawValue = condition.get("value");
@@ -614,6 +628,7 @@ public class PostgreAdapter extends SandboxDataAdapter {
 			String separator,
 			Map<String, String> attrTypeMap,
 			String alias,
+			boolean interfaceSource,
 			StringBuilder sql) {
 		sql.append("(");
 		for (int i = 0; i < conditions.size(); i++) {
@@ -625,9 +640,13 @@ public class PostgreAdapter extends SandboxDataAdapter {
 						"conditions.properties",
 						"Logical condition entries must be objects");
 			}
-			appendPropertyCondition(child, attrTypeMap, alias, sql);
+			appendPropertyCondition(child, attrTypeMap, alias, interfaceSource, sql);
 		}
 		sql.append(")");
+	}
+
+	private static String logicalIdentifier(String variable, String field, Set<String> interfaceVariables) {
+		return interfaceVariables.contains(variable) ? quoteIdentifier(field) : physicalIdentifier(field);
 	}
 
 	private SqlInterfaceReadCompiler.Dialect interfaceDialect() {
