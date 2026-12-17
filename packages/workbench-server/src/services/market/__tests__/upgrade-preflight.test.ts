@@ -126,7 +126,6 @@ describe("platform upgrade preflight", () => {
     const emptyInventory = async () => ({
       scope: { kind: "domain" as const, domainId: "domain-a" },
       installations: [],
-      deploymentDependencies: [],
     });
     const fetch = mockFetchForIndexes({ public: { source: "public", entries: [] } });
     const deps = {
@@ -238,7 +237,6 @@ describe("platform upgrade preflight", () => {
         readInventory: async () => ({
           scope: { kind: "domain", domainId: "domain-a" },
           installations,
-          deploymentDependencies: [],
         }),
         currentVersion: () => "5.0.0",
         sourceDeps: { env: makeEnv(), fetch },
@@ -281,8 +279,8 @@ describe("platform upgrade preflight", () => {
   });
 
   it("merges disk-synthesized Java plugins in deployment scope and validates targetPluginSpi from targetBuiltins or top-level", async () => {
-    const ldapInstanceId = diskPluginInstanceId("identity-plugin", "standard-ldap");
-    const dmInstanceId = diskPluginInstanceId("data-adapter", "dm");
+    const ldapInstanceId = diskPluginInstanceId("identity-plugin", "standard-ldap", "example:identity-plugin:standard-ldap");
+    const dmInstanceId = diskPluginInstanceId("data-adapter", "dm", "example:data-adapter:dm");
     const diskPlugins: MarketInstallation[] = [
       makeInstallation({
         instanceId: ldapInstanceId,
@@ -318,7 +316,6 @@ describe("platform upgrade preflight", () => {
         readInventory: async () => ({
           scope: { kind: "deployment" },
           installations: [],
-          deploymentDependencies: [],
         }),
         readDiskPlugins: async () => ({
           installations: diskPlugins,
@@ -331,6 +328,7 @@ describe("platform upgrade preflight", () => {
                 instanceId: ldapInstanceId,
                 runtimeStatus: "loaded",
                 declaredApiVersion: "1",
+                diskDeclaredApiVersion: "1",
                 expectedApiVersion: 1,
                 pendingStatus: "active",
                 diskPresent: true,
@@ -343,6 +341,7 @@ describe("platform upgrade preflight", () => {
                 instanceId: dmInstanceId,
                 runtimeStatus: "loaded",
                 declaredApiVersion: "1",
+                diskDeclaredApiVersion: "1",
                 expectedApiVersion: 1,
                 pendingStatus: "active",
                 diskPresent: true,
@@ -397,7 +396,6 @@ describe("platform upgrade preflight", () => {
         readInventory: async () => ({
           scope: { kind: "domain", domainId: "domain-a" },
           installations: [installation],
-          deploymentDependencies: [],
         }),
         currentVersion: () => "5.0.0",
         sourceDeps: { env: makeEnv({ includePrivate: true }), fetch },

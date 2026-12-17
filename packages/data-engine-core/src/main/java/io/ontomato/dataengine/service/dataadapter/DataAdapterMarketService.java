@@ -152,23 +152,40 @@ public class DataAdapterMarketService {
                 existing.removeAll(check.providerTypes());
                 droppedTypes = existing;
             }
+            // Mark newly dropped types pending removal BEFORE the final usage scan to close the concurrent save window.
+            List<String> newlyMarked = droppedTypes.stream().filter(t -> !registry.isPendingRemoval(t)).toList();
+            registry.markTypesPendingRemoval(newlyMarked);
+            boolean committed = false;
             try {
-                MarketPluginDirectory.replaceDirectory(registry.pluginsDir(), pluginDir, files, input.manifestJson());
-            } catch (IOException e) {
-                throw new UncheckedIOException("Cannot write data adapter directory " + pluginDir, e);
+                if (!droppedTypes.isEmpty()) {
+                    List<PluginIssue> usageIssues = businessConfigDao.findAdapterTypeUsages(droppedTypes).stream()
+                            .map(usage -> inUseIssue(usage, true))
+                            .toList();
+                    if (!usageIssues.isEmpty()) {
+                        throw new PluginFailure(HttpStatus.CONFLICT, "DATA_ADAPTER_IN_USE",
+                                usageIssues.getFirst().message(), usageIssues);
+                    }
+                }
+                try {
+                    MarketPluginDirectory.replaceDirectory(registry.pluginsDir(), pluginDir, files, input.manifestJson());
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Cannot write data adapter directory " + pluginDir, e);
+                }
+                registry.unmarkTypesPendingRemoval(check.providerTypes());
+                committed = true;
+                return new SaveResult(safeRuntimeStatus(pluginDir), check.providerTypes(), true);
+            } finally {
+                if (!committed) registry.unmarkTypesPendingRemoval(newlyMarked);
             }
-            registry.unmarkTypesPendingRemoval(check.providerTypes());
-            if (!droppedTypes.isEmpty()) registry.markTypesPendingRemoval(droppedTypes);
-            return new SaveResult(safeRuntimeStatus(pluginDir), check.providerTypes(), true);
         } finally {
             fsLock.unlock();
         }
     }
 
-    public UninstallPreflightResult preflightUninstall(String pluginDir) {
+    public UninstallPreflightResult preflightUninstall(String pluginDir, String expectedMarketId) {
         String trimmed = requireValidPluginDir(pluginDir);
         DiskSnapshot disk = MarketPluginDirectory.requireManagedDirectoryForUninstall(
-                registry.pluginsDir(), trimmed, DataAdapterPluginLoader.CONTRACT);
+                registry.pluginsDir(), trimmed, expectedMarketId, DataAdapterPluginLoader.CONTRACT);
 
         Set<String> types = resolveExistingTypesForDir(trimmed, disk);
         List<PluginIssue> issues = new ArrayList<>();
@@ -183,21 +200,36 @@ public class DataAdapterMarketService {
         return new UninstallPreflightResult(trimmed, List.copyOf(types), List.copyOf(issues), impacts);
     }
 
-    public void marketDelete(String pluginDir) {
+    public void marketDelete(String pluginDir, String expectedMarketId) {
         String trimmed = requireValidPluginDir(pluginDir);
         fsLock.lock();
         try {
-            UninstallPreflightResult check = preflightUninstall(trimmed);
-            if (!check.issues().isEmpty()) {
-                throw new PluginFailure(HttpStatus.CONFLICT, "OBJECT_IN_USE",
-                        check.issues().getFirst().message(), check.issues());
-            }
+            DiskSnapshot disk = MarketPluginDirectory.requireManagedDirectoryForUninstall(
+                    registry.pluginsDir(), trimmed, expectedMarketId, DataAdapterPluginLoader.CONTRACT);
+            Set<String> types = resolveExistingTypesForDir(trimmed, disk);
+            // Mark newly removed types pending removal BEFORE the final usage scan to close the concurrent save window.
+            List<String> newlyMarked = types.stream().filter(t -> !registry.isPendingRemoval(t)).toList();
+            registry.markTypesPendingRemoval(newlyMarked);
+            boolean committed = false;
             try {
-                MarketPluginDirectory.removeDirectory(registry.pluginsDir(), trimmed);
-            } catch (IOException e) {
-                throw new UncheckedIOException("Cannot remove data adapter directory " + trimmed, e);
+                if (!types.isEmpty()) {
+                    List<PluginIssue> issues = businessConfigDao.findAdapterTypeUsages(types).stream()
+                            .map(usage -> inUseIssue(usage, false))
+                            .toList();
+                    if (!issues.isEmpty()) {
+                        throw new PluginFailure(HttpStatus.CONFLICT, "OBJECT_IN_USE",
+                                issues.getFirst().message(), issues);
+                    }
+                }
+                try {
+                    MarketPluginDirectory.removeDirectory(registry.pluginsDir(), trimmed);
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Cannot remove data adapter directory " + trimmed, e);
+                }
+                committed = true;
+            } finally {
+                if (!committed) registry.unmarkTypesPendingRemoval(newlyMarked);
             }
-            registry.markTypesPendingRemoval(check.providerTypes());
         } finally {
             fsLock.unlock();
         }

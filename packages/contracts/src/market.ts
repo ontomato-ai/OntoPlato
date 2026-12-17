@@ -337,6 +337,7 @@ export const marketPluginRuntimeFactSchema = z.object({
   diskMarketId: marketIdSchema.optional(),
   diskVersion: name.optional(),
   diskChecksum: name.optional(),
+  diskDeclaredApiVersion: name.optional(),
   restartRequired: z.boolean(),
   restartService: marketPluginRestartServiceSchema.optional(),
   architectures: z.array(marketArchitectureSchema).optional(),

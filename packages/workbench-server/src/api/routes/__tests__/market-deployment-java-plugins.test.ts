@@ -159,7 +159,25 @@ describe("Deployment market HTTP routes for Java plugins", () => {
       exampleYaml: 'plugins:\n  - id: standard-ldap\n    enabled: true\n    allowedCapabilities: [password]\n    settings:\n      bindPassword: "${LDAP_BIND_PASSWORD}"\n',
     });
     const dm = buildDataAdapterMarketZip();
-    const dbInstallations: Array<{ instanceId: string; domainId: null; facts: Record<string, unknown> }> = [];
+    const legacyDbPluginId = "99999999-9999-4999-8999-999999999999";
+    const dbInstallations: Array<{ instanceId: string; domainId: null; facts: Record<string, unknown> }> = [
+      {
+        instanceId: legacyDbPluginId,
+        domainId: null,
+        facts: {
+          id: "example:data-adapter:stale-db-only",
+          title: "Stale DB Adapter",
+          version: "0.9.0",
+          platformRange: "^5.0.0",
+          checksum: `sha256:${"9".repeat(64)}`,
+          sourceLevel: "public",
+          acquisition: "file",
+          inputs: {},
+          products: [{ kind: "DATA_ADAPTER", id: "stale-db-only", version: "0.9.0", ownership: "installed" }],
+          grants: [],
+        },
+      },
+    ];
     let runtimeReadable = true;
     const identityRuntimePlugins: Array<Record<string, unknown>> = [];
     const adapterRuntimePlugins: Array<Record<string, unknown>> = [];
@@ -172,7 +190,10 @@ describe("Deployment market HTTP routes for Java plugins", () => {
         return { domainId: null, installations: dbInstallations };
       }
       if (endpoint.startsWith("/internal/product-storage/market-installations/") && endpoint.endsWith("/get")) {
-        throw new HttpError(404, "Not found", "MARKET_INSTANCE_NOT_FOUND");
+        const id = endpoint.split("/")[4];
+        const found = dbInstallations.find(item => item.instanceId === id);
+        if (!found) throw new HttpError(404, "Not found", "MARKET_INSTANCE_NOT_FOUND");
+        return found;
       }
       if (endpoint === JAVA_IDENTITY_PLUGIN_MARKET_PATHS.runtime) {
         if (!runtimeReadable) throw new HttpError(503, "data-engine unavailable", "BACKEND_UNAVAILABLE");
@@ -270,11 +291,15 @@ describe("Deployment market HTTP routes for Java plugins", () => {
         return { runtime, providerTypes: ["dm"], restartRequired: true };
       }
       if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.uninstallPreflight) {
+        const { pluginDir, expectedMarketId } = body as { pluginDir: string; expectedMarketId?: string };
+        expect(pluginDir).toBe("dm");
+        expect(expectedMarketId).toBe("example:data-adapter:dm");
         return { pluginDir: "dm", providerTypes: ["dm"], issues: [], impacts: [] };
       }
       if (endpoint === JAVA_DATA_ADAPTER_MARKET_PATHS.delete) {
-        const { pluginDir } = body as { pluginDir: string };
+        const { pluginDir, expectedMarketId } = body as { pluginDir: string; expectedMarketId?: string };
         expect(pluginDir).toBe("dm");
+        expect(expectedMarketId).toBe("example:data-adapter:dm");
         adapterRuntimePlugins[0] = {
           ...adapterRuntimePlugins[0],
           pendingStatus: "pending_remove",
@@ -354,12 +379,18 @@ describe("Deployment market HTTP routes for Java plugins", () => {
       completed: Array<{ installation: MarketInstallation; restartRequired: boolean; guidance: Record<string, unknown> }>;
     };
     const dmInstanceId = dmApplied.completed[0]!.installation.instanceId;
-    expect(dmInstanceId).toBe(diskPluginInstanceId("data-adapter", "dm"));
+    expect(dmInstanceId).toBe(diskPluginInstanceId("data-adapter", "dm", "example:data-adapter:dm"));
     expect(dmApplied.completed[0]!.restartRequired).toBe(true);
     expect(dmApplied.completed[0]!.guidance).toMatchObject({
       restartService: "data-engine",
       verifyPath: "/settings/system-config/data-adapters",
     });
+
+    // P1-1: Legacy Java DB plugin rows are excluded from both inventory listing and instance lookup (get -> 404)
+    const staleUninstall = await fetch(`${base}/api/market/deployment/installations/${legacyDbPluginId}/uninstall-preflight`, {
+      method: "POST",
+    });
+    expect(staleUninstall.status).toBe(404);
 
     // GET /api/market/deployment/installations synthesizes disk Java plugins + two-column pluginRuntime
     const invRes = await fetch(`${base}/api/market/deployment/installations`);
@@ -373,7 +404,7 @@ describe("Deployment market HTTP routes for Java plugins", () => {
         products: [{ kind: "data-adapter", id: "dm", version: "1.0.0", ownership: "installed" }],
       }),
       expect.objectContaining({
-        instanceId: diskPluginInstanceId("identity-plugin", "standard-ldap"),
+        instanceId: diskPluginInstanceId("identity-plugin", "standard-ldap", "example:identity-plugin:standard-ldap"),
         id: "example:identity-plugin:standard-ldap",
         version: "1.0.0",
         products: [{ kind: "identity-plugin", id: "standard-ldap", version: "1.0.0", ownership: "installed" }],

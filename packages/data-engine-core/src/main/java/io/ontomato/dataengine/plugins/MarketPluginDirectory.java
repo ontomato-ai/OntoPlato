@@ -44,6 +44,8 @@ public final class MarketPluginDirectory {
     public static final long MAX_PACKAGE_BYTES = 256L * 1024L * 1024L;
     private static final Pattern IDENTITY_ID = Pattern.compile(IdentityPluginConfig.ID_PATTERN);
     private static final Pattern ADAPTER_DIR = Pattern.compile("[a-z0-9][a-z0-9._-]{0,62}");
+    private static final Pattern MARKET_SLUG = Pattern.compile("[a-z0-9]+(?:[-_.][a-z0-9]+)*");
+    private static final Pattern SHA256_CHECKSUM = Pattern.compile("sha256:[a-f0-9]{64}");
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HexFormat HEX = HexFormat.of();
 
@@ -71,7 +73,16 @@ public final class MarketPluginDirectory {
     }
 
     public record ManifestMetadata(String id, String version, String checksum, String title,
-            String platformRange, String sourceLevel, List<String> provides) {}
+            String platformRange, String sourceLevel, List<String> provides) {
+        /** Strict market-managed manifest predicate shared by listing, upgrade, and uninstall. */
+        public boolean isValidMarketManifest(String expectedKind) {
+            return isValidMarketId(id, expectedKind)
+                    && version != null && !version.isBlank()
+                    && platformRange != null && !platformRange.isBlank()
+                    && ("public".equals(sourceLevel) || "private".equals(sourceLevel))
+                    && checksum != null && SHA256_CHECKSUM.matcher(checksum).matches();
+        }
+    }
 
     public record StartupSnapshot(String pluginId, boolean directoryPresentAtStartup, String runtimeStatus,
             String nativeStatus, String loadedMarketId, String loadedVersion, String loadedChecksum,
@@ -88,8 +99,9 @@ public final class MarketPluginDirectory {
     public record PluginRuntimeStatus(String kind, String pluginId, String runtimeStatus, String nativeStatus,
             String loadedMarketId, String loadedVersion, String loadedChecksum, String jarName,
             String declaredApiVersion, int expectedApiVersion, String failureReason, List<String> capabilities,
-            List<String> adapterTypes, String pendingStatus, boolean diskPresent, String diskMarketId,
-            String diskVersion, String diskChecksum, String diskTitle, String diskPlatformRange,
+            List<String> adapterTypes, @JsonInclude(JsonInclude.Include.ALWAYS) String pendingStatus,
+            boolean diskPresent, String diskMarketId, String diskVersion, String diskChecksum,
+            String diskDeclaredApiVersion, String diskTitle, String diskPlatformRange,
             String diskSourceLevel, List<String> diskProvides, boolean restartRequired) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -106,6 +118,24 @@ public final class MarketPluginDirectory {
 
     public static boolean isValidDataAdapterDirName(String name) {
         return name != null && ADAPTER_DIR.matcher(name).matches() && !name.contains("..");
+    }
+
+    public static String marketKindFor(Contract contract) {
+        if (contract == null) return null;
+        return switch (contract.kind()) {
+            case "identity", "identity-plugin" -> "identity-plugin";
+            case "adapter", "data-adapter" -> "data-adapter";
+            default -> contract.kind();
+        };
+    }
+
+    public static boolean isValidMarketId(String id, String expectedKind) {
+        if (id == null) return false;
+        String[] parts = id.split(":", -1);
+        if (parts.length != 3) return false;
+        if (!MARKET_SLUG.matcher(parts[0]).matches() || !MARKET_SLUG.matcher(parts[2]).matches()) return false;
+        return expectedKind != null ? expectedKind.equals(parts[1])
+                : ("identity-plugin".equals(parts[1]) || "data-adapter".equals(parts[1]));
     }
 
     public static boolean isValidRelativeFilePath(String path) {
@@ -274,6 +304,10 @@ public final class MarketPluginDirectory {
         }
     }
 
+    public static Optional<ManifestMetadata> readMarketManifest(Path directory, String expectedKind) {
+        return readManifestMetadata(directory).filter(meta -> meta.isValidMarketManifest(expectedKind));
+    }
+
     public static DiskSnapshot inspectLiveDisk(Path directory, Contract contract) {
         if (directory == null) return missingDisk(contract.version());
         BasicFileAttributes attrs;
@@ -292,7 +326,7 @@ public final class MarketPluginDirectory {
         } catch (IOException e) {
             return unreadableDisk(true, contract.version(), "Cannot read plugin directory: " + e.getMessage());
         }
-        ManifestMetadata manifest = readManifestMetadata(directory).orElse(null);
+        ManifestMetadata manifest = readMarketManifest(directory, marketKindFor(contract)).orElse(null);
         DirectoryInspection inspection = ExternalJarLoader.inspectDirectoryReadOnly(directory, contract);
         String version = firstNonBlank(manifest == null ? null : manifest.version(), inspection.implementationVersion());
         return new DiskSnapshot(
@@ -321,6 +355,7 @@ public final class MarketPluginDirectory {
         String pendingStatus = resolvePendingStatus(startup, disk);
         boolean restartRequired = pendingStatus != null && !"active".equals(pendingStatus);
         List<String> diskProvides = disk.exists() && disk.readable() ? disk.manifestProvides() : null;
+        String diskDeclaredApiVersion = disk.exists() && disk.readable() ? disk.declaredApiVersion() : null;
         if (startup == null) {
             return new PluginRuntimeStatus(
                     kind, pluginId, !disk.readable() ? "unavailable" : "not_found",
@@ -330,7 +365,8 @@ public final class MarketPluginDirectory {
                     "identity-plugin".equals(kind) ? List.of() : null,
                     "data-adapter".equals(kind) ? List.of() : null,
                     pendingStatus, disk.exists(), disk.marketId(), disk.version(), disk.checksum(),
-                    disk.title(), disk.platformRange(), disk.sourceLevel(), diskProvides, restartRequired);
+                    diskDeclaredApiVersion, disk.title(), disk.platformRange(), disk.sourceLevel(),
+                    diskProvides, restartRequired);
         }
         String failureReason = startup.failureReason() != null ? startup.failureReason() : (!disk.readable() ? disk.problem() : null);
         return new PluginRuntimeStatus(
@@ -338,7 +374,7 @@ public final class MarketPluginDirectory {
                 startup.loadedMarketId(), startup.loadedVersion(), startup.loadedChecksum(),
                 startup.jarName(), startup.declaredApiVersion(), startup.expectedApiVersion(), failureReason,
                 startup.capabilities(), startup.adapterTypes(), pendingStatus, disk.exists(),
-                disk.marketId(), disk.version(), disk.checksum(),
+                disk.marketId(), disk.version(), disk.checksum(), diskDeclaredApiVersion,
                 disk.title(), disk.platformRange(), disk.sourceLevel(), diskProvides, restartRequired);
     }
 
@@ -413,11 +449,11 @@ public final class MarketPluginDirectory {
             return null;
         }
         boolean exists = Files.exists(targetDir, LinkOption.NOFOLLOW_LINKS);
-        String existingMarketId = exists ? readManifestMetadata(targetDir).map(ManifestMetadata::id).orElse(null) : null;
+        String existingMarketId = exists ? readMarketManifest(targetDir, kind).map(ManifestMetadata::id).orElse(null) : null;
 
         if (exists && existingMarketId == null) {
             issues.add(new PluginIssue("MARKET_SLOT_CONFLICT",
-                    "Plugin directory '" + pluginId + "' already exists as a manually managed directory without "
+                    "Plugin directory '" + pluginId + "' already exists as a manually managed directory without a valid "
                             + MARKET_MANIFEST_NAME + "; refusing to overwrite it.",
                     pluginId, null, Map.of("kind", kind, "pluginId", pluginId, "reason", "unmanaged")));
             return targetDir;
@@ -440,12 +476,14 @@ public final class MarketPluginDirectory {
                                     + ") is already installed in deployment scope; use upgrade instead.", pluginId, null)
                     : new PluginIssue("MARKET_SLOT_CONFLICT",
                             "Plugin directory '" + pluginId + "' is already managed by market package "
-                                    + existingMarketId + ".", pluginId, null));
+                                    + existingMarketId + ".",
+                            pluginId, null,
+                            Map.of("kind", kind, "pluginId", pluginId, "existingMarketId", existingMarketId, "reason", "occupied")));
         }
         for (Path sibling : listPluginSubdirectories(root)) {
             String siblingName = sibling.getFileName().toString();
             if (!pluginId.equals(siblingName)
-                    && marketId.equals(readManifestMetadata(sibling).map(ManifestMetadata::id).orElse(null))) {
+                    && marketId.equals(readMarketManifest(sibling, kind).map(ManifestMetadata::id).orElse(null))) {
                 issues.add(new PluginIssue("MARKET_ALREADY_INSTALLED",
                         "Market package " + marketId + " is already installed under directory '" + siblingName + "'.",
                         marketId, null));
@@ -455,11 +493,15 @@ public final class MarketPluginDirectory {
         return targetDir;
     }
 
-    /** Ensures an on-disk plugin directory exists and is market-managed before uninstalling. */
-    public static DiskSnapshot requireManagedDirectoryForUninstall(Path root, String pluginId, Contract contract) {
+    /** Ensures an on-disk plugin directory exists, has a valid market manifest, and matches expectedMarketId if given. */
+    public static DiskSnapshot requireManagedDirectoryForUninstall(
+            Path root, String pluginId, String expectedMarketId, Contract contract) {
+        String kind = marketKindFor(contract);
         if (Files.isSymbolicLink(root.resolve(pluginId))) {
-            throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_SLOT_CONFLICT",
-                    "Symbolic link is not a market-managed plugin directory: " + pluginId);
+            String msg = "Symbolic link is not a market-managed plugin directory: " + pluginId;
+            throw new PluginFailure(HttpStatus.CONFLICT, "MARKET_SLOT_CONFLICT", msg, List.of(
+                    new PluginIssue("MARKET_SLOT_CONFLICT", msg, pluginId, null,
+                            Map.of("kind", kind, "pluginId", pluginId, "reason", "symlink"))));
         }
         Path targetDir;
         try {
@@ -473,9 +515,21 @@ public final class MarketPluginDirectory {
                     "Plugin directory not found: " + pluginId);
         }
         if (disk.marketId() == null) {
-            throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_SLOT_CONFLICT",
-                    "Plugin directory '" + pluginId + "' is manually managed without " + MARKET_MANIFEST_NAME
-                            + " and cannot be uninstalled through the market.");
+            String msg = "Plugin directory '" + pluginId + "' is manually managed without a valid "
+                    + MARKET_MANIFEST_NAME + " and cannot be uninstalled through the market.";
+            throw new PluginFailure(HttpStatus.CONFLICT, "MARKET_SLOT_CONFLICT", msg, List.of(
+                    new PluginIssue("MARKET_SLOT_CONFLICT", msg, pluginId, null,
+                            Map.of("kind", kind, "pluginId", pluginId, "reason", "unmanaged"))));
+        }
+        if (expectedMarketId != null && !expectedMarketId.isBlank()
+                && !expectedMarketId.trim().equals(disk.marketId())) {
+            String expected = expectedMarketId.trim();
+            String msg = "Plugin directory '" + pluginId + "' is managed by '" + disk.marketId()
+                    + "', not '" + expected + "'.";
+            throw new PluginFailure(HttpStatus.CONFLICT, "MARKET_SLOT_CONFLICT", msg, List.of(
+                    new PluginIssue("MARKET_SLOT_CONFLICT", msg, pluginId, null,
+                            Map.of("kind", kind, "pluginId", pluginId,
+                                    "existingMarketId", disk.marketId(), "expectedMarketId", expected, "reason", "mismatch"))));
         }
         return disk;
     }

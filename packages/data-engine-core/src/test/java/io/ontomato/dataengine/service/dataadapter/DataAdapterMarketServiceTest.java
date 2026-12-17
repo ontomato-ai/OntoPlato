@@ -12,7 +12,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.ontomato.dataengine.config.DataRagConfig;
-import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.config.multisource.ClassRoute;
 import io.ontomato.dataengine.config.multisource.DataSourceEntry;
 import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
@@ -114,11 +113,15 @@ class DataAdapterMarketServiceTest {
             assertEquals("pending_enable", ora.pendingStatus());
             assertTrue(ora.restartRequired());
 
-            // Upgraded on disk -> loaded old version + pending_replace
-            Files.writeString(dmDir.resolve("driver.jar"), "new-driver");
+            // Upgraded on disk with API 2 JAR -> running column keeps v1/API 1 while diskDeclaredApiVersion reports API 2
+            Files.write(dmDir.resolve("dm-adapter.jar"),
+                    compileAdapterJar(tempDir, "com.example.dm2", "DmProviderV2",
+                            List.of(new TypeDef("dm", "Dameng")), String.valueOf(DataAdapterPluginApi.VERSION + 1), "2.0.0"));
             var dmReplaced = registry.runtimeStatus("dm");
             assertEquals("loaded", dmReplaced.runtimeStatus());
             assertEquals("1.0.0", dmReplaced.loadedVersion());
+            assertEquals(String.valueOf(DataAdapterPluginApi.VERSION), dmReplaced.declaredApiVersion());
+            assertEquals(String.valueOf(DataAdapterPluginApi.VERSION + 1), dmReplaced.diskDeclaredApiVersion());
             assertEquals("pending_replace", dmReplaced.pendingStatus());
             assertTrue(dmReplaced.restartRequired());
 
@@ -205,7 +208,7 @@ class DataAdapterMarketServiceTest {
             assertTrue(upgradeBlocked.issues().getFirst().message().contains("custom-legacy"));
 
             // Uninstall MUST be blocked and enumerate BOTH affected datasources
-            var uninstallBlocked = service.preflightUninstall("custom");
+            var uninstallBlocked = service.preflightUninstall("custom", "example:data-adapter:custom");
             assertEquals(2, uninstallBlocked.issues().size());
             assertTrue(uninstallBlocked.issues().stream().anyMatch(i ->
                     i.message().contains("Sales Domain")
@@ -216,7 +219,18 @@ class DataAdapterMarketServiceTest {
                     i.message().contains("domain-finance")
                             && i.message().contains("erp-legacy")
                             && !i.params().containsKey("domainName")));
-            assertThrows(PluginFailure.class, () -> service.marketDelete("custom"));
+            // Pre-mark one unrelated type to verify failed delete only rolls back newly-marked types
+            registry.markTypesPendingRemoval(List.of("pre-marked-type"));
+            assertThrows(PluginFailure.class, () -> service.marketDelete("custom", "example:data-adapter:custom"));
+            assertFalse(registry.isPendingRemoval("custom-a"));
+            assertFalse(registry.isPendingRemoval("custom-legacy"));
+            assertTrue(registry.isPendingRemoval("pre-marked-type"));
+
+            // Uninstall with mismatched expectedMarketId is rejected with 409 MARKET_SLOT_CONFLICT
+            var mismatchDel = assertThrows(PluginFailure.class,
+                    () -> service.marketDelete("custom", "other:data-adapter:custom"));
+            assertEquals("MARKET_SLOT_CONFLICT", mismatchDel.code);
+            assertEquals("mismatch", mismatchDel.issues.getFirst().params().get("reason"));
 
             // Clear usages -> upgrade & uninstall now succeed
             activeUsages.clear();
@@ -227,8 +241,9 @@ class DataAdapterMarketServiceTest {
                     "custom", "example:data-adapter:custom", "2.0.0", v2Checksum, v2Manifest,
                     List.of("custom-a"), true), v2Files);
             assertEquals(List.of("custom-a"), upgraded.providerTypes());
+            assertTrue(registry.isPendingRemoval("custom-legacy"));
 
-            service.marketDelete("custom");
+            service.marketDelete("custom", "example:data-adapter:custom");
             assertFalse(Files.exists(pluginsDir.resolve("custom")));
 
             // 5. Refuse overwriting or deleting a manual unmanaged directory without ontoplato-market.json
@@ -239,8 +254,9 @@ class DataAdapterMarketServiceTest {
                     "manual-db", "example:data-adapter:manual-db", "1.0.0", v2Checksum, List.of("custom-a"), false), v2Files);
             assertEquals("MARKET_SLOT_CONFLICT", overwriteBlocked.issues().getFirst().code());
             assertEquals("unmanaged", overwriteBlocked.issues().getFirst().params().get("reason"));
-            var delUnmanaged = assertThrows(PlatformRefusalException.class, () -> service.marketDelete("manual-db"));
-            assertEquals("MARKET_SLOT_CONFLICT", delUnmanaged.code());
+            var delUnmanaged = assertThrows(PluginFailure.class, () -> service.marketDelete("manual-db", null));
+            assertEquals("MARKET_SLOT_CONFLICT", delUnmanaged.code);
+            assertEquals("unmanaged", delUnmanaged.issues.getFirst().params().get("reason"));
             assertTrue(Files.isDirectory(manualDir));
         }
     }
@@ -320,7 +336,7 @@ class DataAdapterMarketServiceTest {
         Files.write(dmDir.resolve("dm-adapter.jar"), dmJar);
         String dmChecksum = MarketPluginDirectory.computePayloadChecksum(dmDir);
         Files.writeString(dmDir.resolve("ontoplato-market.json"), """
-                {"id":"example:data-adapter:dm","version":"1.0.0","checksum":"%s","provides":["dm"]}
+                {"id":"example:data-adapter:dm","version":"1.0.0","platformRange":"^5.0.0","sourceLevel":"public","checksum":"%s","provides":["dm"]}
                 """.formatted(dmChecksum));
 
         try (var registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir, new JdbcProps())) {
@@ -370,9 +386,15 @@ class DataAdapterMarketServiceTest {
             assertEquals("DATA_ADAPTER_TYPE_CONFLICT", diskConflict.issues().getFirst().code());
             assertTrue(diskConflict.issues().getFirst().message().contains("manual-oracle"));
 
-            // 4. After uninstall succeeds, "dm" is blocked in single-source and multi-source config until restart
+            // 4. Pending-removal mark is applied BEFORE the final usage scan and blocks config after delete
             assertTrue(registry.isAvailableForConfiguration("dm"));
-            service.marketDelete("dm");
+            boolean[] markedDuringUsageScan = {false};
+            when(businessConfigDao.findAdapterTypeUsages(anySet())).thenAnswer(inv -> {
+                markedDuringUsageScan[0] = registry.isPendingRemoval("dm");
+                return List.of();
+            });
+            service.marketDelete("dm", "example:data-adapter:dm");
+            assertTrue(markedDuringUsageScan[0], "adapter types must be marked pending removal BEFORE final usage scan");
             assertTrue(registry.isPendingRemoval("dm"));
             assertFalse(registry.isAvailableForConfiguration("dm"));
             assertThrows(IllegalArgumentException.class, () -> registry.requireConfigurableProvider("dm"));

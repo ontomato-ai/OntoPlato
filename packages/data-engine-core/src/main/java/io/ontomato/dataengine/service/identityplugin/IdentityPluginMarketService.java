@@ -147,10 +147,10 @@ public class IdentityPluginMarketService {
         }
     }
 
-    public UninstallPreflightResult preflightUninstall(String pluginId) {
+    public UninstallPreflightResult preflightUninstall(String pluginId, String expectedMarketId) {
         String trimmed = requireValidPluginId(pluginId);
         MarketPluginDirectory.requireManagedDirectoryForUninstall(
-                registry.pluginsRoot(), trimmed, IdentityPluginRegistry.CONTRACT);
+                registry.pluginsRoot(), trimmed, expectedMarketId, IdentityPluginRegistry.CONTRACT);
 
         List<PluginIssue> issues = findInUseReferences(trimmed);
         List<PluginIssue> impacts = List.of(new PluginIssue(
@@ -162,11 +162,11 @@ public class IdentityPluginMarketService {
         return new UninstallPreflightResult(trimmed, List.copyOf(issues), impacts);
     }
 
-    public void marketDelete(String pluginId) {
+    public void marketDelete(String pluginId, String expectedMarketId) {
         String trimmed = requireValidPluginId(pluginId);
         fsLock.lock();
         try {
-            UninstallPreflightResult check = preflightUninstall(trimmed);
+            UninstallPreflightResult check = preflightUninstall(trimmed, expectedMarketId);
             if (!check.issues().isEmpty()) {
                 throw new PluginFailure(HttpStatus.CONFLICT, "OBJECT_IN_USE",
                         check.issues().getFirst().message(), check.issues());

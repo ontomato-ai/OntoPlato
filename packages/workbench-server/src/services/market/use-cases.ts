@@ -50,20 +50,26 @@ export const marketInstallations: MarketInstallationStore = {
     };
   },
   async get(credentials, instanceId) {
+    let dbError: unknown;
     try {
-      return await javaMarketInstallations.get(credentials, instanceId);
+      const found = await javaMarketInstallations.get(credentials, instanceId);
+      // Ignore legacy Java DB rows for disk-backed plugins; plugin directories on disk are the single source of truth.
+      if (!(found.scope.kind === "deployment" && isJavaPluginInstallation(found))) {
+        return found;
+      }
+      dbError = new HttpError(404, "Market installation not found", "MARKET_INSTANCE_NOT_FOUND");
     } catch (error) {
       if (!(error instanceof HttpError) || error.status !== 404) throw error;
-      let disk;
-      try {
-        disk = await readJavaPluginDiskAndRuntime(credentials);
-      } catch {
-        throw error;
-      }
+      dbError = error;
+    }
+    try {
+      const disk = await readJavaPluginDiskAndRuntime(credentials);
       const found = disk.installations.find(item => item.instanceId === instanceId);
       if (found) return found;
-      throw error;
+    } catch {
+      throw dbError;
     }
+    throw dbError;
   },
   save: javaMarketInstallations.save,
   delete: javaMarketInstallations.delete,

@@ -137,7 +137,11 @@ type MarketCatalogKey =
   | "panels.market.dataAdapterRemoveDirectoryImpact"
   | "panels.market.identityPluginConfigPreservedImpact"
   | "panels.market.identityPluginRestartRequiredImpact"
-  | "panels.market.identityPluginRemoveDirectoryImpact";
+  | "panels.market.identityPluginRemoveDirectoryImpact"
+  | "panels.market.pluginSlotConflictUnmanaged"
+  | "panels.market.pluginSlotConflictOccupied"
+  | "panels.market.pluginSlotConflictSymlink"
+  | "panels.market.pluginSlotConflictMismatch";
 
 type LocaleCode = "en" | "zh-CN" | "zh-TW" | "ja" | "ar" | "fr" | "de" | "it";
 
@@ -282,6 +286,10 @@ export const marketCatalogMessages: Record<LocaleCode, Record<MarketCatalogKey, 
     "panels.market.identityPluginConfigPreservedImpact": "Existing identity-plugins.yaml entry for '{pluginId}' will be preserved. Restart data-engine for the new plugin files to take effect.",
     "panels.market.identityPluginRestartRequiredImpact": "Plugin files will be written to identity-plugins/{pluginId}/. Register the plugin in identity-plugins.yaml and restart data-engine to activate it.",
     "panels.market.identityPluginRemoveDirectoryImpact": "Directory identity-plugins/{pluginId}/ will be removed. identity-plugins.yaml and .env credentials are left untouched; restart data-engine to unload the plugin.",
+    "panels.market.pluginSlotConflictUnmanaged": "The {kind} directory '{pluginId}' is manually managed without a valid ontoplato-market.json and cannot be overwritten or removed through the market.",
+    "panels.market.pluginSlotConflictOccupied": "The {kind} directory '{pluginId}' is already managed by market package {existingMarketId}.",
+    "panels.market.pluginSlotConflictSymlink": "The {kind} path '{pluginId}' is a symbolic link and cannot be managed through the market.",
+    "panels.market.pluginSlotConflictMismatch": "The {kind} directory '{pluginId}' is now managed by {existingMarketId} instead of {expectedMarketId}. Refresh and retry.",
   },
   "zh-CN": {
     "panels.market.applySource": "安装并发布",
@@ -423,6 +431,10 @@ export const marketCatalogMessages: Record<LocaleCode, Record<MarketCatalogKey, 
     "panels.market.identityPluginConfigPreservedImpact": "已保留 identity-plugins.yaml 中“{pluginId}”的现有配置。请重启 data-engine 使新插件文件生效。",
     "panels.market.identityPluginRestartRequiredImpact": "插件文件将写入 identity-plugins/{pluginId}/。请在 identity-plugins.yaml 中登记该插件并重启 data-engine 使其生效。",
     "panels.market.identityPluginRemoveDirectoryImpact": "将移除目录 identity-plugins/{pluginId}/，不改动 identity-plugins.yaml 与 .env 中的凭据。请重启 data-engine 使该身份插件从运行进程中卸载。",
+    "panels.market.pluginSlotConflictUnmanaged": "{kind}目录“{pluginId}”为手工维护目录（缺少有效的 ontoplato-market.json），不能通过市场覆盖或移除。",
+    "panels.market.pluginSlotConflictOccupied": "{kind}目录“{pluginId}”已由市场包 {existingMarketId} 管理。",
+    "panels.market.pluginSlotConflictSymlink": "{kind}路径“{pluginId}”为符号链接，不能通过市场管理。",
+    "panels.market.pluginSlotConflictMismatch": "{kind}目录“{pluginId}”当前由 {existingMarketId} 管理，而非 {expectedMarketId}，请刷新后重试。",
   },
   "zh-TW": {
     "panels.market.applySource": "安裝並發佈",
@@ -564,6 +576,10 @@ export const marketCatalogMessages: Record<LocaleCode, Record<MarketCatalogKey, 
     "panels.market.identityPluginConfigPreservedImpact": "將保留 identity-plugins.yaml 中「{pluginId}」的現有設定。請重新啟動 data-engine 使新外掛檔案生效。",
     "panels.market.identityPluginRestartRequiredImpact": "外掛檔案將寫入 identity-plugins/{pluginId}/。請在 identity-plugins.yaml 中登記該外掛並重新啟動 data-engine 使其生效。",
     "panels.market.identityPluginRemoveDirectoryImpact": "將移除目錄 identity-plugins/{pluginId}/，不更動 identity-plugins.yaml 與 .env 中的憑證。請重新啟動 data-engine 將該身分外掛從執行程序卸載。",
+    "panels.market.pluginSlotConflictUnmanaged": "{kind}目錄「{pluginId}」為手動維護目錄（缺少有效的 ontoplato-market.json），無法透過市場覆寫或移除。",
+    "panels.market.pluginSlotConflictOccupied": "{kind}目錄「{pluginId}」已由市場套件 {existingMarketId} 管理。",
+    "panels.market.pluginSlotConflictSymlink": "{kind}路徑「{pluginId}」為符號連結，無法透過市場管理。",
+    "panels.market.pluginSlotConflictMismatch": "{kind}目錄「{pluginId}」目前由 {existingMarketId} 管理，而非 {expectedMarketId}，請重新整理後再試。",
   },
   ja: {
     "panels.market.applySource": "インストールして公開",
@@ -705,6 +721,10 @@ export const marketCatalogMessages: Record<LocaleCode, Record<MarketCatalogKey, 
     "panels.market.identityPluginConfigPreservedImpact": "identity-plugins.yaml 内の「{pluginId}」の既存エントリは保持されます。新しいプラグインファイルを反映するため data-engine を再起動してください。",
     "panels.market.identityPluginRestartRequiredImpact": "プラグインファイルは identity-plugins/{pluginId}/ に書き込まれます。有効化するには identity-plugins.yaml に登録し、data-engine を再起動してください。",
     "panels.market.identityPluginRemoveDirectoryImpact": "ディレクトリ identity-plugins/{pluginId}/ は削除されます。identity-plugins.yaml と .env の認証情報は変更されません。プラグインをアンロードするため data-engine を再起動してください。",
+    "panels.market.pluginSlotConflictUnmanaged": "{kind}ディレクトリ「{pluginId}」は有効な ontoplato-market.json を持たない手動管理ディレクトリのため、マーケットから上書きまたは削除できません。",
+    "panels.market.pluginSlotConflictOccupied": "{kind}ディレクトリ「{pluginId}」は既にマーケットパッケージ {existingMarketId} によって管理されています。",
+    "panels.market.pluginSlotConflictSymlink": "{kind}パス「{pluginId}」はシンボリックリンクのため、マーケットから管理できません。",
+    "panels.market.pluginSlotConflictMismatch": "{kind}ディレクトリ「{pluginId}」は現在 {expectedMarketId} ではなく {existingMarketId} によって管理されています。再読み込みしてやり直してください。",
   },
   ar: {
     "panels.market.applySource": "تثبيت ونشر",
@@ -846,6 +866,10 @@ export const marketCatalogMessages: Record<LocaleCode, Record<MarketCatalogKey, 
     "panels.market.identityPluginConfigPreservedImpact": "سيتم الحفاظ على إدخال '{pluginId}' الحالي في identity-plugins.yaml. أعد تشغيل data-engine لتفعيل ملفات الإضافة الجديدة.",
     "panels.market.identityPluginRestartRequiredImpact": "ستُكتب ملفات الإضافة في identity-plugins/{pluginId}/. سجّل الإضافة في identity-plugins.yaml وأعد تشغيل data-engine لتفعيلها.",
     "panels.market.identityPluginRemoveDirectoryImpact": "سيُزال الدليل identity-plugins/{pluginId}/. لن يتم تعديل identity-plugins.yaml أو بيانات الاعتماد في .env؛ أعد تشغيل data-engine لإلغاء تحميل الإضافة.",
+    "panels.market.pluginSlotConflictUnmanaged": "دليل {kind} «{pluginId}» مُدار يدويًا دون ملف ontoplato-market.json صالح، ولا يمكن استبداله أو إزالته عبر السوق.",
+    "panels.market.pluginSlotConflictOccupied": "دليل {kind} «{pluginId}» مُدار بالفعل بواسطة حزمة السوق {existingMarketId}.",
+    "panels.market.pluginSlotConflictSymlink": "مسار {kind} «{pluginId}» عبارة عن رابط رمزي ولا يمكن إدارته عبر السوق.",
+    "panels.market.pluginSlotConflictMismatch": "دليل {kind} «{pluginId}» مُدار حاليًا بواسطة {existingMarketId} بدلًا من {expectedMarketId}. حدّث الصفحة وحاول مجددًا.",
   },
   fr: {
     "panels.market.applySource": "Installer et publier",
@@ -987,6 +1011,10 @@ export const marketCatalogMessages: Record<LocaleCode, Record<MarketCatalogKey, 
     "panels.market.identityPluginConfigPreservedImpact": "L’entrée existante pour « {pluginId} » dans identity-plugins.yaml sera conservée. Redémarrez data-engine pour appliquer les nouveaux fichiers du plugin.",
     "panels.market.identityPluginRestartRequiredImpact": "Les fichiers du plugin seront écrits dans identity-plugins/{pluginId}/. Déclarez le plugin dans identity-plugins.yaml et redémarrez data-engine pour l’activer.",
     "panels.market.identityPluginRemoveDirectoryImpact": "Le répertoire identity-plugins/{pluginId}/ sera supprimé. identity-plugins.yaml et les identifiants .env restent inchangés ; redémarrez data-engine pour décharger le plugin.",
+    "panels.market.pluginSlotConflictUnmanaged": "Le répertoire {kind} « {pluginId} » est géré manuellement sans fichier ontoplato-market.json valide et ne peut pas être écrasé ni supprimé via le marché.",
+    "panels.market.pluginSlotConflictOccupied": "Le répertoire {kind} « {pluginId} » est déjà géré par le paquet de marché {existingMarketId}.",
+    "panels.market.pluginSlotConflictSymlink": "Le chemin {kind} « {pluginId} » est un lien symbolique et ne peut pas être géré via le marché.",
+    "panels.market.pluginSlotConflictMismatch": "Le répertoire {kind} « {pluginId} » est désormais géré par {existingMarketId} au lieu de {expectedMarketId}. Actualisez et réessayez.",
   },
   de: {
     "panels.market.applySource": "Installieren und veröffentlichen",
@@ -1128,6 +1156,10 @@ export const marketCatalogMessages: Record<LocaleCode, Record<MarketCatalogKey, 
     "panels.market.identityPluginConfigPreservedImpact": "Der bestehende Eintrag für „{pluginId}“ in identity-plugins.yaml bleibt erhalten. Starten Sie data-engine neu, damit die neuen Plugin-Dateien wirksam werden.",
     "panels.market.identityPluginRestartRequiredImpact": "Plugin-Dateien werden nach identity-plugins/{pluginId}/ geschrieben. Registrieren Sie das Plugin in identity-plugins.yaml und starten Sie data-engine zur Aktivierung neu.",
     "panels.market.identityPluginRemoveDirectoryImpact": "Das Verzeichnis identity-plugins/{pluginId}/ wird entfernt. identity-plugins.yaml und .env-Zugangsdaten bleiben unverändert; starten Sie data-engine neu, um das Plugin zu entladen.",
+    "panels.market.pluginSlotConflictUnmanaged": "Das {kind}-Verzeichnis „{pluginId}“ wird manuell ohne gültige ontoplato-market.json verwaltet und kann nicht über den Markt überschrieben oder entfernt werden.",
+    "panels.market.pluginSlotConflictOccupied": "Das {kind}-Verzeichnis „{pluginId}“ wird bereits vom Marktpaket {existingMarketId} verwaltet.",
+    "panels.market.pluginSlotConflictSymlink": "Der {kind}-Pfad „{pluginId}“ ist ein symbolischer Link und kann nicht über den Markt verwaltet werden.",
+    "panels.market.pluginSlotConflictMismatch": "Das {kind}-Verzeichnis „{pluginId}“ wird inzwischen von {existingMarketId} statt {expectedMarketId} verwaltet. Aktualisieren Sie die Ansicht und versuchen Sie es erneut.",
   },
   it: {
     "panels.market.applySource": "Installa e pubblica",
@@ -1269,5 +1301,9 @@ export const marketCatalogMessages: Record<LocaleCode, Record<MarketCatalogKey, 
     "panels.market.identityPluginConfigPreservedImpact": "La voce esistente per «{pluginId}» in identity-plugins.yaml verrà preservata. Riavvia data-engine per rendere effettivi i nuovi file del plugin.",
     "panels.market.identityPluginRestartRequiredImpact": "I file del plugin verranno scritti in identity-plugins/{pluginId}/. Registra il plugin in identity-plugins.yaml e riavvia data-engine per attivarlo.",
     "panels.market.identityPluginRemoveDirectoryImpact": "La directory identity-plugins/{pluginId}/ verrà rimossa. identity-plugins.yaml e le credenziali .env restano invariati; riavvia data-engine per scaricare il plugin.",
+    "panels.market.pluginSlotConflictUnmanaged": "La directory {kind} «{pluginId}» è gestita manualmente senza un file ontoplato-market.json valido e non può essere sovrascritta o rimossa dal mercato.",
+    "panels.market.pluginSlotConflictOccupied": "La directory {kind} «{pluginId}» è già gestita dal pacchetto di mercato {existingMarketId}.",
+    "panels.market.pluginSlotConflictSymlink": "Il percorso {kind} «{pluginId}» è un collegamento simbolico e non può essere gestito dal mercato.",
+    "panels.market.pluginSlotConflictMismatch": "La directory {kind} «{pluginId}» è ora gestita da {existingMarketId} invece di {expectedMarketId}. Aggiorna e riprova.",
   },
 };

@@ -16,7 +16,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
-import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.controller.sys.MarketIdentityPluginController;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.identity.spi.IdentityPluginApi;
@@ -118,14 +117,18 @@ class IdentityPluginMarketServiceTest {
             assertTrue(fresh.restartRequired());
             assertTrue(fresh.diskPresent());
 
-            // Replaced on disk after startup -> still loaded 1.2.0 + pending_replace
-            Files.writeString(root.resolve("corp-ldap/extra-dep.jar"), "new-bytes");
+            // Replaced on disk after startup with v2 JAR (API 2) -> running column stays v1/API 1 while diskDeclaredApiVersion is API 2
+            Files.write(root.resolve("corp-ldap/corp-ldap.jar"),
+                    buildIdentityJar(IdentityPluginApi.VERSION + 1, "1.3.0", IdentityPluginTestJar.Provider.class));
+            String replacedChecksum = MarketPluginDirectory.computePayloadChecksum(root.resolve("corp-ldap"));
             Files.writeString(root.resolve("corp-ldap/ontoplato-market.json"), """
-                    {"id":"example:identity-plugin:corp-ldap","version":"1.3.0","title":"Corp LDAP","platformRange":"^5.0.0","sourceLevel":"public"}
-                    """);
+                    {"id":"example:identity-plugin:corp-ldap","version":"1.3.0","checksum":"%s","title":"Corp LDAP","platformRange":"^5.0.0","sourceLevel":"public"}
+                    """.formatted(replacedChecksum));
             var replaced = registry.runtimeStatus("corp-ldap");
             assertEquals("loaded", replaced.runtimeStatus());
             assertEquals("1.2.0", replaced.loadedVersion());
+            assertEquals(String.valueOf(IdentityPluginApi.VERSION), replaced.declaredApiVersion());
+            assertEquals(String.valueOf(IdentityPluginApi.VERSION + 1), replaced.diskDeclaredApiVersion());
             assertEquals("pending_replace", replaced.pendingStatus());
             assertEquals("1.3.0", replaced.diskVersion());
             assertTrue(replaced.restartRequired());
@@ -213,9 +216,11 @@ class IdentityPluginMarketServiceTest {
                     "corp-sso", "example:identity-plugin:corp-sso", "1.0.0", checksum, manifestJson, false), files));
             assertEquals("MARKET_ALREADY_INSTALLED", dupFailure.code);
 
-            // Different market ID targeting the same pluginId -> MARKET_SLOT_CONFLICT
+            // Different market ID targeting the same pluginId -> MARKET_SLOT_CONFLICT with structured params
             var conflict = service.preflight(new PreflightInput("corp-sso", "other:identity-plugin:corp-sso", "1.0.0", checksum, false), files);
             assertEquals("MARKET_SLOT_CONFLICT", conflict.issues().getFirst().code());
+            assertEquals("occupied", conflict.issues().getFirst().params().get("reason"));
+            assertEquals("example:identity-plugin:corp-sso", conflict.issues().getFirst().params().get("existingMarketId"));
 
             // Upgrade succeeds cleanly
             String v11Manifest = """
@@ -225,21 +230,28 @@ class IdentityPluginMarketServiceTest {
                     "corp-sso", "example:identity-plugin:corp-sso", "1.1.0", checksum, v11Manifest, true), files);
             assertEquals("1.1.0", upgraded.runtime().diskVersion());
 
+            // Uninstall with mismatched expectedMarketId is rejected with 409 MARKET_SLOT_CONFLICT
+            var mismatchDel = assertThrows(PluginFailure.class,
+                    () -> service.marketDelete("corp-sso", "other:identity-plugin:corp-sso"));
+            assertEquals("MARKET_SLOT_CONFLICT", mismatchDel.code);
+            assertEquals("mismatch", mismatchDel.issues.getFirst().params().get("reason"));
+            assertTrue(Files.isDirectory(root.resolve("corp-sso")));
+
             // Uninstall is BLOCKED while enabled in identity-plugins.yaml
-            var uninstallBlocked = service.preflightUninstall("corp-sso");
+            var uninstallBlocked = service.preflightUninstall("corp-sso", "example:identity-plugin:corp-sso");
             assertEquals(2, uninstallBlocked.issues().size());
             assertTrue(uninstallBlocked.issues().stream().anyMatch(i -> i.message().contains("/sso/identity-plugins/corp-sso/callback")));
             assertTrue(uninstallBlocked.issues().stream().anyMatch(i -> i.message().contains("directory synchronization") && i.message().contains("domain-a")));
-            assertThrows(PluginFailure.class, () -> service.marketDelete("corp-sso"));
+            assertThrows(PluginFailure.class, () -> service.marketDelete("corp-sso", "example:identity-plugin:corp-sso"));
             assertTrue(Files.isDirectory(root.resolve("corp-sso")));
 
             // Disable in identity-plugins.yaml -> uninstall succeeds and preserves identity-plugins.yaml
             String disabledYaml = initialYaml.replace("enabled: true", "enabled: false");
             Files.writeString(yamlFile, disabledYaml);
-            var uninstallReady = service.preflightUninstall("corp-sso");
+            var uninstallReady = service.preflightUninstall("corp-sso", "example:identity-plugin:corp-sso");
             assertTrue(uninstallReady.issues().isEmpty(), uninstallReady.issues().toString());
             assertEquals("IDENTITY_PLUGIN_REMOVE_DIRECTORY", uninstallReady.impacts().getFirst().code());
-            service.marketDelete("corp-sso");
+            service.marketDelete("corp-sso", "example:identity-plugin:corp-sso");
             assertFalse(Files.exists(root.resolve("corp-sso")));
             assertEquals(disabledYaml, Files.readString(yamlFile));
         }
@@ -266,9 +278,26 @@ class IdentityPluginMarketServiceTest {
                     "{\"id\":\"example:identity-plugin:manual-ldap\",\"version\":\"1.0.0\"}", false), files));
             assertEquals("MARKET_SLOT_CONFLICT", saveErr.code);
 
-            var delErr = assertThrows(PlatformRefusalException.class, () -> service.marketDelete("manual-ldap"));
-            assertEquals("MARKET_SLOT_CONFLICT", delErr.code());
+            var delErr = assertThrows(PluginFailure.class, () -> service.marketDelete("manual-ldap", null));
+            assertEquals("MARKET_SLOT_CONFLICT", delErr.code);
+            assertEquals("unmanaged", delErr.issues.getFirst().params().get("reason"));
             assertTrue(Files.isDirectory(root.resolve("manual-ldap")));
+
+            // Incomplete ontoplato-market.json (missing platformRange/sourceLevel/checksum) is NOT market-managed,
+            // while native plugin loading still works as normal.
+            Path partialDir = root.resolve("partial-ldap");
+            IdentityPluginTestJar.install(root, "partial-ldap", IdentityPluginApi.VERSION, IdentityPluginTestJar.Provider.class);
+            Files.writeString(partialDir.resolve("ontoplato-market.json"), """
+                    {"id":"example:identity-plugin:partial-ldap","version":"1.0.0"}
+                    """);
+            var partialStatus = registry.runtimeStatus("partial-ldap");
+            assertNull(partialStatus.diskMarketId());
+            var partialUpgrade = service.preflight(new PreflightInput(
+                    "partial-ldap", "example:identity-plugin:partial-ldap", "1.1.0", checksum, true), files);
+            assertEquals("MARKET_SLOT_CONFLICT", partialUpgrade.issues().getFirst().code());
+            var partialDelete = assertThrows(PluginFailure.class,
+                    () -> service.marketDelete("partial-ldap", "example:identity-plugin:partial-ldap"));
+            assertEquals("MARKET_SLOT_CONFLICT", partialDelete.code);
         }
     }
 
@@ -311,9 +340,11 @@ class IdentityPluginMarketServiceTest {
             byte[] validJar = buildIdentityJar(IdentityPluginApi.VERSION, "1.0.0", IdentityPluginTestJar.Provider.class);
             Map<String, byte[]> files = Map.of("env-ldap.jar", validJar);
             String checksum = MarketPluginDirectory.computePayloadChecksum(files);
+            String envManifest = """
+                    {"id":"example:identity-plugin:env-ldap","version":"1.0.0","platformRange":"^5.0.0","sourceLevel":"public","checksum":"%s"}
+                    """.formatted(checksum);
             service.marketSave(new SaveInput("env-ldap", "example:identity-plugin:env-ldap", "1.0.0", checksum,
-                    "{\"id\":\"example:identity-plugin:env-ldap\",\"version\":\"1.0.0\",\"checksum\":\"" + checksum + "\"}",
-                    false), files);
+                    envManifest, false), files);
             Files.writeString(yamlFile, """
                     plugins:
                       - id: "${ACTIVE_LDAP_ID}"
@@ -325,19 +356,21 @@ class IdentityPluginMarketServiceTest {
                         settings:
                           bindPassword: "${UNSET_SECRET_MUST_NOT_BREAK_PROJECTION}"
                     """);
-            var envBlocked = service.preflightUninstall("env-ldap");
+            var envBlocked = service.preflightUninstall("env-ldap", "example:identity-plugin:env-ldap");
             assertEquals(2, envBlocked.issues().size());
             assertTrue(envBlocked.issues().stream().anyMatch(i -> i.message().contains("password login")));
             assertTrue(envBlocked.issues().stream().anyMatch(i -> i.message().contains("domain-env")));
-            assertThrows(PluginFailure.class, () -> service.marketDelete("env-ldap"));
+            assertThrows(PluginFailure.class, () -> service.marketDelete("env-ldap", "example:identity-plugin:env-ldap"));
         }
 
-        // Startup loader skips symlinked directory
+        // Startup loader skips symlinked directory and serializes pendingStatus: null explicitly in JSON
         try (var registry = new IdentityPluginRegistry(List.of(), root, null, "")) {
             var runtime = registry.runtimeStatus("symlinked-jar");
             assertEquals("failed", runtime.runtimeStatus());
             assertNull(runtime.pendingStatus());
             assertTrue(runtime.failureReason().contains("Symbolic link"));
+            String serialized = new ObjectMapper().writeValueAsString(runtime);
+            assertTrue(serialized.contains("\"pendingStatus\":null"), serialized);
         }
     }
 
@@ -347,13 +380,13 @@ class IdentityPluginMarketServiceTest {
         IdentityPluginTestJar.install(root, "same-bytes", IdentityPluginApi.VERSION, IdentityPluginTestJar.Provider.class);
         String checksum = MarketPluginDirectory.computePayloadChecksum(root.resolve("same-bytes"));
         Files.writeString(root.resolve("same-bytes/ontoplato-market.json"), """
-                {"id":"example:identity-plugin:same-bytes","version":"1.0.0","checksum":"%s"}
+                {"id":"example:identity-plugin:same-bytes","version":"1.0.0","platformRange":"^5.0.0","sourceLevel":"public","checksum":"%s"}
                 """.formatted(checksum));
 
         try (var registry = new IdentityPluginRegistry(List.of(), root, null, "")) {
             assertEquals("active", registry.runtimeStatus("same-bytes").pendingStatus());
             Files.writeString(root.resolve("same-bytes/ontoplato-market.json"), """
-                    {"id":"example:identity-plugin:same-bytes","version":"1.0.1","checksum":"%s"}
+                    {"id":"example:identity-plugin:same-bytes","version":"1.0.1","platformRange":"^5.0.0","sourceLevel":"public","checksum":"%s"}
                     """.formatted(checksum));
             var changedVersion = registry.runtimeStatus("same-bytes");
             assertEquals("pending_replace", changedVersion.pendingStatus());

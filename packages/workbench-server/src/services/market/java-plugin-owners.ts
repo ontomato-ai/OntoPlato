@@ -42,14 +42,10 @@ const javaAdapterSaveResultSchema = z.object({
   restartRequired: z.boolean(),
 });
 
-interface PreparedIdentityPluginInstall {
+interface PreparedJavaPluginInstall {
   inspected: InspectedJavaPluginPackage;
-  configuredInYaml: boolean;
-}
-
-interface PreparedDataAdapterInstall {
-  inspected: InspectedJavaPluginPackage;
-  providerTypes: readonly string[];
+  targetSlot: string;
+  configuredInYaml?: boolean;
 }
 
 export interface DiskJavaPluginsSnapshot {
@@ -122,6 +118,32 @@ function localizeJavaPluginIssue(issue: JavaPluginIssue, locale?: string): { mes
           adapterType: params.adapterType, otherDir: params.otherDir,
         }),
       };
+    }
+  }
+  if (issue.code === "MARKET_SLOT_CONFLICT" && params) {
+    const pluginId = params.pluginId || params.pluginDir;
+    if (pluginId) {
+      const kind = marketText(locale, params.kind === "data-adapter" ? "kindDataAdapter" : "kindIdentityPlugin");
+      if (params.reason === "unmanaged") {
+        return { message: marketText(locale, "pluginSlotConflictUnmanaged", { kind, pluginId }) };
+      }
+      if (params.reason === "symlink") {
+        return { message: marketText(locale, "pluginSlotConflictSymlink", { kind, pluginId }) };
+      }
+      if (params.reason === "mismatch" && params.existingMarketId && params.expectedMarketId) {
+        return {
+          message: marketText(locale, "pluginSlotConflictMismatch", {
+            kind, pluginId, existingMarketId: params.existingMarketId, expectedMarketId: params.expectedMarketId,
+          }),
+        };
+      }
+      if (params.existingMarketId) {
+        return {
+          message: marketText(locale, "pluginSlotConflictOccupied", {
+            kind, pluginId, existingMarketId: params.existingMarketId,
+          }),
+        };
+      }
     }
   }
   if (issue.code === "DATA_ADAPTER_RESTART_REQUIRED" && params?.pluginDir) {
@@ -209,16 +231,16 @@ function defaultIdentityYamlSnippet(pluginId: string, capabilities: readonly str
 }
 
 function buildIdentityPluginGuidance(
-  inspected: InspectedJavaPluginPackage, provides: readonly string[], replacing: boolean, configuredInYaml: boolean, locale?: string,
+  pluginId: string, inspected: InspectedJavaPluginPackage, provides: readonly string[], replacing: boolean, configuredInYaml: boolean, locale?: string,
 ): MarketPostInstallGuidance {
   const envVars = [...new Set(["ONTOMATO_IDENTITY_PLUGINS_CONFIG", ...inspected.exampleEnvVars])];
   const configSnippet = inspected.exampleConfigYaml?.trim()
-    || defaultIdentityYamlSnippet(inspected.pluginId, provides.filter(item => IDENTITY_CAPABILITIES.has(item)));
+    || defaultIdentityYamlSnippet(pluginId, provides.filter(item => IDENTITY_CAPABILITIES.has(item)));
   const settingsPath = marketText(locale, "identityPluginSettingsPath");
   const restartHint = marketText(locale, "identityPluginRestartHint");
   const keepExisting = replacing || configuredInYaml;
   return {
-    message: marketText(locale, keepExisting ? "identityPluginUpgradedGuidance" : "identityPluginInstalledGuidance", { pluginId: inspected.pluginId }),
+    message: marketText(locale, keepExisting ? "identityPluginUpgradedGuidance" : "identityPluginInstalledGuidance", { pluginId }),
     settingsPath,
     targets: [],
     restartService: "data-engine",
@@ -227,7 +249,7 @@ function buildIdentityPluginGuidance(
     configSnippet,
     envVars,
     steps: [
-      marketText(locale, keepExisting ? "identityPluginStepReviewYaml" : "identityPluginStepRegisterYaml", { pluginId: inspected.pluginId }),
+      marketText(locale, keepExisting ? "identityPluginStepReviewYaml" : "identityPluginStepRegisterYaml", { pluginId }),
       marketText(locale, "identityPluginStepEnvVars", { envVars: envVars.join(", ") }),
       restartHint,
       marketText(locale, "identityPluginStepVerify", { settingsPath }),
@@ -289,13 +311,14 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
 
   return {
     recording: "transactional",
-    instanceIdFor: pack => diskPluginInstanceId(kind, deriveJavaPluginId(pack.manifest.id, kind)),
+    instanceIdFor: pack => diskPluginInstanceId(kind, deriveJavaPluginId(pack.manifest.id, kind), pack.manifest.id),
 
     async preflight({ actor, package: pack, previous }) {
       requireDeploymentScope(actor);
       const inspected = inspectForOwner(pack);
+      const targetSlot = previous ? (installedJavaPluginId(previous) ?? inspected.pluginId) : inspected.pluginId;
       const metadata = {
-        [idField]: inspected.pluginId, marketId: pack.manifest.id, version: pack.manifest.version,
+        [idField]: targetSlot, marketId: pack.manifest.id, version: pack.manifest.version,
         checksum: pack.manifest.checksum, replacing: previous !== undefined,
         ...(!isIdentity && { provides: pack.manifest.provides }),
       };
@@ -304,7 +327,7 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
       if (isIdentity) {
         const result = await call("preflight", paths.preflight, form, actor.credentials, raw => javaIdentityPluginPreflightResultSchema.parse(raw));
         return {
-          prepared: { inspected, configuredInYaml: result.configuredInYaml } satisfies PreparedIdentityPluginInstall,
+          prepared: { inspected, targetSlot, configuredInYaml: result.configuredInYaml } satisfies PreparedJavaPluginInstall,
           candidates: new Map(),
           issues: result.issues.map(item => toMarketIssue(item, locale)),
           impacts: result.impacts.map(item => toMarketIssue(item, locale)),
@@ -312,7 +335,7 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
       }
       const result = await call("preflight", paths.preflight, form, actor.credentials, raw => javaDataAdapterPreflightResultSchema.parse(raw));
       return {
-        prepared: { inspected, providerTypes: result.providerTypes } satisfies PreparedDataAdapterInstall,
+        prepared: { inspected, targetSlot } satisfies PreparedJavaPluginInstall,
         candidates: new Map(),
         issues: result.issues.map(item => toMarketIssue(item, locale)),
         impacts: result.impacts.map(item => toMarketIssue(item, locale)),
@@ -321,28 +344,27 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
 
     async installOrReplace({ actor, package: pack, previous, prepared }) {
       requireDeploymentScope(actor);
-      const { inspected } = prepared as { inspected: InspectedJavaPluginPackage };
+      const { inspected, targetSlot, configuredInYaml } = prepared as PreparedJavaPluginInstall;
       const metadata = {
-        [idField]: inspected.pluginId, marketId: pack.manifest.id, version: pack.manifest.version,
+        [idField]: targetSlot, marketId: pack.manifest.id, version: pack.manifest.version,
         checksum: pack.manifest.checksum, manifestJson: JSON.stringify(pack.manifest, null, 2),
         replacing: previous !== undefined, ...(!isIdentity && { provides: pack.manifest.provides }),
       };
       const form = buildPluginMultipart(metadata, pack.files);
       const replacing = previous !== undefined;
       const locale = actor.credentials.locale;
-      const products = [{ kind, id: inspected.pluginId, version: pack.manifest.version, ownership: "installed" as const }];
+      const products = [{ kind, id: targetSlot, version: pack.manifest.version, ownership: "installed" as const }];
       if (isIdentity) {
-        const { configuredInYaml } = prepared as PreparedIdentityPluginInstall;
         const saved = await call("save", paths.save, form, actor.credentials, raw => javaIdentitySaveResultSchema.parse(raw));
         return {
           products, grants: [], restartRequired: saved.restartRequired,
-          guidance: buildIdentityPluginGuidance(inspected, pack.manifest.provides, replacing, configuredInYaml, locale),
+          guidance: buildIdentityPluginGuidance(targetSlot, inspected, pack.manifest.provides, replacing, configuredInYaml === true, locale),
         };
       }
       const saved = await call("save", paths.save, form, actor.credentials, raw => javaAdapterSaveResultSchema.parse(raw));
       return {
         products, grants: [], restartRequired: saved.restartRequired,
-        guidance: buildDataAdapterGuidance(inspected.pluginId, saved.providerTypes, replacing, locale),
+        guidance: buildDataAdapterGuidance(targetSlot, saved.providerTypes, replacing, locale),
       };
     },
 
@@ -350,7 +372,8 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
       requireDeploymentScope(actor);
       const pluginId = installedJavaPluginId(installation) ?? installation.id;
       const schema = isIdentity ? javaIdentityPluginUninstallPreflightSchema : javaDataAdapterUninstallPreflightSchema;
-      const parsed = await call("uninstall-preflight", paths.uninstallPreflight, { [idField]: pluginId }, actor.credentials, raw => schema.parse(raw));
+      const parsed = await call("uninstall-preflight", paths.uninstallPreflight,
+        { [idField]: pluginId, expectedMarketId: installation.id }, actor.credentials, raw => schema.parse(raw));
       const locale = actor.credentials.locale;
       return {
         issues: parsed.issues.map(item => toMarketIssue(item, locale)),
@@ -361,7 +384,8 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
     async uninstall({ actor, installation }) {
       requireDeploymentScope(actor);
       const pluginId = installedJavaPluginId(installation) ?? installation.id;
-      await call("delete", paths.delete, { [idField]: pluginId }, actor.credentials, () => undefined);
+      await call("delete", paths.delete,
+        { [idField]: pluginId, expectedMarketId: installation.id }, actor.credentials, () => undefined);
       return { restartRequired: true, guidance: buildPluginUninstallGuidance(kind, pluginId, actor.credentials.locale) };
     },
   };
@@ -370,22 +394,24 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
 export const identityPluginMarketOwner: MarketOwner = createJavaPluginOwner("identity-plugin");
 export const dataAdapterMarketOwner: MarketOwner = createJavaPluginOwner("data-adapter");
 
-/** Synthesizes a MarketInstallation directly from a plugin directory's on-disk `ontoplato-market.json` metadata. */
+/** Synthesizes a MarketInstallation strictly from a valid on-disk `ontoplato-market.json` (no partial fallbacks). */
 export function synthesizeDiskPluginInstallation(raw: JavaPluginRuntimeStatus): MarketInstallation | undefined {
-  if (!raw.diskPresent || !raw.diskMarketId) return undefined;
-  const version = raw.diskVersion ?? raw.loadedVersion ?? "0.0.0";
+  if (!raw.diskPresent || !raw.diskMarketId || !raw.diskVersion || !raw.diskPlatformRange
+      || !raw.diskSourceLevel || !raw.diskChecksum) {
+    return undefined;
+  }
   return {
-    instanceId: diskPluginInstanceId(raw.kind, raw.pluginId),
+    instanceId: diskPluginInstanceId(raw.kind, raw.pluginId, raw.diskMarketId),
     id: raw.diskMarketId,
     ...(raw.diskTitle ? { title: raw.diskTitle } : {}),
-    version,
-    platformRange: raw.diskPlatformRange ?? "*",
-    checksum: raw.diskChecksum ?? raw.loadedChecksum ?? `sha256:${"0".repeat(64)}`,
-    sourceLevel: raw.diskSourceLevel ?? "private",
+    version: raw.diskVersion,
+    platformRange: raw.diskPlatformRange,
+    checksum: raw.diskChecksum,
+    sourceLevel: raw.diskSourceLevel,
     acquisition: "source",
     scope: { kind: "deployment" },
     inputs: {},
-    products: [{ kind: raw.kind, id: raw.pluginId, version, ownership: "installed" }],
+    products: [{ kind: raw.kind, id: raw.pluginId, version: raw.diskVersion, ownership: "installed" }],
     grants: [],
   };
 }
@@ -413,6 +439,7 @@ function toRuntimeFact(raw: JavaPluginRuntimeStatus, synthesized?: MarketInstall
     ...(raw.diskMarketId && { diskMarketId: raw.diskMarketId }),
     ...(raw.diskVersion && { diskVersion: raw.diskVersion }),
     ...(raw.diskChecksum && { diskChecksum: raw.diskChecksum }),
+    ...(raw.diskDeclaredApiVersion && { diskDeclaredApiVersion: raw.diskDeclaredApiVersion }),
     restartRequired: raw.restartRequired,
     restartService: "data-engine",
   };
@@ -447,8 +474,4 @@ export async function readJavaPluginDiskAndRuntime(
     const unavailableMessage = marketText(credentials.locale, "pluginRuntimeUnavailable");
     return { installations: [], pluginRuntime: { readable: false, error: unavailableMessage, plugins: [] } };
   }
-}
-
-export async function readJavaPluginRuntimes(credentials: AssistantCredentials): Promise<MarketPluginRuntimeReport> {
-  return (await readJavaPluginDiskAndRuntime(credentials)).pluginRuntime;
 }

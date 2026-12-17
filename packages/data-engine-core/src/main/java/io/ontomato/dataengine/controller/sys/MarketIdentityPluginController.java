@@ -69,7 +69,7 @@ public class MarketIdentityPluginController {
         this.json = json;
     }
 
-    public record PluginRequest(String pluginId) {}
+    public record PluginRequest(String pluginId, String expectedMarketId) {}
 
     @ManagementEndpoint(value = MarketInstallationController.READ, enforced = false)
     @PostMapping("/runtime")
@@ -106,7 +106,9 @@ public class MarketIdentityPluginController {
             HttpServletRequest request,
             @RequestBody PluginRequest body) {
         requireDeploymentMarket(request, MarketInstallationController.CHANGE);
-        return service.preflightUninstall(body == null ? null : body.pluginId());
+        return service.preflightUninstall(
+                body == null ? null : body.pluginId(),
+                body == null ? null : body.expectedMarketId());
     }
 
     @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
@@ -114,7 +116,9 @@ public class MarketIdentityPluginController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(HttpServletRequest request, @RequestBody PluginRequest body) {
         requireDeploymentMarket(request, MarketInstallationController.CHANGE);
-        service.marketDelete(body == null ? null : body.pluginId());
+        service.marketDelete(
+                body == null ? null : body.pluginId(),
+                body == null ? null : body.expectedMarketId());
     }
 
     @ExceptionHandler(PluginFailure.class)

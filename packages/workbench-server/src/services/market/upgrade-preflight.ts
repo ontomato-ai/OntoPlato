@@ -15,12 +15,14 @@ import { readBuildInfo } from "../../content/build-info";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import { conflictingMarketPackageIds } from "./catalog-plan";
+import { diskPluginInstanceId } from "./disk-plugin-id";
 import { readMarketUpgradeInventory, type MarketUpgradeInventory } from "./installation-store";
 import {
   installedJavaPluginId,
   readJavaPluginDiskAndRuntime,
   type DiskJavaPluginsSnapshot,
 } from "./java-plugin-owners";
+import { inspectJavaPluginPackage } from "./java-plugin-package";
 import {
   compareMarketVersions,
   marketKindOf,
@@ -100,7 +102,9 @@ function findCompatibleCandidates(
   indexes: readonly MarketIndex[],
   conflictingIds: ReadonlySet<string>,
   targetVersion: string,
+  targetPluginSpi: MarketTargetPluginSpi,
 ): MarketUpgradeCandidate[] {
+  const kind = marketKindOf(installation.id);
   const candidates: MarketUpgradeCandidate[] = [];
   const seenVersions = new Set<string>();
 
@@ -109,15 +113,41 @@ function findCompatibleCandidates(
     if (compareMarketVersions(version, installation.version) <= 0) continue;
     if (!supportsMarketPlatform(platformRange, targetVersion)) continue;
     if (seenVersions.has(version)) continue;
+
+    let matchLevel: MarketUpgradeCandidate["matchLevel"] = "artifact_checked";
+    let ownerConfirmed = false;
+    let unconfirmedFacts: MarketUpgradeUnconfirmedFact[] = [];
+    if (kind === "identity-plugin" || kind === "data-adapter") {
+      const targetSpiVersion = kind === "identity-plugin"
+        ? targetPluginSpi.identityApiVersion
+        : targetPluginSpi.adapterApiVersion;
+      let inspected;
+      try {
+        inspected = inspectJavaPluginPackage(pack, {
+          checkApiCompatibility: false,
+          ...(targetSpiVersion !== undefined ? { expectedApiVersion: targetSpiVersion } : {}),
+        });
+      } catch {
+        continue;
+      }
+      if (targetSpiVersion !== undefined) {
+        if (!inspected.apiCompatible) continue;
+        ownerConfirmed = true;
+      } else {
+        matchLevel = "range_only";
+        unconfirmedFacts = ["owner_spi"];
+      }
+    }
+
     seenVersions.add(version);
     candidates.push({
       source: "file",
       id: installation.id,
       version,
       platformRange,
-      matchLevel: "artifact_checked",
-      ownerConfirmed: false,
-      unconfirmedFacts: [],
+      matchLevel,
+      ownerConfirmed,
+      unconfirmedFacts,
       unmappedInputs: [],
       dependencyIssues: [],
       requiredDependencies: [],
@@ -174,6 +204,13 @@ export async function runPlatformUpgradePreflight(
   const diskSnapshot = inventory.scope.kind === "deployment"
     ? await (deps.readDiskPlugins ?? readJavaPluginDiskAndRuntime)(credentials)
     : undefined;
+  if (inventory.scope.kind === "deployment" && !diskSnapshot?.pluginRuntime.readable) {
+    throw new HttpError(
+      503,
+      diskSnapshot?.pluginRuntime.error ?? marketText(locale, "pluginRuntimeUnavailable"),
+      "MARKET_PLUGIN_RUNTIME_UNAVAILABLE",
+    );
+  }
   const installations = inventory.scope.kind === "deployment" && diskSnapshot
     ? mergeDeploymentInstallations(inventory.installations, diskSnapshot.installations)
     : inventory.installations;
@@ -269,7 +306,7 @@ export async function runPlatformUpgradePreflight(
     // 2. Installed version's platformRange does not support the target platform version.
     if (!supportsMarketPlatform(installation.platformRange, request.targetVersion)) {
       const candidates = findCompatibleCandidates(
-        installation, suppliedById, indexes, conflictingIds, request.targetVersion,
+        installation, suppliedById, indexes, conflictingIds, request.targetVersion, effectiveTargetSpi,
       );
       const unconfirmedFacts: MarketUpgradeUnconfirmedFact[] =
         relevantSourceUnavailable && candidates.length === 0 ? ["source_unavailable"] : [];
@@ -292,7 +329,7 @@ export async function runPlatformUpgradePreflight(
       continue;
     }
 
-    // 3. Java plugins: compare declared SPI version against targetPluginSpi.
+    // 3. Java plugins: compare on-disk JAR SPI version against targetPluginSpi.
     if (kind === "identity-plugin" || kind === "data-adapter") {
       const pluginId = installedJavaPluginId(installation);
       const runtimeFact = runtimeByInstance.get(installation.instanceId)
@@ -300,17 +337,36 @@ export async function runPlatformUpgradePreflight(
       const targetSpiVersion = kind === "identity-plugin"
         ? effectiveTargetSpi.identityApiVersion
         : effectiveTargetSpi.adapterApiVersion;
+      const diskUnreadable = !pluginRuntime?.readable || !runtimeFact
+        || runtimeFact.runtimeStatus === "unavailable"
+        || runtimeFact.pendingStatus === null
+        || runtimeFact.diskPresent === false;
+      const effectiveDeclaredApiVersion = runtimeFact?.diskDeclaredApiVersion ?? runtimeFact?.declaredApiVersion;
 
-      if (targetSpiVersion !== undefined && runtimeFact?.declaredApiVersion
-          && runtimeFact.declaredApiVersion !== String(targetSpiVersion)) {
+      if (diskUnreadable) {
+        rows.push({
+          ...base,
+          verdict: "candidate_unconfirmed",
+          reason: runtimeFact?.failureReason ?? marketText(locale, "upgradeReasonPluginRuntimeUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: ["runtime_facts"],
+        });
+        continue;
+      }
+
+      if (targetSpiVersion !== undefined && effectiveDeclaredApiVersion
+          && effectiveDeclaredApiVersion !== String(targetSpiVersion)) {
         const candidates = findCompatibleCandidates(
-          installation, suppliedById, indexes, conflictingIds, request.targetVersion,
+          installation, suppliedById, indexes, conflictingIds, request.targetVersion, effectiveTargetSpi,
         );
         rows.push({
           ...base,
           verdict: "platform_incompatible",
           reason: marketText(locale, "upgradeReasonPluginSpiIncompatible", {
-            declared: runtimeFact.declaredApiVersion,
+            declared: effectiveDeclaredApiVersion,
             expected: String(targetSpiVersion),
             targetVersion: request.targetVersion,
           }),
@@ -320,8 +376,7 @@ export async function runPlatformUpgradePreflight(
         continue;
       }
 
-      if (!pluginRuntime?.readable || !runtimeFact || runtimeFact.runtimeStatus === "unavailable"
-          || !runtimeFact.declaredApiVersion) {
+      if (!effectiveDeclaredApiVersion) {
         rows.push({
           ...base,
           verdict: "candidate_unconfirmed",
@@ -358,6 +413,43 @@ export async function runPlatformUpgradePreflight(
       candidates: [],
       unconfirmedFacts: [],
     });
+  }
+
+  // Never swallow unreadable plugin directories (e.g., symlinks or I/O errors) omitted from synthesized installations.
+  if (inventory.scope.kind === "deployment" && pluginRuntime) {
+    const coveredKeys = new Set(installations.map(item => {
+      const k = marketKindOf(item.id);
+      return `${k}:${installedJavaPluginId(item) ?? ""}`;
+    }));
+    for (const fact of pluginRuntime.plugins) {
+      if (coveredKeys.has(`${fact.kind}:${fact.pluginId}`)) continue;
+      if (fact.pendingStatus !== null && fact.runtimeStatus !== "unavailable") continue;
+      if (fact.marketId) {
+        rows.push({
+          scope: { kind: "deployment" },
+          instanceId: fact.instanceId ?? diskPluginInstanceId(fact.kind, fact.pluginId, fact.marketId),
+          id: fact.marketId,
+          kind: fact.kind,
+          title: fact.pluginId,
+          installedVersion: fact.loadedVersion ?? "unknown",
+          platformRange: "*",
+          targetVersion: request.targetVersion,
+          verdict: "candidate_unconfirmed",
+          reason: fact.failureReason ?? marketText(locale, "upgradeReasonPluginRuntimeUnconfirmed", {
+            targetVersion: request.targetVersion,
+            kind: marketKindLabel(fact.kind, locale),
+          }),
+          candidates: [],
+          unconfirmedFacts: ["runtime_facts"],
+        });
+      } else {
+        throw new HttpError(
+          503,
+          fact.failureReason ? `${fact.pluginId}: ${fact.failureReason}` : marketText(locale, "pluginRuntimeUnavailable"),
+          "MARKET_PLUGIN_RUNTIME_UNAVAILABLE",
+        );
+      }
+    }
   }
 
   return {
