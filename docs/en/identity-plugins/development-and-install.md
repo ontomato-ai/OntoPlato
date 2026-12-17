@@ -155,7 +155,7 @@ Hard configuration validation rules:
 
 - **Single password plugin**: at most one enabled plugin across the entire deployment may allow `password`. Enabling two or more causes startup to fail and report the conflicting plugin IDs.
 - **Enabled plugins must declare capabilities**: `enabled: true` with an empty `allowedCapabilities` fails startup.
-- **Environment variable placeholders**: `${ENV_VAR}` names must match `[A-Z_][A-Z0-9_]*`. A missing or blank referenced variable fails startup.
+- **Environment variable placeholders**: `${ENV_VAR}` names must match `[A-Z_][A-Z0-9_]*`. A missing or blank referenced variable fails startup. A `${...}` that does not match this pattern (such as the LDAP plugin's `${username}`) is not substituted and reaches the plugin unchanged.
 - **Missing directory does not block startup**: if an `id` is listed in YAML without a matching JAR directory, it is recorded as `MISSING` with a warning log while the backend and other plugins continue starting.
 
 ### Default timeouts (`timeoutsMs`)
@@ -233,6 +233,8 @@ Providers such as WeCom require hosting a plain-text ownership verification file
 
 ## Plugin development guide (Java SPI)
 
+When an Agent develops, builds, and installs an identity plugin, read the `skills/en/ontoplato-identity-plugin-builder/SKILL.md` skill in this repository.
+
 ### 1. Manifest header, API version, and SPI declaration
 
 Identity plugins match the data engine by **identity plugin API version** (`io.ontomato.dataengine.identity.spi.IdentityPluginApi.VERSION`, currently **`1`**) rather than individual product patch releases:
@@ -265,7 +267,7 @@ docker inspect --format '{{ index .Config.Labels "io.ontomato.identity-api-versi
 
 ### 2. Classloader isolation boundary
 
-For each plugin subdirectory that passes the API version check, the data engine creates an isolated classloader that **exposes only the JDK standard library, `io.ontomato.dataengine.identity.spi.*`, and `org.slf4j.*`**. Data engine internal services, DAOs, Spring beans, and bundled third-party libraries are all invisible (referencing them fails immediately on load and marks the plugin `FAILED`). Place all of the plugin's own third-party dependencies (such as LDAP clients, HTTP clients, or JSON libraries) as regular JARs inside the same plugin subdirectory.
+For each plugin subdirectory that passes the API version check, the data engine creates an isolated classloader that **exposes only the JDK standard library and the `io.ontomato.dataengine.identity.spi` package**. Data engine internal services, DAOs, Spring beans, and the third-party libraries the engine bundles (including `org.slf4j`) are all invisible. These classes reach the plugin project transitively through the `provided` `data-engine-core` dependency, so compilation succeeds, but executing a reference throws `NoClassDefFoundError`: during class initialization, `describe()`, or `create()` the plugin is marked `FAILED`; during a handler call that call fails. Place all of the plugin's own third-party dependencies (such as LDAP clients, HTTP clients, JSON libraries, or logging libraries) as regular JARs inside the same plugin subdirectory. The platform runs plugin calls on threads whose context classloader is the plugin classloader.
 
 ### 3. Public SPI and the three handlers
 
@@ -374,6 +376,8 @@ interface DirectoryHandler {
 
 The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) hosts the official standard LDAP (`standard-ldap`) and WeCom self-built app (`wecom`) identity plugins and uses the same build approach as external data adapters: compile and install the public SPI from a target OntoPlato tag or commit, then build the Java 21 plugin into a self-contained subdirectory. Use them as a template when writing custom plugins.
 
+That repository's `scripts/build-plugin.sh <plugin-project-dir> --product-ref <OntoPlato tag>` also builds a custom plugin project outside the repository, completing the three steps below in one run and producing an offline `.tar.gz` (see that repository's README for usage). When building with it, the plugin `pom.xml` must declare `<artifactId>` and `<version>` explicitly at the project root and set `<finalName>` as in Step 2; the plugin ID comes from the `ontoplato.plugin.id` property and defaults to the project directory name.
+
 ### 1. Build and install the public SPI from the target tag
 
 Prerequisites: Java 21+, Git, and OntoPlato's bundled `./mvnw` (no pre-installed global Maven required).
@@ -388,12 +392,24 @@ cd OntoPlato
 
 Note the actual `<revision>` version in that tag's root `pom.xml` (for example `5.0.0` for `v5.0.0`, or `5.1.0-dev` on `develop`) for the next step's plugin `pom.xml`.
 
+The POMs Maven installs into the local repository keep the `${revision}` placeholder, so resolving the plugin project's dependencies fails with `Could not collect dependencies` and `io.ontomato:ontomato:pom:${revision}`. After installing, replace the placeholder in both POMs with the actual version (set `REVISION` to the value noted above; change `M2` if you use a custom local repository):
+
+```bash
+REVISION=5.0.0
+M2="$HOME/.m2/repository"
+for pom in "$M2/io/ontomato/ontomato/$REVISION/ontomato-$REVISION.pom" \
+           "$M2/io/ontomato/data-engine-core/$REVISION/data-engine-core-$REVISION.pom"; do
+  sed -i.bak "s/\${revision}/$REVISION/g" "$pom" && rm "$pom.bak"
+done
+```
+
 ### 2. Configure the plugin Maven project
 
 In your plugin's `pom.xml`:
 
 - Depend on `io.ontomato:data-engine-core` with `<scope>provided</scope>` (`<ontomato.core.version>` **must match the exact OntoPlato `<revision>` installed to your local Maven repository in Step 1**, or compilation will fail to resolve the dependency).
 - Write `OntoPlato-Identity-Api-Version: 1` in `maven-jar-plugin`.
+- Use `<finalName>` to name the plugin JAR `<artifactId>-<version>-api<API version>.jar`, matching the official plugins so the API version is visible from the file name.
 - Copy `runtime`-scoped third-party dependencies with `maven-dependency-plugin` (`provided` `data-engine-core` is excluded automatically).
 
 Example snippet (filled for `v5.0.0`; if Step 1 installed another tag or branch, change `<ontomato.core.version>` to the matching `<revision>`):
@@ -416,6 +432,7 @@ Example snippet (filled for `v5.0.0`; if Step 1 installed another tag or branch,
 </dependencies>
 
 <build>
+  <finalName>${project.artifactId}-${project.version}-api${identity.api.version}</finalName>
   <plugins>
     <plugin>
       <groupId>org.apache.maven.plugins</groupId>
@@ -483,7 +500,7 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
    COPYFILE_DISABLE=1 tar -czf dist/standard-ldap.tar.gz -C dist standard-ldap
    ```
 
-3. Copy `standard-ldap/` into `backend_data/identity-plugins/` in your deployment directory, configure `backend_data/identity-plugins.yaml` and `.env`, run `docker compose up -d --force-recreate data-engine`, verify `READY` status in the startup logs and **Super Admin Console → Identity Plugins**, and test sign-in from the login page.
+3. Copy `standard-ldap/` into `backend_data/identity-plugins/` in your deployment directory, configure `backend_data/identity-plugins.yaml` and `.env`, run `docker compose up -d --force-recreate data-engine`, verify `READY` status in the startup logs and **Super Admin Console → Identity Plugins**, then verify the actual behavior for each capability: for password and redirect plugins, sign in once from the login page; for directory plugins, click **Preview Sync** on the Identity Plugins page to review the organizations and members planned for creation or deletion, then click **Sync Now** after confirming.
 
 ---
 
