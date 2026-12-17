@@ -40,7 +40,7 @@ const RowTargetSync = defineComponent({
 await mountPanel({
   components: { RowTargetSync },
   setup() {
-    const { instance, t, notify } = usePanelContext();
+    const { instance, t } = usePanelContext();
     const rootRef = ref(null);
     const narrow = usePanelNarrow(rootRef);
     const dialogWidth = computed(() => (narrow.value ? "94%" : "620px"));
@@ -200,7 +200,6 @@ await mountPanel({
     function childSaved(flag, expandedKey) {
       instance.state.setState({ [flag]: false, [expandedKey]: [] });
       instance.refreshObjects();
-      notify({ kind: "success", text: t("if.saved") });
     }
 
     function childDiscarded(flag) {

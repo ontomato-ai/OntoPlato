@@ -135,8 +135,26 @@
     }, {
       "id": "ontology-interfaces", "pageKey": "ontology-interfaces", "panelId": "builtin-product-ontology-interfaces",
       "path": "/ontology/interfaces",
-      "descriptions": {"en": "Define reusable Interface contracts, their attributes, relationships and class mappings", "zh-CN": "定义可复用接口契约、属性、关系及类实现映射"},
-      "names": {"en": "Interfaces", "zh-CN": "接口"}, "groupKey": "facts"
+      "descriptions": {
+        "en": "Define reusable Interface contracts, their attributes, relationships and class mappings",
+        "zh-CN": "定义可复用接口契约、属性、关系及类实现映射",
+        "zh-TW": "定義可重用的介面契約、其屬性、關係及類別實作對應",
+        "ja": "再利用可能なインターフェース契約、その属性、関係、クラス実装マッピングを定義します",
+        "ar": "تعريف عقود الواجهات القابلة لإعادة الاستخدام وسماتها وعلاقاتها وتعيينات فئاتها",
+        "fr": "Définir des contrats d’interface réutilisables, leurs attributs, relations et mappages de classes",
+        "de": "Wiederverwendbare Schnittstellenverträge sowie ihre Attribute, Beziehungen und Klassenzuordnungen definieren",
+        "it": "Definisci contratti di interfaccia riutilizzabili, i relativi attributi, relazioni e mappature delle classi"
+      },
+      "names": {
+        "en": "Interfaces",
+        "zh-CN": "接口",
+        "zh-TW": "介面",
+        "ja": "インターフェース",
+        "ar": "الواجهات",
+        "fr": "Interfaces",
+        "de": "Schnittstellen",
+        "it": "Interfacce"
+      }, "groupKey": "facts"
     }, {
       "id": "ontology-relation-detail", "pageKey": "ontology-relation-detail", "panelId": "builtin-product-ontology-relation-detail",
       "names": {

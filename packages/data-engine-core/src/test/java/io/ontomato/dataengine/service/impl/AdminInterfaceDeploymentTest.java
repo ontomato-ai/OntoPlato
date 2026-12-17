@@ -55,6 +55,25 @@ class AdminInterfaceDeploymentTest {
         service, "validateOntologyInterfaces", rule(), "domain"));
   }
 
+  @Test
+  void acceptsIncomingRelationshipMappingWhenConcreteEndpointsMatchTheContract() {
+    AdminServiceImpl service = service(definition("crm", "crm"), providers(true));
+
+    assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(
+        service, "validateOntologyInterfaces", incomingRule("plant", "airport"), "domain"));
+  }
+
+  @Test
+  void rejectsIncomingRelationshipMappingWhenConcreteEndpointsAreReversed() {
+    AdminServiceImpl service = service(definition("crm", "crm"), providers(true));
+
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () ->
+        ReflectionTestUtils.invokeMethod(
+            service, "validateOntologyInterfaces", incomingRule("airport", "plant"), "domain"));
+
+    assertTrue(error.getMessage().contains("direction does not match Interface contract"), error.getMessage());
+  }
+
   private static AdminServiceImpl service(
       MultiDataSourceDefinition definition, DataAdapterRegistry registry) {
     BusinessConfig config = new BusinessConfig();
@@ -137,5 +156,49 @@ class AdminInterfaceDeploymentTest {
           ]
         }
         """);
+  }
+
+  private static JSONObject incomingRule(String fromClass, String toClass) {
+    return JSON.parseObject("""
+        {
+          "classDef": [
+            {"className": "airport", "attrs": [{"name": "name", "type": "varchar"}]},
+            {"className": "plant", "attrs": [{"name": "name", "type": "varchar"}]}
+          ],
+          "relationship_rule": {
+            "plant_has_airport": {
+              "fromclass": "%s",
+              "fromField": "id",
+              "toclass": "%s",
+              "toField": "id"
+            }
+          },
+          "interfaceDefs": [{
+            "name": "Facility",
+            "attrs": [{"name": "name", "type": "varchar", "required": true}],
+            "relationships": [{
+              "name": "hasAirport",
+              "target": {"kind": "class", "name": "plant"},
+              "direction": "incoming",
+              "cardinality": "one",
+              "required": false
+            }]
+          }],
+          "interfaceImplementations": [
+            {
+              "interface": "Facility",
+              "className": "airport",
+              "attributes": {"name": "name"},
+              "relationships": {
+                "hasAirport": {
+                  "relation": "plant_has_airport",
+                  "targetClass": "plant"
+                }
+              }
+            },
+            {"interface": "Facility", "className": "plant", "attributes": {"name": "name"}}
+          ]
+        }
+        """.formatted(fromClass, toClass));
   }
 }

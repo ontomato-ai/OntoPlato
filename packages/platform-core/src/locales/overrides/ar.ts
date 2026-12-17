@@ -466,6 +466,7 @@ export default {
       "objectType": "نوع كائن",
       "attribute": "خاصية",
       "relationship": "علاقة",
+      "interface": "واجهة",
       "metricView": "عرض مؤشر",
       "dashboard": "لوحة المعلومات",
       "dashboardCard": "بطاقة لوحة المعلومات",

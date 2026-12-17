@@ -679,8 +679,12 @@ public class AdminServiceImpl implements AdminService {
 				throw new IllegalArgumentException("Unknown concrete relationship in Interface mapping: " + relation);
 			}
 			Map<String, Object> relationDef = map(relationMap);
-			if (!Objects.equals(implementation.get("className"), relationDef.get("fromclass"))
-					|| !Objects.equals(targetClass, relationDef.get("toclass"))) {
+			boolean incoming = OntologyInterfaceRegistry.relationshipIncoming(contract);
+			String implementationClass = Objects.toString(implementation.get("className"), "");
+			String expectedFromClass = incoming ? targetClass : implementationClass;
+			String expectedToClass = incoming ? implementationClass : targetClass;
+			if (!Objects.equals(expectedFromClass, relationDef.get("fromclass"))
+					|| !Objects.equals(expectedToClass, relationDef.get("toclass"))) {
 				throw new IllegalArgumentException("Interface relationship mapping does not match its concrete relationship: " + relation);
 			}
 			String targetSource = router.sourceOfClass(targetClass);

@@ -466,6 +466,7 @@ export default {
       "objectType": "オブジェクトタイプ",
       "attribute": "属性",
       "relationship": "リレーション",
+      "interface": "インターフェース",
       "metricView": "指標ビュー",
       "dashboard": "ダッシュボード",
       "dashboardCard": "ダッシュボードカード",
