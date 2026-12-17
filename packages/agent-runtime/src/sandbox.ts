@@ -11,7 +11,7 @@ export function sessionSandboxDirectory(root: string, scope: Scope, sessionId: s
 }
 
 export function createSessionEngineSandboxFactory(store: RuntimeStore, root: string): SessionEngineSandboxFactory {
-  return async ({ scope, sessionId, sessionDirectory, workspaceId, skills, gatewayUrl, callback, limits, egress }) => {
+  return async ({ scope, sessionId, sessionDirectory, workspaceId, skills, gatewayUrl, callback, limits, egress, engineMount }) => {
     assertWorkerPolicy({ development: false });
     const uid = await store.transaction(async (client) => {
       const { rows: [row] } = await client.query(
@@ -37,6 +37,7 @@ export function createSessionEngineSandboxFactory(store: RuntimeStore, root: str
       sessionDirectory,
       skills,
       caBundlePath: egress?.caBundlePath,
+      engineMount,
       projectTree: workspaceId ? path.join(workspaceDirectory(root, scope, workspaceId), "tree") : undefined,
       endpoints: {
         gateway: { host: gateway.hostname, port: Number(gateway.port) },

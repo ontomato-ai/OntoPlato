@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "Auf Datenträger: {version}",
       "pendingDiskMarketId": "Marketplace-ID auf Datenträger {id}",
       "pendingDiskChecksum": "Prüfsumme auf Datenträger {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} weist einen fehlerhaften oder unlesbaren Laufzeitzustand auf",
       "pendingRemoveHint": "Starten Sie {service} neu, damit die Entfernung wirksam wird; danach verschwindet dieser Eintrag.",
       "pendingRemoveTitle": "{name} wird nach dem Neustart entfernt",
       "pendingStatusActive": "Keine ausstehende Änderung",
@@ -465,6 +466,11 @@ export default {
       "runtimeStatusUnconfigured": "Nicht konfiguriert",
       "runtimeUnreadableFallback": "Der Laufzeitzustand von data-engine ist nicht verfügbar.",
       "runtimeUnreadableTitle": "Java-Plug-in-Laufzeitzustand kann nicht gelesen werden",
+      "executionEngineRuntimeUnreadableFallback": "Der Laufzeitzustand der Ausführungsengines von agent-runtime ist nicht verfügbar.",
+      "executionEngineRuntimeUnreadableTitle": "Ausführungsengine-Laufzeitzustand kann nicht gelesen werden",
+      "runtimeArchitectures": "Deklarierte Architekturen: {values}",
+      "runtimeHostArchitecture": "Laufzeitarchitektur: {arch}",
+      "pendingDiskArchitectures": "Architekturen auf Festplatte: {values}",
       "version": "Version"
     },
     "identityPlugins": {

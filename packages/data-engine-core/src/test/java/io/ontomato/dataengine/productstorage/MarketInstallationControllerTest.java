@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.ExecutionEngineAgentUsage;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.PreviewExecution;
@@ -309,6 +310,72 @@ class MarketInstallationControllerTest {
                         .header(OntologyAgentAccess.AGENT_EXECUTION_HEADER, "1"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void executionEngineUsageReturnsCrossDomainAgentReferencesForDomainlessSuperAdmin() throws Exception {
+        when(user.getId()).thenReturn(SystemUtils.SUPER_ADMIN);
+        when(user.getDomainId()).thenReturn(null);
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+        when(storage.findAgentsUsingExecutionEngine("custom-engine")).thenReturn(List.of(
+                new ExecutionEngineAgentUsage("domain-a", "Finance", "agent-1", "Finance Analyst"),
+                new ExecutionEngineAgentUsage("domain-b", "domain-b", "agent-2", "Ops Helper")));
+
+        http.perform(post(BASE + "/execution-engine-usage")
+                        .header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"engineId\":\"custom-engine\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.engineId").value("custom-engine"))
+                .andExpect(jsonPath("$.agents.length()").value(2))
+                .andExpect(jsonPath("$.agents[0].domainId").value("domain-a"))
+                .andExpect(jsonPath("$.agents[0].domainName").value("Finance"))
+                .andExpect(jsonPath("$.agents[0].agentId").value("agent-1"))
+                .andExpect(jsonPath("$.agents[0].agentName").value("Finance Analyst"))
+                .andExpect(jsonPath("$.agents[1].domainName").value("domain-b"));
+        verify(storage).findAgentsUsingExecutionEngine("custom-engine");
+    }
+
+    @Test
+    void executionEngineUsageRejectsDomainScopedCallersPreviewAgentExecutionAndInvalidIds() throws Exception {
+        allowDomainRead("domain-a");
+        http.perform(post(BASE + "/execution-engine-usage")
+                        .header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"engineId\":\"custom-engine\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        when(user.getId()).thenReturn(SystemUtils.SUPER_ADMIN);
+        when(user.getDomainId()).thenReturn(null);
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+
+        http.perform(post(BASE + "/execution-engine-usage")
+                        .header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .header(PreviewExecution.HEADER, "preview")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"engineId\":\"custom-engine\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("BUILD_TEST_UNSUPPORTED"));
+        http.perform(post(BASE + "/execution-engine-usage")
+                        .header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .header(OntologyAgentAccess.AGENT_EXECUTION_HEADER, "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"engineId\":\"custom-engine\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        for (String badBody : List.of("{}", "{\"engineId\":\"\"}", "{\"engineId\":\"a..b\"}", "{\"engineId\":\"a_b\"}", "{\"engineId\":\"Upper\"}")) {
+            http.perform(post(BASE + "/execution-engine-usage")
+                            .header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(badBody))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
         verifyNoInteractions(storage);
     }
 

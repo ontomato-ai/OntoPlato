@@ -169,7 +169,7 @@ async function openRouteEntry(address: string) {
     if (seq !== openSeq) return;
     if (props.fatalState) return;
     if (error instanceof ApiRequestError && error.status === 403) {
-      entryDenied.value = error.message || t("platform.pageAccessDenied");
+      entryDenied.value = t("platform.pageAccessDenied");
       return;
     }
     entryError.value = platformErrorBodyFromCaught(error, "SHARE_ENTRY_FAILED");

@@ -41,6 +41,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,9 +80,12 @@ public class ApplicationShareLinks {
         if (!creator.getId().equals(selected)) requireAdministrator(creator);
         long now = System.currentTimeMillis();
         if (input.expiresAt() != null && input.expiresAt() <= now)
-            throw ApplicationCatalog.bad("Expiration must be in the future");
+            throw refusal(HttpStatus.BAD_REQUEST, "SHARE_EXPIRATION_PAST", "expirationPast");
         String address = path(input.startAddress());
-        var scope = executionContext(creator.getDomainId(), input.applicationId(), selected, input.expiresAt());
+        var uses = requireShareable(creator.getDomainId(), input.applicationId());
+        if (memberships.identity(selected, creator.getDomainId()) == null)
+            throw refusal(HttpStatus.FORBIDDEN, "SHARE_MEMBER_NOT_ELIGIBLE", "memberNotEligible");
+        var scope = executionContext(creator.getDomainId(), input.applicationId(), uses, selected, input.expiresAt());
         requireStartingEntry(scope, address);
         int query = input.startAddress().indexOf('?');
         String startAddress = query == -1 ? address : address + input.startAddress().substring(query);
@@ -100,7 +104,7 @@ public class ApplicationShareLinks {
         requirePage(page, size);
         String path = path(address);
         var domainId = creator.getDomainId();
-        var uses = catalog.shareablePanelUses(domainId, applicationId);
+        var uses = requireShareable(domainId, applicationId);
         boolean administrator = isAdministrator(creator);
         if (!administrator) return new Options(false, List.of(), false);
         var candidates = users.getUserInfoPage(page, size, keyword, domainId);
@@ -232,11 +236,25 @@ public class ApplicationShareLinks {
 
     private void requireAdministrator(User user) {
         if (!isAdministrator(user))
-            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "SHARE_ADMIN_REQUIRED", "An effective domain administrator is required");
+            throw refusal(HttpStatus.FORBIDDEN, "SHARE_ADMIN_REQUIRED", "adminRequired");
     }
 
+    /** A visit to a link whose application can no longer be shared finds the link unavailable. */
     private ApplicationShareContext executionContext(String domainId, String applicationId, String userId, Long expiresAt) {
-        return executionContext(domainId, applicationId, catalog.shareablePanelUses(domainId, applicationId), userId, expiresAt);
+        return executionContext(domainId, applicationId,
+                catalog.shareablePanelUses(domainId, applicationId).orElseThrow(ApplicationShareLinks::unavailable),
+                userId, expiresAt);
+    }
+
+    private Set<String> requireShareable(String domainId, String applicationId) {
+        return catalog.shareablePanelUses(domainId, applicationId)
+                .orElseThrow(() -> refusal(HttpStatus.FORBIDDEN, "SHARE_APPLICATION_NOT_SHAREABLE", "notShareable"));
+    }
+
+    /** A refusal the signed-in sharer reads in the create dialog, in the request's language. */
+    private static PlatformRefusalException refusal(HttpStatus status, String code, String key) {
+        return new PlatformRefusalException(status, code,
+                PanelOperationBundles.bundle("application_share_links", LocaleContextHolder.getLocale()).getString(key));
     }
 
     private ApplicationShareContext executionContext(String domainId, String applicationId, Set<String> uses,

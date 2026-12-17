@@ -231,14 +231,14 @@ public class ApplicationCatalog {
         return panelManaged(app) || !app.getList("panelUses", ApplicationPanelUse.class).isEmpty();
     }
 
-    Set<String> shareablePanelUses(String domainId, String applicationId) {
-        var app = find(applicationId)
+    /** The published panel entries of a domain application that may be shared; empty when it cannot be shared. */
+    Optional<Set<String>> shareablePanelUses(String domainId, String applicationId) {
+        return find(applicationId)
                 .filter(item -> domainId.equals(item.getString("domainId")) && panelManaged(item)
                         && hasAssignedPanelPaths(item) && allowsStandalone(item))
-                .orElseThrow(ApplicationShareLinks::unavailable);
-        return app.getList("panelUses", ApplicationPanelUse.class).stream()
-                .filter(ApplicationPanelUse::panelEntry).map(ApplicationPanelUse::id)
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .map(app -> app.getList("panelUses", ApplicationPanelUse.class).stream()
+                        .filter(ApplicationPanelUse::panelEntry).map(ApplicationPanelUse::id)
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet()));
     }
 
     private List<JSONObject> applicationsInDomain(String domainId) {

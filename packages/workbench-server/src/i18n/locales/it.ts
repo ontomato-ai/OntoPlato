@@ -23,6 +23,7 @@ export const it = {
   "panels.favorite.unavailable": "Non disponibile",
   "panels.favorite.loadUnavailable": "Impossibile caricare i preferiti. Le applicazioni e gli agenti sono comunque disponibili di seguito.",
   "platformOntology.types.applicationShareLink": "Link di condivisione dell’applicazione",
+  "share.readUnavailable": "Questo contenuto non è disponibile tramite il link di condivisione.",
   "panels.applicationShareLink.list": "Elenca i link di condivisione",
   "panels.applicationShareLink.revoke": "Revoca il link di condivisione",
   "panels.recentVisit.title": "Titolo",

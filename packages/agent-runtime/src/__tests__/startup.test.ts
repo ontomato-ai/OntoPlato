@@ -57,3 +57,41 @@ it("fails fast on startup when SANDBOX_EGRESS_POLICY is invalid JSON or schema",
     }),
   ).rejects.toThrow("Invalid SANDBOX_EGRESS_POLICY configuration");
 });
+
+it("claims the PostgreSQL runtime-owner lock via store.initialize() before discovering external engine plugins", async () => {
+  const { RuntimeStore } = await import("../store");
+  const installedModule = await import("../adapters/installed");
+  const order: string[] = [];
+
+  vi.stubEnv(
+    "AGENT_RUNTIME_HOSTS",
+    JSON.stringify([{ id: "workbench", token: "tok", providers: ["platform"], enginePlugins: true }]),
+  );
+  vi.stubEnv("AGENT_RUNTIME_DATABASE_URL", "postgres://user:pass@127.0.0.1:5432/test");
+
+  const initSpy = vi.spyOn(RuntimeStore.prototype, "initialize").mockImplementation(async () => {
+    order.push("store.initialize");
+    throw new Error("stop-after-lock");
+  });
+  const closeSpy = vi.spyOn(RuntimeStore.prototype, "close").mockImplementation(async () => {
+    order.push("store.close");
+  });
+  const discoverSpy = vi.spyOn(installedModule, "discoverHarnessesWithPlugins").mockImplementation(async () => {
+    order.push("discoverHarnessesWithPlugins");
+    throw new Error("should-not-run-before-lock");
+  });
+
+  try {
+    await expect(
+      startAgentRuntime(() => {
+        throw new Error("Unexpected sandbox initialization");
+      }),
+    ).rejects.toThrow("stop-after-lock");
+    expect(order).toEqual(["store.initialize", "store.close"]);
+    expect(discoverSpy).not.toHaveBeenCalled();
+  } finally {
+    initSpy.mockRestore();
+    closeSpy.mockRestore();
+    discoverSpy.mockRestore();
+  }
+});

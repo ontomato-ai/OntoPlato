@@ -130,6 +130,7 @@ export const zhCN = {
   "panels.favorite.unavailable": "不可用",
   "panels.favorite.loadUnavailable": "暂无法加载个人收藏状态，以下应用与智能体仍可正常打开。",
   "platformOntology.types.applicationShareLink": "应用分享链接",
+  "share.readUnavailable": "此内容不在分享范围内。",
   "panels.applicationShareLink.list": "列出分享链接",
   "panels.applicationShareLink.revoke": "撤销分享链接",
   "panels.recentVisit.title": "标题",

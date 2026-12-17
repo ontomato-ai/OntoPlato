@@ -663,11 +663,19 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
       canRead: true, canChange: true, scope: { kind: "deployment" }, installations: [],
     });
+    vi.spyOn(installationStore.javaMarketInstallations, "list").mockResolvedValue({
+      scope: { kind: "deployment" }, installations: [],
+    });
+    const deploymentCatalog = await browseMarketCatalog(readerCreds, {}, deps);
+    expect(deploymentCatalog.items[0]).toMatchObject({
+      id: "example:execution-engine-adapter:only-bundle",
+      installSupported: true,
+    });
     await expect(applyMarketFromSource(caller, {
       operation: "install", source: "public",
       artifact: { id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" },
       coordinates: [{ source: "public", id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" }],
-    }, deps)).rejects.toMatchObject({ status: 422, code: "MARKET_OWNER_UNAVAILABLE" });
+    }, deps)).rejects.toMatchObject({ status: 400, code: "MARKET_PACKAGE_INVALID" });
 
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
       canRead: false, canChange: true, scope: domainScope, installations: null,

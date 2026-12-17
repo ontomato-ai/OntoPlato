@@ -23,6 +23,7 @@ export const ar = {
   "panels.favorite.unavailable": "غير متاح",
   "panels.favorite.loadUnavailable": "تعذر تحميل المفضلة. لا تزال التطبيقات والوكلاء متاحين أدناه.",
   "platformOntology.types.applicationShareLink": "رابط مشاركة التطبيق",
+  "share.readUnavailable": "هذا المحتوى غير متاح عبر رابط المشاركة.",
   "panels.applicationShareLink.list": "عرض روابط المشاركة",
   "panels.applicationShareLink.revoke": "إلغاء رابط المشاركة",
   "panels.recentVisit.title": "العنوان",

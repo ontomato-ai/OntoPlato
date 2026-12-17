@@ -77,6 +77,25 @@ docker compose up -d --force-recreate data-engine
 | `FAILED` | JAR 损坏、缺少清单头或 SPI 声明、引用了不可见的内部类，或启动初始化超时/抛错 |
 | `MISSING` | `identity-plugins.yaml` 中登记了该 ID，但 `backend_data/identity-plugins/<id>/` 下未找到插件 JAR |
 
+页面上插件的名称取自插件 `describe()` 返回的 `displayName`（没有调用 `describe()` 时显示插件 ID），从市场安装的插件在市场里显示的是市场包清单的 `title`，两者可以不同。
+
+### 4. 从市场安装与卸载
+
+有身份插件的市场包时，无域 `superAdmin` 可以在 **超管控制台 → 市场** 从来源目录安装或 **从文件安装**，不用手工放目录；市场包怎样制作见[制作与提交市场包](../capabilities/market-packages.md)。市场只管插件目录，`identity-plugins.yaml` 和 `.env` 仍按上文手工维护，每一步都要重启 `data-engine` 才生效，所以从安装到卸载共要重启（或重建）`data-engine` 三次：安装登记后、停用后、卸载后。
+
+**安装**：
+
+1. 安装后插件文件写入 `backend_data/identity-plugins/<插件 ID>/`，目录里还有一份 `ontoplato-market.json`，即市场包的统一清单。市场凭这份文件把该目录识别为已安装的市场包，不要删除或修改它。
+2. 把页面给出的登记示例（包里带了 `identity-plugins.example.yaml` 时就是它）按现场改好，加进 `backend_data/identity-plugins.yaml`。示例中的 `${大写变量名}` 在部署目录 `.env` 中设值，不要把值直接写进 `identity-plugins.yaml`。`data-engine` 启动时先展开整个登记文件，任一引用的变量未设置或为空时 `data-engine` 无法启动；只为试装、还没有真实凭据时，在 `.env` 中给这些变量填 `change-me` 一类的占位值，登录、同步等实际效果换上真实凭据后再验证。
+3. 改了 `.env` 时执行 `docker compose up -d --force-recreate data-engine`，只改了登记文件时执行 `docker compose restart data-engine`，然后在身份插件页确认状态。
+
+**卸载**：在 **超管控制台 → 市场 → 已安装** 卸载。卸载前平台同时检查正在运行的 `data-engine` 和磁盘上当前的 `identity-plugins.yaml`：插件在运行中已加载并启用，或登记文件中它的登记段仍为启用（不写 `enabled` 按启用算），都会拒绝卸载并提示先停用。
+
+1. 在 `identity-plugins.yaml` 中把该插件的登记段改为 `enabled: false`，或删除整段登记。保留的登记段里引用的 `${变量}` 仍要在 `.env` 中有值。
+2. 执行 `docker compose restart data-engine`，身份插件页显示该插件为 `DISABLED`（改为 `enabled: false`）或 `UNCONFIGURED`（删除了登记段）。
+3. 回到市场卸载。卸载只删除 `backend_data/identity-plugins/<插件 ID>/`，不改 `identity-plugins.yaml` 和 `.env`。
+4. 再执行一次 `docker compose restart data-engine` 卸下插件。保留了 `enabled: false` 登记段的，重启后插件显示为 `MISSING`，不再需要时把这一段和 `.env` 中只供它用的变量一起删掉。
+
 ---
 
 ## 登记文件 `identity-plugins.yaml`

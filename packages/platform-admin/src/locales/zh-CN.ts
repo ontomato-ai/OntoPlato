@@ -442,6 +442,7 @@ export default {
       "pendingDiskVersion": "磁盘版本：{version}",
       "pendingDiskMarketId": "磁盘市场 ID {id}",
       "pendingDiskChecksum": "磁盘校验和 {checksum}",
+      "orphanRuntimeDiagnosticTitle": "{name} 存在异常或无法读取的运行态",
       "pendingRemoveHint": "重启 {service} 后移除才会生效；此后此条目会消失。",
       "pendingRemoveTitle": "{name} 将在重启后移除",
       "pendingStatusActive": "无待生效变更",
@@ -465,6 +466,11 @@ export default {
       "runtimeStatusUnconfigured": "未配置",
       "runtimeUnreadableFallback": "data-engine 运行态不可用。",
       "runtimeUnreadableTitle": "无法读取 Java 插件运行态",
+      "executionEngineRuntimeUnreadableFallback": "agent-runtime 执行引擎运行态不可用。",
+      "executionEngineRuntimeUnreadableTitle": "无法读取执行引擎运行态",
+      "runtimeArchitectures": "声明架构：{values}",
+      "runtimeHostArchitecture": "运行时架构：{arch}",
+      "pendingDiskArchitectures": "磁盘声明架构：{values}",
       "version": "版本"
     },
     "identityPlugins": {

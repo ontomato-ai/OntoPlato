@@ -404,7 +404,7 @@ function chartSourceRegistration(projection: ProductProjection, primaryKey: stri
 
 /** Read a source card only through its published projection in a share context. */
 async function readChartSource<T>(
-  { owner, projection, selection, shared }: RegisteredDataReadContext,
+  { owner, credentials, projection, selection, shared }: RegisteredDataReadContext,
   readRegistered: (primaryKey: string, registration: ReturnType<typeof requireChartReadRegistration>) => Promise<T>,
   readOwned: (primaryKey: string) => Promise<T>,
 ) {
@@ -425,7 +425,7 @@ async function readChartSource<T>(
     return { value: await readRegistered(primaryKey, registration), registered: true };
   } catch (error) {
     if (error instanceof HttpError && [400, 403, 404, 409].includes(error.status))
-      throw new RegisteredDataReadFailure({ status: "forbidden", reason: "The chart is unavailable on shared links" });
+      throw new RegisteredDataReadFailure({ status: "forbidden", reason: tForLocale(credentials.locale, "share.readUnavailable") });
     throw error;
   }
 }

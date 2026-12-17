@@ -21,8 +21,8 @@ import MarketCatalogSection from "../components/MarketCatalogSection.vue";
 import MarketInstalledSection from "../components/MarketInstalledSection.vue";
 import {
   installationTitle,
-  javaPluginKeyForInstallation,
   marketErrorMessage,
+  pluginKeyForInstallation,
   type CatalogInstallTarget,
   type DeploymentMarketKind,
   type GuidanceOperation,
@@ -150,11 +150,11 @@ function clearGuidanceNoticesForPlugins(pluginKeys: readonly (string | undefined
 }
 
 function captureApplyGuidance(receipts: readonly MarketInstallReceipt[], operation: GuidanceOperation): void {
-  clearGuidanceNoticesForPlugins(receipts.map(receipt => javaPluginKeyForInstallation(receipt.installation)));
+  clearGuidanceNoticesForPlugins(receipts.map(receipt => pluginKeyForInstallation(receipt.installation)));
   addGuidanceNotices(receipts
     .filter(receipt => receipt.restartRequired || receipt.guidance)
     .map(receipt => {
-      const pluginKey = javaPluginKeyForInstallation(receipt.installation);
+      const pluginKey = pluginKeyForInstallation(receipt.installation);
       return {
         key: `${operation}:${receipt.installation.instanceId}`,
         operation,
@@ -169,7 +169,7 @@ function captureApplyGuidance(receipts: readonly MarketInstallReceipt[], operati
 }
 
 function captureUninstallGuidance(receipt: MarketUninstallReceipt, installation: MarketInstallation): void {
-  const pluginKey = javaPluginKeyForInstallation(installation);
+  const pluginKey = pluginKeyForInstallation(installation);
   clearGuidanceNoticesForPlugins([pluginKey]);
   if (!receipt.restartRequired && !receipt.guidance) return;
   addGuidanceNotices([{
@@ -199,10 +199,13 @@ async function copyGuidanceSnippet(snippet: string | undefined): Promise<void> {
 
 function reconcileGuidanceNoticesWithRuntime(): void {
   const report = pluginRuntime.value;
-  if (report?.readable !== true) return;
+  if (!report) return;
   const factsByPlugin = new Map(report.plugins.map(fact => [`${fact.kind}:${fact.pluginId}`, fact]));
   guidanceNotices.value = guidanceNotices.value.filter(notice => {
-    if (!notice.pluginKey) return true;
+    if (!notice.pluginKey || !notice.restartRequired) return true;
+    const isEngine = notice.pluginKey.startsWith("execution-engine-adapter:");
+    const readable = isEngine ? report.executionEngineReadable === true : report.readable === true;
+    if (!readable) return true;
     const fact = factsByPlugin.get(notice.pluginKey);
     if (notice.operation === "uninstall") {
       return Boolean(fact && fact.instanceId === undefined && fact.pendingStatus === "pending_remove");
@@ -294,7 +297,7 @@ function handlePartialFailure(completed: readonly MarketInstallReceipt[], operat
         v-for="notice in guidanceNotices"
         :key="notice.key"
         class="market-guidance-alert"
-        type="warning"
+        :type="notice.restartRequired ? 'warning' : 'info'"
         show-icon
         closable
         @close="dismissGuidanceNotice(notice.key)"

@@ -203,11 +203,13 @@ POST /dsl/executeV0	login-or-service-token	handler-owned
 POST /dsl/executeV1	login-or-service-token	handler-owned
 POST /dsl/getNodeIds	login-or-service-token	handler-owned
 POST /episteme/access	login-or-service-token	handler-owned
+POST /episteme/attribute-document-binding	login-or-service-token	handler-owned
 POST /episteme/candidates	login-or-service-token	handler-owned
 POST /episteme/check-object	login-or-service-token	handler-owned
 POST /episteme/claim-current	login-or-service-token	handler-owned
 POST /episteme/document-deletion-preview	login-or-service-token	handler-owned
 POST /episteme/document-edit-context	login-or-service-token	handler-owned
+POST /episteme/document-edit-source	login-or-service-token	handler-owned
 POST /episteme/document-graph	login-or-service-token	handler-owned
 POST /episteme/document-links	login-or-service-token	handler-owned
 POST /episteme/egress	login-or-service-token	handler-owned
@@ -298,6 +300,7 @@ POST /internal/product-storage/list	login-or-service-token	service-token
 POST /internal/product-storage/market-installations/access	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/create	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/dependency-inventory	login-or-service-token	handler-owned
+POST /internal/product-storage/market-installations/execution-engine-usage	login-or-service-token	service-token-and-user:super-admin-only+no-preview+no-agent
 POST /internal/product-storage/market-installations/list	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/update	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/upgrade-inventory	login-or-service-token	service-token-and-user:super-admin-all-or-domain-market.read+no-preview+no-agent+credential-scope-only

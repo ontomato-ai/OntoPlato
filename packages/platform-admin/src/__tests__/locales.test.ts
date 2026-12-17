@@ -54,6 +54,24 @@ describe("platform administration locales", () => {
     }
   });
 
+  it("keeps superAdmin.market keys and placeholders aligned across all 8 locales", () => {
+    const enMarket = new Map(
+      [...leaves(platformLocales.en.messages).entries()].filter(([key]) => key.startsWith("superAdmin.market.")),
+    );
+    const placeholders = (text: string) => [...text.matchAll(/\{([a-zA-Z0-9_]+)\}/gu)].map(m => m[1]).sort();
+    for (const [locale, { messages }] of Object.entries(platformLocales)) {
+      const localized = new Map(
+        [...leaves(messages).entries()].filter(([key]) => key.startsWith("superAdmin.market.")),
+      );
+      expect([...localized.keys()].sort(), `${locale}: superAdmin.market keys`).toEqual([...enMarket.keys()].sort());
+      for (const [key, enValue] of enMarket) {
+        const value = localized.get(key) ?? "";
+        expect(value.trim().length, `${locale}.${key}`).toBeGreaterThan(0);
+        expect(placeholders(value), `${locale}.${key} placeholders`).toEqual(placeholders(enValue));
+      }
+    }
+  });
+
   it("carry each public key in the locale's own words, not in English", () => {
     // Values that read the same in every language: product and protocol names, punctuation, and each language's own
     // name in the language switcher (`lang.<code>`, written so a reader finds their language whatever the interface).
