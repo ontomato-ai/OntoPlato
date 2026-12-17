@@ -4,7 +4,7 @@
 
 执行引擎负责跑“模型—工具循环”，并在自己的原生会话里保存模型上下文；会话记录、平台工具的执行与授权、产物、委派、取消和界面上的展示仍由 Agent 运行时（`agent-runtime`）负责。执行引擎适配器在两者之间做翻译：把运行时交来的输入、提示词、平台工具和模型租约翻成引擎的原生调用，再把引擎做了什么按顺序报成“引擎事实”，由运行时整理成公共事件。外置适配器以市场包安装，`agent-runtime` 启动时加载，同一套接口也用于平台内置的引擎。
 
-由 Agent 开发执行引擎适配器时，读本仓 `skills/zh/ontoplato-engine-adapter-builder/SKILL.md` 技能。
+由 Agent 开发执行引擎适配器时，读 `ontoplato-engine-adapter-builder` 技能：在 OntoPlato 源码仓中是 `skills/zh/ontoplato-engine-adapter-builder/SKILL.md`，在下载的外部 Agent 技能包中是包根下的 `ontoplato-engine-adapter-builder/SKILL.md`。
 
 ## 前提条件
 
@@ -75,7 +75,7 @@
 | --- | --- |
 | `id` | 必须等于 `adapter.json` 的 `engineId`。 |
 | `displayName` | 非空字符串，是智能体里选择引擎时显示的名称。 |
-| `installed()` | 本部署能否启动这个引擎。启动时调用一次，必须返回 `true`，返回其他值或抛出异常都按加载失败处理。通常检查 `hostDir` 下的引擎程序是否存在且可执行。 |
+| `installed()` | 本部署能否启动这个引擎。启动时调用一次，必须返回 `true`，返回其他值或抛出异常都按加载失败处理。通常检查 `hostDir` 下的引擎程序是否存在且可执行（纯脚本引擎见第 4 步）。缺东西时抛出写明缺什么的 `Error`，运行态的失败原因原样显示它的消息；返回 `false` 时只显示通用原因 `installed() check must return boolean true (received boolean)`，看不出缺什么。 |
 | `importsHistory` | 布尔值。为 `true` 时，新建原生会话时运行时把已有历史通过 `previousContext` 交给 `open`；为 `false` 时运行时把历史整理成文字随第一轮交给引擎。 |
 | `nativeTools` | 引擎自带工具中模型可见的名称数组，平台工具不能与它们重名。 |
 | `describeTool(name, args)` | 纯函数，把引擎自带工具的一次调用归类：`{ kind: "command", command }`（命令行）、`{ kind: "file_change", paths }`（改动的全部路径）或 `{ kind: "other" }`。平台工具不经过它。 |
@@ -104,6 +104,7 @@
 
 - **环境变量**：沙箱默认设置 `PATH=/usr/local/bin:/usr/bin:/bin`、`HOME=/workspace/home`、`TMPDIR=/workspace/tmp`、`LANG=C.UTF-8`。`spawn` 传入的变量与这些合并；平台另外为技能脚本设置的 `ONTOMATO_*` 等变量以平台的值为准。
 - **网络**：沙箱只有回环网络，看不到宿主机的凭据。模型只能经本会话的网关租约访问：地址是 `request.model.baseUrl`（形如 `http://127.0.0.1:<端口>/v1`），请求头带 `Authorization: Bearer <request.model.token>`，请求里的模型名用 `request.model.model`。网关提供 OpenAI Chat Completions（`/chat/completions`）、OpenAI Responses（`/responses`）与 Anthropic Messages（`/messages`）三种协议，引擎的全部模型请求（包括压缩、生成标题等辅助调用）都要发到这里。部署按[沙箱出网策略](../deployment/configuration.md)允许外部访问时，出网经环境变量 `HTTP_PROXY`、`HTTPS_PROXY` 给出的代理。
+- **纯脚本引擎**：引擎是由沙箱里的 `/usr/local/bin/node` 运行的脚本、载荷里不带二进制时，`spawn` 的 `command` 写 `/usr/local/bin/node`，参数写 `sandboxDir` 下的脚本路径。`installed()` 只需探测 `hostDir` 下这个脚本是普通文件；脚本由 node 读取，不需要可执行位，node 来自 `agent-runtime` 镜像，也不需要探测。`adapter.json` 省略 `architectures`，表示不限架构：市场预检和 `agent-runtime` 启动加载都不做架构检查，任何架构的部署都能安装。
 - **双架构**：运行时不把架构传给工厂。载荷带多个架构的引擎二进制时（如 `bin/linux-amd64/`、`bin/linux-arm64/`），在工厂里按 `process.arch`（`x64` 对应 `amd64`，`arm64` 对应 `arm64`）选择：`installed()` 用 `hostDir` 下的路径探测，`spawn` 用 `sandboxDir` 下的同一路径启动。`architectures` 只写载荷真正带了的架构，运行架构不在其中时，市场预检提示架构不兼容并拒绝安装。
 
 ### 5. 建立、续接与关闭会话
@@ -115,8 +116,13 @@
 - **平台提示词与工具**：`request.prompt.system` 是平台的系统提示词，按引擎支持的方式追加在引擎自己的说明之后，不整个替换。`request.tools` 是本次运行的平台工具声明，`request.engineTools` 为 `false` 时（产品会话）引擎自带的文件和命令工具要关闭。
 - **一轮**：会话对象的 `startTurn(turn)` 每次运行调用一次，不会并发。适配器把 `turn.context`（本轮的宿主上下文）与 `turn.input` 交给引擎，按发生顺序以 `await turn.host.emit(fact)` 报引擎事实，最后返回 `{ stopReason, errorMessage }`。开头那条输入也要报 `input_consumed`，否则这次运行以出错结束，并提示 `The engine did not confirm receipt of the opening input. You can send it again.`。引擎无法恢复的失败（包括引擎进程结束）返回 `stopReason: "error"` 和一句可读的说明，不抛异常；返回之后不再报这一轮的事实。
 - **引擎事实**：模型调用的开始与结束（`model_call_start`、`model_call_end`），文字与思考（`text_delta`、`text_end`、`thinking_delta`、`thinking_end`），工具的请求、开始、进度与结果（`tool_call`、`tool_start`、`tool_update`、`tool_end`），输入进入模型上下文的位置（`input_consumed`），用量（`usage`）和其他过程细节（`detail`）。每种事实的字段和上报顺序见 `contract.ts` 中 `HarnessFact` 的注释；运行时据此生成消息、逻辑步和工具记录，适配器不报消息 ID、步号或工具结论。
+- **最少要报的事实**：不调模型、没有工具的最小引擎，一轮只需报开头输入的 `input_consumed`，再以 `text_end`（`item` 自定，`text` 为完整回答；流式时先报若干 `text_delta`）报出回答，返回 `{ stopReason: "stop", errorMessage: null }`。运行时把最后一条不含工具调用、有非空文字的助手消息定为本轮回答，没有文字时这一轮没有回答。其余事实都可以省：
+  - `model_call_start` 与 `model_call_end` 可以都不报，运行时在第一条输出时开始消息、在一轮结束时结束它，并自己推断逻辑步。
+  - 报 `model_call_end` 时 `meta` 可以是 `{}`：`provider` 取引擎标识，`model` 取本会话的模型名，`api` 与 `usage` 为 `null`，`stopReason` 按消息里有没有工具调用取 `toolUse` 或 `stop`。
+  - 没有用量时不报 `usage`。用量只用于记录与展示，不影响运行结果。`thinking_*` 与 `detail` 同样按需报。
 - **平台工具**：模型调用平台工具时，适配器调用 `turn.host.invokeTool({ toolCallId, toolName, args, signal, onUpdate })`，运行时检查当前定义和权限后执行，再把结果交回引擎。上报的工具名用平台原名，引擎改过名的按自己的注册关系还原。`invokeTool` 因本轮取消而拒绝时，不为这次调用报 `tool_end`。
 - **可选能力**：`steer(input)`（运行中插话，每条输入回答收或不收）、`interrupt()`（按引擎自己的方式停下当前一轮）。不提供插话时，后来的输入留到下一轮；不提供中断时，取消由运行时结束引擎进程，下一轮续接原生会话。
+- **取消**：何时取消由运行时决定。运行时一旦发出取消，这一轮一律记为 `aborted`（运行时因自身原因停止时记为它指定的原因），失败说明也由运行时给出，`startTurn` 返回的 `stopReason` 与 `errorMessage` 被忽略。适配器只需尽快停下、返回，不再报事实；取消前已开始而没有结果的工具不报 `tool_end`。
 - **关闭**：`close()` 只释放进程和通信资源，原生会话文件留在 `request.directories.state`。
 
 关闭引擎自带的子智能体、联网搜索、向用户提问、自带插件市场等功能，不留跨轮的后台工作，审批设为不询问等交付要求，按 `CAPABILITIES.md` 的清单逐项落实。
@@ -125,9 +131,9 @@
 
 先用单元测试证明接口翻译正确，再装到测试实例上跑真实会话。
 
-1. **单元测试**：用 Node.js 自带的 `node:test` 在本机直接导入 `payload/index.mjs`，传入自己构造的上下文（`apiVersion: 1`、指向源码 `payload/` 的 `hostDir`、`sandboxDir: "/opt/ontoplato-engine"`、测试用的两个错误类与两个辅助函数），再用一个替身 `sandbox.spawn` 在本机启动程序（把沙箱路径换成本机路径，第 3 号文件描述符用管道）。至少覆盖：工厂对其他 `apiVersion` 抛异常；`installed()` 返回 `true`；新建会话跑一轮后事实顺序正确且开头输入报了 `input_consumed`；关闭后用同一个 `engineRef` 续接；不存在的 `engineRef` 抛 `NativeSessionMissing`；引擎进程结束时返回 `stopReason: "error"`。
+1. **单元测试**：用 Node.js 自带的 `node:test` 在本机直接导入 `payload/index.mjs`，传入自己构造的上下文（`apiVersion: 1`、指向源码 `payload/` 的 `hostDir`、`sandboxDir: "/opt/ontoplato-engine"`、测试用的两个错误类与两个辅助函数），再用一个替身 `sandbox.spawn` 在本机启动程序（把沙箱路径换成本机路径，第 3 号文件描述符用管道）。至少覆盖：工厂对其他 `apiVersion` 抛异常；`installed()` 返回 `true`；新建会话跑一轮后事实顺序正确且开头输入报了 `input_consumed`；关闭后用同一个 `engineRef` 续接；不存在的 `engineRef` 抛 `NativeSessionMissing`；引擎进程结束时返回 `stopReason: "error"`；一轮进行中取消（替身程序先不作答，测试调用 `interrupt()`，不提供中断时结束替身进程）后 `startTurn` 及时返回、不再报事实。替身 `sandbox.spawn` 记下启动的每个子进程，在 `afterEach` 里统一 `kill()`：断言失败时测试提前结束，没结束的子进程和它的管道会让 `node --test` 一直挂起。
 2. **录制原生线路**：接真实引擎时，用固定版本的引擎程序录下普通回答、调用平台工具、工具执行中插话、工具执行中取消、关闭后续接几组原生协议数据，在单元测试里回放。公开插件仓的 `engines/opencode/test/` 是完整样例。
-3. **在测试实例上验证**：按第 8 至 9 步安装并选用后，跑普通回答、平台工具、运行中插话、工具执行中取消、停止后续接和图片输入。适配器不提供的可选能力按第 5 步所述的运行时兜底行为验证。
+3. **在测试实例上验证**：按第 8 至 9 步安装并选用后，跑普通回答、平台工具、运行中插话、工具执行中取消、停止后续接和图片输入。适配器不提供的可选能力按第 5 步所述的运行时兜底行为验证。现场的取消场景只对真实引擎要求：几百毫秒就答完、没有工具的最小引擎，页面上的取消到达时这一轮已经结束，取消由第 1 项的单元测试覆盖。
 
 本机测试不经过真实沙箱，沙箱里的路径、只读挂载和网络限制只有装到 `agent-runtime` 后才能验证。
 
@@ -136,14 +142,14 @@
 执行引擎适配器按“`market.json` 加载荷”的形式提交，打包、校验和提交到来源的通用步骤见[制作与提交市场包](market-packages.md)。
 
 1. **建包目录**：每个版本一个目录，如 `execution-engine-adapter/<发布者>/<名称>/<版本>/`，里面只放 `market.json` 和 `payload/`（或 `payload.zip`）。`payload/` 就是第 1 步的载荷目录，`adapter.json` 与 `index.mjs` 在它的根下。
-2. **写 `market.json`**：`kind` 为 `execution-engine-adapter`；`provides` 恰好一项，等于 `engineId`；`inputs` 写 `[]`。包标识的名称段建议与 `engineId` 相同（官方 OpenCode 包即如此）。示例：
+2. **写 `market.json`**：`kind` 为 `execution-engine-adapter`；`provides` 恰好一项，等于 `engineId`；`inputs` 写 `[]`；`platformRange` 只覆盖有执行引擎插件接口的平台版本（该接口从 5.1.0 起才有，不能含 5.0），写法同上架文档。包标识的名称段建议与 `engineId` 相同（官方 OpenCode 包即如此）。示例：
 
    ```json
    {
      "id": "example:execution-engine-adapter:echo",
      "kind": "execution-engine-adapter",
      "version": "1.0.0",
-     "platformRange": "^5.0.0",
+     "platformRange": "~5.1.0",
      "title": "Echo",
      "description": "Minimal execution engine adapter that echoes each input.",
      "provides": ["echo"],
@@ -152,7 +158,7 @@
    }
    ```
 
-3. **执行 `market-cli stage`**：命令见[制作与提交市场包](market-packages.md)的“用 `market-cli` 打包并校验”。退出码为 `0` 时，`artifacts/<制品路径>` 就是可安装的市场包，ZIP 里是 `ontoplato-market.json` 和 `payload/`。
+3. **执行 `market-cli stage`**：命令见[制作与提交市场包](market-packages.md)的“用 `market-cli` 打包并校验”，只为从文件安装时 `--source` 的选法也在那里。退出码为 `0` 时，`artifacts/<制品路径>` 就是可安装的市场包，ZIP 里是 `ontoplato-market.json` 和 `payload/`。
 
 ### 8. 安装到部署并重启
 
@@ -188,7 +194,7 @@
   - **运行态“失败”，原因含 `Incompatible execution engine SPI apiVersion`**：`adapter.json` 的 `apiVersion` 与运行时的接口版本不一致，按目标版本的接口改写后发布新版本。
   - **运行态“失败”，原因含 `Incompatible runtime architecture`**：`architectures` 不含部署的运行架构。
   - **运行态“失败”，原因含 `must default-export a plugin factory function`、`Engine plugin returned id` 或以 `Engine plugin must` 开头**：`index.mjs` 没有默认导出工厂函数，或工厂返回的对象 `id` 与 `engineId` 不符、缺少第 3 步表中的成员。
-  - **运行态“失败”，原因含 `installed() check must return boolean true`**：`installed()` 返回了 `true` 以外的值。在 `agent-runtime` 容器里核对 `hostDir` 下引擎程序的路径和可执行位。
+  - **运行态“失败”，原因含 `installed() check must return boolean true`**：`installed()` 返回了 `true` 以外的值。在 `agent-runtime` 容器里核对 `hostDir` 下引擎程序的路径和可执行位，并把 `installed()` 改为缺东西时抛出写明缺什么的错误，下次失败时原因直接显示出来。
   - **运行态“失败”，原因含 `conflicts with a built-in execution engine`**：`engineId` 与内置引擎重名，换一个引擎标识。
   - **对话报 `The engine did not confirm receipt of the opening input`**：这一轮没有为开头的输入报 `input_consumed`。
   - **对话报 `Execution engine <engineId> is not installed in this deployment`**：智能体选用的引擎在本次启动没有加载，或已被卸载。到 **超管控制台 → 市场** 查看运行态，或给智能体换一个引擎。

@@ -282,7 +282,7 @@ plugins:
 
 ## 插件开发指南（Java SPI）
 
-由 Agent 开发、构建和安装身份插件时，读本仓 `skills/zh/ontoplato-identity-plugin-builder/SKILL.md` 技能。
+由 Agent 开发、构建和安装身份插件时，读 `ontoplato-identity-plugin-builder` 技能：在 OntoPlato 源码仓中是 `skills/zh/ontoplato-identity-plugin-builder/SKILL.md`，在下载的外部 Agent 技能包中是包根下的 `ontoplato-identity-plugin-builder/SKILL.md`。
 
 ### 1. 清单头、接口版本与 SPI 声明
 
