@@ -62,16 +62,18 @@ export function formatWorkflowTerminationReason(
 
 /**
  * Single implementation for ending a Run: cancels the run in the ledger and closes its platform
- * caller registration.
+ * caller registration. The ledger mutation shares the per-run lock with Engine.tick so a tick
+ * already in flight cannot write a terminal status after cancellation.
  */
 export async function terminateRun(
-  ledger: Pick<Ledger, "cancelRun">,
+  ledger: Pick<Ledger, "cancelRun" | "withRunLock">,
   runtime: Pick<DomainRuntime, "provider">,
   runId: string,
   reason: string | null = null,
   details?: Record<string, unknown>,
 ): Promise<RunRecord> {
-  const cancelled = await ledger.cancelRun(runId, reason, details);
+  const cancelled = await ledger.withRunLock(runId, () =>
+    ledger.cancelRun(runId, reason, details));
   try {
     await runtime.provider.closeRegistration({ runId });
   } catch (error) {
@@ -85,7 +87,7 @@ export async function terminateRun(
  * Select active Runs belonging to a workflow and cancel each through {@link terminateRun}.
  */
 export async function terminateWorkflowActiveRuns(
-  ledger: Pick<Ledger, "listActiveWorkflowRunIds" | "cancelRun">,
+  ledger: Pick<Ledger, "listActiveWorkflowRunIds" | "cancelRun" | "withRunLock">,
   runtime: Pick<DomainRuntime, "domainId" | "provider">,
   workflowId: string,
   options: TerminateWorkflowRunsOptions,
@@ -107,8 +109,8 @@ export async function terminateWorkflowActiveRuns(
 
   const terminatedRunIds: string[] = [];
   for (const runId of runIds) {
-    await terminateRun(ledger, runtime, runId, reason, details);
-    terminatedRunIds.push(runId);
+    const cancelled = await terminateRun(ledger, runtime, runId, reason, details);
+    if (cancelled.status === "cancelled") terminatedRunIds.push(runId);
   }
 
   return {

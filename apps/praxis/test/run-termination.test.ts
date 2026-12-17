@@ -13,7 +13,10 @@ import {
 import { Engine } from "../src/engine.js";
 import { Ledger } from "../src/ledger.js";
 import type { OntomatoProvider } from "../src/provider.js";
-import { formatWorkflowTerminationReason } from "../src/run-termination.js";
+import {
+  formatWorkflowTerminationReason,
+  terminateWorkflowActiveRuns,
+} from "../src/run-termination.js";
 import { createApp } from "../src/server.js";
 import type { RunTemplate } from "../src/types.js";
 import type { WorkflowModel } from "../src/workflow-model.js";
@@ -184,6 +187,39 @@ describe("Ledger SQL queries for cancelRun and active workflow runs", () => {
       ),
     ).toBe(true);
   });
+
+  it("guards terminal run updates and skips their status events", async () => {
+    const queries: Array<{ sql: string; params: unknown[] | undefined }> = [];
+    const client = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        queries.push({ sql, params });
+        if (sql.includes('UPDATE "ledger_demo"."_workflow_run"')) {
+          return { rowCount: 0, rows: [] } as unknown as QueryResult;
+        }
+        return { rowCount: 1, rows: [] } as unknown as QueryResult;
+      }),
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = {
+      connect: vi.fn(async () => client),
+      query: vi.fn(async () => ({ rowCount: 0, rows: [] }) as unknown as QueryResult),
+    } as unknown as Pool;
+    const ledger = new Ledger(pool);
+    vi.spyOn(ledger.registry, "schemaForRun").mockResolvedValue("ledger_demo");
+
+    await ledger.setRunStatus("run-1", "completed");
+    await ledger.failRun("run-1", "late failure");
+
+    const updates = queries.filter(
+      (entry) => entry.sql.includes('UPDATE "ledger_demo"."_workflow_run"'),
+    );
+    expect(updates).toHaveLength(2);
+    for (const update of updates) {
+      expect(update.sql).toContain("status NOT IN ('completed','failed','cancelled')");
+    }
+    expect(queries.some((entry) =>
+      entry.sql.includes("INSERT INTO") && entry.sql.includes("_run_event"))).toBe(false);
+  });
 });
 
 function makeTemplate(workflowId: string, version: number): RunTemplate {
@@ -236,6 +272,49 @@ function makeTemplate(workflowId: string, version: number): RunTemplate {
   };
 }
 
+function makeServiceTemplate(workflowId: string, version: number): RunTemplate {
+  const model: WorkflowModel = {
+    schema: "ontomato.workflow.v2",
+    ref: `workflow:${workflowId}`,
+    version,
+    startNode: "service-step",
+    nodes: [
+      {
+        id: "service-step",
+        name: "Service step",
+        kind: "task",
+        performer: "service",
+        capability: "action:service",
+        actor: null,
+        invocationMode: "manual",
+        executionIdentity: "requester",
+        startPolicy: "onEnter",
+        completionPolicy: "singleImmediate",
+        joinPolicy: "all",
+        authorization: {},
+        input: {},
+      },
+    ],
+    transitions: [],
+  };
+  return {
+    ref: model.ref,
+    version,
+    hash: `sha256:${workflowId}-v${version}`,
+    model,
+    steps: [
+      {
+        id: "service-step",
+        ordinal: 1,
+        decider: "fixed",
+        capability: "action:service",
+        executor: "requester",
+        dependsOn: [],
+      },
+    ],
+  };
+}
+
 async function createMemoryRun(
   ledger: MemoryWorkflowLedger,
   workflowId: string,
@@ -257,8 +336,14 @@ async function createMemoryRun(
 async function startHarness() {
   const ledger = new MemoryWorkflowLedger("univ_demo");
   const closedRegistrations: string[] = [];
+  const execute = vi.fn(async (
+    _ref: string,
+    _input: Record<string, unknown>,
+    _actor: string,
+  ) => ({ ok: true }));
 
   const provider = {
+    execute,
     whoami: vi.fn(async (credentials: Array<{ kind: "token" | "apiKey"; value: string }>) => {
       const credential = credentials[0];
       if (!credential) return null;
@@ -338,8 +423,81 @@ async function startHarness() {
   if (!address || typeof address === "string") throw new Error("server did not listen");
   const base = `http://127.0.0.1:${address.port}`;
 
-  return { base, ledger, engine, runtime, closedRegistrations };
+  return { base, ledger, engine, runtime, closedRegistrations, execute };
 }
+
+describe("Cancel and tick serialization", () => {
+  it("waits for an in-flight tick and leaves one consistent terminal outcome", async () => {
+    const { ledger, engine, runtime, execute } = await startHarness();
+    const workflowId = "wf-service-cancel";
+    const template = makeServiceTemplate(workflowId, 1);
+    const runId = await ledger.createRun(
+      "univ_demo",
+      {
+        templateRef: template.ref,
+        templateHash: template.hash,
+        requester: "alice",
+      },
+      template,
+    );
+    let entered!: () => void;
+    let release!: () => void;
+    const executing = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const complete = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    execute.mockImplementationOnce(async () => {
+      entered();
+      await complete;
+      return { ok: true };
+    });
+
+    const tick = engine.tick(runId, {
+      principal: "alice",
+      credential: { kind: "token", value: "tk-alice" },
+    });
+    await executing;
+
+    let cancellationSettled = false;
+    const cancellation = terminateWorkflowActiveRuns(
+      ledger as unknown as Ledger,
+      runtime,
+      workflowId,
+      { cause: "deactivated", locale: "en-US" },
+    ).then((result) => {
+      cancellationSettled = true;
+      return result;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(cancellationSettled).toBe(false);
+    expect((await ledger.getRun(runId))?.status).toBe("running");
+
+    release();
+    const [ticked, cancelled] = await Promise.all([tick, cancellation]);
+    expect(ticked.status).toBe("completed");
+    expect(cancelled.terminatedCount).toBe(0);
+
+    const final = await ledger.getRun(runId);
+    expect(final?.status).toBe("completed");
+    expect(final?.nodes[0]?.status).toBe("completed");
+    expect(final?.workItems[0]?.status).toBe("completed");
+    expect(final?.events.filter((event) => event.kind === "run.cancelled")).toHaveLength(0);
+  });
+
+  it("does not overwrite a cancelled run with later status updates", async () => {
+    const ledger = new MemoryWorkflowLedger("univ_demo");
+    const runId = await createMemoryRun(ledger, "wf-terminal", 1, "alice");
+    await ledger.cancelRun(runId, "cancelled first");
+    const terminal = await ledger.getRun(runId);
+
+    await ledger.setRunStatus(runId, "completed");
+    await ledger.setRunStatus(runId, "failed");
+
+    expect(await ledger.getRun(runId)).toEqual(terminal);
+  });
+});
 
 describe("Internal workflow active-run count, termination, inbox clearing, and requester visibility", () => {
   it("counts active runs, terminates only superseded runs via cancelRun, clears inbox, and exposes reason on GET /runs", async () => {
