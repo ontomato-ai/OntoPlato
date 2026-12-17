@@ -5,7 +5,7 @@ import {
   applicationShareReadPaths,
   type ApplicationSharedPanel,
 } from "@ontomato/contracts/application-share-links";
-import type { ResolvedDomainPackage } from "@ontomato/contracts/component-packages";
+import type { ComponentPackageResponse, ResolvedDomainPackage } from "@ontomato/contracts/component-packages";
 import { parseComponentPackageRef } from "@ontomato/contracts/component-reference";
 import type { DomainPackageAssetRequest } from "@ontomato/contracts/domain-component-packages";
 import type { PanelTemplateComponents } from "@ontomato/contracts/domain-component-runtime";
@@ -67,6 +67,7 @@ export interface SharePanelTransport {
   nested(request: ProductPanelNestedReadRequest): Promise<ProductPanelNestedReadResponse>;
   liveReads(path: string, init: RequestInit): Promise<Response>;
   asset(request: { panel: ApplicationSharedPanel; path: string; digest: string }): Promise<Blob>;
+  readPlatformPackage(request: { panel: ApplicationSharedPanel; name: string; componentIds: readonly string[] }): Promise<ComponentPackageResponse>;
   resolvePackage(request: { panel: ApplicationSharedPanel; componentIds: string[] }): Promise<{ packages: ResolvedDomainPackage[] }>;
   packageAsset(request: { panel: ApplicationSharedPanel; componentId: string; digest: string; path: string }): Promise<Blob>;
 }
@@ -185,8 +186,8 @@ function sharedComponentPackageReader(
   return {
     async resolve(packageRef, componentIds) {
       const { scope, name } = parseComponentPackageRef(packageRef);
-      if (scope !== "domain") {
-        throw new Error(`Platform component package '${name}' is unavailable on shared links`);
+      if (scope === "platform") {
+        return transport.readPlatformPackage({ panel: panelTarget, name, componentIds });
       }
       const chunks: string[][] = [];
       for (let offset = 0; offset < componentIds.length; offset += DOMAIN_RESOLVE_BATCH_MAX) {

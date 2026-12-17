@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   APPLICATION_SHARE_HEADER, applicationShareCreatedSchema, applicationShareReadPaths as paths,
   applicationSharedAssetSchema, applicationSharedPackageAssetSchema, applicationSharedPackageResolveSchema,
-  type ApplicationSharedPanel,
+  applicationSharedPlatformPackageSchema, type ApplicationSharedPanel,
 } from "@ontomato/contracts/application-share-links";
 import {
   productPanelNestedReadRequestSchema, type ProductPanelReadSource,
@@ -17,6 +17,7 @@ import { resolveLocale } from "../../i18n";
 import { applicationAssetsStore } from "../../services/application-assets/store";
 import { panelReferencedAssetPaths } from "../../services/application-assets/panel-assets";
 import { readDomainPackageAsset, resolveDomainPackages } from "../../services/component-packages/domain-read";
+import { readComponentPackage } from "../../services/component-packages/store";
 import { withPanelReadRegistration } from "../../services/product-panels/application-use";
 import { readBundledPanelProjections } from "../../services/product-panels/bundled-projections";
 import { readPanelDomainComponents } from "../../services/product-panels/component-catalogue";
@@ -95,13 +96,17 @@ async function readSharedPanel(access: ExternalAccess, target: ApplicationShared
 }
 
 function requireComponent(
-  definition: Awaited<ReturnType<typeof readSharedPanel>>["definition"], componentId: string,
+  definition: Awaited<ReturnType<typeof readSharedPanel>>["definition"],
+  componentId: string,
+  expectedSource: "domain-package" | "platform-package" = "domain-package",
 ) {
   const direct = Object.hasOwn(definition.domainComponents ?? {}, componentId);
   const projected = Object.values(definition.projections ?? {}).some(item =>
     item.status === "ready" && item.projection.componentId === componentId);
-  if (parseComponentReference(componentId).source !== "domain-package" || !(direct || projected))
+  const reference = parseComponentReference(componentId);
+  if (reference.source !== expectedSource || !(direct || projected))
     throw new HttpError(403, "The component is outside the shared panel's dependencies", "SHARED_COMPONENT_FORBIDDEN");
+  return reference;
 }
 
 async function admitExternalRequest(req: Request): Promise<ExternalAccess> {
@@ -171,18 +176,31 @@ export function createApplicationShareRouter(parseBody: RequestHandler) {
     if (!file) throw new HttpError(404, "The shared asset is unavailable", "SHARED_ASSET_UNAVAILABLE");
     res.set("X-Content-Type-Options", "nosniff").type(file.mime).send(file.bytes);
   }));
+  router.post(paths.platformPackage, wrap(async (req, res) => {
+    const { panel, name, componentIds } = applicationSharedPlatformPackageSchema.parse(req.body);
+    const { definition } = await readSharedPanel(res.locals.share, panel);
+    for (const id of componentIds) {
+      const reference = requireComponent(definition, id, "platform-package");
+      if (reference.packageRef !== name) {
+        throw new HttpError(403, "The component is outside the shared panel's dependencies", "SHARED_COMPONENT_FORBIDDEN");
+      }
+    }
+    const release = await readComponentPackage(name);
+    if (!release) throw new HttpError(404, `Component package '${name}' is not installed`, "COMPONENT_PACKAGE_NOT_FOUND");
+    res.json(release);
+  }));
   router.post(paths.resolvePackage, wrap(async (req, res) => {
     const { panel, ...input } = applicationSharedPackageResolveSchema.parse(req.body);
     const access: ExternalAccess = res.locals.share;
     const { domainId, definition } = await readSharedPanel(access, panel);
-    input.componentIds.forEach(id => requireComponent(definition, id));
+    input.componentIds.forEach(id => requireComponent(definition, id, "domain-package"));
     res.json(await resolveDomainPackages(domainId, access.credentials, input));
   }));
   router.post(paths.packageAsset, wrap(async (req, res) => {
     const { panel, ...input } = applicationSharedPackageAssetSchema.parse(req.body);
     const access: ExternalAccess = res.locals.share;
     const { domainId, definition } = await readSharedPanel(access, panel);
-    requireComponent(definition, input.componentId);
+    requireComponent(definition, input.componentId, "domain-package");
     const asset = await readDomainPackageAsset(domainId, access.credentials, input);
     res.set("X-Content-Type-Options", "nosniff").type(asset.mime).send(asset.bytes);
   }));

@@ -243,6 +243,15 @@ describe("sharedPanelHost", () => {
         exportName: id,
         role: "presentation",
         meaning: "Test component",
+        ...(id === "OperationButton" || id === "ConversationEntry" || id === "AgentChat" ? { omitInReadOnlyHost: true as const } : {}),
+      }),
+      findComponentMeta: (id) => ({
+        componentId: id,
+        module: "@ontomato/sdk/test",
+        exportName: id,
+        role: "presentation",
+        meaning: "Test component",
+        ...(id === "OperationButton" || id === "ConversationEntry" || id === "AgentChat" ? { omitInReadOnlyHost: true as const } : {}),
       }),
       componentFor: async (id) => {
         if (id === "TestList" || id === "@ontomato/sdk:TestList") return TestList;
@@ -263,6 +272,7 @@ describe("sharedPanelHost", () => {
       nested: vi.fn(),
       liveReads: vi.fn(),
       asset: vi.fn(),
+      readPlatformPackage: vi.fn(),
       resolvePackage: vi.fn(),
       packageAsset: vi.fn(),
     };
@@ -308,6 +318,116 @@ describe("sharedPanelHost", () => {
     expect(element.querySelector('[data-member="submitBtn"]')?.hasAttribute("hidden")).toBe(true);
     expect(element.querySelector('[data-member="chat"]')?.hasAttribute("hidden")).toBe(true);
 
+    mount.dispose();
+  });
+
+  it("resolves platform component packages through readPlatformPackage with panel scope", async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/:pathMatch(.*)*", component: { render: () => null } }] });
+    await router.push("/applications/app-canvas/list");
+    configurePanelRuntimeHost({
+      router: () => router,
+      themeMode: () => "light",
+      createNavigator: () => () => Promise.resolve(),
+      confirmPanelIntent: () => Promise.reject(new Error("forbidden")),
+      expandDeclaredComposer: () => Promise.reject(new Error("forbidden")),
+      servePageComposer: () => () => {},
+      authScopeKey: () => "share:platform-pkg",
+    });
+
+    const FakeChart = defineComponent({ name: "FakeChart", render: () => h("div", { class: "pkg-chart" }, "Chart") });
+    const pkgRelease = {
+      name: "@example/charts",
+      version: "1.0.0",
+      author: "Example",
+      digest: "c".repeat(64),
+      artifactRoot: `/apps-sdk/component-packages/example-charts/${"c".repeat(64)}/`,
+      components: [] as never,
+      entries: { "@example/charts": "dist/index.mjs" },
+    };
+    const readPlatformPackage = vi.fn(async () => pkgRelease);
+    const componentFor = vi.fn(async (id: string, readPackage?: { resolve(pkgRef: string, ids: readonly string[]): Promise<unknown> }) => {
+      if (id === "@example/charts:LineChart" && readPackage) {
+        await readPackage.resolve("@example/charts", [id]);
+        return FakeChart;
+      }
+      throw new Error(`Unexpected component ${id}`);
+    });
+    registerPanelSdkCatalog({
+      baseComponents: {},
+      elementComponents: {},
+      officialModuleLoaders: {} as OfficialSdkModuleLoaders,
+      secretDeliveryDialog: defineComponent({ render: () => null }),
+      preloadCatalogueComponents: async () => {},
+      componentMeta: (id) => ({ componentId: id, module: "@ontomato/sdk/test", exportName: id, role: "presentation", meaning: "Test" }),
+      findComponentMeta: () => undefined,
+      componentFor,
+    });
+
+    const transport: SharePanelTransport = {
+      open: vi.fn(),
+      read: vi.fn(),
+      readBatch: vi.fn(),
+      nested: vi.fn(),
+      liveReads: vi.fn(),
+      asset: vi.fn(),
+      readPlatformPackage,
+      resolvePackage: vi.fn(),
+      packageAsset: vi.fn(),
+    };
+
+    const panel = samplePanel({
+      content: { html: "<div class=\"page\"><projection slot=\"chart\"></projection></div>" },
+      manifest: {
+        state: {},
+        members: { chart: { target: { projectionId: "proj-chart" } } },
+      },
+    });
+    const host = sharedPanelHost({
+      transport,
+      applicationId: "app-canvas",
+      use: sampleUse(),
+      sourceKind: "registered",
+      initialPanel: {
+        panel,
+        projections: {
+          "proj-chart": {
+            status: "ready",
+            projection: {
+              id: "proj-chart",
+              domainId: "domain-1",
+              ownerId: "user-1",
+              name: "Chart",
+              description: "",
+              revision: 1,
+              createdAt: "2026-12-17T00:00:00Z",
+              updatedAt: "2026-12-17T00:00:00Z",
+              editable: false,
+              visibility: "domain",
+              componentId: "@example/charts:LineChart",
+              inputs: {},
+              outputs: {},
+              config: {},
+              data: {},
+            },
+          },
+        },
+      },
+      router,
+    });
+
+    const source = await host.source();
+    const element = document.createElement("div");
+    document.body.appendChild(element);
+    const mount = await host.coded(source, makeRun(), { element, template: source.panel.content.html });
+
+    await vi.waitFor(() => {
+      expect(element.querySelector(".pkg-chart")?.textContent).toBe("Chart");
+    });
+    expect(readPlatformPackage).toHaveBeenCalledWith({
+      panel: { source: { kind: "registered", applicationId: "app-canvas", useId: "use-list" } },
+      name: "@example/charts",
+      componentIds: ["@example/charts:LineChart"],
+    });
     mount.dispose();
   });
 });

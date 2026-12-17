@@ -172,6 +172,42 @@ describe("share URL and transport helpers", () => {
     expect(fatal).toHaveBeenCalledWith("rate-limited");
     expect((err429 as Error).message).not.toContain(SAMPLE_TOKEN);
   });
+
+  it("reads platform component packages through /api/shared/component-packages/platform with X-Ontomato-Share", async () => {
+    const release = {
+      name: "@example/charts",
+      version: "1.0.0",
+      author: "Example",
+      digest: "d".repeat(64),
+      artifactRoot: `/apps-sdk/component-packages/example-charts/${"d".repeat(64)}/`,
+      components: [{
+        componentId: "@example/charts:LineChart",
+        module: "@example/charts",
+        exportName: "LineChart",
+        role: "presentation",
+        meaning: "Line chart",
+        ports: { props: [], events: [], slots: [] },
+      }],
+      entries: { "@example/charts": "dist/index.mjs" },
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(release));
+    const transport = createShareTransport({
+      token: SAMPLE_TOKEN,
+      locale: () => "en",
+      apiBase: "/prefix/api",
+      onFatal: vi.fn(),
+    });
+    const resolved = await transport.readPlatformPackage({
+      panel: { source: { kind: "registered", applicationId: "app-canvas", useId: "use-list" } },
+      name: "@example/charts",
+      componentIds: ["@example/charts:LineChart"],
+    });
+    expect(resolved.name).toBe("@example/charts");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/prefix/api/shared/component-packages/platform");
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get(APPLICATION_SHARE_HEADER)).toBe(SAMPLE_TOKEN);
+  });
 });
 
 describe("startShareWeb guest page", () => {

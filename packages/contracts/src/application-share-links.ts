@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { applicationAssetDigestSchema, applicationAssetPathSchema } from "./application-assets";
+import { componentPackageNameSchema } from "./component-packages";
+import { componentReferenceIdSchema } from "./component-reference";
 import { domainPackageAssetRequestSchema, domainPackageResolveRequestSchema } from "./domain-component-packages";
 import { PANEL_LIVE_READS_PATH, PANEL_NESTED_READ_PATH, PANEL_READ_BATCH_PATH, productPanelNestedReadRequestSchema } from "./panel-host";
 import { applicationOpenResponseSchema } from "./product-panels";
@@ -14,6 +16,7 @@ export const applicationShareReadPaths = {
   batch: PANEL_READ_BATCH_PATH,
   live: PANEL_LIVE_READS_PATH,
   asset: "/assets",
+  platformPackage: "/component-packages/platform",
   resolvePackage: "/component-packages/resolve",
   packageAsset: "/component-packages/asset",
 } as const;
@@ -57,6 +60,11 @@ export const applicationSharedAssetSchema = z.object({
   panel: applicationSharedPanelSchema,
   path: applicationAssetPathSchema,
   digest: applicationAssetDigestSchema,
+}).strict();
+export const applicationSharedPlatformPackageSchema = z.object({
+  panel: applicationSharedPanelSchema,
+  name: componentPackageNameSchema,
+  componentIds: z.array(componentReferenceIdSchema).min(1).max(200),
 }).strict();
 export const applicationSharedPackageResolveSchema = domainPackageResolveRequestSchema.extend({
   panel: applicationSharedPanelSchema,

@@ -11,6 +11,7 @@ import { HttpError } from "../../../utils/errors";
 const mocks = vi.hoisted(() => ({
   post: vi.fn(), open: vi.fn(), member: vi.fn(), history: vi.fn(), subscribe: vi.fn(),
   dashboard: vi.fn(), listDashboards: vi.fn(),
+  readComponentPackage: vi.fn(), bundledProjections: vi.fn(), panelDomainComponents: vi.fn(),
 }));
 vi.mock("../../../utils/backend-client", async original => ({
   ...await original<typeof import("../../../utils/backend-client")>(),
@@ -21,6 +22,18 @@ vi.mock("../../../services/product-governance/service-authentication", async ori
   productGovernanceServiceHeaders: () => ({ "X-Ontomato-Query-Service-Token": "workbench" }),
 }));
 vi.mock("../../../services/product-panels/open-entry", () => ({ openApplicationDefinitions: mocks.open }));
+vi.mock("../../../services/product-panels/bundled-projections", async original => ({
+  ...await original<typeof import("../../../services/product-panels/bundled-projections")>(),
+  readBundledPanelProjections: mocks.bundledProjections,
+}));
+vi.mock("../../../services/product-panels/component-catalogue", async original => ({
+  ...await original<typeof import("../../../services/product-panels/component-catalogue")>(),
+  readPanelDomainComponents: mocks.panelDomainComponents,
+}));
+vi.mock("../../../services/component-packages/store", async original => ({
+  ...await original<typeof import("../../../services/component-packages/store")>(),
+  readComponentPackage: mocks.readComponentPackage,
+}));
 
 vi.mock("../../../services/product-panels/data-reads", async original => ({
   ...await original<typeof import("../../../services/product-panels/data-reads")>(),
@@ -249,4 +262,75 @@ it("requires a registered chart, its projection USE and the metric USE before re
   const denied = await call("POST", "/product-panels/read", { ...read, dataName: "template" });
   expect(denied).toMatchObject({ body: { status: "forbidden" } });
   expect(mocks.dashboard).not.toHaveBeenCalled();
+});
+
+it("serves current platform component package releases strictly for components the shared panel depends on", async () => {
+  const pkgName = "@example/charts";
+  const projectedId = `${pkgName}:TrendChart`;
+  const directId = `${pkgName}:LegendBadge`;
+  const release = {
+    name: pkgName,
+    version: "1.2.0",
+    author: "Example",
+    digest: "b".repeat(64),
+    artifactRoot: `/apps-sdk/component-packages/example-charts/${"b".repeat(64)}/`,
+    components: [{
+      componentId: projectedId,
+      module: pkgName,
+      exportName: "TrendChart",
+      role: "presentation",
+      meaning: "Trend chart",
+      ports: { props: [], events: [], slots: [] },
+    }],
+    entries: { [pkgName]: "dist/index.mjs" },
+  };
+  mocks.open.mockResolvedValue({
+    owner: { domainId: "domain-a", userId: "reader" },
+    entry: { applicationId: "app-shared", use: { id: "use-start" } },
+    projections: new Map(),
+    componentUsable: new Map(),
+    frame: null,
+    content: {
+      panel: { id: "panel-1", domainId: "domain-a", content: { html: "<div></div>" }, manifest: { state: {}, members: {} } },
+      projectionIds: ["proj-chart"],
+    },
+  });
+  mocks.bundledProjections.mockResolvedValue({
+    "proj-chart": { status: "ready", projection: { id: "proj-chart", componentId: projectedId } },
+  });
+  mocks.panelDomainComponents.mockResolvedValue({
+    [directId]: { componentId: directId, packageRef: pkgName },
+  });
+  mocks.readComponentPackage.mockResolvedValue(release);
+
+  const ok = await call("POST", "/component-packages/platform", {
+    panel: { source },
+    name: pkgName,
+    componentIds: [projectedId, directId],
+  });
+  expect(ok).toEqual({ status: 200, body: release });
+  expect(mocks.readComponentPackage).toHaveBeenCalledWith(pkgName);
+
+  mocks.readComponentPackage.mockClear();
+  const undeclared = await call("POST", "/component-packages/platform", {
+    panel: { source },
+    name: pkgName,
+    componentIds: [`${pkgName}:OtherWidget`],
+  });
+  expect(undeclared).toMatchObject({ status: 403, body: { error: { code: "SHARED_COMPONENT_FORBIDDEN" } } });
+  expect(mocks.readComponentPackage).not.toHaveBeenCalled();
+
+  const mismatchedPackage = await call("POST", "/component-packages/platform", {
+    panel: { source },
+    name: "@example/other",
+    componentIds: [projectedId],
+  });
+  expect(mismatchedPackage).toMatchObject({ status: 403, body: { error: { code: "SHARED_COMPONENT_FORBIDDEN" } } });
+
+  const domainOnPlatformRoute = await call("POST", "/component-packages/platform", {
+    panel: { source },
+    name: pkgName,
+    componentIds: ["domain-package:@example/local:Matrix"],
+  });
+  expect(domainOnPlatformRoute).toMatchObject({ status: 403, body: { error: { code: "SHARED_COMPONENT_FORBIDDEN" } } });
 });

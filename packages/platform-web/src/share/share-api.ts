@@ -1,8 +1,9 @@
 import {
   APPLICATION_SHARE_API,
+  APPLICATION_SHARE_CREATE_PATH,
   APPLICATION_SHARE_DOCUMENT,
   APPLICATION_SHARE_HEADER,
-  APPLICATION_SHARE_MANAGEMENT,
+  APPLICATION_SHARE_OPTIONS_PATH,
   applicationShareCreateSchema,
   applicationShareCreatedSchema,
   applicationShareOpenSchema,
@@ -10,6 +11,7 @@ import {
   applicationShareReadPaths,
   type ApplicationSharedPanel,
 } from "@ontomato/contracts/application-share-links";
+import { componentPackageResponseSchema } from "@ontomato/contracts/component-packages";
 import { domainPackageResolveResponseSchema } from "@ontomato/contracts/domain-component-packages";
 import {
   platformErrorBodyFromPayload,
@@ -164,6 +166,13 @@ export function createShareTransport(options: {
       });
       return response.blob();
     },
+    async readPlatformPackage(request: { panel: ApplicationSharedPanel; name: string; componentIds: readonly string[] }) {
+      const body = await readJson(applicationShareReadPaths.platformPackage, {
+        method: "POST",
+        body: JSON.stringify(request),
+      });
+      return componentPackageResponseSchema.parse(body);
+    },
     async resolvePackage(request: { panel: ApplicationSharedPanel; componentIds: string[] }) {
       const body = await readJson(applicationShareReadPaths.resolvePackage, {
         method: "POST",
@@ -196,14 +205,14 @@ export async function fetchShareLinkOptions(params: {
     page: String(params.page ?? 1),
     size: String(params.size ?? 20),
   });
-  const response = await nodeApiRequest(`${APPLICATION_SHARE_MANAGEMENT}/options?${query}`, { method: "GET" });
+  const response = await nodeApiRequest(`${APPLICATION_SHARE_OPTIONS_PATH}?${query}`, { method: "GET" });
   return applicationShareOptionsSchema.parse(await response.json());
 }
 
 /** Creates a new application share link and returns its record together with the one-time plaintext token. */
 export async function createShareLink(input: ShareLinkCreateInput): Promise<ShareLinkCreated> {
   const payload = applicationShareCreateSchema.parse(input);
-  const response = await nodeApiRequest(APPLICATION_SHARE_MANAGEMENT, {
+  const response = await nodeApiRequest(APPLICATION_SHARE_CREATE_PATH, {
     method: "POST",
     body: JSON.stringify(payload),
   });
