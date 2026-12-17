@@ -81,6 +81,11 @@ const fileRootOptions = computed(() => {
 const fileCanConfirm = computed(() => Boolean(
   filePreflight.value && currentFileRequest() && !fileApplyBlocked.value && fileBusy.value !== "apply",
 ));
+const fileLoadingText = computed(() => {
+  if (fileBusy.value === "inspect") return t("superAdmin.market.inspectingPackages");
+  if (fileBusy.value === "preflight") return t("superAdmin.market.preflightRunning");
+  return "";
+});
 
 // ---- Online upgrade dialog ----
 const upgradeVisible = ref(false);
@@ -555,7 +560,11 @@ defineExpose({
       />
     </template>
 
-    <MarketPreflightPanel :steps="filePreflight" :loading="fileBusy === 'inspect' || fileBusy === 'preflight'" />
+    <MarketPreflightPanel
+      :steps="filePreflight"
+      :loading="fileBusy === 'inspect' || fileBusy === 'preflight'"
+      :loading-text="fileLoadingText"
+    />
 
     <template #footer>
       <div class="dialog-footer">

@@ -58,8 +58,15 @@ export async function readMarketUpgradeInventory(credentials: AssistantCredentia
 }
 
 export interface MarketInstallationStore {
-  list(credentials: AssistantCredentials, options?: { kind?: MarketKind }): Promise<MarketInstallationsResponse>;
-  get(credentials: AssistantCredentials, instanceId: string): Promise<MarketInstallation>;
+  list(
+    credentials: AssistantCredentials,
+    options?: { kind?: MarketKind; scope?: MarketScope["kind"] },
+  ): Promise<MarketInstallationsResponse>;
+  get(
+    credentials: AssistantCredentials,
+    instanceId: string,
+    options?: { kind?: MarketKind; scope?: MarketScope["kind"] },
+  ): Promise<MarketInstallation>;
   save(credentials: AssistantCredentials, installation: MarketInstallation, replacing: boolean): Promise<MarketInstallation>;
   delete(credentials: AssistantCredentials, instanceId: string): Promise<void>;
 }

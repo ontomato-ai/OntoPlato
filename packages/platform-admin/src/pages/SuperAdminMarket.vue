@@ -14,7 +14,7 @@ import type {
   MarketPostInstallGuidance,
   MarketUninstallReceipt,
 } from "@ontomato/contracts/market";
-import type { MarketDeploymentCatalogItem } from "../api";
+import { PlatformHttpError, type MarketDeploymentCatalogItem } from "../api";
 import { usePlatformAdminApi } from "../context";
 import MarketActionDialogs from "../components/MarketActionDialogs.vue";
 import MarketCatalogSection from "../components/MarketCatalogSection.vue";
@@ -44,7 +44,7 @@ const { t } = useI18n();
 const adminApi = usePlatformAdminApi();
 
 const actionDialogsRef = ref<InstanceType<typeof MarketActionDialogs> | null>(null);
-const loading = ref(false);
+const sourcesLoading = ref(false);
 const catalogLoading = ref(false);
 const installationsLoading = ref(false);
 const activeView = ref<"installable" | "installed">("installable");
@@ -54,6 +54,7 @@ const catalogDiagnostics = ref<string[]>([]);
 const catalogCanChange = ref(false);
 const installations = ref<MarketInstallation[]>([]);
 const installationsCanChange = ref(false);
+const installationsUnavailable = ref(false);
 const pluginRuntime = ref<MarketPluginRuntimeReport | null>(null);
 const guidanceNotices = ref<GuidanceNotice[]>([]);
 const catalogFilters = reactive({
@@ -62,9 +63,18 @@ const catalogFilters = reactive({
   search: "",
 });
 
+const INSTALLATIONS_RECOVERY_DELAYS_MS = [2_000, 4_000, 8_000] as const;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let installationsRetryTimer: ReturnType<typeof setTimeout> | undefined;
+let installationsRetryAttempt = 0;
 let catalogRequestSerial = 0;
 let installationsRequestSerial = 0;
+
+const refreshLoading = computed(() =>
+  activeView.value === "installed"
+    ? installationsLoading.value
+    : (sourcesLoading.value || catalogLoading.value || installationsLoading.value),
+);
 
 usePageActions(() => ({
   actions: [
@@ -80,7 +90,7 @@ usePageActions(() => ({
       id: "refresh",
       label: t("common.refresh"),
       icon: RefreshCw,
-      loading: loading.value,
+      loading: refreshLoading.value,
       onClick: () => void refreshAll(),
     },
   ],
@@ -90,6 +100,12 @@ const marketCanChange = computed(() => catalogCanChange.value && installationsCa
 const showSourceFilter = computed(() => sources.value?.privateConfigured === true);
 const diagnosticsLine = computed(() => catalogDiagnostics.value.join(" · "));
 const platformCoreVersion = computed(() => sources.value?.platformCoreVersion ?? null);
+
+watch(activeView, (view) => {
+  if (view === "installed") {
+    void loadInstallations().catch(showError);
+  }
+});
 
 watch(() => [catalogFilters.source, catalogFilters.kind], () => {
   void loadCatalog().catch(showError);
@@ -102,6 +118,7 @@ watch(() => catalogFilters.search, () => {
 
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer);
+  clearInstallationsRetry();
 });
 
 onMounted(() => {
@@ -215,8 +232,38 @@ function reconcileGuidanceNoticesWithRuntime(): void {
   });
 }
 
+function clearInstallationsRetry(): void {
+  if (installationsRetryTimer) {
+    clearTimeout(installationsRetryTimer);
+    installationsRetryTimer = undefined;
+  }
+}
+
+function isTransientInstallationsError(error: unknown): boolean {
+  if (error instanceof PlatformHttpError) {
+    return error.status === 502 || error.status === 503 || error.status === 504;
+  }
+  return error instanceof TypeError;
+}
+
+function scheduleInstallationsRecovery(): void {
+  clearInstallationsRetry();
+  if (installationsRetryAttempt >= INSTALLATIONS_RECOVERY_DELAYS_MS.length) return;
+  const delay = INSTALLATIONS_RECOVERY_DELAYS_MS[installationsRetryAttempt]!;
+  installationsRetryAttempt += 1;
+  installationsRetryTimer = setTimeout(() => {
+    installationsRetryTimer = undefined;
+    void loadInstallations({ fromRetry: true });
+  }, delay);
+}
+
 async function loadSources(): Promise<void> {
-  sources.value = await adminApi.getMarketDeploymentSources();
+  sourcesLoading.value = true;
+  try {
+    sources.value = await adminApi.getMarketDeploymentSources();
+  } finally {
+    sourcesLoading.value = false;
+  }
 }
 
 async function loadCatalog(): Promise<void> {
@@ -239,27 +286,39 @@ async function loadCatalog(): Promise<void> {
   }
 }
 
-async function loadInstallations(): Promise<void> {
+async function loadInstallations(options: { fromRetry?: boolean } = {}): Promise<void> {
+  clearInstallationsRetry();
+  if (!options.fromRetry) installationsRetryAttempt = 0;
   const serial = ++installationsRequestSerial;
-  installationsLoading.value = true;
+  const showSpinner = !options.fromRetry || installations.value.length === 0;
+  if (showSpinner) installationsLoading.value = true;
   try {
     const result = await adminApi.getMarketDeploymentInstallations();
     if (serial !== installationsRequestSerial) return;
+    const degraded = result.installations === null || result.pluginRuntime?.readable === false;
+    installationsUnavailable.value = degraded;
     installations.value = result.installations ?? [];
     installationsCanChange.value = result.canChange;
     pluginRuntime.value = result.pluginRuntime ?? null;
     reconcileGuidanceNoticesWithRuntime();
+    if (degraded) {
+      scheduleInstallationsRecovery();
+    } else {
+      installationsRetryAttempt = 0;
+    }
   } catch (error) {
-    if (serial === installationsRequestSerial) throw error;
+    if (serial === installationsRequestSerial) {
+      if (installations.value.length === 0) installationsUnavailable.value = true;
+      if (isTransientInstallationsError(error)) scheduleInstallationsRecovery();
+      if (!options.fromRetry) throw error;
+    }
   } finally {
-    if (serial === installationsRequestSerial) installationsLoading.value = false;
+    if (serial === installationsRequestSerial && showSpinner) installationsLoading.value = false;
   }
 }
 
 async function refreshAll(): Promise<void> {
-  loading.value = true;
   const results = await Promise.allSettled([loadSources(), loadCatalog(), loadInstallations()]);
-  loading.value = false;
   const failure = results.find(result => result.status === "rejected");
   if (failure && failure.status === "rejected") showError(failure.reason);
 }
@@ -387,7 +446,8 @@ function handlePartialFailure(completed: readonly MarketInstallReceipt[], operat
           :installations="installations"
           :plugin-runtime="pluginRuntime"
           :loading="installationsLoading"
-          :market-can-change="marketCanChange"
+          :market-can-change="installationsCanChange"
+          :installations-unavailable="installationsUnavailable"
           @upgrade-online="actionDialogsRef?.openUpgradeDialog($event)"
           @upgrade-file="actionDialogsRef?.openFileDialog('upgrade', $event)"
           @uninstall="actionDialogsRef?.openUninstallDialog($event)"

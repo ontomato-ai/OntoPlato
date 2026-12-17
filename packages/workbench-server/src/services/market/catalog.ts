@@ -30,7 +30,7 @@ import { fetchMarketArtifact, fetchMarketIndex, marketSourcesAvailability, type 
 import { marketText } from "./text";
 import {
   formatMarketPlanProblem, getMarketOwner, hasMarketOwner, installerActor, marketInstallations, marketInstaller,
-  marketReaderAccess, type MarketCaller,
+  marketReaderAccess, mergeDeploymentInstallations, readDiskPluginInstallationsForKind, type MarketCaller,
 } from "./use-cases";
 
 export interface MarketCatalogBrowseQuery {
@@ -245,9 +245,7 @@ export async function browseMarketCatalog(
   items: MarketCatalogItemSummary[];
   diagnostics: string[];
 }> {
-  const access = await marketReaderAccess(credentials, {
-    includeDiskPlugins: query.kind && query.kind !== "all" ? query.kind : true,
-  });
+  const access = await marketReaderAccess(credentials, { includeDiskPlugins: false });
   const availability = marketSourcesAvailability(deps.env);
   const requestedSources: MarketSource[] = [];
   if ((query.source === undefined || query.source === "all" || query.source === "public") && availability.publicConfigured) {
@@ -256,9 +254,16 @@ export async function browseMarketCatalog(
   if ((query.source === undefined || query.source === "all" || query.source === "private") && availability.privateConfigured) {
     requestedSources.push("private");
   }
-  const results = await Promise.all(
-    requestedSources.map(source => fetchMarketIndex(source, credentials.locale, deps)),
-  );
+  const diskKind = query.kind && query.kind !== "all" ? query.kind : undefined;
+  const [diskInstallations, results] = await Promise.all([
+    access.scope.kind === "deployment" && access.installations !== null
+      ? readDiskPluginInstallationsForKind(credentials, diskKind)
+      : Promise.resolve<MarketInstallation[] | null>(null),
+    Promise.all(requestedSources.map(source => fetchMarketIndex(source, credentials.locale, deps))),
+  ]);
+  const effectiveInstallations = diskInstallations !== null && access.installations !== null
+    ? mergeDeploymentInstallations(access.installations, diskInstallations)
+    : access.installations;
   const needle = query.search?.trim().toLowerCase() ?? "";
   const buildVersion = readBuildInfo().version;
   const items: MarketCatalogItemSummary[] = [];
@@ -284,7 +289,7 @@ export async function browseMarketCatalog(
         if (!haystack.includes(needle)) continue;
       }
       const unavailableReason = ownerUnavailableReason(entry.kind, access.scope.kind, credentials.locale);
-      const installed = installedFactsFor(access.installations, entry.id);
+      const installed = installedFactsFor(effectiveInstallations, entry.id);
       items.push({
         source: result.source,
         id: entry.id,

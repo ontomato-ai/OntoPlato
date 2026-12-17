@@ -2,10 +2,11 @@ import { localizedApplicationText } from "@ontomato/contracts/application-metada
 import { resolveLocale } from "../../i18n";
 import { marketText } from "./text";
 import { randomUUID } from "node:crypto";
-import type {
-  MarketAcquisition, MarketApplyRequest, MarketApplyResponse, MarketInputPreflight, MarketInputTarget,
-  MarketInstallation, MarketInstallReceipt, MarketIssue, MarketPlanStep, MarketUninstallPreflight,
-  MarketUninstallReceipt,
+import {
+  marketKindSupportsScope,
+  type MarketAcquisition, type MarketApplyRequest, type MarketApplyResponse, type MarketInputPreflight,
+  type MarketInputTarget, type MarketInstallation, type MarketInstallReceipt, type MarketIssue, type MarketPlanStep,
+  type MarketUninstallPreflight, type MarketUninstallReceipt,
 } from "@ontomato/contracts/market";
 import { HttpError } from "../../utils/errors";
 import { marketRequirementRefusal, matchesMarketRequirement, resolveMarketDependencies, type MarketRequirement } from "./dependencies";
@@ -151,7 +152,9 @@ export class MarketInstaller {
     const { locale } = actor.credentials;
     const root = packages.find(({ manifest }) => manifest.id === request.artifact.id && manifest.version === request.artifact.version);
     if (!root) throw new HttpError(400, marketText(locale, "rootMissing"), "MARKET_PACKAGE_MISSING");
-    const previous = request.operation === "upgrade" ? await this.storage.get(actor.credentials, request.instanceId) : undefined;
+    const previous = request.operation === "upgrade"
+      ? await this.storage.get(actor.credentials, request.instanceId, { kind: root.manifest.kind, scope: actor.scope.kind })
+      : undefined;
     if (previous && (previous.id !== root.manifest.id || (previous.version === root.manifest.version && previous.checksum !== root.manifest.checksum))) {
       throw new HttpError(409, marketText(locale, "upgradeMismatch"), "MARKET_UPGRADE_MISMATCH");
     }
@@ -162,9 +165,10 @@ export class MarketInstaller {
       if (packageFile === root && previous) return previous;
       const kind = packageFile.manifest.kind;
       if (kind === "application") return undefined;
+      if (!marketKindSupportsScope(kind, actor.scope.kind)) return undefined;
       let scopedInstallations = scopedByKind.get(kind);
       if (!scopedInstallations) {
-        scopedInstallations = (await this.storage.list(actor.credentials, { kind }))?.installations ?? [];
+        scopedInstallations = (await this.storage.list(actor.credentials, { kind, scope: actor.scope.kind }))?.installations ?? [];
         scopedByKind.set(kind, scopedInstallations);
       }
       const existing = scopedInstallations.find(item => item.id === packageFile.manifest.id);

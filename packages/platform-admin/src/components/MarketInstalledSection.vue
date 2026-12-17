@@ -32,6 +32,7 @@ const props = defineProps<{
   pluginRuntime: MarketPluginRuntimeReport | null;
   loading: boolean;
   marketCanChange: boolean;
+  installationsUnavailable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -62,6 +63,21 @@ const installationRows = computed<InstallationTableRow[]>(() => props.installati
   installation,
   runtimeFact: runtimeFactForInstallation(installation),
 })));
+
+const isDegradedEmpty = computed(() =>
+  props.installations.length === 0
+  && (
+    props.installationsUnavailable === true
+    || props.pluginRuntime?.readable === false
+    || props.pluginRuntime?.executionEngineReadable === false
+  ),
+);
+
+const tableEmptyText = computed(() => t(
+  isDegradedEmpty.value
+    ? "superAdmin.market.installationsUnreadableEmpty"
+    : "superAdmin.market.installationsEmpty",
+));
 
 const matchedRuntimeFacts = computed(() => new Set(
   installationRows.value
@@ -271,7 +287,7 @@ function localeList(values: readonly string[]): string {
       v-loading="loading"
       :data="installationRows"
       class="admin-table market-installations-table"
-      :empty-text="t('superAdmin.market.installationsEmpty')"
+      :empty-text="tableEmptyText"
     >
       <el-table-column :label="t('superAdmin.market.package')" min-width="260">
         <template #default="{ row }">
