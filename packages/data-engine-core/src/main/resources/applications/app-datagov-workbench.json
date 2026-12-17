@@ -1,0 +1,46 @@
+{
+  "id": "app-datagov-workbench",
+  "kind": "native",
+  "rail": "shortcuts",
+  "category": "business",
+  "sort": 46,
+  "entry": {
+    "entryKey": "metron",
+    "path": "/metron",
+    "renderer": "panels",
+    "home": "/metron"
+  },
+  "scheduleAdapter": null,
+  "framePanelId": "builtin-product-platform-frame",
+  "allowStandalone": false,
+  "declaration": {
+    "names": {
+      "zh-CN": "格物",
+      "en": "Metron"
+    },
+    "descriptions": {
+      "zh-CN": "本体数据治理智能体：把数据源、证据、本体工作稿与发布收进一个智能体工作台。",
+      "en": "Metron — ontology data governance agent: data sources, evidence, ontology drafts and releases in one agent workbench."
+    },
+    "icon": "governance",
+    "groups": [],
+    "panelUses": [
+      {
+        "id": "datagov-workbench-main",
+        "pageKey": "datagov-workbench-main",
+        "panelId": "builtin-product-datagov-workbench",
+        "path": "/metron",
+        "icon": "governance",
+        "pageComposer": "none",
+        "names": {
+          "zh-CN": "格物",
+          "en": "Metron"
+        },
+        "descriptions": {
+          "zh-CN": "本体数据治理智能体",
+          "en": "Ontology data governance agent"
+        }
+      }
+    ]
+  }
+}
