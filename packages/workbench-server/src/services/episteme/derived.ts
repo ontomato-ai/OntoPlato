@@ -5,6 +5,7 @@ import { z } from "zod";
 import { evidenceOutcome, retrievalMetrics } from "./retrieval-metrics";
 import { answerKnowledge } from "./answer";
 import { sourcePassageIds } from "./governance";
+import { epistemeError } from "./errors";
 import { HttpError } from "../../utils/errors";
 import { knowledgeAction, queryKnowledge, type EpistemeCaller } from "./service";
 
@@ -44,7 +45,7 @@ export async function generateKnowledgeArticle(caller: EpistemeCaller, input: {
   const answer = await answerKnowledge(caller,
     knowledgeAnswerRequestSchema.parse({ space_id: input.space_id, query: input.query, object: input.object, route: "narrative" }),
     "ui", signal, false);
-  if (!answer.sentences.length) throw new HttpError(422, "There is insufficient evidence to generate an article", "KNOWLEDGE_NO_EVIDENCE");
+  if (!answer.sentences.length) throw epistemeError(422, "KNOWLEDGE_NO_EVIDENCE", caller.credentials.locale);
   return knowledgeAction(caller, "save-article", {
     space_id: input.space_id, title: input.title, text: answer.sentences.map(row => row.text).join("\n"), context: { sentences: answer.sentences, query: input.query },
     subject_class: input.object?.class_name, subject_id: input.object?.object_id,

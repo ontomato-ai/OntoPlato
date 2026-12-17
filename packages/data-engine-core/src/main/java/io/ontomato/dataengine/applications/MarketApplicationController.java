@@ -11,6 +11,7 @@ import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -28,12 +29,14 @@ class MarketApplicationController {
     private final MarketApplicationService service;
     private final WorkbenchServiceAuthentication workbench;
     private final ManagementRequestAccess management;
+    private final SaTokenIdentityService identity;
 
     MarketApplicationController(MarketApplicationService service, WorkbenchServiceAuthentication workbench,
-            ManagementRequestAccess management) {
+            ManagementRequestAccess management, SaTokenIdentityService identity) {
         this.service = service;
         this.workbench = workbench;
         this.management = management;
+        this.identity = identity;
     }
 
     @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
@@ -75,6 +78,20 @@ class MarketApplicationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void transfer(@PathVariable("id") String id, HttpServletRequest request) {
         service.transfer(id, marketActor(request));
+    }
+
+    @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
+    @PostMapping("/adopt")
+    public Installation adopt(@PathVariable("id") String id, @RequestBody MarketApplicationService.Adoption input,
+            HttpServletRequest request) {
+        return service.adopt(id, input, marketActor(request));
+    }
+
+    @PostMapping("/export-dependencies")
+    public List<Installation> exportDependencies(@PathVariable("id") String id,
+            @RequestBody MarketApplicationService.ExportDependencies input, HttpServletRequest request) {
+        requireInteractiveWorkbench(request);
+        return service.exportDependencies(id, input, identity.getCurrentUser());
     }
 
     private User marketActor(HttpServletRequest request) {

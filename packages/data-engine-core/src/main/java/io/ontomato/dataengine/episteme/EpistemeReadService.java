@@ -470,18 +470,25 @@ public class EpistemeReadService {
         var result = new ArrayList<JSONObject>();
         for (var type : objectTypes(access)) {
             String name = type.getString("name"), primary = type.getString("primaryKey");
-            var ids = mounted.getOrDefault(name, Set.of());
-            var field = JSONObject.of("variable", "member", "field", primary, "function", "count", "distinct", true, "as", "total");
-            var root = queryObject(0, "member", name, primary, null);
-            var rows = businessRows(access, JSONObject.of("objects", List.of(root)), JSONArray.of(field), 1);
-            int total = rows.isEmpty() ? 0 : rows.getJSONObject(0).getIntValue("total");
-            int covered = 0;
-            if (!ids.isEmpty()) {
-                root.put("conditions", JSONObject.of("properties", in(primary, List.copyOf(ids))));
-                var matched = businessRows(access, JSONObject.of("objects", List.of(root)), JSONArray.of(field), 1);
-                if (!matched.isEmpty()) covered = matched.getJSONObject(0).getIntValue("total");
+            try {
+                var ids = mounted.getOrDefault(name, Set.of());
+                var field = JSONObject.of("variable", "member", "field", primary, "function", "count", "distinct", true, "as", "total");
+                var root = queryObject(0, "member", name, primary, null);
+                var rows = businessRows(access, JSONObject.of("objects", List.of(root)), JSONArray.of(field), 1);
+                int total = rows.isEmpty() ? 0 : rows.getJSONObject(0).getIntValue("total");
+                int covered = 0;
+                if (!ids.isEmpty()) {
+                    root.put("conditions", JSONObject.of("properties", in(primary, List.copyOf(ids))));
+                    var matched = businessRows(access, JSONObject.of("objects", List.of(root)), JSONArray.of(field), 1);
+                    if (!matched.isEmpty()) covered = matched.getJSONObject(0).getIntValue("total");
+                }
+                result.add(JSONObject.of("className", name, "label", type.get("label"), "covered", covered, "total", total, "status", "ok"));
+            } catch (RuntimeException error) {
+                var failure = io.ontomato.dataengine.service.impl.LiveInstanceGraph.classifyClassFailure(error);
+                if ("CLASS_READ_FAILED".equals(failure.reasonCode())) throw error;
+                result.add(JSONObject.of("className", name, "label", type.get("label"), "covered", null, "total", null,
+                    "status", failure.status(), "reasonCode", failure.reasonCode()));
             }
-            result.add(JSONObject.of("className", name, "label", type.get("label"), "covered", covered, "total", total));
         }
         return result;
     }

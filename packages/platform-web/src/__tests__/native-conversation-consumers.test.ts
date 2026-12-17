@@ -105,6 +105,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
   emptyChatCandidates?: () => boolean;
   pageCandidates?: (entryKey: string) => AssistantAgentList | Promise<AssistantAgentList>;
   activeRun?: boolean;
+  reportSkill?: boolean;
   snapshotState?: { offline: boolean; refusal: string | null };
 } = {}) {
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
@@ -131,7 +132,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
   const history = new Map<string, AgentSessionHistoryValue["messages"]>();
   const questions = new Map<string, AgentSessionHistoryValue["pendingQuestions"]>();
   const records = new Map([earlier, unlisted, otherApp, newSession].map(session => [session.id, session]));
-  const page = { rows: [earlier], refusal: false, wait: Promise.resolve(), ownerAdmits: false };
+  const page = { rows: [earlier], refusal: false, network: false, wait: Promise.resolve(), ownerAdmits: false };
   const historyRead = new Map<string, Promise<void>>();
   const questionId = randomUUID();
   const pageIntent = randomUUID();
@@ -206,7 +207,8 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
         }
         return ready(rows.map(agent => ({
           className: AGENT_DEFINITION, primaryKey: agent.id, label: agent.name, subtitle: agent.description, fields: { icon: agent.icon ?? "" },
-          outputs: { applicationId: agent.applicationId, attachmentFiles: true, attachmentImages: true, ...("kind" in agent && { kind: agent.kind }) },
+          outputs: { applicationId: agent.applicationId, attachmentFiles: true, attachmentImages: true, ...("kind" in agent && { kind: agent.kind }),
+            ...(options.reportSkill && agent.id === agentId ? { reportSkill: true } : {}) },
         })));
       }
       if (payload.dataName === "taskSnapshot") return ready({ sessionId, tasks: [], queuedRuns: [], preparationFailures: [] });
@@ -261,6 +263,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
       }
       if (operationId === "chat.send") {
         await page.wait;
+        if (page.network) throw new TypeError("Failed to fetch");
         if (page.refusal) return Response.json({ kind: "dispatched", intentId,
           outcome: { kind: "refusal", code: "FORBIDDEN", message: "Workspace busy" } });
         const messageId = randomUUID();
@@ -1011,16 +1014,56 @@ it("returns a refused continuation to the report action and keeps the source vis
   suite.page.refusal = true;
   confirm().click();
   await vi.waitFor(() => expect(suite.dispatches("chat.send")).toHaveLength(1));
-  await vi.waitFor(() => expect(dialog()?.textContent).toContain("Workspace busy"));
+  await vi.waitFor(() => expect(suite.center().find("[data-error-display]").exists()).toBe(true));
+  expect(suite.center().find(".fui-error-display-headline").text()).toBe("Workspace busy");
+  expect(document.body.querySelectorAll("[data-error-display]")).toHaveLength(1);
+  expect(suite.input().element.value).toContain(`For the data file "Sales" (${path}), change the query scope: Use last quarter`);
   expect(suite.display().target.value).toMatchObject({ kind: "artifact", open: { key: "sales-file" } });
   suite.page.refusal = false;
-  confirm().click();
+  await suite.center().get('button[type="submit"]').trigger("click");
   await vi.waitFor(() => expect(suite.dispatches("chat.send")).toHaveLength(2));
+  await vi.waitFor(() => expect(suite.center().find("[data-error-display]").exists()).toBe(false));
   for (const action of suite.actions().filter(entry => entry.descriptor.operationId === "chat.send")) {
     expect(action.target).toBe(known);
     expect(action.input.message).toContain(`For the data file "Sales" (${path}), change the query scope: Use last quarter`);
   }
   expect(suite.dispatches("chat.createSession")).toEqual([]);
+});
+
+it("presents a Create PPT continuation network failure once below the conversation composer and retries visibly", async () => {
+  const suite = await mountConsumer({ sessionId: known }, undefined, { reportSkill: true });
+  await vi.waitFor(() => expect(suite.input().element.disabled).toBe(false));
+  await suite.app.get(".session-open").trigger("click");
+  await vi.waitFor(() => expect(suite.reads("history")).toHaveLength(1));
+  const path = "outputs/reports/q4/report.md";
+  await suite.display().openArtifact({ key: "q4-report", title: "Q4 report", artifact: {
+    id: randomUUID(), runId: randomUUID(), sessionId: known, toolCallId: null,
+    path, sha256: "f".repeat(64), size: 30, mediaType: "text/markdown", seq: 1, createdAt: date,
+  }, referenceRunId: randomUUID() });
+  const ppt = await vi.waitFor(() => {
+    const button = [...suite.app.findAll("button")].find(entry => entry.text() === "Create PPT");
+    expect(button).toBeTruthy();
+    return button!;
+  });
+
+  suite.page.network = true;
+  await ppt.trigger("click");
+  await vi.waitFor(() => expect(suite.center().find('[data-error-code="NETWORK_UNREACHABLE"]').exists()).toBe(true));
+  expect(document.body.querySelectorAll("[data-error-display]")).toHaveLength(1);
+  expect(suite.center().find(".fui-error-display-headline").text()).toBe("Could not connect to the service. Try again later.");
+  expect(suite.app.text()).not.toContain("Failed to fetch");
+  expect(suite.center().find("[data-error-detail-body]").exists()).toBe(false);
+  await suite.center().get("[data-error-details-toggle]").trigger("click");
+  expect(suite.center().get("[data-error-detail-body]").text()).toContain("Failed to fetch");
+  expect(suite.input().element.value).toContain(path);
+  expect(suite.display().target.value).toMatchObject({ kind: "artifact", open: { key: "q4-report" } });
+
+  suite.page.network = false;
+  await ppt.trigger("click");
+  await vi.waitFor(() => expect(suite.dispatches("chat.send")).toHaveLength(1));
+  await vi.waitFor(() => expect(suite.app.find("[data-error-display]").exists()).toBe(false));
+  expect(suite.actions().filter(entry => entry.descriptor.operationId === "chat.send").at(-1)?.input.message)
+    .toContain(path);
 });
 
 it("opens a session-only bookmark outside the loaded list through one authorized history tail", async () => {

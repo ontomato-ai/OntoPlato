@@ -76,4 +76,24 @@ class EpistemeObjectOptionsTest {
         assertEquals("id", reads.objectTypes(access).getFirst().getString("primaryKey"));
     }
 
+    @Test void missingObjectTableDoesNotHideOtherCoverageOrBecomeZero() {
+        var ontology = mock(OntologyQueryService.class);
+        var access = mock(QueryAccessService.Access.class);
+        var reads = spy(new EpistemeReadService(ontology, null, null, false, "public"));
+        doReturn(List.of()).when(reads).passages(access, "space", null, null);
+        doReturn(List.of(JSONObject.of("name", "Asset", "label", "Assets", "primaryKey", "id"),
+            JSONObject.of("name", "Missing", "label", "Missing", "primaryKey", "id"))).when(reads).objectTypes(access);
+        when(ontology.execute(any(), eq(access))).thenAnswer(call -> {
+            JSONObject input = call.getArgument(0);
+            String type = input.getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("graph")
+                .getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0).getString("class");
+            if ("Missing".equals(type)) throw new IllegalStateException(new java.sql.SQLException("Missing table", "42P01"));
+            return Map.of("data", List.of(Map.of("answer", List.of(Map.of("total", 12)))));
+        });
+        var result = reads.objectCoverage(access, "space");
+        assertEquals(12, result.getFirst().getIntValue("total"));
+        assertEquals("CLASS_TABLE_NOT_FOUND", result.get(1).getString("reasonCode"));
+        assertNull(result.get(1).get("total"));
+    }
+
 }

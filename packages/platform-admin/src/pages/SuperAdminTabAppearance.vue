@@ -34,7 +34,7 @@ const previewTitle = computed(() => draft.value?.title.trim() || defaults.title)
 const previewFavicon = computed(() => draft.value?.favicon || defaults.favicon);
 
 function showError(error: unknown, fallbackKey: string) {
-  const message = error instanceof Error ? error.message : fallbackKey;
+  const message = error instanceof Error && error.message ? error.message : fallbackKey;
   ElMessage.error(message.startsWith("superAdmin.") ? t(message) : message);
 }
 

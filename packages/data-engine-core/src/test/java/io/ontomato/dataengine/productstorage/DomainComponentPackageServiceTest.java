@@ -7,19 +7,23 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.dao.AuditLogDao;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageService.*;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageStore.MemberRecord;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageStore.PackageRecord;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.*;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -39,9 +43,12 @@ class DomainComponentPackageServiceTest {
     private final SimpleTransactionStatus txStatus = new SimpleTransactionStatus();
     private final AuthorizationService authorization = mock(AuthorizationService.class);
     private final AuthorizationPolicies policies = mock(AuthorizationPolicies.class);
+    private final JdbcAuthorizationStore grants = mock(JdbcAuthorizationStore.class);
+    private final MarketInstallationStore installations = mock(MarketInstallationStore.class);
     private final AuditLogDao audit = mock(AuditLogDao.class);
     private final DomainComponentPackageService service = new DomainComponentPackageService(
-            packages, products, storage, new TransactionTemplate(txManager), authorization, policies, audit, json);
+            packages, products, storage, new TransactionTemplate(txManager), authorization, policies,
+            grants, installations, audit, json);
     private final SubjectContext subject = new SubjectContext(
             new VerifiedIdentity(DOMAIN, "editor", CredentialLimit.UNRESTRICTED),
             null, Map.of(), Set.of(), Set.of());
@@ -210,6 +217,58 @@ class DomainComponentPackageServiceTest {
         var asset = service.asset(new AssetInput(DOMAIN, "domain-package:charts:Pie", DIGEST_1, "dist/pie.js"), subject);
         assertEquals("export const Pie = 1;", new String(asset.bytes(), StandardCharsets.UTF_8));
         assertEquals("text/javascript;charset=UTF-8", asset.contentType().toString());
+    }
+
+    @Test
+    void marketSaveDeleteAdoptAndOrdinarySyncRunInOwnerTransactions() throws Exception {
+        var release = sampleRelease(DIGEST_1);
+        var files = Map.of(
+                "dist/pie.js", "export const Pie = {};".getBytes(StandardCharsets.UTF_8),
+                "dist/bar.js", "export const Bar = {};".getBytes(StandardCharsets.UTF_8),
+                "dist/style.css", ".pie{}".getBytes(StandardCharsets.UTF_8));
+        var memberFiles = Map.of(
+                "domain-package:charts:Pie", List.of("dist/pie.js", "dist/style.css"),
+                "domain-package:charts:Bar", List.of("dist/bar.js", "dist/style.css"));
+        var instanceId = UUID.randomUUID();
+        var artifact = new PackageFacts(instanceId, "example:component-package:charts", "Charts", "1.0.0",
+                "^5.0.0", "sha256:" + "a".repeat(64), "public", "file", Map.of());
+        when(authorization.decide(eq(subject), eq(ObjectSave.request(AuthorizationTypes.Kind.COMPONENT))))
+                .thenReturn(new Decision(true, null, null));
+        when(installations.findByProduct(DOMAIN, DomainComponentPackageService.PRODUCT_KIND, "domain-package:charts"))
+                .thenReturn(List.of());
+        when(installations.findByMarketId(DOMAIN, artifact.id())).thenReturn(List.of());
+        when(installations.create(any())).thenAnswer(call -> call.getArgument(0));
+
+        var saved = service.marketSave(new MarketSaveMetadata(DOMAIN, null, release, memberFiles, null, artifact), files, subject);
+        assertEquals(instanceId, saved.installation().instanceId());
+        assertEquals(3, saved.installation().facts().products().size());
+        assertEquals(DomainComponentPackageService.PRODUCT_KIND, saved.installation().facts().products().getFirst().kind());
+        assertEquals("domain-package:charts", saved.installation().facts().products().getFirst().id());
+
+        // Different market package trying to take the same native slot -> 409 MARKET_SLOT_CONFLICT
+        var foreign = new PackageFacts(UUID.randomUUID(), "other:component-package:charts", "Other", "1.0.0",
+                "^5.0.0", "sha256:" + "b".repeat(64), "public", "file", Map.of());
+        when(installations.findByProduct(DOMAIN, DomainComponentPackageService.PRODUCT_KIND, "domain-package:charts"))
+                .thenReturn(List.of(saved.installation()));
+        var conflict = assertThrows(PlatformRefusalException.class, () -> service.marketSave(
+                new MarketSaveMetadata(DOMAIN, DIGEST_1, release, memberFiles, null, foreign), files, subject));
+        assertEquals("MARKET_SLOT_CONFLICT", conflict.code());
+
+        // Ordinary delete cleans up market installation in the same transaction
+        var existing = new PackageRecord(DOMAIN, "charts", "1.0.0", DIGEST_1, release);
+        var pie = new MemberRecord(DOMAIN, "charts", "domain-package:charts:Pie", "charts:Pie", "editor", 1, List.of("dist/pie.js"));
+        when(packages.findPackage(DOMAIN, "charts")).thenReturn(existing);
+        when(packages.findMembersByPackage(DOMAIN, "charts")).thenReturn(List.of(pie));
+        when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
+        service.delete(new DomainComponentPackageService.DeleteInput(DOMAIN, "charts", DIGEST_1), subject);
+        verify(installations).deleteByProduct(DOMAIN, DomainComponentPackageService.PRODUCT_KIND, "domain-package:charts");
+
+        // Adopt unmanaged existing domain package in-place
+        when(installations.findByProduct(DOMAIN, DomainComponentPackageService.PRODUCT_KIND, "domain-package:charts"))
+                .thenReturn(List.of());
+        var adopted = service.marketAdopt(new MarketAdoptInput(DOMAIN, "charts", DIGEST_1, artifact), subject);
+        assertEquals(instanceId, adopted.instanceId());
+        assertEquals(2, adopted.facts().products().size());
     }
 
     private JsonNode sampleRelease(String digest) throws Exception {

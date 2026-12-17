@@ -1,22 +1,141 @@
 import { createHash } from "node:crypto";
-import type { MarketInputTarget } from "@ontomato/contracts/market";
-import { parseComponentReference } from "@ontomato/contracts/component-reference";
+import semver from "semver";
+import type { MarketInputTarget, MarketInstallation } from "@ontomato/contracts/market";
+import { parseComponentPackageRef, parseComponentReference } from "@ontomato/contracts/component-reference";
 import { type WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { supportedLocales, tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
-import type { MarketManifest } from "../market/manifest";
-import { mapApplicationLiterals, packageDependencies, type InspectedApplicationPackage, type PackageDependency } from "./application-package";
-import { canonicalJsonString, decodeFileText } from "./source-codec";
+import { marketKindOf, type MarketManifest, type MarketPackageInput } from "../market/manifest";
+import { mapApplicationLiterals, packageDependencies, type InspectedApplicationPackage, type PackageDependency, type PackageSource } from "./application-package";
+import { canonicalJsonString, decodeFileText, parseApplicationSource } from "./source-codec";
 
 type Segment = string | number;
 type Row = Record<string, unknown>;
 type SiteInput = Extract<MarketManifest["inputs"][number], { type: "site" }>;
+export type ApplicationMemberKind = "PANEL" | "PROJECTION";
 interface SiteReference {
   type: PackageDependency["kind"] | "FIELD";
   source: string;
   file: string;
   path: Segment[];
   objectType?: string;
+}
+
+/** Application members exposed to dependent packages are the source IDs of its owned panels and projections. */
+export function applicationProvidedMembers(source: Pick<PackageSource, "panels" | "projections">): string[] {
+  return [...source.panels.map(panel => panel.id), ...source.projections.map(projection => projection.id)];
+}
+
+function installedApplicationMemberProducts(products: MarketInstallation["products"]) {
+  return products.flatMap(product =>
+    product.ownership === "installed" && (product.kind === "PANEL" || product.kind === "PROJECTION") && product.sourceId
+      ? [{ kind: product.kind as ApplicationMemberKind, id: product.id, sourceId: product.sourceId }]
+      : [],
+  );
+}
+
+/** Installed application members use the same sourceId values persisted on owned panel and projection products. */
+export function installedApplicationMembers(products: MarketInstallation["products"]): string[] {
+  return installedApplicationMemberProducts(products).map(product => product.sourceId);
+}
+
+export function isComponentPackageProductKind(kind: string): boolean {
+  return kind === "PLATFORM_COMPONENT_PACKAGE"
+    || kind === "DOMAIN_COMPONENT_PACKAGE"
+    || kind === "COMPONENT_PACKAGE";
+}
+
+export function findComponentPackageRootProduct(products: MarketInstallation["products"]) {
+  return products.find(product => product.ownership === "installed" && isComponentPackageProductKind(product.kind));
+}
+
+function canonicalComponentDeclarationId(product: { id: string; sourceId?: string }): string {
+  if (product.sourceId) return product.sourceId;
+  const ref = parseComponentReference(product.id);
+  return ref.source === "domain-package" || ref.source === "platform-package" ? ref.declarationId : product.id;
+}
+
+export function resolveInstalledComponentPackageRoot(
+  installation: Pick<MarketInstallation, "id" | "products">,
+): string {
+  const root = findComponentPackageRootProduct(installation.products);
+  if (!root) {
+    throw new HttpError(
+      409,
+      `Installed component package dependency ${installation.id} has no package root product`,
+      "MARKET_DEPENDENCY_MEMBER_MISSING",
+      { id: installation.id, kind: "COMPONENT_PACKAGE" },
+    );
+  }
+  return root.id;
+}
+
+export function resolveInstalledComponentMember(
+  installation: Pick<MarketInstallation, "id" | "products">,
+  current: string,
+): string {
+  const ref = parseComponentReference(current);
+  if (ref.source !== "domain-package" && ref.source !== "platform-package") {
+    throw invalidInput(`A component package can only supply packaged component references: ${current}`);
+  }
+  const components = installation.products.filter(
+    product => product.ownership === "installed" && product.kind === "COMPONENT",
+  );
+  const match = components.find(product => {
+    if (product.sourceId && product.sourceId === ref.declarationId) return true;
+    const installed = parseComponentReference(product.id);
+    return (installed.source === "domain-package" || installed.source === "platform-package")
+      && (installed.declarationId === ref.declarationId || installed.memberName === ref.memberName);
+  });
+  if (match) return match.id;
+  if (components.length === 0) {
+    const root = findComponentPackageRootProduct(installation.products);
+    if (root) return `${root.id}:${ref.memberName}`;
+  }
+  throw new HttpError(
+    409,
+    `Installed component package dependency ${installation.id} does not provide component ${ref.declarationId}`,
+    "MARKET_DEPENDENCY_MEMBER_MISSING",
+    { id: installation.id, kind: "COMPONENT", member: ref.declarationId },
+  );
+}
+
+export function resolveInstalledSkillMember(
+  installation: Pick<MarketInstallation, "id" | "products">,
+  current: string,
+): string {
+  const skills = installation.products.filter(
+    product => product.ownership === "installed" && product.kind === "SKILL",
+  );
+  const match = skills.find(product => product.sourceId === current || product.id === current) ?? skills[0];
+  if (!match) {
+    throw new HttpError(
+      409,
+      `Installed skill dependency ${installation.id} does not provide skill ${current}`,
+      "MARKET_DEPENDENCY_MEMBER_MISSING",
+      { id: installation.id, kind: "SKILL", member: current },
+    );
+  }
+  return match.id;
+}
+
+export function resolveInstalledApplicationMember(
+  installation: Pick<MarketInstallation, "id" | "products">,
+  kind: ApplicationMemberKind,
+  memberId: string,
+): string {
+  const product = installedApplicationMemberProducts(installation.products).find(
+    item => item.kind === kind && item.sourceId === memberId,
+  );
+  if (!product) {
+    throw new HttpError(
+      409,
+      `Installed application dependency ${installation.id} does not provide ${kind.toLowerCase()} member ${memberId}`,
+      "MARKET_DEPENDENCY_MEMBER_MISSING",
+      { id: installation.id, kind, member: memberId },
+    );
+  }
+  return product.id;
 }
 
 const object = (value: unknown): Row | undefined =>
@@ -88,8 +207,19 @@ function references(pack: Pick<InspectedApplicationPackage, "files" | "source">)
       } else if (object(value)) {
         const row = value as Row;
         if (path[0] === "delivery" && path[1] === "skills") {
-          const dependency = byId.get(JSON.stringify(row))?.find(dep => dep.kind === "SKILL");
           const name = row.id ?? row.name;
+          const dependency = typeof name === "string"
+            ? deps.find(dep => {
+              if (dep.kind !== "SKILL") return false;
+              if (dep.id === name || dep.id === JSON.stringify(row)) return true;
+              try {
+                const parsed = JSON.parse(dep.id) as Record<string, unknown>;
+                return (parsed.id ?? parsed.name) === name;
+              } catch {
+                return false;
+              }
+            })
+            : undefined;
           if (dependency && typeof name === "string") {
             refs.push({ type: "SKILL", source: name, file, path: [...path, row.id !== undefined ? "id" : "name"] });
           }
@@ -132,6 +262,182 @@ export function applicationInputSlots(pack: Pick<InspectedApplicationPackage, "f
   return [...slots.values()].sort((a, b) => Number(a.inputType === "FIELD") - Number(b.inputType === "FIELD"));
 }
 
+export function prepareApplicationExportInputs(
+  pack: Pick<InspectedApplicationPackage, "files" | "source">,
+  installations: readonly MarketInstallation[],
+): { files: WorkspaceFile[]; rewritten: boolean; inputs: MarketManifest["inputs"] } {
+  interface InstalledExportTarget {
+    installation: MarketInstallation;
+    kind: string;
+    canonicalValue: string;
+    memberUse?: string;
+    scopes: readonly ("deployment" | "domain")[];
+    checkOwnedCollision: boolean;
+  }
+  const installedTargets = new Map<string, InstalledExportTarget>();
+  for (const installation of installations) {
+    const marketKind = marketKindOf(installation.id);
+    if (marketKind === "application" && installation.scope.kind === "domain") {
+      for (const product of installedApplicationMemberProducts(installation.products)) {
+        installedTargets.set(`${product.kind}:${product.id}`, {
+          installation,
+          kind: product.kind,
+          canonicalValue: product.sourceId,
+          memberUse: product.sourceId,
+          scopes: ["domain"],
+          checkOwnedCollision: true,
+        });
+      }
+    } else if (marketKind === "component-package") {
+      const root = findComponentPackageRootProduct(installation.products);
+      if (root) {
+        installedTargets.set(`COMPONENT_PACKAGE:${root.id}`, {
+          installation,
+          kind: "COMPONENT_PACKAGE",
+          canonicalValue: root.sourceId ?? parseComponentPackageRef(root.id).name,
+          scopes: ["deployment", "domain"],
+          checkOwnedCollision: false,
+        });
+      }
+      for (const product of installation.products) {
+        if (product.ownership !== "installed" || product.kind !== "COMPONENT") continue;
+        const declarationId = canonicalComponentDeclarationId(product);
+        installedTargets.set(`COMPONENT:${product.id}`, {
+          installation,
+          kind: "COMPONENT",
+          canonicalValue: declarationId,
+          memberUse: declarationId,
+          scopes: ["deployment", "domain"],
+          checkOwnedCollision: false,
+        });
+      }
+    } else if (marketKind === "skill" && installation.scope.kind === "domain") {
+      for (const product of installation.products) {
+        if (product.ownership !== "installed" || product.kind !== "SKILL") continue;
+        const skillName = product.sourceId ?? product.id;
+        installedTargets.set(`SKILL:${product.id}`, {
+          installation,
+          kind: "SKILL",
+          canonicalValue: skillName,
+          memberUse: skillName,
+          scopes: ["domain"],
+          checkOwnedCollision: false,
+        });
+      }
+    }
+  }
+  const refs = references(pack);
+  const matched = refs.flatMap(ref => {
+    const target = installedTargets.get(`${ref.type}:${ref.source}`);
+    return target ? [{ ref, ...target }] : [];
+  });
+  if (!matched.length) {
+    return { files: pack.files, rewritten: false, inputs: applicationInputSlots(pack) };
+  }
+
+  const owned = new Set(applicationProvidedMembers(pack.source));
+  const rows = documents(pack.files);
+  const scriptRewrites = new Map<string, Map<string, string>>();
+  const grouped = new Map<string, {
+    installation: MarketInstallation;
+    scopes: readonly ("deployment" | "domain")[];
+    members: Set<string>;
+    usePoints: string[];
+  }>();
+  const claimedUsePoints = new Set<string>();
+  let didRewrite = false;
+
+  for (const { ref, installation, kind, canonicalValue, memberUse, scopes, checkOwnedCollision } of matched) {
+    if (checkOwnedCollision && owned.has(canonicalValue)) {
+      throw new HttpError(
+        409,
+        `Cannot export application because owned ${kind.toLowerCase()} '${canonicalValue}' collides with dependency member '${canonicalValue}' from ${installation.id}`,
+        "MARKET_APPLICATION_MEMBER_CONFLICT",
+        { id: installation.id, kind, member: canonicalValue },
+      );
+    }
+    let usePoint: string;
+    if (ref.file.endsWith("/panel.mjs")) {
+      if (ref.source !== canonicalValue) {
+        const rewrites = scriptRewrites.get(ref.file) ?? new Map<string, string>();
+        const collides = [...rewrites].some(([before, after]) => before !== ref.source && after === canonicalValue)
+          || refs.some(other => other.file === ref.file && other.source === canonicalValue && !installedTargets.has(`${other.type}:${other.source}`));
+        if (collides) {
+          throw new HttpError(
+            409,
+            `Cannot export application because script '${ref.file}' has a conflicting reference for member '${canonicalValue}' from ${installation.id}`,
+            "MARKET_APPLICATION_MEMBER_CONFLICT",
+            { id: installation.id, kind, member: canonicalValue },
+          );
+        }
+        rewrites.set(ref.source, canonicalValue);
+        scriptRewrites.set(ref.file, rewrites);
+        didRewrite = true;
+      }
+      usePoint = point(ref.file, ["literal", canonicalValue]);
+    } else {
+      if (ref.source !== canonicalValue) {
+        const parent = location(rows.get(ref.file)!, ref.path.slice(0, -1).map(String));
+        parent[String(ref.path.at(-1)!)] = canonicalValue;
+        didRewrite = true;
+      }
+      usePoint = point(ref.file, ref.path);
+    }
+    claimedUsePoints.add(usePoint);
+    const group = grouped.get(installation.instanceId) ?? { installation, scopes, members: new Set(), usePoints: [] };
+    if (memberUse) group.members.add(memberUse);
+    group.usePoints.push(usePoint);
+    grouped.set(installation.instanceId, group);
+  }
+
+  const files: WorkspaceFile[] = didRewrite
+    ? pack.files.map(file => {
+      const row = rows.get(file.path);
+      if (row) return { path: file.path, encoding: "utf8", content: canonicalJsonString(row) };
+      const literals = scriptRewrites.get(file.path);
+      return literals
+        ? { path: file.path, encoding: "utf8", content: mapApplicationLiterals(decodeFileText(file), original => literals.get(original) ?? original) }
+        : file;
+    })
+    : pack.files;
+  const rewrittenSource = didRewrite ? parseApplicationSource(files) as PackageSource : pack.source;
+  const instancesByMarketId = new Map<string, number>();
+  for (const { installation } of grouped.values()) {
+    instancesByMarketId.set(installation.id, (instancesByMarketId.get(installation.id) ?? 0) + 1);
+  }
+  const packageInputs: MarketPackageInput[] = [...grouped.values()].map(({ installation, scopes, members, usePoints }) => {
+    const parsedVersion = semver.parse(installation.version);
+    const key = instancesByMarketId.get(installation.id)! > 1
+      ? inputKey("PACKAGE", installation.id, installation.instanceId)
+      : inputKey("PACKAGE", installation.id);
+    return {
+      key,
+      title: installation.title ?? installation.id,
+      type: "package",
+      id: installation.id,
+      versionRange: `^${parsedVersion ? parsedVersion.version : installation.version}`,
+      scopes: [...scopes],
+      uses: [...members].sort(),
+      required: true,
+      usePoints,
+    };
+  });
+  const siteInputs = applicationInputSlots({ files, source: rewrittenSource })
+    .map(slot => ({ ...slot, usePoints: slot.usePoints.filter(use => !claimedUsePoints.has(use)) }))
+    .filter(slot => slot.usePoints.length > 0);
+  return { files, rewritten: didRewrite, inputs: [...packageInputs, ...siteInputs] };
+}
+
+export function validateApplicationProvides(pack: Pick<InspectedApplicationPackage, "source">, provides: readonly string[]): void {
+  const owned = new Set(applicationProvidedMembers(pack.source));
+  const seen = new Set<string>();
+  for (const member of provides) {
+    if (seen.has(member)) throw invalidInput(`Duplicate provided application member: ${member}`);
+    if (!owned.has(member)) throw invalidInput(`Provided application member does not exist in package: ${member}`);
+    seen.add(member);
+  }
+}
+
 export function canDisableApplicationUsePoint(location: string): boolean {
   const [file, pointer] = location.split("#");
   return /^projections\/[^/]+\.json$/u.test(file) &&
@@ -156,6 +462,7 @@ export function validateApplicationInputs(pack: InspectedApplicationPackage, dec
   const referenceSlots = new Map(slots.flatMap(slot => slot.usePoints.map(use => [use, slot] as const)));
   const assigned = new Set<string>();
   for (const input of declared) {
+    const packageKind = input.type === "package" ? marketKindOf(input.id) : undefined;
     for (const use of input.usePoints) {
       const slot = referenceSlots.get(use);
       if (!slot || assigned.has(use)) throw invalidInput(`Invalid or duplicate use point: ${use}`);
@@ -164,8 +471,39 @@ export function validateApplicationInputs(pack: InspectedApplicationPackage, dec
           input.constraints.objectType !== slot.constraints.objectType)) {
         throw invalidInput(`The input does not match the declared reference: ${use}`);
       }
-      if (input.type === "package" && !["COMPONENT", "COMPONENT_PACKAGE", "SKILL", "PANEL", "PROJECTION"].includes(slot.inputType)) {
-        throw invalidInput(`A package cannot supply the application reference: ${use}`);
+      if (input.type === "package") {
+        if (packageKind === "application") {
+          if (slot.inputType !== "PANEL" && slot.inputType !== "PROJECTION") {
+            throw invalidInput(`An application package can only supply panel or projection references: ${use}`);
+          }
+          const memberId = String(slot.constraints.sourceId);
+          if (!input.uses.includes(memberId)) {
+            throw invalidInput(`Application dependency ${input.id} must declare member '${memberId}' in uses for ${use}`);
+          }
+        } else if (packageKind === "component-package") {
+          if (slot.inputType !== "COMPONENT" && slot.inputType !== "COMPONENT_PACKAGE") {
+            throw invalidInput(`A component package can only supply component or component package references: ${use}`);
+          }
+          if (slot.inputType === "COMPONENT") {
+            const ref = parseComponentReference(String(slot.constraints.sourceId));
+            if (ref.source !== "platform-package" && ref.source !== "domain-package") {
+              throw invalidInput(`A component package can only supply packaged component references: ${use}`);
+            }
+            if (!input.uses.includes(ref.declarationId) && !input.uses.includes(ref.memberName)) {
+              throw invalidInput(`Component package dependency ${input.id} must declare member '${ref.declarationId}' in uses for ${use}`);
+            }
+          }
+        } else if (packageKind === "skill") {
+          if (slot.inputType !== "SKILL") {
+            throw invalidInput(`A skill package can only supply skill references: ${use}`);
+          }
+          const skillId = String(slot.constraints.sourceId);
+          if (!input.uses.includes(skillId)) {
+            throw invalidInput(`Skill dependency ${input.id} must declare skill '${skillId}' in uses for ${use}`);
+          }
+        } else {
+          throw invalidInput(`A package cannot supply the application reference: ${use}`);
+        }
       }
       if (!input.required && !input.disableWhenMissing?.includes(use)) {
         throw invalidInput(`Optional input must disable each affected reference: ${use}`);
@@ -200,15 +538,18 @@ function location(row: Row, path: readonly string[]): Row {
 }
 
 export function bindApplicationInputs(pack: InspectedApplicationPackage, declarations: MarketManifest["inputs"],
-  bindings: Readonly<Record<string, MarketInputTarget>>, nativeDependencies: ReadonlyMap<string, string>,
+  bindings: Readonly<Record<string, MarketInputTarget>>, dependencies: ReadonlyMap<string, MarketInstallation>,
   ): WorkspaceFile[] {
   const rows = documents(pack.files);
+  const referenceSlots = new Map(applicationInputSlots(pack).flatMap(slot => slot.usePoints.map(use => [use, slot] as const)));
   const scriptBindings = new Map<string, Map<string, string>>();
   const disabled = new Map<string, Set<string>>();
   const disabledOperations = new Map<string, Set<string>>();
   const disabledPlacements = new Map<string, Set<string>>();
   for (const input of declarations) {
     const binding = bindings[input.key];
+    const dependency = input.type === "package" ? dependencies.get(input.key) : undefined;
+    const packageKind = input.type === "package" ? marketKindOf(input.id) : undefined;
     for (const use of input.usePoints) {
       const [file, pointer] = use.split("#");
       if (!binding) {
@@ -223,10 +564,45 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
         continue;
       }
       const path = tokens(pointer);
-      const nativeTarget = nativeDependencies.get(input.key) ?? binding.id;
+      const resolveTarget = (current: string) => {
+        if (input.type === "package") {
+          if (!dependency) {
+            throw new HttpError(
+              409,
+              `Missing installation record for package dependency ${input.id}`,
+              "MARKET_DEPENDENCY_MISSING",
+              { id: input.id },
+            );
+          }
+          const slot = referenceSlots.get(use);
+          if (packageKind === "application") {
+            if (!slot || (slot.inputType !== "PANEL" && slot.inputType !== "PROJECTION")) {
+              throw invalidInput(`An application package can only supply panel or projection references: ${use}`);
+            }
+            return resolveInstalledApplicationMember(dependency, slot.inputType, current);
+          }
+          if (packageKind === "component-package") {
+            if (slot?.inputType === "COMPONENT_PACKAGE") {
+              return resolveInstalledComponentPackageRoot(dependency);
+            }
+            if (slot?.inputType === "COMPONENT") {
+              return resolveInstalledComponentMember(dependency, current);
+            }
+            throw invalidInput(`A component package can only supply component or component package references: ${use}`);
+          }
+          if (packageKind === "skill") {
+            if (slot?.inputType !== "SKILL") {
+              throw invalidInput(`A skill package can only supply skill references: ${use}`);
+            }
+            return resolveInstalledSkillMember(dependency, current);
+          }
+          throw invalidInput(`A package cannot supply the application reference: ${use}`);
+        }
+        return binding.id;
+      };
       if (file.endsWith("/panel.mjs")) {
         const literals = scriptBindings.get(file) ?? new Map<string, string>();
-        literals.set(path[1], nativeTarget);
+        literals.set(path[1], resolveTarget(path[1]));
         scriptBindings.set(file, literals);
         continue;
       }
@@ -235,14 +611,7 @@ export function bindApplicationInputs(pack: InspectedApplicationPackage, declara
       const parent = location(data, path.slice(0, -1));
       const key = path.at(-1)!;
       if (typeof parent[key] !== "string") throw invalidInput(`Use point must address an identifier: ${use}`);
-      let target = nativeTarget;
-      if (input.type === "package" && path.at(-1) === "componentId") {
-        const component = parseComponentReference(parent[key]);
-        if (component.source === "domain-package" || component.source === "platform-package") {
-          target = `${target}:${component.memberName}`;
-        }
-      }
-      parent[key] = target;
+      parent[key] = resolveTarget(parent[key]);
     }
   }
 

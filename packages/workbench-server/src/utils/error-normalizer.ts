@@ -1,7 +1,10 @@
 import {
   createPlatformErrorBody,
+  defaultPlatformErrorCodeForStatus,
   errorBodyParamsSchema,
+  isLikelyTechnicalPlatformErrorText,
   parsePlatformErrorBody,
+  platformErrorBodyFromPayload,
   platformFieldErrorSchema,
   type ErrorBodyParams,
   type PlatformErrorBody,
@@ -21,34 +24,6 @@ export interface NormalizeErrorOptions {
   source?: UpstreamErrorSource;
   /** When true, forces the message into `detail` and omits `message` (tier-3 fallback). */
   treatAsTechnical?: boolean;
-}
-
-const GENERIC_UPSTREAM_TITLES = new Set([
-  "bad request",
-  "unauthorized",
-  "forbidden",
-  "not found",
-  "conflict",
-  "unprocessable entity",
-  "internal server error",
-  "bad gateway",
-  "service unavailable",
-  "gateway timeout",
-  "unknown error",
-]);
-
-const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
-  /^\s*[[{][\s\S]*[\]}]\s*$/,
-  /^\s*(?:HTTP\s*)?[45]\d{2}\b(?:\s*[:-])/i,
-  /\n\s*at\s+\S+\s*\(/,
-  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
-  /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
-];
-
-function isLikelyTechnicalErrorText(text: string): boolean {
-  const trimmed = text.trim();
-  if (!trimmed) return false;
-  return TECHNICAL_TEXT_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
 const PG_SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
@@ -96,16 +71,8 @@ export function zodIssuesToFieldErrors(issues: readonly ZodIssue[]): PlatformFie
 
 /** Maps an HTTP status code to a stable machine-readable fallback code. */
 export function defaultCodeForStatus(status: number, source?: UpstreamErrorSource): string {
-  if (status === 401) return "UNAUTHORIZED";
-  if (status === 403) return "FORBIDDEN";
-  if (status === 404) return "NOT_FOUND";
-  if (status === 409) return "CONFLICT";
-  if (status === 422) return "VALIDATION_ERROR";
-  if (status >= 400 && status < 500) return "BAD_REQUEST";
-  if (status === 502 || status === 503 || status === 504) {
-    return source === "praxis" ? "PRAXIS_UNAVAILABLE" : "UPSTREAM_UNAVAILABLE";
-  }
-  return "INTERNAL_ERROR";
+  if ((status === 502 || status === 503 || status === 504) && source === "praxis") return "PRAXIS_UNAVAILABLE";
+  return defaultPlatformErrorCodeForStatus(status);
 }
 
 function activeCorrelationId(explicit?: string): string | undefined {
@@ -136,51 +103,11 @@ function asFieldErrors(value: unknown): PlatformFieldError[] | undefined {
   return parsed.length > 0 ? parsed : undefined;
 }
 
-function extractRawCode(record: Record<string, unknown>, status?: number): string | undefined {
-  const direct = asNonEmptyString(record.code);
-  if (direct) return direct;
-  if (record.error && typeof record.error === "object" && !Array.isArray(record.error)) {
-    const nested = asNonEmptyString((record.error as Record<string, unknown>).code);
-    if (nested) return nested;
-  }
-  if (typeof record.code === "number" && Number.isFinite(record.code) && record.code !== 0) {
-    if (record.code === status) return undefined;
-    return `HTTP_${record.code}`;
-  }
-  return undefined;
-}
-
-function extractRawMessage(record: Record<string, unknown>): string | undefined {
-  if (record.error && typeof record.error === "object" && !Array.isArray(record.error)) {
-    const nested = asNonEmptyString((record.error as Record<string, unknown>).message);
-    if (nested) return nested;
-  }
-  return (
-    asNonEmptyString(record.message) ??
-    asNonEmptyString(record.msg) ??
-    asNonEmptyString(record.reason) ??
-    asNonEmptyString(record.error) ??
-    asNonEmptyString(record.title)
-  );
-}
-
-function extractRawDetail(record: Record<string, unknown>): string | undefined {
-  const direct = asNonEmptyString(record.detail);
-  if (direct) return direct;
-  if (record.error && typeof record.error === "object" && !Array.isArray(record.error)) {
-    const nested = asNonEmptyString((record.error as Record<string, unknown>).detail);
-    if (nested) return nested;
-  }
-  return undefined;
-}
-
 function shouldDemoteToDetail(text: string | undefined, status: number, treatAsTechnical?: boolean): boolean {
   if (!text) return false;
   if (treatAsTechnical) return true;
   if (status >= 500) return true;
-  if (isLikelyTechnicalErrorText(text)) return true;
-  if (GENERIC_UPSTREAM_TITLES.has(text.toLowerCase())) return true;
-  return false;
+  return isLikelyTechnicalPlatformErrorText(text);
 }
 
 /**
@@ -198,8 +125,8 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
           ? ((input as { status: number }).status)
           : 500);
   const correlationId = activeCorrelationId(
-    options.correlationId ??
-      (input && typeof input === "object" ? asNonEmptyString((input as Record<string, unknown>).correlationId) : undefined),
+    (input && typeof input === "object" ? asNonEmptyString((input as Record<string, unknown>).correlationId) : undefined) ??
+      options.correlationId,
   );
 
   // Redact Workbench's own PostgreSQL driver errors before any text can reach `message` or `detail`.
@@ -210,17 +137,13 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
     });
   }
 
-  // Already conforms to the unified contract.
-  const alreadyUnified = parsePlatformErrorBody(input);
-  if (alreadyUnified) {
-    const demote = shouldDemoteToDetail(alreadyUnified.message, status, options.treatAsTechnical);
-    return createPlatformErrorBody({
-      code: alreadyUnified.code,
-      message: demote ? undefined : alreadyUnified.message,
-      params: alreadyUnified.params,
-      correlationId: alreadyUnified.correlationId ?? correlationId,
-      detail: alreadyUnified.detail ?? (demote ? alreadyUnified.message : undefined),
-      fieldErrors: alreadyUnified.fieldErrors,
+  // Already conforms to the unified contract: the contracts package owns the one classification rule for
+  // whether its explicit message stays owner-facing or demotes into detail.
+  if (parsePlatformErrorBody(input)) {
+    return platformErrorBodyFromPayload(input, {
+      status,
+      correlationId,
+      treatAsTechnical: options.treatAsTechnical,
     });
   }
 
@@ -274,39 +197,11 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
     });
   }
 
-  if (input && typeof input === "object" && !Array.isArray(input)) {
-    const record = input as Record<string, unknown>;
-    const nestedUnified = parsePlatformErrorBody(record.error);
-    if (nestedUnified) {
-      return normalizeErrorBody(nestedUnified, { ...options, status, correlationId });
-    }
-    const code = extractRawCode(record, status) ?? defaultCodeForStatus(status, options.source);
-    const rawMessage = extractRawMessage(record);
-    const rawDetail = extractRawDetail(record);
-    const params = asParams(record.params);
-    const fieldErrors = asFieldErrors(record.fieldErrors);
-    const demote = shouldDemoteToDetail(rawMessage, status, options.treatAsTechnical);
-    const fallbackDetail =
-      rawDetail ??
-      (demote ? rawMessage : undefined) ??
-      (!rawMessage && status >= 500 ? JSON.stringify(record) : undefined);
-    return createPlatformErrorBody({
-      code,
-      message: demote ? undefined : rawMessage,
-      params,
-      correlationId,
-      detail: fallbackDetail,
-      fieldErrors,
-    });
-  }
-
-  const rawText = typeof input === "string" ? input.trim() : String(input ?? "").trim();
-  const demote = shouldDemoteToDetail(rawText, status, options.treatAsTechnical);
-  return createPlatformErrorBody({
-    code: defaultCodeForStatus(status, options.source),
-    message: demote ? undefined : rawText || undefined,
+  return platformErrorBodyFromPayload(input, {
+    status,
     correlationId,
-    detail: demote ? rawText : undefined,
+    code: defaultCodeForStatus(status, options.source),
+    treatAsTechnical: options.treatAsTechnical,
   });
 }
 
@@ -323,22 +218,26 @@ export async function normalizeUpstreamErrorResponse(
     upstreamRes.headers.get("x-correlation-id") ?? upstreamRes.headers.get("x-request-id") ?? undefined;
   const contentType = (upstreamRes.headers.get("content-type") || "").toLowerCase();
   const text = (await upstreamRes.text()).trim();
+  let unusableJson = false;
   if (contentType.includes("json") || text.startsWith("{")) {
     try {
       const parsed: unknown = JSON.parse(text);
-      return normalizeErrorBody(parsed, {
-        ...options,
-        status,
-        correlationId: options.correlationId ?? headerCorrelation,
-      });
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return normalizeErrorBody(parsed, {
+          ...options,
+          status,
+          correlationId: options.correlationId ?? headerCorrelation,
+        });
+      }
+      unusableJson = true;
     } catch {
-      // Fall through to raw text handling below.
+      unusableJson = true;
     }
   }
   return normalizeErrorBody(text || `HTTP ${status}`, {
     ...options,
     status,
     correlationId: options.correlationId ?? headerCorrelation,
-    treatAsTechnical: status >= 500 || isLikelyTechnicalErrorText(text) || text.startsWith("<"),
+    treatAsTechnical: unusableJson || status >= 500 || isLikelyTechnicalPlatformErrorText(text) || text.startsWith("<"),
   });
 }

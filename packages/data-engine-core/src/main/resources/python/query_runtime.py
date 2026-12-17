@@ -38,14 +38,13 @@ def _call(path, body):
 
 def _praxis_call(method, path, body=None, query=None):
     base = os.environ.get("ONTOMATO_PRAXIS_URL", "").rstrip("/")
-    caller_token = os.environ.get("ONTOMATO_CALLER_TK", "")
+    caller_token = os.environ.get("ONTOMATO_CALLER_TK", "").strip()
     if not base:
         raise RuntimeError("Praxis is unavailable: ONTOMATO_PRAXIS_URL is not configured")
     if not caller_token:
-        raise RuntimeError("Praxis requires a signed-in caller token")
+        raise RuntimeError("Praxis requires a caller credential")
     headers = {
         "Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en"),
-        "Authorization": "Bearer " + caller_token,
         "tk": caller_token,
     }
     domain_id = identity.get("domainId")

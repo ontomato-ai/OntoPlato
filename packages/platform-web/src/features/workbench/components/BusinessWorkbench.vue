@@ -7,11 +7,13 @@ import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type R
 import {
   AgentShell, useAgentNav, useConversationDisplay, useSessionRunFeed,
   type DisplayHistory, type DisplayPage, type DisplayPageController, type DisplayView, type PageContext, type PageSelection,
-  type AttachmentTray, type PanelChatHost, type ShellBottomEntry, type ShellFeatureDeclaration, type ShellWorkbenchDeclaration,
+  type AttachmentTray, type PanelChatHost, type PanelChatSendErrorOwner, type ShellBottomEntry, type ShellFeatureDeclaration, type ShellWorkbenchDeclaration,
+  mergeUnsentDraft,
   openArtifactForReference,
 } from "@ontomato/agent-shell-ui";
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges } from "@ontomato/platform-shell";
 import { type PanelInstanceView } from "@ontomato/panel-runtime";
+import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
 import "@ontomato/agent-shell-ui/style.css";
 import type { DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
 import type { WorkbenchAppearance } from "@ontomato/contracts/workbench-appearance";
@@ -26,6 +28,7 @@ import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import ReportArtifactActions from "@ontomato/apps-sdk/report-actions";
 import DatasetActions from "./DatasetActions.vue";
 import ChartFileActions from "./ChartFileActions.vue";
@@ -300,6 +303,10 @@ const conversationDraft = computed({
 });
 const conversationReady = computed(() => conversationPanelMounted.value && conversationPanelState.value.status === "ready");
 const sendingFromPane = ref(false);
+const pageSendError = computed(() => {
+  const failure = conversationPanelState.value.sendError;
+  return failure && typeof failure === "object" && !Array.isArray(failure) ? failure as unknown as PlatformErrorBody : null;
+});
 const selectedPageAgent = computed(() => {
   if (!conversationPanelMounted.value || !conversationId.value || !display.pageSkill.value) return null;
   const { agentTarget, sessionId, selectedAgentDisplay, status } = conversationPanelState.value;
@@ -317,8 +324,26 @@ const cancelRunId = computed(() => {
     && sessionTarget.primaryKey === conversationId.value ? queryText(cancelRunId) : null;
 });
 const shell = ref<InstanceType<typeof AgentShell> | null>(null);
-const conversationServices: Pick<PanelChatHost, "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions"> = {
-  feedback, panelOperations, pageLinks, artifactRenderers, artifactActions: WorkbenchArtifactActions,
+/** The mounted `AgentChat` is the single owner of this conversation's send error state. */
+let sendErrorOwner: PanelChatSendErrorOwner | null = null;
+const conversationServices: Pick<
+  PanelChatHost,
+  "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "registerSendErrorOwner" | "interceptSend"
+> = {
+  feedback,
+  panelOperations,
+  pageLinks,
+  artifactRenderers,
+  artifactActions: WorkbenchArtifactActions,
+  registerSendErrorOwner(owner) {
+    sendErrorOwner = owner;
+    return () => {
+      if (sendErrorOwner === owner) sendErrorOwner = null;
+    };
+  },
+  interceptSend(text, attachments) {
+    return shell.value?.retryPreviewSend(text, attachments) ?? Promise.resolve("pass");
+  },
 };
 
 function objectTarget(className: string, primaryKey: string | null) {
@@ -343,6 +368,9 @@ function reportConversationState(state: Readonly<Record<string, RuntimeJsonValue
   }
 }
 
+watch(conversationPanelMounted, (mounted) => {
+  if (!mounted) conversationPanelState.value = {};
+});
 watch([agentId, conversationId, conversationPanelMounted], ([agent, session, ready], old) => {
   if (!ready) return;
   const patch = {
@@ -367,10 +395,15 @@ async function invokeChatOperation(
     ...("response" in value ? { response: value.response } : {}),
   });
   if (receipt.decision === "cancel") return null;
-  if (receipt.response.kind === "not-dispatched") throw new Error(receipt.response.message);
+  if (receipt.response.kind === "not-dispatched") throw panelOperationNotDispatchedError(receipt.response);
   const outcome = receipt.response.outcome;
   if (outcome?.kind === "success") return outcome.data;
-  throw new Error(outcome && "message" in outcome ? outcome.message : t("assistant.loadFailed"));
+  const sendOperation = operation === "send" || operation === "createSession";
+  const unknownMessage = sendOperation
+    ? labels.value.sendOutcomeUnknown ?? t("assistant.sendOutcomeUnknown")
+    : t("platform.operationUnknown", { message: "" }).trim();
+  const fallback = sendOperation ? labels.value.sendFailed ?? t("assistant.sendFailed") : t("assistant.loadFailed");
+  throw panelOperationOutcomeError(outcome, fallback, unknownMessage);
 }
 
 async function downloadReportPdf(artifactId: string) {
@@ -392,13 +425,25 @@ function resetPaneSubmission() {
   sendingFromPane.value = false;
 }
 
-async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray) {
+async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray, programmaticUnsent = false) {
   const agent = agentId.value;
   if (!agent || !conversationReady.value || sendingFromPane.value) return false;
   const request = ++paneSubmission;
   let session = conversationId.value;
   if (continuation && !session) return false;
+  const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
   sendingFromPane.value = true;
+  // Clear any prior send/upload error at the single owner as soon as a new attempt starts, including before
+  // attachment uploads begin.
+  sendErrorOwner?.clear();
+  // A programmatic send's text was never the reader's edit: a failure merges it into the draft as the draft
+  // stands then, but only while the composer still shows the conversation the send targeted — the same agent
+  // and session it started on. After the reader moves away the failure writes nothing anywhere.
+  const preserveUnsent = () => {
+    if (!programmaticUnsent) return;
+    if (unmounted.value || request !== paneSubmission || agentId.value !== agent || conversationId.value !== session) return;
+    mergeUnsentIntoDraft(text);
+  };
   try {
     const context = display.pageContext.value;
     const suffix = conversationPanelState.value.contextSuffix;
@@ -419,39 +464,66 @@ async function sendInConversation(text: string, continuation = false, attachment
     await nextTick();
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
     const sessionId = session;
-    const files = attachments?.items.length
-      ? await attachments.upload((file, name) => client.uploadInput(sessionId, file, name))
-      : undefined;
+    let files: Awaited<ReturnType<AttachmentTray["upload"]>> | undefined;
+    try {
+      files = submittedIds
+        ? await attachments!.upload((file, name) => client.uploadInput(sessionId, file, name), sessionId, submittedIds)
+        : undefined;
+    } catch (error) {
+      // Upload runs before the send operation starts, so report it directly through the conversation's single
+      // send-error owner; both full-page and side-pane composers then reflect the exact same failure state.
+      if (!unmounted.value && request === paneSubmission && agentId.value === agent && conversationId.value === session) {
+        sendErrorOwner?.fail(error);
+      }
+      preserveUnsent();
+      return false;
+    }
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
-    const receipt = await invokeChatOperation("send", {
+    const sendInput: Record<string, unknown> = {
       message: line ? `${text}\n\n${line}` : text,
       ...(files ? { attachments: files } : {}),
       ...(pageSkillContext ? { pageSkillContext } : {}),
       ...(binding ? { presentationBinding: { ...binding, ...(initialPage ? { initialPage } : {}) } } : {}),
-    });
-    if (receipt !== null) attachments?.clear();
+    };
+    const receipt = await invokeChatOperation("send", sendInput);
+    if (receipt !== null && submittedIds) {
+      attachments!.clear(submittedIds);
+    }
     if (receipt !== null && conversationId.value === session && display.view.value === "full") {
       await display.setView("side");
     }
     return receipt !== null;
-  } catch (error) {
-    if (continuation) throw error;
-    if (!unmounted.value && request === paneSubmission) ElMessage.error(error instanceof Error ? error.message : String(error));
+  } catch {
+    preserveUnsent();
     return false;
   } finally {
     if (request === paneSubmission) sendingFromPane.value = false;
   }
 }
 
+function handleShellSend(text: string, attachments?: AttachmentTray, options?: { programmatic?: boolean }) {
+  void sendInConversation(text, false, attachments, options?.programmatic === true);
+}
+
+function handlePreviewSendError(error: PlatformErrorBody | null) {
+  if (error) sendErrorOwner?.fail(error);
+  else sendErrorOwner?.clear();
+}
+
 async function continueInConversation(text: string) {
-  if (!await sendInConversation(text, true)) throw new Error(labels.value.working);
+  if (!agentId.value || !conversationReady.value || sendingFromPane.value || !conversationId.value) {
+    throw new Error(labels.value.working);
+  }
+  // Continuation sends (report PPT, dataset scope adjustment) use the conversation's single send-error owner
+  // and draft preservation so failures appear below the composer rather than in a second toolbar or dialog surface.
+  await sendInConversation(text, true, undefined, true);
 }
 
 async function cancelInConversation() {
   const runId = cancelRunId.value;
   if (!runId) return;
-  await invokeChatOperation("cancel", { runId }).catch(error =>
-    ElMessage.error(error instanceof Error ? error.message : String(error)));
+  // The conversation's `cancel` observer records the structured error (including 504 diagnostics) below the composer.
+  await invokeChatOperation("cancel", { runId }).catch(() => undefined);
 }
 
 let linkedSessionAdmission = 0;
@@ -702,9 +774,19 @@ onBeforeUnmount(() => {
 /** The page a link's message comes from while the link chooses its conversation; that page stays open. */
 let placingFrom: string | null = null;
 
+/**
+ * The unsent text of a spent link goes back into the draft the target conversation holds at that moment: a draft
+ * the reader wrote meanwhile stays, and the text joins it instead of replacing it. Already mirrored text (the
+ * composer's own copy of the same message) is not duplicated.
+ */
+function mergeUnsentIntoDraft(text: string) {
+  const current = typeof conversationPanelState.value.draft === "string" ? conversationPanelState.value.draft : "";
+  writeConversationDraft(mergeUnsentDraft(current, text));
+}
+
 function giveBack(prompt: string | null) {
   pendingLink = null;
-  if (prompt) writeConversationDraft(prompt);
+  if (prompt) mergeUnsentIntoDraft(prompt);
 }
 const knowsPage = () =>
   display.load.value.status !== "loading" && nav.agentsState.value === "ready"
@@ -868,8 +950,11 @@ async function openRequestedAgent() {
       });
     }
     if (stale()) return;
-    writeConversationDraft(prompt);
-    if (!await sendInConversation(prompt)) {
+    const existingDraft = typeof conversationPanelState.value.draft === "string" ? conversationPanelState.value.draft : "";
+    if (!existingDraft || existingDraft === prompt) writeConversationDraft(prompt);
+    // The link's text is a programmatic send: whatever happens to the draft meanwhile, a failure merges it back
+    // inside sendInConversation as long as the composer still shows the conversation it targeted.
+    if (!await sendInConversation(prompt, false, undefined, true)) {
       pendingLink = null;
       return;
     }
@@ -946,6 +1031,7 @@ function appearanceSaved(value: WorkbenchAppearance) {
     :client="client"
     :conversation-ready="conversationReady"
     :conversation-sending="sendingFromPane"
+    :page-send-error="pageSendError"
     :conversation-busy="cancelRunId !== null"
     :continue-conversation="continueInConversation"
     :labels="shellLabels"
@@ -953,7 +1039,8 @@ function appearanceSaved(value: WorkbenchAppearance) {
     :panel-operations="panelOperations"
     :artifact-renderers="artifactRenderers"
     @error="ElMessage.error($event)"
-    @send="(text: string, attachments?: AttachmentTray) => sendInConversation(text, false, attachments)"
+    @send="handleShellSend"
+    @preview-send-error="handlePreviewSendError"
     @new-conversation="resetPaneSubmission"
     @stop="cancelInConversation"
     @feature-action="emit('featureAction', $event)"

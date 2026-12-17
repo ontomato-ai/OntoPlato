@@ -51,6 +51,7 @@ function readableFilename(value: string): string {
   return decoded.includes("\uFFFD") ? value : decoded;
 }
 
+epistemeRouter.get("/access", wrap(async (req, res) => { res.json(await epistemePost(caller(req), "access", {})); }));
 epistemeRouter.post("/refresh-model", wrap(async (req, res) => { res.json(await epistemePost(caller(req), "refresh-model", {})); }));
 epistemeRouter.post("/install", wrap(async (req, res) => { res.json(await epistemePost(caller(req), "install", {})); }));
 epistemeRouter.post("/spaces/personal", wrap(async (req, res) => {
@@ -119,7 +120,7 @@ epistemeRouter.get("/documents/:id/deletion-preview", wrap(async (req, res) => {
 epistemeRouter.get("/documents/:id", wrap(async (req, res) => {
   const c = caller(req), id = String(req.params.id);
   const documents = await queryKnowledge(c, "document", eq("id", id));
-  if (documents.length !== 1) throw new HttpError(404, "Document unavailable");
+  if (documents.length !== 1) throw epistemeError(404, "KNOWLEDGE_DOCUMENT_UNAVAILABLE", caller(req).credentials.locale);
   const [versions, passages, mentions, assertions] = await Promise.all([
     queryKnowledge(c, "version", eq("document_id", id)), queryKnowledge(c, "passage", eq("document_id", id)),
     queryKnowledge(c, "mention", eq("document_id", id)), queryKnowledge(c, "assertion", eq("document_id", id)),
@@ -154,7 +155,7 @@ epistemeRouter.get("/documents/:id/diff", wrap(async (req, res) => {
   const c = caller(req), document = String(req.params.id);
   const from = z.string().min(1).parse(req.query.from), to = z.string().min(1).parse(req.query.to);
   const docs = await queryKnowledge(c, "document", eq("id", document));
-  if (docs.length !== 1) throw new HttpError(404, "Document unavailable");
+  if (docs.length !== 1) throw epistemeError(404, "KNOWLEDGE_DOCUMENT_UNAVAILABLE", caller(req).credentials.locale);
   const versions = await queryKnowledge(c, "version", eq("document_id", document));
   if (![from, to].every(id => versions.some(version => version.id === id))) throw new HttpError(404, "Version unavailable");
   const passages = await queryKnowledge(c, "passage", eq("document_id", document));
@@ -237,7 +238,7 @@ function previewPassages(passages: Awaited<ReturnType<typeof parseEvidence>>["pa
 
 async function sourceVersion(current: EpistemeCaller, documentId: string, versionId?: string) {
   const [document] = await queryKnowledge(current, "document", eq("id", documentId));
-  if (!document) throw new HttpError(404, "Document unavailable");
+  if (!document) throw epistemeError(404, "KNOWLEDGE_DOCUMENT_UNAVAILABLE", current.credentials.locale);
   const id = versionId ?? String(document.current_version_id);
   const [version] = await queryKnowledge(current, "version", eq("id", id));
   if (!version || version.document_id !== documentId) throw new HttpError(404, "Version unavailable");

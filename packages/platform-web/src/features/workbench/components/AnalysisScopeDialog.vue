@@ -9,7 +9,8 @@ import { ElInput } from "element-plus/es/components/input/index";
 import { vLoading } from "element-plus/es/components/loading/index";
 import { z } from "zod";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import { useConversationContinuation } from "@ontomato/agent-shell-ui";
+import { useConversationContinuation, conversationSendErrorHeadline } from "@ontomato/agent-shell-ui";
+import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
 import { nodeApiGet } from "@ontomato/platform-core/utils/api";
 /** `title` is the dataset's name as the conversation shows it; the new query's message names the file by it and its path. */
 const props = defineProps<{ artifact: RuntimeArtifact; title: string }>();
@@ -36,7 +37,14 @@ async function submit() {
     await continueConversation!(t("assistant.continuation.adjustScope", {
       file: t("assistant.continuation.file", { title: props.title, path: props.artifact.path }), adjustment: adjustment.value.trim() }));
     visible.value = false;
-  } catch (e) { error.value = (e as Error).message; }
+  } catch (e) {
+    error.value = conversationSendErrorHeadline(errorBodyFromCaught(e, "SEND_FAILED"), {
+      sendFailed: t("assistant.sendFailed"),
+      sendOutcomeUnknown: t("assistant.sendOutcomeUnknown"),
+      sendNetworkUnreachable: t("assistant.sendNetworkUnreachable"),
+      errorDetails: { genericMessage: t("platform.errorGenericFallback") },
+    });
+  }
   finally { busy.value = false; }
 }
 </script>

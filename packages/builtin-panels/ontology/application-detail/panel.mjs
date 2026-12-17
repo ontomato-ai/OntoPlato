@@ -79,6 +79,7 @@ const ApplicationDetailPanel = {
     const recordStatus = usePanelOutput("headerTitle", "status");
     const recordError = usePanelOutput("headerTitle", "errorMessage");
     const canMaintainOutput = usePanelOutput("headerTitle", "canMaintain");
+    const managedOutput = usePanelOutput("headerTitle", "managed");
     const canEditEntriesOutput = usePanelOutput("headerTitle", "canEditEntries");
     const canCopyOutput = usePanelOutput("headerTitle", "canCopy");
     const openPathOutput = usePanelOutput("headerTitle", "openPath");
@@ -91,6 +92,7 @@ const ApplicationDetailPanel = {
 
     const recordReady = computed(() => recordStatus.value === "ready");
     const canMaintain = computed(() => canMaintainOutput.value === true);
+    const managed = computed(() => managedOutput.value === true);
     const canEditEntries = computed(() => canEditEntriesOutput.value === true);
     const canCopy = computed(() => canCopyOutput.value === true);
     const openPath = computed(() => (typeof openPathOutput.value === "string" ? openPathOutput.value : ""));
@@ -331,6 +333,7 @@ const ApplicationDetailPanel = {
       recordReady,
       recordErrorText,
       canMaintain,
+      managed,
       canEditEntries,
       canCopy,
       openPath,

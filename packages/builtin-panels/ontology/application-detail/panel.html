@@ -234,6 +234,7 @@
 
     <!-- Detail ready -->
     <div v-else class="apps-detail-body">
+      <projection v-if="managed" slot="managedNotice"></projection>
       <sdk-tabs v-model="tabModel" class="apps-tabs">
         <sdk-tab-pane name="identity" :label="t('tab.identity')"></sdk-tab-pane>
         <sdk-tab-pane name="entries" :label="t('tab.entries')"></sdk-tab-pane>

@@ -41,6 +41,17 @@ const labels = {
   selectionContext: (s: string) => s,
   fileContext: (file: { label: string; path: string }) => `${file.label} (${file.path})`,
   pageContextClosed: "Closed",
+  sendFailed: "The message could not be sent.",
+  sendNetworkUnreachable: "Could not connect to the service. Try again later.",
+  errorDetails: {
+    genericMessage: "Request failed. Please try again.",
+    codeLabel: "Error code",
+    correlationIdLabel: "Correlation ID",
+    showDetails: "Technical details",
+    hideDetails: "Hide technical details",
+    copyDetails: "Copy details",
+    copied: "Copied",
+  },
 };
 
 let app: App | null = null;
@@ -145,7 +156,9 @@ function mountMember(initial: AgentSessionHistoryValue) {
     setup() {
       chat = usePanelAgentConversation({
         agentId: () => agentId, createInput: () => ({}), display: () => null, loadFailed: () => "Read failed",
-        error: errors, complete() {}, sessionChanged() {}, sessionRevoked() {},
+        sendFailed: () => "Send failed", sendOutcomeUnknown: () => "Send outcome unknown",
+        cancelOutcomeUnknown: () => "Operation status unknown", error: errors,
+        complete() {}, sessionChanged() {}, sessionRevoked() {},
       });
       const actions: RegisteredConversationActions = {
         send: async (text) => await chat.deliver(text) ? sessionId : null,
@@ -153,7 +166,7 @@ function mountMember(initial: AgentSessionHistoryValue) {
         answerQuestion: async () => false,
       };
       return () => h(AgentChat, {
-        conversation: chat.conversation.value, actions, agent: null, labels: labels as ShellLabels,
+        conversation: chat.conversation.value, actions, agent: null, labels: labels as ShellLabels, draftScope: "test",
         artifacts: { resolveArtifact: async () => null, readArtifact: async () => new Blob(), uploadInput: async () => { throw new Error("No upload here"); } },
       });
     },
@@ -163,7 +176,7 @@ function mountMember(initial: AgentSessionHistoryValue) {
   app.provide(panelMemberKey, () => member);
   app.mount(root);
   return {
-    root, chat, errors, history, send, activeTaskReads, observed,
+    root, chat, errors, history, send, activeTaskReads, observed, panel,
     updateTasks: (value: AgentSessionTaskSnapshot) => { taskState.value = { status: "ready", value }; },
   };
 }
@@ -237,5 +250,141 @@ it("projects server-reported queuedRuns on session open and clears when the regi
   member.updateTasks(queued());
   await vi.waitFor(() => expect(member.root.querySelector(".user-queued")).toBeNull());
   expect(member.chat.conversation.value.busy).toBe(false);
+  expect(member.errors).not.toHaveBeenCalled();
+});
+
+it.each([
+  { label: "network failure", reason: () => new TypeError("Failed to fetch"), technical: "Failed to fetch" },
+  { label: "aborted request", reason: () => new DOMException("The user aborted a request.", "AbortError"), technical: "aborted" },
+])("shows exactly one localized $label below the composer and recovers into the visible history", async ({ reason, technical }) => {
+  const member = mountMember(page([]));
+  await vi.waitFor(() => expect(member.chat.conversation.value.session?.id).toBe(sessionId));
+  member.send.mockRejectedValueOnce(reason());
+
+  expect(await member.chat.deliver("Build the revenue application")).toBeNull();
+
+  await vi.waitFor(() => expect(member.root.querySelector("[data-error-display]")).not.toBeNull());
+  expect(member.root.querySelectorAll("[data-error-display]")).toHaveLength(1);
+  expect(member.root.querySelector(".fui-error-display-headline")?.textContent)
+    .toBe(labels.sendNetworkUnreachable);
+  expect(member.chat.conversation.value.sendError?.code).toBe("NETWORK_UNREACHABLE");
+  expect(member.root.textContent).not.toContain(technical);
+  expect(member.root.textContent).not.toContain("Failed to fetch");
+  expect(member.errors).not.toHaveBeenCalled();
+
+  member.send.mockImplementationOnce(async () => {
+    member.history.value = page([input(firstInputId, "Build the revenue application", 2)]);
+    return delivery(firstInputId, "run", "starting");
+  });
+  expect(await member.chat.deliver("Build the revenue application")).not.toBeNull();
+
+  await vi.waitFor(() => expect(member.root.querySelector("[data-error-display]")).toBeNull());
+  await vi.waitFor(() => expect(member.root.textContent).toContain("Build the revenue application"));
+  expect(member.errors).not.toHaveBeenCalled();
+});
+
+
+it("uses the localized unknown-outcome copy and keeps its owner diagnostic collapsed as detail", async () => {
+  const member = mountMember(page([]));
+  await vi.waitFor(() => expect(member.chat.conversation.value.session?.id).toBe(sessionId));
+  member.panel.instance.writeOperation = async () => ({
+    decision: "confirm",
+    named: [],
+    response: {
+      kind: "dispatched",
+      intentId: randomId(),
+      outcome: { kind: "unknown", message: "TypeError: reading response.json is not a function" },
+    },
+  });
+
+  expect(await member.chat.deliver("Build the revenue application")).toBeNull();
+
+  await vi.waitFor(() => expect(member.root.querySelector("[data-error-display]")).not.toBeNull());
+  expect(member.root.querySelectorAll("[data-error-display]")).toHaveLength(1);
+  expect(member.root.querySelector(".fui-error-display-headline")?.textContent).toBe("Send outcome unknown");
+  expect(member.chat.conversation.value.sendError).toEqual({
+    code: "ACTION_OUTCOME_UNKNOWN",
+    message: "Send outcome unknown",
+    detail: "TypeError: reading response.json is not a function",
+  });
+  expect(member.root.textContent).not.toContain("reading response.json");
+  expect(member.errors).not.toHaveBeenCalled();
+});
+
+
+it("keeps a structured failure body's missing message instead of filling it from the outcome diagnostic", async () => {
+  const member = mountMember(page([]));
+  await vi.waitFor(() => expect(member.chat.conversation.value.session?.id).toBe(sessionId));
+  const upstream = { code: "UPSTREAM_UNAVAILABLE", detail: "<html><body>nginx</body></html>" };
+  member.panel.instance.writeOperation = async () => ({
+    decision: "confirm",
+    named: [],
+    response: {
+      kind: "dispatched",
+      intentId: randomId(),
+      outcome: { kind: "failure", code: "UPSTREAM_UNAVAILABLE", message: "TypeError: owner answer malformed", error: upstream },
+    },
+  });
+
+  expect(await member.chat.deliver("Build the revenue application")).toBeNull();
+
+  await vi.waitFor(() => expect(member.root.querySelector("[data-error-display]")).not.toBeNull());
+  expect(member.chat.conversation.value.sendError).toEqual(upstream);
+  expect(member.root.querySelector(".fui-error-display-headline")?.textContent).toBe(labels.sendFailed);
+  expect(member.root.textContent).not.toContain("owner answer malformed");
+});
+
+it("demotes an unstructured technical failure message to collapsed detail", async () => {
+  const member = mountMember(page([]));
+  await vi.waitFor(() => expect(member.chat.conversation.value.session?.id).toBe(sessionId));
+  member.panel.instance.writeOperation = async () => ({
+    decision: "confirm",
+    named: [],
+    response: {
+      kind: "dispatched",
+      intentId: randomId(),
+      outcome: { kind: "failure", code: "UPSTREAM_UNAVAILABLE", message: "TypeError: owner answer malformed" },
+    },
+  });
+
+  expect(await member.chat.deliver("Build the revenue application")).toBeNull();
+
+  await vi.waitFor(() => expect(member.root.querySelector("[data-error-display]")).not.toBeNull());
+  expect(member.chat.conversation.value.sendError).toEqual({
+    code: "UPSTREAM_UNAVAILABLE",
+    detail: "TypeError: owner answer malformed",
+  });
+  expect(member.root.querySelector(".fui-error-display-headline")?.textContent).toBe(labels.sendFailed);
+  expect(member.root.textContent).not.toContain("owner answer malformed");
+});
+
+it("preserves cancel 504 diagnostics and correlationId with non-send unknown-outcome copy", async () => {
+  const member = mountMember(page([input(firstInputId, "Run report", 1)], running, 1));
+  await vi.waitFor(() => expect(member.chat.conversation.value.session?.id).toBe(sessionId));
+  member.panel.instance.writeOperation = async (name) => {
+    expect(name).toBe("cancel");
+    return {
+      decision: "confirm",
+      named: [],
+      response: {
+        kind: "dispatched",
+        intentId: randomId(),
+        outcome: { kind: "unknown", message: "<html><body>504 Gateway Time-out</body></html>\ncorrelationId: req-cancel-504" },
+      },
+    };
+  };
+
+  await member.chat.cancel();
+
+  await vi.waitFor(() => expect(member.root.querySelector('[data-error-code="ACTION_OUTCOME_UNKNOWN"]')).not.toBeNull());
+  expect(member.chat.conversation.value.sendError).toEqual({
+    code: "ACTION_OUTCOME_UNKNOWN",
+    message: "Operation status unknown",
+    detail: "<html><body>504 Gateway Time-out</body></html>",
+    correlationId: "req-cancel-504",
+  });
+  expect(member.root.querySelector(".fui-error-display-headline")?.textContent).toBe("Operation status unknown");
+  expect(member.root.textContent).not.toContain("504 Gateway Time-out");
+  expect(member.root.textContent).not.toContain("req-cancel-504");
   expect(member.errors).not.toHaveBeenCalled();
 });

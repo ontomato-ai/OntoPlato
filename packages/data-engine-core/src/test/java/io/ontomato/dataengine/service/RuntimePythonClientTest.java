@@ -139,6 +139,35 @@ class RuntimePythonClientTest {
   }
 
   @Test
+  void apiKeyCallerCredentialIsPassedSeparatelyFromTheInteractiveToken() throws Exception {
+    RuntimeCodeClient runtime = mock(RuntimeCodeClient.class);
+    when(runtime.pythonHelper()).thenReturn("# private fixture helper");
+    QueryGrantService grants = mock(QueryGrantService.class);
+    when(runtime.execution(anyString(), anyString()))
+        .thenReturn(JSONObject.parseObject(
+            "{\"status\":\"stopped\",\"exitCode\":0,\"outputs\":[]}"));
+
+    new PythonExecuteServiceImpl(runtime, grants).execute(
+        "session",
+        "# ontomato-python:2\nfrom query_runtime import praxis_list_runs",
+        1,
+        "en",
+        PythonAuthority.read("user", "domain")
+            .withCallerCredential(ActionCallerCredential.ofApiKey("caller-api-key")),
+        new JSONObject(),
+        Map.of());
+
+    var request = ArgumentCaptor.forClass(Object.class);
+    verify(runtime).request(
+        eq("domain"), eq("session"), eq("/v1/code-executions"), eq("POST"), request.capture(), anyString());
+    var secrets = JSONObject.from(request.getValue())
+        .getJSONObject("environment")
+        .getJSONObject("secrets");
+    assertEquals("caller-api-key", secrets.getString("ONTOMATO_CALLER_APIKEY"));
+    assertFalse(secrets.containsKey("ONTOMATO_CALLER_TK"));
+  }
+
+  @Test
   void publishedFunctionUsesRuntimeParametersAndOriginalColumnMasking() throws Exception {
     RuntimeCodeClient runtime = mock(RuntimeCodeClient.class);
     when(runtime.pythonHelper()).thenReturn("# private fixture helper");

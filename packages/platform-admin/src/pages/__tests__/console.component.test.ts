@@ -81,13 +81,14 @@ const button = (wrapper: ReturnType<typeof mount>, text: string) =>
   wrapper.findAll("button").filter((candidate) => candidate.text() === text);
 
 describe("超管控制台入口", () => {
-  it("左侧为五项，默认是域，当前入口记在 ?section=，系统监控页展示版本与构建号", async () => {
+  it("左侧为六项，默认是域，当前入口记在 ?section=，系统监控页展示版本与构建号", async () => {
     const { wrapper, router } = await mountConsole();
     expect(wrapper.findAll(".el-menu-item").map((item) => item.text())).toEqual([
       t("superAdmin.domainsSection"),
       t("superAdmin.accountsSection"),
       t("superAdmin.appearanceSection"),
       t("superAdmin.identityPluginsSection"),
+      t("superAdmin.marketSection"),
       t("nav.systemMonitor"),
     ]);
     // 默认入口是域：页头按当前入口的页名。

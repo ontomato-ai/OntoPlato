@@ -804,7 +804,8 @@ describe("controlled personal state fields", () => {
       }))!;
       await view.ready;
 
-      expect(view.error.value).toContain("Personal state unavailable");
+      expect(view.error.value).toContain(publicEn.platform.errorGenericFallback);
+      expect(view.error.value).not.toContain("Personal state unavailable");
       expect(view.direct.value).toBeNull();
       expect(reads).toEqual([{ memberPath: [], fields: ["term", "density"] }]);
       expect(writes).toEqual([]);

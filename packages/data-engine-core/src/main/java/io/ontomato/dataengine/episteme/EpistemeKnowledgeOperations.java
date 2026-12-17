@@ -464,7 +464,7 @@ public class EpistemeKnowledgeOperations {
             var result = execution.execute(status -> {
                 try {
                     return businessActions.execute(actionId, parameters, "zh-CN", user, permission, 2,
-                        ExecutionTarget.LIVE, new Standalone(), token);
+                        ExecutionTarget.LIVE, new Standalone(), io.ontomato.dataengine.service.ActionCallerCredential.ofToken(token));
                 } catch (RuntimeException error) { throw error; }
                 catch (Exception error) { throw new IllegalStateException("The business Action could not be completed", error); }
             });

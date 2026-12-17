@@ -1,19 +1,23 @@
 import type { MarketArtifact, MarketDependencyConstraint, MarketScope } from "@ontomato/contracts/market";
+import { marketText } from "./text";
 import { HttpError } from "../../utils/errors";
-import { compareMarketVersions, satisfiesMarketVersion, supportsMarketPlatform, type MarketManifest } from "./manifest";
+import { compareMarketVersions, satisfiesMarketVersion, supportsMarketPlatform, type MarketManifest, type MarketSource } from "./manifest";
 
 interface Candidate {
-  manifest: MarketManifest;
+  source?: MarketSource;
+  manifest: Pick<MarketManifest, "id" | "version" | "platformRange" | "provides">;
 }
 
 export interface MarketRequirement extends MarketDependencyConstraint {
   id: string;
   required: boolean;
+  source?: MarketSource;
 }
 
 interface DependencyGraph<T extends Candidate> {
   ordered: T[];
   selected: ReadonlyMap<string, T>;
+  scopes: ReadonlyMap<string, MarketScope["kind"]>;
 }
 
 export function marketRequirementRefusal(
@@ -21,13 +25,14 @@ export function marketRequirementRefusal(
   requirement: Pick<MarketRequirement, "scopes" | "versionRange" | "uses">,
   scope: MarketScope["kind"],
 ): string | undefined {
-  if (!requirement.scopes.includes(scope)) return "This installation is in an incompatible scope";
-  if (!satisfiesMarketVersion(manifest.version, requirement.versionRange)) return `Requires ${requirement.versionRange}`;
-  if (!requirement.uses.every(item => manifest.provides.includes(item))) return "The installation is missing required members";
+  if (!requirement.scopes.includes(scope)) return "incompatibleScope";
+  if (!satisfiesMarketVersion(manifest.version, requirement.versionRange)) return "requiresVersion";
+  if (!requirement.uses.every(item => manifest.provides.includes(item))) return "missingMembers";
 }
 
 export function matchesMarketRequirement(candidate: Candidate, requirement: MarketRequirement, scope: MarketScope["kind"]) {
-  return marketRequirementRefusal(candidate.manifest, requirement, scope) === undefined;
+  return (requirement.source === undefined || candidate.source === requirement.source) &&
+    marketRequirementRefusal(candidate.manifest, requirement, scope) === undefined;
 }
 
 /** Recompute incoming constraints whenever a selected version changes its outgoing dependencies. */
@@ -37,6 +42,8 @@ export async function resolveMarketDependencies<T extends Candidate>(
   scope: MarketScope["kind"],
   platformVersion: string,
   requirements: (candidate: T) => Promise<readonly MarketRequirement[]> | readonly MarketRequirement[],
+  locale?: string,
+  dependencyScope: (demands: readonly MarketRequirement[]) => MarketScope["kind"] | undefined = () => scope,
 ): Promise<DependencyGraph<T>> {
   const packages = new Map<string, T[]>();
   for (const candidate of candidates) {
@@ -46,7 +53,7 @@ export async function resolveMarketDependencies<T extends Candidate>(
     packages.set(candidate.manifest.id, versions);
   }
   if (!supportsMarketPlatform(root.manifest.platformRange, platformVersion)) {
-    throw new HttpError(409, "The package does not support this platform version", "MARKET_PLATFORM_INCOMPATIBLE");
+    throw new HttpError(409, marketText(locale, "platformIncompatible"), "MARKET_PLATFORM_INCOMPATIBLE");
   }
   for (const versions of packages.values()) {
     versions.sort((left, right) => compareMarketVersions(right.manifest.version, left.manifest.version));
@@ -72,22 +79,26 @@ export async function resolveMarketDependencies<T extends Candidate>(
     await collect(rootId);
 
     const next = new Map([[rootId, root]]);
+    const scopes = new Map([[rootId, scope]]);
     let conflict: HttpError | undefined;
     for (const [id, group] of incoming) {
       const available = id === rootId ? [root] : packages.get(id) ?? [];
-      const candidate = available.find(item => group.every(demand => matchesMarketRequirement(item, demand, scope)));
-      if (candidate) next.set(id, candidate);
-      else if (group.some(demand => demand.required)) {
+      const target = id === rootId ? scope : dependencyScope(group);
+      const candidate = target && available.find(item => group.every(demand => matchesMarketRequirement(item, demand, target)));
+      if (candidate && target) {
+        next.set(id, candidate);
+        scopes.set(id, target);
+      } else if (group.some(demand => demand.required)) {
         const constraints: MarketDependencyConstraint[] = group.map(({ from, input, versionRange, scopes, uses }) =>
           ({ from, input, versionRange, scopes, uses }));
-        conflict ??= new HttpError(409, `No compatible version of ${id} satisfies all requirements`,
+        conflict ??= new HttpError(409, marketText(locale, "dependencyConflict", { id }),
           "MARKET_DEPENDENCY_CONFLICT", { id, constraints });
       }
     }
 
     if (next.size === selected.size && [...next].every(([id, item]) => selected.get(id) === item)) {
       if (conflict) throw conflict;
-      return { ordered: await order(root, next, scope, requirements), selected: next };
+      return { ordered: await order(root, next, scopes, requirements, locale), selected: next, scopes };
     }
     const signature = JSON.stringify([...next.keys()].sort().map(id => [id, next.get(id)!.manifest.version]));
     if (seen.has(signature)) {
@@ -96,7 +107,7 @@ export async function resolveMarketDependencies<T extends Candidate>(
       const [id, group] = [...incoming].find(([id]) => next.get(id) !== selected.get(id))!;
       const constraints = group.map(({ from, input, versionRange, scopes, uses }) =>
         ({ from, input, versionRange, scopes, uses }));
-      throw new HttpError(409, `Dependency version constraints for ${id} do not settle`,
+      throw new HttpError(409, marketText(locale, "dependencyUnsettled", { id }),
         "MARKET_DEPENDENCY_CONFLICT", { id, constraints });
     }
     seen.add(signature);
@@ -107,8 +118,9 @@ export async function resolveMarketDependencies<T extends Candidate>(
 async function order<T extends Candidate>(
   root: T,
   selected: ReadonlyMap<string, T>,
-  scope: MarketScope["kind"],
+  scopes: ReadonlyMap<string, MarketScope["kind"]>,
   requirements: (candidate: T) => Promise<readonly MarketRequirement[]> | readonly MarketRequirement[],
+  locale?: string,
 ): Promise<T[]> {
   const ordered: T[] = [];
   const complete = new Set<string>();
@@ -119,12 +131,12 @@ async function order<T extends Candidate>(
     const ancestor = stack.findIndex(item => item.id === id);
     if (ancestor >= 0) {
       const cycle = [...stack.slice(ancestor), { id, version }];
-      throw new HttpError(409, "Market package dependencies form a cycle", "MARKET_DEPENDENCY_CYCLE", { cycle });
+      throw new HttpError(409, marketText(locale, "dependencyCycle"), "MARKET_DEPENDENCY_CYCLE", { cycle });
     }
     stack.push({ id, version });
     for (const demand of await requirements(candidate)) {
       const dependency = selected.get(demand.id);
-      if (dependency && matchesMarketRequirement(dependency, demand, scope)) await visit(dependency);
+      if (dependency && matchesMarketRequirement(dependency, demand, scopes.get(demand.id)!)) await visit(dependency);
     }
     stack.pop();
     complete.add(id);

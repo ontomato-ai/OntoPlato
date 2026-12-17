@@ -71,7 +71,7 @@ public class ABCProgramServiceImpl implements ABCProgramService {
     if (context.action() != null) authority = authority.withAction(context.action());
     if (context.executionId() != null) authority = authority.forExecution(context.executionId().toString());
     if (context.identity() != null) authority = authority.withIdentity(context.identity());
-    if (context.callerToken() != null) authority = authority.withCallerToken(context.callerToken());
+    if (context.callerCredential().present()) authority = authority.withCallerCredential(context.callerCredential());
     PythonExecuteResult result;
     try {
       result = context.uploadedFiles().isEmpty()

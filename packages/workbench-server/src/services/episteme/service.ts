@@ -22,7 +22,9 @@ async function readKnowledgeResponse(response: Response, locale?: string): Promi
   try { result = JSON.parse(text); } catch { /* An upstream refusal can have an empty or non-JSON body. */ }
   if (!response.ok) {
     if (response.status === 413) throw epistemeError(413, "KNOWLEDGE_UPLOAD_LIMIT", locale);
-    throw new HttpError(response.status, result?.error?.message ?? result?.message ?? "Knowledge service request failed", refusalCode(result));
+    const message = result?.error?.message ?? result?.message ?? result?.error;
+    if (typeof message !== "string") throw epistemeError(response.status, "KNOWLEDGE_REQUEST_FAILED", locale);
+    throw localizedKnowledgeError(new HttpError(response.status, message, refusalCode(result)), locale);
   }
   if (!result || typeof result !== "object") throw epistemeError(502, "KNOWLEDGE_INVALID_RESPONSE", locale);
   return result;
@@ -55,7 +57,8 @@ export async function knowledgeAction(caller: EpistemeCaller, operation: string,
   const response = await fetch(config.dataQuery.baseUrl + "/action/execute", { method: "POST",
     headers: { ...callerHeaders(caller), "Content-Type": "application/json" }, body: JSON.stringify({ id: actions[operation], param }) });
   const result = await readKnowledgeResponse(response, locale);
-  if (result.success === false || result.data?.error) throw new HttpError(422, result.message ?? result.data?.error ?? "Knowledge Action failed", refusalCode(result));
+  if (result.success === false || result.data?.error)
+    throw localizedKnowledgeError(new HttpError(422, result.message ?? result.data?.error ?? "Knowledge Action failed", refusalCode(result)), locale);
   const output = typeof result.data?.result === "string" ? JSON.parse(result.data.result) : result.data?.result;
   return output?.answer ?? output;
 }

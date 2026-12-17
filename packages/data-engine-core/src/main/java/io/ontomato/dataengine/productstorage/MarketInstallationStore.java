@@ -36,13 +36,20 @@ public class MarketInstallationStore {
     public record Product(String kind, String id, String version, String ownership,
             @JsonInclude(JsonInclude.Include.NON_NULL) String sourceId) {}
     public record Grant(String policyId, String targetKind, String targetId, String verb) {}
-    public record Facts(String id, String version, String platformRange, String checksum, String sourceLevel,
+    public record PackageFacts(UUID instanceId, String id, String title, String version, String platformRange,
+                               String checksum, String sourceLevel, String acquisition, Map<String, JsonNode> inputs) {}
+    public record Facts(String id, @JsonInclude(JsonInclude.Include.NON_NULL) String title,
+                        String version, String platformRange, String checksum, String sourceLevel,
                         String acquisition, Map<String, JsonNode> inputs, List<Product> products, List<Grant> grants) {}
     public record Installation(UUID instanceId, String domainId, Facts facts) {}
 
     private static final String COLUMNS = "instance_id, domain_id, facts";
     private static final String SCOPE = "domain_id IS NOT DISTINCT FROM ?";
-    private static final Set<String> TRANSACTIONAL_PRODUCT_KINDS = Set.of("APPLICATION", "ENTRY", "PANEL", "PROJECTION");
+    private static final Set<String> TRANSACTIONAL_PRODUCT_KINDS = Set.of(
+            "APPLICATION", "ENTRY", "PANEL", "PROJECTION",
+            "COMPONENT_PACKAGE", "PLATFORM_COMPONENT_PACKAGE", "DOMAIN_COMPONENT_PACKAGE",
+            "COMPONENT", "SKILL",
+            "IDENTITY_PLUGIN", "DATA_ADAPTER", "DATA_ADAPTER_TYPE");
 
     @Transactional
     public Installation createFromWorkbench(Installation installation) {
@@ -114,12 +121,34 @@ public class MarketInstallationStore {
                 + " ORDER BY facts->>'id', instance_id", this::read, domainId);
     }
 
+    /** Lists deployment-level and all domain-level installations for domainless super-admin upgrade preflight. */
+    public List<Installation> listAll() {
+        return db.query("SELECT " + COLUMNS + " FROM market_installation"
+                + " ORDER BY domain_id NULLS FIRST, facts->>'id', instance_id", this::read);
+    }
+
     /** Finds installations that introduced the product, for the owner's lifecycle operations. */
     public List<Installation> findByProduct(String domainId, String kind, String id) {
         return db.query("SELECT " + COLUMNS + " FROM market_installation WHERE " + SCOPE
                 + " AND facts->'products' @> jsonb_build_array(jsonb_build_object("
                 + "'kind', ?::text, 'id', ?::text, 'ownership', 'installed'))",
                 this::read, domainId, kind, id);
+    }
+
+    /** Finds installations in the scope matching the market package identifier. */
+    public List<Installation> findByMarketId(String domainId, String marketId) {
+        return db.query("SELECT " + COLUMNS + " FROM market_installation WHERE " + SCOPE
+                + " AND facts->>'id' = ? ORDER BY instance_id",
+                this::read, domainId, marketId);
+    }
+
+    /** Removes any installation records that introduced the given product when removed or replaced outside the market. */
+    @Transactional
+    public int deleteByProduct(String domainId, String kind, String id) {
+        return db.update("DELETE FROM market_installation WHERE " + SCOPE
+                + " AND facts->'products' @> jsonb_build_array(jsonb_build_object("
+                + "'kind', ?::text, 'id', ?::text, 'ownership', 'installed'))",
+                domainId, kind, id);
     }
 
     public boolean isManagedProduct(String domainId, String kind, String id) {

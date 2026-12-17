@@ -48,7 +48,14 @@ const projection: ProductProjection = {
   config: { presentation: "inline" },
 };
 
-function counter(ask = vi.fn()): PageCounter {
+type PageCounterAsk = PageCounter["ask"];
+function askMock(implementation?: PageCounterAsk) {
+  return implementation
+    ? vi.fn<Parameters<PageCounterAsk>, ReturnType<PageCounterAsk>>(implementation)
+    : vi.fn<Parameters<PageCounterAsk>, ReturnType<PageCounterAsk>>();
+}
+
+function counter(ask: PageCounterAsk = askMock()): PageCounter {
   return {
     agents: vi.fn(async () => [regular, governor]),
     pageAgents: vi.fn(async () => ({ agents: [regular, governor], defaultAgentId: regular.id })),
@@ -60,7 +67,7 @@ function counter(ask = vi.fn()): PageCounter {
 function mountEntry(
   slots: Record<string, string>,
   options: {
-    ask?: ReturnType<typeof vi.fn>;
+    ask?: PageCounterAsk;
     served?: PageComposerExpand[];
     pageSkill?: PageSkillContext | null;
     counter?: ReturnType<typeof counter>;
@@ -121,7 +128,7 @@ describe("the inline conversation entry's agent picker", () => {
   });
 
   it("refuses a sibling entry whose target agent is unavailable without prefilling, switching, or submitting", async () => {
-    const ask = vi.fn();
+    const ask = askMock();
     const served: PageComposerExpand[] = [];
     const { wrapper } = mountEntry({}, { ask, served });
     await flushPromises();
@@ -137,6 +144,48 @@ describe("the inline conversation entry's agent picker", () => {
     expect(ask).not.toHaveBeenCalled();
     wrapper.unmount();
   });
+
+  it("keeps the inline draft and shows exactly one localized network failure without emitting a duplicate error", async () => {
+    const ask = askMock(async () => { throw new TypeError("Failed to fetch"); });
+    const { wrapper } = mountEntry({}, { ask });
+    await flushPromises();
+    const text = "Ask from the inline composer";
+    const textarea = wrapper.get("textarea");
+    textarea.setValue(text);
+    await flushPromises();
+
+    textarea.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll("[data-error-display]")).toHaveLength(1);
+    expect(wrapper.find(".fui-error-display-headline").text()).toBe(en.assistant.sendNetworkUnreachable);
+    expect(wrapper.text()).not.toContain("Failed to fetch");
+    expect(wrapper.get("textarea").element.value).toBe(text);
+    expect(wrapper.emitted("error")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("keeps an unrelated inline draft when a sibling entry programmatically sends another message", async () => {
+    const ask = askMock(async () => true);
+    const served: PageComposerExpand[] = [];
+    const { wrapper } = mountEntry({}, { ask, served });
+    await flushPromises();
+    const handwritten = "Draft the reader is still writing";
+    const textarea = wrapper.get("textarea");
+    textarea.setValue(handwritten);
+    await flushPromises();
+
+    await served[0]!({ target: { kind: "page-default" }, prefill: "Send this entry", submit: true });
+    await flushPromises();
+
+    expect(ask).toHaveBeenCalledWith(regular.id, "Send this entry", undefined, {
+      submit: true, newSession: false, pageSkill: placement,
+    });
+    expect(wrapper.get("textarea").element.value).toBe(handwritten);
+    wrapper.unmount();
+  });
+
 });
 
 /*
@@ -247,6 +296,89 @@ describe("the inline conversation entry sharing the page's agent judgment", () =
     expect(used.pageAgents).not.toHaveBeenCalled();
     expect(used.agents).toHaveBeenCalledTimes(1);
     expect(wrapper.get(".shown-agent").text()).toBe(regular.id);
+    wrapper.unmount();
+  });
+
+  it("keeps entry parameters including preview when retrying exact restored text, and drops them if edited or retargeted", async () => {
+    const ask = askMock();
+    const served: PageComposerExpand[] = [];
+    const { wrapper } = mountEntry({ "agent-picker": picker }, { ask, served });
+    await flushPromises();
+
+    ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await served[0]!({
+      target: { kind: "page-default" }, prefill: "Preview this workspace", submit: true, newSession: true, preview: true,
+    });
+    await flushPromises();
+
+    expect(ask).toHaveBeenCalledWith(regular.id, "Preview this workspace", undefined, {
+      submit: true, newSession: true, preview: true, pageSkill: placement,
+    });
+    expect(wrapper.get("textarea").element.value).toBe("Preview this workspace");
+    expect(wrapper.find('[data-error-code="NETWORK_UNREACHABLE"]').exists()).toBe(true);
+
+    // Retrying the exact restored text keeps submit, newSession, preview, and pageSkill intact.
+    ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask).toHaveBeenLastCalledWith(regular.id, "Preview this workspace", undefined, {
+      submit: true, newSession: true, preview: true, pageSkill: placement,
+    });
+    expect(wrapper.get("textarea").element.value).toBe("Preview this workspace");
+
+    // Editing the restored text (even while keeping the entry text as a substring) drops the entry binding
+    // permanently — even if the edited send fails and the user later re-enters the original text.
+    await wrapper.get("textarea").setValue("Do not Preview this workspace");
+    ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(ask).toHaveBeenLastCalledWith(regular.id, "Do not Preview this workspace", undefined);
+
+    await wrapper.get("textarea").setValue("Preview this workspace");
+    ask.mockResolvedValueOnce(true);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(ask).toHaveBeenCalledTimes(4);
+    expect(ask).toHaveBeenLastCalledWith(regular.id, "Preview this workspace", undefined);
+    wrapper.unmount();
+  });
+
+  it("does not write an in-flight failed entry's error or draft into another agent's composer", async () => {
+    let rejectFirst!: (reason: unknown) => void;
+    const ask = askMock(() => new Promise<boolean>((_resolve, reject) => { rejectFirst = reject; }));
+    const served: PageComposerExpand[] = [];
+    const selectablePicker = `<template #agent-picker="{ agents, agentId, select }">
+      <span class="shown-agent">{{ agentId }}</span>
+      <button v-for="one in agents" :key="one.id" type="button" :data-pick="one.id" @click="select(one.id)">{{ one.id }}</button>
+    </template>`;
+    const { wrapper } = mountEntry({ "agent-picker": selectablePicker }, { ask, served });
+    await flushPromises();
+
+    const pending = served[0]!({
+      target: { kind: "id", id: regular.id }, prefill: "Draft for regular", submit: true, newSession: true,
+    });
+    await flushPromises();
+    expect(wrapper.get(".shown-agent").text()).toBe(regular.id);
+
+    // Switch to governor while regular's auto-submit is still pending, then let regular fail.
+    await wrapper.get(`[data-pick="${governor.id}"]`).trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".shown-agent").text()).toBe(governor.id);
+
+    rejectFirst(new TypeError("Failed to fetch"));
+    await pending;
+    await flushPromises();
+
+    expect(wrapper.find("[data-error-display]").exists()).toBe(false);
+    expect(wrapper.get("textarea").element.value).toBe("");
+
+    ask.mockResolvedValueOnce(true);
+    await wrapper.get("textarea").setValue("Governor question");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(ask).toHaveBeenLastCalledWith(governor.id, "Governor question", undefined);
     wrapper.unmount();
   });
 });

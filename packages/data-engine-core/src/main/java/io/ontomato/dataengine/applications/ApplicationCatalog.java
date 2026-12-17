@@ -246,6 +246,9 @@ public class ApplicationCatalog {
     public JSONObject require(String id) {
         return require(all(), id);
     }
+    Optional<JSONObject> find(String id) {
+        return all().stream().filter(a -> id.equals(a.getString("id"))).findFirst();
+    }
     private static JSONObject require(List<JSONObject> apps, String id) {
         return apps.stream().filter(a -> id.equals(a.getString("id"))).findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application not found"));
@@ -1767,6 +1770,16 @@ public class ApplicationCatalog {
 
     void requireDomainMaintainer(JSONObject app, User user) {
         new ApplicationSubject(user).requireEdit(app);
+    }
+
+    void requireAppBuilderAccess(User user) {
+        var caller = new ApplicationSubject(user);
+        var apps = applicationsInDomain(user.getDomainId());
+        var pageKeys = new BuiltinPageKeys(apps);
+        if (apps.stream().filter(app -> "app-builder".equals(app.getString("id")))
+                .noneMatch(app -> !admittedEntries(app, caller, pageKeys).isEmpty())) {
+            throw denied();
+        }
     }
 
     public void requireLocalWrite(String id, User user) {

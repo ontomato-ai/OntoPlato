@@ -61,6 +61,16 @@ public class DomainComponentPackageController {
         this.json = json;
     }
 
+    @PostMapping("/list")
+    public PackageListResult list(HttpServletRequest request, @RequestBody PackageListInput input) {
+        workbench.authenticate(request);
+        if (input == null || blank(input.domainId())) {
+            throw DomainComponentPackageService.invalidRequest("A domainId is required.");
+        }
+        actor(request, input.domainId());
+        return service.list(input.domainId());
+    }
+
     @ManagementEndpoint(value = {ObjectSave.COMPONENT}, enforced = false)
     @PostMapping("/prepare")
     public PrepareResult prepare(HttpServletRequest request, @RequestBody PrepareInput input) {

@@ -1476,11 +1476,16 @@ describe("business-knowledge builtin panel Save button aligns with form.canSubmi
       await vi.waitFor(() => {
         expect(formHeading(element)).toBe("Edit Knowledge");
         expect(route.formTargetReads.some((r) => r.dataName === "form")).toBe(true);
-        expect(element.textContent).toContain("Form load failed");
+        // A 500 is the read endpoint's own failure: its text stays collapsed behind the details, under the generic copy.
+        expect(element.textContent).not.toContain("Form load failed");
       });
 
       expect(titleInput(element)).toBeNull();
       expect(findButton(element, "Save")?.disabled).toBe(true);
+      element.querySelector<HTMLButtonElement>("[data-error-details-toggle]")?.click();
+      await vi.waitFor(() => {
+        expect(element.querySelector("[data-error-detail-body]")?.textContent).toContain("Form load failed");
+      });
     } finally {
       formReadGate.release?.();
       app.unmount();

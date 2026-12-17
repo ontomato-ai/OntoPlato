@@ -4723,7 +4723,7 @@ test("package asset offsets cover the literal URL expression, including a static
   }
 });
 
-test("staged file reads accept a whole uploader output through the typed parameter", async () => {
+test("staged file reads accept a whole uploader output and allow optional file parameters to stay unbound", async () => {
   const { validatePanelStagedReads } = await import("./panel-projection");
   const { MARKET } = await import("./market");
   const { panelPortAccepts } = await import("./panel-manifest");

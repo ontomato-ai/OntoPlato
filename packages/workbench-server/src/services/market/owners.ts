@@ -1,8 +1,8 @@
 import type {
-  MarketChoices, MarketFacts, MarketInputTarget, MarketInstallation, MarketIssue, MarketScope,
+  MarketChoices, MarketFacts, MarketInputTarget, MarketInstallation, MarketIssue, MarketPostInstallGuidance, MarketScope,
 } from "@ontomato/contracts/market";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
-import type { MarketManifest, MarketPackage } from "./manifest";
+import type { MarketManifest, MarketPackage, MarketPackageInput } from "./manifest";
 
 export type MarketActor = { userId: string; credentials: AssistantCredentials; scope: MarketScope };
 
@@ -51,11 +51,24 @@ export interface MarketUninstallContext {
 export interface MarketOwner {
   /** Transactional owners commit the record with their writes. Other owners return their actual effects first. */
   recording: "transactional" | "after-owner";
+  /** Canonical input target shape produced when another package binds to an installed instance of this owner. */
+  dependencyTarget?(installation: MarketInstallation): MarketInputTarget;
+  /** Lists already-installed package candidates available to `actor` for the given package inputs. */
+  installedPackageCandidates?(
+    actor: MarketActor,
+    inputs: readonly MarketPackageInput[],
+  ): Promise<ReadonlyMap<string, readonly MarketOwnerInputCandidate[]>>;
   preflight(context: MarketInstallContext): Promise<MarketOwnerPreflight>;
-  installOrReplace(command: MarketOwnerInstallCommand): Promise<MarketFacts & { restartRequired: boolean }>;
+  installOrReplace(command: MarketOwnerInstallCommand): Promise<MarketFacts & {
+    restartRequired: boolean;
+    guidance?: MarketPostInstallGuidance;
+  }>;
   preflightUninstall(context: MarketUninstallContext): Promise<{
     issues: readonly MarketIssue[];
     impacts: readonly MarketIssue[];
   }>;
-  uninstall(context: MarketUninstallContext): Promise<{ restartRequired: boolean }>;
+  uninstall(context: MarketUninstallContext): Promise<{
+    restartRequired: boolean;
+    guidance?: MarketPostInstallGuidance;
+  }>;
 }

@@ -16,6 +16,8 @@ import type { PanelQuestionDispatchResponse } from "@ontomato/contracts/panel-ag
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { InlineMarkdownNode } from "./artifacts";
 import type { UserAttachment } from "@ontomato/contracts/user-attachments";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
+import type { ErrorDisplayLabels } from "@ontomato/foundation-ui/data-state";
 import type { AttachmentRefusalReason, AttachmentTray } from "./composer-attachments";
 
 export type ArtifactPresentation = "inline" | "panel";
@@ -46,8 +48,9 @@ export interface RegisteredConversation {
   hasOlder: boolean;
   loadError: string | null;
   olderError: string | null;
-  sendError: string | null;
+  sendError: PlatformErrorBody | null;
   pendingInput: string | null;
+  pendingInputAnswer?: boolean;
   historyRevision: number;
 }
 
@@ -342,6 +345,14 @@ export interface ShellLabels {
   steps: (count: number) => string;
   thinking: string;
   working: string;
+  /** Shown when a message could not be sent; it tells the reader that sending did not complete and to try again. */
+  sendFailed?: string;
+  /** Shown when dispatch may have happened but no authoritative outcome came back, so retrying could duplicate it. */
+  sendOutcomeUnknown?: string;
+  /** Shown when the browser never received an HTTP response because the network or connection failed. */
+  sendNetworkUnreachable?: string;
+  /** Localized labels for the shared collapsed technical details of a conversation send failure. */
+  errorDetails?: Partial<ErrorDisplayLabels>;
   /** Shown on a received message waiting in the session queue for the previous turn to finish. */
   queuedWaiting: string;
   /**
@@ -407,6 +418,11 @@ export interface ShellLabels {
   copy: string;
   copied: string;
   copyFailedManual: string;
+  copyPrompt: string;
+  editPrompt: string;
+  overwriteDraftTitle: string;
+  overwriteDraftMessage: string;
+  overwriteDraftConfirm: string;
   like: string;
   dislike: string;
   feedbackReason: string;

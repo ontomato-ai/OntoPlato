@@ -8,8 +8,10 @@ import { z } from "zod";
 import { KNOWLEDGE_FILE_MAX_BYTES } from "@ontomato/contracts/episteme";
 import { HttpError } from "../../utils/errors";
 import { epistemeError } from "./errors";
+import { createLogger } from "../../logging/logger";
 
 const execute = promisify(execFile);
+const logger = createLogger("knowledge-document-parser");
 const parser = fileURLToPath(new URL("../../../resources/episteme/parser.py", import.meta.url));
 export const documentParseResultSchema = z.object({
   parser: z.string(),
@@ -41,19 +43,22 @@ export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string
     const path = join(directory, "source" + filename.slice(filename.lastIndexOf(".")).toLowerCase());
     await writeFile(path, bytes, { mode: 0o600 });
     const { stdout } = await execute(process.env.EPISTEME_PYTHON ?? "python3", [parser, path, "--name", filename], {
-      timeout: 180000, maxBuffer: 32 * 1024 * 1024,
+      timeout: 600000, maxBuffer: 32 * 1024 * 1024,
     });
     return documentParseResultSchema.parse(JSON.parse(stdout));
   } catch (error) {
     if (error instanceof HttpError) throw error;
-    let code: "PARSER_FAILED" | "PARSER_DEPENDENCY_MISSING" = "PARSER_FAILED";
+    let code: "PARSER_FAILED" | "PARSER_DEPENDENCY_MISSING" | "PARSER_TIMEOUT" =
+      error && typeof error === "object" && "killed" in error && error.killed ? "PARSER_TIMEOUT" : "PARSER_FAILED";
     if (error && typeof error === "object" && "stdout" in error && typeof error.stdout === "string") {
       try {
         const output = JSON.parse(error.stdout) as { error?: string };
         if (output.error?.startsWith("PARSER_DEPENDENCY_MISSING")) code = "PARSER_DEPENDENCY_MISSING";
+        if (output.error?.startsWith("PARSER_TIMEOUT")) code = "PARSER_TIMEOUT";
       } catch { /* Subprocess output is never returned as document content. */ }
     }
-    // A missing parser dependency is an unavailable service, not a refusal the uploader can correct.
+    logger.warn(`Document parser failed code=${code} bytes=${bytes.byteLength}`);
+    // Environment failures must not be reported as corrupt document content.
     throw epistemeError(code === "PARSER_DEPENDENCY_MISSING" ? 503 : 422, code, locale);
   } finally {
     await rm(directory, { recursive: true, force: true });

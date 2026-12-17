@@ -259,8 +259,8 @@ describe("the form a panel shows", () => {
       expect(display).not.toBeNull();
       expect(display!.dataset.errorCode).toBe("PUBLISH_REFUSED");
       expect(display!.dataset.errorTier).toBe("fallback");
-      expect(display!.textContent).toContain("PUBLISH_REFUSED");
-      expect(display!.textContent).toContain("corr-form-3");
+      expect(display!.textContent).not.toContain("PUBLISH_REFUSED");
+      expect(display!.textContent).not.toContain("corr-form-3");
       expect(display!.textContent).not.toContain("Panel use page keys must be unique in the domain");
       display!.querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
       await vi.waitFor(() =>
@@ -268,6 +268,8 @@ describe("the form a panel shows", () => {
           "Panel use page keys must be unique in the domain",
         ),
       );
+      expect(display!.textContent).toContain("PUBLISH_REFUSED");
+      expect(display!.textContent).toContain("corr-form-3");
     } finally {
       view.app.unmount();
       view.unregister();
