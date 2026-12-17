@@ -11,7 +11,7 @@ This page is for developers and delivery engineers who want to share an applicat
 
 ## Kinds of work in the market
 
-A market package is a ZIP that keeps the work's original format and adds a unified manifest, `ontoplato-market.json`, at its root (or inside its single top-level directory). What authors hand to `market-cli` and what the platform additionally checks for each kind:
+A market package is a ZIP that keeps the work's original format and adds a unified manifest, `ontoplato-market.json`, at its root (or inside its single top-level directory). Only skill, identity plugin, and data adapter packages may have a single top-level directory; application and component packages must keep the unified manifest and their content directly at the ZIP root, so do not wrap a component package payload in an extra directory. What authors hand to `market-cli` and what the platform additionally checks for each kind:
 
 | Kind (`kind`) | Work | Installed in | Handed to `market-cli` as | Kind-specific checks |
 | --- | --- | --- | --- | --- |
@@ -59,7 +59,7 @@ The original formats of these four kinds carry no unified manifest. Authors prep
    - **Skill**: The skill directory, with `SKILL.md` at the payload root or in its single subdirectory.
    - **Identity plugin**: The files of the built plugin directory `<plugin-id>/` (the plugin JAR and runtime dependency JARs); see [Identity plugin development and installation](../identity-plugins/development-and-install.md) for building it. You may add `identity-plugins.example.yaml` at the root; after installation, Super Admin Console shows it as the registration example and lists each `${UPPERCASE_NAME}` in it as an environment variable to set.
    - **Data adapter**: The files of the built plugin subdirectory (the plugin JAR and unrepackaged driver JARs); see [Data adapter plugins](data-adapter-plugins.md).
-   - Identity plugin and data adapter JARs go at the payload root; when the whole payload is wrapped in one top-level directory, `market-cli` strips that level.
+   - Identity plugin and data adapter JARs go at the payload root, or all inside a single top-level directory (such as `standard-ldap/`). With a top-level directory, the market package `market-cli` produces keeps that level, writes the unified manifest inside it (`<directory>/ontoplato-market.json`), and computes the checksum over paths relative to it; the platform removes that level when it reads and installs the package.
 3. **Write `market.json`**: Fill it in as described in "Unified manifest fields" above, without `sourceLevel` and `checksum`. Identity plugin example:
 
    ```json
@@ -115,7 +115,7 @@ node --import ./packages/contracts/node_modules/tsx/dist/loader.mjs \
   --platform 5.1.0 --scope deployment
 ```
 
-Set `--scope` to `deployment` (identity plugins, data adapters, platform-shared component packages) or `domain` (applications, skills, domain component packages). The output lists the dependency packages to install together and the site inputs; it fails when the platform version is outside the compatible range. `market-cli verify-download` is for publishing pipelines to check that an artifact downloaded after upload matches the index.
+Set `--scope` to `deployment` (identity plugins, data adapters, platform-shared component packages) or `domain` (applications, skills, domain component packages). When a private-source package depends on public-source packages, run it with `--source private` and also pass `--public-index <public index>`. The output lists the dependency packages to install together and the site inputs; it fails when the platform version is outside the compatible range. `market-cli verify-download` is for publishing pipelines to check that an artifact downloaded after upload matches the index.
 
 ## Submit to the public source
 

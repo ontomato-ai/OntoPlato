@@ -11,7 +11,7 @@
 
 ## 市场里的成果类型
 
-市场包是一个 ZIP：保留成果原来的格式，另在根目录（或唯一的顶层目录）放一份统一清单 `ontoplato-market.json`。每类成果的作者交给 `market-cli` 的形式和平台另做的检查如下。
+市场包是一个 ZIP：保留成果原来的格式，另在根目录（或唯一的顶层目录）放一份统一清单 `ontoplato-market.json`。只有技能、身份插件和数据适配器的包可以带唯一的顶层目录；应用包和组件包的统一清单与内容必须直接放在 ZIP 根目录，组件包载荷不要再套一层目录。每类成果的作者交给 `market-cli` 的形式和平台另做的检查如下。
 
 | 类型（`kind`） | 成果 | 安装位置 | 交给 `market-cli` 的形式 | 本类另做的检查 |
 | --- | --- | --- | --- | --- |
@@ -59,7 +59,7 @@
    - **技能**：技能目录，`SKILL.md` 在载荷根目录或唯一的子目录里。
    - **身份插件**：构建出的插件目录 `<插件 ID>/` 里的文件（插件主 JAR 与运行依赖 JAR），构建方法见[身份插件开发与安装](../identity-plugins/development-and-install.md)。可以在根目录放一份 `identity-plugins.example.yaml`，安装后超管控制台会把它作为登记示例展示，其中 `${大写变量名}` 会列为需要设置的环境变量。
    - **数据适配器**：构建出的插件子目录里的文件（插件 JAR 与未重打包的驱动 JAR），见[数据适配器插件](data-adapter-plugins.md)。
-   - 身份插件和数据适配器的 JAR 放在载荷根目录；载荷整体包在一个顶层目录里时，`market-cli` 会去掉这一层。
+   - 身份插件和数据适配器的 JAR 放在载荷根目录，或整体放在唯一的顶层目录里（如 `standard-ldap/`）。放在顶层目录里时，`market-cli` 生成的市场包保留这一层，把统一清单写在这一层里（`<目录>/ontoplato-market.json`），校验和按层内相对路径计算；平台读取和安装时再去掉这一层。
 3. **写 `market.json`**：按上文“统一清单的字段”填写，不写 `sourceLevel` 与 `checksum`。身份插件示例：
 
    ```json
@@ -115,7 +115,7 @@ node --import ./packages/contracts/node_modules/tsx/dist/loader.mjs \
   --platform 5.1.0 --scope deployment
 ```
 
-`--scope` 填 `deployment`（身份插件、数据适配器、平台共享组件包）或 `domain`（应用、技能、域组件包）。输出给出需要一起安装的依赖包和现场输入；平台版本不在兼容范围内时报错。`market-cli verify-download` 用于发布流水线核对上传后下载回来的制品与索引一致。
+`--scope` 填 `deployment`（身份插件、数据适配器、平台共享组件包）或 `domain`（应用、技能、域组件包）。私有来源的包依赖公开来源的包时，以 `--source private` 执行并再加 `--public-index <公开索引>`。输出给出需要一起安装的依赖包和现场输入；平台版本不在兼容范围内时报错。`market-cli verify-download` 用于发布流水线核对上传后下载回来的制品与索引一致。
 
 ## 提交到公开来源
 
