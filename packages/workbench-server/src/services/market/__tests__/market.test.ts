@@ -108,6 +108,42 @@ describe("market manifest", () => {
     await expect(readMarketPackageAsync(bytes, { maxPackageBytes: bytes.byteLength - 1, maxExtractedBytes: 128 * 1024 }))
       .rejects.toThrow(/Market ZIP exceeds the size limit/u);
   });
+
+  it("validates explicit directory entries (compression method and wrapper-root containment) in parity with agent-runtime", async () => {
+    const skill = Buffer.from("example skill");
+    const checksum = marketPayloadChecksum(new Map([["SKILL.md", skill]]));
+    const manifestJson = Buffer.from(JSON.stringify({ ...artifact("demo", "1.0.0"), checksum }));
+
+    // Wrapper directory `example/` and nested directory `example/files/` are allowed.
+    const validWrapped = new AdmZip();
+    validWrapped.addFile("example/", Buffer.alloc(0));
+    validWrapped.addFile("example/files/", Buffer.alloc(0));
+    validWrapped.addFile("example/SKILL.md", skill);
+    validWrapped.addFile("example/ontoplato-market.json", manifestJson);
+    const validBytes = validWrapped.toBuffer();
+    expect(readMarketPackage(validBytes).files.get("SKILL.md")).toEqual(skill);
+    expect((await readMarketPackageAsync(validBytes)).files.get("SKILL.md")).toEqual(skill);
+
+    // Stray empty directory outside the single wrapper directory must be rejected.
+    const strayDir = new AdmZip();
+    strayDir.addFile("example/", Buffer.alloc(0));
+    strayDir.addFile("outside/", Buffer.alloc(0));
+    strayDir.addFile("example/SKILL.md", skill);
+    strayDir.addFile("example/ontoplato-market.json", manifestJson);
+    const strayBytes = strayDir.toBuffer();
+    expect(() => readMarketPackage(strayBytes)).toThrow(/Directory is outside the package root/u);
+    await expect(readMarketPackageAsync(strayBytes)).rejects.toThrow(/Directory is outside the package root/u);
+
+    // Explicit directory entry with an unsupported compression method (not Stored/Deflate) must be rejected.
+    const badMethodDir = new AdmZip();
+    const dirEntry = badMethodDir.addFile("example/", Buffer.alloc(0));
+    dirEntry.header.method = 99;
+    badMethodDir.addFile("example/SKILL.md", skill);
+    badMethodDir.addFile("example/ontoplato-market.json", manifestJson);
+    const badMethodBytes = badMethodDir.toBuffer();
+    expect(() => readMarketPackage(badMethodBytes)).toThrow(/Unsupported ZIP compression method/u);
+    await expect(readMarketPackageAsync(badMethodBytes)).rejects.toThrow(/Unsupported ZIP compression method/u);
+  });
 });
 
 describe("market dependencies", () => {
@@ -218,7 +254,7 @@ describe("offline bundle direct upload and root package resolution", () => {
     return zip.toBuffer();
   }
 
-  it("unpacks a single-layer offline bundle, verifies inner packages, and rejects nested bundles or over-limit counts", () => {
+  it("unpacks a single-layer offline bundle, verifies inner packages, and rejects nested bundles or over-limit counts", async () => {
     const dep = packageZip("example:skill:dep", "skill", "1.0.0");
     const app = packageZip("example:application:main", "application", "1.0.0", [{
       type: "package", key: "dep", title: "Dep", required: true,
@@ -229,7 +265,7 @@ describe("offline bundle direct upload and root package resolution", () => {
       ["02-example-application-main-1.0.0.zip", app],
     ]);
 
-    const parsed = marketArchives([outer], "en");
+    const parsed = await marketArchives([outer], "en");
     expect(parsed.map(item => `${item.manifest.id}@${item.manifest.version}`)).toEqual([
       "example:skill:dep@1.0.0",
       "example:application:main@1.0.0",
@@ -241,31 +277,31 @@ describe("offline bundle direct upload and root package resolution", () => {
 
     // Nested outer bundle (2 layers) is rejected.
     const nested = bundleZip([["01-nested.zip", outer]]);
-    expect(() => marketArchives([nested], "en")).toThrow(/ontoplato-market\.json/u);
+    await expect(marketArchives([nested], "en")).rejects.toThrow(/ontoplato-market\.json/u);
 
     // Bundle exceeding 16 inner packages is rejected.
     const tooMany = bundleZip(Array.from({ length: 17 }, (_, index) => [
       `${String(index + 1).padStart(2, "0")}-pkg.zip`,
       packageZip(`example:skill:pkg-${index}`, "skill", "1.0.0"),
     ]));
-    expect(() => marketArchives([tooMany], "en")).toThrow(/17/u);
+    await expect(marketArchives([tooMany], "en")).rejects.toThrow(/17/u);
 
     // Duplicate package across bundle and loose upload is rejected.
-    expect(() => marketArchives([outer, dep], "en")).toThrow(/Duplicate supplied artifact/u);
+    await expect(marketArchives([outer, dep], "en")).rejects.toThrow(/Duplicate supplied artifact/u);
 
     // Corrupted inner package fails verification.
     const badInner = bundleZip([["01-bad.zip", Buffer.from("not-a-zip")]]);
-    expect(() => marketArchives([badInner], "en")).toThrow(/Cannot read market package ZIP/u);
+    await expect(marketArchives([badInner], "en")).rejects.toThrow(/Cannot read market package ZIP/u);
   });
 
-  it("lists only installable root candidates when multiple independent packages are supplied", () => {
+  it("lists only installable root candidates when multiple independent packages are supplied", async () => {
     const dep = packageZip("example:skill:dep", "skill", "1.0.0");
     const appA = packageZip("example:application:alpha", "application", "1.0.0", [{
       type: "package", key: "dep", title: "Dep", required: true,
       id: "example:skill:dep", versionRange: "^1.0.0", scopes: ["domain"], uses: ["main"], usePoints: ["run"],
     }]);
     const appB = packageZip("example:application:beta", "application", "1.0.0");
-    const parsed = marketArchives([dep, appA, appB], "en");
+    const parsed = await marketArchives([dep, appA, appB], "en");
     const resolved = resolveMarketRootCandidates(parsed);
     expect(resolved.autoRoot).toBeUndefined();
     expect(resolved.candidates.map(item => item.manifest.id)).toEqual([

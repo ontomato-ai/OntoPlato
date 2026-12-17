@@ -349,7 +349,7 @@ public final class ExternalJarLoader {
                 if (Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
                     totalBytes += Files.size(entry);
                     if (totalBytes > MarketPluginDirectory.MAX_PACKAGE_BYTES) {
-                        return "Plugin directory exceeds the 512 MiB market package size limit";
+                        return "Plugin directory exceeds the 256 MiB market package size limit";
                     }
                 } else if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                     String rel = directory.relativize(entry).toString().replace('\\', '/');

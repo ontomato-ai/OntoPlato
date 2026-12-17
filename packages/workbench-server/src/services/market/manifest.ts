@@ -233,34 +233,20 @@ export function projectMarketIndexEntry(
   };
 }
 
-function assertVerifiedMarketArtifact(
-  pack: MarketPackage, source: MarketSource, id: string, release: MarketIndexVersion,
-): MarketPackage {
+/** Streaming-verify a downloaded market artifact so large execution engine payloads never inflate whole into RAM. */
+export async function verifyMarketArtifact(
+  bytes: Buffer, source: MarketSource, id: string, release: MarketIndexVersion,
+): Promise<MarketPackage> {
+  if (marketArtifactChecksum(bytes) !== release.artifact.sha256) {
+    throw new MarketPackageError(`Market artifact download checksum does not match for ${id}@${release.version}`);
+  }
+  const pack = await readMarketPackageAsync(bytes);
   checkSource(pack.manifest, source);
   const { artifact: _artifact, archived: _archived, ...declaration } = release;
   if (pack.manifest.id !== id || !isDeepStrictEqual(indexDeclaration(pack.manifest), declaration)) {
     throw new MarketPackageError(`Market package does not match the index declaration for ${id}@${release.version}`);
   }
   return pack;
-}
-
-export function verifyMarketArtifact(
-  bytes: Buffer, source: MarketSource, id: string, release: MarketIndexVersion,
-): MarketPackage {
-  if (marketArtifactChecksum(bytes) !== release.artifact.sha256) {
-    throw new MarketPackageError(`Market artifact download checksum does not match for ${id}@${release.version}`);
-  }
-  return assertVerifiedMarketArtifact(readMarketPackage(bytes), source, id, release);
-}
-
-/** Streaming-verify a downloaded market artifact so large execution engine payloads never inflate whole into RAM. */
-export async function verifyMarketArtifactAsync(
-  bytes: Buffer, source: MarketSource, id: string, release: MarketIndexVersion,
-): Promise<MarketPackage> {
-  if (marketArtifactChecksum(bytes) !== release.artifact.sha256) {
-    throw new MarketPackageError(`Market artifact download checksum does not match for ${id}@${release.version}`);
-  }
-  return assertVerifiedMarketArtifact(await readMarketPackageAsync(bytes), source, id, release);
 }
 
 function platformComparators(range: string) {
@@ -325,21 +311,24 @@ function resolveZipLimits(limits?: MarketZipLimits): { maxPackageBytes: number; 
 
 function scanMarketZipEntries(bytes: Buffer, limits?: MarketZipLimits): {
   fileEntries: ScannedMarketZipEntry[];
+  directoryPaths: string[];
   executablePaths: Set<string>;
   maxExtractedBytes: number;
 } {
   const { maxPackageBytes, maxExtractedBytes } = resolveZipLimits(limits);
   if (bytes.length > maxPackageBytes) throw new MarketPackageError("Market ZIP exceeds the size limit");
   const fileEntries: ScannedMarketZipEntry[] = [];
+  const directoryPaths: string[] = [];
   const filePaths = new Set<string>();
   const executablePaths = new Set<string>();
   const paths = new Set<string>();
   let declaredExpandedBytes = 0;
   try {
     for (const entry of new AdmZip(bytes).getEntries()) {
-      const path = entry.isDirectory ? entry.entryName.replace(/\/$/u, "") : entry.entryName;
       const unixMode = (entry.attr >>> 16) & 0xffff;
       const fileType = unixMode & 0o170000;
+      const isDirectory = entry.isDirectory || fileType === 0o040000;
+      const path = isDirectory ? entry.entryName.replace(/\/+$/u, "") : entry.entryName;
       if (
         !runtimeRelativePathSchema.safeParse(path).success
         || fileType === 0o120000
@@ -350,9 +339,14 @@ function scanMarketZipEntries(bytes: Buffer, limits?: MarketZipLimits): {
       if ((entry.header.flags & ZIP_FLAG_ENCRYPTED) !== 0) {
         throw new MarketPackageError(`Encrypted ZIP entry is not supported: ${path}`);
       }
+      if (entry.header.method !== ZIP_METHOD_STORED && entry.header.method !== ZIP_METHOD_DEFLATED) {
+        throw new MarketPackageError(`Unsupported ZIP compression method: ${entry.header.method}`);
+      }
       if (paths.has(path)) throw new MarketPackageError(`Duplicate ZIP entry: ${path}`);
       paths.add(path);
-      if (!entry.isDirectory) {
+      if (isDirectory) {
+        directoryPaths.push(path);
+      } else {
         declaredExpandedBytes += entry.header.size;
         if (declaredExpandedBytes > maxExtractedBytes) {
           throw new MarketPackageError("Expanded market ZIP exceeds the size limit");
@@ -375,7 +369,7 @@ function scanMarketZipEntries(bytes: Buffer, limits?: MarketZipLimits): {
       parent = path.lastIndexOf("/", parent - 1);
     }
   }
-  return { fileEntries, executablePaths, maxExtractedBytes };
+  return { fileEntries, directoryPaths, executablePaths, maxExtractedBytes };
 }
 
 function readCheckedCompressedEntry(entry: AdmZip.IZipEntry, remainingBudget: number): {
@@ -687,6 +681,7 @@ export function parseMarketPackageArchive(
 
 function prepareScannedMarketPackage(
   fileEntries: readonly ScannedMarketZipEntry[],
+  directoryPaths: readonly string[],
   maxExtractedBytes: number,
 ): {
   manifest: MarketManifest;
@@ -702,6 +697,13 @@ function prepareScannedMarketPackage(
   const prefix = manifestItem.path.slice(0, manifestItem.path.lastIndexOf("/") + 1);
   if (prefix && (prefix.split("/").length !== 2 || manifest.kind === "component-package" || manifest.kind === "application")) {
     throw new MarketPackageError(`Unexpected location for ${MARKET_MANIFEST_NAME}: ${manifestItem.path}`);
+  }
+  const wrapperDir = prefix ? prefix.slice(0, -1) : null;
+  for (const dirPath of directoryPaths) {
+    if (wrapperDir && dirPath === wrapperDir) continue;
+    if (!dirPath.startsWith(prefix)) {
+      throw new MarketPackageError(`Directory is outside the package root: ${dirPath}`);
+    }
   }
 
   const payloadEntries: Array<{ relativePath: string; pathBytes: Buffer; entry: AdmZip.IZipEntry }> = [];
@@ -728,10 +730,11 @@ function prepareScannedMarketPackage(
 function readMarketPackageFromScanned(
   bytes: Buffer,
   fileEntries: readonly ScannedMarketZipEntry[],
+  directoryPaths: readonly string[],
   maxExtractedBytes: number,
 ): MarketPackage {
   const { manifest, manifestBytesLength, payloadEntries, omitLargeBinaries } =
-    prepareScannedMarketPackage(fileEntries, maxExtractedBytes);
+    prepareScannedMarketPackage(fileEntries, directoryPaths, maxExtractedBytes);
   let expandedBytes = manifestBytesLength;
   const hash = createHash("sha256");
   const length = Buffer.alloc(8);
@@ -764,10 +767,11 @@ function readMarketPackageFromScanned(
 async function readMarketPackageFromScannedAsync(
   bytes: Buffer,
   fileEntries: readonly ScannedMarketZipEntry[],
+  directoryPaths: readonly string[],
   maxExtractedBytes: number,
 ): Promise<MarketPackage> {
   const { manifest, manifestBytesLength, payloadEntries, omitLargeBinaries } =
-    prepareScannedMarketPackage(fileEntries, maxExtractedBytes);
+    prepareScannedMarketPackage(fileEntries, directoryPaths, maxExtractedBytes);
   let expandedBytes = manifestBytesLength;
   const hash = createHash("sha256");
   const length = Buffer.alloc(8);
@@ -815,24 +819,24 @@ async function readMarketPackageFromScannedAsync(
 }
 
 export function readMarketPackage(bytes: Buffer, limits?: MarketZipLimits): MarketPackage {
-  const { fileEntries, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
-  return readMarketPackageFromScanned(bytes, fileEntries, maxExtractedBytes);
+  const { fileEntries, directoryPaths, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
+  return readMarketPackageFromScanned(bytes, fileEntries, directoryPaths, maxExtractedBytes);
 }
 
 /** Constant-memory streaming variant of `readMarketPackage` for async Workbench and CLI paths. */
 export async function readMarketPackageAsync(bytes: Buffer, limits?: MarketZipLimits): Promise<MarketPackage> {
-  const { fileEntries, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
-  return readMarketPackageFromScannedAsync(bytes, fileEntries, maxExtractedBytes);
+  const { fileEntries, directoryPaths, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
+  return readMarketPackageFromScannedAsync(bytes, fileEntries, directoryPaths, maxExtractedBytes);
 }
 
 /**
  * Inspect an uploaded market ZIP by central-directory metadata first so single large packages
- * bypass full-archive decompression and flow directly through low-memory `readMarketPackage` / `readMarketPackageAsync`.
+ * bypass full-archive decompression and flow directly through streaming `readMarketPackageAsync`.
  */
 export function inspectMarketUploadArchive(bytes: Buffer, limits?: MarketZipLimits):
   | { kind: "bundle"; entryCount: number; readInnerPackages: () => Generator<Buffer> }
-  | { kind: "package"; readPackage: () => MarketPackage; readPackageAsync: () => Promise<MarketPackage> } {
-  const { fileEntries, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
+  | { kind: "package"; readPackage: () => Promise<MarketPackage> } {
+  const { fileEntries, directoryPaths, maxExtractedBytes } = scanMarketZipEntries(bytes, limits);
   if (isMarketBundlePaths(fileEntries.map(item => item.path))) {
     const sorted = [...fileEntries].sort((left, right) => left.path.localeCompare(right.path));
     return {
@@ -853,7 +857,6 @@ export function inspectMarketUploadArchive(bytes: Buffer, limits?: MarketZipLimi
   }
   return {
     kind: "package",
-    readPackage: () => readMarketPackageFromScanned(bytes, fileEntries, maxExtractedBytes),
-    readPackageAsync: () => readMarketPackageFromScannedAsync(bytes, fileEntries, maxExtractedBytes),
+    readPackage: () => readMarketPackageFromScannedAsync(bytes, fileEntries, directoryPaths, maxExtractedBytes),
   };
 }

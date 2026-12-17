@@ -37,7 +37,7 @@ import {
 import { marketKindLabel } from "./panel-rows";
 import { fetchMarketIndex, marketSourcesAvailability, type MarketSourceFetchDeps } from "./sources";
 import { marketText } from "./text";
-import { marketArchivesAsync, mergeDeploymentInstallations } from "./use-cases";
+import { marketArchives, mergeDeploymentInstallations } from "./use-cases";
 
 export interface MarketUpgradePreflightDeps {
   readInventory?: (credentials: AssistantCredentials) => Promise<MarketUpgradeInventory>;
@@ -233,7 +233,7 @@ export async function runPlatformUpgradePreflight(
 ): Promise<MarketPlatformUpgradePreflightResponse> {
   const { locale } = credentials;
   const request = parseUpgradeRequest(rawInput, locale);
-  const preparedPackages = preparedFiles.length > 0 ? await marketArchivesAsync(preparedFiles, locale) : [];
+  const preparedPackages = preparedFiles.length > 0 ? await marketArchives(preparedFiles, locale) : [];
   const currentVersion = (deps.currentVersion ?? (() => readBuildInfo().version))();
   const effectiveTargetSpi: MarketTargetPluginSpi = {
     ...request.targetBuiltins.targetPluginSpi,

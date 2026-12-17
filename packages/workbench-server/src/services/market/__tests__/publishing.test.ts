@@ -236,16 +236,16 @@ describe("market index", () => {
     }] }] }, "public")).toThrow(/Artifact path must match/u);
   });
 
-  it("takes the source from CI and checks the source on projection, index read and artifact download", () => {
+  it("takes the source from CI and checks the source on projection, index read and artifact download", async () => {
     const { bytes, package: { manifest } } = publication("public");
     expect(manifest.sourceLevel).toBe("public");
     expect(() => projectMarketIndexEntry(manifest, "private", bytes)).toThrow(/expected private/u);
     expect(() => parseMarketIndex(publicIndex, "private")).toThrow(/Expected the private market index/u);
     const [release] = projectMarketIndexEntry(manifest, "public", bytes).versions;
-    expect(verifyMarketArtifact(bytes, "public", id, release).manifest).toEqual(manifest);
-    expect(() => verifyMarketArtifact(bytes, "private", id, release)).toThrow(/expected private/u);
-    expect(() => verifyMarketArtifact(Buffer.concat([bytes, Buffer.from("tampered")]), "public", id, release))
-      .toThrow(/download checksum/u);
+    expect((await verifyMarketArtifact(bytes, "public", id, release)).manifest).toEqual(manifest);
+    await expect(verifyMarketArtifact(bytes, "private", id, release)).rejects.toThrow(/expected private/u);
+    await expect(verifyMarketArtifact(Buffer.concat([bytes, Buffer.from("tampered")]), "public", id, release))
+      .rejects.toThrow(/download checksum/u);
   });
 });
 
@@ -333,7 +333,7 @@ describe("market staging", () => {
         .versions.find(item => item.version === artifact.version)!;
       expect(artifact.path).toBe(release.artifact.path);
       // Exported with sourceLevel=private, stamped to sourceLevel=public by CI staging.
-      expect(verifyMarketArtifact(artifact.bytes, "public", artifact.id, release).manifest.sourceLevel).toBe("public");
+      expect((await verifyMarketArtifact(artifact.bytes, "public", artifact.id, release)).manifest.sourceLevel).toBe("public");
     }
   });
 

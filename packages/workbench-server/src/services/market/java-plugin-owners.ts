@@ -36,6 +36,15 @@ import type { MarketActor, MarketOwner } from "./owners";
 import { marketText } from "./text";
 
 const IDENTITY_CAPABILITIES = new Set(["password", "redirect", "directory"]);
+/** Matches data-engine's MarketPluginDirectory.MAX_PACKAGE_BYTES and spring.servlet.multipart.max-request-size (256 MiB). */
+export const JAVA_PLUGIN_MAX_PACKAGE_BYTES = 256 * 1024 * 1024;
+const MULTIPART_PART_OVERHEAD_BYTES = 256;
+let javaPluginMaxPackageBytes = JAVA_PLUGIN_MAX_PACKAGE_BYTES;
+
+/** Override the Java plugin multipart payload ceiling (intended for tests). */
+export function setJavaPluginMaxPackageBytesForTest(maxBytes = JAVA_PLUGIN_MAX_PACKAGE_BYTES): void {
+  javaPluginMaxPackageBytes = maxBytes;
+}
 const javaIdentitySaveResultSchema = z.object({ runtime: z.unknown().optional(), restartRequired: z.boolean() });
 const javaAdapterSaveResultSchema = z.object({
   runtime: z.unknown().optional(),
@@ -185,10 +194,46 @@ function requireDeploymentScope(actor: MarketActor): void {
   }
 }
 
-function buildPluginMultipart(metadata: unknown, files: ReadonlyMap<string, Uint8Array>): FormData {
+function estimatePluginMultipartBytes(metadata: unknown, files: ReadonlyMap<string, Uint8Array>): number {
+  let total = Buffer.byteLength(JSON.stringify(metadata), "utf8") + MULTIPART_PART_OVERHEAD_BYTES;
+  for (const [filePath, bytes] of files) {
+    total += bytes.byteLength + Buffer.byteLength(filePath, "utf8") + MULTIPART_PART_OVERHEAD_BYTES;
+  }
+  return total;
+}
+
+function assertJavaPluginMultipartWithinLimit(
+  kind: JavaPluginMarketKind,
+  metadata: unknown,
+  files: ReadonlyMap<string, Uint8Array>,
+  locale?: string,
+): void {
+  const maxBytes = javaPluginMaxPackageBytes;
+  if (estimatePluginMultipartBytes(metadata, files) > maxBytes) {
+    const kindLabel = marketText(locale, kind === "identity-plugin" ? "kindIdentityPlugin" : "kindDataAdapter");
+    const limitMiB = String(Math.round(maxBytes / (1024 * 1024)));
+    throw new HttpError(
+      413,
+      marketText(locale, "javaPluginPayloadTooLarge", { kind: kindLabel, limitMiB }),
+      "UPLOAD_TOO_LARGE",
+      { maxBytes },
+    );
+  }
+}
+
+function buildPluginMultipart(
+  kind: JavaPluginMarketKind,
+  metadata: unknown,
+  files: ReadonlyMap<string, Uint8Array>,
+  locale?: string,
+): FormData {
+  assertJavaPluginMultipartWithinLimit(kind, metadata, files, locale);
   const form = new FormData();
   form.set("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }), "metadata.json");
-  for (const [filePath, bytes] of files) form.append("files", new Blob([Buffer.from(bytes)]), filePath);
+  for (const [filePath, bytes] of files) {
+    const view = new Uint8Array(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength);
+    form.append("files", new Blob([view]), filePath);
+  }
   return form;
 }
 
@@ -323,8 +368,15 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
         checksum: pack.manifest.checksum, replacing: previous !== undefined,
         ...(!isIdentity && { provides: pack.manifest.provides }),
       };
-      const form = buildPluginMultipart(metadata, pack.files);
       const locale = actor.credentials.locale;
+      // Validate against the full save metadata (including manifestJson) during preflight so apply never hits a late Spring 413.
+      assertJavaPluginMultipartWithinLimit(
+        kind,
+        { ...metadata, manifestJson: JSON.stringify(pack.manifest, null, 2) },
+        pack.files,
+        locale,
+      );
+      const form = buildPluginMultipart(kind, metadata, pack.files, locale);
       if (isIdentity) {
         const result = await call("preflight", paths.preflight, form, actor.credentials, raw => javaIdentityPluginPreflightResultSchema.parse(raw));
         return {
@@ -351,9 +403,9 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
         checksum: pack.manifest.checksum, manifestJson: JSON.stringify(pack.manifest, null, 2),
         replacing: previous !== undefined, ...(!isIdentity && { provides: pack.manifest.provides }),
       };
-      const form = buildPluginMultipart(metadata, pack.files);
-      const replacing = previous !== undefined;
       const locale = actor.credentials.locale;
+      const form = buildPluginMultipart(kind, metadata, pack.files, locale);
+      const replacing = previous !== undefined;
       const products = [{ kind, id: targetSlot, version: pack.manifest.version, ownership: "installed" as const }];
       if (isIdentity) {
         const saved = await call("save", paths.save, form, actor.credentials, raw => javaIdentitySaveResultSchema.parse(raw));

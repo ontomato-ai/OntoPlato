@@ -41,7 +41,7 @@ import {
   type MarketIndex,
 } from "../manifest";
 import { stageMarketSource } from "../publishing";
-import { marketArchives, marketArchivesAsync } from "../use-cases";
+import { marketArchives } from "../use-cases";
 
 const mocks = vi.hoisted(() => ({
   postStorage: vi.fn(),
@@ -297,25 +297,19 @@ describe("Execution engine adapter static validation, staging, disk-truth owner,
       files: ["payload/adapter.json", "payload/bin/engine", "payload/index.mjs"],
     });
 
-    // Both direct upload and outer offline bundle upload preserve low-memory reading through marketArchives() & marketArchivesAsync().
-    const [directPack] = marketArchives([largeBinaryBytes]);
+    // Both direct upload and outer offline bundle upload preserve low-memory streaming through marketArchives().
+    const [directPack] = await marketArchives([largeBinaryBytes]);
     expect(directPack!.files.get("payload/bin/engine")?.byteLength).toBe(0);
+    expect(directPack!.fileSizes?.get("payload/bin/engine")).toBe(largeBinary.byteLength);
     expect(directPack!.archiveBytes).toBe(largeBinaryBytes);
-    const [directAsyncPack] = await marketArchivesAsync([largeBinaryBytes]);
-    expect(directAsyncPack!.files.get("payload/bin/engine")?.byteLength).toBe(0);
-    expect(directAsyncPack!.fileSizes?.get("payload/bin/engine")).toBe(largeBinary.byteLength);
-    expect(directAsyncPack!.archiveBytes).toBe(largeBinaryBytes);
-    expect(inspectExecutionEnginePackage(directAsyncPack!).engineId).toBe("big-binary-engine");
+    expect(inspectExecutionEnginePackage(directPack!).engineId).toBe("big-binary-engine");
 
     const outerBundle = new AdmZip();
     outerBundle.addFile("01-big-binary-engine-1.0.0.zip", largeBinaryBytes);
     const outerBundleBytes = outerBundle.toBuffer();
-    const [bundledPack] = marketArchives([outerBundleBytes]);
+    const [bundledPack] = await marketArchives([outerBundleBytes]);
     expect(bundledPack!.files.get("payload/bin/engine")?.byteLength).toBe(0);
     expect(bundledPack!.archiveBytes?.byteLength).toBe(largeBinaryBytes.byteLength);
-    const [bundledAsyncPack] = await marketArchivesAsync([outerBundleBytes]);
-    expect(bundledAsyncPack!.files.get("payload/bin/engine")?.byteLength).toBe(0);
-    expect(bundledAsyncPack!.archiveBytes?.byteLength).toBe(largeBinaryBytes.byteLength);
 
     // Tampering a single byte inside a > 1 MiB binary must still be rejected by payload checksum verification (sync & async).
     const tamperedZip = new AdmZip(largeBinaryBytes);

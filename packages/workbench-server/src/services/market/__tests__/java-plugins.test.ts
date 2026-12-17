@@ -29,7 +29,9 @@ import { diskPluginInstanceId } from "../disk-plugin-id";
 import {
   dataAdapterMarketOwner,
   identityPluginMarketOwner,
+  JAVA_PLUGIN_MAX_PACKAGE_BYTES,
   readJavaPluginDiskAndRuntime,
+  setJavaPluginMaxPackageBytesForTest,
   synthesizeDiskPluginInstallation,
 } from "../java-plugin-owners";
 import { stageMarketSource } from "../publishing";
@@ -629,6 +631,43 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
     const unavailable = await readJavaPluginDiskAndRuntime(superCredentials);
     expect(unavailable.pluginRuntime.readable).toBe(false);
     expect(unavailable.pluginRuntime.plugins).toEqual([]);
+  });
+
+  it("rejects Java plugins whose expanded multipart payload exceeds the 256 MiB data-engine limit during preflight", async () => {
+    expect(JAVA_PLUGIN_MAX_PACKAGE_BYTES).toBe(256 * 1024 * 1024);
+    const ldap = buildIdentityPluginMarketZip();
+    const dm = buildDataAdapterMarketZip();
+    mocks.postStorage.mockReset();
+
+    setJavaPluginMaxPackageBytesForTest(128);
+    try {
+      await expect(identityPluginMarketOwner.preflight({
+        actor: deploymentActor,
+        package: ldap.pack,
+        choices: {},
+        available: [ldap.pack.manifest],
+      })).rejects.toMatchObject({
+        status: 413,
+        code: "UPLOAD_TOO_LARGE",
+        details: { maxBytes: 128 },
+      });
+
+      await expect(dataAdapterMarketOwner.preflight({
+        actor: { ...deploymentActor, credentials: { ...superCredentials, locale: "zh-CN" } },
+        package: dm.pack,
+        choices: {},
+        available: [dm.pack.manifest],
+      })).rejects.toMatchObject({
+        status: 413,
+        code: "UPLOAD_TOO_LARGE",
+        message: expect.stringContaining("data-engine"),
+        details: { maxBytes: 128 },
+      });
+
+      expect(mocks.postStorage).not.toHaveBeenCalled();
+    } finally {
+      setJavaPluginMaxPackageBytesForTest();
+    }
   });
 
   it("evaluates identity-plugin and data-adapter disk SPI, offline candidates, and unreadable states in platform upgrade preflight", async () => {

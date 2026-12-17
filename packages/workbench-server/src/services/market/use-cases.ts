@@ -29,7 +29,7 @@ import { PANEL_UPLOAD_MAX_FILES, type PanelFileInput } from "@ontomato/contracts
 import type { PanelUploadedFile } from "../product-panels/upload-store";
 import {
   inspectMarketUploadArchive, MARKET_PACKAGE_BYTE_LIMIT, marketKindOf, MarketPackageError, MarketPlatformVersionError,
-  readMarketPackage, readMarketPackageAsync, type MarketKind, type MarketPackage,
+  readMarketPackageAsync, type MarketKind, type MarketPackage,
 } from "./manifest";
 import type { MarketOwner } from "./owners";
 
@@ -282,7 +282,7 @@ export function formatMarketPlanProblem(error: unknown, locale?: string): string
   return problem;
 }
 
-function createMarketArchiveAccumulator(files: readonly Buffer[], locale?: string) {
+export async function marketArchives(files: readonly Buffer[], locale?: string): Promise<MarketPackage[]> {
   if (files.reduce((total, file) => total + file.length, 0) > MARKET_PACKAGE_BYTE_LIMIT) {
     throw new HttpError(413, "Market packages exceed the upload limit", "UPLOAD_TOO_LARGE", { maxBytes: MARKET_PACKAGE_BYTE_LIMIT });
   }
@@ -290,77 +290,49 @@ function createMarketArchiveAccumulator(files: readonly Buffer[], locale?: strin
   const packages: MarketPackage[] = [];
   let totalPackageBytes = 0;
 
-  return {
-    packages,
-    checkFileCount(adding: number) {
-      const count = packages.length + adding;
-      if (count > PANEL_UPLOAD_MAX_FILES) {
-        throw new HttpError(
-          413,
-          marketText(locale, "bundleTooManyFiles", { count: String(count), max: String(PANEL_UPLOAD_MAX_FILES) }),
-          "MARKET_BUNDLE_TOO_MANY_FILES",
-          { count, maxFiles: PANEL_UPLOAD_MAX_FILES },
-        );
-      }
-    },
-    addPackage(pack: MarketPackage, byteLength: number) {
-      totalPackageBytes += byteLength;
-      if (totalPackageBytes > MARKET_PACKAGE_BYTE_LIMIT) {
-        throw new HttpError(413, "Market packages exceed the upload limit", "UPLOAD_TOO_LARGE", { maxBytes: MARKET_PACKAGE_BYTE_LIMIT });
-      }
-      const { id, version } = pack.manifest;
-      const key = `${id}@${version}`;
-      if (keys.has(key)) throw new HttpError(400, `Duplicate supplied artifact: ${key}`, "MARKET_PACKAGE_DUPLICATE");
-      keys.add(key);
-      packages.push(pack);
-    },
-  };
-}
+  function checkFileCount(adding: number) {
+    const count = packages.length + adding;
+    if (count > PANEL_UPLOAD_MAX_FILES) {
+      throw new HttpError(
+        413,
+        marketText(locale, "bundleTooManyFiles", { count: String(count), max: String(PANEL_UPLOAD_MAX_FILES) }),
+        "MARKET_BUNDLE_TOO_MANY_FILES",
+        { count, maxFiles: PANEL_UPLOAD_MAX_FILES },
+      );
+    }
+  }
 
-export function marketArchives(files: readonly Buffer[], locale?: string): MarketPackage[] {
-  const acc = createMarketArchiveAccumulator(files, locale);
+  function addPackage(pack: MarketPackage, byteLength: number) {
+    totalPackageBytes += byteLength;
+    if (totalPackageBytes > MARKET_PACKAGE_BYTE_LIMIT) {
+      throw new HttpError(413, "Market packages exceed the upload limit", "UPLOAD_TOO_LARGE", { maxBytes: MARKET_PACKAGE_BYTE_LIMIT });
+    }
+    const { id, version } = pack.manifest;
+    const key = `${id}@${version}`;
+    if (keys.has(key)) throw new HttpError(400, `Duplicate supplied artifact: ${key}`, "MARKET_PACKAGE_DUPLICATE");
+    keys.add(key);
+    packages.push(pack);
+  }
+
   for (const file of files) {
     try {
       const inspected = inspectMarketUploadArchive(file);
       if (inspected.kind === "bundle") {
-        acc.checkFileCount(inspected.entryCount);
+        checkFileCount(inspected.entryCount);
         // Unpack only one outer bundle layer; each inner ZIP must itself be a verified market package.
         for (const innerBytes of inspected.readInnerPackages()) {
-          acc.addPackage(readMarketPackage(innerBytes), innerBytes.byteLength);
+          addPackage(await readMarketPackageAsync(innerBytes), innerBytes.byteLength);
         }
       } else {
-        acc.checkFileCount(1);
-        acc.addPackage(inspected.readPackage(), file.byteLength);
+        checkFileCount(1);
+        addPackage(await inspected.readPackage(), file.byteLength);
       }
     } catch (error) {
       if (!(error instanceof MarketPackageError)) throw error;
       throw new HttpError(400, error.message, "MARKET_PACKAGE_INVALID");
     }
   }
-  return acc.packages;
-}
-
-export async function marketArchivesAsync(files: readonly Buffer[], locale?: string): Promise<MarketPackage[]> {
-  const acc = createMarketArchiveAccumulator(files, locale);
-  for (const file of files) {
-    try {
-      const inspected = inspectMarketUploadArchive(file);
-      if (inspected.kind === "bundle") {
-        acc.checkFileCount(inspected.entryCount);
-        // Unpack only one outer bundle layer; each inner ZIP must itself be a verified market package.
-        for (const innerBytes of inspected.readInnerPackages()) {
-          acc.addPackage(await readMarketPackageAsync(innerBytes), innerBytes.byteLength);
-        }
-      } else {
-        acc.checkFileCount(1);
-        acc.addPackage(await inspected.readPackageAsync(), file.byteLength);
-      }
-    } catch (error) {
-      if (!(error instanceof MarketPackageError)) throw error;
-      throw new HttpError(400, error.message, "MARKET_PACKAGE_INVALID");
-    }
-  }
-  return acc.packages;
+  return packages;
 }
 
 /** Identify a unique root package from parsed dependency declarations, or list installable root candidates when ambiguous. */
@@ -384,7 +356,7 @@ export function resolveMarketRootCandidates(packages: readonly MarketPackage[]):
 
 export async function inspectMarketArchives(caller: MarketCaller, files: readonly Buffer[]): Promise<MarketPackageInspection> {
   await installerActor(caller);
-  const parsed = await marketArchivesAsync(files, caller.credentials.locale);
+  const parsed = await marketArchives(files, caller.credentials.locale);
   const { autoRoot } = resolveMarketRootCandidates(parsed);
   return {
     packages: parsed.map(({ manifest: { id, version, kind, title, description } }) =>
@@ -399,7 +371,7 @@ export async function prepareMarketForm(caller: MarketCaller, selection: {
 }, instanceId: string | undefined, incoming: RuntimeJsonObject) {
   const actor = await installerActor(caller);
   const { locale } = actor.credentials;
-  const packages = await marketArchivesAsync(selection.files.map(file => file.bytes), locale);
+  const packages = await marketArchives(selection.files.map(file => file.bytes), locale);
   let previousInputs: Readonly<Record<string, unknown>> | undefined;
   let autoRoot: MarketPackage | undefined;
   let candidates: readonly MarketPackage[];
@@ -444,12 +416,12 @@ export async function prepareMarketForm(caller: MarketCaller, selection: {
 
 export async function preflightMarket(caller: MarketCaller, request: MarketApplyRequest, files: readonly Buffer[]) {
   const actor = await installerActor(caller);
-  return marketInstaller.preflight(actor, request, await marketArchivesAsync(files, actor.credentials.locale));
+  return marketInstaller.preflight(actor, request, await marketArchives(files, actor.credentials.locale));
 }
 
 export async function applyMarket(caller: MarketCaller, request: MarketApplyRequest, files: readonly Buffer[]) {
   const actor = await installerActor(caller);
-  return marketInstaller.apply(actor, request, await marketArchivesAsync(files, actor.credentials.locale), "file");
+  return marketInstaller.apply(actor, request, await marketArchives(files, actor.credentials.locale), "file");
 }
 
 export async function preflightMarketUninstall(caller: MarketCaller, instanceId: string) {
