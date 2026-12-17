@@ -147,6 +147,8 @@ public final class ActionDefinitionProjector {
         effects.add(edgeEffect(segment, kind));
       } else if (VECTOR_KINDS.contains(kind)) {
         effects.add(vectorEffect(segment, kind));
+      } else if ("CALL_INTERFACE".equals(kind)) {
+        effects.add(callInterfaceEffect(segment));
       } else if ("EXTERNAL_CALL".equals(kind)) {
         effects.add(externalEffect(segment));
       } else if ("QUERY".equals(kind)) {
@@ -220,6 +222,14 @@ public final class ActionDefinitionProjector {
     return effect;
   }
 
+  private static JSONObject callInterfaceEffect(JSONObject segment) {
+    JSONObject effect = base(segment, "CALL_INTERFACE");
+    effect.put("interfaceKey", segment.getString("interfaceKey"));
+    effect.put("actionKey", segment.getString("actionKey"));
+    if (segment.getString("className") != null) effect.put("className", segment.getString("className"));
+    return effect;
+  }
+
   private static JSONObject read(JSONObject segment) {
     JSONObject item = new JSONObject();
     item.put("className", segment.getString("class"));
@@ -255,6 +265,7 @@ public final class ActionDefinitionProjector {
   private static JSONArray objects(List<JSONObject> effects, Function function) {
     Set<String> names = new LinkedHashSet<>();
     for (JSONObject effect : effects) {
+      if ("CALL_INTERFACE".equals(effect.getString("kind"))) continue;
       add(names, effect.getString("className"));
       add(names, effect.getString("sourceClass"));
       add(names, effect.getString("targetClass"));
@@ -281,6 +292,7 @@ public final class ActionDefinitionProjector {
   static List<String> affectedTypes(List<JSONObject> effects) {
     Set<String> names = new LinkedHashSet<>();
     for (JSONObject effect : effects) {
+      if ("CALL_INTERFACE".equals(effect.getString("kind"))) continue;
       add(names, effect.getString("className"));
       add(names, effect.getString("sourceClass"));
       add(names, effect.getString("targetClass"));

@@ -50,6 +50,20 @@ public interface ActionService {
                 new io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone(), null);
     }
 
+    /**
+     * Execute an Action reached through an Interface action mapping. The chain is attached to the
+     * runtime grant so nested calls can reject recursion across separate Python processes.
+     */
+    default PythonExecuteResult executeNested(String id, JSONObject param, String lang, User user,
+            UserDataPermission permission, int timeoutMinutes, ExecutionTarget target,
+            io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath path,
+            String callerToken, List<String> callChain) throws Exception {
+        if (callChain == null || callChain.isEmpty()) {
+            return execute(id, param, lang, user, permission, timeoutMinutes, target, path, callerToken);
+        }
+        throw new UnsupportedOperationException("Nested Action execution is not supported");
+    }
+
 	
 	public Action generateFromNatureLanguage(String question, String lang, String domainId, boolean persistence) throws Exception;
 

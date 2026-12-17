@@ -61,6 +61,7 @@ await mountPanel({
     const detailClassName = usePanelOutput("detail", "className");
     const attributeCount = usePanelOutput("attributes", "loadedCount");
     const relationshipCount = usePanelOutput("relationships", "loadedCount");
+    const actionCount = usePanelOutput("actions", "loadedCount");
     const implementationCount = usePanelOutput("implementations", "loadedCount");
 
     const detailEverReady = ref(false);
@@ -91,6 +92,9 @@ await mountPanel({
         creatingRelationship: false,
         editingRelationship: null,
         expandedRelationships: [],
+        creatingAction: false,
+        editingAction: null,
+        expandedActions: [],
         creatingImplementation: false,
         editingImplementation: null,
         expandedImplementations: [],
@@ -170,6 +174,7 @@ await mountPanel({
 
     const createAttributeDialog = childCreateDialog("creatingAttribute", selectedKey);
     const createRelationshipDialog = childCreateDialog("creatingRelationship", selectedKey);
+    const createActionDialog = childCreateDialog("creatingAction", selectedKey);
     const createImplementationDialog = childCreateDialog("creatingImplementation", selectedKey);
 
     function startChildCreate(flag) {
@@ -234,11 +239,13 @@ await mountPanel({
       showDetailBody,
       attributeCount,
       relationshipCount,
+      actionCount,
       implementationCount,
       interfaceDraft,
       createInterfaceDialog,
       createAttributeDialog,
       createRelationshipDialog,
+      createActionDialog,
       createImplementationDialog,
       openInterface,
       backToCatalog: () => void detailBack.back(),

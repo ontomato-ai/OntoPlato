@@ -5,6 +5,7 @@ import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyInterfaceService;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionView;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeView;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceImplementationView;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceRelationshipView;
@@ -115,6 +116,27 @@ public class OntologyInterfacePanelReads {
     }
 
     @Bean
+    WorkbenchPanelRead interfaceActionList() {
+        return read("actions", (domain, lang, parameters, target) -> {
+            String interfaceName = text(parameters.get("className"));
+            if (interfaceName.isEmpty()) return List.of();
+            return interfaces.interfaceActions(interfaceName, domain, lang).stream()
+                    .map(view -> actionRecord(view, lang))
+                    .toList();
+        });
+    }
+
+    @Bean
+    WorkbenchPanelRead interfaceActionForm() {
+        return form("actionForm", interfaces::interfaceActionForm);
+    }
+
+    @Bean
+    WorkbenchPanelRead interfaceActionCreateForm() {
+        return form("actionCreateForm", interfaces::interfaceActionForm);
+    }
+
+    @Bean
     WorkbenchPanelRead interfaceImplementationList() {
         return read("implementations", (domain, lang, parameters, target) -> {
             String interfaceName = text(parameters.get("className"));
@@ -147,7 +169,8 @@ public class OntologyInterfacePanelReads {
         return read(name, (domain, lang, parameters, target) -> {
             String primaryKey = text(parameters.get("primaryKey"));
             var formTarget = "createForm".equals(name)
-                    || List.of("attributeCreateForm", "relationshipCreateForm", "implementationCreateForm").contains(name)
+                    || List.of("attributeCreateForm", "relationshipCreateForm", "actionCreateForm",
+                            "implementationCreateForm").contains(name)
                     ? new FormTarget("draft", null, null)
                     : new FormTarget("object", INTERFACE, primaryKey);
             @SuppressWarnings("unchecked")
@@ -169,6 +192,7 @@ public class OntologyInterfacePanelReads {
         fields.put("desc", view.desc());
         fields.put("attributeCount", Integer.toString(view.attributeCount()));
         fields.put("relationshipCount", Integer.toString(view.relationshipCount()));
+        fields.put("actionCount", Integer.toString(view.actionCount()));
         fields.put("implementationCount", Integer.toString(view.implementationCount()));
         var labels = labels(lang,
                 "name", "Admin.interface.name",
@@ -176,12 +200,14 @@ public class OntologyInterfacePanelReads {
                 "desc", "Admin.interface.desc",
                 "attributeCount", "Admin.interface.attributeCount",
                 "relationshipCount", "Admin.interface.relationshipCount",
+                "actionCount", "Admin.interface.actionCount",
                 "implementationCount", "Admin.interface.implementationCount");
         var outputs = new LinkedHashMap<String, Object>();
         outputs.put("className", view.name());
         outputs.put("showName", view.showName());
         outputs.put("attributeCount", view.attributeCount());
         outputs.put("relationshipCount", view.relationshipCount());
+        outputs.put("actionCount", view.actionCount());
         outputs.put("implementationCount", view.implementationCount());
         return Map.of(
                 "primaryKey", view.name(),
@@ -245,14 +271,38 @@ public class OntologyInterfacePanelReads {
         fields.put("classNameLabel", view.classNameLabel());
         fields.put("attributeMappingCount", Integer.toString(view.attributeMappingCount()));
         fields.put("relationshipMappingCount", Integer.toString(view.relationshipMappingCount()));
+        fields.put("actionMappingCount", Integer.toString(view.actionMappingCount()));
         var labels = labels(lang,
                 "interfaceName", "Admin.interface.interface",
                 "className", "Admin.form.className",
                 "attributeMappingCount", "Admin.interface.attributeMappingCount",
-                "relationshipMappingCount", "Admin.interface.relationshipMappingCount");
+                "relationshipMappingCount", "Admin.interface.relationshipMappingCount",
+                "actionMappingCount", "Admin.interface.actionMappingCount");
         return Map.of(
                 "primaryKey", JSONArray.of(view.interfaceName(), view.className()).toJSONString(),
                 "label", visibleLabel(view.classNameLabel(), view.className()),
+                "fields", fields,
+                "fieldLabels", filterLabels(fields, labels));
+    }
+
+    private Map<String, Object> actionRecord(InterfaceActionView view, String lang) {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("interfaceName", view.interfaceName());
+        fields.put("name", view.name());
+        fields.put("showName", view.showName());
+        fields.put("required", Boolean.toString(view.required()));
+        fields.put("parameters", JSONArray.toJSONString(view.parameters()));
+        fields.put("description", view.description());
+        var labels = labels(lang,
+                "interfaceName", "Admin.interface.interface",
+                "name", "Admin.interface.actionName",
+                "showName", "Admin.form.showName",
+                "required", "Admin.interface.required",
+                "parameters", "Admin.interface.actionParameters",
+                "description", "Admin.form.desc");
+        return Map.of(
+                "primaryKey", JSONArray.of(view.interfaceName(), view.name()).toJSONString(),
+                "label", visibleLabel(view.showName(), view.name()),
                 "fields", fields,
                 "fieldLabels", filterLabels(fields, labels));
     }

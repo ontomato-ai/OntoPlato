@@ -20,6 +20,8 @@ public final class OntologyInterfacePanelDeclarations {
     static final String DELETE_ATTRIBUTE = "interfaceAttributes.delete";
     static final String SAVE_RELATIONSHIP = "interfaceRelationships.save";
     static final String DELETE_RELATIONSHIP = "interfaceRelationships.delete";
+    static final String SAVE_ACTION = "interfaceActions.save";
+    static final String DELETE_ACTION = "interfaceActions.delete";
     static final String SAVE_IMPLEMENTATION = "interfaceImplementations.save";
     static final String DELETE_IMPLEMENTATION = "interfaceImplementations.delete";
     private static final String LABEL = "panels.ontologyModel.";
@@ -38,6 +40,8 @@ public final class OntologyInterfacePanelDeclarations {
                 attributeView(), changedResult(INTERFACE), false),
         SAVE_RELATIONSHIP(OntologyInterfacePanelDeclarations.SAVE_RELATIONSHIP, INTERFACE,
                 "saveInterfaceRelationship", relationshipView(), changedResult(INTERFACE), false),
+        SAVE_ACTION(OntologyInterfacePanelDeclarations.SAVE_ACTION, INTERFACE,
+                "saveInterfaceAction", actionView(), changedResult(INTERFACE), false),
         SAVE_IMPLEMENTATION(OntologyInterfacePanelDeclarations.SAVE_IMPLEMENTATION, INTERFACE,
                 "saveInterfaceImplementation", implementationView(), changedResult(INTERFACE), false),
         DELETE_INTERFACE(OntologyInterfacePanelDeclarations.DELETE_INTERFACE, INTERFACE, "deleteInterface",
@@ -46,6 +50,9 @@ public final class OntologyInterfacePanelDeclarations {
                 "interface", "interfaceAttributeDeleted", EMPTY, removedResult(INTERFACE), true),
         DELETE_RELATIONSHIP(OntologyInterfacePanelDeclarations.DELETE_RELATIONSHIP, INTERFACE,
                 "deleteInterfaceRelationship", "interface", "interfaceRelationshipDeleted", EMPTY,
+                removedResult(INTERFACE), true),
+        DELETE_ACTION(OntologyInterfacePanelDeclarations.DELETE_ACTION, INTERFACE,
+                "deleteInterfaceAction", "interface", "interfaceActionDeleted", EMPTY,
                 removedResult(INTERFACE), true),
         DELETE_IMPLEMENTATION(OntologyInterfacePanelDeclarations.DELETE_IMPLEMENTATION, INTERFACE,
                 "deleteInterfaceImplementation", "interface", "interfaceImplementationDeleted", EMPTY,
@@ -124,8 +131,10 @@ public final class OntologyInterfacePanelDeclarations {
 
     private static JSONObject interfaceView() {
         return schema(of("name", TEXT, "showName", TEXT, "desc", TEXT, "displayLabel", LABEL_TEXT,
-                        "attributeCount", NUMBER, "relationshipCount", NUMBER, "implementationCount", NUMBER),
-                "name", "showName", "desc", "attributeCount", "relationshipCount", "implementationCount");
+                        "attributeCount", NUMBER, "relationshipCount", NUMBER, "actionCount", NUMBER,
+                        "implementationCount", NUMBER),
+                "name", "showName", "desc", "attributeCount", "relationshipCount", "actionCount",
+                "implementationCount");
     }
 
     private static JSONObject attributeView() {
@@ -140,9 +149,18 @@ public final class OntologyInterfacePanelDeclarations {
                 "interfaceName", "name", "targetKind", "targetName", "cardinality", "required", "description");
     }
 
+    private static JSONObject actionView() {
+        return schema(of("interfaceName", TEXT, "name", TEXT, "showName", TEXT,
+                        "required", of("type", "boolean"), "parameters", of("type", "array"),
+                        "description", TEXT),
+                "interfaceName", "name", "showName", "required", "parameters", "description");
+    }
+
     private static JSONObject implementationView() {
         return schema(of("interfaceName", TEXT, "className", TEXT, "classNameLabel", TEXT,
-                        "attributeMappingCount", NUMBER, "relationshipMappingCount", NUMBER),
-                "interfaceName", "className", "classNameLabel", "attributeMappingCount", "relationshipMappingCount");
+                        "attributeMappingCount", NUMBER, "relationshipMappingCount", NUMBER,
+                        "actionMappingCount", NUMBER),
+                "interfaceName", "className", "classNameLabel", "attributeMappingCount",
+                "relationshipMappingCount", "actionMappingCount");
     }
 }

@@ -284,7 +284,7 @@ public final class ActionDerivedPanelPresentation {
     return switch (kind) {
       case "CREATE_OBJECT", "CREATE_EDGE" -> "success";
       case "DELETE_OBJECT", "DELETE_EDGE", "DELETE_VECTOR" -> "danger";
-      case "EXTERNAL_CALL" -> "warning";
+      case "EXTERNAL_CALL", "CALL_INTERFACE" -> "warning";
       default -> "info";
     };
   }
@@ -301,6 +301,13 @@ public final class ActionDerivedPanelPresentation {
   }
 
   private static String effectTarget(JsonNode effect) {
+    if ("CALL_INTERFACE".equals(effect.path("kind").asText())) {
+      String interfaceKey = effect.path("interfaceKey").asText("");
+      String actionKey = effect.path("actionKey").asText("");
+      String className = effect.path("className").asText("");
+      return joinText(" · ", interfaceKey + "." + actionKey,
+          className.isEmpty() ? "" : "<- " + className);
+    }
     var relation = effect.path("relation").asText("");
     var source = effect.path("sourceClass").asText("?");
     var target = effect.path("targetClass").asText("?");

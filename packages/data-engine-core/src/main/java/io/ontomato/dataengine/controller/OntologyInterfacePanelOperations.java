@@ -17,6 +17,8 @@ import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.OntologyInterfaceService;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionCreate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionUpdate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeCreate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeUpdate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceCreate;
@@ -96,10 +98,12 @@ public class OntologyInterfacePanelOperations {
             case SAVE_INTERFACE -> saveInterface(call, lang);
             case SAVE_ATTRIBUTE -> saveAttribute(call, lang);
             case SAVE_RELATIONSHIP -> saveRelationship(call, lang);
+            case SAVE_ACTION -> saveAction(call, lang);
             case SAVE_IMPLEMENTATION -> saveImplementation(call, lang);
             case DELETE_INTERFACE -> deleteInterface(call.target().primaryKey(), lang);
             case DELETE_ATTRIBUTE -> deleteAttribute(call.target().primaryKey(), lang);
             case DELETE_RELATIONSHIP -> deleteRelationship(call.target().primaryKey(), lang);
+            case DELETE_ACTION -> deleteAction(call.target().primaryKey(), lang);
             case DELETE_IMPLEMENTATION -> deleteImplementation(call.target().primaryKey(), lang);
         };
         return object("kind", "success", "data", receipt);
@@ -141,6 +145,12 @@ public class OntologyInterfacePanelOperations {
                     .map(item -> item.showName() == null || item.showName().isBlank() ? item.name() : item.showName())
                     .findFirst().orElse(key.get(1));
             case DELETE_RELATIONSHIP -> key.get(1);
+            case DELETE_ACTION -> interfaces.interfaceActions(key.getFirst(), user.getDomainId(), lang)
+                    .stream()
+                    .filter(item -> key.get(1).equals(item.name()))
+                    .map(item -> item.showName() == null || item.showName().isBlank()
+                            ? item.name() : item.showName())
+                    .findFirst().orElse(key.get(1));
             case DELETE_IMPLEMENTATION -> interfaces.interfaceImplementations(key.getFirst(), user.getDomainId(), lang)
                     .stream()
                     .filter(item -> key.get(1).equals(item.className()))
@@ -153,6 +163,8 @@ public class OntologyInterfacePanelOperations {
             case DELETE_ATTRIBUTE -> text(lang, "panels.confirmation.confirmDeleteInterfaceAttribute",
                     Map.of("interface", view.displayLabel(), "name", childLabel));
             case DELETE_RELATIONSHIP -> text(lang, "panels.confirmation.confirmDeleteInterfaceRelationship",
+                    Map.of("interface", view.displayLabel(), "name", childLabel));
+            case DELETE_ACTION -> text(lang, "panels.confirmation.confirmDeleteInterfaceAction",
                     Map.of("interface", view.displayLabel(), "name", childLabel));
             case DELETE_IMPLEMENTATION -> text(lang, "panels.confirmation.confirmDeleteInterfaceImplementation",
                     Map.of("interface", view.displayLabel(), "className", childLabel));
@@ -211,6 +223,23 @@ public class OntologyInterfacePanelOperations {
         return new Receipt(view, List.of(interfaceIdentity(view.interfaceName())), null, null);
     }
 
+    private Receipt saveAction(Call call, String lang) {
+        var input = saveInput(call);
+        User user = access.require(OntologyModelController.Operations.CHANGE);
+        var body = convert(select(input,
+                "interfaceName", "name", "showName", "required", "description", "parameters"),
+                InterfaceActionCreate.class);
+        if (call.target().draft()) {
+            var view = interfaces.createInterfaceAction(body, user, lang);
+            return new Receipt(view, List.of(interfaceIdentity(view.interfaceName())), null, null);
+        }
+        var key = key(call.target().primaryKey());
+        var view = interfaces.updateInterfaceAction(new InterfaceActionUpdate(
+                key.getFirst(), key.get(1), body.showName(), body.required(), body.parameters(),
+                body.description()), user, lang);
+        return new Receipt(view, List.of(interfaceIdentity(view.interfaceName())), null, null);
+    }
+
     private Receipt saveImplementation(Call call, String lang) {
         var input = saveInput(call);
         User user = access.require(OntologyModelController.Operations.CHANGE);
@@ -253,6 +282,13 @@ public class OntologyInterfacePanelOperations {
         return new Receipt(Map.of(), List.of(interfaceIdentity(key.getFirst())), List.of(), null);
     }
 
+    private Receipt deleteAction(String primaryKey, String lang) {
+        var key = key(primaryKey);
+        var user = access.require(OntologyModelController.Operations.CHANGE);
+        interfaces.deleteInterfaceAction(key.getFirst(), key.get(1), user, lang);
+        return new Receipt(Map.of(), List.of(interfaceIdentity(key.getFirst())), List.of(), null);
+    }
+
     private Receipt deleteImplementation(String primaryKey, String lang) {
         var key = key(primaryKey);
         var user = access.require(OntologyModelController.Operations.CHANGE);
@@ -279,6 +315,11 @@ public class OntologyInterfacePanelOperations {
                         .map(item -> item.classNameLabel() == null || item.classNameLabel().isBlank()
                                 ? item.className() : item.classNameLabel())
                         .findFirst().orElse(key.get(1));
+                case DELETE_ACTION -> interfaces.interfaceActions(key.getFirst(), user.getDomainId(), lang).stream()
+                        .filter(item -> key.get(1).equals(item.name()))
+                        .map(item -> item.showName() == null || item.showName().isBlank()
+                                ? item.name() : item.showName())
+                        .findFirst().orElse(key.get(1));
                 default -> key.get(1);
             };
             return interfaceLabel + " · " + childLabel;
@@ -299,6 +340,7 @@ public class OntologyInterfacePanelOperations {
             ObjectNode values, String interfaceName, String className) {
         var attributes = new LinkedHashMap<String, String>();
         var relationships = new LinkedHashMap<String, InterfaceRelationshipMapping>();
+        var actions = new LinkedHashMap<String, String>();
         values.fields().forEachRemaining(entry -> {
             if (entry.getKey().startsWith("attr__") && entry.getValue().isTextual()) {
                 String value = entry.getValue().textValue().trim();
@@ -309,9 +351,12 @@ public class OntologyInterfacePanelOperations {
                     relationships.put(entry.getKey().substring("rel__".length()),
                             new InterfaceRelationshipMapping(value, ""));
                 }
+            } else if (entry.getKey().startsWith("act__") && entry.getValue().isTextual()) {
+                String value = entry.getValue().textValue().trim();
+                if (!value.isEmpty()) actions.put(entry.getKey().substring("act__".length()), value);
             }
         });
-        return new InterfaceImplementationInput(interfaceName, className, attributes, relationships);
+        return new InterfaceImplementationInput(interfaceName, className, attributes, relationships, actions);
     }
 
     private static Input saveInput(Call call) {

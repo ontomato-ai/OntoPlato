@@ -250,6 +250,38 @@
           <section class="if-card">
             <div class="if-card-title">
               <div class="if-card-title-group">
+                <h2>{{ t("if.actions") }}</h2>
+                <span v-if="actionCount !== null" class="if-pill-count">{{ t("if.items", { count: actionCount }) }}</span>
+              </div>
+              <sdk-button @click="startChildCreate('creatingAction')">
+                <svg class="if-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                <span>{{ t("if.createAction") }}</span>
+              </sdk-button>
+            </div>
+            <div class="if-detail-list-host">
+              <projection v-if="detailClassName" slot="actions">
+                <template #row-detail="{ ref: rowRef }">
+                  <row-target-sync :target="rowRef" state-key="editingAction" class="if-row-editor">
+                    <projection :key="rowRef.primaryKey" slot="actionRowForm">
+                      <template #actions="{ saving, asking, canSettle, changedCount, save, discard }">
+                        <projection slot="actionDelete" @done="childDeleted('creatingAction', 'editingAction', 'expandedActions', $event)"></projection>
+                        <span v-if="canSettle" class="if-unsaved" role="status">{{ t("if.unsaved", { count: changedCount }) }}</span>
+                        <sdk-button v-if="canSettle" :disabled="saving || asking" @click="discard()">{{ t("if.discard") }}</sdk-button>
+                        <sdk-button type="primary" :loading="saving" :disabled="!canSettle || asking" @click="save()">{{ t("if.save") }}</sdk-button>
+                      </template>
+                    </projection>
+                  </row-target-sync>
+                </template>
+                <template #empty>
+                  <sdk-empty :description="t('if.noActions')" :image-size="72"></sdk-empty>
+                </template>
+              </projection>
+            </div>
+          </section>
+
+          <section class="if-card">
+            <div class="if-card-title">
+              <div class="if-card-title-group">
                 <h2>{{ t("if.implementations") }}</h2>
                 <span v-if="implementationCount !== null" class="if-pill-count">{{ t("if.items", { count: implementationCount }) }}</span>
               </div>
@@ -297,6 +329,12 @@
     <sdk-dialog v-model="createRelationshipDialog" :title="t('if.createRelationshipDialog')" :width="dialogWidth" append-to-body destroy-on-close>
       <div class="if-create-body">
         <projection v-if="createRelationshipDialog" slot="relationshipCreateForm" @saved="childSaved('creatingRelationship', 'expandedRelationships')" @discarded="childDiscarded('creatingRelationship')" @cancel="childDiscarded('creatingRelationship')"></projection>
+      </div>
+    </sdk-dialog>
+
+    <sdk-dialog v-model="createActionDialog" :title="t('if.createActionDialog')" :width="dialogWidth" append-to-body destroy-on-close>
+      <div class="if-create-body">
+        <projection v-if="createActionDialog" slot="actionCreateForm" @saved="childSaved('creatingAction', 'expandedActions')" @discarded="childDiscarded('creatingAction')" @cancel="childDiscarded('creatingAction')"></projection>
       </div>
     </sdk-dialog>
 

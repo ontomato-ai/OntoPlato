@@ -63,6 +63,27 @@
           }
         }
       },
+      "creatingAction": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "editingAction": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Interface"
+        }
+      },
+      "expandedActions": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        }
+      },
       "creatingImplementation": {
         "type": {
           "kind": "scalar",
@@ -136,6 +157,13 @@
               "minContainerWidth": 901
             },
             {
+              "key": "actionCount",
+              "labelKey": "if.colActions",
+              "width": 92,
+              "align": "right",
+              "minContainerWidth": 901
+            },
+            {
               "key": "implementationCount",
               "labelKey": "if.colImplementations",
               "width": 92,
@@ -169,7 +197,7 @@
         "config": {
           "variant": "compact",
           "surface": "bare",
-          "columns": 3,
+          "columns": 4,
           "items": [
             {
               "field": "attributeCount",
@@ -178,6 +206,10 @@
             {
               "field": "relationshipCount",
               "labelKey": "if.relationshipCount"
+            },
+            {
+              "field": "actionCount",
+              "labelKey": "if.actionCount"
             },
             {
               "field": "implementationCount",
@@ -478,6 +510,112 @@
         "description": "为当前接口新增关系。",
         "id": "builtin-product-if-relationship-create"
       },
+      "actions": {
+        "component": "ObjectList",
+        "type": "platform:Interface",
+        "data": {
+          "rows": "actions"
+        },
+        "inputs": {
+          "className": {
+            "output": {
+              "member": "detail",
+              "name": "className"
+            }
+          }
+        },
+        "state": {
+          "expandedKeys": "expandedActions"
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "if.noActions",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "if.colAction",
+              "minWidth": 160
+            },
+            {
+              "key": "required",
+              "labelKey": "if.colRequired",
+              "width": 90,
+              "valueMap": {
+                "true": {
+                  "labelKey": "if.yes"
+                },
+                "false": {
+                  "labelKey": "if.dash"
+                }
+              }
+            },
+            {
+              "key": "description",
+              "labelKey": "if.colDescription",
+              "emptyKey": "if.dash",
+              "minWidth": 150,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "name": "接口动作",
+        "description": "当前接口的动作契约，入参从 objectKey 开始。",
+        "id": "builtin-product-if-actions"
+      },
+      "actionRowForm": {
+        "component": "ObjectForm",
+        "target": "editingAction",
+        "data": {
+          "form": "actionForm"
+        },
+        "operation": "interfaceActions.save",
+        "config": {
+          "actions": "footer"
+        },
+        "name": "编辑接口动作",
+        "description": "编辑动作显示名、必需性、参数与说明。",
+        "id": "builtin-product-if-action-row-form"
+      },
+      "actionDelete": {
+        "component": "OperationButton",
+        "operation": "interfaceActions.delete",
+        "target": "editingAction",
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.delete"
+        },
+        "name": "删除接口动作",
+        "description": "删除当前接口动作契约。",
+        "id": "builtin-product-if-action-delete"
+      },
+      "actionCreateForm": {
+        "component": "ObjectForm",
+        "type": "platform:Interface",
+        "data": {
+          "createForm": "actionCreateForm"
+        },
+        "operation": "interfaceActions.save",
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/interfaceName": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "name": "新建接口动作",
+        "description": "为当前接口新增动作契约。",
+        "id": "builtin-product-if-action-create"
+      },
       "implementations": {
         "component": "ObjectList",
         "type": "platform:Interface",
@@ -520,6 +658,13 @@
             {
               "key": "relationshipMappingCount",
               "labelKey": "if.colRelationshipMappings",
+              "width": 100,
+              "align": "right",
+              "minContainerWidth": 901
+            },
+            {
+              "key": "actionMappingCount",
+              "labelKey": "if.colActionMappings",
               "width": 100,
               "align": "right",
               "minContainerWidth": 901
@@ -634,7 +779,15 @@
         "if.createDialog": "New Interface",
         "if.createAttributeDialog": "New Interface attribute",
         "if.createRelationshipDialog": "New Interface relationship",
-        "if.createImplementationDialog": "Add Interface implementation"
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
       },
       "de": {
         "panel.name": "Interfaces",
@@ -688,7 +841,15 @@
         "if.createDialog": "New Interface",
         "if.createAttributeDialog": "New Interface attribute",
         "if.createRelationshipDialog": "New Interface relationship",
-        "if.createImplementationDialog": "Add Interface implementation"
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
       },
       "en": {
         "panel.name": "Interfaces",
@@ -742,7 +903,15 @@
         "if.createDialog": "New Interface",
         "if.createAttributeDialog": "New Interface attribute",
         "if.createRelationshipDialog": "New Interface relationship",
-        "if.createImplementationDialog": "Add Interface implementation"
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
       },
       "fr": {
         "panel.name": "Interfaces",
@@ -796,7 +965,15 @@
         "if.createDialog": "New Interface",
         "if.createAttributeDialog": "New Interface attribute",
         "if.createRelationshipDialog": "New Interface relationship",
-        "if.createImplementationDialog": "Add Interface implementation"
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
       },
       "it": {
         "panel.name": "Interfaces",
@@ -850,7 +1027,15 @@
         "if.createDialog": "New Interface",
         "if.createAttributeDialog": "New Interface attribute",
         "if.createRelationshipDialog": "New Interface relationship",
-        "if.createImplementationDialog": "Add Interface implementation"
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
       },
       "ja": {
         "panel.name": "Interfaces",
@@ -904,7 +1089,15 @@
         "if.createDialog": "New Interface",
         "if.createAttributeDialog": "New Interface attribute",
         "if.createRelationshipDialog": "New Interface relationship",
-        "if.createImplementationDialog": "Add Interface implementation"
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
       },
       "zh-CN": {
         "panel.name": "接口",
@@ -958,7 +1151,15 @@
         "if.createDialog": "新建接口",
         "if.createAttributeDialog": "新建接口属性",
         "if.createRelationshipDialog": "新建接口关系",
-        "if.createImplementationDialog": "添加接口实现类"
+        "if.createImplementationDialog": "添加接口实现类",
+        "if.actions": "动作",
+        "if.actionCount": "动作",
+        "if.colActions": "动作",
+        "if.colAction": "动作",
+        "if.colActionMappings": "动作映射",
+        "if.createAction": "新增动作",
+        "if.noActions": "该接口尚未声明动作契约",
+        "if.createActionDialog": "新建接口动作"
       },
       "zh-TW": {
         "panel.name": "Interfaces",
@@ -1012,7 +1213,15 @@
         "if.createDialog": "New Interface",
         "if.createAttributeDialog": "New Interface attribute",
         "if.createRelationshipDialog": "New Interface relationship",
-        "if.createImplementationDialog": "Add Interface implementation"
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
       }
     }
   }

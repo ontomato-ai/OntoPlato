@@ -2072,6 +2072,10 @@
     "value": "Elimina file vettoriale"
   },
   {
+    "key": "ActionSegment.kind.CALL_INTERFACE",
+    "value": "Call Interface action"
+  },
+  {
     "key": "ActionSegment.kind.COMPUTE",
     "value": "Calcolo"
   },

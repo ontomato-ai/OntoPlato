@@ -1136,6 +1136,82 @@
     "value": "Add mappings to existing implementations before making this required"
   },
   {
+    "key": "Admin.interface.actionName",
+    "value": "Action"
+  },
+  {
+    "key": "Admin.interface.actionNameRequired",
+    "value": "Action name is required"
+  },
+  {
+    "key": "Admin.interface.actionExists",
+    "value": "This Interface already declares that action"
+  },
+  {
+    "key": "Admin.interface.actionNotFound",
+    "value": "Interface action not found"
+  },
+  {
+    "key": "Admin.interface.actionCount",
+    "value": "Actions"
+  },
+  {
+    "key": "Admin.interface.actionParameters",
+    "value": "Parameters"
+  },
+  {
+    "key": "Admin.interface.actionParametersRequired",
+    "value": "An Interface action must declare at least objectKey"
+  },
+  {
+    "key": "Admin.interface.actionParameterNameInvalid",
+    "value": "Action parameter names must be unique identifiers"
+  },
+  {
+    "key": "Admin.interface.actionParameterTypeInvalid",
+    "value": "Unsupported action parameter type"
+  },
+  {
+    "key": "Admin.interface.actionFirstParameterInvalid",
+    "value": "The first action parameter must be objectKey of type string"
+  },
+  {
+    "key": "Admin.interface.actionMapping",
+    "value": "Map action {name}"
+  },
+  {
+    "key": "Admin.interface.actionMappingCount",
+    "value": "Action mappings"
+  },
+  {
+    "key": "Admin.interface.actionMappingUnknown",
+    "value": "Unknown Interface action mapping: {name}"
+  },
+  {
+    "key": "Admin.interface.actionMissing",
+    "value": "Mapped Action was not found"
+  },
+  {
+    "key": "Admin.interface.actionNotWrite",
+    "value": "Interface actions must map to write Actions"
+  },
+  {
+    "key": "Admin.interface.actionFileUnsupported",
+    "value": "Interface actions cannot map Actions with file parameters"
+  },
+  {
+    "key": "Admin.interface.actionApprovalUnsupported",
+    "value": "Interface actions cannot map Actions that require approval"
+  },
+  {
+    "key": "Admin.interface.actionParametersMismatch",
+    "value": "Action parameters must match the Interface action contract"
+  },
+  {
+    "key": "Admin.interface.actionParametersIncompatible",
+    "value": "Action {name} is incompatible with its mapped Action parameters"
+  },
+  {
     "key": "Admin.interface.invalidKey",
     "value": "Invalid Interface key"
   },
@@ -2274,6 +2350,10 @@
   {
     "key": "ActionSegment.kind.DELETE_VECTOR",
     "value": "Delete vector file"
+  },
+  {
+    "key": "ActionSegment.kind.CALL_INTERFACE",
+    "value": "Call Interface action"
   },
   {
     "key": "ActionSegment.kind.COMPUTE",

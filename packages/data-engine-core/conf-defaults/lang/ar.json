@@ -2072,6 +2072,10 @@
     "value": "حذف ملف متجه"
   },
   {
+    "key": "ActionSegment.kind.CALL_INTERFACE",
+    "value": "Call Interface action"
+  },
+  {
     "key": "ActionSegment.kind.COMPUTE",
     "value": "حساب"
   },

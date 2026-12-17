@@ -2072,6 +2072,10 @@
     "value": "刪除向量檔案"
   },
   {
+    "key": "ActionSegment.kind.CALL_INTERFACE",
+    "value": "呼叫介面動作"
+  },
+  {
     "key": "ActionSegment.kind.COMPUTE",
     "value": "計算"
   },

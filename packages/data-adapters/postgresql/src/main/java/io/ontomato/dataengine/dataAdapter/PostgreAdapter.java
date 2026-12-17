@@ -114,17 +114,7 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				classAttrTypeMap.put((String) classDef.get("className"), attrTypeMap);
 				classEnableAttrsMap.put((String) classDef.get("className"), enableAttrs);
 			}
-			for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(jsonRule)) {
-				Map<String, Object> logical = OntologyInterfaceRegistry.logicalClass(definition);
-				Map<String, String> attrTypeMap = new HashMap<>();
-				Set<String> enableAttrs = new HashSet<>();
-				for (Map<String, Object> attrDef : (List<Map<String, Object>>) logical.get("attrs")) {
-					attrTypeMap.put((String) attrDef.get("name"), (String) attrDef.get("type"));
-					enableAttrs.add((String) attrDef.get("name"));
-				}
-				classAttrTypeMap.put((String) logical.get("className"), attrTypeMap);
-				classEnableAttrsMap.put((String) logical.get("className"), enableAttrs);
-			}
+			SqlInterfaceReadCompiler.registerLogicalTypes(jsonRule, classAttrTypeMap);
 			@SuppressWarnings("unchecked")
 			Map<String, Object> relationship_rule = (Map<String, Object>) jsonRule.get("relationship_rule");
 
@@ -166,9 +156,9 @@ public class PostgreAdapter extends SandboxDataAdapter {
 			// must fail loudly: returning the one-hop answer would look like the requested result.
 			KeyFieldGraphContract.requireSupported(relationships, "relationship");
 			if (relationships != null && relationships.size() > 0) {
-				if (usesInterfaceRelationship(jsonRule, objects, relationships)) {
-					subSelectFrom = interfaceRelationshipFrom(
-							jsonRule, objects, relationships, classAttrTypeMap);
+				if (SqlInterfaceReadCompiler.usesInterfaceRelationship(jsonRule, objects, relationships)) {
+					subSelectFrom = SqlInterfaceReadCompiler.interfaceRelationshipFrom(
+							jsonRule, objects, relationships, classAttrTypeMap, interfaceDialect());
 				} else {
 				Set<Integer> inJoinIdxs = new HashSet<>();
 				Set<Integer> inJoinRelIndexes = new HashSet<>();
@@ -260,18 +250,20 @@ public class PostgreAdapter extends SandboxDataAdapter {
 								}
 								continue;
 							}
-							String fromTable = objectFrom(
+							String fromTable = SqlInterfaceReadCompiler.objectFrom(
 									jsonRule,
 									fromClassAlias[0],
 									fromClassAlias[1],
-									rowPermissions(objectByIdx.get(fromIdx)),
-									classAttrTypeMap);
-							String toTable = objectFrom(
+									SqlInterfaceReadCompiler.rowPermissions(objectByIdx.get(fromIdx)),
+									classAttrTypeMap,
+									interfaceDialect());
+							String toTable = SqlInterfaceReadCompiler.objectFrom(
 									jsonRule,
 									toClassAlias[0],
 									toClassAlias[1],
-									rowPermissions(objectByIdx.get(toIdx)),
-									classAttrTypeMap);
+									SqlInterfaceReadCompiler.rowPermissions(objectByIdx.get(toIdx)),
+									classAttrTypeMap,
+									interfaceDialect());
 							String joinCondition = columnReference(fromClassAlias[1], physicalIdentifier(rel.fromField()))
 									+ " = " + columnReference(toClassAlias[1], physicalIdentifier(rel.toField()));
 							if (inJoinIdxs.isEmpty()) {
@@ -319,12 +311,13 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				}
 			} else {
 				JSONObject object = objects.getJSONObject(0);
-				subSelectFrom = objectFrom(
+				subSelectFrom = SqlInterfaceReadCompiler.objectFrom(
 						jsonRule,
 						object.getString("class"),
 						object.getString("variable"),
-						rowPermissions(object),
-						classAttrTypeMap);
+						SqlInterfaceReadCompiler.rowPermissions(object),
+						classAttrTypeMap,
+						interfaceDialect());
 			}
 
 			String subSelectSelect = "";
@@ -353,7 +346,7 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				if ((function == null || function.isBlank())
 						&& !groupedFields.contains(variable + "\0" + fieldName)
 						&& !fieldName.startsWith("__ontomato_")
-						&& isInterfaceAttribute(jsonRule, sourceClass, fieldName)) {
+						&& SqlInterfaceReadCompiler.isInterfaceAttribute(jsonRule, sourceClass, fieldName)) {
 					columnName = OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + fieldName;
 				}
 				String column = columnReference(variable, physicalIdentifier(columnName));
@@ -637,291 +630,33 @@ public class PostgreAdapter extends SandboxDataAdapter {
 		sql.append(")");
 	}
 
-	private boolean usesInterfaceRelationship(
-			Map<String, Object> jsonRule, JSONArray objects, JSONArray relationships) {
-		if (jsonRule.get(OntologyInterfaceRegistry.INTERFACE_DEFS) == null) return false;
-		Map<Integer, String> classes = new HashMap<>();
-		for (Object value : objects) {
-			JSONObject object = (JSONObject) value;
-			classes.put(object.getInteger("idx"), object.getString("class"));
-		}
-		for (Object value : relationships) {
-			JSONObject relationship = (JSONObject) value;
-			if (OntologyInterfaceRegistry.isInterface(jsonRule, classes.get(relationship.getInteger("from")))
-					|| OntologyInterfaceRegistry.isInterface(jsonRule, classes.get(relationship.getInteger("to")))) {
-				return true;
+	private SqlInterfaceReadCompiler.Dialect interfaceDialect() {
+		return new SqlInterfaceReadCompiler.Dialect() {
+			@Override
+			public String quoteIdentifier(String identifier) {
+				return PostgreAdapter.quoteIdentifier(identifier);
 			}
-		}
-		return false;
-	}
 
-	@SuppressWarnings("unchecked")
-	private String interfaceRelationshipFrom(
-			Map<String, Object> jsonRule,
-			JSONArray objects,
-			JSONArray relationships,
-			Map<String, Map<String, String>> classAttrTypeMap) {
-		Map<Integer, JSONObject> objectByIdx = new HashMap<>();
-		for (Object value : objects) {
-			JSONObject object = (JSONObject) value;
-			objectByIdx.put(object.getInteger("idx"), object);
-		}
-		List<JSONObject> orderedObjects = new ArrayList<>();
-		for (Object value : objects) orderedObjects.add((JSONObject) value);
-		if (orderedObjects.isEmpty()) {
-			throw new DslContractViolationException(
-				DslContractViolationException.Code.INVALID_GRAMMAR,
-				"objects",
-				"An Interface graph pattern requires at least one object");
-		}
-		JSONObject firstObject = orderedObjects.get(0);
-		StringBuilder sql = new StringBuilder(identityObjectFrom(
-				jsonRule,
-				firstObject.getString("class"),
-				firstObject.getString("variable"),
-				rowPermissions(firstObject),
-				classAttrTypeMap));
-		for (int i = 1; i < orderedObjects.size(); i++) {
-			JSONObject object = orderedObjects.get(i);
-			sql.append(" inner join ")
-					.append(identityObjectFrom(
-							jsonRule,
-							object.getString("class"),
-							object.getString("variable"),
-							rowPermissions(object),
-							classAttrTypeMap))
-					.append(" on 1=1");
-		}
-		for (int i = 0; i < relationships.size(); i++) {
-			JSONObject relationship = relationships.getJSONObject(i);
-			JSONObject fromObject = objectByIdx.get(relationship.getInteger("from"));
-			JSONObject toObject = objectByIdx.get(relationship.getInteger("to"));
-			if (fromObject == null || toObject == null) {
-				throw new DslContractViolationException(
-						DslContractViolationException.Code.INVALID_GRAMMAR,
-						"relationship[" + i + "]",
-						"Relationship endpoints must identify graph objects");
+			@Override
+			public String physicalIdentifier(String identifier) {
+				return PostgreAdapter.physicalIdentifier(identifier);
 			}
-			String virtual = "__if_rel_" + i;
-			sql.append(" inner join ")
-					.append(interfaceRelationshipEdgeSql(jsonRule, fromObject, toObject, relationship, i))
-					.append(" as ").append(quoteIdentifier(virtual))
-					.append(" on ")
-					.append(columnReference(fromObject.getString("variable"), quoteIdentifier("__ontomato_class")))
-					.append(" = ").append(columnReference(virtual, quoteIdentifier("__from_class")))
-					.append(" and ")
-					.append(columnReference(fromObject.getString("variable"), quoteIdentifier("__ontomato_key")))
-					.append(" = ").append(columnReference(virtual, quoteIdentifier("__from_key")))
-					.append(" and ")
-					.append(columnReference(toObject.getString("variable"), quoteIdentifier("__ontomato_class")))
-					.append(" = ").append(columnReference(virtual, quoteIdentifier("__to_class")))
-					.append(" and ")
-					.append(columnReference(toObject.getString("variable"), quoteIdentifier("__ontomato_key")))
-					.append(" = ").append(columnReference(virtual, quoteIdentifier("__to_key")));
-		}
-		return sql.toString();
-	}
 
-	@SuppressWarnings("unchecked")
-	private String interfaceRelationshipEdgeSql(
-			Map<String, Object> jsonRule,
-			JSONObject fromObject,
-			JSONObject toObject,
-			JSONObject relationship,
-			int relationshipIndex) {
-		String fromClass = fromObject.getString("class");
-		String toClass = toObject.getString("class");
-		Map<String, Object> sourceDefinition = OntologyInterfaceRegistry.definition(jsonRule, fromClass);
-		if (sourceDefinition == null) {
-			throw new DslContractViolationException(
-					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-					"relationship",
-					"Interface relationships must be declared on the source Interface");
-		}
-		Map<String, Object> concreteRelationships = (Map<String, Object>) jsonRule.get("relationship_rule");
-		List<String> branches = new ArrayList<>();
-		JSONArray contractNames = relationship.getJSONArray("type");
-		for (Object contractValue : contractNames) {
-			String contractName = contractValue.toString();
-			if (OntologyInterfaceRegistry.relationshipContract(sourceDefinition, contractName) == null) {
-				throw new DslContractViolationException(
-						DslContractViolationException.Code.INVALID_GRAMMAR,
-						"relationship.type",
-						"Unknown Interface relationship [" + contractName + "] on " + fromClass);
+			@Override
+			public String stringLiteral(String value) {
+				return "'" + value.replace("'", "''") + "'";
 			}
-			for (Map<String, Object> implementation :
-					OntologyInterfaceRegistry.implementations(jsonRule, fromClass)) {
-				Map<String, Object> mapping =
-						OntologyInterfaceRegistry.relationshipMapping(implementation, contractName);
-				if (mapping == null) continue;
-				String concreteFrom = (String) implementation.get("className");
-				String concreteTo = (String) mapping.get("targetClass");
-				String relationName = (String) mapping.get("relation");
-				Object raw = concreteRelationships.get(relationName);
-				if (raw == null) {
-					throw new IllegalStateException("Mapped Interface relationship is missing: " + relationName);
-				}
-				OntologyRelation relation = OntologyRelation.of(
-						relationName, raw, "relationship_rule[" + relationName + "]");
-				if (!relation.usesKeyFields()) {
-					throw new DslContractViolationException(
-							DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-							"relationship[" + relationName + "]",
-							"Interface relationship [" + relationName + "] cannot be traversed by this source");
-				}
-				String fromAlias = "__if_from_" + relationshipIndex + "_" + branches.size();
-				String toAlias = "__if_to_" + relationshipIndex + "_" + branches.size();
-				String fromTable = physicalIdentifier(concreteFrom) + " as " + quoteIdentifier(fromAlias);
-				String toTable = physicalIdentifier(concreteTo) + " as " + quoteIdentifier(toAlias);
-				String select = "select " + sqlLiteral(concreteFrom) + " as "
-						+ quoteIdentifier("__from_class") + ", "
-						+ columnReference(fromAlias, physicalIdentifier(DslUtil.getPrimaryKey(
-								classDefinition(jsonRule, concreteFrom))))
-						+ " as " + quoteIdentifier("__from_key") + ", "
-						+ sqlLiteral(concreteTo) + " as " + quoteIdentifier("__to_class") + ", "
-						+ columnReference(toAlias, physicalIdentifier(DslUtil.getPrimaryKey(
-								classDefinition(jsonRule, concreteTo))))
-						+ " as " + quoteIdentifier("__to_key");
-				String from;
-				if (relation.junction()) {
-					String linkAlias = "__if_link_" + relationshipIndex + "_" + branches.size();
-					from = fromTable
-							+ " inner join " + junctionTableName(relation) + " as " + quoteIdentifier(linkAlias)
-							+ " on " + columnReference(fromAlias, physicalIdentifier(relation.fromField()))
-							+ " = " + columnReference(linkAlias, physicalIdentifier(relation.linkTableFromField()))
-							+ " inner join " + toTable
-							+ " on " + columnReference(toAlias, physicalIdentifier(relation.toField()))
-							+ " = " + columnReference(linkAlias, physicalIdentifier(relation.linkTableToField()));
-				} else {
-					from = fromTable + " inner join " + toTable
-							+ " on " + columnReference(fromAlias, physicalIdentifier(relation.fromField()))
-							+ " = " + columnReference(toAlias, physicalIdentifier(relation.toField()));
-				}
-				branches.add(select + " from " + from);
+
+			@Override
+			public String booleanLiteral(Object value) {
+				return PostgreAdapter.booleanLiteral(value);
 			}
-		}
-		if (branches.isEmpty()) {
-			throw new DslContractViolationException(
-					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-					"relationship",
-					"No concrete relationships satisfy Interface relationship on " + fromClass);
-		}
-		return "(\n" + String.join("\nunion all\n", branches) + "\n)";
-	}
 
-	@SuppressWarnings("unchecked")
-	private Map<String, Object> classDefinition(Map<String, Object> jsonRule, String className) {
-		for (Map<String, Object> definition : (List<Map<String, Object>>) jsonRule.get("classDef")) {
-			if (className.equals(definition.get("className"))) return definition;
-		}
-		throw new IllegalStateException("Unknown ontology class: " + className);
-	}
-
-	private String identityObjectFrom(
-			Map<String, Object> jsonRule,
-			String className,
-			String alias,
-			JSONObject rowPermissions,
-			Map<String, Map<String, String>> classAttrTypeMap) {
-		if (OntologyInterfaceRegistry.isInterface(jsonRule, className)) {
-			return objectFrom(jsonRule, className, alias, rowPermissions, classAttrTypeMap);
-		}
-		Map<String, Object> classDef = classDefinition(jsonRule, className);
-		return "(select " + sqlLiteral(className) + " as " + quoteIdentifier("__ontomato_class") + ", "
-				+ physicalIdentifier(DslUtil.getPrimaryKey(classDef)) + " as " + quoteIdentifier("__ontomato_key")
-				+ ", source_table.* from " + physicalIdentifier(className) + " as source_table) as "
-				+ quoteIdentifier(alias);
-	}
-
-	@SuppressWarnings("unchecked")
-	private String objectFrom(
-			Map<String, Object> jsonRule,
-			String className,
-			String alias,
-			JSONObject rowPermissions,
-			Map<String, Map<String, String>> classAttrTypeMap) {
-		Map<String, Object> definition = OntologyInterfaceRegistry.definition(jsonRule, className);
-		if (definition == null) {
-			return physicalIdentifier(className) + " as " + quoteIdentifier(alias);
-		}
-		List<Map<String, Object>> implementations =
-				OntologyInterfaceRegistry.implementations(jsonRule, className);
-		if (implementations.isEmpty()) {
-			throw new DslContractViolationException(
-					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-					"objects[" + alias + "].class",
-					"Interface [" + className + "] has no readable implementations");
-		}
-		Map<String, Map<String, Object>> classes = new HashMap<>();
-		for (Map<String, Object> classDef : (List<Map<String, Object>>) jsonRule.get("classDef")) {
-			classes.put((String) classDef.get("className"), classDef);
-		}
-		List<String> branches = new ArrayList<>();
-		int branchIndex = 0;
-		for (Map<String, Object> implementation : implementations) {
-			String concreteClass = (String) implementation.get("className");
-			Map<String, Object> classDef = classes.get(concreteClass);
-			if (classDef == null) {
-				throw new IllegalStateException("Interface implementation class is missing: " + concreteClass);
+			@Override
+			public String junctionTable(OntologyRelation relation) {
+				return junctionTableName(relation);
 			}
-			String branchAlias = "__if_impl_" + branchIndex++;
-			Map<String, Object> mappings = implementation.get("attributes") instanceof Map<?, ?> map
-					? (Map<String, Object>) map : Map.of();
-			boolean hasDetailMetadata = implementation.containsKey(
-					OntologyInterfaceRegistry.INTERFACE_DETAIL_ATTRIBUTES);
-			Set<String> detailAttributes = implementation.get(
-					OntologyInterfaceRegistry.INTERFACE_DETAIL_ATTRIBUTES) instanceof List<?> values
-					? values.stream().map(Objects::toString).collect(Collectors.toSet()) : Set.of();
-			List<String> columns = new ArrayList<>();
-			columns.add(sqlLiteral(className) + " as " + quoteIdentifier("__ontomato_interface"));
-			columns.add(sqlLiteral(concreteClass) + " as " + quoteIdentifier("__ontomato_class"));
-			columns.add(columnReference(
-					branchAlias, physicalIdentifier(DslUtil.getPrimaryKey(classDef)))
-					+ " as " + quoteIdentifier("__ontomato_key"));
-			for (Object value : (List<?>) definition.getOrDefault("attrs", List.of())) {
-				Map<String, Object> attr = (Map<String, Object>) value;
-				String interfaceAttr = (String) attr.get("name");
-				Object mapped = mappings.get(interfaceAttr);
-				String expression = mapped == null
-						? "null"
-						: columnReference(branchAlias, physicalIdentifier(mapped.toString()));
-				columns.add(expression + " as " + quoteIdentifier(interfaceAttr));
-				boolean detailVisible = !hasDetailMetadata || detailAttributes.contains(interfaceAttr);
-				columns.add((detailVisible ? expression : "null") + " as "
-						+ quoteIdentifier(OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + interfaceAttr));
-			}
-			String branch = "select " + String.join(", ", columns)
-					+ " from " + physicalIdentifier(concreteClass) + " as " + quoteIdentifier(branchAlias);
-			JSONObject branchRule = rowPermissions == null ? null : rowPermissions.getJSONObject(concreteClass);
-			if (branchRule != null) {
-				branch += " where " + propertyConditionsSql(
-						branchRule, classAttrTypeMap.get(concreteClass), branchAlias);
-			}
-			branches.add(branch);
-		}
-		return "(\n" + String.join("\nunion all\n", branches) + "\n) as " + quoteIdentifier(alias);
-	}
-
-	private static JSONObject rowPermissions(JSONObject object) {
-		JSONObject conditions = object == null ? null : object.getJSONObject("conditions");
-		if (conditions == null) return null;
-		Object raw = conditions.get(OntologyInterfaceRegistry.INTERFACE_ROW_PERMISSIONS);
-		if (raw instanceof JSONObject json) return json;
-		return raw instanceof Map<?, ?> map ? JSONObject.from(map) : null;
-	}
-
-	private static String sqlLiteral(String value) {
-		return "'" + value.replace("'", "''") + "'";
-	}
-
-	private static boolean isInterfaceAttribute(
-			Map<String, Object> jsonRule, String className, String fieldName) {
-		Map<String, Object> definition = OntologyInterfaceRegistry.definition(jsonRule, className);
-		if (definition == null || !(definition.get("attrs") instanceof List<?> attrs)) return false;
-		for (Object value : attrs) {
-			if (value instanceof Map<?, ?> attr && fieldName.equals(attr.get("name"))) return true;
-		}
-		return false;
+		};
 	}
 
 	@Override

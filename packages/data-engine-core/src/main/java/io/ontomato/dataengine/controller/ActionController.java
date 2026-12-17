@@ -1215,7 +1215,9 @@ public class ActionController {
         if (!(parameters instanceof Map<?, ?>) && !(parameters instanceof String)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action parameters must be an object or JSON object string");
         }
-        String serialized = parameters instanceof String text ? text : JSONObject.toJSONString(parameters, com.alibaba.fastjson2.JSONWriter.Feature.LargeObject);
+        String serialized = parameters instanceof String text ? text : JSONObject.toJSONString(parameters,
+                com.alibaba.fastjson2.JSONWriter.Feature.LargeObject,
+                com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue);
         try {
             if (!(com.alibaba.fastjson2.JSON.parse(serialized) instanceof JSONObject))
                 throw new IllegalArgumentException();

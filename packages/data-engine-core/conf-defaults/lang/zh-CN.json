@@ -2084,6 +2084,82 @@
     "value": "已有实现类时，请先补齐映射再设为必需"
   },
   {
+    "key": "Admin.interface.actionName",
+    "value": "动作"
+  },
+  {
+    "key": "Admin.interface.actionNameRequired",
+    "value": "动作名称不能为空"
+  },
+  {
+    "key": "Admin.interface.actionExists",
+    "value": "接口中已存在同名动作"
+  },
+  {
+    "key": "Admin.interface.actionNotFound",
+    "value": "接口动作不存在"
+  },
+  {
+    "key": "Admin.interface.actionCount",
+    "value": "动作"
+  },
+  {
+    "key": "Admin.interface.actionParameters",
+    "value": "参数"
+  },
+  {
+    "key": "Admin.interface.actionParametersRequired",
+    "value": "接口动作至少需要声明 objectKey 参数"
+  },
+  {
+    "key": "Admin.interface.actionParameterNameInvalid",
+    "value": "动作参数名必须是唯一标识符"
+  },
+  {
+    "key": "Admin.interface.actionParameterTypeInvalid",
+    "value": "不支持的动作参数类型"
+  },
+  {
+    "key": "Admin.interface.actionFirstParameterInvalid",
+    "value": "第一个动作参数必须是字符串类型的 objectKey"
+  },
+  {
+    "key": "Admin.interface.actionMapping",
+    "value": "映射动作 {name}"
+  },
+  {
+    "key": "Admin.interface.actionMappingCount",
+    "value": "动作映射"
+  },
+  {
+    "key": "Admin.interface.actionMappingUnknown",
+    "value": "未知的接口动作映射：{name}"
+  },
+  {
+    "key": "Admin.interface.actionMissing",
+    "value": "映射的动作不存在"
+  },
+  {
+    "key": "Admin.interface.actionNotWrite",
+    "value": "接口动作必须映射到写动作"
+  },
+  {
+    "key": "Admin.interface.actionFileUnsupported",
+    "value": "接口动作不能映射带文件参数的动作"
+  },
+  {
+    "key": "Admin.interface.actionApprovalUnsupported",
+    "value": "接口动作不能映射需要审批的动作"
+  },
+  {
+    "key": "Admin.interface.actionParametersMismatch",
+    "value": "具体动作的参数必须与接口动作契约完全一致"
+  },
+  {
+    "key": "Admin.interface.actionParametersIncompatible",
+    "value": "动作 {name} 的参数与已映射的具体动作不兼容"
+  },
+  {
     "key": "Admin.interface.invalidKey",
     "value": "接口主键格式不正确"
   },
@@ -2282,6 +2358,10 @@
   {
     "key": "ActionSegment.kind.DELETE_VECTOR",
     "value": "删除向量文件"
+  },
+  {
+    "key": "ActionSegment.kind.CALL_INTERFACE",
+    "value": "调用接口动作"
   },
   {
     "key": "ActionSegment.kind.COMPUTE",

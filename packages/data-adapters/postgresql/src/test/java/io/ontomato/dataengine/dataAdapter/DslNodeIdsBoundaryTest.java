@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -342,7 +343,7 @@ class DslNodeIdsBoundaryTest {
 		var admin = mock(AdminService.class);
 		when(admin.getJSONRule(DOMAIN)).thenReturn(ontology);
 		var registry = mock(DataAdapterRegistry.class);
-		when(registry.create(config, ontology)).thenReturn(adapter);
+		when(registry.create(any(), anyMap())).thenReturn(adapter);
 		var service = new DslServiceImpl();
 		ReflectionTestUtils.setField(service, "businessConfigService", configs);
 		ReflectionTestUtils.setField(service, "adminService", admin);

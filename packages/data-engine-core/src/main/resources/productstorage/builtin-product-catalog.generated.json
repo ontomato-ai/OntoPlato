@@ -18864,6 +18864,26 @@
       "references": [
         {
           "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-action-create",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-action-delete",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-action-row-form",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-actions",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
           "targetId": "builtin-product-if-attribute-create",
           "usage": "member.projection"
         },
@@ -18955,8 +18975,8 @@
       ],
       "definition": {
         "content": {
-          "html": "<style>\n  .if-root { container: interfaces-page / inline-size; }\n  .if-root:not(.sdk-table-page) { display: flex; flex-direction: column; min-width: 0; min-height: 100%; }\n  .if-catalog { min-width: 0; padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap); }\n  .if-toolbar { display: flex; flex-wrap: wrap; min-height: 40px; align-items: center; gap: var(--spacing-sm); }\n  .if-toolbar .if-search { width: 260px; max-width: 100%; }\n  .if-search-icon { color: var(--sdk-text-color-placeholder); }\n  .if-count { color: var(--sdk-text-color-secondary); font-size: var(--text-sm); }\n  .if-table-host { margin-top: var(--spacing-lg); min-width: 0; }\n  .if-table-host .sdk-object-list { gap: 0; }\n  .if-table-host .sdk-object-list-table td { height: var(--list-row-height, 44px); }\n  .if-table-host .sdk-object-list-table td:first-child .sdk-object-list-cell-main,\n  .if-detail-list-host .sdk-object-list-table td:first-child .sdk-object-list-cell-main {\n    color: var(--sdk-text-color-primary);\n    font-weight: var(--font-semibold);\n  }\n  .if-detail-view { display: flex; flex-direction: column; min-width: 0; min-height: 100%; }\n  .if-detail-body {\n    display: grid;\n    grid-template-columns: minmax(300px, 0.86fr) minmax(500px, 1.6fr);\n    gap: var(--page-content-gap);\n    padding: var(--page-content-gap) var(--page-gutter);\n    align-items: start;\n  }\n  .if-detail-main { display: flex; flex-direction: column; gap: var(--page-content-gap); min-width: 0; }\n  .if-card {\n    display: flex;\n    flex-direction: column;\n    min-width: 0;\n    padding: var(--page-section-padding, var(--spacing-lg));\n    border: 1px solid var(--sdk-border-color, var(--ui-border));\n    border-radius: var(--radius-md);\n    background: var(--sdk-bg-color);\n  }\n  .if-card-title {\n    display: flex;\n    flex-wrap: wrap;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-sm) var(--spacing-md);\n  }\n  .if-card-title-group { display: inline-flex; align-items: center; gap: var(--spacing-sm); min-width: 0; }\n  .if-card-title h2 {\n    margin: 0;\n    color: var(--sdk-text-color-primary);\n    font-size: var(--text-lg);\n    font-weight: var(--font-semibold);\n  }\n  .if-pill-count {\n    padding: 2px 8px;\n    border-radius: var(--radius-full, 999px);\n    background: var(--sdk-fill-color-light, var(--ui-fill-tertiary));\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-xs);\n  }\n  .if-basic-form { margin-top: var(--spacing-md); }\n  .if-basic-form .sdk-owner-form,\n  .if-basic-form .sdk-owner-form-inner,\n  .if-detail-list-host .sdk-owner-form,\n  .if-detail-list-host .sdk-owner-form-inner,\n  .if-create-body .sdk-owner-form,\n  .if-create-body .sdk-owner-form-inner {\n    height: auto;\n  }\n  .if-basic-form .sdk-owner-form-body,\n  .if-detail-list-host .sdk-owner-form-body,\n  .if-create-body .sdk-owner-form-body { overflow: visible; }\n  .if-summary {\n    margin-top: var(--spacing-lg);\n    padding-top: var(--spacing-md);\n    border-top: 1px solid var(--sdk-border-color-light, var(--ui-divider));\n  }\n  .if-detail-list-host { margin-top: var(--spacing-md); min-width: 0; }\n  .if-detail-list-host .sdk-object-list { height: auto; gap: 0; }\n  .if-row-editor {\n    display: block;\n    padding: var(--spacing-lg);\n    background: var(--sdk-fill-color-lighter, var(--ui-fill-quaternary));\n  }\n  .if-row-editor .sdk-owner-form-actions {\n    border-top: 0;\n    background: transparent;\n    padding-block: var(--spacing-sm) 0;\n    margin-block-start: var(--spacing-sm);\n    flex-wrap: wrap;\n  }\n  .if-unsaved { color: var(--sdk-color-warning); font-size: var(--text-sm); }\n  .if-status {\n    margin: 0;\n    padding: var(--spacing-lg);\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    text-align: center;\n  }\n  .if-failure { color: var(--sdk-color-danger-text); }\n  .if-missing {\n    display: flex;\n    flex: 1 1 auto;\n    align-items: center;\n    justify-content: center;\n    padding: var(--spacing-2xl) var(--page-gutter);\n  }\n  .if-error-state { padding: var(--page-content-gap) var(--page-gutter); }\n  .if-create-body { padding-top: var(--spacing-xs); }\n  .if-create-body .sdk-owner-form-actions {\n    border-top: 0;\n    margin-block-start: var(--spacing-sm);\n    padding-block: var(--spacing-xs) 0;\n  }\n  .if-btn-icon { margin-inline-end: 6px; flex-shrink: 0; }\n  @container interfaces-page (max-width: 920px) {\n    .if-detail-body { grid-template-columns: minmax(0, 1fr); }\n  }\n  @container interfaces-page (max-width: 560px) {\n    .if-toolbar { flex-direction: column; align-items: stretch; }\n    .if-toolbar .if-search { width: 100%; }\n  }\n</style>\n\n<div id=\"app\">\n  <section ref=\"rootRef\" class=\"if-root\" :class=\"{ 'sdk-table-page': !selectedKey }\">\n    <template v-if=\"!selectedKey\">\n      <page-header :title=\"t('panel.name')\" :description=\"t('panel.description')\">\n        <template #actions>\n          <sdk-button type=\"primary\" :disabled=\"creating\" @click=\"startCreate\">\n            <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n            <span>{{ t(\"if.create\") }}</span>\n          </sdk-button>\n        </template>\n      </page-header>\n      <div class=\"if-catalog sdk-table-page-body\">\n        <div class=\"if-toolbar\">\n          <sdk-input v-model=\"search\" class=\"if-search\" :placeholder=\"t('if.search')\" :aria-label=\"t('if.search')\" clearable>\n            <template #prefix>\n              <svg class=\"if-search-icon\" viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"4.5\"/><path d=\"m10.5 10.5 3 3\"/></svg>\n            </template>\n          </sdk-input>\n          <span v-if=\"catalogCount !== null\" class=\"if-count\">{{ t(\"if.items\", { count: catalogCount }) }}</span>\n        </div>\n        <div class=\"if-table-host sdk-table-page-slot\">\n          <projection class=\"sdk-table-page-slot\" slot=\"catalog\" @choose=\"openInterface\">\n            <template #empty>\n              <sdk-empty :description=\"t('if.empty')\"></sdk-empty>\n            </template>\n          </projection>\n        </div>\n      </div>\n    </template>\n\n    <div v-else class=\"if-detail-view\">\n      <page-header :back-label=\"t('if.back')\" :draft=\"interfaceDraft\" @back=\"backToCatalog\">\n        <template #title>\n          <span v-show=\"detailStatus === 'ready'\">\n            <projection slot=\"detail\"></projection>\n          </span>\n          <h1 v-if=\"detailStatus !== 'ready'\">{{ selectedKey }}</h1>\n        </template>\n        <template #actions>\n          <projection v-if=\"showDetailBody\" slot=\"deleteInterface\" @done=\"onDeleteInterfaceDone\"></projection>\n        </template>\n      </page-header>\n\n      <p v-if=\"detailStatus === 'forbidden'\" class=\"if-status if-failure\" role=\"alert\">{{ t(\"if.forbidden\") }}</p>\n      <div v-else-if=\"detailStatus === 'empty' || detailStatus === 'missing'\" class=\"if-missing\">\n        <sdk-empty :description=\"t('if.missing')\"></sdk-empty>\n      </div>\n      <div v-else-if=\"!detailEverReady && detailStatus === 'error'\" class=\"if-error-state\">\n        <info-banner tone=\"danger\" :text=\"detailError || t('if.loadError')\"></info-banner>\n      </div>\n      <p v-else-if=\"!showDetailBody\" class=\"if-status\" role=\"status\">{{ t(\"if.loading\") }}</p>\n\n      <div v-else class=\"if-detail-body\">\n        <section class=\"if-card\">\n          <div class=\"if-card-title\">\n            <h2>{{ t(\"if.basicInfo\") }}</h2>\n          </div>\n          <div class=\"if-basic-form\">\n            <projection slot=\"interfaceForm\" @saved=\"interfaceSaved\" @discarded=\"interfaceDiscarded\"></projection>\n          </div>\n          <div class=\"if-summary\">\n            <projection slot=\"summary\"></projection>\n          </div>\n        </section>\n\n        <div class=\"if-detail-main\">\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.attributes\") }}</h2>\n                <span v-if=\"attributeCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: attributeCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingAttribute')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createAttribute\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"attributes\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingAttribute\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"attributeRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"attributeDelete\" @done=\"childDeleted('creatingAttribute', 'editingAttribute', 'expandedAttributes', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noAttributes')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.relationships\") }}</h2>\n                <span v-if=\"relationshipCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: relationshipCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingRelationship')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createRelationship\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"relationships\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingRelationship\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"relationshipRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"relationshipDelete\" @done=\"childDeleted('creatingRelationship', 'editingRelationship', 'expandedRelationships', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noRelationships')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.implementations\") }}</h2>\n                <span v-if=\"implementationCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: implementationCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingImplementation')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createImplementation\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"implementations\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingImplementation\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"implementationRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"implementationDelete\" @done=\"childDeleted('creatingImplementation', 'editingImplementation', 'expandedImplementations', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noImplementations')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n        </div>\n      </div>\n    </div>\n\n    <sdk-dialog v-model=\"createInterfaceDialog\" :title=\"t('if.createDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createInterfaceDialog\" slot=\"interfaceCreateForm\" @saved=\"interfaceSaved\" @discarded=\"interfaceDiscarded\" @cancel=\"cancelCreate\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createAttributeDialog\" :title=\"t('if.createAttributeDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createAttributeDialog\" slot=\"attributeCreateForm\" @saved=\"childSaved('creatingAttribute', 'expandedAttributes')\" @discarded=\"childDiscarded('creatingAttribute')\" @cancel=\"childDiscarded('creatingAttribute')\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createRelationshipDialog\" :title=\"t('if.createRelationshipDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createRelationshipDialog\" slot=\"relationshipCreateForm\" @saved=\"childSaved('creatingRelationship', 'expandedRelationships')\" @discarded=\"childDiscarded('creatingRelationship')\" @cancel=\"childDiscarded('creatingRelationship')\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createImplementationDialog\" :title=\"t('if.createImplementationDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createImplementationDialog\" slot=\"implementationCreateForm\" @saved=\"childSaved('creatingImplementation', 'expandedImplementations')\" @discarded=\"childDiscarded('creatingImplementation')\" @cancel=\"childDiscarded('creatingImplementation')\"></projection>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
-          "module": "import { computed, defineComponent, h, onBeforeUnmount, ref, watch } from \"vue\";\nimport {\n  mountPanel,\n  usePanelBack,\n  usePanelContext,\n  usePanelFormDraft,\n  usePanelNarrow,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\nconst INTERFACE_TYPE = \"platform:Interface\";\n\n/** Sets the currently expanded child row as the panel's edit target. */\nconst RowTargetSync = defineComponent({\n  name: \"RowTargetSync\",\n  props: {\n    target: { type: Object, required: true },\n    stateKey: { type: String, required: true },\n  },\n  setup(props, { slots }) {\n    const { instance } = usePanelContext();\n    const sync = (value) => {\n      if (!value?.primaryKey) return;\n      const current = instance.state.values.value[props.stateKey];\n      if (current?.primaryKey === value.primaryKey) return;\n      instance.state.set(props.stateKey, value);\n    };\n    sync(props.target);\n    watch(() => props.target, sync);\n    onBeforeUnmount(() => {\n      const current = instance.state.values.value[props.stateKey];\n      if (current?.primaryKey === props.target?.primaryKey) {\n        instance.state.set(props.stateKey, null);\n      }\n    });\n    return () => h(\"div\", slots.default?.());\n  },\n});\n\nawait mountPanel({\n  components: { RowTargetSync },\n  setup() {\n    const { instance, t, notify } = usePanelContext();\n    const rootRef = ref(null);\n    const narrow = usePanelNarrow(rootRef);\n    const dialogWidth = computed(() => (narrow.value ? \"94%\" : \"620px\"));\n\n    const state = computed(() => instance.state.values.value);\n    const selected = computed(() => state.value.selected ?? null);\n    const selectedKey = computed(() => selected.value?.primaryKey ?? \"\");\n    const creating = computed(() => state.value.creating === true);\n\n    const search = computed({\n      get: () => state.value.search ?? \"\",\n      set: (value) => instance.state.set(\"search\", value || null),\n    });\n\n    const catalogCount = usePanelOutput(\"catalog\", \"filteredCount\");\n    const detailStatus = usePanelOutput(\"detail\", \"status\");\n    const detailError = usePanelOutput(\"detail\", \"errorMessage\");\n    const detailClassName = usePanelOutput(\"detail\", \"className\");\n    const attributeCount = usePanelOutput(\"attributes\", \"loadedCount\");\n    const relationshipCount = usePanelOutput(\"relationships\", \"loadedCount\");\n    const implementationCount = usePanelOutput(\"implementations\", \"loadedCount\");\n\n    const detailEverReady = ref(false);\n    watch(selectedKey, () => {\n      detailEverReady.value = false;\n    });\n    watch([detailStatus, detailClassName], ([status, className]) => {\n      if (selectedKey.value && status === \"ready\" && (!className || className === selectedKey.value)) {\n        detailEverReady.value = true;\n      }\n    }, { immediate: true });\n\n    const showDetailBody = computed(\n      () => Boolean(selectedKey.value)\n        && detailEverReady.value\n        && detailStatus.value !== \"forbidden\"\n        && detailStatus.value !== \"empty\"\n        && detailStatus.value !== \"missing\",\n    );\n\n    const interfaceDraft = usePanelFormDraft(\"interfaceForm\", { when: showDetailBody });\n\n    function resetChildState() {\n      return {\n        creatingAttribute: false,\n        editingAttribute: null,\n        expandedAttributes: [],\n        creatingRelationship: false,\n        editingRelationship: null,\n        expandedRelationships: [],\n        creatingImplementation: false,\n        editingImplementation: null,\n        expandedImplementations: [],\n      };\n    }\n\n    function openInterface(reference) {\n      const primaryKey = typeof reference === \"string\" ? reference : reference?.primaryKey;\n      if (!primaryKey) return;\n      instance.state.setState({\n        selected: { className: INTERFACE_TYPE, primaryKey },\n        creating: false,\n        ...resetChildState(),\n      });\n    }\n\n    function backToCatalog() {\n      instance.state.setState({\n        selected: null,\n        creating: false,\n        ...resetChildState(),\n      });\n    }\n\n    function startCreate() {\n      instance.state.setState({\n        selected: null,\n        creating: true,\n        ...resetChildState(),\n      });\n    }\n\n    function cancelCreate() {\n      instance.state.set(\"creating\", false);\n    }\n\n    const detailBack = usePanelBack(\n      () => Boolean(selectedKey.value),\n      backToCatalog,\n      { pushHistory: true, forms: \"interfaceForm\" },\n    );\n\n    watch(selectedKey, (next, previous) => {\n      if (!next || (previous && next !== previous)) {\n        const patch = resetChildState();\n        const current = instance.state.values.value;\n        const changed = Object.entries(patch).some(([key, value]) => {\n          const existing = current[key];\n          return Array.isArray(value) ? (existing?.length ?? 0) !== 0 : existing !== value;\n        });\n        if (changed) instance.state.setState(patch);\n      }\n    }, { immediate: true });\n\n    watch(creating, (value) => {\n      if (!value) return;\n      if (selected.value || !selectedKey.value && Object.values(state.value).some((item) => item === true)) {\n        instance.state.setState({ selected: null, ...resetChildState() });\n      }\n    }, { immediate: true });\n\n    const createInterfaceDialog = computed({\n      get: () => creating.value && !selectedKey.value,\n      set: (value) => {\n        if (!value && creating.value) cancelCreate();\n      },\n    });\n\n    function childCreateDialog(key, selectedValue) {\n      return computed({\n        get: () => Boolean(selectedValue.value && state.value[key] === true),\n        set: (value) => {\n          if (!value && state.value[key] === true) instance.state.set(key, false);\n        },\n      });\n    }\n\n    const createAttributeDialog = childCreateDialog(\"creatingAttribute\", selectedKey);\n    const createRelationshipDialog = childCreateDialog(\"creatingRelationship\", selectedKey);\n    const createImplementationDialog = childCreateDialog(\"creatingImplementation\", selectedKey);\n\n    function startChildCreate(flag) {\n      if (!selectedKey.value) return;\n      instance.state.set(flag, true);\n    }\n\n    function interfaceSaved(saved) {\n      if (!creating.value) {\n        instance.refreshObjects();\n        return;\n      }\n      const key = saved?.primaryKey;\n      if (key) openInterface(key);\n      else instance.state.set(\"creating\", false);\n      instance.refreshObjects();\n    }\n\n    function interfaceDiscarded() {\n      if (creating.value) cancelCreate();\n    }\n\n    function childSaved(flag, expandedKey) {\n      instance.state.setState({ [flag]: false, [expandedKey]: [] });\n      instance.refreshObjects();\n      notify({ kind: \"success\", text: t(\"if.saved\") });\n    }\n\n    function childDiscarded(flag) {\n      if (state.value[flag] === true) instance.state.set(flag, false);\n    }\n\n    function childDeleted(flag, editingKey, expandedKey, outcome) {\n      if (outcome?.kind !== \"success\") return;\n      instance.state.setState({ [editingKey]: null, [expandedKey]: [] });\n      instance.refreshObjects();\n    }\n\n    function onDeleteInterfaceDone(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      backToCatalog();\n      instance.refreshObjects();\n    }\n\n    function refresh() {\n      void instance.refreshObjects();\n    }\n\n    return {\n      rootRef,\n      dialogWidth,\n      t,\n      search,\n      creating,\n      selected,\n      selectedKey,\n      catalogCount,\n      detailStatus,\n      detailError,\n      detailEverReady,\n      detailClassName,\n      showDetailBody,\n      attributeCount,\n      relationshipCount,\n      implementationCount,\n      interfaceDraft,\n      createInterfaceDialog,\n      createAttributeDialog,\n      createRelationshipDialog,\n      createImplementationDialog,\n      openInterface,\n      backToCatalog: () => void detailBack.back(),\n      startCreate,\n      cancelCreate,\n      startChildCreate,\n      interfaceSaved,\n      interfaceDiscarded,\n      childSaved,\n      childDiscarded,\n      childDeleted,\n      onDeleteInterfaceDone,\n      refresh,\n    };\n  },\n});\n",
+          "html": "<style>\n  .if-root { container: interfaces-page / inline-size; }\n  .if-root:not(.sdk-table-page) { display: flex; flex-direction: column; min-width: 0; min-height: 100%; }\n  .if-catalog { min-width: 0; padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap); }\n  .if-toolbar { display: flex; flex-wrap: wrap; min-height: 40px; align-items: center; gap: var(--spacing-sm); }\n  .if-toolbar .if-search { width: 260px; max-width: 100%; }\n  .if-search-icon { color: var(--sdk-text-color-placeholder); }\n  .if-count { color: var(--sdk-text-color-secondary); font-size: var(--text-sm); }\n  .if-table-host { margin-top: var(--spacing-lg); min-width: 0; }\n  .if-table-host .sdk-object-list { gap: 0; }\n  .if-table-host .sdk-object-list-table td { height: var(--list-row-height, 44px); }\n  .if-table-host .sdk-object-list-table td:first-child .sdk-object-list-cell-main,\n  .if-detail-list-host .sdk-object-list-table td:first-child .sdk-object-list-cell-main {\n    color: var(--sdk-text-color-primary);\n    font-weight: var(--font-semibold);\n  }\n  .if-detail-view { display: flex; flex-direction: column; min-width: 0; min-height: 100%; }\n  .if-detail-body {\n    display: grid;\n    grid-template-columns: minmax(300px, 0.86fr) minmax(500px, 1.6fr);\n    gap: var(--page-content-gap);\n    padding: var(--page-content-gap) var(--page-gutter);\n    align-items: start;\n  }\n  .if-detail-main { display: flex; flex-direction: column; gap: var(--page-content-gap); min-width: 0; }\n  .if-card {\n    display: flex;\n    flex-direction: column;\n    min-width: 0;\n    padding: var(--page-section-padding, var(--spacing-lg));\n    border: 1px solid var(--sdk-border-color, var(--ui-border));\n    border-radius: var(--radius-md);\n    background: var(--sdk-bg-color);\n  }\n  .if-card-title {\n    display: flex;\n    flex-wrap: wrap;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-sm) var(--spacing-md);\n  }\n  .if-card-title-group { display: inline-flex; align-items: center; gap: var(--spacing-sm); min-width: 0; }\n  .if-card-title h2 {\n    margin: 0;\n    color: var(--sdk-text-color-primary);\n    font-size: var(--text-lg);\n    font-weight: var(--font-semibold);\n  }\n  .if-pill-count {\n    padding: 2px 8px;\n    border-radius: var(--radius-full, 999px);\n    background: var(--sdk-fill-color-light, var(--ui-fill-tertiary));\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-xs);\n  }\n  .if-basic-form { margin-top: var(--spacing-md); }\n  .if-basic-form .sdk-owner-form,\n  .if-basic-form .sdk-owner-form-inner,\n  .if-detail-list-host .sdk-owner-form,\n  .if-detail-list-host .sdk-owner-form-inner,\n  .if-create-body .sdk-owner-form,\n  .if-create-body .sdk-owner-form-inner {\n    height: auto;\n  }\n  .if-basic-form .sdk-owner-form-body,\n  .if-detail-list-host .sdk-owner-form-body,\n  .if-create-body .sdk-owner-form-body { overflow: visible; }\n  .if-summary {\n    margin-top: var(--spacing-lg);\n    padding-top: var(--spacing-md);\n    border-top: 1px solid var(--sdk-border-color-light, var(--ui-divider));\n  }\n  .if-detail-list-host { margin-top: var(--spacing-md); min-width: 0; }\n  .if-detail-list-host .sdk-object-list { height: auto; gap: 0; }\n  .if-row-editor {\n    display: block;\n    padding: var(--spacing-lg);\n    background: var(--sdk-fill-color-lighter, var(--ui-fill-quaternary));\n  }\n  .if-row-editor .sdk-owner-form-actions {\n    border-top: 0;\n    background: transparent;\n    padding-block: var(--spacing-sm) 0;\n    margin-block-start: var(--spacing-sm);\n    flex-wrap: wrap;\n  }\n  .if-unsaved { color: var(--sdk-color-warning); font-size: var(--text-sm); }\n  .if-status {\n    margin: 0;\n    padding: var(--spacing-lg);\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    text-align: center;\n  }\n  .if-failure { color: var(--sdk-color-danger-text); }\n  .if-missing {\n    display: flex;\n    flex: 1 1 auto;\n    align-items: center;\n    justify-content: center;\n    padding: var(--spacing-2xl) var(--page-gutter);\n  }\n  .if-error-state { padding: var(--page-content-gap) var(--page-gutter); }\n  .if-create-body { padding-top: var(--spacing-xs); }\n  .if-create-body .sdk-owner-form-actions {\n    border-top: 0;\n    margin-block-start: var(--spacing-sm);\n    padding-block: var(--spacing-xs) 0;\n  }\n  .if-btn-icon { margin-inline-end: 6px; flex-shrink: 0; }\n  @container interfaces-page (max-width: 920px) {\n    .if-detail-body { grid-template-columns: minmax(0, 1fr); }\n  }\n  @container interfaces-page (max-width: 560px) {\n    .if-toolbar { flex-direction: column; align-items: stretch; }\n    .if-toolbar .if-search { width: 100%; }\n  }\n</style>\n\n<div id=\"app\">\n  <section ref=\"rootRef\" class=\"if-root\" :class=\"{ 'sdk-table-page': !selectedKey }\">\n    <template v-if=\"!selectedKey\">\n      <page-header :title=\"t('panel.name')\" :description=\"t('panel.description')\">\n        <template #actions>\n          <sdk-button type=\"primary\" :disabled=\"creating\" @click=\"startCreate\">\n            <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n            <span>{{ t(\"if.create\") }}</span>\n          </sdk-button>\n        </template>\n      </page-header>\n      <div class=\"if-catalog sdk-table-page-body\">\n        <div class=\"if-toolbar\">\n          <sdk-input v-model=\"search\" class=\"if-search\" :placeholder=\"t('if.search')\" :aria-label=\"t('if.search')\" clearable>\n            <template #prefix>\n              <svg class=\"if-search-icon\" viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"4.5\"/><path d=\"m10.5 10.5 3 3\"/></svg>\n            </template>\n          </sdk-input>\n          <span v-if=\"catalogCount !== null\" class=\"if-count\">{{ t(\"if.items\", { count: catalogCount }) }}</span>\n        </div>\n        <div class=\"if-table-host sdk-table-page-slot\">\n          <projection class=\"sdk-table-page-slot\" slot=\"catalog\" @choose=\"openInterface\">\n            <template #empty>\n              <sdk-empty :description=\"t('if.empty')\"></sdk-empty>\n            </template>\n          </projection>\n        </div>\n      </div>\n    </template>\n\n    <div v-else class=\"if-detail-view\">\n      <page-header :back-label=\"t('if.back')\" :draft=\"interfaceDraft\" @back=\"backToCatalog\">\n        <template #title>\n          <span v-show=\"detailStatus === 'ready'\">\n            <projection slot=\"detail\"></projection>\n          </span>\n          <h1 v-if=\"detailStatus !== 'ready'\">{{ selectedKey }}</h1>\n        </template>\n        <template #actions>\n          <projection v-if=\"showDetailBody\" slot=\"deleteInterface\" @done=\"onDeleteInterfaceDone\"></projection>\n        </template>\n      </page-header>\n\n      <p v-if=\"detailStatus === 'forbidden'\" class=\"if-status if-failure\" role=\"alert\">{{ t(\"if.forbidden\") }}</p>\n      <div v-else-if=\"detailStatus === 'empty' || detailStatus === 'missing'\" class=\"if-missing\">\n        <sdk-empty :description=\"t('if.missing')\"></sdk-empty>\n      </div>\n      <div v-else-if=\"!detailEverReady && detailStatus === 'error'\" class=\"if-error-state\">\n        <info-banner tone=\"danger\" :text=\"detailError || t('if.loadError')\"></info-banner>\n      </div>\n      <p v-else-if=\"!showDetailBody\" class=\"if-status\" role=\"status\">{{ t(\"if.loading\") }}</p>\n\n      <div v-else class=\"if-detail-body\">\n        <section class=\"if-card\">\n          <div class=\"if-card-title\">\n            <h2>{{ t(\"if.basicInfo\") }}</h2>\n          </div>\n          <div class=\"if-basic-form\">\n            <projection slot=\"interfaceForm\" @saved=\"interfaceSaved\" @discarded=\"interfaceDiscarded\"></projection>\n          </div>\n          <div class=\"if-summary\">\n            <projection slot=\"summary\"></projection>\n          </div>\n        </section>\n\n        <div class=\"if-detail-main\">\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.attributes\") }}</h2>\n                <span v-if=\"attributeCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: attributeCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingAttribute')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createAttribute\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"attributes\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingAttribute\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"attributeRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"attributeDelete\" @done=\"childDeleted('creatingAttribute', 'editingAttribute', 'expandedAttributes', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noAttributes')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.relationships\") }}</h2>\n                <span v-if=\"relationshipCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: relationshipCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingRelationship')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createRelationship\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"relationships\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingRelationship\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"relationshipRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"relationshipDelete\" @done=\"childDeleted('creatingRelationship', 'editingRelationship', 'expandedRelationships', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noRelationships')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.actions\") }}</h2>\n                <span v-if=\"actionCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: actionCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingAction')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createAction\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"actions\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingAction\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"actionRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"actionDelete\" @done=\"childDeleted('creatingAction', 'editingAction', 'expandedActions', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noActions')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.implementations\") }}</h2>\n                <span v-if=\"implementationCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: implementationCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingImplementation')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createImplementation\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"implementations\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingImplementation\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"implementationRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"implementationDelete\" @done=\"childDeleted('creatingImplementation', 'editingImplementation', 'expandedImplementations', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noImplementations')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n        </div>\n      </div>\n    </div>\n\n    <sdk-dialog v-model=\"createInterfaceDialog\" :title=\"t('if.createDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createInterfaceDialog\" slot=\"interfaceCreateForm\" @saved=\"interfaceSaved\" @discarded=\"interfaceDiscarded\" @cancel=\"cancelCreate\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createAttributeDialog\" :title=\"t('if.createAttributeDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createAttributeDialog\" slot=\"attributeCreateForm\" @saved=\"childSaved('creatingAttribute', 'expandedAttributes')\" @discarded=\"childDiscarded('creatingAttribute')\" @cancel=\"childDiscarded('creatingAttribute')\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createRelationshipDialog\" :title=\"t('if.createRelationshipDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createRelationshipDialog\" slot=\"relationshipCreateForm\" @saved=\"childSaved('creatingRelationship', 'expandedRelationships')\" @discarded=\"childDiscarded('creatingRelationship')\" @cancel=\"childDiscarded('creatingRelationship')\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createActionDialog\" :title=\"t('if.createActionDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createActionDialog\" slot=\"actionCreateForm\" @saved=\"childSaved('creatingAction', 'expandedActions')\" @discarded=\"childDiscarded('creatingAction')\" @cancel=\"childDiscarded('creatingAction')\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createImplementationDialog\" :title=\"t('if.createImplementationDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createImplementationDialog\" slot=\"implementationCreateForm\" @saved=\"childSaved('creatingImplementation', 'expandedImplementations')\" @discarded=\"childDiscarded('creatingImplementation')\" @cancel=\"childDiscarded('creatingImplementation')\"></projection>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
+          "module": "import { computed, defineComponent, h, onBeforeUnmount, ref, watch } from \"vue\";\nimport {\n  mountPanel,\n  usePanelBack,\n  usePanelContext,\n  usePanelFormDraft,\n  usePanelNarrow,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\nconst INTERFACE_TYPE = \"platform:Interface\";\n\n/** Sets the currently expanded child row as the panel's edit target. */\nconst RowTargetSync = defineComponent({\n  name: \"RowTargetSync\",\n  props: {\n    target: { type: Object, required: true },\n    stateKey: { type: String, required: true },\n  },\n  setup(props, { slots }) {\n    const { instance } = usePanelContext();\n    const sync = (value) => {\n      if (!value?.primaryKey) return;\n      const current = instance.state.values.value[props.stateKey];\n      if (current?.primaryKey === value.primaryKey) return;\n      instance.state.set(props.stateKey, value);\n    };\n    sync(props.target);\n    watch(() => props.target, sync);\n    onBeforeUnmount(() => {\n      const current = instance.state.values.value[props.stateKey];\n      if (current?.primaryKey === props.target?.primaryKey) {\n        instance.state.set(props.stateKey, null);\n      }\n    });\n    return () => h(\"div\", slots.default?.());\n  },\n});\n\nawait mountPanel({\n  components: { RowTargetSync },\n  setup() {\n    const { instance, t, notify } = usePanelContext();\n    const rootRef = ref(null);\n    const narrow = usePanelNarrow(rootRef);\n    const dialogWidth = computed(() => (narrow.value ? \"94%\" : \"620px\"));\n\n    const state = computed(() => instance.state.values.value);\n    const selected = computed(() => state.value.selected ?? null);\n    const selectedKey = computed(() => selected.value?.primaryKey ?? \"\");\n    const creating = computed(() => state.value.creating === true);\n\n    const search = computed({\n      get: () => state.value.search ?? \"\",\n      set: (value) => instance.state.set(\"search\", value || null),\n    });\n\n    const catalogCount = usePanelOutput(\"catalog\", \"filteredCount\");\n    const detailStatus = usePanelOutput(\"detail\", \"status\");\n    const detailError = usePanelOutput(\"detail\", \"errorMessage\");\n    const detailClassName = usePanelOutput(\"detail\", \"className\");\n    const attributeCount = usePanelOutput(\"attributes\", \"loadedCount\");\n    const relationshipCount = usePanelOutput(\"relationships\", \"loadedCount\");\n    const actionCount = usePanelOutput(\"actions\", \"loadedCount\");\n    const implementationCount = usePanelOutput(\"implementations\", \"loadedCount\");\n\n    const detailEverReady = ref(false);\n    watch(selectedKey, () => {\n      detailEverReady.value = false;\n    });\n    watch([detailStatus, detailClassName], ([status, className]) => {\n      if (selectedKey.value && status === \"ready\" && (!className || className === selectedKey.value)) {\n        detailEverReady.value = true;\n      }\n    }, { immediate: true });\n\n    const showDetailBody = computed(\n      () => Boolean(selectedKey.value)\n        && detailEverReady.value\n        && detailStatus.value !== \"forbidden\"\n        && detailStatus.value !== \"empty\"\n        && detailStatus.value !== \"missing\",\n    );\n\n    const interfaceDraft = usePanelFormDraft(\"interfaceForm\", { when: showDetailBody });\n\n    function resetChildState() {\n      return {\n        creatingAttribute: false,\n        editingAttribute: null,\n        expandedAttributes: [],\n        creatingRelationship: false,\n        editingRelationship: null,\n        expandedRelationships: [],\n        creatingAction: false,\n        editingAction: null,\n        expandedActions: [],\n        creatingImplementation: false,\n        editingImplementation: null,\n        expandedImplementations: [],\n      };\n    }\n\n    function openInterface(reference) {\n      const primaryKey = typeof reference === \"string\" ? reference : reference?.primaryKey;\n      if (!primaryKey) return;\n      instance.state.setState({\n        selected: { className: INTERFACE_TYPE, primaryKey },\n        creating: false,\n        ...resetChildState(),\n      });\n    }\n\n    function backToCatalog() {\n      instance.state.setState({\n        selected: null,\n        creating: false,\n        ...resetChildState(),\n      });\n    }\n\n    function startCreate() {\n      instance.state.setState({\n        selected: null,\n        creating: true,\n        ...resetChildState(),\n      });\n    }\n\n    function cancelCreate() {\n      instance.state.set(\"creating\", false);\n    }\n\n    const detailBack = usePanelBack(\n      () => Boolean(selectedKey.value),\n      backToCatalog,\n      { pushHistory: true, forms: \"interfaceForm\" },\n    );\n\n    watch(selectedKey, (next, previous) => {\n      if (!next || (previous && next !== previous)) {\n        const patch = resetChildState();\n        const current = instance.state.values.value;\n        const changed = Object.entries(patch).some(([key, value]) => {\n          const existing = current[key];\n          return Array.isArray(value) ? (existing?.length ?? 0) !== 0 : existing !== value;\n        });\n        if (changed) instance.state.setState(patch);\n      }\n    }, { immediate: true });\n\n    watch(creating, (value) => {\n      if (!value) return;\n      if (selected.value || !selectedKey.value && Object.values(state.value).some((item) => item === true)) {\n        instance.state.setState({ selected: null, ...resetChildState() });\n      }\n    }, { immediate: true });\n\n    const createInterfaceDialog = computed({\n      get: () => creating.value && !selectedKey.value,\n      set: (value) => {\n        if (!value && creating.value) cancelCreate();\n      },\n    });\n\n    function childCreateDialog(key, selectedValue) {\n      return computed({\n        get: () => Boolean(selectedValue.value && state.value[key] === true),\n        set: (value) => {\n          if (!value && state.value[key] === true) instance.state.set(key, false);\n        },\n      });\n    }\n\n    const createAttributeDialog = childCreateDialog(\"creatingAttribute\", selectedKey);\n    const createRelationshipDialog = childCreateDialog(\"creatingRelationship\", selectedKey);\n    const createActionDialog = childCreateDialog(\"creatingAction\", selectedKey);\n    const createImplementationDialog = childCreateDialog(\"creatingImplementation\", selectedKey);\n\n    function startChildCreate(flag) {\n      if (!selectedKey.value) return;\n      instance.state.set(flag, true);\n    }\n\n    function interfaceSaved(saved) {\n      if (!creating.value) {\n        instance.refreshObjects();\n        return;\n      }\n      const key = saved?.primaryKey;\n      if (key) openInterface(key);\n      else instance.state.set(\"creating\", false);\n      instance.refreshObjects();\n    }\n\n    function interfaceDiscarded() {\n      if (creating.value) cancelCreate();\n    }\n\n    function childSaved(flag, expandedKey) {\n      instance.state.setState({ [flag]: false, [expandedKey]: [] });\n      instance.refreshObjects();\n      notify({ kind: \"success\", text: t(\"if.saved\") });\n    }\n\n    function childDiscarded(flag) {\n      if (state.value[flag] === true) instance.state.set(flag, false);\n    }\n\n    function childDeleted(flag, editingKey, expandedKey, outcome) {\n      if (outcome?.kind !== \"success\") return;\n      instance.state.setState({ [editingKey]: null, [expandedKey]: [] });\n      instance.refreshObjects();\n    }\n\n    function onDeleteInterfaceDone(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      backToCatalog();\n      instance.refreshObjects();\n    }\n\n    function refresh() {\n      void instance.refreshObjects();\n    }\n\n    return {\n      rootRef,\n      dialogWidth,\n      t,\n      search,\n      creating,\n      selected,\n      selectedKey,\n      catalogCount,\n      detailStatus,\n      detailError,\n      detailEverReady,\n      detailClassName,\n      showDetailBody,\n      attributeCount,\n      relationshipCount,\n      actionCount,\n      implementationCount,\n      interfaceDraft,\n      createInterfaceDialog,\n      createAttributeDialog,\n      createRelationshipDialog,\n      createActionDialog,\n      createImplementationDialog,\n      openInterface,\n      backToCatalog: () => void detailBack.back(),\n      startCreate,\n      cancelCreate,\n      startChildCreate,\n      interfaceSaved,\n      interfaceDiscarded,\n      childSaved,\n      childDiscarded,\n      childDeleted,\n      onDeleteInterfaceDone,\n      refresh,\n    };\n  },\n});\n",
           "messages": {
             "ar": {
               "panel.name": "Interfaces",
@@ -19010,7 +19030,15 @@
               "if.createDialog": "New Interface",
               "if.createAttributeDialog": "New Interface attribute",
               "if.createRelationshipDialog": "New Interface relationship",
-              "if.createImplementationDialog": "Add Interface implementation"
+              "if.createImplementationDialog": "Add Interface implementation",
+              "if.actions": "Actions",
+              "if.actionCount": "Actions",
+              "if.colActions": "Actions",
+              "if.colAction": "Action",
+              "if.colActionMappings": "Action mappings",
+              "if.createAction": "Add action",
+              "if.noActions": "This Interface has no action contracts",
+              "if.createActionDialog": "New Interface action"
             },
             "de": {
               "panel.name": "Interfaces",
@@ -19064,7 +19092,15 @@
               "if.createDialog": "New Interface",
               "if.createAttributeDialog": "New Interface attribute",
               "if.createRelationshipDialog": "New Interface relationship",
-              "if.createImplementationDialog": "Add Interface implementation"
+              "if.createImplementationDialog": "Add Interface implementation",
+              "if.actions": "Actions",
+              "if.actionCount": "Actions",
+              "if.colActions": "Actions",
+              "if.colAction": "Action",
+              "if.colActionMappings": "Action mappings",
+              "if.createAction": "Add action",
+              "if.noActions": "This Interface has no action contracts",
+              "if.createActionDialog": "New Interface action"
             },
             "en": {
               "panel.name": "Interfaces",
@@ -19118,7 +19154,15 @@
               "if.createDialog": "New Interface",
               "if.createAttributeDialog": "New Interface attribute",
               "if.createRelationshipDialog": "New Interface relationship",
-              "if.createImplementationDialog": "Add Interface implementation"
+              "if.createImplementationDialog": "Add Interface implementation",
+              "if.actions": "Actions",
+              "if.actionCount": "Actions",
+              "if.colActions": "Actions",
+              "if.colAction": "Action",
+              "if.colActionMappings": "Action mappings",
+              "if.createAction": "Add action",
+              "if.noActions": "This Interface has no action contracts",
+              "if.createActionDialog": "New Interface action"
             },
             "fr": {
               "panel.name": "Interfaces",
@@ -19172,7 +19216,15 @@
               "if.createDialog": "New Interface",
               "if.createAttributeDialog": "New Interface attribute",
               "if.createRelationshipDialog": "New Interface relationship",
-              "if.createImplementationDialog": "Add Interface implementation"
+              "if.createImplementationDialog": "Add Interface implementation",
+              "if.actions": "Actions",
+              "if.actionCount": "Actions",
+              "if.colActions": "Actions",
+              "if.colAction": "Action",
+              "if.colActionMappings": "Action mappings",
+              "if.createAction": "Add action",
+              "if.noActions": "This Interface has no action contracts",
+              "if.createActionDialog": "New Interface action"
             },
             "it": {
               "panel.name": "Interfaces",
@@ -19226,7 +19278,15 @@
               "if.createDialog": "New Interface",
               "if.createAttributeDialog": "New Interface attribute",
               "if.createRelationshipDialog": "New Interface relationship",
-              "if.createImplementationDialog": "Add Interface implementation"
+              "if.createImplementationDialog": "Add Interface implementation",
+              "if.actions": "Actions",
+              "if.actionCount": "Actions",
+              "if.colActions": "Actions",
+              "if.colAction": "Action",
+              "if.colActionMappings": "Action mappings",
+              "if.createAction": "Add action",
+              "if.noActions": "This Interface has no action contracts",
+              "if.createActionDialog": "New Interface action"
             },
             "ja": {
               "panel.name": "Interfaces",
@@ -19280,7 +19340,15 @@
               "if.createDialog": "New Interface",
               "if.createAttributeDialog": "New Interface attribute",
               "if.createRelationshipDialog": "New Interface relationship",
-              "if.createImplementationDialog": "Add Interface implementation"
+              "if.createImplementationDialog": "Add Interface implementation",
+              "if.actions": "Actions",
+              "if.actionCount": "Actions",
+              "if.colActions": "Actions",
+              "if.colAction": "Action",
+              "if.colActionMappings": "Action mappings",
+              "if.createAction": "Add action",
+              "if.noActions": "This Interface has no action contracts",
+              "if.createActionDialog": "New Interface action"
             },
             "zh-CN": {
               "panel.name": "接口",
@@ -19334,7 +19402,15 @@
               "if.createDialog": "新建接口",
               "if.createAttributeDialog": "新建接口属性",
               "if.createRelationshipDialog": "新建接口关系",
-              "if.createImplementationDialog": "添加接口实现类"
+              "if.createImplementationDialog": "添加接口实现类",
+              "if.actions": "动作",
+              "if.actionCount": "动作",
+              "if.colActions": "动作",
+              "if.colAction": "动作",
+              "if.colActionMappings": "动作映射",
+              "if.createAction": "新增动作",
+              "if.noActions": "该接口尚未声明动作契约",
+              "if.createActionDialog": "新建接口动作"
             },
             "zh-TW": {
               "panel.name": "Interfaces",
@@ -19388,7 +19464,15 @@
               "if.createDialog": "New Interface",
               "if.createAttributeDialog": "New Interface attribute",
               "if.createRelationshipDialog": "New Interface relationship",
-              "if.createImplementationDialog": "Add Interface implementation"
+              "if.createImplementationDialog": "Add Interface implementation",
+              "if.actions": "Actions",
+              "if.actionCount": "Actions",
+              "if.colActions": "Actions",
+              "if.colAction": "Action",
+              "if.colActionMappings": "Action mappings",
+              "if.createAction": "Add action",
+              "if.noActions": "This Interface has no action contracts",
+              "if.createActionDialog": "New Interface action"
             }
           }
         },
@@ -19470,6 +19554,36 @@
               "external": false
             },
             "expandedRelationships": {
+              "type": {
+                "kind": "list",
+                "items": {
+                  "kind": "scalar",
+                  "type": "string"
+                }
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "creatingAction": {
+              "type": {
+                "kind": "scalar",
+                "type": "boolean"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "editingAction": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:Interface"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "expandedActions": {
               "type": {
                 "kind": "list",
                 "items": {
@@ -19658,6 +19772,52 @@
             "relationshipCreateForm": {
               "target": {
                 "projectionId": "builtin-product-if-relationship-create"
+              }
+            },
+            "actions": {
+              "target": {
+                "projectionId": "builtin-product-if-actions"
+              },
+              "inputs": {
+                "className": {
+                  "output": {
+                    "member": "detail",
+                    "name": "className"
+                  }
+                },
+                "expandedKeys": {
+                  "state": "expandedActions"
+                }
+              },
+              "outputs": {
+                "expandedKeys": {
+                  "state": "expandedActions"
+                }
+              }
+            },
+            "actionRowForm": {
+              "target": {
+                "projectionId": "builtin-product-if-action-row-form"
+              },
+              "inputs": {
+                "target": {
+                  "state": "editingAction"
+                }
+              }
+            },
+            "actionDelete": {
+              "target": {
+                "projectionId": "builtin-product-if-action-delete"
+              },
+              "inputs": {
+                "interface": {
+                  "state": "editingAction"
+                }
+              }
+            },
+            "actionCreateForm": {
+              "target": {
+                "projectionId": "builtin-product-if-action-create"
               }
             },
             "implementations": {
@@ -59131,6 +59291,256 @@
     },
     {
       "kind": "PROJECTION",
+      "id": "builtin-product-if-action-create",
+      "name": "新建接口动作",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "createForm": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "actionCreateForm",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceActions.save"
+            }
+          }
+        },
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/interfaceName": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "name": "新建接口动作",
+        "description": "为当前接口新增动作契约。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-action-delete",
+      "name": "删除接口动作",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:OperationButton",
+        "inputs": {
+          "interface": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "delete": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceActions.delete"
+            },
+            "target": {
+              "input": "interface"
+            }
+          }
+        },
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.delete"
+        },
+        "name": "删除接口动作",
+        "description": "删除当前接口动作契约。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-action-row-form",
+      "name": "编辑接口动作",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "form": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "actionForm",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceActions.save"
+            },
+            "target": {
+              "input": "target"
+            }
+          }
+        },
+        "config": {
+          "actions": "footer"
+        },
+        "name": "编辑接口动作",
+        "description": "编辑动作显示名、必需性、参数与说明。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-actions",
+      "name": "接口动作",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {
+          "className": {
+            "kind": "json"
+          },
+          "expandedKeys": {
+            "kind": "list",
+            "items": {
+              "kind": "scalar",
+              "type": "string"
+            }
+          }
+        },
+        "outputs": {
+          "expandedKeys": {
+            "kind": "list",
+            "items": {
+              "kind": "scalar",
+              "type": "string"
+            }
+          }
+        },
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "actions",
+            "params": {}
+          }
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "if.noActions",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "if.colAction",
+              "minWidth": 160
+            },
+            {
+              "key": "required",
+              "labelKey": "if.colRequired",
+              "width": 90,
+              "valueMap": {
+                "true": {
+                  "labelKey": "if.yes"
+                },
+                "false": {
+                  "labelKey": "if.dash"
+                }
+              }
+            },
+            {
+              "key": "description",
+              "labelKey": "if.colDescription",
+              "emptyKey": "if.dash",
+              "minWidth": 150,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "name": "接口动作",
+        "description": "当前接口的动作契约，入参从 objectKey 开始。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
       "id": "builtin-product-if-attribute-create",
       "name": "新建接口属性",
       "references": [
@@ -59457,6 +59867,13 @@
             {
               "key": "relationshipCount",
               "labelKey": "if.colRelationships",
+              "width": 92,
+              "align": "right",
+              "minContainerWidth": 901
+            },
+            {
+              "key": "actionCount",
+              "labelKey": "if.colActions",
               "width": 92,
               "align": "right",
               "minContainerWidth": 901
@@ -59944,6 +60361,13 @@
               "width": 100,
               "align": "right",
               "minContainerWidth": 901
+            },
+            {
+              "key": "actionMappingCount",
+              "labelKey": "if.colActionMappings",
+              "width": 100,
+              "align": "right",
+              "minContainerWidth": 901
             }
           ]
         },
@@ -60232,7 +60656,7 @@
         "config": {
           "variant": "compact",
           "surface": "bare",
-          "columns": 3,
+          "columns": 4,
           "items": [
             {
               "field": "attributeCount",
@@ -60241,6 +60665,10 @@
             {
               "field": "relationshipCount",
               "labelKey": "if.relationshipCount"
+            },
+            {
+              "field": "actionCount",
+              "labelKey": "if.actionCount"
             },
             {
               "field": "implementationCount",

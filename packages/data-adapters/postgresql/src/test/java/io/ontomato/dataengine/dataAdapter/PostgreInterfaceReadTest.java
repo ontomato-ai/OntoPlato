@@ -305,4 +305,93 @@ class PostgreInterfaceReadTest {
     assertTrue(sql.contains("from \"plant\""));
     assertTrue(sql.contains("\"alert_id\""));
   }
+
+  @Test
+  void resolvesInterfaceToInterfaceRelationshipFromTheDeclaringEndpoint() {
+    JSONObject ontology = JSON.parseObject("""
+        {
+          "classDef": [
+            {"className": "airport", "attrs": [
+              {"name": "id", "type": "varchar", "primaryKey": true},
+              {"name": "airport_name", "type": "varchar"},
+              {"name": "alert_ref", "type": "varchar"}
+            ]},
+            {"className": "plant", "attrs": [
+              {"name": "id", "type": "varchar", "primaryKey": true},
+              {"name": "plant_name", "type": "varchar"},
+              {"name": "alert_ref", "type": "varchar"}
+            ]},
+            {"className": "high_alert", "attrs": [
+              {"name": "id", "type": "varchar", "primaryKey": true},
+              {"name": "label", "type": "varchar"}
+            ]},
+            {"className": "low_alert", "attrs": [
+              {"name": "id", "type": "varchar", "primaryKey": true},
+              {"name": "label", "type": "varchar"}
+            ]}
+          ],
+          "relationship_rule": {
+            "airport_alert": {"fromclass":"airport","toclass":"high_alert","type":"fk","fromField":"alert_ref","toField":"id"},
+            "plant_alert": {"fromclass":"plant","toclass":"low_alert","type":"fk","fromField":"alert_ref","toField":"id"}
+          },
+          "interfaceDefs": [
+            {
+              "name": "Facility",
+              "attrs": [{"name":"name","type":"varchar"}],
+              "relationships": [{
+                "name":"has_alert",
+                "target":{"kind":"interface","name":"Alert"},
+                "cardinality":"many"
+              }]
+            },
+            {
+              "name": "Alert",
+              "attrs": [{"name":"label","type":"varchar"}]
+            }
+          ],
+          "interfaceImplementations": [
+            {
+              "interface":"Facility","className":"airport",
+              "attributes":{"name":"airport_name"},
+              "relationships":{"has_alert":{"relation":"airport_alert","targetClass":"high_alert"}}
+            },
+            {
+              "interface":"Facility","className":"plant",
+              "attributes":{"name":"plant_name"},
+              "relationships":{"has_alert":{"relation":"plant_alert","targetClass":"low_alert"}}
+            },
+            {"interface":"Alert","className":"high_alert","attributes":{"label":"label"}},
+            {"interface":"Alert","className":"low_alert","attributes":{"label":"label"}}
+          ]
+        }
+        """);
+    JSONObject dsl = JSON.parseObject("""
+        {
+          "answer":{"steps":[{
+            "graph":{"patterns":[{
+              "objects":[
+                {"idx":0,"variable":"alert","class":"Alert"},
+                {"idx":1,"variable":"facility","class":"Facility"}
+              ],
+              "relationship":[{
+                "from":0,"to":1,"type":["has_alert"],"min_hops":1,"max_hops":1
+              }]
+            }]},
+            "output":{"fields":[
+              {"variable":"alert","field":"label","as":"alert_label"},
+              {"variable":"facility","field":"name","as":"facility_name"}
+            ]}
+          }]}
+        }
+        """);
+    PostgreAdapter adapter = new PostgreAdapter(new DataAdapterConnection(), ontology);
+
+    String sql = ReflectionTestUtils.invokeMethod(
+        adapter, "toSql", dsl, ontology, new DslRowLimit.Tracker());
+
+    assertTrue(sql.contains("'high_alert' as \"__from_class\""), sql);
+    assertTrue(sql.contains("'airport' as \"__to_class\""), sql);
+    assertTrue(sql.contains("'low_alert' as \"__from_class\""), sql);
+    assertTrue(sql.contains("'plant' as \"__to_class\""), sql);
+  }
 }

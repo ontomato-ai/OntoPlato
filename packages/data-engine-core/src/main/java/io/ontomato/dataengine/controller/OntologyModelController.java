@@ -36,6 +36,9 @@ import io.ontomato.dataengine.service.OntologyInterfaceService;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeCreate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeUpdate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeView;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionCreate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionUpdate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionView;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceCreate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceImplementationInput;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceImplementationView;
@@ -130,6 +133,9 @@ public class OntologyModelController {
 	}
 
 	public record InterfaceRelationshipDeleteRequest(String interfaceName, String name) {
+	}
+
+	public record InterfaceActionDeleteRequest(String interfaceName, String name) {
 	}
 
 	public record InterfaceImplementationDeleteRequest(String interfaceName, String className) {
@@ -246,6 +252,7 @@ public class OntologyModelController {
 							"desc", Objects.toString(definition.get("desc"), ""),
 							"attrs", definition.getOrDefault("attrs", List.of()),
 							"relationships", definition.getOrDefault("relationships", List.of()),
+							"actionDefs", definition.getOrDefault("actionDefs", List.of()),
 							"implementations", OntologyInterfaceRegistry.implementations(rule, name)
 									.stream()
 									.map(implementation -> implementation.get("className"))
@@ -340,6 +347,40 @@ public class OntologyModelController {
 		return ResponseEntity.ok(Map.of());
 	}
 
+	@ManagementEndpoint(Operations.READ)
+	@GetMapping("/interface-actions")
+	public List<InterfaceActionView> interfaceActions(@RequestParam String interfaceName,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.interfaceActions(interfaceName, SystemUtils.getCurUser().getDomainId(), lang);
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-action/create")
+	public ResponseEntity<InterfaceActionView> createInterfaceAction(
+			@RequestBody InterfaceActionCreate body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return ResponseEntity.status(201).body(
+				interfaceService.createInterfaceAction(body, SystemUtils.getCurUser(), lang));
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-action/update")
+	public InterfaceActionView updateInterfaceAction(
+			@RequestBody InterfaceActionUpdate body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.updateInterfaceAction(body, SystemUtils.getCurUser(), lang);
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-action/delete")
+	public ResponseEntity<Map<String, Object>> deleteInterfaceAction(
+			@RequestBody InterfaceActionDeleteRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		interfaceService.deleteInterfaceAction(body.interfaceName(), body.name(),
+				SystemUtils.getCurUser(), lang);
+		return ResponseEntity.ok(Map.of());
+	}
+
 	@ManagementEndpoint(Operations.CHANGE)
 	@PostMapping("/interface-implementation/save")
 	public InterfaceImplementationView saveInterfaceImplementation(
@@ -386,6 +427,13 @@ public class OntologyModelController {
 	public FormDescription interfaceRelationshipForm(@RequestBody FormRequest body,
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
 		return interfaceService.interfaceRelationshipForm(body, SystemUtils.getCurUser().getDomainId(), lang);
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@PostMapping("/interface-action/form")
+	public FormDescription interfaceActionForm(@RequestBody FormRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.interfaceActionForm(body, SystemUtils.getCurUser().getDomainId(), lang);
 	}
 
 	@ManagementEndpoint(Operations.READ)

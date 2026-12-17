@@ -59,14 +59,13 @@ public class DslServiceImpl implements DslService {
     	dsls.add(dsl);
 		Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
 		var definitions = OntologyInterfaceRegistry.readTypes(jsonRule);
-		Map<String, Object> executionRule = QueryPermissions.visibleRule(
-				jsonRule, permission, List.of(), ExecutionTarget.ClassScopeMode.CALLER);
-		var executionDefinitions = OntologyInterfaceRegistry.readTypes(executionRule);
 		QueryPermissions.restrictRelations(dsl, jsonRule, permission);
 		QueryPermissions.resolveTextConditions(dsl, definitions, permission);
 		var analysis = QuerySourceAnalysis.fromDsl(
-				dsl, executionDefinitions, QuerySourceAnalysis.relationships(executionRule));
+				dsl, definitions, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, definitions);
+		Map<String, Object> executionRule = QueryPermissions.visibleRule(
+				jsonRule, permission, List.of(), ExecutionTarget.ClassScopeMode.CALLER);
 		DslExecutionResult[] results = HttpRequestUtil.executeDsl(
 				dataRagConfig,
 				dataAdapterRegistry.create(businessConfig, executionRule),
@@ -102,14 +101,13 @@ public class DslServiceImpl implements DslService {
 		Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
 		@SuppressWarnings("unchecked")
 		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
-		Map<String, Object> executionRule = QueryPermissions.visibleRule(
-				jsonRule, permission, List.of(), ExecutionTarget.ClassScopeMode.CALLER);
-		List<Map<String, Object>> executionDefinitions = OntologyInterfaceRegistry.readTypes(executionRule);
 		QueryPermissions.restrictRelations(normalized, jsonRule, permission);
 		QueryPermissions.resolveTextConditions(normalized, classDefs, permission);
 		var analysis = QuerySourceAnalysis.fromDsl(
-				normalized, executionDefinitions, QuerySourceAnalysis.relationships(executionRule));
+				normalized, classDefs, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, classDefs);
+		Map<String, Object> executionRule = QueryPermissions.visibleRule(
+				jsonRule, permission, List.of(), ExecutionTarget.ClassScopeMode.CALLER);
 		BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
 		JSONArray dsls = new JSONArray();
 		dsls.add(normalized);
@@ -156,14 +154,13 @@ public class DslServiceImpl implements DslService {
 		JSONArray dsls = new JSONArray();
     	dsls.add(dsl);
 		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
-		Map<String, Object> executionRule = QueryPermissions.visibleRule(
-				jsonRule, permission, List.of(), ExecutionTarget.ClassScopeMode.CALLER);
-		List<Map<String, Object>> executionDefinitions = OntologyInterfaceRegistry.readTypes(executionRule);
 		QueryPermissions.restrictRelations(dsl, jsonRule, permission);
 		QueryPermissions.resolveTextConditions(dsl, classDefs, permission);
 		var analysis = QuerySourceAnalysis.fromDsl(
-				dsl, executionDefinitions, QuerySourceAnalysis.relationships(executionRule));
+				dsl, classDefs, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, classDefs);
+		Map<String, Object> executionRule = QueryPermissions.visibleRule(
+				jsonRule, permission, List.of(), ExecutionTarget.ClassScopeMode.CALLER);
         if (targetPredicate != null) dsl.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
                 .getJSONObject("graph").getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0)
                 .put("conditions", JSONObject.of("properties", targetPredicate));

@@ -27,12 +27,12 @@ public final class ActionCodeExplanationValidator {
 
 	private static final Set<String> KINDS = Set.of("QUERY", "CREATE_OBJECT", "UPDATE_OBJECT", "DELETE_OBJECT",
 			"CREATE_EDGE", "DELETE_EDGE", "APPEND_VECTOR", "UPDATE_VECTOR", "DELETE_VECTOR",
-			"COMPUTE", "EXTERNAL_CALL", "BRANCH", "LOOP", "TRY_CATCH", "ERROR_HANDLING",
+			"CALL_INTERFACE", "COMPUTE", "EXTERNAL_CALL", "BRANCH", "LOOP", "TRY_CATCH", "ERROR_HANDLING",
 			"CUSTOM");
 
 	private static final List<String> TEXT_DETAILS = List.of("file", "narrative", "class", "relation", "sourceClass",
 			"sourceObjectIdFrom", "targetClass", "targetObjectIdFrom", "attrName", "objectIdFrom", "fileIdFrom",
-			"textFrom");
+			"textFrom", "interfaceKey", "actionKey", "className");
 
 	private ActionCodeExplanationValidator() {
 	}

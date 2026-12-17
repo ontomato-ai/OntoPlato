@@ -3,6 +3,7 @@ package io.ontomato.dataengine.service;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.bean.function.Parameter;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -28,11 +29,14 @@ public final class OntologyInterfaceRegistry {
   public static final String INTERFACE_DEFS = "interfaceDefs";
   public static final String INTERFACE_IMPLEMENTATIONS = "interfaceImplementations";
   public static final String INTERFACE_LIST = "interfaceList";
+  public static final String ACTION_DEFS = "actionDefs";
+  public static final String ACTION_MAPPINGS = "actions";
   /** Internal DSL annotation carrying one row predicate per concrete Interface implementation. */
   public static final String INTERFACE_ROW_PERMISSIONS = "__ontomato_interface_rows";
   /** Per-implementation projection metadata used by adapters to mask detail values independently. */
   public static final String INTERFACE_DETAIL_ATTRIBUTES = "__ontomato_detail_attributes";
   public static final String INTERFACE_DETAIL_PREFIX = "__ontomato_visible_";
+  public record ActionReference(String interfaceName, String actionName, String className) {}
 
   private OntologyInterfaceRegistry() {
   }
@@ -128,6 +132,7 @@ public final class OntologyInterfaceRegistry {
     canonical.put("name", definition.get("name"));
     canonical.put("attrs", canonicalAttributes(definition.get("attrs")));
     canonical.put("relationships", canonicalRelationships(definition.get("relationships")));
+    canonical.put("actions", canonicalActions(definition.get(ACTION_DEFS)));
     return hash(canonical);
   }
 
@@ -184,6 +189,7 @@ public final class OntologyInterfaceRegistry {
     for (Map<String, Object> definition : interfaces.values()) {
       String name = text(definition.get("name"));
       validateRelationships(definition, name, classes, interfaces);
+      validateActionDefs(definition, name);
       definition.put("contractHash", contractHash(definition));
     }
 
@@ -208,8 +214,60 @@ public final class OntologyInterfaceRegistry {
       }
       validateAttributeMappings(definition, classDef, implementation);
       validateRelationshipMappings(rule, definition, implementation, interfaces, classes);
+      validateActionMappings(definition, implementation);
       implementation.put("contractHash", contractHash(definition));
     }
+  }
+
+  @SuppressWarnings("unchecked")
+  public static List<Map<String, Object>> actionDefs(Map<String, Object> definition) {
+    if (definition == null || !(definition.get(ACTION_DEFS) instanceof List<?> values)) return List.of();
+    return values.stream().filter(Map.class::isInstance).map(value -> castMap((Map<?, ?>) value)).toList();
+  }
+
+  public static Map<String, Object> actionDef(Map<String, Object> definition, String actionName) {
+    if (actionName == null) return null;
+    for (Map<String, Object> action : actionDefs(definition)) {
+      if (actionName.equals(text(action.get("name")))) return action;
+    }
+    return null;
+  }
+
+  @SuppressWarnings("unchecked")
+  public static List<Map<String, Object>> actionParameters(Map<String, Object> actionDef) {
+    if (actionDef == null || !(actionDef.get("parameters") instanceof List<?> values)) return List.of();
+    return values.stream().filter(Map.class::isInstance).map(value -> castMap((Map<?, ?>) value)).toList();
+  }
+
+  public static String actionMapping(Map<String, Object> implementation, String actionName) {
+    if (implementation == null || actionName == null
+        || !(implementation.get(ACTION_MAPPINGS) instanceof Map<?, ?> mappings)) return null;
+    Object raw = mappings.get(actionName);
+    if (raw instanceof Map<?, ?> mapping) raw = mapping.get("actionId");
+    return text(raw);
+  }
+
+  /** Every Interface action mapping that still points at the given concrete Action ID. */
+  public static List<ActionReference> actionReferences(Map<String, Object> rule, String actionId) {
+    if (rule == null || actionId == null || !(rule.get(INTERFACE_IMPLEMENTATIONS) instanceof List<?> values)) {
+      return List.of();
+    }
+    List<ActionReference> references = new ArrayList<>();
+    for (Object value : values) {
+      if (!(value instanceof Map<?, ?> raw)) continue;
+      Map<String, Object> implementation = castMap(raw);
+      String interfaceName = text(implementation.get("interface"));
+      String className = text(implementation.get("className"));
+      if (interfaceName == null || className == null
+          || !(implementation.get(ACTION_MAPPINGS) instanceof Map<?, ?> mappings)) continue;
+      for (Object key : mappings.keySet()) {
+        String actionName = text(key);
+        if (actionName != null && actionId.equals(actionMapping(implementation, actionName))) {
+          references.add(new ActionReference(interfaceName, actionName, className));
+        }
+      }
+    }
+    return references;
   }
 
   private static void validateAttributes(Map<String, Object> definition, String interfaceName) {
@@ -263,6 +321,51 @@ public final class OntologyInterfaceRegistry {
         throw new IllegalArgumentException("Interface relationship target is not defined: " + interfaceName + "." + name + " -> " + targetName);
       }
     }
+  }
+
+  private static void validateActionDefs(Map<String, Object> definition, String interfaceName) {
+    if (!(definition.get(ACTION_DEFS) instanceof List<?> actions)) return;
+    Set<String> names = new HashSet<>();
+    for (Object value : actions) {
+      if (!(value instanceof Map<?, ?> raw)) {
+        throw new IllegalArgumentException("Invalid Interface action definition: " + interfaceName);
+      }
+      Map<String, Object> action = castMap(raw);
+      String name = text(action.get("name"));
+      if (name == null || !names.add(name)) {
+        throw new IllegalArgumentException("Interface action name is missing or duplicated: " + interfaceName + "." + name);
+      }
+      if (!(action.get("parameters") instanceof List<?> parameters) || parameters.isEmpty()) {
+        throw new IllegalArgumentException("Interface action requires parameters beginning with objectKey: "
+            + interfaceName + "." + name);
+      }
+      Set<String> parameterNames = new HashSet<>();
+      for (int i = 0; i < parameters.size(); i++) {
+        if (!(parameters.get(i) instanceof Map<?, ?> parameterRaw)) {
+          throw new IllegalArgumentException("Invalid Interface action parameter: " + interfaceName + "." + name);
+        }
+        Map<String, Object> parameter = castMap(parameterRaw);
+        String parameterName = text(parameter.get("name"));
+        String parameterType = text(parameter.get("type"));
+        if (parameterName == null || !parameterNames.add(parameterName)) {
+          throw new IllegalArgumentException("Interface action parameter name is missing or duplicated: "
+              + interfaceName + "." + name + "." + parameterName);
+        }
+        if (i == 0 && (!"objectKey".equals(parameterName) || !Parameter.TYPE_STRING.equals(parameterType))) {
+          throw new IllegalArgumentException("Interface action first parameter must be objectKey of type "
+              + Parameter.TYPE_STRING + ": " + interfaceName + "." + name);
+        }
+        if (!interfaceActionParameterType(parameterType)) {
+          throw new IllegalArgumentException("Unsupported Interface action parameter type: "
+              + interfaceName + "." + name + "." + parameterName + " = " + parameterType);
+        }
+      }
+    }
+  }
+
+  private static boolean interfaceActionParameterType(String type) {
+    if (type == null || Parameter.TYPE_FILE.equals(type)) return false;
+    return Parameter.TYPES.contains(type);
   }
 
   @SuppressWarnings("unchecked")
@@ -368,6 +471,33 @@ public final class OntologyInterfaceRegistry {
     }
   }
 
+  private static void validateActionMappings(
+      Map<String, Object> definition, Map<String, Object> implementation) {
+    Map<String, Map<String, Object>> actions = new LinkedHashMap<>();
+    for (Map<String, Object> action : actionDefs(definition)) {
+      actions.put(text(action.get("name")), action);
+    }
+    Map<?, ?> mappings = implementation.get(ACTION_MAPPINGS) instanceof Map<?, ?> raw ? raw : Map.of();
+    for (Object key : mappings.keySet()) {
+      String actionName = text(key);
+      if (!actions.containsKey(actionName)) {
+        throw new IllegalArgumentException("Unknown Interface action mapping: "
+            + definition.get("name") + "." + actionName);
+      }
+      if (actionMapping(implementation, actionName) == null) {
+        throw new IllegalArgumentException("Interface action mapping requires an actionId: "
+            + definition.get("name") + "." + actionName);
+      }
+    }
+    for (Map.Entry<String, Map<String, Object>> entry : actions.entrySet()) {
+      if (Boolean.TRUE.equals(entry.getValue().get("required"))
+          && actionMapping(implementation, entry.getKey()) == null) {
+        throw new IllegalArgumentException("Required Interface action is not mapped: "
+            + definition.get("name") + "." + entry.getKey() + " <- " + implementation.get("className"));
+      }
+    }
+  }
+
   private static Map<String, Map<String, Object>> classesByName(Map<String, Object> rule) {
     Map<String, Map<String, Object>> result = new LinkedHashMap<>();
     if (!(rule.get("classDef") instanceof List<?> values)) return result;
@@ -427,6 +557,32 @@ public final class OntologyInterfaceRegistry {
       item.put("target", relationship.get("target"));
       item.put("cardinality", relationship.get("cardinality"));
       item.put("required", Boolean.TRUE.equals(relationship.get("required")));
+      result.add(item);
+    }
+    return result;
+  }
+
+  private static List<Object> canonicalActions(Object raw) {
+    List<Object> result = new ArrayList<>();
+    if (!(raw instanceof List<?> actions)) return result;
+    for (Object value : actions) {
+      if (!(value instanceof Map<?, ?> map)) continue;
+      Map<String, Object> action = castMap(map);
+      JSONObject item = new JSONObject();
+      item.put("name", action.get("name"));
+      item.put("required", Boolean.TRUE.equals(action.get("required")));
+      List<Object> parameters = new ArrayList<>();
+      if (action.get("parameters") instanceof List<?> declared) {
+        for (Object parameterValue : declared) {
+          if (!(parameterValue instanceof Map<?, ?> parameterRaw)) continue;
+          Map<String, Object> parameter = castMap(parameterRaw);
+          JSONObject parameterCanonical = new JSONObject();
+          parameterCanonical.put("name", parameter.get("name"));
+          parameterCanonical.put("type", parameter.get("type"));
+          parameters.add(parameterCanonical);
+        }
+      }
+      item.put("parameters", parameters);
       result.add(item);
     }
     return result;

@@ -13,6 +13,9 @@ import static org.mockito.Mockito.when;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BusinessConfig;
+import io.ontomato.dataengine.bean.action.Action;
+import io.ontomato.dataengine.bean.function.Function;
+import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.dao.JSONRuleDao;
@@ -23,8 +26,13 @@ import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import io.ontomato.dataengine.service.BusinessConfigService;
+import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
+import io.ontomato.dataengine.service.OntologyModelException;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionCreate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionParameter;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionUpdate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeCreate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceCreate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceImplementationInput;
@@ -69,6 +77,7 @@ class OntologyInterfaceServiceImplTest {
     private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
     private final AuditLogDao auditLogDao = mock(AuditLogDao.class);
     private final User user = mock(User.class);
+    private final ActionService actionService = mock(ActionService.class);
     private final AdminServiceImpl admin = new AdminServiceImpl();
     private final OntologyInterfaceServiceImpl interfaces = new OntologyInterfaceServiceImpl();
     private final OntologyModelServiceImpl model = new OntologyModelServiceImpl();
@@ -110,6 +119,7 @@ class OntologyInterfaceServiceImplTest {
         ReflectionTestUtils.setField(interfaces, "adminService", admin);
         ReflectionTestUtils.setField(interfaces, "langService", langService);
         ReflectionTestUtils.setField(interfaces, "productReferences", products);
+        ReflectionTestUtils.setField(interfaces, "actionService", actionService);
         ReflectionTestUtils.setField(model, "adminService", admin);
         ReflectionTestUtils.setField(model, "dataAdapterRegistry", registry);
         ReflectionTestUtils.setField(model, "businessConfigService", configService);
@@ -231,5 +241,98 @@ class OntologyInterfaceServiceImplTest {
             assertTrue(option.has("disabled"));
             assertTrue(option.has("disabledReason"));
         }
+    }
+
+    @Test
+    void actionContractMustStartWithObjectKeyAndMapsToCompatibleConcreteAction() {
+        interfaces.createInterface(new InterfaceCreate(
+                "Facility", "Facility", "", "name", "Name", "varchar", true), user, "en");
+        assertThrows(OntologyModelException.class, () -> interfaces.createInterfaceAction(
+                new InterfaceActionCreate("Facility", "ensureSite", "", true,
+                        List.of(new InterfaceActionParameter("siteId", "TYPE_STRING", ""),
+                                new InterfaceActionParameter("objectKey", "TYPE_STRING", "")), ""),
+                user, "en"));
+
+        interfaces.createInterfaceAction(new InterfaceActionCreate(
+                "Facility", "ensureSite", "Ensure site", true,
+                List.of(new InterfaceActionParameter("objectKey", "TYPE_STRING", "Object key, nullable"),
+                        new InterfaceActionParameter("siteId", "TYPE_STRING", "Target site")), ""),
+                user, "en");
+        Action action = concreteAction("act-site", Parameter.TYPE_STRING, Parameter.TYPE_STRING);
+        when(actionService.queryById("act-site")).thenReturn(action);
+
+        var implementation = interfaces.createInterfaceImplementation(new InterfaceImplementationInput(
+                "Facility", "Device", Map.of("name", "name"), Map.of(),
+                Map.of("ensureSite", "act-site")), user, "en");
+
+        assertEquals(1, implementation.actionMappingCount());
+        assertEquals("act-site", OntologyInterfaceRegistry.actionMapping(
+                OntologyInterfaceRegistry.implementation(stored, "Facility", "Device"), "ensureSite"));
+        assertEquals(1, interfaces.interfaceActions("Facility", "d1", "en").size());
+        assertEquals(1, interfaces.interfaceView("Facility", "d1", "en").actionCount());
+    }
+
+    @Test
+    void implementationRejectsActionWithDifferentParameterShape() {
+        interfaces.createInterface(new InterfaceCreate(
+                "Facility", "Facility", "", "name", "Name", "varchar", true), user, "en");
+        interfaces.createInterfaceAction(new InterfaceActionCreate(
+                "Facility", "ensureSite", "Ensure site", true,
+                List.of(new InterfaceActionParameter("objectKey", "TYPE_STRING", ""),
+                        new InterfaceActionParameter("siteId", "TYPE_STRING", "")), ""),
+                user, "en");
+        when(actionService.queryById("act-number")).thenReturn(
+                concreteAction("act-number", Parameter.TYPE_STRING, Parameter.TYPE_NUMBER));
+
+        var error = assertThrows(OntologyModelException.class,
+                () -> interfaces.createInterfaceImplementation(new InterfaceImplementationInput(
+                        "Facility", "Device", Map.of("name", "name"), Map.of(),
+                        Map.of("ensureSite", "act-number")), user, "en"));
+
+        assertTrue(error.getMessage().contains("Admin.interface.actionParametersMismatch"));
+        assertEquals(null, OntologyInterfaceRegistry.implementation(stored, "Facility", "Device"));
+    }
+
+    @Test
+    void actionUpdateRejectsIncompatibleMappedActionAndRequiredMappingMustExist() {
+        interfaces.createInterface(new InterfaceCreate(
+                "Facility", "Facility", "", "name", "Name", "varchar", true), user, "en");
+        interfaces.createInterfaceAction(new InterfaceActionCreate(
+                "Facility", "ensureSite", "Ensure site", false,
+                List.of(new InterfaceActionParameter("objectKey", "TYPE_STRING", ""),
+                        new InterfaceActionParameter("siteId", "TYPE_STRING", "")), ""),
+                user, "en");
+        interfaces.createInterfaceImplementation(new InterfaceImplementationInput(
+                "Facility", "Device", Map.of("name", "name"), Map.of()), user, "en");
+
+        assertThrows(OntologyModelException.class, () -> interfaces.updateInterfaceAction(
+                new InterfaceActionUpdate("Facility", "ensureSite", "Ensure site", true,
+                        List.of(new InterfaceActionParameter("objectKey", "TYPE_STRING", ""),
+                                new InterfaceActionParameter("siteId", "TYPE_STRING", "")), ""),
+                user, "en"));
+        assertThrows(OntologyModelException.class, () -> interfaces.createInterfaceAction(
+                new InterfaceActionCreate("Facility", "other", "", true,
+                        List.of(new InterfaceActionParameter("objectKey", "TYPE_STRING", "")), ""),
+                user, "en"));
+    }
+
+    private static Action concreteAction(String id, String objectKeyType, String secondType) {
+        Action action = new Action();
+        action.setId(id);
+        action.setName(id);
+        action.setDomainId("d1");
+        action.setStatus(Action.STATUS_PUBLISHED);
+        action.setApprovalMode(Action.APPROVAL_AUTO);
+        Function function = new Function();
+        function.setOperation(Function.OPERATION_WRITE);
+        Parameter key = new Parameter();
+        key.setName("objectKey");
+        key.setType(objectKeyType);
+        Parameter second = new Parameter();
+        second.setName("siteId");
+        second.setType(secondType);
+        function.setParameters(List.of(key, second));
+        action.setFunction(function);
+        return action;
     }
 }

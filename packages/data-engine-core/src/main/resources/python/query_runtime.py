@@ -14,10 +14,12 @@ parameters = json.loads(Path("parameters.json").read_text(encoding="utf-8")) if 
 identity = json.loads(Path("identity.json").read_text(encoding="utf-8")) if Path("identity.json").exists() else {}
 
 
-def _call(path, body):
+def _call(path, body, forward_caller=False):
     headers = {"Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en")}
     if _token:
         headers["tk"] = _token
+    if forward_caller and os.environ.get("ONTOMATO_CALLER_TK"):
+        headers["X-Ontomato-Caller-Token"] = os.environ["ONTOMATO_CALLER_TK"]
     for _name, _header in (("ONTOMATO_SESSION_ID", "X-Ontomato-Session-Id"), ("ONTOMATO_RUN_ID", "X-Ontomato-Run-Id"), ("ONTOMATO_CORRELATION_ID", "X-Correlation-Id")):
         if os.environ.get(_name):
             headers[_header] = os.environ[_name]
@@ -402,9 +404,57 @@ def _query_rows(result):
 
 def write_operation(operation, **arguments):
     """Low-level writeFunctionOperation dispatcher; prefer the named helpers."""
-    if operation not in ("insert", "update", "delete", "createEdge", "deleteEdge", "appendVector", "updateVector", "deleteVector"):
+    if operation not in ("insert", "update", "delete", "createEdge", "deleteEdge", "appendVector", "updateVector", "deleteVector", "callInterface"):
         raise ValueError("Unsupported write operation")
-    return _call("/writeFunctionOperation/" + operation, arguments)
+    return _call("/writeFunctionOperation/" + operation, arguments, forward_caller=operation == "callInterface")
+
+
+def callInterface(interface_key, action_key, class_name, object_key=None, arguments=None):
+    """Invoke one concrete Action through an Interface action contract.
+
+    The platform resolves interface_key + action_key + class_name to the Action
+    mapped by the concrete class and runs it with the same caller, domain and
+    sandbox/trial target. The nested Action keeps its own permissions,
+    preconditions, publication state and frozen write scope.
+
+    Args:
+        interface_key: Interface name from the ontology model.
+        action_key: actionDef name declared by the Interface.
+        class_name: concrete implementation class name; required.
+        object_key: concrete object key, or None when creating a new object.
+            Acceptance of None is decided by the mapped Action's Python logic.
+        arguments: dict of the remaining named parameters declared by the
+            Interface action. It must match the mapped Action's parameter names
+            and types exactly; missing parameters may be supplied as None.
+
+    Returns:
+        dict: The mapped Action execution data. It contains "result" (the
+        original JSON string), "affects" and "spendTime"; when "result" carries
+        an "answer", that value is also exposed as "answer" for convenience.
+    """
+    if arguments is None:
+        arguments = {}
+    if not isinstance(arguments, dict):
+        raise ValueError("arguments must be a dict")
+    if "objectKey" in arguments:
+        raise ValueError("objectKey must be passed as object_key, not inside arguments")
+    response = write_operation(
+        "callInterface",
+        interfaceKey=interface_key,
+        actionKey=action_key,
+        className=class_name,
+        objectKey=object_key,
+        arguments=arguments,
+    )
+    data = response.get("data")
+    if isinstance(data, dict) and isinstance(data.get("result"), str):
+        try:
+            parsed = json.loads(data["result"])
+            if isinstance(parsed, dict) and "answer" in parsed:
+                data["answer"] = parsed["answer"]
+        except ValueError:
+            pass
+    return data
 
 
 def insert(className, objs):

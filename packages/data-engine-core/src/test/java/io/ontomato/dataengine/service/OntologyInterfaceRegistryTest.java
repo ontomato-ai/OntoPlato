@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class OntologyInterfaceRegistryTest {
@@ -103,5 +104,46 @@ class OntologyInterfaceRegistryTest {
     JSONObject changed = JSON.parseObject(definition.toJSONString());
     changed.getJSONArray("attrs").getJSONObject(0).put("type", "text");
     assertTrue(!shape.equals(OntologyInterfaceRegistry.contractHash(changed)));
+  }
+
+  @Test
+  void actionContractsRequireObjectKeyAndAreIncludedInTheContractHash() {
+    JSONObject rule = JSON.parseObject("""
+        {
+          "classDef": [
+            {"className": "airport", "attrs": [{"name": "id", "type": "varchar", "primaryKey": true}]}
+          ],
+          "relationship_rule": {},
+          "interfaceDefs": [
+            {
+              "name": "Facility",
+              "attrs": [{"name": "id", "type": "varchar"}],
+              "actionDefs": [
+                {"name": "ensure", "required": true,
+                 "parameters": [{"name": "objectKey", "type": "TYPE_STRING"},
+                                {"name": "siteId", "type": "TYPE_STRING"}]}
+              ]
+            }
+          ],
+          "interfaceImplementations": [
+            {"interface": "Facility", "className": "airport", "attributes": {"id": "id"},
+             "actions": {"ensure": "action-1"}}
+          ]
+        }
+        """);
+
+    OntologyInterfaceRegistry.validate(rule);
+    assertEquals(List.of(new OntologyInterfaceRegistry.ActionReference("Facility", "ensure", "airport")),
+        OntologyInterfaceRegistry.actionReferences(rule, "action-1"));
+    String before = OntologyInterfaceRegistry.contractHash(
+        OntologyInterfaceRegistry.definition(rule, "Facility"));
+    rule.getJSONArray("interfaceDefs").getJSONObject(0).getJSONArray("actionDefs").getJSONObject(0)
+        .put("required", false);
+    assertTrue(!before.equals(OntologyInterfaceRegistry.contractHash(
+        OntologyInterfaceRegistry.definition(rule, "Facility"))));
+
+    rule.getJSONArray("interfaceDefs").getJSONObject(0).getJSONArray("actionDefs").getJSONObject(0)
+        .getJSONArray("parameters").getJSONObject(0).put("name", "id");
+    assertThrows(IllegalArgumentException.class, () -> OntologyInterfaceRegistry.validate(rule));
   }
 }

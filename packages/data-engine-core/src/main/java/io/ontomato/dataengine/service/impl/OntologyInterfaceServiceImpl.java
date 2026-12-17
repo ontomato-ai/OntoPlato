@@ -2,14 +2,19 @@ package io.ontomato.dataengine.service.impl;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.object;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.ontomato.dataengine.bean.action.Action;
+import io.ontomato.dataengine.bean.function.Function;
+import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.FormFields;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
@@ -39,12 +44,20 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
     private static final List<String> CARDINALITIES = List.of("one", "many");
     private static final String ATTRIBUTE_PREFIX = "attr__";
     private static final String RELATIONSHIP_PREFIX = "rel__";
+    private static final String ACTION_PREFIX = "act__";
+    private static final List<String> ACTION_PARAMETER_TYPES = Parameter.TYPES.stream()
+            .filter(type -> !Parameter.TYPE_FILE.equals(type))
+            .sorted()
+            .toList();
 
     @Autowired
     private AdminService adminService;
 
     @Autowired
     private LangService langService;
+
+    @Autowired
+    private ActionService actionService;
 
     @Autowired
     @Lazy
@@ -76,6 +89,13 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         var rule = rule(domainId);
         var definition = requireInterface(rule, interfaceName, lang);
         return relationships(definition).stream().map(relationship -> relationshipView(interfaceName, relationship)).toList();
+    }
+
+    @Override
+    public List<InterfaceActionView> interfaceActions(String interfaceName, String domainId, String lang) {
+        var rule = rule(domainId);
+        var definition = requireInterface(rule, interfaceName, lang);
+        return actionDefs(definition).stream().map(action -> actionView(interfaceName, action)).toList();
     }
 
     @Override
@@ -121,6 +141,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         attr.put("attrDesc", "");
         definition.put("attrs", new ArrayList<>(List.of(attr)));
         definition.put("relationships", new ArrayList<>());
+        definition.put("actionDefs", new ArrayList<>());
         interfaceDefinitions(rule).add(definition);
         write(user, rule);
         return interfaceView(rule, definition);
@@ -327,6 +348,78 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
     }
 
     @Override
+    public InterfaceActionView createInterfaceAction(InterfaceActionCreate raw, User user, String lang) {
+        var rule = rule(user);
+        var interfaceName = trim(raw.interfaceName());
+        var definition = requireInterface(rule, interfaceName, lang);
+        var name = trim(raw.name());
+        var showName = trim(raw.showName());
+        List<ObjectNode> errors = new ArrayList<>();
+        required(errors, "interfaceName", interfaceName, msg(lang, "Admin.interface.nameRequired"));
+        required(errors, "name", name, msg(lang, "Admin.interface.actionNameRequired"));
+        if (!name.isEmpty()) validateName(name, "name", errors, lang);
+        if (OntologyInterfaceRegistry.actionDef(definition, name) != null) {
+            errors.add(field("name", "already_exists", msg(lang, "Admin.interface.actionExists")));
+        }
+        var parameters = normalizeActionParameters(raw.parameters(), errors, lang);
+        if (Boolean.TRUE.equals(raw.required())) {
+            ensureActionRequiredMappings(rule, interfaceName, name, errors, lang);
+        }
+        fail(errors, lang);
+        var action = new LinkedHashMap<String, Object>();
+        action.put("name", name);
+        action.put("showName", showName.isEmpty() ? name : showName);
+        action.put("required", Boolean.TRUE.equals(raw.required()));
+        action.put("description", trim(raw.description()));
+        action.put("parameters", parameters);
+        actionDefs(definition).add(action);
+        write(user, rule);
+        return actionView(interfaceName, action);
+    }
+
+    @Override
+    public InterfaceActionView updateInterfaceAction(InterfaceActionUpdate raw, User user, String lang) {
+        var rule = rule(user);
+        var interfaceName = trim(raw.interfaceName());
+        var definition = requireInterface(rule, interfaceName, lang);
+        var action = requireAction(definition, trim(raw.name()), lang);
+        var showName = trim(raw.showName());
+        List<ObjectNode> errors = new ArrayList<>();
+        var parameters = normalizeActionParameters(raw.parameters(), errors, lang);
+        boolean wasRequired = Boolean.TRUE.equals(action.get("required"));
+        boolean isRequired = Boolean.TRUE.equals(raw.required());
+        if (isRequired && !wasRequired) {
+            ensureActionRequiredMappings(rule, interfaceName, trim(action.get("name")), errors, lang);
+        }
+        fail(errors, lang);
+        var candidate = new LinkedHashMap<>(action);
+        candidate.put("showName", showName.isEmpty() ? trim(action.get("name")) : showName);
+        candidate.put("required", Boolean.TRUE.equals(raw.required()));
+        candidate.put("description", trim(raw.description()));
+        candidate.put("parameters", parameters);
+        validateActionDefinitionChange(rule, definition, candidate, user.getDomainId(), lang);
+        action.clear();
+        action.putAll(candidate);
+        write(user, rule);
+        return actionView(interfaceName, action);
+    }
+
+    @Override
+    public void deleteInterfaceAction(String interfaceName, String name, User user, String lang) {
+        var rule = rule(user);
+        var owner = trim(interfaceName);
+        var actionName = trim(name);
+        var definition = requireInterface(rule, owner, lang);
+        var action = requireAction(definition, actionName, lang);
+        actionDefs(definition).remove(action);
+        for (var implementation : implementations(rule, owner)) {
+            var mappings = map(implementation.get(OntologyInterfaceRegistry.ACTION_MAPPINGS));
+            if (mappings != null) mappings.remove(actionName);
+        }
+        write(user, rule);
+    }
+
+    @Override
     public InterfaceImplementationView createInterfaceImplementation(
             InterfaceImplementationInput raw, User user, String lang) {
         var rule = rule(user);
@@ -343,7 +436,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         if (OntologyInterfaceRegistry.implementation(rule, interfaceName, className) != null) {
             errors.add(field("className", "already_exists", msg(lang, "Admin.interface.implementationExists")));
         }
-        validateMappings(rule, definition, className, classDef, raw, errors, lang);
+        validateMappings(rule, definition, className, classDef, raw, errors, lang, user.getDomainId());
         fail(errors, lang);
         var implementation = implementationMap(rule, raw, className);
         implementationDefinitions(rule).add(implementation);
@@ -364,10 +457,11 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
             errors.add(field("className", "not_found", msg(lang, "Admin.interface.implementationMissing")));
         }
         var classDef = findClass(rule, className);
-        validateMappings(rule, definition, className, classDef, raw, errors, lang);
+        validateMappings(rule, definition, className, classDef, raw, errors, lang, user.getDomainId());
         fail(errors, lang);
         implementation.put("attributes", new LinkedHashMap<>(nullSafe(raw.attributes())));
         implementation.put("relationships", relationshipMaps(rule, raw.relationships()));
+        implementation.put("actions", actionMaps(raw.actions()));
         write(user, rule);
         return implementationView(rule, interfaceName, implementation);
     }
@@ -559,6 +653,58 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
     }
 
     @Override
+    public FormDescription interfaceActionForm(FormRequest body, String domainId, String lang) {
+        var rule = rule(domainId);
+        boolean edit = "object".equals(body.target() == null ? null : body.target().kind());
+        var rawValues = body.values() == null ? Map.<String, Object>of() : body.values();
+        var values = new LinkedHashMap<String, Object>();
+        if (edit) {
+            var key = parseKey(body.target().primaryKey(), lang);
+            var action = requireAction(requireInterface(rule, key.getFirst(), lang), key.get(1), lang);
+            values.put("interfaceName", key.getFirst());
+            values.put("name", trim(action.get("name")));
+            values.put("showName", trim(action.get("showName")));
+            values.put("required", Boolean.TRUE.equals(action.get("required")));
+            values.put("description", trim(action.get("description")));
+            values.put("parameters", JSON.parseArray(JSON.toJSONString(
+                    OntologyInterfaceRegistry.actionParameters(action))));
+        } else {
+            values.put("interfaceName", formString(rawValues, "interfaceName"));
+            values.put("name", "");
+            values.put("showName", "");
+            values.put("required", false);
+            values.put("description", "");
+            values.put("parameters", JSONArray.of(defaultObjectKeyParameter()));
+        }
+        values.putAll(rawValues);
+
+        List<ObjectNode> fields = new ArrayList<>();
+        fields.add(field("/interfaceName", msg(lang, "Admin.interface.interface"), true,
+                PanelFormFields.text(false), PanelFormFields.schema("string"), true));
+        fields.add(field("/name", msg(lang, "Admin.interface.actionName"), true,
+                PanelFormFields.text(false, 80), PanelFormFields.stringSchema(80), edit));
+        fields.add(field("/showName", msg(lang, "Admin.form.showName"), false,
+                PanelFormFields.text(false, 80), PanelFormFields.stringSchema(80), false));
+        fields.add(field("/required", msg(lang, "Admin.interface.required"), false,
+                PanelFormFields.switchControl(), PanelFormFields.schema("boolean"), false));
+        fields.add(field("/description", msg(lang, "Admin.form.desc"), false,
+                PanelFormFields.text(true, 400), PanelFormFields.stringSchema(400), false));
+        JSONObject parameterControl = PanelFormFields.objectArray(
+                actionParameterFields(lang), new JSONObject(defaultActionParameter()), null, "inline");
+        fields.add(field("/parameters", msg(lang, "Admin.interface.actionParameters"), true,
+                parameterControl, PanelFormFields.arraySchema(PanelFormFields.schema("object")), false));
+        return form(fields, values, schema(
+                List.of("interfaceName", "name", "parameters"), Map.of(
+                        "interfaceName", PanelFormFields.schema("string"),
+                        "name", PanelFormFields.schema("string"),
+                        "showName", PanelFormFields.schema("string"),
+                        "required", PanelFormFields.schema("boolean"),
+                        "description", PanelFormFields.schema("string"),
+                        "parameters", PanelFormFields.arraySchema(PanelFormFields.schema("object")))),
+                "/ontology/model/interface-action/save");
+    }
+
+    @Override
     public FormDescription interfaceImplementationForm(FormRequest body, String domainId, String lang) {
         var rule = rule(domainId);
         boolean edit = "object".equals(body.target() == null ? null : body.target().kind());
@@ -598,11 +744,17 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
                     }
                 }
             }
+            for (var action : actionDefs(definition)) {
+                String actionName = trim(action.get("name"));
+                String mapped = OntologyInterfaceRegistry.actionMapping(implementation, actionName);
+                if (mapped != null) values.put(ACTION_PREFIX + actionName, mapped);
+            }
         }
         if ("/className".equals(body.changedField())) {
             var cleared = new LinkedHashMap<String, Object>();
             rawValues.forEach((key, value) -> {
-                if (!key.startsWith(ATTRIBUTE_PREFIX) && !key.startsWith(RELATIONSHIP_PREFIX)) cleared.put(key, value);
+                if (!key.startsWith(ATTRIBUTE_PREFIX) && !key.startsWith(RELATIONSHIP_PREFIX)
+                        && !key.startsWith(ACTION_PREFIX)) cleared.put(key, value);
             });
             rawValues = cleared;
         }
@@ -641,6 +793,16 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
                 fields.add(field("/" + key, label, Boolean.TRUE.equals(relationship.get("required")),
                         PanelFormFields.select(options), PanelFormFields.schema("string"), false));
             }
+            for (var action : actionDefs(definition)) {
+                String actionName = trim(action.get("name"));
+                String key = ACTION_PREFIX + actionName;
+                JSONArray options = compatibleActions(definition, action, domainId);
+                choices(values, key, options);
+                String label = msg(lang, "Admin.interface.actionMapping")
+                        .replace("{name}", visibleLabel(action));
+                fields.add(field("/" + key, label, Boolean.TRUE.equals(action.get("required")),
+                        PanelFormFields.select(options), PanelFormFields.schema("string"), false));
+            }
         }
         Map<String, JSONObject> properties = new LinkedHashMap<>();
         List<String> required = new ArrayList<>();
@@ -664,7 +826,8 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
             Map<String, Object> classDef,
             InterfaceImplementationInput raw,
             List<ObjectNode> errors,
-            String lang) {
+            String lang,
+            String domainId) {
         if (classDef == null || className.isEmpty()) return;
         var attributes = nullSafe(raw.attributes());
         for (var attribute : attributes(definition)) {
@@ -722,6 +885,34 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
                         msg(lang, "Admin.interface.relationshipTargetMismatch")));
             }
         }
+
+        var actionMappings = nullSafe(raw.actions());
+        var actions = new LinkedHashMap<String, Map<String, Object>>();
+        for (var action : actionDefs(definition)) actions.put(trim(action.get("name")), action);
+        for (var entry : actionMappings.entrySet()) {
+            if (!actions.containsKey(entry.getKey())) {
+                errors.add(field(ACTION_PREFIX + entry.getKey(), "not_found",
+                        msg(lang, "Admin.interface.actionMappingUnknown").replace("{name}", entry.getKey())));
+            }
+        }
+        for (var entry : actions.entrySet()) {
+            String actionName = entry.getKey();
+            String actionId = trim(actionMappings.get(actionName));
+            if (actionId.isEmpty()) {
+                if (Boolean.TRUE.equals(entry.getValue().get("required"))) {
+                    errors.add(field(ACTION_PREFIX + actionName, "required",
+                            msg(lang, "Admin.interface.mappingRequired")
+                                    .replace("{name}", visibleLabel(entry.getValue()))));
+                }
+                continue;
+            }
+            var action = actionService == null ? null : actionService.queryById(actionId);
+            String refusal = actionMappingRefusal(action, entry.getValue(), domainId);
+            if (refusal != null) {
+                errors.add(field(ACTION_PREFIX + actionName, "invalid_option",
+                        msg(lang, refusal).replace("{name}", visibleLabel(entry.getValue()))));
+            }
+        }
     }
 
     private static Map<String, Object> implementationMap(
@@ -731,7 +922,19 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         implementation.put("className", className);
         implementation.put("attributes", new LinkedHashMap<>(nullSafe(raw.attributes())));
         implementation.put("relationships", relationshipMaps(rule, raw.relationships()));
+        implementation.put("actions", actionMaps(raw.actions()));
         return implementation;
+    }
+
+    private static Map<String, String> actionMaps(Map<String, String> raw) {
+        var result = new LinkedHashMap<String, String>();
+        if (raw == null) return result;
+        raw.forEach((name, actionId) -> {
+            if (name != null && !name.isBlank() && actionId != null && !actionId.isBlank()) {
+                result.put(name.trim(), actionId.trim());
+            }
+        });
+        return result;
     }
 
     private static Map<String, Object> relationshipMaps(
@@ -754,7 +957,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
     private InterfaceView interfaceView(Map<String, Object> rule, Map<String, Object> definition) {
         String name = trim(definition.get("name"));
         return new InterfaceView(name, trim(definition.get("showName")), trim(definition.get("desc")),
-                attributes(definition).size(), relationships(definition).size(),
+                attributes(definition).size(), relationships(definition).size(), actionDefs(definition).size(),
                 implementations(rule, name).size());
     }
 
@@ -774,14 +977,28 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
                         Objects.toString(relationship.get("desc"), "")));
     }
 
+    private InterfaceActionView actionView(String interfaceName, Map<String, Object> action) {
+        List<InterfaceActionParameter> parameters = OntologyInterfaceRegistry.actionParameters(action).stream()
+                .map(parameter -> new InterfaceActionParameter(
+                        trim(parameter.get("name")), trim(parameter.get("type")),
+                        trim(parameter.get("description"))))
+                .toList();
+        String name = trim(action.get("name"));
+        String showName = trim(action.get("showName"));
+        return new InterfaceActionView(interfaceName, name,
+                showName.isEmpty() ? name : showName,
+                Boolean.TRUE.equals(action.get("required")), parameters, trim(action.get("description")));
+    }
+
     private InterfaceImplementationView implementationView(
             Map<String, Object> rule, String interfaceName, Map<String, Object> implementation) {
         String className = trim(implementation.get("className"));
         var classDef = findClass(rule, className);
         Map<?, ?> attrs = implementation.get("attributes") instanceof Map<?, ?> map ? map : Map.of();
         Map<?, ?> relations = implementation.get("relationships") instanceof Map<?, ?> map ? map : Map.of();
+        Map<?, ?> actions = implementation.get("actions") instanceof Map<?, ?> map ? map : Map.of();
         return new InterfaceImplementationView(interfaceName, className, classLabel(rule, className),
-                attrs.size(), relations.size());
+                attrs.size(), relations.size(), actions.size());
     }
 
     private JSONArray classNameOptions(Map<String, Object> rule, String interfaceName, String current) {
@@ -845,6 +1062,125 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         return result;
     }
 
+    private JSONArray compatibleActions(
+            Map<String, Object> definition, Map<String, Object> actionDef, String domainId) {
+        JSONArray result = new JSONArray();
+        if (actionService == null) return result;
+        for (Action action : actionService.queryList(null, null, null, domainId)) {
+            if (actionMappingRefusal(action, actionDef, domainId) != null) continue;
+            String label = trim(action.getName());
+            if (label.isEmpty()) label = action.getId();
+            String description = trim(action.getDescription());
+            result.add(PanelFormFields.option(action.getId(), label,
+                    description.isEmpty() ? null : description, false, null));
+        }
+        return result;
+    }
+
+    private String actionMappingRefusal(Action action, Map<String, Object> actionDef, String domainId) {
+        if (action == null || action.getFunction() == null) return "Admin.interface.actionMissing";
+        if (domainId != null && !domainId.equals(action.getDomainId())) return "Admin.interface.actionMissing";
+        Function function = action.getFunction();
+        if (!Function.OPERATION_WRITE.equals(function.getOperation())) return "Admin.interface.actionNotWrite";
+        if (Parameter.hasFileParameter(function.getParameters())) return "Admin.interface.actionFileUnsupported";
+        if (Action.APPROVAL_HUMAN.equals(action.getApprovalMode())
+                || Action.APPROVAL_TWO_KEYS.equals(action.getApprovalMode())) {
+            return "Admin.interface.actionApprovalUnsupported";
+        }
+        List<Parameter> actual = function.getParameters() == null ? List.of() : function.getParameters();
+        List<Map<String, Object>> expected = OntologyInterfaceRegistry.actionParameters(actionDef);
+        if (actual.size() != expected.size()) return "Admin.interface.actionParametersMismatch";
+        for (int i = 0; i < expected.size(); i++) {
+            Parameter parameter = actual.get(i);
+            Map<String, Object> contract = expected.get(i);
+            if (parameter == null
+                    || !Objects.equals(trim(contract.get("name")), trim(parameter.getName()))
+                    || !Objects.equals(trim(contract.get("type")), trim(parameter.getType()))) {
+                return "Admin.interface.actionParametersMismatch";
+            }
+        }
+        return null;
+    }
+
+    private void validateActionDefinitionChange(
+            Map<String, Object> rule,
+            Map<String, Object> definition,
+            Map<String, Object> candidate,
+            String domainId,
+            String lang) {
+        String actionName = trim(candidate.get("name"));
+        for (var implementation : implementations(rule, trim(definition.get("name")))) {
+            String actionId = OntologyInterfaceRegistry.actionMapping(implementation, actionName);
+            if (actionId == null) continue;
+            Action action = actionService == null ? null : actionService.queryById(actionId);
+            if (actionMappingRefusal(action, candidate, domainId) != null) {
+                throw validation(lang, "parameters", "invalid_option",
+                        msg(lang, "Admin.interface.actionParametersIncompatible")
+                                .replace("{name}", visibleLabel(candidate)));
+            }
+        }
+    }
+
+    private List<Map<String, Object>> normalizeActionParameters(
+            List<InterfaceActionParameter> raw, List<ObjectNode> errors, String lang) {
+        if (raw == null || raw.isEmpty()) {
+            errors.add(field("parameters", "required", msg(lang, "Admin.interface.actionParametersRequired")));
+            return List.of();
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        for (int i = 0; i < raw.size(); i++) {
+            InterfaceActionParameter parameter = raw.get(i);
+            String name = parameter == null ? "" : trim(parameter.name());
+            String type = parameter == null ? "" : trim(parameter.type());
+            String description = parameter == null ? "" : trim(parameter.description());
+            if (name.isEmpty() || !NAME_PATTERN.matcher(name).matches() || !names.add(name)) {
+                errors.add(field("parameters[" + i + "].name", "invalid_format",
+                        msg(lang, "Admin.interface.actionParameterNameInvalid")));
+            }
+            if (!ACTION_PARAMETER_TYPES.contains(type)) {
+                errors.add(field("parameters[" + i + "].type", "invalid_option",
+                        msg(lang, "Admin.interface.actionParameterTypeInvalid")));
+            }
+            if (i == 0 && (!"objectKey".equals(name) || !Parameter.TYPE_STRING.equals(type))) {
+                errors.add(field("parameters[0].name", "invalid_option",
+                        msg(lang, "Admin.interface.actionFirstParameterInvalid")));
+            }
+            var item = new LinkedHashMap<String, Object>();
+            item.put("name", name);
+            item.put("type", type);
+            item.put("description", description);
+            result.add(item);
+        }
+        return result;
+    }
+
+    private JSONArray actionParameterFields(String lang) {
+        JSONArray fields = new JSONArray();
+        fields.add(PanelFormFields.field("/name", msg(lang, "PanelForm.name"),
+                PanelFormFields.text(false), PanelFormFields.schema("string"),
+                true, false, null, null, false));
+        JSONArray typeOptions = new JSONArray();
+        for (String type : ACTION_PARAMETER_TYPES) {
+            typeOptions.add(PanelFormFields.option(type, type));
+        }
+        fields.add(PanelFormFields.field("/type", msg(lang, "Admin.form.type"),
+                PanelFormFields.select(typeOptions), PanelFormFields.schema("string"),
+                true, false, null, null, false));
+        fields.add(PanelFormFields.field("/description", msg(lang, "Admin.form.desc"),
+                PanelFormFields.text(false), PanelFormFields.schema("string"),
+                false, false, null, null, false));
+        return fields;
+    }
+
+    private static JSONObject defaultActionParameter() {
+        return JSONObject.of("name", "", "type", Parameter.TYPE_STRING, "description", "");
+    }
+
+    private static JSONObject defaultObjectKeyParameter() {
+        return JSONObject.of("name", "objectKey", "type", Parameter.TYPE_STRING, "description", "");
+    }
+
     private static String defaultAttributeMapping(Map<String, Object> classDef, Map<String, Object> attribute) {
         String expected = trim(attribute.get("name"));
         var matching = attributeByName(classDef, expected);
@@ -866,6 +1202,17 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
             Map<String, Object> rule, String interfaceName, List<ObjectNode> errors, String lang) {
         if (implementations(rule, interfaceName).isEmpty()) return;
         errors.add(field("required", "invalid_option", msg(lang, "Admin.interface.requiredMappingFirst")));
+    }
+
+    private void ensureActionRequiredMappings(
+            Map<String, Object> rule, String interfaceName, String actionName,
+            List<ObjectNode> errors, String lang) {
+        if (implementations(rule, interfaceName).isEmpty()) return;
+        boolean missing = implementations(rule, interfaceName).stream()
+                .anyMatch(implementation -> OntologyInterfaceRegistry.actionMapping(implementation, actionName) == null);
+        if (missing) {
+            errors.add(field("required", "invalid_option", msg(lang, "Admin.interface.requiredMappingFirst")));
+        }
     }
 
     private Map<String, Object> requireInterface(Map<String, Object> rule, String name, String lang) {
@@ -891,6 +1238,14 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         }
         throw OntologyModelException.notFound("INTERFACE_RELATIONSHIP_NOT_FOUND",
                 msg(lang, "Admin.interface.relationshipNotFound"));
+    }
+
+    private Map<String, Object> requireAction(Map<String, Object> definition, String name, String lang) {
+        for (var action : actionDefs(definition)) {
+            if (trim(name).equals(trim(action.get("name")))) return action;
+        }
+        throw OntologyModelException.notFound("INTERFACE_ACTION_NOT_FOUND",
+                msg(lang, "Admin.interface.actionNotFound"));
     }
 
     private List<String> parseKey(String primaryKey, String lang) {
@@ -968,6 +1323,15 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         if (raw instanceof List<?> list) return (List<Map<String, Object>>) list;
         var created = new ArrayList<Map<String, Object>>();
         definition.put("relationships", created);
+        return created;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> actionDefs(Map<String, Object> definition) {
+        Object raw = definition.get(OntologyInterfaceRegistry.ACTION_DEFS);
+        if (raw instanceof List<?> list) return (List<Map<String, Object>>) list;
+        var created = new ArrayList<Map<String, Object>>();
+        definition.put(OntologyInterfaceRegistry.ACTION_DEFS, created);
         return created;
     }
 

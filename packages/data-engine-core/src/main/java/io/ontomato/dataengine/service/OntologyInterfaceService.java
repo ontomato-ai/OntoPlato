@@ -8,7 +8,7 @@ import java.util.Map;
 /** Owner of Interface definitions, implementation mappings and their model forms. */
 public interface OntologyInterfaceService {
     record InterfaceView(String name, String showName, String desc, int attributeCount,
-            int relationshipCount, int implementationCount) {
+            int relationshipCount, int actionCount, int implementationCount) {
         @JsonProperty("displayLabel")
         public String displayLabel() {
             return OntologyModelService.objectTypeLabel(name, showName);
@@ -23,8 +23,15 @@ public interface OntologyInterfaceService {
             String cardinality, boolean required, String description) {
     }
 
+    record InterfaceActionParameter(String name, String type, String description) {
+    }
+
+    record InterfaceActionView(String interfaceName, String name, String showName, boolean required,
+            List<InterfaceActionParameter> parameters, String description) {
+    }
+
     record InterfaceImplementationView(String interfaceName, String className, String classNameLabel,
-            int attributeMappingCount, int relationshipMappingCount) {
+            int attributeMappingCount, int relationshipMappingCount, int actionMappingCount) {
     }
 
     record InterfaceCreate(String name, String showName, String desc, String attributeName,
@@ -54,7 +61,19 @@ public interface OntologyInterfaceService {
     }
 
     record InterfaceImplementationInput(String interfaceName, String className, Map<String, String> attributes,
-            Map<String, InterfaceRelationshipMapping> relationships) {
+            Map<String, InterfaceRelationshipMapping> relationships, Map<String, String> actions) {
+        public InterfaceImplementationInput(String interfaceName, String className, Map<String, String> attributes,
+                Map<String, InterfaceRelationshipMapping> relationships) {
+            this(interfaceName, className, attributes, relationships, Map.of());
+        }
+    }
+
+    record InterfaceActionCreate(String interfaceName, String name, String showName, Boolean required,
+            List<InterfaceActionParameter> parameters, String description) {
+    }
+
+    record InterfaceActionUpdate(String interfaceName, String name, String showName, Boolean required,
+            List<InterfaceActionParameter> parameters, String description) {
     }
 
     List<InterfaceView> interfaces(String domainId);
@@ -64,6 +83,8 @@ public interface OntologyInterfaceService {
     List<InterfaceAttributeView> interfaceAttributes(String interfaceName, String domainId, String lang);
 
     List<InterfaceRelationshipView> interfaceRelationships(String interfaceName, String domainId, String lang);
+
+    List<InterfaceActionView> interfaceActions(String interfaceName, String domainId, String lang);
 
     List<InterfaceImplementationView> interfaceImplementations(String interfaceName, String domainId, String lang);
 
@@ -85,6 +106,12 @@ public interface OntologyInterfaceService {
 
     void deleteInterfaceRelationship(String interfaceName, String name, User user, String lang);
 
+    InterfaceActionView createInterfaceAction(InterfaceActionCreate body, User user, String lang);
+
+    InterfaceActionView updateInterfaceAction(InterfaceActionUpdate body, User user, String lang);
+
+    void deleteInterfaceAction(String interfaceName, String name, User user, String lang);
+
     InterfaceImplementationView createInterfaceImplementation(InterfaceImplementationInput body, User user, String lang);
 
     InterfaceImplementationView updateInterfaceImplementation(InterfaceImplementationInput body, User user, String lang);
@@ -98,6 +125,9 @@ public interface OntologyInterfaceService {
             OntologyModelService.FormRequest body, String domainId, String lang);
 
     OntologyModelService.FormDescription interfaceRelationshipForm(
+            OntologyModelService.FormRequest body, String domainId, String lang);
+
+    OntologyModelService.FormDescription interfaceActionForm(
             OntologyModelService.FormRequest body, String domainId, String lang);
 
     OntologyModelService.FormDescription interfaceImplementationForm(

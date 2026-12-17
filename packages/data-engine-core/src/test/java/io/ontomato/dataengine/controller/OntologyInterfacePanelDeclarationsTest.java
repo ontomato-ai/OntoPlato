@@ -16,6 +16,7 @@ class OntologyInterfacePanelDeclarationsTest {
                 "platform:Interface.save",
                 "interfaceAttributes.save",
                 "interfaceRelationships.save",
+                "interfaceActions.save",
                 "interfaceImplementations.save")) {
             var created = (Map<?, ?>) ((Map<?, ?>) operation(id).get("result")).get("created");
             assertEquals("data.created", created.get("from"));
@@ -29,6 +30,7 @@ class OntologyInterfacePanelDeclarationsTest {
                 "interfaces.delete",
                 "interfaceAttributes.delete",
                 "interfaceRelationships.delete",
+                "interfaceActions.delete",
                 "interfaceImplementations.delete")) {
             var impact = (Map<?, ?>) operation(id).get("impact");
             assertEquals(true, impact.get("fromOwner"));
