@@ -2,7 +2,12 @@
 
 Read this page when connecting OntoPlato to a data source that is not built in, or when maintaining and distributing custom data adapters outside the product.
 
-OntoPlato includes built-in adapters for PostgreSQL, MySQL, SQL Server, GaussDB, ClickHouse, DuckDB, MongoDB, ArangoDB, Neo4j, Elasticsearch, OpenSearch, and M3. Official external data adapters (Dameng `dm`, IBM DB2 `db2`, and Oracle `oracle`) and their build scripts are hosted in the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) (JDBC drivers are downloaded at build time and are not committed to source control).
+OntoPlato includes built-in adapters for PostgreSQL, MySQL, SQL Server, GaussDB, ClickHouse, DuckDB, MongoDB, ArangoDB, Neo4j, Elasticsearch, OpenSearch, and M3. Official external data adapters—Dameng (`ontoplato:data-adapter:dm`), IBM DB2 (`ontoplato:data-adapter:db2`), and Oracle (`ontoplato:data-adapter:oracle`)—each bundle their matching vendor JDBC driver and are formally published under official publisher `ontoplato` in the public plugin market; ordinary installations obtain and install them directly from **Super Admin Console → Market** without compiling from source. The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) remains the official plugin source repository and reference for custom adapter development and builds (JDBC drivers are downloaded at build time and are not committed to source control).
+
+## Obtain and install
+
+- **Running 5.0 instances (recommended)**: sign in as `superAdmin` and open **Super Admin Console → Market** to install the target data adapter online from the public market source or a site-configured private source; for offline sites, download an offline package / offline bundle ZIP for the target platform version from the market first, then upload it on the target instance via **Install from file**. After files are written to disk, run `docker compose restart data-engine` as prompted to activate; upgrades and uninstallations also run in **Super Admin Console → Market → Installed** (restart `data-engine` after each change). See [Apps and workbench](apps-and-workbench.md).
+- **Pre-startup offline directory placement (for fresh offline deployments or cross-major offline migrations before startup)**: when a plugin must be ready before `data-engine` starts for the first time, extract the corresponding original artifact ZIP downloaded from the market directly into `<deploy-dir>/backend_data/adapters/<plugin-name>/` (**preserving `ontoplato-market.json` and all JAR/driver files inside the package**) before starting `data-engine`. On startup, the service loads it automatically, and **Super Admin Console → Market** automatically recognizes it from `ontoplato-market.json` on disk without any extra adoption step.
 
 ## Directory layout
 
@@ -13,12 +18,13 @@ On startup, the backend (`data-engine`) scans `adapters/` under its working dire
 ```text
 backend_data/adapters/
 └── <plugin-name>/
+    ├── ontoplato-market.json                  # Unified market manifest (preserved when installed or staged from the market)
     ├── ontoplato-adapter-<plugin-name>-api1.jar
     └── <vendor-jdbc-driver>.jar
 ```
 
-- **Install**: place the plugin subdirectory under `backend_data/adapters/` and restart `data-engine`.
-- **Uninstall**: delete the `<plugin-name>/` subdirectory and restart `data-engine`.
+- **Managed through the market**: installing, upgrading, or uninstalling in **Super Admin Console → Market** updates the matching `<plugin-name>/` directory automatically; do not delete or edit `ontoplato-market.json`, and restart `data-engine` after each change.
+- **Custom/manual directory placement**: during local development or when installing a custom adapter not yet packaged for the market, place the plugin subdirectory under `backend_data/adapters/` and restart `data-engine` (delete `<plugin-name>/` and restart `data-engine` to uninstall). Manual directories without `ontoplato-market.json` continue running normally without being listed as market-managed packages.
 - Keep signed vendor JDBC drivers as separate JARs in the same subdirectory—do not shade/repack them into the adapter JAR, or you may break their signatures.
 - Loose JARs placed directly at the root of `backend_data/adapters/` are ignored with a warning log.
 

@@ -2,7 +2,12 @@
 
 需要接入 OntoPlato 尚未内置的数据源，或在产品之外独立维护、分发自定义数据适配器时，读本页。
 
-OntoPlato 内置 PostgreSQL、MySQL、SQL Server、GaussDB、ClickHouse、DuckDB、MongoDB、ArangoDB、Neo4j、Elasticsearch、OpenSearch、M3 适配器。官方外部数据适配器（达梦 `dm`、IBM DB2 `db2`、Oracle `oracle`）及其构建脚本托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)（JDBC 驱动在构建时下载，不随源码提交）。
+OntoPlato 内置 PostgreSQL、MySQL、SQL Server、GaussDB、ClickHouse、DuckDB、MongoDB、ArangoDB、Neo4j、Elasticsearch、OpenSearch、M3 适配器。官方外部数据适配器——达梦（`ontoplato:data-adapter:dm`）、IBM DB2（`ontoplato:data-adapter:db2`）与 Oracle（`ontoplato:data-adapter:oracle`）——均已内置对应厂商 JDBC 驱动，由官方发布者 `ontoplato` 正式发布在公开插件市场；普通安装直接通过 **超管控制台 → 市场** 取件安装，无需自行编译。公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 保留为官方插件源码仓与自定义适配器开发、构建参考（JDBC 驱动在构建时下载，不随源码提交）。
+
+## 获取与安装
+
+- **已运行的 5.0 实例（推荐）**：使用 `superAdmin` 打开 **超管控制台 → 市场**，在公开市场来源或站点配置的私有来源中选择目标数据适配器直接在线安装；离线现场可先按目标平台版本在市场下载离线包/离线组合包 ZIP，再在目标实例通过 **从文件安装** 上传。安装落盘后按提示执行 `docker compose restart data-engine` 生效，后续升级与卸载同样在 **超管控制台 → 市场 → 已安装** 完成（每次变更后重启 `data-engine` 生效）。详见[应用与工作台](apps-and-workbench.md)。
+- **启动前离线目录放置（适用全新离线部署启动前或跨代离线迁移前）**：需要在 `data-engine` 首次启动前就绪时，可直接将从市场下载的对应原制品 ZIP 解压至 `<部署目录>/backend_data/adapters/<插件名>/`（**保留包内的 `ontoplato-market.json` 及全部 JAR/驱动文件**），再启动 `data-engine`。服务启动后自动加载，并在 **超管控制台 → 市场** 凭目录中的 `ontoplato-market.json` 自动识别，无需额外纳管步骤。
 
 ## 目录怎么放
 
@@ -13,12 +18,13 @@ OntoPlato 内置 PostgreSQL、MySQL、SQL Server、GaussDB、ClickHouse、DuckDB
 ```text
 backend_data/adapters/
 └── <plugin-name>/
+    ├── ontoplato-market.json                  # 市场包统一清单（市场安装或预置市场制品时保留）
     ├── ontoplato-adapter-<plugin-name>-api1.jar
     └── <vendor-jdbc-driver>.jar
 ```
 
-- **安装**：将插件子目录放入 `backend_data/adapters/`，重启 `data-engine` 后生效。
-- **卸载**：删除对应的 `<plugin-name>/` 子目录，重启 `data-engine`。
+- **经市场管理**：通过 **超管控制台 → 市场** 安装、升级或卸载会自动更新对应 `<plugin-name>/` 目录，不要手动删除或修改其中的 `ontoplato-market.json`；每次变更后重启 `data-engine` 生效。
+- **自研/手工目录放置**：本地开发调试或安装尚未打成市场包的自定义适配器时，将插件子目录放入 `backend_data/adapters/` 并重启 `data-engine` 即可加载（卸载时删除对应 `<plugin-name>/` 子目录并重启 `data-engine`）。无 `ontoplato-market.json` 的手工目录照常运行，不会纳入市场受管列表。
 - 厂商自带签名的 JDBC 驱动保持独立 JAR 放在同一子目录下，不要重打包（shade）进适配器 JAR，以免破坏签名。
 - 直接散落在 `backend_data/adapters/` 根目录下的 JAR 会被忽略并记录告警日志。
 

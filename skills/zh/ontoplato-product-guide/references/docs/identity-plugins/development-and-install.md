@@ -12,7 +12,7 @@ OntoPlato 自带本地账号登录。需要对接客户现有的身份源或组�
 
 身份插件以 **Java JAR** 形式安装在部署目录中，由数据引擎（`data-engine`）启动时通过标准 Java SPI 加载，并与数据适配器插件共用一套目录扫描、接口版本校验和独立类加载器机制。
 
-公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 维护两个官方身份插件——标准 LDAP（`standard-ldap`）与通用企业微信自建应用（`wecom`，支持 Web 登录、企业微信内置 WebView 免登与部门/成员全量同步），同时也作为开发自定义身份插件的参考示例。
+两个官方身份插件——标准 LDAP（`ontoplato:identity-plugin:standard-ldap`）与通用企业微信自建应用（`ontoplato:identity-plugin:wecom`，支持 Web 登录、企业微信内置 WebView 免登与部门/成员全量同步）——均已内置 `identity-plugins.example.yaml` 占位配置模板，由官方发布者 `ontoplato` 正式发布在公开插件市场；普通安装直接通过 **超管控制台 → 市场** 取件安装，无需自行编译。公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 保留为官方插件源码仓与开发自定义身份插件的参考示例。
 
 ---
 
@@ -22,7 +22,24 @@ OntoPlato 自带本地账号登录。需要对接客户现有的身份源或组�
 >
 > 类加载器用于隔离插件依赖，部署方应只安装来自可信来源的插件产物。
 
-### 1. 放置插件目录
+### 1. 从市场安装与卸载
+
+对于已运行的 5.0 实例，推荐由无域 `superAdmin` 在 **超管控制台 → 市场** 浏览公开市场来源（官方发布者 `ontoplato`，已正式发布 `standard-ldap` 与 `wecom` 等）及站点配置的私有来源直接在线安装，或先按目标平台版本下载离线包/离线组合包 ZIP 再在离线现场通过 **从文件安装** 上传，不用手工放目录；市场包怎样制作见[制作与提交市场包](../capabilities/market-packages.md)。市场只管插件目录，`identity-plugins.yaml` 和 `.env` 仍按第 3 节手工维护，每一步都要重启 `data-engine` 才生效，所以从安装到卸载共要重启（或重建）`data-engine` 三次：安装登记后、停用后、卸载后。
+
+**安装**：
+
+1. 安装后插件文件写入 `backend_data/identity-plugins/<插件 ID>/`，目录里还有一份 `ontoplato-market.json`，即市场包的统一清单。市场凭这份文件把该目录识别为已安装的市场包，不要删除或修改它。
+2. 把页面给出的登记示例（官方包已内置 `identity-plugins.example.yaml`）按现场改好，加进 `backend_data/identity-plugins.yaml`。示例中的 `${大写变量名}` 在部署目录 `.env` 中设值，不要把值直接写进 `identity-plugins.yaml`。`data-engine` 启动时先展开整个登记文件，任一引用的变量未设置或为空时 `data-engine` 无法启动；只为试装、还没有真实凭据时，在 `.env` 中给这些变量填 `change-me` 一类的占位值，登录、同步等实际效果换上真实凭据后再验证。
+3. 改了 `.env` 时执行 `docker compose up -d --force-recreate data-engine`，只改了登记文件时执行 `docker compose restart data-engine`，然后在身份插件页确认状态。
+
+**卸载**：在 **超管控制台 → 市场 → 已安装** 卸载。卸载前平台同时检查正在运行的 `data-engine` 和磁盘上当前的 `identity-plugins.yaml`：插件在运行中已加载并启用，或登记文件中它的登记段仍为启用（不写 `enabled` 按启用算），都会拒绝卸载并提示先停用。
+
+1. 在 `identity-plugins.yaml` 中把该插件的登记段改为 `enabled: false`，或删除整段登记。保留的登记段里引用的 `${变量}` 仍要在 `.env` 中有值。
+2. 执行 `docker compose restart data-engine`，身份插件页显示该插件为 `DISABLED`（改为 `enabled: false`）或 `UNCONFIGURED`（删除了登记段）。
+3. 回到市场卸载。卸载只删除 `backend_data/identity-plugins/<插件 ID>/`，不改 `identity-plugins.yaml` 和 `.env`。
+4. 再执行一次 `docker compose restart data-engine` 卸下插件。保留了 `enabled: false` 登记段的，重启后插件显示为 `MISSING`，不再需要时把这一段和 `.env` 中只供它用的变量一起删掉。
+
+### 2. 启动前离线目录放置与手工放置
 
 数据引擎（`data-engine`）启动时自动扫描工作目录下的 `identity-plugins/`（对应部署目录的 `backend_data/identity-plugins/`，容器内挂载为 `/deploy/identity-plugins/`）。
 
@@ -32,18 +49,20 @@ OntoPlato 自带本地账号登录。需要对接客户现有的身份源或组�
 backend_data/
 ├── identity-plugins/
 │   └── <plugin-id>/
+│       ├── ontoplato-market.json  # 市场包统一清单（市场安装或预置市场原制品时保留）
 │       ├── <plugin>.jar           # 插件主 JAR（含 SPI 声明与接口版本清单头）
 │       └── <dependency>.jar       # 有独立运行依赖时放在同一子目录
 └── identity-plugins.yaml          # 站点统一的身份插件登记清单
 ```
 
-- 升级或更换插件版本时，**整目录替换** `<plugin-id>/`。
+- **启动前离线目录放置（全新离线部署启动前或跨代离线迁移前）**：需要在 `data-engine` 首次启动前就绪时，可直接将从市场下载的对应原制品 ZIP 解压至 `<部署目录>/backend_data/identity-plugins/<插件ID>/`，**保留包内的 `ontoplato-market.json` 及全部 JAR 文件**（包内附带的 `identity-plugins.example.yaml` 可直接作为登记参考），再按第 3 节配好 `backend_data/identity-plugins.yaml` 与 `.env` 后启动或重建 `data-engine`。启动后服务自动加载，并在 **超管控制台 → 市场** 凭磁盘目录中的 `ontoplato-market.json` 自动识别，无需额外纳管步骤。
+- 升级或更换未通过市场管理的自研插件版本时，**整目录替换** `<plugin-id>/`；无 `ontoplato-market.json` 的手工目录照常运行，不会纳入市场受管列表。
 - 直接散落在 `backend_data/identity-plugins/` 根目录下的 JAR 会被忽略并记录告警日志。
 - 每个插件子目录只能声明一个 `IdentityPlugin` 实现类。
 
-### 2. 配置登记清单与 `.env`
+### 3. 配置登记清单与 `.env`
 
-1. 复制模板 `deploy/identity-plugins.example.yaml` 到部署目录的 `backend_data/identity-plugins.yaml`，按现场填写各插件配置。
+1. 参考插件包内置的 `identity-plugins.example.yaml`（市场安装后可在页面直接复制）或仓库模板 `deploy/identity-plugins.example.yaml`，创建或更新部署目录的 `backend_data/identity-plugins.yaml`，按现场填写各插件配置。
 2. 在部署目录的 `.env` 中启用清单路径，并填入清单通过 `${ENV_VAR}` 引用的凭据变量：
 
 ```dotenv
@@ -64,7 +83,7 @@ docker compose restart data-engine
 docker compose up -d --force-recreate data-engine
 ```
 
-### 3. 核对加载状态
+### 4. 核对加载状态
 
 启动完成后，查看 `data-engine` 启动日志，或使用 `superAdmin` 登录打开 **超管控制台 → 身份插件**。页面只展示加载状态、JAR 文件名、声明/期望接口版本、生效能力、平台策略、目录同步操作和失败原因；`settings` 中的现场参数与凭据保留在部署目录，页面和报错均不回显凭据。
 
@@ -78,23 +97,6 @@ docker compose up -d --force-recreate data-engine
 | `MISSING` | `identity-plugins.yaml` 中登记了该 ID，但 `backend_data/identity-plugins/<id>/` 下未找到插件 JAR |
 
 页面上插件的名称取自插件 `describe()` 返回的 `displayName`（没有调用 `describe()` 时显示插件 ID），从市场安装的插件在市场里显示的是市场包清单的 `title`，两者可以不同。
-
-### 4. 从市场安装与卸载
-
-有身份插件的市场包时，无域 `superAdmin` 可以在 **超管控制台 → 市场** 从来源目录安装或 **从文件安装**，不用手工放目录；市场包怎样制作见[制作与提交市场包](../capabilities/market-packages.md)。市场只管插件目录，`identity-plugins.yaml` 和 `.env` 仍按上文手工维护，每一步都要重启 `data-engine` 才生效，所以从安装到卸载共要重启（或重建）`data-engine` 三次：安装登记后、停用后、卸载后。
-
-**安装**：
-
-1. 安装后插件文件写入 `backend_data/identity-plugins/<插件 ID>/`，目录里还有一份 `ontoplato-market.json`，即市场包的统一清单。市场凭这份文件把该目录识别为已安装的市场包，不要删除或修改它。
-2. 把页面给出的登记示例（包里带了 `identity-plugins.example.yaml` 时就是它）按现场改好，加进 `backend_data/identity-plugins.yaml`。示例中的 `${大写变量名}` 在部署目录 `.env` 中设值，不要把值直接写进 `identity-plugins.yaml`。`data-engine` 启动时先展开整个登记文件，任一引用的变量未设置或为空时 `data-engine` 无法启动；只为试装、还没有真实凭据时，在 `.env` 中给这些变量填 `change-me` 一类的占位值，登录、同步等实际效果换上真实凭据后再验证。
-3. 改了 `.env` 时执行 `docker compose up -d --force-recreate data-engine`，只改了登记文件时执行 `docker compose restart data-engine`，然后在身份插件页确认状态。
-
-**卸载**：在 **超管控制台 → 市场 → 已安装** 卸载。卸载前平台同时检查正在运行的 `data-engine` 和磁盘上当前的 `identity-plugins.yaml`：插件在运行中已加载并启用，或登记文件中它的登记段仍为启用（不写 `enabled` 按启用算），都会拒绝卸载并提示先停用。
-
-1. 在 `identity-plugins.yaml` 中把该插件的登记段改为 `enabled: false`，或删除整段登记。保留的登记段里引用的 `${变量}` 仍要在 `.env` 中有值。
-2. 执行 `docker compose restart data-engine`，身份插件页显示该插件为 `DISABLED`（改为 `enabled: false`）或 `UNCONFIGURED`（删除了登记段）。
-3. 回到市场卸载。卸载只删除 `backend_data/identity-plugins/<插件 ID>/`，不改 `identity-plugins.yaml` 和 `.env`。
-4. 再执行一次 `docker compose restart data-engine` 卸下插件。保留了 `enabled: false` 登记段的，重启后插件显示为 `MISSING`，不再需要时把这一段和 `.env` 中只供它用的变量一起删掉。
 
 ---
 
@@ -423,7 +425,7 @@ interface DirectoryHandler {
 
 ## 怎样构建一个身份插件
 
-公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 托管官方标准 LDAP（`standard-ldap`）与企业微信自建应用（`wecom`）身份插件，其构建方式与该仓数据适配器一致：以目标 OntoPlato 的 tag 或提交编译安装公开 SPI，再用 Java 21 编译插件并输出独立插件目录。开发自定义插件时可直接参照它的工程结构。
+普通安装无需自行编译官方身份插件（直接从 **超管控制台 → 市场** 获取即可）。需要开发自定义身份插件或基于源码自定义构建时，可参考公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)（托管官方标准 LDAP `standard-ldap` 与企业微信自建应用 `wecom` 源码），其构建方式与该仓数据适配器一致：以目标 OntoPlato 的 tag 或提交编译安装公开 SPI，再用 Java 21 编译插件并输出独立插件目录。
 
 该仓的 `scripts/build-plugin.sh <插件工程目录> --product-ref <OntoPlato 标签>` 也能构建仓外的自定义插件工程，一次完成下面三步并打出离线 `.tar.gz`（用法见该仓 README）。用它构建时，插件 `pom.xml` 须在工程根部显式写出 `<artifactId>` 与 `<version>`，并按第 2 步设置 `<finalName>`；插件 ID 取属性 `ontoplato.plugin.id`，未设置时取工程目录名。
 

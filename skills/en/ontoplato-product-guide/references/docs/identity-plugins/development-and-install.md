@@ -12,7 +12,7 @@ OntoPlato ships with built-in local account sign-in. When you need to connect to
 
 Identity plugins are installed as **Java JARs** in the deployment directory and loaded by the data engine (`data-engine`) at startup via standard Java SPI, sharing the same directory scanning, API version verification, and isolated classloader mechanism as data adapter plugins.
 
-The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) maintains two official identity plugins—standard LDAP (`standard-ldap`) and general WeCom self-built app (`wecom`, supporting web login, WeCom in-app WebView seamless login, and full department/member synchronization)—which also serve as reference examples for building custom plugins.
+Two official identity plugins—standard LDAP (`ontoplato:identity-plugin:standard-ldap`) and general WeCom self-built app (`ontoplato:identity-plugin:wecom`, supporting web login, WeCom in-app WebView seamless login, and full department/member synchronization)—each bundle an `identity-plugins.example.yaml` placeholder template and are formally published under official publisher `ontoplato` in the public plugin market; ordinary deployments obtain and install them directly from **Super Admin Console → Market** without compiling from source. The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) remains the official plugin source repository and reference examples for developing custom identity plugins.
 
 ---
 
@@ -22,7 +22,24 @@ The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.co
 >
 > Classloaders isolate plugin dependencies; deployers should install only artifacts from trusted sources.
 
-### 1. Place the plugin directory
+### 1. Install and uninstall from the market
+
+For running 5.0 instances, a domainless `superAdmin` should install identity plugins from **Super Admin Console → Market** by browsing the public market source (official publisher `ontoplato`, publishing `standard-ldap`, `wecom`, etc.) or site-configured private sources online—or by downloading an offline package / offline bundle ZIP for the target platform version first and uploading it on an offline site via **Install from file**, instead of placing the directory by hand; for making market packages, see [Make and submit market packages](../capabilities/market-packages.md). The market manages only the plugin directory: `identity-plugins.yaml` and `.env` are still maintained by hand as described in Step 3, and every step takes effect only after `data-engine` restarts, so installing and later uninstalling takes three restarts (or recreations) of `data-engine`: after registering, after disabling, and after uninstalling.
+
+**Install**:
+
+1. Installation writes the plugin files to `backend_data/identity-plugins/<plugin-id>/` together with `ontoplato-market.json`, the package's unified manifest. The market recognizes the directory as an installed market package by this file, so do not delete or edit it.
+2. Adapt the registration example shown on the page (official packages bundle `identity-plugins.example.yaml`) to the site and add it to `backend_data/identity-plugins.yaml`. Set each `${UPPERCASE_NAME}` in it in the deployment directory's `.env`; do not write the values into `identity-plugins.yaml`. `data-engine` expands the whole registry file at startup and cannot start when any referenced variable is unset or empty; for a test installation without real credentials yet, give these variables placeholder values such as `change-me` in `.env`, and verify the actual effect, such as sign-in or sync, after switching to real credentials.
+3. If `.env` changed, run `docker compose up -d --force-recreate data-engine`; if only the registry file changed, run `docker compose restart data-engine`. Then check the status on the Identity Plugins page.
+
+**Uninstall**: Uninstall from **Super Admin Console → Market → Installed**. Before uninstalling, the platform checks both the running `data-engine` and the current `identity-plugins.yaml` on disk: it refuses, asking you to disable the plugin first, when the plugin is loaded and enabled in the running `data-engine` or its entry in the registry file is still enabled (an entry without `enabled` counts as enabled).
+
+1. In `identity-plugins.yaml`, set the plugin's entry to `enabled: false` or remove the entry. Any `${VARIABLE}` referenced by an entry you keep still needs a value in `.env`.
+2. Run `docker compose restart data-engine`; the Identity Plugins page shows the plugin as `DISABLED` (set to `enabled: false`) or `UNCONFIGURED` (entry removed).
+3. Uninstall it in the market. Uninstalling deletes only `backend_data/identity-plugins/<plugin-id>/` and leaves `identity-plugins.yaml` and `.env` unchanged.
+4. Run `docker compose restart data-engine` once more to unload the plugin. If you kept an `enabled: false` entry, the plugin shows as `MISSING` after the restart; when you no longer need it, remove that entry together with any `.env` variables used only by it.
+
+### 2. Pre-startup offline and manual directory placement
 
 On startup, the data engine (`data-engine`) scans `identity-plugins/` under its working directory (host path `backend_data/identity-plugins/`, mounted at `/deploy/identity-plugins/` inside the container).
 
@@ -32,18 +49,20 @@ On startup, the data engine (`data-engine`) scans `identity-plugins/` under its 
 backend_data/
 ├── identity-plugins/
 │   └── <plugin-id>/
+│       ├── ontoplato-market.json  # Unified market manifest (preserved when installed or staged from the market)
 │       ├── <plugin>.jar           # Main plugin JAR (with SPI declaration and API version header)
 │       └── <dependency>.jar       # Private runtime dependency JARs, if any
 └── identity-plugins.yaml          # Site-wide identity plugin registry
 ```
 
-- When upgrading or replacing a plugin version, **replace the entire `<plugin-id>/` subdirectory**.
+- **Pre-startup offline directory placement (for fresh offline deployments or cross-major offline migrations before startup)**: when a plugin must be ready before `data-engine` starts for the first time, extract the corresponding original artifact ZIP downloaded from the market directly into `<deploy-dir>/backend_data/identity-plugins/<plugin-id>/`, **preserving `ontoplato-market.json` and all JAR files inside the package** (the bundled `identity-plugins.example.yaml` can be used directly as a registration reference), then configure `backend_data/identity-plugins.yaml` and `.env` per Step 3 before starting or recreating `data-engine`. On startup, the service loads it automatically, and **Super Admin Console → Market** automatically recognizes it from `ontoplato-market.json` on disk without any extra adoption step.
+- When upgrading or replacing a custom plugin version not managed through the market, **replace the entire `<plugin-id>/` subdirectory**; manual directories without `ontoplato-market.json` continue running normally without being listed as market-managed packages.
 - Loose JARs placed directly under `backend_data/identity-plugins/` are ignored with a warning log.
 - Each plugin subdirectory may declare only one `IdentityPlugin` implementation class.
 
-### 2. Configure the registry file and `.env`
+### 3. Configure the registry file and `.env`
 
-1. Copy template `deploy/identity-plugins.example.yaml` to `backend_data/identity-plugins.yaml` in your deployment directory and adjust the plugin entries for your site.
+1. Use the `identity-plugins.example.yaml` bundled in the plugin market package (also shown in the UI after market installation) or repository template `deploy/identity-plugins.example.yaml` to create or update `backend_data/identity-plugins.yaml` in your deployment directory, adjusting the plugin entries for your site.
 2. Enable the registry path in `.env` and add any credential variables referenced via `${ENV_VAR}`:
 
 ```dotenv
@@ -64,7 +83,7 @@ docker compose restart data-engine
 docker compose up -d --force-recreate data-engine
 ```
 
-### 3. Verify load status
+### 4. Verify load status
 
 After startup, inspect the `data-engine` logs or sign in as `superAdmin` and open **Super Admin Console → Identity Plugins**. The page displays only load status, JAR filename, declared/expected API version, effective capabilities, platform policies, directory sync controls, and failure reasons. Site-specific `settings` and credentials stay in the deployment directory and are never echoed in the UI or error messages.
 
@@ -78,23 +97,6 @@ After startup, inspect the `data-engine` logs or sign in as `superAdmin` and ope
 | `MISSING` | The ID is registered in `identity-plugins.yaml`, but no plugin JAR was found under `backend_data/identity-plugins/<id>/` |
 
 The plugin name on this page is the `displayName` returned by the plugin's `describe()` (the plugin ID when `describe()` has not been called); for a plugin installed from the market, the market shows the `title` from the market package manifest, and the two can differ.
-
-### 4. Install and uninstall from the market
-
-When an identity plugin has a market package, a domainless `superAdmin` can install it from a source catalog or with **Install from file** in **Super Admin Console → Market** instead of placing the directory by hand; for making the package, see [Make and submit market packages](../capabilities/market-packages.md). The market manages only the plugin directory: `identity-plugins.yaml` and `.env` are still maintained by hand as described above, and every step takes effect only after `data-engine` restarts, so installing and later uninstalling takes three restarts (or recreations) of `data-engine`: after registering, after disabling, and after uninstalling.
-
-**Install**:
-
-1. Installation writes the plugin files to `backend_data/identity-plugins/<plugin-id>/` together with `ontoplato-market.json`, the package's unified manifest. The market recognizes the directory as an installed market package by this file, so do not delete or edit it.
-2. Adapt the registration example shown on the page (the package's `identity-plugins.example.yaml` when it has one) to the site and add it to `backend_data/identity-plugins.yaml`. Set each `${UPPERCASE_NAME}` in it in the deployment directory's `.env`; do not write the values into `identity-plugins.yaml`. `data-engine` expands the whole registry file at startup and cannot start when any referenced variable is unset or empty; for a test installation without real credentials yet, give these variables placeholder values such as `change-me` in `.env`, and verify the actual effect, such as sign-in or sync, after switching to real credentials.
-3. If `.env` changed, run `docker compose up -d --force-recreate data-engine`; if only the registry file changed, run `docker compose restart data-engine`. Then check the status on the Identity Plugins page.
-
-**Uninstall**: Uninstall from **Super Admin Console → Market → Installed**. Before uninstalling, the platform checks both the running `data-engine` and the current `identity-plugins.yaml` on disk: it refuses, asking you to disable the plugin first, when the plugin is loaded and enabled in the running `data-engine` or its entry in the registry file is still enabled (an entry without `enabled` counts as enabled).
-
-1. In `identity-plugins.yaml`, set the plugin's entry to `enabled: false` or remove the entry. Any `${VARIABLE}` referenced by an entry you keep still needs a value in `.env`.
-2. Run `docker compose restart data-engine`; the Identity Plugins page shows the plugin as `DISABLED` (set to `enabled: false`) or `UNCONFIGURED` (entry removed).
-3. Uninstall it in the market. Uninstalling deletes only `backend_data/identity-plugins/<plugin-id>/` and leaves `identity-plugins.yaml` and `.env` unchanged.
-4. Run `docker compose restart data-engine` once more to unload the plugin. If you kept an `enabled: false` entry, the plugin shows as `MISSING` after the restart; when you no longer need it, remove that entry together with any `.env` variables used only by it.
 
 ---
 
@@ -423,7 +425,7 @@ interface DirectoryHandler {
 
 ## How to build an identity plugin
 
-The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) hosts the official standard LDAP (`standard-ldap`) and WeCom self-built app (`wecom`) identity plugins and uses the same build approach as external data adapters: compile and install the public SPI from a target OntoPlato tag or commit, then build the Java 21 plugin into a self-contained subdirectory. Use them as a template when writing custom plugins.
+Ordinary installations do not need to compile official identity plugins from source (install them directly from **Super Admin Console → Market**). To develop a custom identity plugin or build from source, refer to the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) (which hosts the source for official standard LDAP `standard-ldap` and WeCom self-built app `wecom`) and follow the same build approach as external data adapters: compile and install the public SPI from a target OntoPlato tag or commit, then build the Java 21 plugin into a self-contained subdirectory.
 
 That repository's `scripts/build-plugin.sh <plugin-project-dir> --product-ref <OntoPlato tag>` also builds a custom plugin project outside the repository, completing the three steps below in one run and producing an offline `.tar.gz` (see that repository's README for usage). When building with it, the plugin `pom.xml` must declare `<artifactId>` and `<version>` explicitly at the project root and set `<finalName>` as in Step 2; the plugin ID comes from the `ontoplato.plugin.id` property and defaults to the project directory name.
 
