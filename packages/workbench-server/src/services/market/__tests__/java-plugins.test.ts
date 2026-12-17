@@ -554,12 +554,24 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       }),
     ]);
 
-    // P1-4: partial manifest missing required fields (platformRange / sourceLevel / checksum / version) is NEVER synthesized
+    // P1-4: partial or invalid-SemVer manifests (missing fields, garbled platformRange, non-canonical version) are NEVER synthesized
     expect(synthesizeDiskPluginInstallation({
       kind: "data-adapter", pluginId: "partial", runtimeStatus: "loaded", expectedApiVersion: 1,
       pendingStatus: "active", diskPresent: true, diskMarketId: "example:data-adapter:partial",
       diskVersion: "1.0.0", diskChecksum: dm.pack.manifest.checksum, diskSourceLevel: "public",
       restartRequired: false,
+    })).toBeUndefined();
+    expect(synthesizeDiskPluginInstallation({
+      kind: "data-adapter", pluginId: "garbled", runtimeStatus: "loaded", expectedApiVersion: 1,
+      pendingStatus: "active", diskPresent: true, diskMarketId: "example:data-adapter:garbled",
+      diskVersion: "1.0.0", diskPlatformRange: "garbled", diskChecksum: dm.pack.manifest.checksum,
+      diskSourceLevel: "public", restartRequired: false,
+    })).toBeUndefined();
+    expect(synthesizeDiskPluginInstallation({
+      kind: "data-adapter", pluginId: "badver", runtimeStatus: "loaded", expectedApiVersion: 1,
+      pendingStatus: "active", diskPresent: true, diskMarketId: "example:data-adapter:badver",
+      diskVersion: "v1.0.0", diskPlatformRange: "^5.0.0", diskChecksum: dm.pack.manifest.checksum,
+      diskSourceLevel: "public", restartRequired: false,
     })).toBeUndefined();
     expect(synthesizeDiskPluginInstallation({
       kind: "data-adapter", pluginId: "manual", runtimeStatus: "loaded", expectedApiVersion: 1,
@@ -745,6 +757,73 @@ describe("Java plugin market offline validation, staging, owners, runtime facts,
       },
     );
     expect(pendingDiskSpiMismatch.rows[0]).toMatchObject({ verdict: "platform_incompatible" });
+
+    // 2b. P1-5: disk replaced with JAR missing API version header -> MUST NOT fall back to running startup SPI ("1");
+    // reports candidate_unconfirmed with ["owner_spi"].
+    const diskMissingHeader = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v5.2.0",
+        targetVersion: "5.2.0",
+        targetBuiltins: { builtins: [], targetPluginSpi: { identityApiVersion: 1 } },
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDbInventory,
+        readDiskPlugins: async () => ({
+          installations: [diskInstallations[0]!],
+          pluginRuntime: {
+            readable: true,
+            plugins: [{
+              kind: "identity-plugin", pluginId: "standard-ldap", instanceId: ldapInstanceId,
+              runtimeStatus: "loaded", declaredApiVersion: "1",
+              diskDeclaredApiVersions: [], diskMissingApiVersionHeader: true,
+              expectedApiVersion: 1, pendingStatus: "pending_replace", diskPresent: true,
+              restartRequired: true, restartService: "data-engine",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(diskMissingHeader.rows[0]).toMatchObject({
+      verdict: "candidate_unconfirmed",
+      unconfirmedFacts: ["owner_spi"],
+    });
+
+    // 2c. P1-5: multi-JAR on disk declaring ["2", "1"] against target SPI 2 -> MUST report platform_incompatible
+    // even though the first JAR matches target 2!
+    const multiJarMixedSpi = await runPlatformUpgradePreflight(
+      superCredentials,
+      {
+        targetRelease: "v6.0.0",
+        targetVersion: "6.0.0",
+        targetBuiltins: { builtins: [], targetPluginSpi: { adapterApiVersion: 2 } },
+      },
+      [],
+      {
+        currentVersion: () => "5.1.0",
+        readInventory: emptyDbInventory,
+        readDiskPlugins: async () => ({
+          installations: [diskInstallations[1]!],
+          pluginRuntime: {
+            readable: true,
+            plugins: [{
+              kind: "data-adapter", pluginId: "dm", instanceId: dmInstanceId,
+              runtimeStatus: "loaded", declaredApiVersion: "1",
+              diskDeclaredApiVersion: "2", diskDeclaredApiVersions: ["2", "1"],
+              expectedApiVersion: 1, pendingStatus: "pending_replace", diskPresent: true,
+              restartRequired: true, restartService: "data-engine",
+            }],
+          },
+        }),
+        sourceDeps: { env: {} },
+      },
+    );
+    expect(multiJarMixedSpi.rows[0]).toMatchObject({ verdict: "platform_incompatible" });
+    expect(multiJarMixedSpi.rows[0]!.reason).toContain("1");
+    expect(multiJarMixedSpi.rows[0]!.reason).toContain("2");
 
     // 3. Missing targetPluginSpi => candidate_unconfirmed with ["owner_spi"]
     const missingSpi = await runPlatformUpgradePreflight(

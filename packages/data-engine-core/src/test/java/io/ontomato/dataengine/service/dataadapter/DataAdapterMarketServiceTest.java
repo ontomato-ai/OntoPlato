@@ -113,15 +113,24 @@ class DataAdapterMarketServiceTest {
             assertEquals("pending_enable", ora.pendingStatus());
             assertTrue(ora.restartRequired());
 
-            // Upgraded on disk with API 2 JAR -> running column keeps v1/API 1 while diskDeclaredApiVersion reports API 2
-            Files.write(dmDir.resolve("dm-adapter.jar"),
+            // Upgraded on disk with multi-JARs (a-v2 declaring API 2, b-v1 declaring API 1) ->
+            // running column keeps v1/API 1 while diskDeclaredApiVersions reports BOTH ["2", "1"] (no early short-circuit)
+            Files.deleteIfExists(dmDir.resolve("dm-adapter.jar"));
+            Files.write(dmDir.resolve("a-v2.jar"),
                     compileAdapterJar(tempDir, "com.example.dm2", "DmProviderV2",
                             List.of(new TypeDef("dm", "Dameng")), String.valueOf(DataAdapterPluginApi.VERSION + 1), "2.0.0"));
+            Files.write(dmDir.resolve("b-v1.jar"),
+                    compileAdapterJar(tempDir, "com.example.dm1b", "DmProviderV1B",
+                            List.of(new TypeDef("dm-aux", "Dameng Aux")), String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0"));
             var dmReplaced = registry.runtimeStatus("dm");
             assertEquals("loaded", dmReplaced.runtimeStatus());
             assertEquals("1.0.0", dmReplaced.loadedVersion());
             assertEquals(String.valueOf(DataAdapterPluginApi.VERSION), dmReplaced.declaredApiVersion());
             assertEquals(String.valueOf(DataAdapterPluginApi.VERSION + 1), dmReplaced.diskDeclaredApiVersion());
+            assertEquals(
+                    List.of(String.valueOf(DataAdapterPluginApi.VERSION + 1), String.valueOf(DataAdapterPluginApi.VERSION)),
+                    dmReplaced.diskDeclaredApiVersions());
+            assertNull(dmReplaced.diskMissingApiVersionHeader());
             assertEquals("pending_replace", dmReplaced.pendingStatus());
             assertTrue(dmReplaced.restartRequired());
 
@@ -232,14 +241,24 @@ class DataAdapterMarketServiceTest {
             assertEquals("MARKET_SLOT_CONFLICT", mismatchDel.code);
             assertEquals("mismatch", mismatchDel.issues.getFirst().params().get("reason"));
 
-            // Clear usages -> upgrade & uninstall now succeed
+            // Clear usages -> upgrade runs final usage scan ONCE (after pending-removal mark) and succeeds
             activeUsages.clear();
+            int[] upgradeScanCount = {0};
+            boolean[] markedDuringUpgradeScan = {false};
+            when(businessConfigDao.findAdapterTypeUsages(anySet())).thenAnswer(inv -> {
+                upgradeScanCount[0]++;
+                markedDuringUpgradeScan[0] = registry.isPendingRemoval("custom-legacy");
+                Set<String> types = inv.getArgument(0);
+                return activeUsages.stream().filter(u -> types.contains(u.adapterType())).toList();
+            });
             String v2Manifest = """
                     {"id":"example:data-adapter:custom","version":"2.0.0","platformRange":"^5.0.0","sourceLevel":"public","title":"Custom Adapter","checksum":"%s","provides":["custom-a"]}
                     """.formatted(v2Checksum);
             var upgraded = service.marketSave(new SaveInput(
                     "custom", "example:data-adapter:custom", "2.0.0", v2Checksum, v2Manifest,
                     List.of("custom-a"), true), v2Files);
+            assertEquals(1, upgradeScanCount[0], "marketSave must only scan adapter usages once after setting pendingRemoval");
+            assertTrue(markedDuringUpgradeScan[0], "dropped type must be marked pending removal BEFORE final usage scan");
             assertEquals(List.of("custom-a"), upgraded.providerTypes());
             assertTrue(registry.isPendingRemoval("custom-legacy"));
 

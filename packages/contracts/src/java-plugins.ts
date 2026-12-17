@@ -54,6 +54,8 @@ export const javaPluginRuntimeStatusSchema = z.object({
   diskVersion: text.nullish(),
   diskChecksum: text.nullish(),
   diskDeclaredApiVersion: text.nullish(),
+  diskDeclaredApiVersions: z.array(text).nullish(),
+  diskMissingApiVersionHeader: z.boolean().nullish(),
   diskTitle: text.nullish(),
   diskPlatformRange: text.nullish(),
   diskSourceLevel: marketSourceLevelSchema.nullish(),

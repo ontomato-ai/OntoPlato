@@ -43,6 +43,8 @@ public final class ExternalJarLoader {
             String id,
             String jarName,
             String declaredApiVersion,
+            List<String> declaredApiVersions,
+            boolean missingApiVersionHeader,
             int expectedApiVersion,
             String implementationVersion,
             List<String> providerClasses,
@@ -177,11 +179,17 @@ public final class ExternalJarLoader {
         String implVersion = null;
         List<String> providers = new ArrayList<>();
         Set<String> declaredTypes = new LinkedHashSet<>();
+        Set<String> declaredApiVersions = new LinkedHashSet<>();
         Set<String> allClassEntries = new HashSet<>();
         boolean hasAnyJar = false;
+        boolean missingApiVersionHeader = false;
+        String firstProblem = null;
+        String firstProblemJar = null;
+        String firstProblemDeclaredApi = null;
+        boolean anyIncompatibleApi = false;
 
         if (Files.isSymbolicLink(directory)) {
-            return invalidInspection(id, null, null, contract.version(), null, List.of(), List.of(),
+            return invalidInspection(id, null, null, List.of(), false, contract.version(), null, List.of(), List.of(),
                     "Symbolic link is not allowed as a plugin directory", false, false);
         }
         Path realDir;
@@ -189,11 +197,11 @@ public final class ExternalJarLoader {
             realDir = directory.toRealPath();
             String treeProblem = validateDirectoryTree(directory, realDir);
             if (treeProblem != null) {
-                return invalidInspection(id, null, null, contract.version(), null, List.of(), List.of(),
+                return invalidInspection(id, null, null, List.of(), false, contract.version(), null, List.of(), List.of(),
                         treeProblem, false, false);
             }
         } catch (IOException e) {
-            return invalidInspection(id, null, null, contract.version(), null, List.of(), List.of(),
+            return invalidInspection(id, null, null, List.of(), false, contract.version(), null, List.of(), List.of(),
                     "Cannot inspect plugin directory: " + e.getMessage(), false, false);
         }
 
@@ -203,7 +211,7 @@ public final class ExternalJarLoader {
                     .filter(ExternalJarLoader::isJar)
                     .sorted(Comparator.naturalOrder()).toList()) {
                 if (!realDir.equals(jar.toRealPath().getParent())) {
-                    return invalidInspection(id, jar.getFileName().toString(), null, contract.version(), null,
+                    return invalidInspection(id, jar.getFileName().toString(), null, List.of(), false, contract.version(), null,
                             List.of(), List.of(), "JAR file escapes plugin directory: " + jar.getFileName(), false, true);
                 }
                 hasAnyJar = true;
@@ -211,57 +219,83 @@ public final class ExternalJarLoader {
                 try {
                     inspection = inspectJar(jar, contract, true);
                 } catch (IOException e) {
-                    return invalidInspection(id, jar.getFileName().toString(), null, contract.version(), null,
+                    return invalidInspection(id, jar.getFileName().toString(), null, List.of(), false, contract.version(), null,
                             List.of(), List.of(), "Unreadable jar archive: " + e.getMessage(), false, true);
                 }
                 allClassEntries.addAll(inspection.classEntries());
                 if (!inspection.isPluginJar()) {
                     continue;
                 }
-                jarName = jar.getFileName().toString();
-                declaredApi = inspection.declaredApiVersion();
+                String currentJar = jar.getFileName().toString();
+                String currentDeclaredApi = inspection.declaredApiVersion();
+                jarName = currentJar;
+                declaredApi = currentDeclaredApi;
                 if (inspection.implementationVersion() != null) {
                     implVersion = inspection.implementationVersion();
                 }
-                if (declaredApi == null || declaredApi.isBlank()) {
-                    return invalidInspection(id, jarName, null, contract.version(), implVersion, List.of(), List.of(),
-                            "Missing required manifest header " + contract.manifestHeader(), false, true);
+                if (currentDeclaredApi == null || currentDeclaredApi.isBlank()) {
+                    missingApiVersionHeader = true;
+                    if (firstProblem == null) {
+                        firstProblem = "Missing required manifest header " + contract.manifestHeader();
+                        firstProblemJar = currentJar;
+                        firstProblemDeclaredApi = null;
+                    }
+                    continue;
                 }
-                if (!matchesVersion(declaredApi, contract.version())) {
-                    return invalidInspection(id, jarName, declaredApi, contract.version(), implVersion, List.of(), List.of(),
-                            "Incompatible " + contract.kind() + " API version: plugin declares " + declaredApi
-                                    + ", expected " + contract.version(),
-                            true, true);
+                declaredApiVersions.add(currentDeclaredApi);
+                if (!matchesVersion(currentDeclaredApi, contract.version())) {
+                    anyIncompatibleApi = true;
+                    if (firstProblem == null) {
+                        firstProblem = "Incompatible " + contract.kind() + " API version: plugin declares "
+                                + currentDeclaredApi + ", expected " + contract.version();
+                        firstProblemJar = currentJar;
+                        firstProblemDeclaredApi = currentDeclaredApi;
+                    }
+                    continue;
                 }
                 if (inspection.providerClasses().isEmpty()) {
-                    return invalidInspection(id, jarName, declaredApi, contract.version(), implVersion, List.of(), List.of(),
-                            "Missing " + contract.serviceResource() + " entries", false, true);
+                    if (firstProblem == null) {
+                        firstProblem = "Missing " + contract.serviceResource() + " entries";
+                        firstProblemJar = currentJar;
+                        firstProblemDeclaredApi = currentDeclaredApi;
+                    }
+                    continue;
                 }
                 providers.addAll(inspection.providerClasses());
                 declaredTypes.addAll(inspection.declaredAdapterTypes());
             }
         } catch (IOException e) {
-            return invalidInspection(id, jarName, declaredApi, contract.version(), implVersion, List.of(), List.of(),
+            return invalidInspection(id, jarName, declaredApi, List.copyOf(declaredApiVersions), missingApiVersionHeader,
+                    contract.version(), implVersion, List.of(), List.of(),
                     "Cannot inspect plugin directory: " + e.getMessage(), false, hasAnyJar);
         }
+        List<String> collectedApis = List.copyOf(declaredApiVersions);
+        if (firstProblem != null) {
+            return invalidInspection(id, firstProblemJar, firstProblemDeclaredApi, collectedApis, missingApiVersionHeader,
+                    contract.version(), implVersion, List.of(), List.of(),
+                    firstProblem, anyIncompatibleApi, hasAnyJar);
+        }
         if (!hasAnyJar) {
-            return invalidInspection(id, null, null, contract.version(), null, List.of(), List.of(),
+            return invalidInspection(id, null, null, List.of(), false, contract.version(), null, List.of(), List.of(),
                     "No JAR files found in plugin directory", false, false);
         }
         if (providers.isEmpty()) {
-            return invalidInspection(id, jarName, declaredApi, contract.version(), implVersion, List.of(),
+            return invalidInspection(id, jarName, declaredApi, collectedApis, missingApiVersionHeader,
+                    contract.version(), implVersion, List.of(),
                     List.copyOf(declaredTypes), "No " + contract.kind() + " plugin provider declared in directory", false, true);
         }
         Set<String> uniqueProviders = new LinkedHashSet<>(providers);
         if (uniqueProviders.size() != providers.size()) {
-            return invalidInspection(id, jarName, declaredApi, contract.version(), implVersion,
+            return invalidInspection(id, jarName, declaredApi, collectedApis, missingApiVersionHeader,
+                    contract.version(), implVersion,
                     List.copyOf(providers), List.copyOf(declaredTypes),
                     "Duplicate SPI provider class declared in " + contract.serviceResource(), false, true);
         }
         for (String provider : providers) {
             String classEntry = provider.replace('.', '/') + ".class";
             if (!allClassEntries.contains(classEntry)) {
-                return invalidInspection(id, jarName, declaredApi, contract.version(), implVersion,
+                return invalidInspection(id, jarName, declaredApi, collectedApis, missingApiVersionHeader,
+                        contract.version(), implVersion,
                         List.copyOf(providers), List.copyOf(declaredTypes),
                         "Declared provider class not found in plugin JARs: " + provider, false, true);
             }
@@ -270,6 +304,8 @@ public final class ExternalJarLoader {
                 id,
                 jarName,
                 declaredApi,
+                collectedApis,
+                missingApiVersionHeader,
                 contract.version(),
                 implVersion,
                 List.copyOf(providers),
@@ -283,6 +319,8 @@ public final class ExternalJarLoader {
             String id,
             String jarName,
             String declaredApi,
+            List<String> declaredApiVersions,
+            boolean missingApiVersionHeader,
             int expectedApiVersion,
             String implVersion,
             List<String> providers,
@@ -290,8 +328,8 @@ public final class ExternalJarLoader {
             String problem,
             boolean incompatibleApiVersion,
             boolean hasAnyJar) {
-        return new DirectoryInspection(id, jarName, declaredApi, expectedApiVersion, implVersion,
-                providers, declaredTypes, problem, incompatibleApiVersion, hasAnyJar);
+        return new DirectoryInspection(id, jarName, declaredApi, declaredApiVersions, missingApiVersionHeader,
+                expectedApiVersion, implVersion, providers, declaredTypes, problem, incompatibleApiVersion, hasAnyJar);
     }
 
     static String validateDirectoryTree(Path directory, Path realDir) throws IOException {

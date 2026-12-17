@@ -1,3 +1,4 @@
+import semver from "semver";
 import { z } from "zod";
 import {
   JAVA_DATA_ADAPTER_MARKET_PATHS,
@@ -394,10 +395,17 @@ function createJavaPluginOwner(kind: JavaPluginMarketKind): MarketOwner {
 export const identityPluginMarketOwner: MarketOwner = createJavaPluginOwner("identity-plugin");
 export const dataAdapterMarketOwner: MarketOwner = createJavaPluginOwner("data-adapter");
 
-/** Synthesizes a MarketInstallation strictly from a valid on-disk `ontoplato-market.json` (no partial fallbacks). */
+/** Synthesizes a MarketInstallation strictly from a valid on-disk `ontoplato-market.json` (no partial or invalid SemVer fallbacks). */
 export function synthesizeDiskPluginInstallation(raw: JavaPluginRuntimeStatus): MarketInstallation | undefined {
   if (!raw.diskPresent || !raw.diskMarketId || !raw.diskVersion || !raw.diskPlatformRange
       || !raw.diskSourceLevel || !raw.diskChecksum) {
+    return undefined;
+  }
+  const parsedVersion = semver.parse(raw.diskVersion);
+  const canonicalVersion = parsedVersion
+    ? parsedVersion.version + (parsedVersion.build.length ? `+${parsedVersion.build.join(".")}` : "")
+    : undefined;
+  if (!canonicalVersion || raw.diskVersion !== canonicalVersion || semver.validRange(raw.diskPlatformRange) === null) {
     return undefined;
   }
   return {
@@ -440,6 +448,9 @@ function toRuntimeFact(raw: JavaPluginRuntimeStatus, synthesized?: MarketInstall
     ...(raw.diskVersion && { diskVersion: raw.diskVersion }),
     ...(raw.diskChecksum && { diskChecksum: raw.diskChecksum }),
     ...(raw.diskDeclaredApiVersion && { diskDeclaredApiVersion: raw.diskDeclaredApiVersion }),
+    ...(raw.diskDeclaredApiVersions && { diskDeclaredApiVersions: raw.diskDeclaredApiVersions }),
+    ...(raw.diskMissingApiVersionHeader !== undefined && raw.diskMissingApiVersionHeader !== null
+      && { diskMissingApiVersionHeader: raw.diskMissingApiVersionHeader }),
     restartRequired: raw.restartRequired,
     restartService: "data-engine",
   };

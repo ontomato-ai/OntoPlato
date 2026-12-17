@@ -329,7 +329,7 @@ export async function runPlatformUpgradePreflight(
       continue;
     }
 
-    // 3. Java plugins: compare on-disk JAR SPI version against targetPluginSpi.
+    // 3. Java plugins: compare every on-disk plugin JAR's SPI version against targetPluginSpi (never fall back to startup SPI).
     if (kind === "identity-plugin" || kind === "data-adapter") {
       const pluginId = installedJavaPluginId(installation);
       const runtimeFact = runtimeByInstance.get(installation.instanceId)
@@ -341,7 +341,6 @@ export async function runPlatformUpgradePreflight(
         || runtimeFact.runtimeStatus === "unavailable"
         || runtimeFact.pendingStatus === null
         || runtimeFact.diskPresent === false;
-      const effectiveDeclaredApiVersion = runtimeFact?.diskDeclaredApiVersion ?? runtimeFact?.declaredApiVersion;
 
       if (diskUnreadable) {
         rows.push({
@@ -357,8 +356,16 @@ export async function runPlatformUpgradePreflight(
         continue;
       }
 
-      if (targetSpiVersion !== undefined && effectiveDeclaredApiVersion
-          && effectiveDeclaredApiVersion !== String(targetSpiVersion)) {
+      const diskApiVersions = runtimeFact.diskDeclaredApiVersions !== undefined
+        ? runtimeFact.diskDeclaredApiVersions
+        : runtimeFact.diskDeclaredApiVersion !== undefined
+          ? [runtimeFact.diskDeclaredApiVersion]
+          : [];
+      const mismatchedApi = targetSpiVersion !== undefined
+        ? diskApiVersions.find(declared => declared !== String(targetSpiVersion))
+        : undefined;
+
+      if (mismatchedApi !== undefined) {
         const candidates = findCompatibleCandidates(
           installation, suppliedById, indexes, conflictingIds, request.targetVersion, effectiveTargetSpi,
         );
@@ -366,8 +373,8 @@ export async function runPlatformUpgradePreflight(
           ...base,
           verdict: "platform_incompatible",
           reason: marketText(locale, "upgradeReasonPluginSpiIncompatible", {
-            declared: effectiveDeclaredApiVersion,
-            expected: String(targetSpiVersion),
+            declared: mismatchedApi,
+            expected: String(targetSpiVersion!),
             targetVersion: request.targetVersion,
           }),
           candidates,
@@ -376,21 +383,7 @@ export async function runPlatformUpgradePreflight(
         continue;
       }
 
-      if (!effectiveDeclaredApiVersion) {
-        rows.push({
-          ...base,
-          verdict: "candidate_unconfirmed",
-          reason: marketText(locale, "upgradeReasonPluginRuntimeUnconfirmed", {
-            targetVersion: request.targetVersion,
-            kind: marketKindLabel(kind, locale),
-          }),
-          candidates: [],
-          unconfirmedFacts: ["runtime_facts"],
-        });
-        continue;
-      }
-
-      if (targetSpiVersion === undefined) {
+      if (runtimeFact.diskMissingApiVersionHeader === true || diskApiVersions.length === 0 || targetSpiVersion === undefined) {
         rows.push({
           ...base,
           verdict: "candidate_unconfirmed",

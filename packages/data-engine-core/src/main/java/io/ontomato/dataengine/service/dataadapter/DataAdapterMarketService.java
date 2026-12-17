@@ -76,6 +76,10 @@ public class DataAdapterMarketService {
     }
 
     public PreflightResult preflight(PreflightInput input, Map<String, byte[]> files) {
+        return runPreflight(input, files, true);
+    }
+
+    private PreflightResult runPreflight(PreflightInput input, Map<String, byte[]> files, boolean checkDroppedTypeUsages) {
         if (input == null || input.pluginDir() == null || input.marketId() == null || input.checksum() == null) {
             throw badRequest("pluginDir, marketId, and checksum are required.");
         }
@@ -112,7 +116,7 @@ public class DataAdapterMarketService {
 
         if (!providerTypes.isEmpty()) checkAdapterTypeConflicts(pluginDir, providerTypes, issues);
 
-        if (input.replacing() && targetDir != null && !providerTypes.isEmpty()) {
+        if (checkDroppedTypeUsages && input.replacing() && targetDir != null && !providerTypes.isEmpty()) {
             Set<String> removedTypes = new LinkedHashSet<>(resolveExistingTypesForDir(pluginDir, null));
             removedTypes.removeAll(providerTypes);
             if (!removedTypes.isEmpty()) {
@@ -138,8 +142,8 @@ public class DataAdapterMarketService {
         }
         fsLock.lock();
         try {
-            PreflightResult check = preflight(new PreflightInput(input.pluginDir(), input.marketId(),
-                    input.version(), input.checksum(), input.provides(), input.replacing()), files);
+            PreflightResult check = runPreflight(new PreflightInput(input.pluginDir(), input.marketId(),
+                    input.version(), input.checksum(), input.provides(), input.replacing()), files, false);
             if (!check.issues().isEmpty()) {
                 PluginIssue first = check.issues().getFirst();
                 HttpStatus status = isConflictCode(first.code()) ? HttpStatus.CONFLICT : HttpStatus.UNPROCESSABLE_ENTITY;

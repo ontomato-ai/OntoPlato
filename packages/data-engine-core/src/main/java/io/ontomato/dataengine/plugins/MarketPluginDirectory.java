@@ -46,6 +46,17 @@ public final class MarketPluginDirectory {
     private static final Pattern ADAPTER_DIR = Pattern.compile("[a-z0-9][a-z0-9._-]{0,62}");
     private static final Pattern MARKET_SLUG = Pattern.compile("[a-z0-9]+(?:[-_.][a-z0-9]+)*");
     private static final Pattern SHA256_CHECKSUM = Pattern.compile("sha256:[a-f0-9]{64}");
+    private static final String SEMVER_NUM = "(?:0|[1-9]\\d*)";
+    private static final String SEMVER_PART = "(?:\\*|[xX]|" + SEMVER_NUM + ")";
+    private static final String SEMVER_TAIL =
+            "(?:-(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?"
+                    + "(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?";
+    private static final Pattern CANONICAL_SEMVER = Pattern.compile(
+            SEMVER_NUM + "\\." + SEMVER_NUM + "\\." + SEMVER_NUM + SEMVER_TAIL);
+    private static final Pattern SEMVER_PARTIAL = Pattern.compile(
+            "v?" + SEMVER_PART + "(?:\\." + SEMVER_PART + "(?:\\." + SEMVER_PART + SEMVER_TAIL + ")?)?");
+    private static final Pattern SEMVER_COMPARATOR = Pattern.compile("^(?:[<>]=?|[=~^])?" + SEMVER_PARTIAL.pattern() + "$");
+    private static final Pattern SEMVER_OPERATOR_SPACE = Pattern.compile("([<>]=?|[=~^])\\s+");
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HexFormat HEX = HexFormat.of();
 
@@ -77,8 +88,8 @@ public final class MarketPluginDirectory {
         /** Strict market-managed manifest predicate shared by listing, upgrade, and uninstall. */
         public boolean isValidMarketManifest(String expectedKind) {
             return isValidMarketId(id, expectedKind)
-                    && version != null && !version.isBlank()
-                    && platformRange != null && !platformRange.isBlank()
+                    && isValidSemver(version)
+                    && isValidSemverRange(platformRange)
                     && ("public".equals(sourceLevel) || "private".equals(sourceLevel))
                     && checksum != null && SHA256_CHECKSUM.matcher(checksum).matches();
         }
@@ -92,7 +103,8 @@ public final class MarketPluginDirectory {
 
     public record DiskSnapshot(boolean exists, boolean readable, String checksum, String version, String marketId,
             String title, String platformRange, String sourceLevel, List<String> manifestProvides, String jarName,
-            String declaredApiVersion, int expectedApiVersion, List<String> declaredAdapterTypes,
+            String declaredApiVersion, List<String> declaredApiVersions, boolean missingApiVersionHeader,
+            int expectedApiVersion, List<String> declaredAdapterTypes,
             String problem, boolean incompatibleApiVersion, List<String> providerClasses) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -101,7 +113,8 @@ public final class MarketPluginDirectory {
             String declaredApiVersion, int expectedApiVersion, String failureReason, List<String> capabilities,
             List<String> adapterTypes, @JsonInclude(JsonInclude.Include.ALWAYS) String pendingStatus,
             boolean diskPresent, String diskMarketId, String diskVersion, String diskChecksum,
-            String diskDeclaredApiVersion, String diskTitle, String diskPlatformRange,
+            String diskDeclaredApiVersion, List<String> diskDeclaredApiVersions, Boolean diskMissingApiVersionHeader,
+            String diskTitle, String diskPlatformRange,
             String diskSourceLevel, List<String> diskProvides, boolean restartRequired) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -136,6 +149,33 @@ public final class MarketPluginDirectory {
         if (!MARKET_SLUG.matcher(parts[0]).matches() || !MARKET_SLUG.matcher(parts[2]).matches()) return false;
         return expectedKind != null ? expectedKind.equals(parts[1])
                 : ("identity-plugin".equals(parts[1]) || "data-adapter".equals(parts[1]));
+    }
+
+    public static boolean isValidSemver(String value) {
+        return value != null && CANONICAL_SEMVER.matcher(value).matches();
+    }
+
+    /** Validates node-semver range syntax (comparators, wildcards, hyphen ranges, and || unions). */
+    public static boolean isValidSemverRange(String value) {
+        if (value == null || value.isBlank()) return false;
+        for (String branch : value.split("\\|\\|", -1)) {
+            String trimmed = branch.trim();
+            if (trimmed.isEmpty()) return false;
+            if (trimmed.contains(" - ")) {
+                String[] bounds = trimmed.split("\\s+-\\s+", -1);
+                if (bounds.length != 2
+                        || !SEMVER_PARTIAL.matcher(bounds[0].trim()).matches()
+                        || !SEMVER_PARTIAL.matcher(bounds[1].trim()).matches()) {
+                    return false;
+                }
+                continue;
+            }
+            String normalized = SEMVER_OPERATOR_SPACE.matcher(trimmed).replaceAll("$1");
+            for (String token : normalized.split("\\s+")) {
+                if (!SEMVER_COMPARATOR.matcher(token).matches()) return false;
+            }
+        }
+        return true;
     }
 
     public static boolean isValidRelativeFilePath(String path) {
@@ -334,19 +374,21 @@ public final class MarketPluginDirectory {
                 manifest == null ? null : manifest.id(), manifest == null ? null : manifest.title(),
                 manifest == null ? null : manifest.platformRange(), manifest == null ? null : manifest.sourceLevel(),
                 manifest == null ? List.of() : manifest.provides(),
-                inspection.jarName(), inspection.declaredApiVersion(), inspection.expectedApiVersion(),
+                inspection.jarName(), inspection.declaredApiVersion(),
+                inspection.declaredApiVersions(), inspection.missingApiVersionHeader(),
+                inspection.expectedApiVersion(),
                 inspection.declaredAdapterTypes(), inspection.problem(),
                 inspection.incompatibleApiVersion(), inspection.providerClasses());
     }
 
     private static DiskSnapshot missingDisk(int expectedApiVersion) {
         return new DiskSnapshot(false, true, null, null, null, null, null, null, List.of(),
-                null, null, expectedApiVersion, List.of(), null, false, List.of());
+                null, null, List.of(), false, expectedApiVersion, List.of(), null, false, List.of());
     }
 
     private static DiskSnapshot unreadableDisk(boolean exists, int expectedApiVersion, String problem) {
         return new DiskSnapshot(exists, false, null, null, null, null, null, null, List.of(),
-                null, null, expectedApiVersion, List.of(), problem, false, List.of());
+                null, null, List.of(), false, expectedApiVersion, List.of(), problem, false, List.of());
     }
 
     /** Compares startup-processed state against the live on-disk directory for two-column runtime reporting. */
@@ -354,8 +396,11 @@ public final class MarketPluginDirectory {
             String kind, String pluginId, StartupSnapshot startup, DiskSnapshot disk, int expectedApiVersion) {
         String pendingStatus = resolvePendingStatus(startup, disk);
         boolean restartRequired = pendingStatus != null && !"active".equals(pendingStatus);
-        List<String> diskProvides = disk.exists() && disk.readable() ? disk.manifestProvides() : null;
-        String diskDeclaredApiVersion = disk.exists() && disk.readable() ? disk.declaredApiVersion() : null;
+        boolean readableDisk = disk.exists() && disk.readable();
+        List<String> diskProvides = readableDisk ? disk.manifestProvides() : null;
+        String diskDeclaredApiVersion = readableDisk ? disk.declaredApiVersion() : null;
+        List<String> diskDeclaredApiVersions = readableDisk ? disk.declaredApiVersions() : null;
+        Boolean diskMissingApiVersionHeader = readableDisk && disk.missingApiVersionHeader() ? Boolean.TRUE : null;
         if (startup == null) {
             return new PluginRuntimeStatus(
                     kind, pluginId, !disk.readable() ? "unavailable" : "not_found",
@@ -365,7 +410,8 @@ public final class MarketPluginDirectory {
                     "identity-plugin".equals(kind) ? List.of() : null,
                     "data-adapter".equals(kind) ? List.of() : null,
                     pendingStatus, disk.exists(), disk.marketId(), disk.version(), disk.checksum(),
-                    diskDeclaredApiVersion, disk.title(), disk.platformRange(), disk.sourceLevel(),
+                    diskDeclaredApiVersion, diskDeclaredApiVersions, diskMissingApiVersionHeader,
+                    disk.title(), disk.platformRange(), disk.sourceLevel(),
                     diskProvides, restartRequired);
         }
         String failureReason = startup.failureReason() != null ? startup.failureReason() : (!disk.readable() ? disk.problem() : null);
@@ -374,7 +420,8 @@ public final class MarketPluginDirectory {
                 startup.loadedMarketId(), startup.loadedVersion(), startup.loadedChecksum(),
                 startup.jarName(), startup.declaredApiVersion(), startup.expectedApiVersion(), failureReason,
                 startup.capabilities(), startup.adapterTypes(), pendingStatus, disk.exists(),
-                disk.marketId(), disk.version(), disk.checksum(), diskDeclaredApiVersion,
+                disk.marketId(), disk.version(), disk.checksum(),
+                diskDeclaredApiVersion, diskDeclaredApiVersions, diskMissingApiVersionHeader,
                 disk.title(), disk.platformRange(), disk.sourceLevel(), diskProvides, restartRequired);
     }
 

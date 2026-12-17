@@ -133,6 +133,15 @@ class IdentityPluginMarketServiceTest {
             assertEquals("1.3.0", replaced.diskVersion());
             assertTrue(replaced.restartRequired());
 
+            // Replaced on disk with a JAR missing OntoPlato-Identity-Api-Version header -> startup stays "1", disk marks missing
+            Files.write(root.resolve("corp-ldap/corp-ldap.jar"),
+                    buildIdentityJarMissingApiHeader(IdentityPluginTestJar.Provider.class));
+            var missingHeader = registry.runtimeStatus("corp-ldap");
+            assertEquals(String.valueOf(IdentityPluginApi.VERSION), missingHeader.declaredApiVersion());
+            assertNull(missingHeader.diskDeclaredApiVersion());
+            assertEquals(List.of(), missingHeader.diskDeclaredApiVersions());
+            assertEquals(Boolean.TRUE, missingHeader.diskMissingApiVersionHeader());
+
             // Replaced broken-spi with a fixed v1 JAR -> pending_replace
             IdentityPluginTestJar.install(root, "broken-spi", IdentityPluginApi.VERSION, IdentityPluginTestJar.Provider.class);
             var fixedPending = registry.runtimeStatus("broken-spi");
@@ -298,6 +307,22 @@ class IdentityPluginMarketServiceTest {
             var partialDelete = assertThrows(PluginFailure.class,
                     () -> service.marketDelete("partial-ldap", "example:identity-plugin:partial-ldap"));
             assertEquals("MARKET_SLOT_CONFLICT", partialDelete.code);
+
+            // Garbled platformRange or non-SemVer version in ontoplato-market.json is also rejected from market addressing
+            Path garbledDir = root.resolve("garbled-range");
+            IdentityPluginTestJar.install(root, "garbled-range", IdentityPluginApi.VERSION, IdentityPluginTestJar.Provider.class);
+            String garbledChecksum = MarketPluginDirectory.computePayloadChecksum(garbledDir);
+            Files.writeString(garbledDir.resolve("ontoplato-market.json"), """
+                    {"id":"example:identity-plugin:garbled-range","version":"1.0.0","platformRange":"garbled","sourceLevel":"public","checksum":"%s"}
+                    """.formatted(garbledChecksum));
+            assertNull(registry.runtimeStatus("garbled-range").diskMarketId());
+            assertFalse(MarketPluginDirectory.isValidSemverRange("garbled"));
+            assertTrue(MarketPluginDirectory.isValidSemverRange(">=5.0.0 <7.0.0"));
+            assertTrue(MarketPluginDirectory.isValidSemverRange("^5.0.0 || ~6.1.0"));
+            assertFalse(MarketPluginDirectory.isValidSemver("v1.0.0"));
+            var garbledDelete = assertThrows(PluginFailure.class,
+                    () -> service.marketDelete("garbled-range", "example:identity-plugin:garbled-range"));
+            assertEquals("MARKET_SLOT_CONFLICT", garbledDelete.code);
         }
     }
 
@@ -465,6 +490,19 @@ class IdentityPluginMarketServiceTest {
             map.put(item.pluginId(), item);
         }
         return map;
+    }
+
+    private static byte[] buildIdentityJarMissingApiHeader(Class<?> provider) throws IOException {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (var archive = new JarOutputStream(out, manifest)) {
+            archive.putNextEntry(new JarEntry(IdentityPluginApi.SERVICE_RESOURCE));
+            archive.write(provider.getName().getBytes(StandardCharsets.UTF_8));
+            archive.closeEntry();
+            addClass(archive, provider);
+        }
+        return out.toByteArray();
     }
 
     private static byte[] buildIdentityJar(int apiVersion, String implVersion, Class<?> provider) throws IOException {
