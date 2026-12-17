@@ -8,6 +8,7 @@ import io.ontomato.dataengine.bean.DslExecutionResult;
 import io.ontomato.dataengine.bean.VectorResource;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DslAdapterExecution;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
@@ -48,6 +49,22 @@ public class HttpRequestUtil {
     		UserDataPermission permission,
     		DslExecutionMode mode,
     		String domainId) {
+    	return executeDsl(dataRagConfig, adapter, queryJson, sessionId, onlySearchPermissionData, jsonRule,
+    			vectorResourceDao, permission, mode, domainId, null);
+    }
+
+    public static DslExecutionResult[] executeDsl(
+    		DataRagConfig dataRagConfig, 
+    		DataAdapter adapter, 
+    		String queryJson, 
+    		String sessionId, 
+    		boolean onlySearchPermissionData,
+    		Map<String, Object> jsonRule,
+    		VectorResourceDao vectorResourceDao, 
+    		UserDataPermission permission,
+    		DslExecutionMode mode,
+    		String domainId,
+    		AdapterQueryContext queryContext) {
     	
     	List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		queryJson = DslUtil.normalizeClassNames(queryJson, classDefs);
@@ -84,11 +101,11 @@ public class HttpRequestUtil {
 		JSONObject rowPermissionDsl = rowPermissionDslResult[0] == null ? null : (JSONObject)rowPermissionDslResult[0];
 		boolean addPermission = rowPermissionDslResult[1] == null ? false : (boolean)rowPermissionDslResult[1];
         
-        DslExecutionResult rowPermissionResult = executeOne(dataRagConfig, adapter, rowPermissionDsl, sessionId, selectAsFilePathsMap, vectorResourceAsSet, vectorPathNames, mode);
+        DslExecutionResult rowPermissionResult = executeOne(dataRagConfig, adapter, rowPermissionDsl, sessionId, selectAsFilePathsMap, vectorResourceAsSet, vectorPathNames, mode, queryContext);
         DslExecutionResult result = DslExecutionResult.success(new JSONObject());
         if (!onlySearchPermissionData) { // when data without permission is needed
         	if (addPermission) { // the DSL after adding row permission differs from the DSL without permission
-				result = executeOne(dataRagConfig, adapter, originDsl, sessionId, selectAsFilePathsMap, vectorResourceAsSet, vectorPathNames, mode);
+				result = executeOne(dataRagConfig, adapter, originDsl, sessionId, selectAsFilePathsMap, vectorResourceAsSet, vectorPathNames, mode, queryContext);
         	} else { // no difference
 				result = rowPermissionResult.copy();
         	}
@@ -105,6 +122,17 @@ public class HttpRequestUtil {
             VectorResourceDao vectorResourceDao,
             UserDataPermission permission,
             String domainId) {
+        return getNodeIds(adapter, queryJson, jsonRule, vectorResourceDao, permission, domainId, null);
+    }
+
+    public static List<String> getNodeIds(
+            DataAdapter adapter,
+            String queryJson,
+            Map<String, Object> jsonRule,
+            VectorResourceDao vectorResourceDao,
+            UserDataPermission permission,
+            String domainId,
+            AdapterQueryContext queryContext) {
     	
     	List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		queryJson = DslUtil.normalizeClassNames(queryJson, classDefs);
@@ -126,7 +154,7 @@ public class HttpRequestUtil {
     	Set<String> nodeIds = new HashSet<String>();
     	String nodeDslStr = DslUtil.fromQuestionDslToNodeDsl("[" + JSON.toJSONString(rowPermissionDsl, Feature.WriteMapNullValue) + "]");
         try {
-			String nodeResp = DslAdapterExecution.execute(adapter, nodeDslStr, null, DslExecutionMode.OPTIMIZED, new ArrayList<String>());
+			String nodeResp = DslAdapterExecution.execute(adapter, nodeDslStr, null, DslExecutionMode.OPTIMIZED, new ArrayList<String>(), queryContext);
         	for (Map map : JSON.parseArray(nodeResp, Map.class)) {
         		List answer = (List)map.get("answer");
         		for (Object obj : answer) {
@@ -139,7 +167,7 @@ public class HttpRequestUtil {
         			}
         		}
         	}
-        } catch (DslContractViolationException e) {
+        } catch (DslContractViolationException | io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException e) {
             throw e;
         } catch (Exception e) {}
         List<String> nodeList = new ArrayList<String>();
@@ -164,7 +192,8 @@ public class HttpRequestUtil {
     		Map<String, List<String>> selectAsFilePathsMap, 
     		Set<String> vectorResourceAsSet,
 			Map<String, String> vectorPathNames,
-    		DslExecutionMode mode) {
+    		DslExecutionMode mode,
+    		AdapterQueryContext queryContext) {
     	
         long started = System.nanoTime();
         String outcome = "success";
@@ -172,7 +201,7 @@ public class HttpRequestUtil {
 		List<String> generatedMqls = new ArrayList<String>();
     	
 		try {
-			String JsonData = DslAdapterExecution.execute(adapter, "[" + JSON.toJSONString(dsl, Feature.WriteMapNullValue) + "]", sessionId, mode, generatedMqls);
+			String JsonData = DslAdapterExecution.execute(adapter, "[" + JSON.toJSONString(dsl, Feature.WriteMapNullValue) + "]", sessionId, mode, generatedMqls, queryContext);
 			if (JsonData != null) {
             log.info("Data source query completed: {} bytes", JsonData.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
 
@@ -271,7 +300,11 @@ public class HttpRequestUtil {
 			return DslExecutionResult.success(dataMap);
 		} catch (Exception e) {
             outcome = "failure";
-			log.error("[" + sessionId + "] Failed to query the database", e);
+            if (e instanceof io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException) {
+                log.warn("[{}] Upstream data authentication/authorization failed: {}", sessionId, e.getMessage());
+            } else {
+                log.error("[" + sessionId + "] Failed to query the database", e);
+            }
 			return failedDslExecution(e, generatedMqls);
 		} finally {
             io.ontomato.dataengine.logging.ServiceLogEvents.downstream("data-query", adapter.getClass().getSimpleName(), started, outcome);
