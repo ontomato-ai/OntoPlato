@@ -58,6 +58,14 @@ export {
  * A panel's frame and the platform's document read the same declaration; a member key is what the SDK calls a slot.
  */
 
+const READ_ONLY_OMITTED_CONTROLS = new Set(["OperationButton", "FileUploadControl", "ConversationEntry", "AgentChat"]);
+
+/** Whether a built-in SDK component represents an action or conversation control omitted in read-only hosts. */
+export function isReadOnlyOmittedComponent(componentId: string): boolean {
+  const name = componentId.startsWith("@ontomato/sdk:") ? componentId.slice("@ontomato/sdk:".length) : componentId;
+  return READ_ONLY_OMITTED_CONTROLS.has(name);
+}
+
 /** The objects and types an operation reports it changed. */
 export type PanelOperationAffected = ReturnType<typeof panelOperationAffectedSchema.parse>;
 
@@ -71,6 +79,8 @@ export interface DirectProjectionReadOptions {
 }
 
 export interface DirectPanelInstanceOptions extends Omit<PanelInstanceOptions, "readProjection"> {
+  /** Read-only host mode (shared application links): omits write controls, conversation entries, and operation admission reads. */
+  readOnly?: boolean;
   applicationFiles?: ApplicationFilesClient;
   overlayRoot?: DirectPanelRun["overlayRoot"];
   windowOverlayRoot?: DirectPanelRun["windowOverlayRoot"];
@@ -228,6 +238,8 @@ export interface MemberData {
 }
 
 export interface DirectPanelInstance extends PanelInstance {
+  /** True when mounted under a read-only host (shared links). */
+  readonly readOnly: boolean;
   readonly applicationFiles?: ApplicationFilesClient;
   readonly overlayRoot?: PanelContext["overlayRoot"];
   readonly windowOverlayRoot?: PanelContext["windowOverlayRoot"];
@@ -739,6 +751,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       void localDraftVersion.value;
       return Boolean(options.localDrafts?.hasObject(target.className, target.primaryKey));
     },
+    readOnly: Boolean(options.readOnly),
     direct,
     readComponentPackage: options.readComponentPackage,
     loadDomainComponent: options.loadDomainComponent,
@@ -1272,6 +1285,9 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       };
     },
     memberOperations(member: string, projection: DirectProjection, inputs: () => MemberInputs) {
+      if (options.readOnly) {
+        return computed<MemberOperationsState>(() => ({ status: "ready", value: {} }));
+      }
       const { state, reread } = watchMemberOperations(options.read, projection, () => instance.memberPathOf(member), inputs, () => active);
       const entry = { projection, inputs, reread };
       operationReads.add(entry);

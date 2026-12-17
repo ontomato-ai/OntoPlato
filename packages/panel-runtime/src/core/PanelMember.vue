@@ -7,7 +7,7 @@ import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { projectionSlotInputsGuidance } from "@ontomato/contracts/panel-module";
 import { getPanelSdkCatalog } from "../sdk-catalog";
 import { panelContextKey, projectionKey, type ProjectionSlot } from "./context";
-import { directPanelContext, PanelMemberUnavailable, type DirectPanelInstance, type MemberInputs } from "./direct";
+import { directPanelContext, isReadOnlyOmittedComponent, PanelMemberUnavailable, type DirectPanelInstance, type MemberInputs } from "./direct";
 import { localDraftStoreKey } from "./local-drafts";
 import { memberComponentId } from "./projection-element";
 import { declaredComponentProps, placementListeners } from "./projection-attrs";
@@ -45,12 +45,15 @@ let loadSeq = 0;
 onBeforeUnmount(() => {
   loadSeq += 1;
   disposeScoped?.();
+  if (omitted.value) setHostHidden?.(false);
 });
 const failure = shallowRef<Error | null>(null);
 const loaded = shallowRef<{ component: Component; slot: ProjectionSlot; member: PanelMemberContext } | null>(null);
 /** A panel the member places, run by the host: its element, placed in this member's container once both are there. */
 const nested = shallowRef<{ element: HTMLElement; failure: Readonly<{ value: Error | null }> } | null>(null);
 const awaiting = ref(false);
+/** Omitted in read-only host mode (operation buttons, upload controls, conversation entries). */
+const omitted = ref(false);
 /** The platform's current entry, asked for outside an application's frame: the place says it shows nothing here. */
 const outsideFrame = ref(false);
 const container = ref<HTMLElement | null>(null);
@@ -70,6 +73,19 @@ async function loadComponentFor(member: PanelMemberContext): Promise<Component> 
   return component;
 }
 
+const setHostHidden = inject(panelMemberHostHiddenKey, null);
+if (setHostHidden) {
+  provide(panelMemberHostVisibilityKey, { owner: getCurrentInstance()!, setHidden: setHostHidden });
+}
+
+function omitReadOnlyMember(member: PanelMemberContext): boolean {
+  if (!props.instance.readOnly) return false;
+  if (!isReadOnlyOmittedComponent(memberComponentId(member.projection))) return false;
+  omitted.value = true;
+  setHostHidden?.(true);
+  return true;
+}
+
 function load() {
   const seq = ++loadSeq;
   disposeScoped?.();
@@ -78,6 +94,10 @@ function load() {
   loaded.value = null;
   nested.value = null;
   awaiting.value = false;
+  if (omitted.value) {
+    omitted.value = false;
+    setHostHidden?.(false);
+  }
   outsideFrame.value = false;
   if (isScoped) {
     void props.instance.placingScoped(props.member, () => props.inputs ?? {}, listRowSlot?.itemKey.value).then(async ({ context, dispose }) => {
@@ -86,6 +106,7 @@ function load() {
         return;
       }
       disposeScoped = dispose;
+      if (omitReadOnlyMember(context)) return;
       const component = await loadComponentFor(context);
       if (seq !== loadSeq) return;
       loaded.value = { component, slot: { slot: props.member, projection: context.projection, get inputs() { return context.inputs.value; } }, member: context };
@@ -102,6 +123,7 @@ function load() {
       else if (placing.kind === "panel") nested.value = placing;
       else {
         const member = placing.context;
+        if (omitReadOnlyMember(member)) return;
         const component = await loadComponentFor(member);
         if (seq !== loadSeq) return;
         loaded.value = { component, slot: { slot: props.member, projection: member.projection, get inputs() { return member.inputs.value; } }, member };
@@ -133,10 +155,6 @@ provide(panelContextKey, directPanelContext(props.instance));
 if (props.instance.localDrafts) provide(localDraftStoreKey, props.instance.localDrafts);
 provide(projectionKey, { slot: props.member, get projection() { return loaded.value!.slot.projection; }, get inputs() { return loaded.value!.member.inputs.value; } });
 provide(panelMemberKey, () => loaded.value!.member);
-const setHostHidden = inject(panelMemberHostHiddenKey, null);
-if (setHostHidden) {
-  provide(panelMemberHostVisibilityKey, { owner: getCurrentInstance()!, setHidden: setHostHidden });
-}
 /**
  * What the component takes as its own props: its fixed configuration, the values that follow the page (those of this
  * placement and its declared inputs), and the panel's listeners. Any undeclared value is filtered out so it does not fall
@@ -171,7 +189,8 @@ defineExpose({
 </script>
 
 <template>
-  <data-state v-if="refused" :result="refused" :labels="labels"></data-state>
+  <template v-if="omitted" />
+  <data-state v-else-if="refused" :result="refused" :labels="labels"></data-state>
   <data-state v-else-if="awaiting" :result="{ status: 'awaiting' }" :labels="labels"></data-state>
   <p v-else-if="outsideFrame" class="sdk-panel-member-outside-frame" role="status">{{ t("platform.currentEntryOutsideFrame") }}</p>
   <div v-else-if="nested" ref="container" class="sdk-panel-member-nested"></div>
