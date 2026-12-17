@@ -127,6 +127,7 @@ export const zhTW = {
   "panels.favorite.unavailable": "無法使用",
   "panels.favorite.loadUnavailable": "暫無法載入個人收藏狀態，以下應用與智慧體仍可正常開啟。",
   "platformOntology.types.applicationShareLink": "應用程式分享連結",
+  "share.readUnavailable": "此內容不在分享範圍內。",
   "panels.applicationShareLink.list": "列出分享連結",
   "panels.applicationShareLink.revoke": "撤銷分享連結",
   "panels.recentVisit.title": "標題",

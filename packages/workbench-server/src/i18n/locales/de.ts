@@ -23,6 +23,7 @@ export const de = {
   "panels.favorite.unavailable": "Nicht verfügbar",
   "panels.favorite.loadUnavailable": "Favoriten konnten nicht geladen werden. Anwendungen und Agenten stehen unten weiterhin zur Verfügung.",
   "platformOntology.types.applicationShareLink": "Anwendungsfreigabelink",
+  "share.readUnavailable": "Dieser Inhalt ist über den Freigabelink nicht verfügbar.",
   "panels.applicationShareLink.list": "Freigabelinks auflisten",
   "panels.applicationShareLink.revoke": "Freigabelink widerrufen",
   "panels.recentVisit.title": "Titel",
