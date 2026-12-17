@@ -345,7 +345,6 @@ test("collectMarketBuiltins extracts real repository targetPluginSpi and builtin
     "claude-code",
     "codex",
     "dsh",
-    "opencode",
     "pi",
   ]);
   const tsxLoader = join(repoRoot, "packages/contracts/node_modules/tsx/dist/loader.mjs");

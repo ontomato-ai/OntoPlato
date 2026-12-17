@@ -29,7 +29,7 @@ import {
   NativeSessionRebuildRequired,
   type HarnessPlugin,
 } from "../adapters/contract";
-import { discoverHarnessesWithPlugins } from "../adapters/installed";
+import { discoverHarnessesWithPlugins, loadCompiledHarnesses } from "../adapters/installed";
 import { HarnessRegistry } from "../adapters/registry";
 import { EnginePluginManager } from "../engine-plugins/manager";
 import { extractEnginePluginZip, inspectEnginePluginZip } from "../engine-plugins/zip";
@@ -1203,5 +1203,105 @@ describe("slim execution engine plugins", () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it("allows external ontoplato:execution-engine-adapter:opencode to stage, load after restart, and join the catalog while rejecting built-in engine overrides", async () => {
+    const root = await makeTempDir();
+    const fakeStore = {
+      engineUsage: vi.fn(async () => ({ blockingRunCount: 0, historicalSessionCount: 0 })),
+    } as unknown as RuntimeStore;
+
+    // Discover real compiled built-in adapters from packages/agent-runtime/src/adapters/.
+    const compiledBuiltIns = await loadCompiledHarnesses();
+    expect(compiledBuiltIns.map((plugin) => plugin.id)).toEqual(["pi", "claude-code", "codex", "dsh"]);
+    const compiledPlugins = compiledBuiltIns.map((plugin) =>
+      plugin.id === "pi" ? { ...plugin, installed: async () => true } : plugin,
+    );
+
+    // Boot #1: default assembly contains pi/codex/dsh/claude-code as built-ins, without opencode.
+    const boot1 = await discoverHarnessesWithPlugins({ plugins: compiledPlugins, root, arch: "arm64" });
+    expect(boot1.registry.builtInEngineIds()).toEqual(["claude-code", "codex", "dsh", "pi"]);
+    expect(boot1.registry.ids()).not.toContain("opencode");
+    const manager1 = new EnginePluginManager(root, fakeStore, boot1.registry, boot1.startupSnapshots, "arm64");
+
+    // Built-in engines (pi, codex, dsh, claude-code) remain protected from external overrides.
+    for (const builtInId of ["pi", "codex", "dsh", "claude-code"] as const) {
+      const collidingPkg = buildEnginePluginZip({
+        engineId: builtInId,
+        marketId: `ontoplato:execution-engine-adapter:${builtInId}`,
+        version: "1.0.0",
+        title: `Colliding ${builtInId}`,
+        displayName: builtInId,
+        architectures: ["amd64", "arm64"],
+      });
+      const collidingZip = path.join(root, `collide-${builtInId}.zip`);
+      await writeFile(collidingZip, collidingPkg.zip);
+
+      const collidingPreflight = await manager1.preflight(collidingZip, { operation: "install" });
+      expect(collidingPreflight.issues.map((issue) => issue.code)).toContain("ENGINE_PLUGIN_BUILTIN_CONFLICT");
+      await expect(manager1.stage(collidingZip, { operation: "install" })).rejects.toMatchObject({
+        status: 422,
+        code: "ENGINE_PLUGIN_BUILTIN_CONFLICT",
+      });
+    }
+
+    // External official OpenCode market package passes preflight and stages cleanly onto disk.
+    const opencodePkg = buildEnginePluginZip({
+      engineId: "opencode",
+      marketId: "ontoplato:execution-engine-adapter:opencode",
+      version: "2.5.1",
+      title: "OpenCode Execution Engine Adapter",
+      displayName: "OpenCode",
+      architectures: ["amd64", "arm64"],
+    });
+    const opencodeZip = path.join(root, "opencode-2.5.1.zip");
+    await writeFile(opencodeZip, opencodePkg.zip);
+
+    const preflight = await manager1.preflight(opencodeZip, { operation: "install" });
+    expect(preflight.issues).toEqual([]);
+    expect(preflight.engineId).toBe("opencode");
+    expect(preflight.marketId).toBe("ontoplato:execution-engine-adapter:opencode");
+
+    const staged = await manager1.stage(opencodeZip, { operation: "install" });
+    expect(staged.engineId).toBe("opencode");
+    expect(staged.marketId).toBe("ontoplato:execution-engine-adapter:opencode");
+    expect(staged.pendingStatus).toBe("pending_enable");
+    expect(staged.restartRequired).toBe(true);
+    expect(staged.slot.active).toBeNull();
+    expect(staged.slot.next).toBeTruthy();
+    expect(existsSync(path.join(root, "engine-plugins/slots/opencode.json"))).toBe(true);
+    expect(
+      existsSync(path.join(root, "engine-plugins/versions/opencode", staged.slot.next!, ENGINE_PLUGIN_ENTRY_PATH)),
+    ).toBe(true);
+
+    // Boot #2 (simulated restart): opencode is promoted, loaded, mounted, and visible in the catalog.
+    const boot2 = await discoverHarnessesWithPlugins({ plugins: compiledPlugins, root, arch: "arm64" });
+    expect(boot2.registry.builtInEngineIds()).toEqual(["claude-code", "codex", "dsh", "pi"]);
+    expect(boot2.registry.ids()).toContain("opencode");
+    expect(boot2.registry.catalog().engines).toContainEqual({ id: "opencode", displayName: "OpenCode" });
+    expect(boot2.registry.sandboxMount("opencode")?.sandboxDir).toBe(ENGINE_PLUGIN_SANDBOX_DIR);
+    expect(boot2.startupSnapshots.get("opencode")).toMatchObject({
+      engineId: "opencode",
+      displayName: "OpenCode",
+      runtimeStatus: "loaded",
+      loadedMarketId: "ontoplato:execution-engine-adapter:opencode",
+      loadedVersion: "2.5.1",
+    });
+
+    const manager2 = new EnginePluginManager(root, fakeStore, boot2.registry, boot2.startupSnapshots, "arm64");
+    const report = enginePluginRuntimeReportSchema.parse(await manager2.runtimeReport());
+    expect(report.builtInEngines).toEqual(["claude-code", "codex", "dsh", "pi"]);
+    expect(report.plugins).toEqual([
+      expect.objectContaining({
+        engineId: "opencode",
+        displayName: "OpenCode",
+        runtimeStatus: "loaded",
+        loadedMarketId: "ontoplato:execution-engine-adapter:opencode",
+        loadedVersion: "2.5.1",
+        pendingStatus: "active",
+        diskPresent: true,
+        restartRequired: false,
+      }),
+    ]);
   });
 });
