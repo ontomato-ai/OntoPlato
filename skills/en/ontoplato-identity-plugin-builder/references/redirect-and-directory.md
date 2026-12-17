@@ -6,14 +6,14 @@ Read this page before developing the `redirect` or `directory` capability. Inter
 
 ### What the platform owns and what the plugin owns
 
-- **The platform**: generates `flowId`, binds the callback to the browser and the login attempt through a cookie, checks that the callback's `flowParameter` parameter equals `flowId` exactly, keeps the attempt valid for 10 minutes and usable only once, then issues the platform sign-in ticket and decides the domain through the provisioning policy.
+- **The platform**: generates `flowId`, binds the callback to the browser and the login attempt through a cookie, checks that the callback's `flowParameter` parameter equals `flowId` exactly, keeps the attempt valid for a limited time and usable only once (see "Redirect flow" in the documentation), then issues the platform sign-in ticket and decides the domain through the provisioning policy.
 - **The plugin**: the security of the external protocol itself, including nonce or PKCE checks, server-side verification of the authorization code or ticket, and replay protection. Never accept an identity from a user name in the callback parameters; return an identity only after verifying the authorization code, ticket, or token with the external system on the server side.
 
 ### Carrying `flowId` back through the callback
 
 Choose by what the external system echoes back unchanged; the callback URL must also satisfy the external system's matching rules for registered addresses:
 
-- **The external system echoes `state` (OAuth2, OIDC, WeCom)**: use `flowId` directly as the authorization request's `state`, set `flowParameter` to `"state"`, and use the platform's `callbackUri` as `redirect_uri` without extra parameters. `flowId` is a 32-character lowercase hexadecimal string, which satisfies `state` restrictions that allow only letters and digits.
+- **The external system echoes `state` (OAuth2, OIDC, WeCom)**: use `flowId` directly as the authorization request's `state`, set `flowParameter` to `"state"`, and use the platform's `callbackUri` as `redirect_uri` without extra parameters. `flowId` contains only lowercase letters and digits, which satisfies `state` restrictions that allow only letters and digits.
 - **The external system does not echo `state` but keeps query parameters on the callback URL (such as the CAS `service`)**: append `flowId` to the callback URL, for example `callbackUri` plus `?flow=<flowId>`, and set `flowParameter` to `"flow"`. Put the complete URL in `protocolState` and use exactly that value when `completeLogin` validates the ticket with the external system. CAS and similar systems require the `service` at validation to match the one at login character for character, and the external system's service registration must allow query parameters on the callback URL.
 
 ### Begin and complete
@@ -55,7 +55,7 @@ The platform reconciles the snapshot as the complete desired state inside the ma
 
 ### Size and time limits
 
-Keep a single snapshot under about 10,000 members and 20 MB. Reading the snapshot is limited by `timeoutsMs.directory` in the registry file (60 seconds by default); sites with many members need a higher limit and efficient paged reads in the plugin.
+For the recommended snapshot size, see the "Directory handler" section of the documentation. Reading the snapshot is limited by `timeoutsMs.directory` in the registry file (for the default, see the "Default timeouts (`timeoutsMs`)" section of the documentation); sites with many members need a higher limit and efficient paged reads in the plugin.
 
 ### Testing and verification
 
