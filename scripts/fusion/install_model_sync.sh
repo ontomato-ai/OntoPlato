@@ -23,11 +23,13 @@ if ! grep -q '^export ' "$ENV_TARGET"; then
   echo "env file must use export KEY=value lines" >&2; exit 2
 fi
 install -d -m 755 "$OPS_DIR"
-install -m 755 "$SOURCE_DIR/project_platform_model.py" "$OPS_DIR/project_platform_model.py"
-install -m 755 "$SOURCE_DIR/sync_platform_models.sh" "$OPS_DIR/sync_platform_models.sh"
+for name in project_platform_model.py sync_platform_models.sh; do
+  src="$SOURCE_DIR/$name"; dst="$OPS_DIR/$name"
+  if [[ ! "$src" -ef "$dst" ]]; then install -m 755 "$src" "$dst"; fi
+done
 install -d -m 755 "$(dirname "$OPS_DIR")/logs"
 log_file="$(dirname "$OPS_DIR")/logs/model-sync.log"
-install -m 600 "$ENV_TARGET" "$ENV_TARGET"
+chmod 600 "$ENV_TARGET"
 printf '%s root /bin/sh -c ". %s && exec %s/sync_platform_models.sh >> %s 2>&1"\n' "$SCHEDULE" "$ENV_TARGET" "$OPS_DIR" "$log_file" > /etc/cron.d/ontoplato-model-sync
 chmod 644 /etc/cron.d/ontoplato-model-sync
 echo "installed model projection: $OPS_DIR (cron $SCHEDULE)"

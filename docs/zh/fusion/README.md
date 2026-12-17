@@ -17,4 +17,4 @@ DataGov 作为平台应用提供治理工作台和数据同步入口。本文面
 ## 默认应用与模型配置
 
 - 格物（`app-datagov-workbench`）是平台默认侧栏应用：新平台的默认清单由 `RailDefaults.FACTORY_APPLICATIONS` 提供；已有自定义默认清单的域由 `deploy/fusion/ensure_datagov_app.sql` 追加，不覆盖管理员排序。旧版平台同时把应用行的 `rail` 置为 `top`、`sort` 置为 46。
-- 治理侧模型来自平台 `agent_runtime.model_settings`，由 `scripts/fusion/project_platform_model.py` 周期投影：默认模型、轻量模型（未单配时沿用默认）和向量嵌入模型都会同步为治理侧 `llm_configs`。定时任务的 env 文件必须使用 `export KEY=value`（否则 cron 子进程读不到变量），可用 `scripts/fusion/install_model_sync.sh` 安装。
+- 治理侧模型来自平台 `agent_runtime.model_settings`，由 `scripts/fusion/project_platform_model.py` 周期投影：默认模型、轻量模型（未单配时沿用默认）和向量嵌入模型都会同步为治理侧 `llm_configs`。定时任务的 env 文件必须使用 `export KEY=value` 并包含 `export PATH=...`（cron 的默认 PATH 找不到 node/docker），可用 `scripts/fusion/install_model_sync.sh` 安装。
