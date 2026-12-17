@@ -26,7 +26,7 @@ Thank you for helping improve OntoPlato. Bug reports with clear reproduction ste
    ```
 
    Java tests that require a database, a model, or an external service should be run selectively for the classes you touched.
-5. Update the public documentation in the same pull request when you change user-visible behavior. `docs/zh/` and `docs/en/` are the single source of the public documentation; change both languages together. In English text, use the names shown in the product's English interface.
+5. Update the public documentation in the same pull request when you change user-visible behavior. `docs/zh/` and `docs/en/` are the single source of the public documentation; change both languages together, then run `pnpm build:skills` to refresh the bundled copies under `ontoplato-product-guide`. In English text, use the names shown in the product's English interface.
 6. Write commit messages (subjects and bodies) and new or changed source-code comments in English. Use `type: description` for commit subjects, for example `fix: keep relationship order when saving ontomap`.
 7. Target `develop`. Use an English title in the form `type: description` and the [pull request template](.github/pull_request_template.md). You can write the body in English or Chinese. If supplying a body via CLI or an agent, use the same sections. Include a public issue reference such as `Refs #<number>` when relevant. A small independent fix needs no placeholder issue.
 8. Mark a draft ready when it can be reviewed. Resolve review comments and wait for `checks` and `integration` to pass, along with `Documentation` when changing `docs/`. A maintainer merges the reviewed change.
@@ -46,7 +46,7 @@ Do not commit real configuration, credentials, or private business data.
 
 - 先看[求助说明](SUPPORT.md#简体中文)和[社区行为准则](CODE_OF_CONDUCT.md#简体中文)。较大改动先在 Issue 对齐目标。小修可以直接提 PR。
 - 从 `develop` 创建分支，PR 也选 `develop`。一条 PR 解决一件事。用英文写标题、提交信息和新增代码注释，正文可用中文。网页、命令行和智能体都使用[同一份模板](.github/pull_request_template.md)。有公开 Issue 就用 `Refs #编号` 关联，说明解决了哪部分。
-- 说明怎么验证、结果如何、还有什么没测。用户可见的改动同步更新中英文文档。评审意见处理完且相关检查通过后，由维护者合入。提交前请阅读[贡献许可条款](#license-and-contributor-terms)。
+- 说明怎么验证、结果如何、还有什么没测。用户可见的改动同步更新中英文文档；改动 `docs/zh/` 或 `docs/en/` 后运行 `pnpm build:skills` 同步 `ontoplato-product-guide` 随包副本。评审意见处理完且相关检查通过后，由维护者合入。提交前请阅读[贡献许可条款](#license-and-contributor-terms)。
 - 维护者在原帖说明下一步，缺信息时标记 `needs-info`。确认范围后标记 `accepted`，排期另定。全部改动合入但还没有可用版本时改为 `awaiting-release`。发布后回帖说明适用版本和验证办法，再关闭。重复问题指向主帖，使用求助或不采纳的建议给出答复或原因。
 
 ## Tests
