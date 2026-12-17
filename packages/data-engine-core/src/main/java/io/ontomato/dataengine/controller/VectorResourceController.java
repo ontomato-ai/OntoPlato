@@ -217,9 +217,14 @@ public class VectorResourceController {
 			ContentDisposition disposition = (download ? ContentDisposition.attachment() : ContentDisposition.inline())
 					.filename(downloadName, StandardCharsets.UTF_8)
 					.build();
+			// Anyone holding the link opens it without signing in: keep it out of shared caches, search indexes and referrers.
 			return ResponseEntity.ok()
 					.contentType(determineContentType(fileName))
 					.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+					.header(HttpHeaders.CACHE_CONTROL, "private")
+					.header("X-Robots-Tag", "noindex, nofollow")
+					.header("Referrer-Policy", "no-referrer")
+					.header("X-Content-Type-Options", "nosniff")
 					.body(resource);
 		} else {
 			return ResponseEntity.notFound().build();

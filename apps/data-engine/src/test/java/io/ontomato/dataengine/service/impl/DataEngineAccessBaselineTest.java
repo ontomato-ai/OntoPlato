@@ -199,6 +199,9 @@ class DataEngineAccessBaselineTest {
                             for (RequestMethod verb : verbs.isEmpty() ? Set.of(RequestMethod.GET) : verbs) {
                                 String probePath = path.replaceAll("\\{(?:[^{}]|\\{[^{}]*})*}", "ci-sample");
                                 String sso = ssoGate(filter, verb.name(), probePath);
+                                // A file suffix in a path variable must not change whether the sign-in check applies.
+                                if (!probePath.equals(path)) assertEquals(sso,
+                                        ssoGate(filter, verb.name(), probePath.replace("ci-sample", "ci-sample.json")), path);
                                 if (publicQueryPaths.contains(probePath)) {
                                     assertJsonUnauthorized(filter, new MockHttpServletRequest(verb.name(), probePath));
                                     var invalidKey = new MockHttpServletRequest(verb.name(), probePath);
@@ -218,6 +221,10 @@ class DataEngineAccessBaselineTest {
                     }
                     var privateRoute = new MockHttpServletRequest("POST", "/ontology/query/metrics/describe");
                     assertEquals(302, unauthenticatedResponse(filter, privateRoute).getStatus());
+                    for (String suffix : List.of(".json", ".js", ".html", ".txt", ".xml", ".png")) {
+                        var suffixed = new MockHttpServletRequest("POST", "/ontology/query/metrics/describe" + suffix);
+                        assertEquals(302, unauthenticatedResponse(filter, suffixed).getStatus(), suffix);
+                    }
 
                     var staticMapping = context.getBean("resourceHandlerMapping", HandlerMapping.class);
                     for (String path : publicFiles()) {
