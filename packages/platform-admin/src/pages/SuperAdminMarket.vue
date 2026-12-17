@@ -532,6 +532,34 @@ function handlePartialFailure(completed: readonly MarketInstallReceipt[], operat
   overflow-wrap: anywhere;
 }
 
+.super-admin-market :deep(.market-package-cell) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  justify-items: start;
+  white-space: normal;
+}
+
+.super-admin-market :deep(.market-package-cell > strong) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.super-admin-market :deep(.market-package-cell .copyable-id) {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+
+.super-admin-market :deep(.market-package-cell .copyable-id-value) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
 .super-admin-market :deep(.el-table th.el-table__cell.el-table-fixed-column--right) {
   background-color: var(--el-table-header-bg-color, var(--el-fill-color));
   z-index: 3;

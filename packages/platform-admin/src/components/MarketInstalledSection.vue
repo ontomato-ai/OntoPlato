@@ -340,34 +340,6 @@ function localeList(values: readonly string[]): string {
   margin-top: 4px;
 }
 
-.market-package-cell {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  max-width: 100%;
-  justify-items: start;
-  white-space: normal;
-}
-
-.market-package-cell > strong {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.market-package-cell :deep(.copyable-id) {
-  max-width: 100%;
-  min-width: 0;
-  white-space: normal;
-}
-
-.market-package-cell :deep(.copyable-id-value) {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-all;
-}
-
 .cell-subtitle,
 .cell-placeholder {
   color: var(--el-text-color-secondary);

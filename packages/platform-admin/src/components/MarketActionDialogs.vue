@@ -463,6 +463,9 @@ defineExpose({
     :title="t('superAdmin.market.installPreflight')"
     width="760px"
     class="admin-dialog market-source-install-dialog"
+    :show-close="!sourceInstallApplying"
+    :close-on-click-modal="!sourceInstallApplying"
+    :close-on-press-escape="!sourceInstallApplying"
   >
     <div data-test="source-install-panel">
       <div v-if="sourceInstallTarget" class="file-target-note">
@@ -480,7 +483,7 @@ defineExpose({
     </div>
     <template #footer>
       <div class="dialog-footer">
-        <el-button @click="sourceInstallVisible = false">{{ t("common.cancel") }}</el-button>
+        <el-button :disabled="sourceInstallApplying" @click="sourceInstallVisible = false">{{ t("common.cancel") }}</el-button>
         <el-button
           type="primary"
           :loading="sourceInstallApplying"
@@ -493,7 +496,15 @@ defineExpose({
     </template>
   </el-dialog>
 
-  <el-dialog v-model="fileDialogVisible" :title="fileDialogTitle" width="760px" class="admin-dialog market-file-dialog">
+  <el-dialog
+    v-model="fileDialogVisible"
+    :title="fileDialogTitle"
+    width="760px"
+    class="admin-dialog market-file-dialog"
+    :show-close="fileBusy !== 'apply'"
+    :close-on-click-modal="fileBusy !== 'apply'"
+    :close-on-press-escape="fileBusy !== 'apply'"
+  >
     <div class="file-picker-row">
       <input ref="fileInput" type="file" multiple accept=".zip,application/zip" class="visually-hidden" @change="onFilesPicked">
       <el-button type="primary" plain :disabled="fileBusy === 'inspect' || fileBusy === 'apply'" @click="pickFiles">
@@ -548,7 +559,7 @@ defineExpose({
 
     <template #footer>
       <div class="dialog-footer">
-        <el-button @click="fileDialogVisible = false">{{ t("common.cancel") }}</el-button>
+        <el-button :disabled="fileBusy === 'apply'" @click="fileDialogVisible = false">{{ t("common.cancel") }}</el-button>
         <el-button
           type="primary"
           :loading="fileBusy === 'apply'"
@@ -561,7 +572,15 @@ defineExpose({
     </template>
   </el-dialog>
 
-  <el-dialog v-model="upgradeVisible" :title="t('superAdmin.market.upgradeOnline')" width="760px" class="admin-dialog market-upgrade-dialog">
+  <el-dialog
+    v-model="upgradeVisible"
+    :title="t('superAdmin.market.upgradeOnline')"
+    width="760px"
+    class="admin-dialog market-upgrade-dialog"
+    :show-close="!upgradeApplying"
+    :close-on-click-modal="!upgradeApplying"
+    :close-on-press-escape="!upgradeApplying"
+  >
     <div v-loading="upgradeLoading">
       <template v-if="upgradeInstallation">
         <div class="file-target-note">
@@ -586,7 +605,7 @@ defineExpose({
         <el-empty v-if="upgradeCandidates && !upgradeCandidates.candidates.length" :description="t('superAdmin.market.noUpgradeCandidates')" />
         <el-form v-if="upgradeCandidates?.candidates.length" label-position="top" class="market-dialog-form">
           <el-form-item :label="t('superAdmin.market.targetVersion')">
-            <el-select v-model="selectedUpgradeKey" class="full-width" @change="runUpgradePreflight">
+            <el-select v-model="selectedUpgradeKey" class="full-width" :disabled="upgradeApplying" @change="runUpgradePreflight">
               <el-option
                 v-for="candidate in upgradeCandidates.candidates"
                 :key="upgradeCandidateKey(candidate)"
@@ -601,7 +620,7 @@ defineExpose({
     </div>
     <template #footer>
       <div class="dialog-footer">
-        <el-button @click="upgradeVisible = false">{{ t("common.cancel") }}</el-button>
+        <el-button :disabled="upgradeApplying" @click="upgradeVisible = false">{{ t("common.cancel") }}</el-button>
         <el-button type="primary" :loading="upgradeApplying" :disabled="!upgradeCanConfirm" @click="confirmOnlineUpgrade">
           {{ t("superAdmin.market.confirmUpgrade") }}
         </el-button>
@@ -609,7 +628,15 @@ defineExpose({
     </template>
   </el-dialog>
 
-  <el-dialog v-model="uninstallVisible" :title="t('superAdmin.market.uninstallTitle')" width="720px" class="admin-dialog market-uninstall-dialog">
+  <el-dialog
+    v-model="uninstallVisible"
+    :title="t('superAdmin.market.uninstallTitle')"
+    width="720px"
+    class="admin-dialog market-uninstall-dialog"
+    :show-close="!uninstallApplying"
+    :close-on-click-modal="!uninstallApplying"
+    :close-on-press-escape="!uninstallApplying"
+  >
     <div v-loading="uninstallLoading">
       <template v-if="uninstallInstallation">
         <el-alert
@@ -660,7 +687,7 @@ defineExpose({
     </div>
     <template #footer>
       <div class="dialog-footer">
-        <el-button @click="uninstallVisible = false">{{ t("common.cancel") }}</el-button>
+        <el-button :disabled="uninstallApplying" @click="uninstallVisible = false">{{ t("common.cancel") }}</el-button>
         <el-button
           type="danger"
           :loading="uninstallApplying"

@@ -524,6 +524,29 @@ describe("super admin deployment market", () => {
     expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(2);
   });
 
+  it("disables the catalog install cancel button while applying", async () => {
+    let resolveApply: ((value: unknown) => void) | undefined;
+    adminApi.applyMarketDeploymentSource.mockImplementationOnce(() => new Promise(resolve => {
+      resolveApply = resolve;
+    }));
+    await mountPage();
+    document.querySelector<HTMLElement>(".market-catalog-table .el-table__row")!.click();
+    await flushPromises();
+    await clickButton(t("superAdmin.market.install"));
+
+    const dialog = document.querySelector<HTMLElement>(".market-source-install-dialog")!;
+    const cancelButton = [...dialog.querySelectorAll<HTMLButtonElement>("button")]
+      .find(button => button.textContent?.trim() === t("common.cancel"))!;
+    expect(cancelButton.disabled).toBe(false);
+
+    await clickButton(t("superAdmin.market.confirmInstall"));
+    expect(cancelButton.disabled).toBe(true);
+
+    resolveApply?.({ completed: [{ installation, restartRequired: false }] });
+    await flushPromises();
+    expect(cancelButton.disabled).toBe(false);
+  });
+
   it("uploads a market ZIP, inspects and preflights it, then applies the file install", async () => {
     await mountPage();
     document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.click();
