@@ -54,6 +54,10 @@ GET /ontology/ai/sessions/{id}/runs/{run}/events	login-or-service-token	handler-
 GET /ontology/model/attributes	login-or-service-token	domain-operation:ontology-model.read
 GET /ontology/model/attributes [countOnly=true && !className]	login-or-service-token	domain-operation:ontology-model.read
 GET /ontology/model/field-labels	login-or-service-token	domain-operation:ontology-model.read
+GET /ontology/model/interface-actions	login-or-service-token	domain-operation:ontology-model.read
+GET /ontology/model/interface-types	login-or-service-token	domain-operation:ontology-model.read
+GET /ontology/model/interfaces	login-or-service-token	domain-operation:ontology-model.read
+GET /ontology/model/interfaces [countOnly=true]	login-or-service-token	domain-operation:ontology-model.read
 GET /ontology/model/object-type	login-or-service-token	domain-operation:ontology-model.read
 GET /ontology/model/object-type/deletion-impact	login-or-service-token	domain-operation:ontology-model.read
 GET /ontology/model/object-types	login-or-service-token	domain-operation:ontology-model.read
@@ -365,12 +369,35 @@ POST /ontology/ai/sessions	login-or-service-token	handler-owned
 POST /ontology/ai/sessions/status	login-or-service-token	handler-owned
 POST /ontology/ai/sessions/{id}/runs	login-or-service-token	handler-owned
 POST /ontology/ai/sessions/{id}/runs/{run}/cancel	login-or-service-token	handler-owned
+POST /ontology/interface/panel-operations/{operation}/impact	login-or-service-token	handler-owned
+POST /ontology/interface/panel-operations/{operation}/label	login-or-service-token	handler-owned
+POST /ontology/interface/panel-operations/{operation}/write	login-or-service-token	handler-owned
 POST /ontology/knowledge-submissions	login-or-service-token	service-token
 POST /ontology/model/attribute/create	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/attribute/delete	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/attribute/form	login-or-service-token	domain-operation:ontology-model.read
 POST /ontology/model/attribute/primary-key	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/attribute/update	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-action/create	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-action/delete	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-action/form	login-or-service-token	domain-operation:ontology-model.read
+POST /ontology/model/interface-action/update	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-attribute/create	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-attribute/delete	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-attribute/form	login-or-service-token	domain-operation:ontology-model.read
+POST /ontology/model/interface-attribute/update	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-implementation/delete	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-implementation/form	login-or-service-token	domain-operation:ontology-model.read
+POST /ontology/model/interface-implementation/save	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-implementation/update	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-relationship/create	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-relationship/delete	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface-relationship/form	login-or-service-token	domain-operation:ontology-model.read
+POST /ontology/model/interface-relationship/update	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface/create	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface/delete	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/interface/form	login-or-service-token	domain-operation:ontology-model.read
+POST /ontology/model/interface/update	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/object-type/create	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/object-type/delete	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/object-type/form	login-or-service-token	domain-operation:ontology-model.read
@@ -544,6 +571,7 @@ POST /workflow/platform-access	login-or-service-token	domain-operation:roles.rea
 POST /workflow/query	login-or-service-token	handler-owned
 POST /workflow/save	login-or-service-token	handler-owned
 POST /writeFunctionOperation/appendVector	login-or-service-token	handler-owned
+POST /writeFunctionOperation/callInterface	login-or-service-token	handler-owned
 POST /writeFunctionOperation/createEdge	login-or-service-token	handler-owned
 POST /writeFunctionOperation/delete	login-or-service-token	handler-owned
 POST /writeFunctionOperation/deleteEdge	login-or-service-token	handler-owned

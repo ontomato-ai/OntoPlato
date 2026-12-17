@@ -353,7 +353,7 @@ class WorkflowDaoDuckDbTest {
         var config = new DataRagConfig(); config.setDslMightTimeFormats(new String[0]);
         var configs = mock(BusinessConfigService.class);
         var business = new BusinessConfig(); when(configs.get("domain")).thenReturn(business);
-        var registry = mock(DataAdapterRegistry.class); when(registry.create(business, rule)).thenReturn(new DuckDBAdapter(db, rule));
+        var registry = mock(DataAdapterRegistry.class); when(registry.create(any(), any())).thenReturn(new DuckDBAdapter(db, rule));
         var dsl = new DslServiceImpl();
         ReflectionTestUtils.setField(dsl, "dataRagConfig", config);
         ReflectionTestUtils.setField(dsl, "dataAdapterRegistry", registry);
@@ -403,7 +403,7 @@ class WorkflowDaoDuckDbTest {
         var cfg = new DataRagConfig(); cfg.setDslMightTimeFormats(new String[0]);
         var bc = new BusinessConfig(); var configs = mock(BusinessConfigService.class); when(configs.get("domain")).thenReturn(bc);
         var db = new DataAdapterConnection(); db.put("url", "jdbc:duckdb:" + directory.resolve("engine.db"));
-        var registry = mock(DataAdapterRegistry.class); when(registry.create(bc, rule)).thenReturn(new DuckDBAdapter(db, rule));
+        var registry = mock(DataAdapterRegistry.class); when(registry.create(any(), any())).thenReturn(new DuckDBAdapter(db, rule));
         var dsl = new DslServiceImpl();
         ReflectionTestUtils.setField(dsl,"dataRagConfig",cfg); ReflectionTestUtils.setField(dsl,"businessConfigService",configs);
         ReflectionTestUtils.setField(dsl,"dataAdapterRegistry",registry); ReflectionTestUtils.setField(dsl,"adminService",admin);
