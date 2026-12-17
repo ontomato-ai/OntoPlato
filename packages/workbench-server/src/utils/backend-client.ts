@@ -186,6 +186,7 @@ export interface BackendCallOptions {
   userId?: string;
   locale?: string;
   timeoutMs?: number;
+  /** Total attempts, not extra retries: 1 sends the request once; 0 sends nothing. */
   retries?: number;
   signal?: AbortSignal;
   /** Decide after a buffered success whether its routine completion log carries no operational information. */

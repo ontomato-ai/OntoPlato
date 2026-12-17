@@ -62,6 +62,6 @@
 
 MQ 连接和凭据归使用方所有，按 Trigger 的 `ingress.kind` 配置；产品提供协议适配器，不部署 Kafka、RabbitMQ 或 ActiveMQ broker。
 
-HTTP 事件入口默认要求登录令牌或 API Key，调用人须有这条 Trigger 的使用权限。把 `ingress.access` 设为 `public` 并给出 `ingress.maxPerMinute` 后，不登录也能向 `POST /api/data-query/platform/triggers/{triggerId}/events` 投递事件：平台以 Trigger 执行人的身份运行，能做的事不超过执行人的权限，响应只含运行编号 `id`（等于 CloudEvent 的 `id`）和 `status`。超出每分钟上限返回 `429`（`RATE_LIMITED`），事件超过 64 KB 返回 `413`（`EVENT_TOO_LARGE`）。发布免登录 Trigger 需要任务触发的管理更改权限（`trigger.lifecycle.change`）；建议为这个入口单独建一名执行成员，只授它启动目标所需的最小权限。
+HTTP 事件入口默认要求登录令牌或 API Key，调用人须有这条 Trigger 的使用权限。把 `ingress.access` 设为 `public` 并给出 `ingress.maxPerMinute` 后，不登录也能向 `POST /api/data-query/platform/triggers/{triggerId}/events` 投递事件：平台以 Trigger 执行人的身份运行，能做的事不超过执行人的权限，响应只含运行编号 `id`（等于 CloudEvent 的 `id`）和 `status`。超出每分钟上限返回 `429`（`RATE_LIMITED`），事件超过该入口的请求体上限（默认 64 KiB，管理员可按需设置 `ingress.maxEventKiB`，最大 65536 KiB）返回 `413`（`EVENT_TOO_LARGE`）。发布免登录 Trigger 需要任务触发的管理更改权限（`trigger.lifecycle.change`）；建议为这个入口单独建一名执行成员，只授它启动目标所需的最小权限。
 
 如果从旧版本升级并存在存量定时任务，升级前需先执行离线转换，详见[将存量定时任务升级为统一任务触发](../deployment/platform-schedules-upgrade.md)。

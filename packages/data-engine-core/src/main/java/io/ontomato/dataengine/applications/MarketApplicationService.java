@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore;
@@ -48,14 +47,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class MarketApplicationService {
     record Definition(String sourceId, UpsertInput product) {}
-    record AdoptedDefinition(Kind kind, String id, String sourceId, Integer expectedRevision) {}
     record DependencyReference(String kind, String id) {}
     record ExportDependencies(List<DependencyReference> references, Boolean draft) {}
     record PackageFacts(UUID instanceId, String id, String title, String version, String platformRange, String checksum,
                         String sourceLevel, String acquisition, Map<String, JsonNode> inputs) {}
     record Publication(PackageFacts artifact, String previousVersion, ApplicationController.PanelRegistration registration,
                        ApplicationPanelReferences.References references, List<Definition> definitions, Selection publicationAccess) {}
-    record Adoption(PackageFacts artifact, List<AdoptedDefinition> definitions, List<String> expectedEntryIds) {}
     record Prepared(String previousVersion, ApplicationController.PanelRegistration registration) {}
     record Relocation(String previousVersion, ApplicationController.RelocateSourceRequest source) {}
     record Use(String productId, UsedBy references) {}
@@ -191,79 +188,6 @@ class MarketApplicationService {
         });
     }
 
-    Installation adopt(String appId, Adoption request, User user) {
-        if (request == null || request.artifact() == null) {
-            throw ApplicationCatalog.bad("Adoption request and artifact facts are required");
-        }
-        var artifact = request.artifact();
-        return transactions.execute(tx -> {
-            catalog.lockCatalog();
-            var domain = user.getDomainId();
-            var app = catalog.require(appId);
-            if (!Objects.equals(domain, app.getString("domainId"))) {
-                throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FORBIDDEN",
-                        "Application must belong to your domain");
-            }
-            catalog.requireDomainMaintainer(app, user);
-            if (!installations.findByProduct(domain, APPLICATION, appId).isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
-                        "Application is already managed by the market: " + appId);
-            }
-            var liveUses = app.getList("panelUses", ApplicationPanelUse.class);
-            var actualEntryIds = liveUses == null
-                    ? List.<String>of()
-                    : liveUses.stream().map(ApplicationPanelUse::id).toList();
-            if (request.expectedEntryIds() != null && !actualEntryIds.equals(request.expectedEntryIds())) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "REVISION_CONFLICT",
-                        "Application entries changed during adoption: " + appId);
-            }
-
-            var reachablePanels = new LinkedHashSet<String>();
-            var reachableProjections = new LinkedHashSet<String>();
-            collectReachableDefinitions(domain, app, liveUses, reachablePanels, reachableProjections);
-
-            var owned = new ArrayList<Product>();
-            owned.add(new Product(APPLICATION, appId, artifact.version(), "installed", null));
-            var seen = new LinkedHashSet<String>();
-            for (var def : request.definitions() == null ? List.<AdoptedDefinition>of() : request.definitions()) {
-                if (def == null || (def.kind() != Kind.PANEL && def.kind() != Kind.PROJECTION)
-                        || def.id() == null || def.id().isBlank() || def.sourceId() == null || def.sourceId().isBlank()
-                        || def.expectedRevision() == null || def.expectedRevision() <= 0) {
-                    throw ApplicationCatalog.bad(
-                            "Adopted application definitions must specify panel or projection IDs, source IDs, and expected revisions");
-                }
-                if (!seen.add(def.kind().name() + ":" + def.id())) {
-                    throw ApplicationCatalog.bad("Duplicate adopted application definition: " + def.id());
-                }
-                var reachable = def.kind() == Kind.PANEL ? reachablePanels : reachableProjections;
-                if (!reachable.contains(def.id())) {
-                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ADOPT_MISMATCH",
-                            "Definition is not referenced by application " + appId + ": " + def.id());
-                }
-                var stored = products.get(new GetInput(domain, def.kind(), List.of(def.id()), Map.of(), false)).items();
-                if (stored.isEmpty()) {
-                    throw new PlatformRefusalException(HttpStatus.NOT_FOUND, "OBJECT_NOT_FOUND",
-                            "Application definition not found in domain: " + def.id());
-                }
-                var record = stored.getFirst();
-                if (record.revision() != def.expectedRevision()) {
-                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "REVISION_CONFLICT",
-                            "Application definition revision changed: " + def.id());
-                }
-                if (installations.isManagedProduct(domain, def.kind().name(), def.id())) {
-                    throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
-                            "Application definition is already managed by another market installation: " + def.id());
-                }
-                owned.add(new Product(record.kind().name(), record.id(), Integer.toString(record.revision()),
-                        "installed", def.sourceId()));
-            }
-            var facts = new MarketInstallationStore.Facts(artifact.id(), artifact.title(), artifact.version(),
-                    artifact.platformRange(), artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(),
-                    artifact.inputs() == null ? Map.of() : artifact.inputs(), List.copyOf(owned), List.of());
-            return installations.create(new Installation(artifact.instanceId(), domain, facts));
-        });
-    }
-
     /**
      * Resolves market dependency facts strictly for products referenced by an application being exported.
      * Authorized solely by application maintenance authority (Requirement 9), never requiring market.read/change,
@@ -325,65 +249,6 @@ class MarketApplicationService {
         }
         var requested = requestedByKind.get(kind);
         return requested != null && requested.contains(product.id());
-    }
-
-    private void collectReachableDefinitions(String domain, JSONObject app, List<ApplicationPanelUse> liveUses,
-            Set<String> reachablePanels, Set<String> reachableProjections) {
-        var frontier = new LinkedHashSet<String>();
-        if (liveUses != null) {
-            for (var use : liveUses) {
-                if (use.panelId() != null && !use.panelId().isBlank() && !BuiltinProductIds.isValid(use.panelId())) {
-                    frontier.add(use.panelId());
-                }
-            }
-        }
-        var settings = app.getJSONObject("panelSettings");
-        if (settings != null) {
-            var framePanelId = settings.getString("framePanelId");
-            if (framePanelId != null && !framePanelId.isBlank() && !BuiltinProductIds.isValid(framePanelId)) {
-                frontier.add(framePanelId);
-            }
-            var delivery = settings.getJSONObject("delivery");
-            if (delivery != null) {
-                var deliveryPanels = delivery.getList("panels", String.class);
-                if (deliveryPanels != null) {
-                    for (var panelId : deliveryPanels) {
-                        if (panelId != null && !panelId.isBlank() && !BuiltinProductIds.isValid(panelId)) {
-                            frontier.add(panelId);
-                        }
-                    }
-                }
-                var deliveryProjections = delivery.getList("projections", String.class);
-                if (deliveryProjections != null) {
-                    for (var projId : deliveryProjections) {
-                        if (projId != null && !projId.isBlank() && !BuiltinProductIds.isValid(projId)) {
-                            reachableProjections.add(projId);
-                        }
-                    }
-                }
-            }
-        }
-        var visited = new LinkedHashSet<String>();
-        while (!frontier.isEmpty()) {
-            var batch = frontier.stream().filter(id -> !visited.contains(id)).toList();
-            if (batch.isEmpty()) break;
-            visited.addAll(batch);
-            var nextFrontier = new LinkedHashSet<String>();
-            var storedPanels = products.get(new GetInput(domain, Kind.PANEL, batch, Map.of(), true)).items();
-            for (var record : storedPanels) {
-                reachablePanels.add(record.id());
-                if (record.references() == null) continue;
-                for (var edge : record.references()) {
-                    if (edge.targetId() == null || BuiltinProductIds.isValid(edge.targetId())) continue;
-                    if (edge.targetKind() == TargetKind.PANEL && !visited.contains(edge.targetId())) {
-                        nextFrontier.add(edge.targetId());
-                    } else if (edge.targetKind() == TargetKind.PROJECTION) {
-                        reachableProjections.add(edge.targetId());
-                    }
-                }
-            }
-            frontier = nextFrontier;
-        }
     }
 
     private void removeProducts(String domain, Installation installation, Set<String> retained, SubjectContext subject) {

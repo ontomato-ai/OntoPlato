@@ -13,7 +13,7 @@ export const DEFAULT_PUBLIC_ARTIFACT_BASE_URL = "https://github.com/ontomato-ai/
 
 const INDEX_BYTE_LIMIT = 16 * 1024 * 1024;
 const DEFAULT_INDEX_TIMEOUT_MS = 15_000;
-const DEFAULT_ARTIFACT_TIMEOUT_MS = 60_000;
+const DEFAULT_ARTIFACT_TIMEOUT_MS = 300_000;
 const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -250,9 +250,14 @@ export async function fetchMarketArtifact(
   source: MarketSource,
   id: string,
   release: MarketIndexVersion,
-  options: { locale?: string; maxBytes?: number; deps?: MarketSourceFetchDeps } = {},
+  options: { locale?: string; maxBytes?: number; reportedMaxBytes?: number; deps?: MarketSourceFetchDeps } = {},
 ): Promise<{ package: MarketPackage; bytes: Buffer }> {
-  const { locale, maxBytes = MARKET_PACKAGE_BYTE_LIMIT, deps = {} } = options;
+  const {
+    locale,
+    maxBytes = MARKET_PACKAGE_BYTE_LIMIT,
+    reportedMaxBytes = MARKET_PACKAGE_BYTE_LIMIT,
+    deps = {},
+  } = options;
   const config = readSourceConfig(source, deps.env);
   if (!config.configured || !config.valid) {
     throw new HttpError(502, sourceReasonText(locale, "invalid_config"), "MARKET_SOURCE_UNAVAILABLE");
@@ -283,15 +288,15 @@ export async function fetchMarketArtifact(
   let bytes: Buffer;
   try {
     bytes = await readBoundedBody(response, maxBytes, marketText(locale, "bundleTooLarge", {
-      limitMiB: String(Math.round(MARKET_PACKAGE_BYTE_LIMIT / (1024 * 1024))),
-    }), MARKET_PACKAGE_BYTE_LIMIT);
+      limitMiB: String(Math.round(reportedMaxBytes / (1024 * 1024))),
+    }), reportedMaxBytes);
   } catch (error) {
     if (error instanceof HttpError) throw error;
     const reasonCode: MarketSourceReasonCode = isTimeoutError(error) ? "timeout" : "network_error";
     throw new HttpError(502, sourceReasonText(locale, reasonCode), "MARKET_SOURCE_UNAVAILABLE");
   }
   try {
-    return { package: verifyMarketArtifact(bytes, source, id, release), bytes };
+    return { package: await verifyMarketArtifact(bytes, source, id, release), bytes };
   } catch (error) {
     if (error instanceof MarketPackageError) {
       throw new HttpError(502, marketText(locale, "artifactVerificationFailed", { id, version: release.version }), "MARKET_ARTIFACT_INVALID");

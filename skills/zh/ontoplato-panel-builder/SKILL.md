@@ -67,6 +67,16 @@ component read <id> | register <dir> [--revision <n>]                      # 读
 | 查看面板/投影文件契约、自定义组件、管理页配方与产品层规范 | [技术指南](GUIDE.md) · [管理页配方](references/management-pages.md) · [产品层规范](references/standard.md) |
 | 改造平台内置管理面板 | [平台页面改造](references/platform-development.md) |
 
+## 上架到市场
+
+用户要把组件分享给别的域或部署时，组件要做成组件包才能上架；单独登记的域单件组件（`domain-component:<uuid>`）不能进市场。打包、校验与提交的步骤以产品文档《制作与提交市场包》为准：同目录装有 `ontoplato-product-guide` 时（平台内的应用构建智能体总带着它）读 `<this-skill>/../ontoplato-product-guide/references/docs/capabilities/market-packages.md`，否则读目标版本源码的 `docs/zh/capabilities/market-packages.md`。这里只写组件包特有的判断：
+
+- **先离线校验**：上架前用 `panel check --component-package <dir>`（平台共享）或 `--domain-component-package <dir>`（本域）核对组件包，再交给 `market-cli`。
+- **版本对齐**：组件包 `package.json` 的 `version` 必须与市场版本相同，改动后两处一起升，已发布的版本不能覆写。
+- **`provides`**：只写包内声明、希望对外提供的组件 ID；组件包不能声明输入。
+- **安装位置由安装的人选**：同一个包可装成平台共享包（超管在 **超管控制台 → 市场**）或本域组件包（**应用广场 → 市场**），面板里的组件 ID 前缀随之不同，引用时仍从 `component list` 原样复制。
+- **完成依据**：`market-cli stage` 退出码为 0 并列出该包；在测试实例用生成的包 **从文件安装** 后，`component list` 能查到包内组件。提交到来源的，交付拉取请求链接，并说明合入、发布之前市场目录里还看不到。
+
 ## 交付前检查
 
 读数据用声明的投影，写入用登记的操作，打开页面不写业务数据。业务计算留在能力层，按钮可见性不能代替服务端授权。具体规则和正反例见[产品层规范](references/standard.md)。

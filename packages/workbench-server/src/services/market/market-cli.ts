@@ -73,7 +73,7 @@ async function verifyDownload(args: string[]) {
   const index = parseMarketIndex(await readJson(required(values.index, "index")), source);
   const release = index.entries.find(entry => entry.id === id)?.versions.find(item => item.version === version);
   if (!release) throw new MarketPackageError(`Market version is absent from the ${source} index: ${id}@${version}`);
-  verifyMarketArtifact(await readFile(required(values.package, "package")), source, id, release);
+  await verifyMarketArtifact(await readFile(required(values.package, "package")), source, id, release);
 }
 
 async function plan(args: string[]) {

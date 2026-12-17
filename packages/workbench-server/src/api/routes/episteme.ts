@@ -136,16 +136,24 @@ epistemeRouter.get("/versions/:id/source", wrap(async (req, res) => {
   const c = caller(req), id = String(req.params.id);
   const versions = await queryKnowledge(c, "version", eq("id", id));
   if (versions.length !== 1) throw new HttpError(404, "Source unavailable");
-  const response = await fetch(`${config.dataQuery.baseUrl}/episteme/files/${encodeURIComponent(id)}`, { headers: callerHeaders(c) });
-  if (!response.ok) throw new HttpError(response.status, "Source unavailable");
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const fileUrl = `${config.dataQuery.baseUrl}/episteme/files/${encodeURIComponent(id)}`;
+  const headers = callerHeaders(c);
   res.setHeader("Cache-Control", "private, no-store");
   if (req.query.page !== undefined) {
     const page = z.coerce.number().int().min(1).max(1000).parse(req.query.page);
-    const preview = await previewKnowledgePage(bytes, String(versions[0].filename), page);
-    res.type(preview.mime).send(preview.bytes);
+    // Cached derivatives never authorize a read: check the full source on every request.
+    const authorization = await fetch(fileUrl, { method: "HEAD", headers });
+    if (!authorization.ok) throw new HttpError(authorization.status, "Source unavailable");
+    const preview = await previewKnowledgePage(async () => {
+      const response = await fetch(fileUrl, { headers });
+      if (!response.ok) throw new HttpError(response.status, "Source unavailable");
+      return new Uint8Array(await response.arrayBuffer());
+    }, String(versions[0].filename), page, { domainId: c.domainId, versionId: id, fileHash: String(versions[0].file_hash) });
+    res.type(preview.mime).send(Buffer.from(preview.bytes));
   } else {
-    res.attachment(readableFilename(String(versions[0].filename))).send(bytes);
+    const response = await fetch(fileUrl, { headers });
+    if (!response.ok) throw new HttpError(response.status, "Source unavailable");
+    res.attachment(readableFilename(String(versions[0].filename))).send(Buffer.from(await response.arrayBuffer()));
   }
 }));
 epistemeRouter.get("/terms", wrap(async (req, res) => {

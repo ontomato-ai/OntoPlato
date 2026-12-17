@@ -6,6 +6,7 @@ import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontoma
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { Router, type Request, type RequestHandler } from "express";
 import type { ZodType } from "zod";
+import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { resolveLocale } from "../../i18n";
 import { runWithLogContext } from "../../logging/log-context";
 import { createLogger } from "../../logging/logger";
@@ -28,7 +29,14 @@ function requiresReadContext(req: Request, reads: readonly ProductPanelReadReque
     || reads.some(read => !isRegisteredRead(read));
 }
 
-export function createProductPanelReadRouter(authenticate: RequestHandler) {
+type FormalReadAccess = {
+  credentials: AssistantCredentials;
+  options: Parameters<typeof prepareRegisteredDataReads>[2];
+  requireRead: (item: ProductPanelReadRequest) => void;
+  cacheControl: string;
+};
+
+export function createProductPanelReadRouter(authenticate: RequestHandler, formalAccess?: (req: Request) => FormalReadAccess) {
   const router = Router();
   const scopedAccess = Router().use(authenticate);
 
@@ -37,17 +45,19 @@ export function createProductPanelReadRouter(authenticate: RequestHandler) {
       const parsed = schema.safeParse(req.body);
       // Preview and execution proxy requests keep their owner-specific context.
       const all = parsed.success ? items(parsed.data) : [];
-      const scoped = requiresReadContext(req, all);
+      const scoped = formalAccess === undefined && requiresReadContext(req, all);
       const formal: RegisteredDataRead[] = scoped ? [] : all as RegisteredDataRead[];
 
       async function readFormal(): Promise<ProductPanelReadResponse[]> {
         if (!formal.length) return [];
-        const credentials = {
+        const access = formalAccess?.(req);
+        if (access) formal.forEach(access.requireRead);
+        const credentials = access?.credentials ?? {
           token: getTokenFromRequest(req),
           apiKey: getApiKeyFromRequest(req),
           locale: resolveLocale(getLocaleFromRequest(req)),
         };
-        const prepared = await prepareRegisteredDataReads(credentials, formal, { location: req });
+        const prepared = await prepareRegisteredDataReads(credentials, formal, { location: req, ...access?.options });
         return runPreparedDataReads(credentials, prepared);
       }
 
@@ -82,14 +92,18 @@ export function createProductPanelReadRouter(authenticate: RequestHandler) {
       return;
     }
     const items = parsed.data.reads;
-    const scopedRequest = requiresReadContext(req, items);
+    const scopedRequest = formalAccess === undefined && requiresReadContext(req, items);
     const start = async () => {
+      const access = formalAccess?.(req);
+      if (access) items.forEach(access.requireRead);
       const identity = scopedRequest ? context(req) : undefined;
-      const credentials = identity?.credentials
+      const credentials = access?.credentials ?? identity?.credentials
         ?? { token: getTokenFromRequest(req), apiKey: getApiKeyFromRequest(req), locale: resolveLocale(getLocaleFromRequest(req)) };
       const owner = identity?.owner;
       const admitted = async () => {
-        const prepared = await prepareRegisteredDataReads(credentials, items, { ...(owner ? { owner } : {}), location: req });
+        const prepared = await prepareRegisteredDataReads(credentials, items, {
+          ...(owner ? { owner } : {}), location: req, ...access?.options,
+        });
         return { prepared, admissions: await admitPreparedDataReads(credentials, prepared) };
       };
       const closers = new Map<number, () => void>();
@@ -112,8 +126,8 @@ export function createProductPanelReadRouter(authenticate: RequestHandler) {
         closers.delete(index);
         send({ kind: "status", index, response });
       };
-      const open = async () => {
-        const { prepared, admissions } = await admitted();
+      const open = async (initial: Awaited<ReturnType<typeof admitted>> | undefined) => {
+        const { prepared, admissions } = initial ?? await admitted();
         await Promise.all(admissions.map(async (admission, index) => {
           if (admission.status !== "ready") {
             send({ kind: "status", index, response: admission });
@@ -240,8 +254,10 @@ export function createProductPanelReadRouter(authenticate: RequestHandler) {
           rechecking = false;
         });
       };
+      const initial = access ? await admitted() : undefined;
       const lifecycle = openSseResponse(res, {
         intervalMs: 15000,
+        cacheControl: access?.cacheControl,
         onInterval: recheck,
         release() {
           for (const index of closers.keys()) versions[index]! += 1;
@@ -250,7 +266,7 @@ export function createProductPanelReadRouter(authenticate: RequestHandler) {
           pending.clear();
         },
       });
-      await open();
+      await open(initial);
     };
     const run = () => start().catch(next);
     if (scopedRequest) scopedAccess(req, res, error => error ? next(error) : run());

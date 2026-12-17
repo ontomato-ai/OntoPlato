@@ -78,11 +78,13 @@ function chartMismatch() {
   return new HttpError(409, "Chart registration no longer matches the source card", "CHART_SOURCE_MISMATCH");
 }
 
-export function requireChartReadRegistration(projection: ProductProjection, primaryKey: string) {
+export function requireChartReadRegistration(projection: ProductProjection, primaryKey: string, registeredDomain?: string) {
   if (projection.componentId !== METRIC_CHART_COMPONENT)
     throw new HttpError(400, "Dashboard card reads require a registered source-card projection", "CHART_SOURCE_REGISTRATION_REQUIRED");
   const chart = projection as ChartProjection;
-  if (chartCardKey(chart) !== primaryKey) throw chartMismatch();
+  if (chartCardKey(chart) !== primaryKey
+    || (registeredDomain !== undefined && chart.id !== chartProjectionId(registeredDomain, parseDashboardCardPrimaryKey(primaryKey))))
+    throw chartMismatch();
   return { dashboardOwnerId: chart.ownerId, metricId: chart.metricId };
 }
 

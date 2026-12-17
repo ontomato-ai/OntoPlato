@@ -1,6 +1,6 @@
 ---
 name: ontoplato-adapter-builder
-description: Design, develop, package, or fix OntoPlato data adapter implementations under the plugin architecture (Java SPI, API version gating, isolated plugin subdirectories, DSL read/write contracts, vector attributes, and contract tests). Use only when adding a new engine type or fixing an adapter; use ontoplato-model-builder or the Data Adapters settings page to connect an already supported database.
+description: Design, develop, package, or fix OntoPlato data adapter implementations under the plugin architecture (Java SPI, API version gating, isolated plugin subdirectories, DSL read/write contracts, vector attributes, and contract tests), and pack them as market packages for submission when needed. Use only when adding a new engine type or fixing an adapter; use ontoplato-model-builder or the Data Adapters settings page to connect an already supported database.
 compatibility: Requires Java 21+, Maven, an OntoPlato source workspace (or locally installed io.ontomato:data-engine-core and io.ontomato:data-adapter-test-support artifacts), and access to a target test engine.
 ---
 
@@ -15,6 +15,7 @@ Use this skill to design, develop, or fix a data source adapter for OntoPlato so
 | Connect an already supported database | Use `ontoplato-model-builder` or the Data Adapters settings page; do not write adapter code here. |
 | Design a new adapter or diagnose an adapter defect | Check gaps against the architecture and read/write contracts below, plan SPI, read-only vs. read-write capabilities, and test coverage, and edit only the agreed scope. |
 | Build, fix, and deliver an external plugin or built-in adapter | Implement the contract, pass `AbstractDataAdapterTest` against a real engine and isolated loading via `DataAdapterPluginLoader`, deliver the standalone plugin subdirectory or module change, and report Surefire counts with every skip reason. |
+| Put an external plugin in the market or install it through the market | After development, pack it as a market package, validate it, and submit it to the source the user chose, following "Put it in the market" below. Done when `market-cli stage` passes and, after Install from file on a test instance and a restart, the type can be selected. |
 | Build in an isolated workspace without product source or a live engine | Implement, package, and verify SPI and `DataAdapterPluginLoader` against [Plugin Contract and Interface Signatures](references/plugin-contract.md); explicitly report that the shared contract suite has not yet been run on a real engine rather than claiming real-engine acceptance. |
 
 ## Non-negotiable design rules
@@ -99,6 +100,15 @@ Before submitting or shipping an adapter implementation, check every item applic
 - [ ] **Critical boundaries verified**: `DslRowLimit` `cap+1` truncation probe, `queryVectorAttr` (including `name` field parsing and `IllegalArgumentException` on missing object), and strict `catalog` / `search` `testConnection()` schema.
 - [ ] **Real-engine evidence recorded**: for real-engine deliveries, attach engine version and Surefire XML counts (`run / failures / errors / skipped` with skip reasons), and clean up temporary namespaces and containers; when no live engine is available, explicitly note that the shared contract suite was not run.
 - [ ] **Public repository hygiene**: no real credentials, private/RFC1918 IPs, internal hostnames, or customer identifiers in code, examples, or tests.
+
+## 6. Put it in the market
+
+Do this only when the user wants an external plugin in a public or private market, or wants to install it through **Super Admin Console → Market**; built-in adapters ship with the product and are not listed separately. Follow the documentation page *Make and submit market packages* for packing, validation, and submission: when `ontoplato-product-guide` is installed alongside this skill (the in-platform App builder agent always carries it), read `<this-skill>/../ontoplato-product-guide/references/docs/capabilities/market-packages.md`; otherwise read `docs/en/capabilities/market-packages.md` in the OntoPlato source at the target version. This section covers only the decisions specific to data adapters:
+
+- **Choose the source and check driver licenses**: the JDBC driver JARs in the payload are distributed with the market package. When the driver license does not allow redistribution, or the plugin serves only one customer, use a private source only; when unsure, ask the user instead of defaulting to public.
+- **Package ID and version**: the name segment of the package ID is the plugin subdirectory name, which becomes `backend_data/adapters/<name>/` after installation. Publish a new version number after a change, and never overwrite a published version.
+- **`provides`**: list every `type()` the plugin provides; when the JAR manifest declares `OntoPlato-Adapter-Types`, the two must match exactly. A `type()` cannot be renamed after release; renaming it creates a different data source type.
+- **Completion evidence**: `market-cli stage` exits with 0 and lists the package; on a test instance, **Install from file** in **Super Admin Console → Market** with the generated package, restart `data-engine`, and the type can be selected on the Data Adapters settings page. When submitting to a source, deliver the pull request link and state that the market catalog will not show the package until it is merged and published.
 
 ## On-demand references
 

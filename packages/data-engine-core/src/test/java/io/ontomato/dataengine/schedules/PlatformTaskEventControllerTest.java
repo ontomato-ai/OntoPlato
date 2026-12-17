@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -37,8 +38,9 @@ class PlatformTaskEventControllerTest {
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.id").value("scheduled-run"));
 
-    verify(service).event(eq("queue-trigger"),
-        argThat(value -> "o-1".equals(value.path("data").path("orderId").asText())), eq(eventId), eq("en"), eq(false));
+    var payload = ArgumentCaptor.forClass(java.io.InputStream.class);
+    verify(service).event(eq("queue-trigger"), payload.capture(), eq(eventId), eq("en"), eq(false));
+    org.junit.jupiter.api.Assertions.assertEquals("o-1", ScheduleJson.JSON.readTree(payload.getValue()).at("/data/orderId").asText());
   }
 
   @Test
@@ -58,8 +60,9 @@ class PlatformTaskEventControllerTest {
                 """.formatted(eventId)))
         .andExpect(status().isAccepted());
 
-    verify(service).event(eq("http-trigger"),
-        argThat(value -> eventId.toString().equals(value.path("id").asText())), isNull(), eq("en"), eq(false));
+    var payload = ArgumentCaptor.forClass(java.io.InputStream.class);
+    verify(service).event(eq("http-trigger"), payload.capture(), isNull(), eq("en"), eq(false));
+    org.junit.jupiter.api.Assertions.assertEquals(eventId.toString(), ScheduleJson.JSON.readTree(payload.getValue()).path("id").asText());
   }
 
   @Test

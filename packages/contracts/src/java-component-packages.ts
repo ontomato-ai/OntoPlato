@@ -17,13 +17,11 @@ export const JAVA_COMPONENT_PACKAGE_PATHS = {
   asset: root + "/asset",
   marketSave: root + "/market/save",
   marketDelete: root + "/market/delete",
-  marketAdopt: root + "/market/adopt",
 } as const;
 
 export const JAVA_SKILL_MARKET_PATHS = {
   save: JAVA_PRODUCT_STORAGE_BASE_PATH + "/skills/market/save",
   delete: JAVA_PRODUCT_STORAGE_BASE_PATH + "/skills/market/delete",
-  adopt: JAVA_PRODUCT_STORAGE_BASE_PATH + "/skills/market/adopt",
 } as const;
 
 const domainId = z.string().min(1);
@@ -65,7 +63,6 @@ export const JAVA_PLATFORM_COMPONENT_PACKAGE_PATHS = {
   delete: platformRoot + "/delete",
   marketSave: platformRoot + "/market/save",
   marketDelete: platformRoot + "/market/delete",
-  marketAdopt: platformRoot + "/market/adopt",
 } as const;
 
 export const javaDomainPackageListRequestSchema = z.object({

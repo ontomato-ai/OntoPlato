@@ -3,13 +3,14 @@ import { SDK_UI_ENTRY_SPECIFIER } from "@ontomato/contracts/sdk-ui-map";
 import elementComponents from "apps-sdk:element-components";
 import SecretDeliveryDialog from "./base/SecretDeliveryDialog.vue";
 import { baseComponents } from "./base-components";
-import { componentFor, componentMeta, preloadCatalogueComponents } from "./catalogue-components";
+import { componentFor, componentMeta, findComponentMeta, preloadCatalogueComponents } from "./catalogue-components";
 
 export function installAppsSdkRuntime(): void {
   if (hasPanelSdkCatalog()) return;
   registerPanelSdkCatalog({
     componentFor,
     componentMeta,
+    findComponentMeta,
     preloadCatalogueComponents,
     baseComponents,
     elementComponents,

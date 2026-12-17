@@ -17,6 +17,7 @@ export type OfficialSdkModuleLoaders = Readonly<
 export interface PanelSdkCatalogPort {
   componentFor(id: string, readPackage?: ComponentPackageReader): Promise<Component>;
   componentMeta(id: string): ComponentMetadata;
+  findComponentMeta(id: string): ComponentMetadata | undefined;
   preloadCatalogueComponents(ids: readonly string[]): Promise<void>;
   baseComponents: Readonly<Record<string, () => Promise<Component>>>;
   elementComponents: Readonly<Record<string, () => Promise<Component>>>;

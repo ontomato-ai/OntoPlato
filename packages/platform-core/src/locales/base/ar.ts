@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "سجل الخدمة",
+      "applicationShareLink": "رابط مشاركة التطبيق",
     },
   },
   "platform": {
@@ -1235,5 +1236,30 @@ export default {
       "add": "إضافة",
       "remove": "إزالة من مساحة العمل الشخصية"
     }
+  },
+  "share": {
+    "action": "مشاركة",
+    "myShares": "مشاركاتي",
+    "dialogTitle": "مشاركة التطبيق",
+    "identityLabel": "العرض بصلاحيات",
+    "identitySelf": "نفسي",
+    "identitySelfWithName": "نفسي ({name})",
+    "identityOther": "عضو آخر",
+    "memberPlaceholder": "البحث عن أعضاء النطاق",
+    "memberFallback": "العضو المحدد",
+    "noEligibleMembers": "لا يوجد أعضاء مؤهلون",
+    "expirationLabel": "الصلاحية",
+    "expiration7Days": "7 أيام",
+    "expiration30Days": "30 يومًا",
+    "expirationCustom": "تاريخ مخصص",
+    "expirationPermanent": "بلا انتهاء",
+    "customDatePlaceholder": "اختر تاريخ ووقت الانتهاء",
+    "expirationFutureRequired": "يرجى اختيار تاريخ ووقت في المستقبل",
+    "scopeNotice": "يمكن لأي شخص لديه هذا الرابط عرض كل ما يمكن لـ {member} رؤيته في هذا التطبيق، بما في ذلك الصفحات غير القابلة للوصول من صفحة البداية؛ تتحدث المحتويات والصلاحيات في الوقت الفعلي.",
+    "create": "إنشاء رابط",
+    "shownOnce": "يُعرض هذا الرابط مرة واحدة فقط. لن تتمكن من رؤيته مرة أخرى بعد إغلاق هذه النافذة.",
+    "done": "تم",
+    "unavailable": "رابط المشاركة غير متاح أو منتهي الصلاحية",
+    "rateLimited": "طلبات كثيرة جدًا. يرجى المحاولة مرة أخرى لاحقًا."
   },
 };

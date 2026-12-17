@@ -46,4 +46,6 @@ mvn -B -ntp test -Dtest=FooAdapterTest
 mvn -B -ntp package -DskipTests
 ```
 
+The POMs installed into the local Maven repository in step 1 keep the `${revision}` placeholder, so a standalone external plugin project fails to resolve dependencies with `io.ontomato:ontomato:pom:${revision}`. After installing, replace the placeholder as in step 1 of "How to build an identity plugin" in the target version's documentation page *Identity plugin development and installation* (`docs/en/identity-plugins/development-and-install.md`); this step also installs `data-adapter-test-support`, so replace the placeholder in its POM as well. Keep the product version referenced in the plugin `pom.xml` equal to the `<revision>` actually installed in step 1.
+
 External test engine overrides use `ONTOMATO_TEST_<ENGINE>_URL`, `_USER`, and `_PASSWORD` (`PG`, `MYSQL`, `MSSQL`, `NEO4J`, `ES`, plus `ONTOMATO_TEST_ES_DIALECT=opensearch` for OpenSearch). Run `rm -rf target` after deleting or moving test classes so stale `.class` files are removed.

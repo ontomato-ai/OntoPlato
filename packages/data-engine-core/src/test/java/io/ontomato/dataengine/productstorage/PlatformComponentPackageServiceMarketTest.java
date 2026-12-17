@@ -17,7 +17,6 @@ import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore.PackageFacts;
 import io.ontomato.dataengine.productstorage.PlatformComponentPackageService.DeleteInput;
-import io.ontomato.dataengine.productstorage.PlatformComponentPackageService.MarketAdoptInput;
 import io.ontomato.dataengine.productstorage.PlatformComponentPackageService.MarketDeleteInput;
 import io.ontomato.dataengine.productstorage.PlatformComponentPackageService.MarketSaveInput;
 import io.ontomato.dataengine.productstorage.PlatformComponentPackageStore.PackageRecord;
@@ -60,7 +59,7 @@ class PlatformComponentPackageServiceMarketTest {
     }
 
     @Test
-    void marketSaveDeleteAdoptAndOrdinarySyncRunInTransactions() throws Exception {
+    void marketSaveDeleteAndOrdinarySyncRunInTransactions() throws Exception {
         var release = json.readTree("""
                 {"name":"chora","version":"1.0.0","author":"Team","digest":"%s",
                  "entries":{"chora":"dist/index.mjs"},
@@ -98,12 +97,6 @@ class PlatformComponentPackageServiceMarketTest {
         // Ordinary delete clears deployment market installation
         service.delete(new DeleteInput("chora", DIGEST));
         verify(installations).deleteByProduct(null, PlatformComponentPackageService.PRODUCT_KIND, "chora");
-
-        // Adopt existing unmanaged platform package
-        when(installations.findByProduct(null, PlatformComponentPackageService.PRODUCT_KIND, "chora")).thenReturn(List.of());
-        var adopted = service.marketAdopt(new MarketAdoptInput("chora", DIGEST, artifact));
-        assertEquals(instanceId, adopted.instanceId());
-        assertEquals(2, adopted.facts().products().size());
     }
 
     @Test

@@ -203,17 +203,6 @@
   .skill-guidance-agent {
     color: var(--sdk-text-color-regular);
   }
-  .adopt-dialog-description {
-    margin: 0;
-    color: var(--sdk-text-color-regular);
-    font-size: var(--text-sm);
-    line-height: 1.6;
-  }
-  .adopt-select-hint {
-    margin: 0;
-    color: var(--sdk-text-color-secondary);
-    font-size: var(--text-sm);
-  }
   .uninstall-description {
     margin: 0;
     color: var(--sdk-text-color-regular);
@@ -490,15 +479,6 @@
           </template>
 
           <template v-else>
-            <div class="market-action-row">
-              <sdk-button
-                v-if="canMarketChange"
-                data-action="market-adopt-local"
-                @click="openAdoptDialog"
-              >
-                {{ t("adopt.open") }}
-              </sdk-button>
-            </div>
             <projection
               ref="marketInventoryRef"
               slot="marketInventory"
@@ -577,89 +557,6 @@
         <div class="market-action-row">
           <projection slot="marketUninstall" @done="onUninstallDone"></projection>
         </div>
-      </div>
-    </sdk-dialog>
-
-    <!-- Domain adoption flow: choose an unmanaged local asset, verify it against the catalog or a ZIP, then adopt it in place -->
-    <sdk-dialog
-      v-model="adoptDialogOpen"
-      :title="t('adopt.title')"
-      width="860px"
-      :close-on-click-modal="false"
-      append-to-body
-      destroy-on-close
-      @closed="onAdoptDialogClosed"
-    >
-      <div v-if="adoptDialogOpen" class="file-flow">
-        <p class="adopt-dialog-description">{{ t("adopt.description") }}</p>
-        <div class="market-action-row">
-          <sdk-select
-            v-model="adoptKindFilterValue"
-            class="catalog-kind-select"
-            :aria-label="t('adopt.kindLabel')"
-          >
-            <sdk-option
-              v-for="kind in adoptKinds"
-              :key="kind"
-              :value="kind"
-              :label="t(`catalog.kind.${kind}`)"
-            ></sdk-option>
-          </sdk-select>
-        </div>
-
-        <projection
-          ref="adoptableAssetsRef"
-          slot="adoptableAssets"
-          class="gallery-list"
-        ></projection>
-
-        <template v-if="adoptAssetSelected">
-          <segmented-control
-            :model-value="adoptVerification"
-            :options="adoptVerificationOptions"
-            :aria-label="t('adopt.verificationLabel')"
-            @update:model-value="selectAdoptVerification"
-          ></segmented-control>
-
-          <section-group
-            v-if="adoptVerification === 'source'"
-            :title="t('adopt.sourceSectionTitle')"
-            :description="t('adopt.sourceSectionDescription')"
-          >
-            <projection
-              slot="adoptSourceForm"
-              :key="`adopt-source-${selectedAdoptableKey}`"
-              @saved="onAdoptApplied"
-            ></projection>
-            <div class="market-action-row">
-              <projection slot="marketAdoptSource"></projection>
-            </div>
-          </section-group>
-
-          <template v-else>
-            <section-group
-              :title="t('adopt.stepUploadTitle')"
-              :description="t('adopt.stepUploadDescription')"
-            >
-              <projection slot="adoptPackages"></projection>
-            </section-group>
-            <section-group
-              v-if="hasAdoptStagedPackage"
-              :title="t('adopt.stepVerifyTitle')"
-              :description="t('adopt.stepVerifyDescription')"
-            >
-              <projection
-                slot="adoptForm"
-                :key="`adopt-file-${selectedAdoptableKey}-${stagedAdoptReceiptsKey}`"
-                @saved="onAdoptApplied"
-              ></projection>
-              <div class="market-action-row">
-                <projection slot="marketAdopt"></projection>
-              </div>
-            </section-group>
-          </template>
-        </template>
-        <p v-else class="adopt-select-hint">{{ t("adopt.selectAsset") }}</p>
       </div>
     </sdk-dialog>
 

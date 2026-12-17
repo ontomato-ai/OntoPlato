@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "サービスログ",
+      "applicationShareLink": "アプリ共有リンク",
     },
   },
   "platform": {
@@ -1235,5 +1236,30 @@ export default {
       "add": "追加",
       "remove": "パーソナルワークスペースから外す"
     }
+  },
+  "share": {
+    "action": "共有",
+    "myShares": "マイ共有",
+    "dialogTitle": "アプリを共有",
+    "identityLabel": "閲覧権限",
+    "identitySelf": "自分",
+    "identitySelfWithName": "自分（{name}）",
+    "identityOther": "他のメンバー",
+    "memberPlaceholder": "ドメインメンバーを検索",
+    "memberFallback": "選択したメンバー",
+    "noEligibleMembers": "選択できるメンバーがありません",
+    "expirationLabel": "有効期限",
+    "expiration7Days": "7日間",
+    "expiration30Days": "30日間",
+    "expirationCustom": "カスタム日時",
+    "expirationPermanent": "無期限",
+    "customDatePlaceholder": "有効期限を選択",
+    "expirationFutureRequired": "未来の日時を選択してください",
+    "scopeNotice": "このリンクを持つ人は誰でも、開始ページから移動できないページを含め、このアプリ内で{member}が閲覧できるすべての内容を閲覧できます。内容と権限はリアルタイムで反映されます。",
+    "create": "リンクを作成",
+    "shownOnce": "このリンクは一度だけ表示されます。ダイアログを閉じると再表示できません。",
+    "done": "完了",
+    "unavailable": "この共有リンクは利用できないか、有効期限が切れています",
+    "rateLimited": "アクセスが集中しています。しばらくしてからもう一度お試しください。"
   },
 };

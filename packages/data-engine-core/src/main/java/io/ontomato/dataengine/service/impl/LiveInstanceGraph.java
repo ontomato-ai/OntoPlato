@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -35,13 +36,16 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
+import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.dataAdapter.DslAdapterExecution;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
+import io.ontomato.dataengine.service.DataAdapterQueryContexts;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyModelLayer;
@@ -76,12 +80,14 @@ public class LiveInstanceGraph {
     });
     private record CachedStatistics(long expiresAt, JSONObject data) {}
     private record CachedOverview(long expiresAt, JSONObject data) {}
+    private record CallerSample(long expiresAt, CacheKey cacheKey, String callerUserId, String originSessionToken, JSONObject data) {}
     private record CacheKey(String domainId, String version, int connections, String permission, Set<String> classScope, OntologyModelLayer modelLayer, boolean nodesOnly) {}
-    private record Reader(DataAdapter adapter, Map<String, Object> schema, UserDataPermission permission) {}
+    private record Reader(DataAdapter adapter, Map<String, Object> schema, UserDataPermission permission, AdapterQueryContext queryContext) {}
     private record SchemaSnapshot(String version, Map<String, Object> schema,
             Map<String, ObjectType> types, long expiresAt) {}
     private final Map<CacheKey, CachedStatistics> statisticsCache = new ConcurrentHashMap<>();
     private final Map<CacheKey, CachedOverview> overviewCache = new ConcurrentHashMap<>();
+    private final Map<String, CallerSample> callerSamples = new ConcurrentHashMap<>();
     private final Map<String, SchemaSnapshot> schemaSnapshots = new ConcurrentHashMap<>();
     private final Map<CacheKey, CompletableFuture<JSONObject>> overviewBuilds = new ConcurrentHashMap<>();
 
@@ -137,6 +143,7 @@ public class LiveInstanceGraph {
         schemaSnapshots.remove(domainId);
         statisticsCache.keySet().removeIf(k -> domainId.equals(k.domainId()));
         overviewCache.keySet().removeIf(k -> domainId.equals(k.domainId()));
+        callerSamples.values().removeIf(sample -> domainId.equals(sample.cacheKey.domainId()));
         overviewBuilds.entrySet().removeIf(entry -> {
             if (!domainId.equals(entry.getKey().domainId())) return false;
             entry.getValue().cancel(true);
@@ -172,8 +179,13 @@ public class LiveInstanceGraph {
         return value;
     }
 
-    @SuppressWarnings("unchecked")
     public JSONObject query(String operation, JSONObject request, UserDataPermission permission, String domainId, ExecutionTarget target) {
+        return query(operation, request, permission, domainId, target, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public JSONObject query(String operation, JSONObject request, UserDataPermission permission, String domainId,
+            ExecutionTarget target, AdapterQueryContext queryContext) {
         if (!permits.tryAcquire()) throw new IllegalStateException("Graph queries are busy. Please retry.");
         try {
             var config = configs.get(domainId);
@@ -187,15 +199,23 @@ public class LiveInstanceGraph {
             // Samples and counts also depend on the caller's class scope and selected model layer.
             CacheKey cacheKey = new CacheKey(domainId, version, config.getDataAdapterConnections().hashCode(),
                     JSON.toJSONString(permission), Set.copyOf(target.classNames()), modelLayer, "nodes".equals(operation) || "connections".equals(operation));
-            if ("statistics".equals(operation)) {
-                CachedStatistics cached = statisticsCache.get(cacheKey);
-                if (cached != null && cached.expiresAt > System.currentTimeMillis())
-                    return ready(cached.data);
-            }
-            if ("summary".equals(operation) || "nodes".equals(operation)) {
-                CachedOverview cached = overviewCache.get(cacheKey);
-                if (cached != null && cached.expiresAt > System.currentTimeMillis())
-                    return ready(cached.data);
+            AdapterQueryContext effectiveContext = DataAdapterQueryContexts.forDomainOrFallback(
+                    queryContext, domainId, config.getDataAdapter());
+            Supplier<Reader> adapterFactory = () -> new Reader(
+                    adapters.create(config, snapshot.schema), snapshot.schema, permission, effectiveContext);
+            Reader adapter = adapterFactory.get();
+            boolean callerDependent = adapter.adapter.resultsDependOnCaller();
+            if (!callerDependent) {
+                if ("statistics".equals(operation)) {
+                    CachedStatistics cached = statisticsCache.get(cacheKey);
+                    if (cached != null && cached.expiresAt > System.currentTimeMillis())
+                        return ready(cached.data);
+                }
+                if ("summary".equals(operation) || "nodes".equals(operation)) {
+                    CachedOverview cached = overviewCache.get(cacheKey);
+                    if (cached != null && cached.expiresAt > System.currentTimeMillis())
+                        return ready(cached.data);
+                }
             }
             Map<String, ObjectType> types = visibleTypes(snapshot.types, permission, target);
             types.keySet().removeIf(name -> !modelLayer.includes(name));
@@ -204,18 +224,23 @@ public class LiveInstanceGraph {
                 if (QueryPermissions.allowed(permission, name, type.pk, QueryPermissions.Use.DETAIL)) nodeTypes.put(name, type);
             });
             List<Relation> relations = relations(snapshot.schema, nodeTypes);
-            Supplier<Reader> adapterFactory = () -> new Reader(adapters.create(config, snapshot.schema), snapshot.schema, permission);
-            Reader adapter = adapterFactory.get();
             AdapterPool pool = new AdapterPool(adapterFactory);
             JSONObject data = switch (operation) {
-                case "summary" -> cachedOverview(adapter, pool, types, relations, version, cacheKey);
-                case "nodes" -> cachedOverview(adapter, pool, types, relations, version, cacheKey);
+                case "summary" -> callerDependent
+                        ? overview(adapter, pool, types, relations, version, cacheKey, true)
+                        : cachedOverview(adapter, pool, types, relations, version, cacheKey);
+                case "nodes" -> {
+                    if (!callerDependent) {
+                        yield cachedOverview(adapter, pool, types, relations, version, cacheKey);
+                    }
+                    JSONObject sampled = overview(adapter, pool, types, relations, version, cacheKey, true);
+                    recordCallerSample(sampled, cacheKey, effectiveContext);
+                    yield sampled;
+                }
                 case "connections" -> {
-                    CachedOverview cached = overviewCache.get(cacheKey);
-                    String sampleToken = request.getString("sampleToken");
-                    if (cached == null || sampleToken != null && !cached.data.getString("sampleToken").equals(sampleToken))
-                        throw new IllegalStateException("Graph sample expired. Reload the overview.");
-                    JSONObject sampled = cached.data;
+                    JSONObject sampled = callerDependent
+                            ? requireCallerSample(request.getString("sampleToken"), cacheKey, effectiveContext)
+                            : requireSharedSample(request.getString("sampleToken"), cacheKey);
                     Map<String, List<String>> ids = new LinkedHashMap<>();
                     types.keySet().forEach(name -> ids.put(name, new ArrayList<>()));
                     for (Object raw : sampled.getJSONArray("overviewNodes")) {
@@ -227,7 +252,9 @@ public class LiveInstanceGraph {
                     connected.put("version", version);
                     yield connected;
                 }
-                case "statistics" -> cachedStatistics(adapter, pool, types, cacheKey);
+                case "statistics" -> callerDependent
+                        ? statistics(adapter, pool, types)
+                        : cachedStatistics(adapter, pool, types, cacheKey);
                 case "search" -> search(adapter, nodeTypes, request, version);
                 case "neighborhood" -> neighborhood(adapter, nodeTypes, relations, request, version);
                 default -> throw new IllegalArgumentException("Unknown graph operation");
@@ -246,7 +273,65 @@ public class LiveInstanceGraph {
         }
     }
 
+    private JSONObject requireSharedSample(String sampleToken, CacheKey cacheKey) {
+        CachedOverview cached = overviewCache.get(cacheKey);
+        if (cached == null || cached.expiresAt <= System.currentTimeMillis()
+                || (sampleToken != null && !cached.data.getString("sampleToken").equals(sampleToken))) {
+            throw new IllegalStateException("Graph sample expired. Reload the overview.");
+        }
+        return cached.data;
+    }
+
+    private void recordCallerSample(JSONObject sampled, CacheKey cacheKey, AdapterQueryContext queryContext) {
+        String sampleToken = sampled == null ? null : sampled.getString("sampleToken");
+        if (sampleToken == null || sampleToken.isBlank()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        callerSamples.values().removeIf(entry -> entry.expiresAt <= now);
+        callerSamples.put(sampleToken, new CallerSample(
+                now + OVERVIEW_TTL_MS,
+                cacheKey,
+                callerUserId(queryContext),
+                queryContext.originSessionToken(),
+                sampled));
+    }
+
+    private JSONObject requireCallerSample(String sampleToken, CacheKey cacheKey, AdapterQueryContext queryContext) {
+        if (sampleToken == null || sampleToken.isBlank()) {
+            throw new IllegalStateException("Graph sample expired. Reload the overview.");
+        }
+        CallerSample sample = callerSamples.get(sampleToken);
+        long now = System.currentTimeMillis();
+        String callerUserId = callerUserId(queryContext);
+        if (sample == null || sample.expiresAt <= now
+                || !sample.cacheKey.equals(cacheKey)
+                || !Objects.equals(sample.callerUserId, callerUserId)
+                || !Objects.equals(sample.originSessionToken, queryContext.originSessionToken())
+                || !queryContext.isOriginSessionActive()) {
+            if (sample != null && (sample.expiresAt <= now || !queryContext.isOriginSessionActive())) {
+                callerSamples.remove(sampleToken, sample);
+            }
+            throw new IllegalStateException("Graph sample expired. Reload the overview.");
+        }
+        return sample.data;
+    }
+
+    private static String callerUserId(AdapterQueryContext queryContext) {
+        if (queryContext == null || queryContext.baseContext().caller().isEmpty()) {
+            return null;
+        }
+        return queryContext.baseContext().caller().get().userId();
+    }
+
     private static JSONObject errorReply(Throwable cause) {
+        DataAdapterUpstreamAuthException auth = findUpstreamAuthException(cause);
+        if (auth != null) {
+            JSONObject reply = JSONObject.of("success", false, "code", auth.code(), "message", auth.getMessage());
+            if (auth.pluginId() != null) reply.put("pluginId", auth.pluginId());
+            if (auth.target() != null) reply.put("target", auth.target());
+            return reply;
+        }
         if (cause instanceof ClassReadException classError) {
             String message = cause.getMessage() == null ? "Failed to read object type." : cause.getMessage();
             return JSONObject.of("success", false, "code", classError.failure.reasonCode(), "message", message);
@@ -261,6 +346,17 @@ public class LiveInstanceGraph {
         return JSONObject.of("success", false, "code", code, "message", message);
     }
 
+    private static DataAdapterUpstreamAuthException findUpstreamAuthException(Throwable error) {
+        Throwable root = unwrap(error);
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        for (Throwable current = root; current != null && seen.add(current); current = current.getCause()) {
+            if (current instanceof DataAdapterUpstreamAuthException auth) {
+                return auth;
+            }
+        }
+        return null;
+    }
+
     /**
      * Classifies a per-class read failure by exception type and SQL state (never exposing raw credentials
      * or arbitrary stack text) so every object-browser entry reports one consistent status and reason code.
@@ -269,6 +365,11 @@ public class LiveInstanceGraph {
         Throwable root = unwrap(error);
         var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
         for (Throwable current = root; current != null && seen.add(current); current = current.getCause()) {
+            if (current instanceof DataAdapterUpstreamAuthException auth) {
+                return auth.reason() == DataAdapterUpstreamAuthException.Reason.ACCESS_DENIED
+                        ? new ClassFailure("refused", auth.code())
+                        : new ClassFailure("unavailable", auth.code());
+            }
             if (current instanceof ResponseStatusException statusError && statusError.getStatusCode().value() == 403) {
                 return new ClassFailure("refused", "CLASS_FORBIDDEN");
             }
@@ -305,24 +406,53 @@ public class LiveInstanceGraph {
         return new ClassFailure("failed", "CLASS_READ_FAILED");
     }
 
-    private static final Map<String, String> CLASS_REASON_KEYS = Map.of(
-            "CLASS_TABLE_NOT_FOUND", "classTableNotFound",
-            "CLASS_COLUMN_NOT_FOUND", "classColumnNotFound",
-            "CLASS_SOURCE_UNAVAILABLE", "classSourceUnavailable",
-            "CLASS_UNROUTED", "classUnrouted",
-            "CLASS_SOURCE_UNSUPPORTED", "classSourceUnsupported",
-            "CLASS_FORBIDDEN", "classForbidden",
-            "CLASS_READ_FAILED", "classReadFailed");
+    private static final Map<String, String> CLASS_REASON_KEYS = Map.ofEntries(
+            Map.entry("CLASS_TABLE_NOT_FOUND", "classTableNotFound"),
+            Map.entry("CLASS_COLUMN_NOT_FOUND", "classColumnNotFound"),
+            Map.entry("CLASS_SOURCE_UNAVAILABLE", "classSourceUnavailable"),
+            Map.entry("CLASS_UNROUTED", "classUnrouted"),
+            Map.entry("CLASS_SOURCE_UNSUPPORTED", "classSourceUnsupported"),
+            Map.entry("CLASS_FORBIDDEN", "classForbidden"),
+            Map.entry("CLASS_READ_FAILED", "classReadFailed"),
+            Map.entry("UPSTREAM_CREDENTIAL_REQUIRED", "upstreamCredentialRequired"),
+            Map.entry("UPSTREAM_CREDENTIAL_EXPIRED", "upstreamCredentialExpired"),
+            Map.entry("UPSTREAM_AUTH_REJECTED", "upstreamAuthRejected"),
+            Map.entry("UPSTREAM_ACCESS_DENIED", "upstreamAccessDenied"),
+            Map.entry("UPSTREAM_SERVICE_UNAVAILABLE", "upstreamServiceUnavailable"));
 
     public static boolean isClassFailureCode(String reasonCode) {
         return reasonCode != null && CLASS_REASON_KEYS.containsKey(reasonCode);
     }
 
+    public static boolean isUpstreamAuthCode(String reasonCode) {
+        return "UPSTREAM_CREDENTIAL_REQUIRED".equals(reasonCode)
+                || "UPSTREAM_CREDENTIAL_EXPIRED".equals(reasonCode)
+                || "UPSTREAM_AUTH_REJECTED".equals(reasonCode)
+                || "UPSTREAM_ACCESS_DENIED".equals(reasonCode)
+                || "UPSTREAM_SERVICE_UNAVAILABLE".equals(reasonCode);
+    }
+
+    public static String upstreamFailureFallback(String reasonCode) {
+        if (reasonCode == null) return null;
+        return switch (reasonCode) {
+            case "UPSTREAM_CREDENTIAL_REQUIRED" -> DataAdapterUpstreamAuthException.credentialRequired(null).getMessage();
+            case "UPSTREAM_CREDENTIAL_EXPIRED" -> DataAdapterUpstreamAuthException.credentialExpired(null, null).getMessage();
+            case "UPSTREAM_AUTH_REJECTED" -> DataAdapterUpstreamAuthException.authenticationRejected(null, null).getMessage();
+            case "UPSTREAM_ACCESS_DENIED" -> DataAdapterUpstreamAuthException.accessDenied(null).getMessage();
+            case "UPSTREAM_SERVICE_UNAVAILABLE" -> DataAdapterUpstreamAuthException.serviceUnavailable(null, null).getMessage();
+            default -> null;
+        };
+    }
+
     public static String classStatusForReasonCode(String reasonCode) {
-        if ("CLASS_FORBIDDEN".equals(reasonCode)) return "refused";
+        if ("CLASS_FORBIDDEN".equals(reasonCode) || "UPSTREAM_ACCESS_DENIED".equals(reasonCode)) return "refused";
         if ("CLASS_SOURCE_UNAVAILABLE".equals(reasonCode)
                 || "CLASS_UNROUTED".equals(reasonCode)
-                || "CLASS_SOURCE_UNSUPPORTED".equals(reasonCode)) return "unavailable";
+                || "CLASS_SOURCE_UNSUPPORTED".equals(reasonCode)
+                || "UPSTREAM_CREDENTIAL_REQUIRED".equals(reasonCode)
+                || "UPSTREAM_CREDENTIAL_EXPIRED".equals(reasonCode)
+                || "UPSTREAM_AUTH_REJECTED".equals(reasonCode)
+                || "UPSTREAM_SERVICE_UNAVAILABLE".equals(reasonCode)) return "unavailable";
         return "failed";
     }
 
@@ -344,8 +474,16 @@ public class LiveInstanceGraph {
                 default -> "classReadFailed";
             };
         }
-        String value = messages == null ? null : messages.get(language, "panels.objectDetail." + key);
-        return value != null && !value.isBlank() ? value : (reasonCode != null ? reasonCode : key);
+        String fullKey = "panels.objectDetail." + key;
+        String value = messages == null ? null : messages.get(language, fullKey);
+        if (value != null && !value.isBlank() && !fullKey.equals(value)) {
+            return value;
+        }
+        String fallback = upstreamFailureFallback(reasonCode);
+        if (fallback != null) {
+            return fallback;
+        }
+        return reasonCode != null ? reasonCode : key;
     }
 
     public static String formatClassFailure(
@@ -386,6 +524,12 @@ public class LiveInstanceGraph {
     }
 
     private static RelationFailure classifyRelationFailure(Relation relation, Throwable error) {
+        DataAdapterUpstreamAuthException auth = findUpstreamAuthException(error);
+        if (auth != null) {
+            return auth.reason() == DataAdapterUpstreamAuthException.Reason.ACCESS_DENIED
+                    ? new RelationFailure("refused", auth.code())
+                    : new RelationFailure("unavailable", auth.code());
+        }
         Throwable cause = unwrap(error);
         if (cause instanceof ResponseStatusException statusError && statusError.getStatusCode().value() == 403) {
             return new RelationFailure("refused", "RELATION_FORBIDDEN");
@@ -446,7 +590,7 @@ public class LiveInstanceGraph {
                 future.complete(cached.data);
                 return cached.data;
             }
-            JSONObject data = overview(adapter, pool, types, relations, version, cacheKey);
+            JSONObject data = overview(adapter, pool, types, relations, version, cacheKey, false);
             long now = System.currentTimeMillis();
             overviewCache.entrySet().removeIf(entry -> entry.getValue().expiresAt <= now);
             overviewCache.put(cacheKey, new CachedOverview(now + OVERVIEW_TTL_MS, data));
@@ -557,9 +701,12 @@ public class LiveInstanceGraph {
     // ----------------------------------------------------------------------------------
 
     private JSONObject overview(Reader adapter, AdapterPool pool,
-            Map<String, ObjectType> types, List<Relation> relations, String version, CacheKey cacheKey) throws Exception {
+            Map<String, ObjectType> types, List<Relation> relations, String version, CacheKey cacheKey,
+            boolean bypassCache) throws Exception {
         long started = System.nanoTime();
-        JSONObject statistics = cachedStatistics(adapter, pool, types, cacheKey);
+        JSONObject statistics = bypassCache
+                ? statistics(adapter, pool, types)
+                : cachedStatistics(adapter, pool, types, cacheKey);
         long counted = System.nanoTime();
         Map<String, Long> counts = new LinkedHashMap<>();
         Map<String, ClassFailure> failures = new LinkedHashMap<>();
@@ -1085,7 +1232,7 @@ public class LiveInstanceGraph {
         JSONObject restricted = (JSONObject) DslPermissionUtil.addRowPermission(
                 JSONArray.of(dsl).toJSONString(), definitions, reader.permission)[0];
         String result = DslAdapterExecution.execute(reader.adapter, JSONArray.of(restricted).toJSONString(),
-                UUID.randomUUID().toString(), DslExecutionMode.RAW, new ArrayList<>());
+                UUID.randomUUID().toString(), DslExecutionMode.RAW, new ArrayList<>(), reader.queryContext);
         JSONArray answer = JSON.parseArray(result).getJSONObject(0).getJSONArray("answer");
         List<JSONObject> rows = new ArrayList<>();
         if (answer != null) for (Object raw : QueryPermissions.mask(answer, analysis, reader.permission)) rows.add((JSONObject) raw);

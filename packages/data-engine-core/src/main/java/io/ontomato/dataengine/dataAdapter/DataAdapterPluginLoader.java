@@ -85,7 +85,7 @@ public final class DataAdapterPluginLoader {
 		}
 	}
 
-	private record StartupDiskMeta(String checksum, ManifestMetadata manifest, String implVersion) {}
+	private record StartupDiskMeta(String checksum, ManifestMetadata manifest, List<String> rawProvides, String implVersion) {}
 
 	private DataAdapterPluginLoader() {
 	}
@@ -151,8 +151,9 @@ public final class DataAdapterPluginLoader {
 								+ "' conflicts with an already installed adapter");
 					}
 				}
-				if (manifest != null && !manifest.provides().isEmpty()) {
-					Set<String> declaredProvides = new LinkedHashSet<>(manifest.provides());
+				List<String> declaredProvidesList = meta == null ? List.of() : meta.rawProvides();
+				if (!declaredProvidesList.isEmpty()) {
+					Set<String> declaredProvides = new LinkedHashSet<>(declaredProvidesList);
 					if (!declaredProvides.equals(local.keySet())) {
 						throw new IllegalStateException("Declared manifest provides " + declaredProvides
 								+ " do not match runtime DataAdapterProvider types " + local.keySet());
@@ -235,13 +236,17 @@ public final class DataAdapterPluginLoader {
 			} catch (IOException e) {
 				log.warn("[adapter-plugin] Cannot compute startup checksum for directory '{}': {}", id, e.getMessage());
 			}
-			ManifestMetadata manifest = MarketPluginDirectory.readManifestMetadata(sub).orElse(null);
+			ManifestMetadata rawManifest = MarketPluginDirectory.readManifestMetadata(sub).orElse(null);
+			ManifestMetadata manifest = rawManifest != null
+					&& rawManifest.isValidMarketManifest(MarketPluginDirectory.marketKindFor(CONTRACT))
+					? rawManifest : null;
+			List<String> rawProvides = rawManifest == null ? List.of() : rawManifest.provides();
 			String implVersion = null;
 			if (!Files.isSymbolicLink(sub)) {
 				DirectoryInspection inspection = ExternalJarLoader.inspectDirectoryReadOnly(sub, CONTRACT);
 				implVersion = inspection.implementationVersion();
 			}
-			result.put(id, new StartupDiskMeta(checksum, manifest, implVersion));
+			result.put(id, new StartupDiskMeta(checksum, manifest, rawProvides, implVersion));
 		}
 		return result;
 	}

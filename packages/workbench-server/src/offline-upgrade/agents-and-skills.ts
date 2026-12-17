@@ -72,7 +72,7 @@ const LEGACY_PUBLIC_VISUALIZATION_SKILLS = new Set([
 
 const LEGACY_PPT_SKILLS = new Set(["generate-ppt", "ppt-generation"]);
 
-// Fallback list of the 23 built-in 5.0 platform skill names used only when skillsRoot cannot be scanned.
+// Fallback list of built-in 5.0 platform skill names used only when skillsRoot cannot be scanned.
 const FALLBACK_BUILTIN_SKILL_NAMES = [
   "ontoplato-query",
   "ontoplato-data-retrieval",
@@ -83,6 +83,8 @@ const FALLBACK_BUILTIN_SKILL_NAMES = [
   "ontoplato-model-builder",
   "ontoplato-book-modeling",
   "ontoplato-adapter-builder",
+  "ontoplato-identity-plugin-builder",
+  "ontoplato-engine-adapter-builder",
   "ontoplato-app-builder",
   "ontoplato-panel-builder",
   "ontoplato-workflow-admin",
@@ -90,6 +92,7 @@ const FALLBACK_BUILTIN_SKILL_NAMES = [
   "ontoplato-permission",
   "ontoplato-domain-config",
   "ontoplato-report",
+  "ontoplato-product-guide",
   "ontoplato-feedback",
   "ontoplato-agent-builder",
   "ontoplato-page-operator",

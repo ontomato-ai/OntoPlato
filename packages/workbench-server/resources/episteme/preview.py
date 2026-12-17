@@ -4,9 +4,17 @@ from ctypes.util import find_library
 import sys
 from pathlib import Path
 import tempfile
+import shutil
 from parser import run, office_pdf
 
 source, target = Path(sys.argv[1]), Path(sys.argv[2])
+if sys.argv[3] == "prepare":
+    if source.suffix == '.pdf':
+        shutil.copyfile(source, target)
+    else:
+        with tempfile.TemporaryDirectory(prefix='episteme-convert-') as temporary:
+            shutil.copyfile(office_pdf(source, temporary), target)
+    raise SystemExit(0)
 page = int(sys.argv[3])
 if page < 1 or page > 1000:
     raise ValueError('Invalid page')

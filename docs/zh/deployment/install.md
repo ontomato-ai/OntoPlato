@@ -62,12 +62,14 @@ docker compose up -d --wait
 
 ### 按需启用可选组件
 
-需要以下扩展能力时，在 `.env` 中开启对应配置后重新执行 `docker compose pull` 与 `docker compose up -d`：
+需要以下扩展能力时，按需启用对应组件或通过市场安装外部插件：
 
-- **流程执行面（`praxis`）**：在 `.env` 中设置 `COMPOSE_PROFILES=praxis`，执行 `python3 prepare-env.py .env` 自动补齐所需令牌（`PRAXIS_ADMIN_TOKEN`、`PRAXIS_SECRET_KEY`、`ONTOMATO_CASE_SIGNING_KEY`）并按 `deploy/.env.example` 检查可选配置。单实例表驱动承接站点内全部已开通域。
-- **外部身份插件（账密认证、跳转登录与目录同步）**：将插件子目录（含插件 JAR 与私有依赖 JAR）放入 `deploy/backend_data/identity-plugins/<插件ID>/`，在 `deploy/backend_data/identity-plugins.yaml` 登记（参考 `deploy/identity-plugins.example.yaml`），并在 `.env` 中设置 `ONTOMATO_IDENTITY_PLUGINS_CONFIG=/deploy/identity-plugins.yaml` 及插件引用的凭据变量后重建 `data-engine` 容器（`docker compose up -d --force-recreate data-engine`）。官方标准 LDAP（`standard-ldap`）与企业微信自建应用（`wecom`）插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)，安装、回调来源与开发说明见[身份插件开发与安装](../identity-plugins/development-and-install.md)。
+- **流程执行面（`praxis`）**：在 `.env` 中设置 `COMPOSE_PROFILES=praxis`，执行 `python3 prepare-env.py .env` 自动补齐所需令牌（`PRAXIS_ADMIN_TOKEN`、`PRAXIS_SECRET_KEY`、`ONTOMATO_CASE_SIGNING_KEY`），按 `deploy/.env.example` 检查可选配置，再重新执行 `docker compose pull` 与 `docker compose up -d`。单实例表驱动承接站点内全部已开通域。
+- **外部插件（数据适配器、身份插件与执行引擎适配器）**：
+  - **已运行的 5.0 实例（推荐正式取件与安装入口）**：使用 `superAdmin` 打开 **超管控制台 → 市场**，浏览公开市场来源（官方发布者 `ontoplato`，已正式发布达梦 `dm`、DB2 `db2`、Oracle `oracle` 数据适配器，均内置对应厂商 JDBC 驱动；标准 LDAP `standard-ldap`、企业微信自建应用 `wecom` 身份插件，均内置 `identity-plugins.example.yaml` 占位配置模板；以及双架构 `amd64`/`arm64` 的 `opencode` 执行引擎适配器等）与站点配置的私有来源，支持直接在线安装，或先按目标平台版本下载离线包/离线组合包 ZIP 再在离线现场通过 **从文件安装** 上传。落盘后按提示重启对应服务生效：数据适配器重启 `data-engine`；身份插件按模板登记到 `backend_data/identity-plugins.yaml` 并在 `.env` 配好凭据变量后重建 `data-engine`（`docker compose up -d --force-recreate data-engine`）；执行引擎适配器（由 `agent-runtime` 持久卷管理）重启 `agent-runtime`。详见[应用与工作台](../capabilities/apps-and-workbench.md)、[数据适配器插件](../capabilities/data-adapter-plugins.md)与[身份插件开发与安装](../identity-plugins/development-and-install.md)。
+  - **启动前离线目录放置（适用全新离线部署启动前或跨代离线迁移前）**：对于需要在首次启动前就绪的 Java 插件，可直接将从市场下载的对应原制品 ZIP 解压至 `<部署目录>/backend_data/adapters/<插件名>/`（数据适配器）或 `<部署目录>/backend_data/identity-plugins/<插件ID>/`（身份插件），**保留包内的 `ontoplato-market.json` 及全部 JAR/驱动文件**；身份插件按原规则配好 `backend_data/identity-plugins.yaml` 与 `.env` 后再启动或重建 `data-engine`。启动后服务自动加载，并在 **超管控制台 → 市场** 凭磁盘目录中的 `ontoplato-market.json` 自动识别，无需额外纳管步骤。公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 作为官方插件源码仓与自定义插件开发/构建参考，普通安装无需自行编译官方插件。
+  - **现场自备专有执行引擎**：不随镜像或市场分发的专有执行引擎（如 Claude Code），仍按[挂载现场自备执行引擎](configuration.md#site-provided-execution-engines)通过附加编排挂载至 `/usr/local/lib/ontoplato-engines`。
 - **可选自动更新（仅建议开发/测试环境）**：参考 `deploy/docker-compose.autoupdate.yml` 与[更新部署](operations.md#更新部署)。
-- **外部数据适配器插件**：如需接入未内置的数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内 `/deploy/adapters/`）并执行 `docker compose restart data-engine`，详见[数据适配器插件](../capabilities/data-adapter-plugins.md)。
 
 <a name="sign-in-as-the-initial-super-administrator"></a>
 
@@ -75,7 +77,7 @@ docker compose up -d --wait
 
 `docker compose up -d --wait` 返回时，工作台与核心服务均已通过就绪健康检查并拉起网关。在浏览器打开 `http://<你的服务器IP或域名>:3000`（如修改了 `PORT` 或 `PUBLIC_BASE_PATH`，请按实际端口和路径前缀访问），使用账号 `superAdmin` 和 `.env` 中设置的 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` 登录。
 
-- **超管没有业务域**：`superAdmin` 登录后只会进入 **超管控制台**（`#/super-admin`），包含域管理、全局账号、页签外观、身份插件与系统监控五个入口。配置模型、连接数据源、建本体或查业务数据，都必须改用有相应权限的域管理员或域内成员账号登录。
+- **超管没有业务域**：`superAdmin` 登录后只会进入 **超管控制台**（`#/super-admin`），包含域管理、全局账号、页签外观、身份插件、市场与系统监控六个入口。配置模型、连接数据源、建本体或查业务数据，都必须改用有相应权限的域管理员或域内成员账号登录。
 - **及时修改初始密码**：可在页面右上角打开 **修改我的密码** 改密。改密后使用新密码登录，`.env` 里的 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` 只在空库第一次创建 `superAdmin` 时生效；后续重启或更新已有部署时，实例会继续沿用库里现有的账号和凭据。详见[配置初始超管](configuration.md#配置初始超管)。
 
 <a name="create-a-domain"></a>

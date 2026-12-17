@@ -67,6 +67,16 @@ Pick the row for your task and read only the references or component pages you n
 | Inspect panel/projection file contracts, custom components, management recipes, and the product standard | [Technical guide](GUIDE.md) · [Management pages](references/management-pages.md) · [Product-layer standard](references/standard.md) |
 | Migrate built-in platform management panels | [Platform development](references/platform-development.md) |
 
+## Put it in the market
+
+To share components with other domains or deployments, they must be made into a component package; a separately registered domain component (`domain-component:<uuid>`) cannot go to the market. Follow the documentation page *Make and submit market packages* for packing, validation, and submission: when `ontoplato-product-guide` is installed alongside this skill (the in-platform App builder agent always carries it), read `<this-skill>/../ontoplato-product-guide/references/docs/capabilities/market-packages.md`; otherwise read `docs/en/capabilities/market-packages.md` in the OntoPlato source at the target version. This section covers only the decisions specific to component packages:
+
+- **Check offline first**: before handing the package to `market-cli`, check it with `panel check --component-package <dir>` (platform-shared) or `--domain-component-package <dir>` (domain).
+- **Align versions**: `version` in the component package's `package.json` must equal the market version; raise both together after a change, and never overwrite a published version.
+- **`provides`**: list only component IDs declared in the package that you want to offer; component packages cannot declare inputs.
+- **The installer chooses where it goes**: the same package can be installed as a platform-shared package (by a super admin in **Super Admin Console → Market**) or a domain component package (**Application gallery → Market**), and the component ID prefix in panels differs accordingly; keep copying IDs verbatim from `component list`.
+- **Completion evidence**: `market-cli stage` exits with 0 and lists the package; after **Install from file** with the generated package on a test instance, `component list` finds the package's components. When submitting to a source, deliver the pull request link and state that the market catalog will not show the package until it is merged and published.
+
 ## Check the result
 
 Read through declared projections and write through registered operations. Opening a page must not write business data. Keep business calculations in the capability layer and access decisions on the server, independent of button visibility. See the [product-layer standard](references/standard.md) for rules and examples.
