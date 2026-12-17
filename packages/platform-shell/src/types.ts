@@ -116,6 +116,8 @@ export interface PlatformShellLabels {
   opensInNewTab?: string;
   /** Accessible name and tooltip of the expanded-rail button that opens an application in a standalone tab. */
   openStandalone?: string;
+  /** Accessible name and label of the application frame button that opens the share link dialog. */
+  share?: string;
   /** Accessible name and tooltip of the button that pins a temporary row into the reader's favorites. */
   pinToRail?: string;
   /** Accessible name and tooltip of the button that unpins a personal row and removes its favorite. */

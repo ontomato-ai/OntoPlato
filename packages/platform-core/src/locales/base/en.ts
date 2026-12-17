@@ -1670,4 +1670,28 @@ export default {
       }
     }
   },
+  "share": {
+    "action": "Share",
+    "dialogTitle": "Share application",
+    "identityLabel": "View as",
+    "identitySelf": "Myself",
+    "identitySelfWithName": "Myself ({name})",
+    "identityOther": "Another member",
+    "memberPlaceholder": "Search domain members",
+    "memberFallback": "the selected member",
+    "noEligibleMembers": "No eligible members",
+    "expirationLabel": "Expiration",
+    "expiration7Days": "7 days",
+    "expiration30Days": "30 days",
+    "expirationCustom": "Custom date",
+    "expirationPermanent": "Never expires",
+    "customDatePlaceholder": "Select expiration date and time",
+    "expirationFutureRequired": "Please select a future date and time",
+    "scopeNotice": "Anyone with this link can view everything {member} can see in this application, including pages not reachable from the starting page; content and permissions update in real time.",
+    "create": "Create link",
+    "shownOnce": "This link is shown only once. You will not be able to view it again after closing this dialog.",
+    "done": "Done",
+    "unavailable": "This share link is unavailable or has expired",
+    "rateLimited": "Too many requests. Please try again later."
+  },
 };

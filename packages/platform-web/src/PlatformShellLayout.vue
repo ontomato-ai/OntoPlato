@@ -326,6 +326,7 @@ const labels = computed(() => ({
   signOut: t("platform.signOut"),
   opensInNewTab: t("platform.openInNewTab"),
   openStandalone: t("platform.openStandalone"),
+  share: t("share.action"),
   pinToRail: t("platform.pinToRail"),
   unpinFromRail: t("platform.unpinFromRail"),
   pages: t("platform.pages"),
