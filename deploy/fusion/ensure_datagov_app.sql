@@ -13,6 +13,7 @@ BEGIN;
 UPDATE sys_application
 SET kind = 'product', domain_id = NULL,
     names = '{"zh-CN":"\u683c\u7269","en":"Metron"}'::json,
+    rail = 'top', sort = 46,
     descriptions = '{"zh-CN":"\u672c\u4f53\u6570\u636e\u6cbb\u7406\u667a\u80fd\u4f53\uff1a\u628a\u6570\u636e\u6e90\u3001\u8bc1\u636e\u3001\u672c\u4f53\u5de5\u4f5c\u7a3f\u4e0e\u53d1\u5e03\u6536\u8fdb\u4e00\u4e2a\u667a\u80fd\u4f53\u5de5\u4f5c\u53f0\u3002","en":"Metron \u2014 ontology data governance agent: data sources, evidence, ontology drafts and releases in one agent workbench."}'::json,
     entry_path = '/applications/app-datagov-workbench',
     entry = jsonb_set(entry::jsonb, '{path}', '"/applications/app-datagov-workbench"'::jsonb)::json,
@@ -53,5 +54,25 @@ CROSS JOIN LATERAL (
     ORDER BY domain_id LIMIT 1
 ) p
 ON CONFLICT DO NOTHING;
+
+-- Newer platforms use domain_rail_default for the default rail; append the governance app to
+-- customized lists while preserving the administrator's existing order.
+DO $$
+DECLARE r RECORD;
+BEGIN
+  IF to_regclass('public.domain_rail_default') IS NULL THEN
+    RETURN;
+  END IF;
+  FOR r IN SELECT domain_id, items FROM domain_rail_default LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM jsonb_array_elements(r.items) e
+      WHERE e->>'kind' = 'application' AND e->>'id' = 'app-datagov-workbench'
+    ) THEN
+      UPDATE domain_rail_default
+      SET items = r.items || '[{"kind":"application","id":"app-datagov-workbench"}]'::jsonb
+      WHERE domain_id = r.domain_id;
+    END IF;
+  END LOOP;
+END $$;
 
 COMMIT;
