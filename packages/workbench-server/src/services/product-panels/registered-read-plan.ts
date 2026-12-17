@@ -15,7 +15,7 @@ import {
   resolveStagedReadParameters, rowFallbackClassName,
 } from "./data-reads";
 import { locateViaJava, readViaJava, stableJson, type JavaBatchRead, type JavaPanelLocateRef } from "./java-panel-reads";
-import { PanelReadBatchCache } from "./member-path";
+import { PanelReadBatchCache, type PanelPlacementPolicy } from "./member-path";
 import { planRowOperations } from "./operation-availability";
 import { boundProjectionOperations } from "./operation-bindings";
 import {
@@ -98,7 +98,13 @@ function planOwnerDataRead(
 /** Build the execution plan only after the entry owner has authenticated this request and returned its facts. */
 export async function prepareRegisteredDataReads(
   credentials: AssistantCredentials, reads: readonly ProductPanelReadRequest[],
-  { location, owner }: { location?: RegisteredReadLocation; owner?: ProductOwner } = {},
+  { location, owner, admitDataRead, placementPolicy, includeRowOperations = true }: {
+    location?: RegisteredReadLocation;
+    owner?: ProductOwner;
+    admitDataRead?: (declaration: PlatformReadDeclaration) => void;
+    includeRowOperations?: boolean;
+    placementPolicy?: PanelPlacementPolicy;
+  } = {},
 ) {
   const refs = [...new Map(reads.flatMap(request => {
     const { source } = request;
@@ -117,6 +123,7 @@ export async function prepareRegisteredDataReads(
   };
   const cache = new PanelReadBatchCache(viewer, credentials, async source =>
     personalEntry(withPanelReadRegistration(lookup(source).entry), viewer, credentials),
+    placementPolicy,
   );
   const plans = await Promise.all(reads.map(async request => {
     const { source } = request;
@@ -163,6 +170,7 @@ export async function prepareRegisteredDataReads(
       const prepared = await prepareProjectionDataRead(credentials, placement, request.dataName, resolved.inputs,
         request.runtimeParams, "component" in resolved ? resolved.component : undefined);
       const { selection, params, inputs, declaration } = prepared;
+      admitDataRead?.(declaration);
       await resolveStagedReadParameters(viewer, credentials, request, placement, declaration, params);
       const registration = registrationFor(selection);
       const resultShape = platformReadResultShapes.get(declaration.result);
@@ -179,7 +187,7 @@ export async function prepareRegisteredDataReads(
           read: path(),
         };
       }
-      const rows = declaration.result === "panelRecordList" || declaration.result === "panelRecordQuery"
+      const rows = includeRowOperations && (declaration.result === "panelRecordList" || declaration.result === "panelRecordQuery")
         ? await planRowOperations(boundProjectionOperations(placement.projection), inputs,
           { owner: viewer, credentials, locale: credentials.locale })
         : undefined;
