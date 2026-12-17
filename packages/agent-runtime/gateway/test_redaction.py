@@ -32,7 +32,8 @@ class GatewayRedactionTest(unittest.TestCase):
             logger.debug(
                 "send_request_headers.started headers=[(b'host', b'api.example.com'), "
                 "(b'authorization', b'Bearer lease-secret'), (b'x-api-key', b'provider-key-secret'), "
-                "(b'x-ontomato-query-service-token', b'svc-secret'), (b'x-correlation-id', b'corr-py-1')]"
+                "(b'x-ontomato-query-service-token', b'svc-secret'), (b'x-ontomato-share', b'share-secret'), "
+                "(b'x-correlation-id', b'corr-py-1')]"
             )
             try:
                 raise RuntimeError("Upstream rejected Authorization: Bearer traceback-secret and Cookie: sid=cookie-secret")
@@ -42,13 +43,14 @@ class GatewayRedactionTest(unittest.TestCase):
             logger.handlers = []
 
         output = stream.getvalue()
-        for secret in ("lease-secret", "provider-key-secret", "svc-secret", "traceback-secret", "cookie-secret"):
+        for secret in ("lease-secret", "provider-key-secret", "svc-secret", "share-secret", "traceback-secret", "cookie-secret"):
             self.assertNotIn(secret, output)
         self.assertIn("b'host', b'api.example.com'", output)
         self.assertIn("b'x-correlation-id', b'corr-py-1'", output)
         self.assertIn("(b'authorization', b'[REDACTED]')", output)
         self.assertIn("(b'x-api-key', b'[REDACTED]')", output)
         self.assertIn("(b'x-ontomato-query-service-token', b'[REDACTED]')", output)
+        self.assertIn("(b'x-ontomato-share', b'[REDACTED]')", output)
         self.assertIn("Authorization: [REDACTED]", output)
         self.assertIn("Cookie: [REDACTED]", output)
 

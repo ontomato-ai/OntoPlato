@@ -45,6 +45,7 @@ export {
 } from "./host/panel-back";
 
 export * from "./host/panel-host";
+export * from "./host/shared-panel-host";
 export * from "./host/panel-module";
 export * from "./host/panel-definition-cache";
 export * from "./host/panel-live-reads";

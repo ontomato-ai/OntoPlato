@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-share-links",
+      "input": {
+        "name": "My shares",
+        "description": "View and revoke sign-in-free application share links you created, or all links in the current domain for effective administrators"
+      }
+    }
+  ]
+}

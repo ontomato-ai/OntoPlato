@@ -34429,6 +34429,222 @@
     },
     {
       "kind": "PANEL",
+      "id": "builtin-product-share-links",
+      "name": "My shares",
+      "template": false,
+      "references": [
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000001",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000002",
+          "usage": "member.projection"
+        }
+      ],
+      "definition": {
+        "content": {
+          "html": "<style>\n  [v-cloak] { display: none; }\n  .sl-page {\n    min-width: 0;\n    background: var(--sdk-bg-color);\n  }\n  .sl-header-actions {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-sm);\n    flex-wrap: wrap;\n  }\n  .sl-body {\n    min-width: 0;\n    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);\n    box-sizing: border-box;\n  }\n  .sl-list-slot {\n    min-width: 0;\n    width: 100%;\n  }\n</style>\n\n<div id=\"app\" v-cloak>\n  <section class=\"sl-page sdk-table-page\">\n    <page-header :title=\"t('panel.name')\" :description=\"t('panel.description')\">\n      <template #actions>\n        <div class=\"sl-header-actions\">\n          <segmented-control\n            v-if=\"canViewDomain\"\n            :model-value=\"activeScope\"\n            :options=\"scopeOptions\"\n            :aria-label=\"t('scope.label')\"\n            @update:model-value=\"setScope\"\n          ></segmented-control>\n          <sdk-button @click=\"refresh\">{{ t('action.refresh') }}</sdk-button>\n        </div>\n      </template>\n    </page-header>\n\n    <div class=\"sl-body sdk-table-page-body\">\n      <projection\n        v-show=\"activeScope === 'mine'\"\n        slot=\"mineLinks\"\n        class=\"sl-list-slot sdk-table-page-slot\"\n      ></projection>\n      <projection\n        v-show=\"canViewDomain && activeScope === 'domain'\"\n        slot=\"domainLinks\"\n        class=\"sl-list-slot sdk-table-page-slot\"\n      ></projection>\n    </div>\n  </section>\n</div>\n",
+          "module": "import { computed } from \"vue\";\nimport {\n  mountPanel,\n  usePanelContext,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\n/*\n * Built-in share links management panel (`builtin-product-share-links`):\n * - `mineLinks` reads `platform:ApplicationShareLink.list(scope=\"mine\")` and binds row-level `applicationShareLink.revoke`.\n * - `domainLinks` reads `platform:ApplicationShareLink.list(scope=\"domain\")`; its server-returned read status (`ready`/`empty`\n *   vs `forbidden`) is the single source of truth for exposing the \"All in domain\" scope switch.\n */\nawait mountPanel({\n  setup() {\n    const { instance, t } = usePanelContext();\n    const values = instance.state.values;\n\n    const domainStatus = usePanelOutput(\"domainLinks\", \"status\");\n    const canViewDomain = computed(() => domainStatus.value === \"ready\" || domainStatus.value === \"empty\");\n    const activeScope = computed(() => (canViewDomain.value && values.value.scope === \"domain\" ? \"domain\" : \"mine\"));\n\n    const scopeOptions = computed(() => [\n      { value: \"mine\", label: t(\"scope.mine\") },\n      { value: \"domain\", label: t(\"scope.domain\") },\n    ]);\n\n    function setScope(next) {\n      instance.state.set(\"scope\", next === \"domain\" ? \"domain\" : \"mine\");\n    }\n\n    function refresh() {\n      instance.refreshObjects();\n    }\n\n    return {\n      t,\n      canViewDomain,\n      activeScope,\n      scopeOptions,\n      setScope,\n      refresh,\n    };\n  },\n});\n",
+          "recipes": "# Share links management\n\nThis built-in panel (`builtin-product-share-links`) serves `/home/share-links` under the personal workspace (`home`) and lets signed-in domain members view and revoke application share links.\n\n- `mineLinks` (`ObjectList`, `platform:ApplicationShareLink.list` with `scope: \"mine\"`): Lists share links created by the signed-in member and offers inline `applicationShareLink.revoke` (`params.id = { row: \"primaryKey\" }`) on active links.\n- `domainLinks` (`ObjectList`, `platform:ApplicationShareLink.list` with `scope: \"domain\"`): Lists all share links in the current domain with the creator column; visibility of the **My shares / All in domain** switcher is driven solely by the backend read admission (`ready` / `empty` vs `forbidden`).\n",
+          "messages": {
+            "en": {
+              "panel.name": "My shares",
+              "panel.description": "Manage sign-in-free application share links in this domain",
+              "scope.label": "Share link scope",
+              "scope.mine": "My shares",
+              "scope.domain": "All in domain",
+              "action.refresh": "Refresh",
+              "action.revoke": "Revoke",
+              "col.application": "Application",
+              "col.startAddress": "Starting page",
+              "col.executionMember": "Viewing identity",
+              "col.creator": "Created by",
+              "col.expiresAt": "Expires",
+              "col.status": "Status",
+              "col.accessCount": "Visits",
+              "col.lastAccessAt": "Last visited",
+              "col.actions": "Actions",
+              "list.emptyMine": "You have not created any share links yet",
+              "list.emptyDomain": "No share links in this domain yet"
+            },
+            "zh-CN": {
+              "panel.name": "我的分享",
+              "panel.description": "查看并撤销当前域的应用免登录分享链接",
+              "scope.label": "分享链接范围",
+              "scope.mine": "我的分享",
+              "scope.domain": "本域全部",
+              "action.refresh": "刷新",
+              "action.revoke": "撤销",
+              "col.application": "应用",
+              "col.startAddress": "起始页",
+              "col.executionMember": "执行成员",
+              "col.creator": "创建人",
+              "col.expiresAt": "有效期",
+              "col.status": "状态",
+              "col.accessCount": "访问次数",
+              "col.lastAccessAt": "最后访问",
+              "col.actions": "操作",
+              "list.emptyMine": "暂无你创建的分享链接",
+              "list.emptyDomain": "本域暂无分享链接"
+            },
+            "zh-TW": {
+              "panel.name": "我的分享",
+              "panel.description": "檢視並撤銷目前域的應用免登入分享連結",
+              "scope.label": "分享連結範圍",
+              "scope.mine": "我的分享",
+              "scope.domain": "本域全部",
+              "action.refresh": "重新整理",
+              "action.revoke": "撤銷",
+              "col.application": "應用",
+              "col.startAddress": "起始頁",
+              "col.executionMember": "執行成員",
+              "col.creator": "建立者",
+              "col.expiresAt": "有效期限",
+              "col.status": "狀態",
+              "col.accessCount": "存取次數",
+              "col.lastAccessAt": "最後存取",
+              "col.actions": "操作",
+              "list.emptyMine": "尚無你建立的分享連結",
+              "list.emptyDomain": "本域尚無分享連結"
+            },
+            "ja": {
+              "panel.name": "マイ共有",
+              "panel.description": "このドメインのサインイン不要なアプリ共有リンクを管理します",
+              "scope.label": "共有リンクの範囲",
+              "scope.mine": "マイ共有",
+              "scope.domain": "ドメイン全体",
+              "action.refresh": "更新",
+              "action.revoke": "失効",
+              "col.application": "アプリケーション",
+              "col.startAddress": "開始ページ",
+              "col.executionMember": "実行メンバー",
+              "col.creator": "作成者",
+              "col.expiresAt": "有効期限",
+              "col.status": "状態",
+              "col.accessCount": "アクセス数",
+              "col.lastAccessAt": "最終アクセス",
+              "col.actions": "操作",
+              "list.emptyMine": "作成した共有リンクはまだありません",
+              "list.emptyDomain": "このドメインに共有リンクはまだありません"
+            },
+            "de": {
+              "panel.name": "Meine Freigaben",
+              "panel.description": "Anmeldefreie Anwendungs-Freigabelinks in dieser Domäne verwalten",
+              "scope.label": "Freigabelink-Bereich",
+              "scope.mine": "Meine Freigaben",
+              "scope.domain": "Alle in dieser Domäne",
+              "action.refresh": "Aktualisieren",
+              "action.revoke": "Widerrufen",
+              "col.application": "Anwendung",
+              "col.startAddress": "Startseite",
+              "col.executionMember": "Ausführendes Mitglied",
+              "col.creator": "Erstellt von",
+              "col.expiresAt": "Läuft ab",
+              "col.status": "Status",
+              "col.accessCount": "Aufrufe",
+              "col.lastAccessAt": "Letzter Aufruf",
+              "col.actions": "Aktionen",
+              "list.emptyMine": "Sie haben noch keine Freigabelinks erstellt",
+              "list.emptyDomain": "Noch keine Freigabelinks in dieser Domäne"
+            },
+            "fr": {
+              "panel.name": "Mes partages",
+              "panel.description": "Gérer les liens de partage d'application sans connexion dans ce domaine",
+              "scope.label": "Portée des liens de partage",
+              "scope.mine": "Mes partages",
+              "scope.domain": "Tout le domaine",
+              "action.refresh": "Actualiser",
+              "action.revoke": "Révoquer",
+              "col.application": "Application",
+              "col.startAddress": "Page de départ",
+              "col.executionMember": "Membre d'exécution",
+              "col.creator": "Créé par",
+              "col.expiresAt": "Expiration",
+              "col.status": "Statut",
+              "col.accessCount": "Visites",
+              "col.lastAccessAt": "Dernière visite",
+              "col.actions": "Actions",
+              "list.emptyMine": "Vous n'avez encore créé aucun lien de partage",
+              "list.emptyDomain": "Aucun lien de partage dans ce domaine"
+            },
+            "it": {
+              "panel.name": "Le mie condivisioni",
+              "panel.description": "Gestisci i link di condivisione delle applicazioni senza accesso in questo dominio",
+              "scope.label": "Ambito dei link di condivisione",
+              "scope.mine": "Le mie condivisioni",
+              "scope.domain": "Tutto il dominio",
+              "action.refresh": "Aggiorna",
+              "action.revoke": "Revoca",
+              "col.application": "Applicazione",
+              "col.startAddress": "Pagina iniziale",
+              "col.executionMember": "Membro di esecuzione",
+              "col.creator": "Creato da",
+              "col.expiresAt": "Scadenza",
+              "col.status": "Stato",
+              "col.accessCount": "Visite",
+              "col.lastAccessAt": "Ultima visita",
+              "col.actions": "Azioni",
+              "list.emptyMine": "Non hai ancora creato alcun link di condivisione",
+              "list.emptyDomain": "Nessun link di condivisione in questo dominio"
+            },
+            "ar": {
+              "panel.name": "مشاركاتي",
+              "panel.description": "إدارة روابط مشاركة التطبيقات دون تسجيل دخول في هذا المجال",
+              "scope.label": "نطاق روابط المشاركة",
+              "scope.mine": "مشاركاتي",
+              "scope.domain": "الكل في المجال",
+              "action.refresh": "تحديث",
+              "action.revoke": "إلغاء",
+              "col.application": "التطبيق",
+              "col.startAddress": "صفحة البداية",
+              "col.executionMember": "عضو التنفيذ",
+              "col.creator": "المنشئ",
+              "col.expiresAt": "تاريخ الانتهاء",
+              "col.status": "الحالة",
+              "col.accessCount": "عدد الزيارات",
+              "col.lastAccessAt": "آخر زيارة",
+              "col.actions": "الإجراءات",
+              "list.emptyMine": "لم تنشئ أي روابط مشاركة بعد",
+              "list.emptyDomain": "لا توجد روابط مشاركة في هذا المجال بعد"
+            }
+          }
+        },
+        "manifest": {
+          "state": {
+            "scope": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false,
+              "default": "mine"
+            }
+          },
+          "members": {
+            "mineLinks": {
+              "target": {
+                "projectionId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000001"
+              }
+            },
+            "domainLinks": {
+              "target": {
+                "projectionId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000002"
+              }
+            }
+          }
+        },
+        "name": "My shares",
+        "description": "View and revoke sign-in-free application share links you created, or all links in the current domain for effective administrators",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PANEL",
       "id": "builtin-product-skills-library",
       "name": "Skill",
       "template": false,
@@ -47586,6 +47802,259 @@
         },
         "name": "Sandbox egress record detail",
         "description": "Detailed metadata of the selected outbound sandbox network record",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000001",
+      "name": "My share links",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:ApplicationShareLink",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:ApplicationShareLink"
+              }
+            },
+            "read": "list",
+            "params": {
+              "scope": {
+                "literal": "mine"
+              }
+            }
+          }
+        },
+        "operations": {
+          "revoke": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "applicationShareLink.revoke"
+            },
+            "params": {
+              "id": {
+                "row": "primaryKey"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "pageSize": 20,
+          "emptyText": "list.emptyMine",
+          "noMatchText": "list.emptyMine",
+          "columns": [
+            {
+              "key": "applicationName",
+              "labelKey": "col.application",
+              "minWidth": 160
+            },
+            {
+              "key": "startAddress",
+              "labelKey": "col.startAddress",
+              "minWidth": 180
+            },
+            {
+              "key": "executionMember",
+              "labelKey": "col.executionMember",
+              "width": 140
+            },
+            {
+              "key": "expiresAt",
+              "labelKey": "col.expiresAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            },
+            {
+              "key": "status",
+              "labelKey": "col.status",
+              "kind": "tag",
+              "width": 160
+            },
+            {
+              "key": "accessCount",
+              "labelKey": "col.accessCount",
+              "kind": "number",
+              "width": 110
+            },
+            {
+              "key": "lastAccessAt",
+              "labelKey": "col.lastAccessAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            }
+          ],
+          "rowActions": {
+            "labelKey": "col.actions",
+            "maxVisible": 1,
+            "width": 100,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "revoke",
+                "labelKey": "action.revoke",
+                "tone": "danger",
+                "when": {
+                  "field": "status",
+                  "equals": "active"
+                }
+              }
+            ]
+          }
+        },
+        "name": "My share links",
+        "description": "Application share links created by the signed-in member in the current domain",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-900000000002",
+      "name": "All domain share links",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:ApplicationShareLink",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:ApplicationShareLink"
+              }
+            },
+            "read": "list",
+            "params": {
+              "scope": {
+                "literal": "domain"
+              }
+            }
+          }
+        },
+        "operations": {
+          "revoke": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "applicationShareLink.revoke"
+            },
+            "params": {
+              "id": {
+                "row": "primaryKey"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "pageSize": 20,
+          "emptyText": "list.emptyDomain",
+          "noMatchText": "list.emptyDomain",
+          "columns": [
+            {
+              "key": "applicationName",
+              "labelKey": "col.application",
+              "minWidth": 160
+            },
+            {
+              "key": "startAddress",
+              "labelKey": "col.startAddress",
+              "minWidth": 180
+            },
+            {
+              "key": "executionMember",
+              "labelKey": "col.executionMember",
+              "width": 140
+            },
+            {
+              "key": "creator",
+              "labelKey": "col.creator",
+              "width": 140
+            },
+            {
+              "key": "expiresAt",
+              "labelKey": "col.expiresAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            },
+            {
+              "key": "status",
+              "labelKey": "col.status",
+              "kind": "tag",
+              "width": 160
+            },
+            {
+              "key": "accessCount",
+              "labelKey": "col.accessCount",
+              "kind": "number",
+              "width": 110
+            },
+            {
+              "key": "lastAccessAt",
+              "labelKey": "col.lastAccessAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 170
+            }
+          ],
+          "rowActions": {
+            "labelKey": "col.actions",
+            "maxVisible": 1,
+            "width": 100,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "revoke",
+                "labelKey": "action.revoke",
+                "tone": "danger",
+                "when": {
+                  "field": "status",
+                  "equals": "active"
+                }
+              }
+            ]
+          }
+        },
+        "name": "All domain share links",
+        "description": "All application share links in the current domain, visible only to effective domain administrators",
         "visibility": "platform"
       }
     },
