@@ -2,7 +2,7 @@
   "id": "app-datagov-workbench",
   "kind": "native",
   "rail": "shortcuts",
-  "category": "business",
+  "category": "build",
   "sort": 46,
   "entry": {
     "entryKey": "metron",

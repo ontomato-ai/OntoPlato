@@ -39,9 +39,6 @@ x-datagov-backend-environment: &datagov-backend-environment
   DATA_SYNC_SERVICE_PUBLIC_BASE_URL: http://datagov-sync-api:19081
   DATA_SYNC_SERVICE_PUBLIC_UI_URL: ${DATAGOV_SYNC_PUBLIC_UI_URL:-/apps/app-datagov-workbench/sync}
   PLUGIN_RUNTIME_CONTEXT_BASE_URL: http://datagov-backend:8080
-  # Platform model auto-projection: same PostgreSQL server, platform engine DB + seal token.
-  PLATFORM_DATABASE_URL: postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set}@postgres:5432/${AGENT_RUNTIME_DATABASE:-${POSTGRES_DB:-ontoplato}}
-  ONTOMATO_MODEL_RUNTIME_TOKEN: ${ONTOMATO_MODEL_RUNTIME_TOKEN:?ONTOMATO_MODEL_RUNTIME_TOKEN not set}
   FILE_STORAGE_PATH: /app/storage
   STORAGE_ROOT: /app/storage
   UPLOAD_DIR: /app/uploads

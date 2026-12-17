@@ -244,16 +244,17 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
     else:
         identity.last_login_at = utc_now()
 
+    current_domain = (domain_claim or claim_domain).strip()
     resolved_project: Project | None = None
     if not payload.project_id:
-        resolved_project = await _ensure_domain_project(db, domain_claim or claim_domain)
+        resolved_project = await _ensure_domain_project(db, current_domain)
     if payload.project_id:
         project = await db.get(Project, int(payload.project_id))
         if project is None:
-            # 平台项目先于治理项目存在：首次访问即开通，避免"项目不存在"把整条链路挡在门外。
-            # 平台 projectId 是唯一键，治理项目沿用同一个 id，页面里的 projectId 无需再做映射。
+            # Provision the governance project on first access when an explicit
+            # platform projectId is passed, bound to the verified current domain.
             bound_count = (await db.execute(
-                select(Project.id).where(Project.config.op("->>")("platform_domain_id") == (domain_claim or claim_domain))
+                select(Project.id).where(Project.config.op("->>")("platform_domain_id") == current_domain)
             )).scalars().all()
             project = Project(
                 id=int(payload.project_id),
@@ -262,7 +263,7 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
                 work_dir=f"projects/{int(payload.project_id)}",
                 status="active",
                 config={
-                    "platform_domain_id": domain_claim or claim_domain,
+                    "platform_domain_id": current_domain,
                     "provisioned_by": "platform_session",
                     "platform_primary": not bound_count,
                 },
@@ -273,19 +274,24 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
                 "select setval(pg_get_serial_sequence('projects','id'), "
                 "greatest((select coalesce(max(id), 0) from projects), :project_id))"
             ), {"project_id": int(payload.project_id)})
+        else:
+            # Explicit project requests must be proven to belong to the verified current domain.
+            owner_domain = str((project.config or {}).get("platform_domain_id") or "").strip()
+            if not current_domain or owner_domain != current_domain:
+                raise ForbiddenException("Project does not belong to the current platform domain")
+        resolved_project = project
+
+    if resolved_project is not None:
         member = (await db.execute(
             select(ProjectMember).where(
-                ProjectMember.project_id == project.id,
+                ProjectMember.project_id == resolved_project.id,
                 ProjectMember.user_id == user.id,
             )
         )).scalar_one_or_none()
         if member is None:
             # The project is reached through the domain the platform authorised;
             # membership only records that, it grants nothing beyond the role.
-            db.add(ProjectMember(project_id=project.id, user_id=user.id, default_identity=None))
-
-    if payload.project_id:
-        resolved_project = project
+            db.add(ProjectMember(project_id=resolved_project.id, user_id=user.id, default_identity=None))
     role = await _role_for(db, claims)
     # The platform administrator is the backend administrator: role permissions
     # alone are incomplete for accounts created here, so the flag that the

@@ -67,10 +67,14 @@
       <div class="datagov-skeleton-work"><i></i><i></i><i></i></div>
     </div>
     <div class="datagov-loading-message" role="status">
-      <span v-if="phase === 'loading'">正在加载格物工作台…</span>
+      <span v-if="phase === 'loading'">{{ t("status.loading") }}</span>
+      <template v-else-if="phase === 'unavailable'">
+        <span>{{ t("status.unavailable") }}</span>
+        <button type="button" @click="start">{{ t("action.reload") }}</button>
+      </template>
       <template v-else>
-        <span>工作台加载超时，请重试。</span>
-        <button type="button" @click="start">重新加载</button>
+        <span>{{ t("status.timeout") }}</span>
+        <button type="button" @click="start">{{ t("action.reload") }}</button>
       </template>
     </div>
   </div>
@@ -78,17 +82,18 @@
     ref="frame"
     :aria-hidden="phase !== 'ready'"
     :tabindex="phase === 'ready' ? 0 : -1"
-    title="格物工作台"
+    :title="t('frame.title')"
     sandbox="allow-scripts allow-same-origin allow-top-navigation-by-user-activation"
     referrerpolicy="no-referrer"
     data-workbench-url="/apps/app-datagov-workbench/project/{projectId}/workbench"
+    @load="onFrameLoad"
   ></iframe>
-<section v-if="chatUrl" class="datagov-chat" role="dialog" aria-label="治理对话">
+<section v-if="chatUrl" class="datagov-chat" role="dialog" :aria-label="t('chat.title')">
     <header class="datagov-chat-head">
-      <strong>治理对话</strong>
-      <span class="datagov-chat-note">此对话由平台智能体回答，记录在平台会话里</span>
-      <button type="button" @click="closeChat">返回工作台</button>
+      <strong>{{ t("chat.title") }}</strong>
+      <span class="datagov-chat-note">{{ t("chat.note") }}</span>
+      <button type="button" @click="closeChat">{{ t("chat.back") }}</button>
     </header>
-    <iframe class="datagov-chat-frame" :src="chatUrl" title="治理对话"></iframe>
+    <iframe class="datagov-chat-frame" :src="chatUrl" :title="t('chat.title')"></iframe>
   </section>
 </section>

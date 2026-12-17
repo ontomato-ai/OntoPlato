@@ -11,36 +11,7 @@ import { setupI18n } from './i18n'
 import { applyUiLocale } from './i18n/ui'
 import { getActiveLocale } from './i18n'
 import { t } from '@/i18n'
-
-
-async function ensureFusionAccessToken() {
-  // 嵌入平台时用平台 token 换治理会话；项目号缺失（/project/0/）时由后端按当前域解析并改写地址。
-  const platformToken = window.localStorage.getItem('data_agent_token')
-  if (!platformToken) return
-  const params = new URLSearchParams(window.location.search)
-  const rawProject = params.get('projectId') || params.get('project_id') || ''
-  const projectId = /^[1-9]\d*$/.test(rawProject) ? rawProject : ''
-  try {
-    const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''
-    const response = await fetch(`/api/datagov-session${query}`, {
-      method: 'POST',
-      headers: { tk: platformToken },
-    })
-    if (!response.ok) return
-    const body = await response.json()
-    if (body && typeof body.accessToken === 'string' && body.accessToken) {
-      window.localStorage.setItem('accessToken', body.accessToken)
-    }
-    if (!projectId && body && body.projectId) {
-      const nextPath = window.location.pathname.replace(/\/project\/0(?=\/|$)/, `/project/${body.projectId}`)
-      if (nextPath !== window.location.pathname) {
-        window.history.replaceState(window.history.state, '', `${nextPath}${window.location.search}${window.location.hash}`)
-      }
-    }
-  } catch {
-    // 换票失败保留现状，由后续接口错误提示暴露。
-  }
-}
+import { ensureFusionAccessToken } from './utils/fusionSession.js'
 
 async function boot() {
   const compatibility = window.__APP_BROWSER_COMPATIBILITY__
@@ -60,6 +31,8 @@ async function boot() {
     console.error(t('[i18n] 组件库语言包初始化失败'), error)
   }
 
+  // Exchange the platform token before mounting when embedded in OntoPlato.
+  // Clears any prior governance session on failure so stale identities are never reused.
   await ensureFusionAccessToken()
   const { mountApp } = await import('./main.js')
   {
