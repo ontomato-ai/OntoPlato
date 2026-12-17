@@ -465,6 +465,11 @@ export default {
       "runtimeStatusUnconfigured": "Nicht konfiguriert",
       "runtimeUnreadableFallback": "Der Laufzeitzustand von data-engine ist nicht verfügbar.",
       "runtimeUnreadableTitle": "Java-Plug-in-Laufzeitzustand kann nicht gelesen werden",
+      "executionEngineRuntimeUnreadableFallback": "Der Laufzeitzustand der Ausführungsengines von agent-runtime ist nicht verfügbar.",
+      "executionEngineRuntimeUnreadableTitle": "Ausführungsengine-Laufzeitzustand kann nicht gelesen werden",
+      "runtimeArchitectures": "Deklarierte Architekturen: {values}",
+      "runtimeHostArchitecture": "Laufzeitarchitektur: {arch}",
+      "pendingDiskArchitectures": "Architekturen auf Festplatte: {values}",
       "version": "Version"
     },
     "identityPlugins": {

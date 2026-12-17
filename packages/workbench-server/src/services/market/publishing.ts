@@ -1,13 +1,17 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import {
+  ENGINE_PLUGIN_DECLARATION_PATH,
+  ENGINE_PLUGIN_PAYLOAD_PREFIX,
+} from "@ontomato/contracts/execution-engine-plugins";
 import { readRevision } from "../../../../../scripts/build-support.mjs";
 import { runtimeRoot } from "../../content/layout";
 import { conflictingMarketPackageIds, planMarketCatalog } from "./catalog-plan";
 import {
   compareMarketVersions, createMarketPackage, MARKET_MANIFEST_NAME, marketCoordinateSchema, marketKindOf,
-  marketManifestEntries, MarketPackageError, parseMarketIndex, projectMarketIndexEntry, readMarketArchive,
+  marketManifestEntries, MarketPackageError, parseMarketIndex, projectMarketIndexEntry, readMarketArchiveWithModes,
   readMarketPackage,
   type MarketIndex, type MarketIndexChanges, type MarketKind, type MarketPackage, type MarketSource,
 } from "./manifest";
@@ -227,16 +231,27 @@ export function buildMarketIndex(
   return next;
 }
 
-async function readDirectory(directory: string, prefix = "", files = new Map<string, Uint8Array>()) {
+async function readDirectory(
+  directory: string,
+  prefix = "",
+  files = new Map<string, Uint8Array>(),
+  executablePaths = new Set<string>(),
+): Promise<{ files: Map<string, Uint8Array>; executablePaths: Set<string> }> {
   const entries = (await readdir(directory, { withFileTypes: true })).sort(compareNames);
   for (const entry of entries) {
     const path = join(directory, entry.name);
     const relativePath = prefix + entry.name;
-    if (entry.isDirectory()) await readDirectory(path, relativePath + "/", files);
-    else if (entry.isFile()) files.set(relativePath, await readFile(path));
-    else throw new MarketPackageError(`Expected a regular package file: ${relativePath}`);
+    if (entry.isDirectory()) {
+      await readDirectory(path, relativePath + "/", files, executablePaths);
+    } else if (entry.isFile()) {
+      const [content, info] = await Promise.all([readFile(path), stat(path)]);
+      files.set(relativePath, content);
+      if ((info.mode & 0o111) !== 0) executablePaths.add(relativePath);
+    } else {
+      throw new MarketPackageError(`Expected a regular package file: ${relativePath}`);
+    }
   }
-  return files;
+  return { files, executablePaths };
 }
 
 async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource): Promise<MarketPublication> {
@@ -244,9 +259,11 @@ async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource
     const bytes = createMarketPackage(pkg.package.files, pkg.package.manifest, source);
     return { package: readMarketPackage(bytes), bytes };
   }
-  const files = pkg.payloadIsDirectory
+  const loaded = pkg.payloadIsDirectory
     ? await readDirectory(pkg.payloadPath)
-    : readMarketArchive(await readFile(pkg.payloadPath));
+    : readMarketArchiveWithModes(await readFile(pkg.payloadPath));
+  const { files } = loaded;
+  let executablePaths = loaded.executablePaths;
   if (marketManifestEntries(files).length > 0) {
     throw new MarketPackageError(`Payload in ${pkg.relativeDir} must not contain ${MARKET_MANIFEST_NAME}`);
   }
@@ -260,6 +277,7 @@ async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource
       if ([...files.keys()].every(entry => entry.startsWith(candidatePrefix))) {
         prefix = candidatePrefix;
         payload = new Map([...files].map(([entry, bytes]) => [entry.slice(prefix.length), bytes]));
+        executablePaths = new Set([...executablePaths].map(entry => entry.slice(prefix.length)));
       }
     }
   } else if (kind === "identity-plugin" || kind === "data-adapter") {
@@ -277,11 +295,29 @@ async function packSourcePackage(pkg: ScannedMarketPackage, source: MarketSource
         if (allInside && hasChildJar) {
           prefix = candidatePrefix;
           payload = new Map([...files].map(([entry, bytes]) => [entry.slice(prefix.length), bytes]));
+          executablePaths = new Set([...executablePaths].map(entry => entry.slice(prefix.length)));
+        }
+      }
+    }
+  } else if (kind === "execution-engine-adapter" && !files.has(ENGINE_PLUGIN_DECLARATION_PATH)) {
+    if (files.has("adapter.json")) {
+      payload = new Map([...files].map(([entry, bytes]) => [`${ENGINE_PLUGIN_PAYLOAD_PREFIX}${entry}`, bytes]));
+      executablePaths = new Set([...executablePaths].map(entry => `${ENGINE_PLUGIN_PAYLOAD_PREFIX}${entry}`));
+    } else {
+      const nestedDeclaration = [...files.keys()].filter(entry =>
+        entry.endsWith(`/${ENGINE_PLUGIN_DECLARATION_PATH}`) && entry.split("/").length === 3,
+      );
+      if (nestedDeclaration.length === 1) {
+        const candidatePrefix = nestedDeclaration[0]!.slice(0, -ENGINE_PLUGIN_DECLARATION_PATH.length);
+        if ([...files.keys()].every(entry => entry.startsWith(candidatePrefix))) {
+          prefix = candidatePrefix;
+          payload = new Map([...files].map(([entry, bytes]) => [entry.slice(prefix.length), bytes]));
+          executablePaths = new Set([...executablePaths].map(entry => entry.slice(prefix.length)));
         }
       }
     }
   }
-  const bytes = createMarketPackage(payload, pkg.declaration, source, prefix);
+  const bytes = createMarketPackage(payload, pkg.declaration, source, prefix, executablePaths);
   return { package: readMarketPackage(bytes), bytes };
 }
 

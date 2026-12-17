@@ -465,6 +465,11 @@ export default {
       "runtimeStatusUnconfigured": "未配置",
       "runtimeUnreadableFallback": "data-engine 运行态不可用。",
       "runtimeUnreadableTitle": "无法读取 Java 插件运行态",
+      "executionEngineRuntimeUnreadableFallback": "agent-runtime 执行引擎运行态不可用。",
+      "executionEngineRuntimeUnreadableTitle": "无法读取执行引擎运行态",
+      "runtimeArchitectures": "声明架构：{values}",
+      "runtimeHostArchitecture": "运行时架构：{arch}",
+      "pendingDiskArchitectures": "磁盘声明架构：{values}",
       "version": "版本"
     },
     "identityPlugins": {

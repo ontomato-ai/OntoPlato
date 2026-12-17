@@ -465,6 +465,11 @@ export default {
       "runtimeStatusUnconfigured": "未設定",
       "runtimeUnreadableFallback": "data-engine 運行態不可用。",
       "runtimeUnreadableTitle": "無法讀取 Java 外掛運行態",
+      "executionEngineRuntimeUnreadableFallback": "agent-runtime 執行引擎運行態不可用。",
+      "executionEngineRuntimeUnreadableTitle": "無法讀取執行引擎運行態",
+      "runtimeArchitectures": "宣告架構：{values}",
+      "runtimeHostArchitecture": "執行期架構：{arch}",
+      "pendingDiskArchitectures": "磁碟宣告架構：{values}",
       "version": "版本"
     },
     "identityPlugins": {

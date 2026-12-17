@@ -10,10 +10,13 @@ import type {
 } from "@ontomato/contracts/market";
 import CopyableId from "./CopyableId.vue";
 import {
+  defaultRestartServiceForKind,
   formatProduct,
   installationKind,
   installationTitle,
-  installedJavaPluginId,
+  installedPluginId,
+  isDiskPluginKind,
+  isExecutionEngineKind,
   isJavaPluginKind,
   kindLabel,
   sourceLabel,
@@ -68,8 +71,8 @@ function runtimeFactForInstallation(installation: MarketInstallation): MarketPlu
   const direct = runtimeFactsByInstance.value.get(installation.instanceId);
   if (direct) return direct;
   const kind = installationKind(installation);
-  if (!isJavaPluginKind(kind)) return undefined;
-  return runtimeFactsByPlugin.value.get(`${kind}:${installedJavaPluginId(installation)}`);
+  if (!isDiskPluginKind(kind)) return undefined;
+  return runtimeFactsByPlugin.value.get(`${kind}:${installedPluginId(installation)}`);
 }
 
 function runtimeFactKey(fact: MarketPluginRuntimeFact): string {
@@ -77,7 +80,23 @@ function runtimeFactKey(fact: MarketPluginRuntimeFact): string {
 }
 
 function runtimeUnreadableForInstallation(installation: MarketInstallation): boolean {
-  return props.pluginRuntime?.readable === false && isJavaPluginKind(installationKind(installation));
+  const kind = installationKind(installation);
+  if (isJavaPluginKind(kind)) return props.pluginRuntime?.readable === false;
+  if (isExecutionEngineKind(kind)) return props.pluginRuntime?.executionEngineReadable === false;
+  return false;
+}
+
+function effectiveRuntimeArchitecture(fact: MarketPluginRuntimeFact): string | undefined {
+  if (fact.kind !== "execution-engine-adapter") return undefined;
+  return fact.runtimeArchitecture ?? props.pluginRuntime?.runtimeArchitecture;
+}
+
+function showPendingDiskApi(fact: MarketPluginRuntimeFact): boolean {
+  if (fact.pendingStatus === "active") return false;
+  if (usesDiskPluginMetadata(fact)) {
+    return Boolean(fact.diskDeclaredApiVersion || fact.declaredApiVersion || fact.expectedApiVersion);
+  }
+  return Boolean(fact.diskDeclaredApiVersion && fact.diskDeclaredApiVersion !== fact.declaredApiVersion);
 }
 
 function usesDiskPluginMetadata(fact: MarketPluginRuntimeFact): boolean {
@@ -145,6 +164,17 @@ function localeList(values: readonly string[]): string {
       :description="pluginRuntime.error || t('superAdmin.market.runtimeUnreadableFallback')"
     />
 
+    <el-alert
+      v-if="pluginRuntime && pluginRuntime.executionEngineReadable === false"
+      class="market-runtime-alert"
+      data-test="execution-engine-runtime-unreadable"
+      type="error"
+      show-icon
+      :closable="false"
+      :title="t('superAdmin.market.executionEngineRuntimeUnreadableTitle')"
+      :description="pluginRuntime.executionEngineError || t('superAdmin.market.executionEngineRuntimeUnreadableFallback')"
+    />
+
     <div v-if="pendingRemovalFacts.length" class="pending-remove-list" data-test="pending-remove-list">
       <el-alert
         v-for="fact in pendingRemovalFacts"
@@ -164,6 +194,7 @@ function localeList(values: readonly string[]): string {
               {{ pendingStatusLabel(fact.pendingStatus) }}
             </el-tag>
           </div>
+          <span v-if="fact.displayName && fact.displayName !== fact.pluginId">{{ fact.displayName }}</span>
           <span>{{ kindLabel(fact.kind, t) }}</span>
           <span v-if="fact.diskVersion || fact.loadedVersion">{{ t('superAdmin.market.version') }} {{ fact.diskVersion || fact.loadedVersion }}</span>
           <span v-if="fact.jarName" class="mono-value">{{ fact.jarName }}</span>
@@ -172,7 +203,7 @@ function localeList(values: readonly string[]): string {
             :class="fact.runtimeStatus === 'failed' ? 'runtime-failure' : 'runtime-diagnostic'"
             :data-test="fact.runtimeStatus === 'failed' ? 'runtime-failure' : 'runtime-diagnostic'"
           >{{ fact.failureReason }}</span>
-          <span>{{ t('superAdmin.market.pendingRemoveHint', { service: fact.restartService ?? 'data-engine' }) }}</span>
+          <span>{{ t('superAdmin.market.pendingRemoveHint', { service: fact.restartService ?? defaultRestartServiceForKind(fact.kind) }) }}</span>
         </div>
       </el-alert>
     </div>
@@ -243,6 +274,12 @@ function localeList(values: readonly string[]): string {
               <span v-if="row.runtimeFact.adapterTypes?.length">
                 {{ t('superAdmin.market.runtimeAdapterTypes', { values: localeList(row.runtimeFact.adapterTypes) }) }}
               </span>
+              <span v-if="row.runtimeFact.architectures?.length && !usesDiskPluginMetadata(row.runtimeFact)">
+                {{ t('superAdmin.market.runtimeArchitectures', { values: localeList(row.runtimeFact.architectures) }) }}
+              </span>
+              <span v-if="effectiveRuntimeArchitecture(row.runtimeFact)">
+                {{ t('superAdmin.market.runtimeHostArchitecture', { arch: effectiveRuntimeArchitecture(row.runtimeFact) }) }}
+              </span>
               <span v-if="row.runtimeFact.nativeStatus">
                 {{ t('superAdmin.market.runtimeNativeStatus', { status: row.runtimeFact.nativeStatus }) }}
               </span>
@@ -278,14 +315,17 @@ function localeList(values: readonly string[]): string {
             <span v-if="row.runtimeFact.pendingStatus !== 'active' && usesDiskPluginMetadata(row.runtimeFact) && row.runtimeFact.jarName">
               {{ t('superAdmin.market.runtimeJar', { name: row.runtimeFact.jarName }) }}
             </span>
-            <span v-if="row.runtimeFact.pendingStatus !== 'active' && usesDiskPluginMetadata(row.runtimeFact) && (row.runtimeFact.declaredApiVersion || row.runtimeFact.expectedApiVersion)">
+            <span v-if="showPendingDiskApi(row.runtimeFact)">
               {{ t('superAdmin.market.runtimeApi', {
-                declared: row.runtimeFact.declaredApiVersion || '—',
+                declared: row.runtimeFact.diskDeclaredApiVersion || row.runtimeFact.declaredApiVersion || '—',
                 expected: row.runtimeFact.expectedApiVersion || '—',
               }) }}
             </span>
+            <span v-if="row.runtimeFact.pendingStatus !== 'active' && row.runtimeFact.diskArchitectures?.length">
+              {{ t('superAdmin.market.pendingDiskArchitectures', { values: localeList(row.runtimeFact.diskArchitectures) }) }}
+            </span>
             <span v-if="showPendingRestart(row.runtimeFact)" class="pending-restart">
-              {{ t('superAdmin.market.restartRequiredForService', { service: row.runtimeFact.restartService ?? 'data-engine' }) }}
+              {{ t('superAdmin.market.restartRequiredForService', { service: row.runtimeFact.restartService ?? defaultRestartServiceForKind(row.runtimeFact.kind) }) }}
             </span>
           </div>
           <div v-else-if="runtimeUnreadableForInstallation(row.installation)" class="pending-fact">

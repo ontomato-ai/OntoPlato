@@ -465,6 +465,11 @@ export default {
       "runtimeStatusUnconfigured": "未構成",
       "runtimeUnreadableFallback": "data-engine のランタイム状態は利用できません。",
       "runtimeUnreadableTitle": "Java プラグインのランタイム状態を読み取れません",
+      "executionEngineRuntimeUnreadableFallback": "agent-runtime の実行エンジン状態は利用できません。",
+      "executionEngineRuntimeUnreadableTitle": "実行エンジンのランタイム状態を読み取れません",
+      "runtimeArchitectures": "宣言アーキテクチャ: {values}",
+      "runtimeHostArchitecture": "ランタイムアーキテクチャ: {arch}",
+      "pendingDiskArchitectures": "ディスク上のアーキテクチャ: {values}",
       "version": "バージョン"
     },
     "identityPlugins": {

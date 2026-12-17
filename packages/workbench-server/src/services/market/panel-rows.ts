@@ -47,12 +47,15 @@ function formatProductLabel(
       ? marketText(locale, "kindIdentityPlugin")
       : product.kind === "DATA_ADAPTER" || product.kind === "DATA_ADAPTER_TYPE" || product.kind === "data-adapter"
         ? marketText(locale, "kindDataAdapter")
-        : resolveObjectTypeLabel(productTypes[product.kind], locale) ?? marketText(locale, "product");
+        : product.kind === "EXECUTION_ENGINE_ADAPTER" || product.kind === "execution-engine-adapter"
+          ? marketText(locale, "kindExecutionEngineAdapter")
+          : resolveObjectTypeLabel(productTypes[product.kind], locale) ?? marketText(locale, "product");
   const fallbackName = isComponentPackage
     ? product.sourceId ?? parseComponentPackageRef(product.id).name
     : product.kind === "COMPONENT" || product.kind === "SKILL"
       || product.kind === "IDENTITY_PLUGIN" || product.kind === "identity-plugin"
       || product.kind === "DATA_ADAPTER" || product.kind === "DATA_ADAPTER_TYPE" || product.kind === "data-adapter"
+      || product.kind === "EXECUTION_ENGINE_ADAPTER" || product.kind === "execution-engine-adapter"
       ? product.sourceId ?? product.id
       : undefined;
   return [type, names.get(`${product.kind}:${product.id}`) ?? fallbackName, product.version].filter(Boolean).join(" · ");

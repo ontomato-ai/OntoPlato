@@ -12,7 +12,8 @@ import { skillMarketOwner } from "../skills/market-owner";
 import { readFirstPublicationOptions } from "../product-governance/authorization";
 import { MarketApplyFailure, MarketInstaller } from "./installer";
 import { javaMarketInstallations, readMarketAccess, type MarketInstallationStore } from "./installation-store";
-import { dataAdapterMarketOwner, identityPluginMarketOwner, readJavaPluginDiskAndRuntime } from "./java-plugin-owners";
+import { executionEngineMarketOwner, readDeploymentPluginRuntimes } from "./execution-engine-owner";
+import { dataAdapterMarketOwner, identityPluginMarketOwner } from "./java-plugin-owners";
 import { marketText } from "./text";
 import { describeMarketPrepare, marketDraftRequest, selectedMarketRoot } from "./panel-forms";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
@@ -24,9 +25,9 @@ import {
 } from "./manifest";
 import type { MarketOwner } from "./owners";
 
-function isJavaPluginInstallation(installation: Pick<MarketInstallation, "id">): boolean {
+function isDiskPluginInstallation(installation: Pick<MarketInstallation, "id">): boolean {
   const kind = marketKindOf(installation.id);
-  return kind === "identity-plugin" || kind === "data-adapter";
+  return kind === "identity-plugin" || kind === "data-adapter" || kind === "execution-engine-adapter";
 }
 
 export function mergeDeploymentInstallations(
@@ -34,7 +35,7 @@ export function mergeDeploymentInstallations(
   diskInstallations: readonly MarketInstallation[],
 ): MarketInstallation[] {
   return [
-    ...dbInstallations.filter(item => !isJavaPluginInstallation(item)),
+    ...dbInstallations.filter(item => !isDiskPluginInstallation(item)),
     ...diskInstallations,
   ].sort((left, right) => left.id.localeCompare(right.id) || left.instanceId.localeCompare(right.instanceId));
 }
@@ -43,7 +44,7 @@ export const marketInstallations: MarketInstallationStore = {
   async list(credentials) {
     const result = await javaMarketInstallations.list(credentials);
     if (result.scope.kind !== "deployment") return result;
-    const disk = await readJavaPluginDiskAndRuntime(credentials);
+    const disk = await readDeploymentPluginRuntimes(credentials);
     return {
       scope: result.scope,
       installations: mergeDeploymentInstallations(result.installations, disk.installations),
@@ -54,7 +55,7 @@ export const marketInstallations: MarketInstallationStore = {
     try {
       const found = await javaMarketInstallations.get(credentials, instanceId);
       // Ignore legacy Java DB rows for disk-backed plugins; plugin directories on disk are the single source of truth.
-      if (!(found.scope.kind === "deployment" && isJavaPluginInstallation(found))) {
+      if (!(found.scope.kind === "deployment" && isDiskPluginInstallation(found))) {
         return found;
       }
       dbError = new HttpError(404, "Market installation not found", "MARKET_INSTANCE_NOT_FOUND");
@@ -63,7 +64,7 @@ export const marketInstallations: MarketInstallationStore = {
       dbError = error;
     }
     try {
-      const disk = await readJavaPluginDiskAndRuntime(credentials);
+      const disk = await readDeploymentPluginRuntimes(credentials);
       const found = disk.installations.find(item => item.instanceId === instanceId);
       if (found) return found;
     } catch {
@@ -81,6 +82,7 @@ const marketOwners = new Map<MarketKind, MarketOwner>([
   ["skill", skillMarketOwner],
   ["identity-plugin", identityPluginMarketOwner],
   ["data-adapter", dataAdapterMarketOwner],
+  ["execution-engine-adapter", executionEngineMarketOwner],
 ]);
 export const marketInstaller = new MarketInstaller(marketOwners, marketInstallations, () => readBuildInfo().version);
 
@@ -105,7 +107,7 @@ export async function readMarketInventory(credentials: AssistantCredentials) {
   if (!access.canRead || access.scope.kind !== "deployment" || access.installations === null) {
     return { ...access, firstPublicationOptions };
   }
-  const disk = await readJavaPluginDiskAndRuntime(credentials);
+  const disk = await readDeploymentPluginRuntimes(credentials);
   return {
     ...access,
     installations: mergeDeploymentInstallations(access.installations, disk.installations),
@@ -158,7 +160,7 @@ export async function marketReaderAccess(credentials: AssistantCredentials) {
   const access = await readMarketAccess(credentials);
   if (!access.canRead) throw new HttpError(403, marketReadRefusal.reason, "MANAGEMENT_FORBIDDEN");
   if (access.scope.kind === "deployment" && access.installations !== null) {
-    const disk = await readJavaPluginDiskAndRuntime(credentials);
+    const disk = await readDeploymentPluginRuntimes(credentials);
     return {
       ...access,
       installations: mergeDeploymentInstallations(access.installations, disk.installations),
@@ -237,7 +239,7 @@ export function marketArchives(files: readonly Buffer[], locale?: string): Marke
             { count: packages.length + 1, maxFiles: PANEL_UPLOAD_MAX_FILES },
           );
         }
-        addPackage(parseMarketPackageArchive(archive), file.byteLength);
+        addPackage(parseMarketPackageArchive(archive, file), file.byteLength);
       }
     } catch (error) {
       if (!(error instanceof MarketPackageError)) throw error;

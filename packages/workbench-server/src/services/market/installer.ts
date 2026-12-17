@@ -98,8 +98,9 @@ export class MarketInstaller {
         const { restartRequired, guidance, ...facts } = await owner.installOrReplace({ ...context, prepared, installation, dependencies });
         ownerApplied = true;
         const record = { ...installation, ...facts };
-        const saved = owner.recording === "transactional" ? record :
-          await this.storage.save(actor.credentials, record, context.previous !== undefined);
+        const saved = owner.recording === "after-owner"
+          ? await this.storage.save(actor.credentials, record, context.previous !== undefined)
+          : record;
         installed.set(id, saved);
         completed.push({ installation: saved, restartRequired, ...(guidance && { guidance }) });
       } catch (cause) {

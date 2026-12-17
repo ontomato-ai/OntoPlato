@@ -3,6 +3,7 @@ import { validateApplicationInputs, validateApplicationProvides } from "../app-b
 import { readCurrentAppSdkRelease } from "../app-builder/sdk";
 import { inspectMarketComponentPackage } from "../component-packages/market-owner";
 import { inspectMarketSkillPackage } from "../skills/market-owner";
+import { inspectExecutionEnginePackage } from "./execution-engine-package";
 import { inspectJavaPluginPackage } from "./java-plugin-package";
 import { MarketPackageError, type MarketKind, type MarketPackage } from "./manifest";
 
@@ -38,6 +39,11 @@ const owners: Partial<Record<MarketKind, MarketPublicationOwner>> = {
   "data-adapter": {
     inspectPayload(pack) {
       inspectJavaPluginPackage(pack, { checkApiCompatibility: true });
+    },
+  },
+  "execution-engine-adapter": {
+    inspectPayload(pack) {
+      inspectExecutionEnginePackage(pack, { checkApiCompatibility: true });
     },
   },
 };

@@ -298,6 +298,7 @@ POST /internal/product-storage/list	login-or-service-token	service-token
 POST /internal/product-storage/market-installations/access	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/create	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/dependency-inventory	login-or-service-token	handler-owned
+POST /internal/product-storage/market-installations/execution-engine-usage	login-or-service-token	service-token-and-user:super-admin-only+no-preview+no-agent
 POST /internal/product-storage/market-installations/list	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/update	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/upgrade-inventory	login-or-service-token	service-token-and-user:super-admin-all-or-domain-market.read+no-preview+no-agent+credential-scope-only

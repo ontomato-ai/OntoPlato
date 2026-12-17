@@ -465,6 +465,11 @@ export default {
       "runtimeStatusUnconfigured": "غير مهيأ",
       "runtimeUnreadableFallback": "حالة وقت تشغيل data-engine غير متاحة.",
       "runtimeUnreadableTitle": "تعذر قراءة حالة وقت تشغيل إضافات Java",
+      "executionEngineRuntimeUnreadableFallback": "حالة محرك التنفيذ في agent-runtime غير متاحة.",
+      "executionEngineRuntimeUnreadableTitle": "تعذر قراءة حالة وقت تشغيل محركات التنفيذ",
+      "runtimeArchitectures": "المعماريات المُعلنة: {values}",
+      "runtimeHostArchitecture": "معمارية وقت التشغيل: {arch}",
+      "pendingDiskArchitectures": "المعماريات على القرص: {values}",
       "version": "الإصدار"
     },
     "identityPlugins": {

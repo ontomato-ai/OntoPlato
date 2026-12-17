@@ -1113,4 +1113,217 @@ describe("super admin deployment market", () => {
     expect(formatProduct({ kind: "execution-engine-adapter", id: "spark-sql", version: "1.0.0", ownership: "installed" })).toBe("execution-engine-adapter:spark-sql");
   });
 
+  it("renders execution engine two-column runtime, architectures, and agent-runtime restart copy", async () => {
+    const engineInstanceId = "00000000-4000-8000-8000-000000000005";
+    const engineInstallation = {
+      ...installation,
+      instanceId: engineInstanceId,
+      id: "example:execution-engine-adapter:spark-agent",
+      title: "Spark Agent",
+      version: "2.0.0",
+      products: [{ kind: "execution-engine-adapter", id: "spark-agent", version: "2.0.0", ownership: "installed" }],
+    };
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [engineInstallation],
+        [{
+          kind: "execution-engine-adapter",
+          pluginId: "spark-agent",
+          displayName: "Spark Agent",
+          instanceId: engineInstanceId,
+          runtimeStatus: "loaded",
+          loadedMarketId: "example:execution-engine-adapter:spark-agent",
+          loadedVersion: "1.0.0",
+          loadedChecksum: "sha256:old-engine",
+          declaredApiVersion: "1",
+          expectedApiVersion: 1,
+          architectures: ["amd64"],
+          runtimeArchitecture: "amd64",
+          pendingStatus: "pending_replace",
+          diskPresent: true,
+          diskMarketId: "example:execution-engine-adapter:spark-agent",
+          diskVersion: "2.0.0",
+          diskChecksum: "sha256:new-engine",
+          diskDeclaredApiVersion: "1",
+          diskArchitectures: ["amd64", "arm64"],
+          restartRequired: true,
+          restartService: "agent-runtime",
+        }],
+        { executionEngineReadable: true, runtimeArchitecture: "amd64" },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    const runtimeCell = document.querySelector(`[data-test="runtime-fact-${engineInstanceId}"]`);
+    const pendingCell = document.querySelector(`[data-test="pending-fact-${engineInstanceId}"]`);
+    expect(runtimeCell).toBeTruthy();
+    expect(pendingCell).toBeTruthy();
+    expect(runtimeCell!.textContent).toContain(t("superAdmin.market.runtimeStatusLoaded"));
+    expect(runtimeCell!.textContent).toContain("1.0.0");
+    expect(runtimeCell!.textContent).toContain("amd64");
+    expect(runtimeCell!.textContent).toContain(t("superAdmin.market.runtimeHostArchitecture", { arch: "amd64" }));
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingStatusPendingReplace"));
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskVersion", { version: "2.0.0" }));
+    expect(pendingCell!.textContent).toContain("arm64");
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.restartRequiredForService", { service: "agent-runtime" }));
+  });
+
+  it("shows executionEngineReadable: false independently without obscuring Java plugins", async () => {
+    const engineInstanceId = "00000000-4000-8000-8000-000000000006";
+    const engineInstallation = {
+      ...installation,
+      instanceId: engineInstanceId,
+      id: "example:execution-engine-adapter:spark-agent",
+      title: "Spark Agent",
+      version: "1.0.0",
+      products: [{ kind: "execution-engine-adapter", id: "spark-agent", version: "1.0.0", ownership: "installed" }],
+    };
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [identityInstallation, engineInstallation],
+        [runtimeFact({ instanceId: identityInstanceId })],
+        {
+          readable: true,
+          executionEngineReadable: false,
+          executionEngineError: "agent-runtime connection refused",
+        },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    expect(document.querySelector('[data-test="runtime-unreadable"]')).toBeNull();
+    const engineWarning = document.querySelector('[data-test="execution-engine-runtime-unreadable"]');
+    expect(engineWarning).toBeTruthy();
+    expect(engineWarning!.textContent).toContain(t("superAdmin.market.executionEngineRuntimeUnreadableTitle"));
+    expect(engineWarning!.textContent).toContain("agent-runtime connection refused");
+    const javaCell = document.querySelector(`[data-test="runtime-fact-${identityInstanceId}"]`);
+    expect(javaCell!.textContent).toContain(t("superAdmin.market.runtimeStatusLoaded"));
+    const table = document.querySelector(".market-installations-table");
+    expect(table!.textContent).toContain(t("superAdmin.market.runtimeStatusUnavailable"));
+  });
+
+  it("renders a pending_remove card for an execution engine pointing to agent-runtime", async () => {
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [],
+        [{
+          kind: "execution-engine-adapter",
+          pluginId: "retired-engine",
+          displayName: "Retired Engine",
+          runtimeStatus: "loaded",
+          loadedMarketId: "example:execution-engine-adapter:retired-engine",
+          loadedVersion: "1.2.0",
+          expectedApiVersion: 1,
+          pendingStatus: "pending_remove",
+          diskPresent: false,
+          restartRequired: true,
+          restartService: "agent-runtime",
+        }],
+        { executionEngineReadable: true },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    const remnant = document.querySelector('[data-test="pending-remove-list"]');
+    expect(remnant).toBeTruthy();
+    expect(remnant!.textContent).toContain(t("superAdmin.market.pendingRemoveTitle", { name: "retired-engine" }));
+    expect(remnant!.textContent).toContain("Retired Engine");
+    expect(remnant!.textContent).toContain(t("superAdmin.market.pendingRemoveHint", { service: "agent-runtime" }));
+    expect(remnant!.textContent).toContain(t("superAdmin.market.kindExecutionEngineAdapter"));
+  });
+
+  it("reconciles execution engine restart guidance against executionEngineReadable and preserves immediate-remove notices", async () => {
+    const engineInstanceId = "00000000-4000-8000-8000-000000000007";
+    const engineInstallation = {
+      ...installation,
+      instanceId: engineInstanceId,
+      id: "example:execution-engine-adapter:spark-agent",
+      title: "Spark Agent",
+      version: "1.0.0",
+      products: [{ kind: "execution-engine-adapter", id: "spark-agent", version: "1.0.0", ownership: "installed" }],
+    };
+    let plugins: unknown[] = [{
+      kind: "execution-engine-adapter",
+      pluginId: "spark-agent",
+      instanceId: engineInstanceId,
+      runtimeStatus: "not_found",
+      expectedApiVersion: 1,
+      pendingStatus: "pending_enable",
+      diskPresent: true,
+      diskVersion: "1.0.0",
+      diskDeclaredApiVersion: "1",
+      diskArchitectures: ["amd64"],
+      restartRequired: true,
+      restartService: "agent-runtime",
+    }];
+    let installed: unknown[] = [engineInstallation];
+    adminApi.getMarketDeploymentInstallations.mockImplementation(async () => installationsPayload(
+      installed,
+      plugins,
+      { executionEngineReadable: true },
+    ));
+    adminApi.applyMarketDeploymentSource.mockResolvedValue({
+      completed: [{
+        installation: engineInstallation,
+        restartRequired: true,
+        guidance: {
+          message: "Restart agent-runtime to enable Spark Agent",
+          settingsPath: "Agent Settings → Execution Engine",
+          targets: [],
+          restartService: "agent-runtime",
+          restartHint: "Restart agent-runtime for the execution engine plugin to take effect.",
+          steps: ["Restart agent-runtime", "Select Spark Agent under Agent Settings → Execution Engine"],
+        },
+      }],
+    });
+
+    await mountPage();
+    document.querySelector<HTMLElement>(".market-catalog-table .el-table__row")!.click();
+    await flushPromises();
+    await clickButton(t("superAdmin.market.install"));
+    await clickButton(t("superAdmin.market.confirmInstall"));
+    expect(document.body.textContent).toContain("Restart agent-runtime to enable Spark Agent");
+
+    // Once agent-runtime restarts and reports active, the restart notice clears automatically
+    plugins = [{
+      kind: "execution-engine-adapter",
+      pluginId: "spark-agent",
+      instanceId: engineInstanceId,
+      runtimeStatus: "loaded",
+      loadedVersion: "1.0.0",
+      declaredApiVersion: "1",
+      expectedApiVersion: 1,
+      pendingStatus: "active",
+      diskPresent: true,
+      restartRequired: false,
+      restartService: "agent-runtime",
+    }];
+    await clickRefreshAction();
+    expect(document.querySelector('[data-test="post-install-guidance"]')).toBeNull();
+
+    // Uninstalling a staged-only engine with restartRequired: false keeps its informational notice visible
+    adminApi.preflightMarketDeploymentUninstall.mockResolvedValue({ installation: engineInstallation, issues: [], impacts: [] });
+    adminApi.uninstallMarketDeploymentInstallation.mockResolvedValue({
+      instanceId: engineInstanceId,
+      restartRequired: false,
+      guidance: {
+        message: "Removed immediately with no agent-runtime restart required",
+        settingsPath: "Agent Settings → Execution Engine",
+        targets: [],
+      },
+    });
+    await clickInstalledTab();
+    await clickButton(t("superAdmin.market.uninstall"));
+    plugins = [];
+    installed = [];
+    await clickButton(t("superAdmin.market.confirmUninstall"));
+    expect(document.body.textContent).toContain("Removed immediately with no agent-runtime restart required");
+  });
+
 });
