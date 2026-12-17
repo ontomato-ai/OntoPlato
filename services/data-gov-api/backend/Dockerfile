@@ -43,6 +43,7 @@ RUN --mount=type=cache,id=datagov-sync-ui-npm,target=/root/.npm \
 COPY sync-ui/ .
 RUN VITE_BASE_PATH=/apps/app-datagov-workbench/sync/ \
     VITE_API_BASE_URL=/apps/app-datagov-workbench/api \
+    VITE_DATAGOV_SHELL=ontoplato \
     npm run build \
     && test -f dist/index.html
 

@@ -1,3 +1,4 @@
+<style>
 .datagov-preview {
   width: 100%;
   min-width: 0;
@@ -56,3 +57,43 @@
   font-size: 12px;
   color: #94a3b8;
 }
+
+</style>
+<section class="datagov-preview" :aria-busy="phase === 'loading'">
+  <div v-if="phase !== 'ready'" class="datagov-loading">
+    <div class="datagov-skeleton" aria-hidden="true">
+      <div class="datagov-skeleton-rail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="datagov-skeleton-chat"><i></i><i></i><i></i></div>
+      <div class="datagov-skeleton-work"><i></i><i></i><i></i></div>
+    </div>
+    <div class="datagov-loading-message" role="status">
+      <span v-if="phase === 'loading'">{{ t("status.loading") }}</span>
+      <template v-else-if="phase === 'unavailable'">
+        <span>{{ t("status.unavailable") }}</span>
+        <button type="button" @click="start">{{ t("action.reload") }}</button>
+      </template>
+      <template v-else>
+        <span>{{ t("status.timeout") }}</span>
+        <button type="button" @click="start">{{ t("action.reload") }}</button>
+      </template>
+    </div>
+  </div>
+  <iframe
+    ref="frame"
+    :aria-hidden="phase !== 'ready'"
+    :tabindex="phase === 'ready' ? 0 : -1"
+    :title="t('frame.title')"
+    sandbox="allow-scripts allow-same-origin allow-top-navigation-by-user-activation"
+    referrerpolicy="no-referrer"
+    data-workbench-url="/apps/app-datagov-workbench/project/{projectId}/workbench"
+    @load="onFrameLoad"
+  ></iframe>
+<section v-if="chatUrl" class="datagov-chat" role="dialog" :aria-label="t('chat.title')">
+    <header class="datagov-chat-head">
+      <strong>{{ t("chat.title") }}</strong>
+      <span class="datagov-chat-note">{{ t("chat.note") }}</span>
+      <button type="button" @click="closeChat">{{ t("chat.back") }}</button>
+    </header>
+    <iframe class="datagov-chat-frame" :src="chatUrl" :title="t('chat.title')"></iframe>
+  </section>
+</section>
