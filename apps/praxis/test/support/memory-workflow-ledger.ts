@@ -199,6 +199,7 @@ export class MemoryWorkflowLedger {
 
   async setRunStatus(runId: string, status: RunRecord["status"]): Promise<void> {
     const run = this.require(runId);
+    if (["completed", "failed", "cancelled"].includes(run.status)) return;
     run.status = status;
     run.updatedAt = new Date().toISOString();
     if (status === "running") run.startedAt ??= run.updatedAt;

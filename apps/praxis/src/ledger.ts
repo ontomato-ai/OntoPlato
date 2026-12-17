@@ -2078,15 +2078,17 @@ export class Ledger {
   async setRunStatus(runId: string, status: RunStatus): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
     await this.tx(async (client) => {
-      await client.query(
+      const updated = await client.query(
         `UPDATE ${this.t(schema, "_workflow_run")}
             SET status = $2,
                 started_at = CASE WHEN $2 = 'running' THEN COALESCE(started_at, now()) ELSE started_at END,
                 ended_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE ended_at END,
                 updated_at = now()
-          WHERE id = $1`,
+          WHERE id = $1
+            AND status NOT IN ('completed','failed','cancelled')`,
         [runId, status],
       );
+      if ((updated.rowCount ?? 0) === 0) return;
       await this.appendEvent(client, schema, runId, null, "run.status", { status });
     });
   }
@@ -2176,12 +2178,14 @@ export class Ledger {
   async failRun(runId: string, error: string): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
     await this.tx(async (client) => {
-      await client.query(
+      const updated = await client.query(
         `UPDATE ${this.t(schema, "_workflow_run")}
             SET status = 'failed', error = $2, ended_at = now(), updated_at = now()
-          WHERE id = $1`,
+          WHERE id = $1
+            AND status NOT IN ('completed','failed','cancelled')`,
         [runId, error],
       );
+      if ((updated.rowCount ?? 0) === 0) return;
       await this.appendEvent(client, schema, runId, null, "run.failed", { error });
     });
   }
