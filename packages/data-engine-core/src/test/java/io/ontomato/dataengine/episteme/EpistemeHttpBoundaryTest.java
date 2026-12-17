@@ -12,11 +12,85 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 class EpistemeHttpBoundaryTest {
+    @Test void editContextTreatsTheCurrentActiveVersionAsLatestEvenWhenAnUnpublishedDraftExists() throws Exception {
+        var reads = mock(EpistemeReadService.class); var accessService = mock(QueryAccessService.class);
+        var access = mock(QueryAccessService.Access.class); var jdbc = mock(JdbcTemplate.class);
+        var spaceAccess = mock(EpistemeSpaceAccess.class);
+        when(access.user()).thenReturn(new QueryAccessService.GrantUser("writer", "test-domain"));
+        when(accessService.access(any())).thenReturn(access);
+        when(reads.one(access, "document", "doc-1")).thenReturn(JSONObject.of("id", "doc-1", "state", "active", "current_version_id", "v1"));
+        when(reads.one(access, "version", "v1")).thenReturn(JSONObject.of("id", "v1", "document_id", "doc-1", "media_ref", "m1"));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq("m1"))).thenReturn(12);
+        var controller = new EpistemeController(null, null, null, null, null, reads, accessService, null, jdbc, null, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "spaceAccess", spaceAccess);
+        var mvc = MockMvcBuilders.standaloneSetup(controller)
+            .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+        mvc.perform(post("/episteme/document-edit-context").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"document_id\":\"doc-1\",\"version_id\":\"v1\",\"latest_required\":true}"))
+            .andExpect(status().isOk());
+        verify(spaceAccess).requireDocumentWrite(any(), eq("doc-1"));
+        verify(jdbc, never()).queryForObject(anyString(), eq(String.class), any());
+    }
+
+    @Test void attributeDocumentBindingUsesTheRealJsonBoundaryAndDocumentWritePermission() throws Exception {
+        var reads = mock(EpistemeReadService.class); var accessService = mock(QueryAccessService.class);
+        var access = mock(QueryAccessService.Access.class); var jdbc = mock(JdbcTemplate.class);
+        var spaceAccess = mock(EpistemeSpaceAccess.class); var authority = mock(EpistemeAuthority.class);
+        when(access.user()).thenReturn(new QueryAccessService.GrantUser("writer", "test-domain"));
+        when(accessService.access(any())).thenReturn(access);
+        when(reads.one(access, "document", "doc-1")).thenReturn(JSONObject.of("id", "doc-1", "space_id", "space-1", "title", "Guide"));
+        when(jdbc.queryForList(anyString(), eq("Equipment"), eq("pump-1"), eq("maintenance"))).thenReturn(List.of(Map.of(
+            "class_name", "Equipment", "object_id", "pump-1", "attribute_name", "maintenance", "document_id", "doc-1", "space_id", "space-1")));
+        var controller = new EpistemeController(null, null, null, null, null, reads, accessService, null, jdbc, authority, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "spaceAccess", spaceAccess);
+        var mvc = MockMvcBuilders.standaloneSetup(controller)
+            .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+        var response = mvc.perform(post("/episteme/attribute-document-binding").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"operation\":\"save\",\"class_name\":\"Equipment\",\"object_id\":\"pump-1\",\"attribute_name\":\"maintenance\",\"document_id\":\"doc-1\",\"space_id\":\"space-1\"}"))
+            .andExpect(status().isOk()).andReturn();
+        var body = JSONObject.parseObject(response.getResponse().getContentAsString());
+        assertTrue(body.getBooleanValue("linked"));
+        assertEquals("doc-1", body.getString("document_id"));
+        assertEquals("pump-1", body.getString("object_id"));
+        verify(authority).require(any(), eq("Equipment"), eq("pump-1"));
+        verify(authority).requireProperty(any(), eq("Equipment"), eq("maintenance"));
+        verify(spaceAccess).requireDocumentWrite(any(), eq("doc-1"));
+        verify(jdbc).update(contains("ON CONFLICT (class_name,object_id,attribute_name)"), eq("Equipment"), eq("pump-1"),
+            eq("maintenance"), eq("doc-1"), eq("space-1"), eq("writer"));
+        verify(jdbc).queryForList(contains("WHERE class_name=? AND object_id=? AND attribute_name=?"),
+            eq("Equipment"), eq("pump-1"), eq("maintenance"));
+    }
+
+    @Test void linkedAttributeWriterCanReadOnlyTheLatestWritableTextSource() throws Exception {
+        var reads = mock(EpistemeReadService.class); var accessService = mock(QueryAccessService.class);
+        var access = mock(QueryAccessService.Access.class); var jdbc = mock(JdbcTemplate.class);
+        var spaceAccess = mock(EpistemeSpaceAccess.class);
+        when(access.user()).thenReturn(new QueryAccessService.GrantUser("writer", "test-domain"));
+        when(accessService.access(any())).thenReturn(access);
+        when(reads.one(access, "document", "doc-1")).thenReturn(JSONObject.of("id", "doc-1", "current_version_id", "v1", "state", "active"));
+        when(reads.one(access, "version", "v1")).thenReturn(JSONObject.of("id", "v1", "document_id", "doc-1", "media_ref", "media-1"));
+        when(jdbc.queryForObject(anyString(), eq(String.class), eq("doc-1"))).thenReturn("v1");
+        doReturn("# Manual\n".getBytes(StandardCharsets.UTF_8)).when(jdbc)
+            .queryForObject(anyString(), any(RowMapper.class), eq("media-1"));
+        var controller = new EpistemeController(null, null, null, null, null, reads, accessService, null, jdbc, null, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "spaceAccess", spaceAccess);
+        var mvc = MockMvcBuilders.standaloneSetup(controller)
+            .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+        var response = mvc.perform(post("/episteme/document-edit-source").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"document_id\":\"doc-1\",\"version_id\":\"v1\"}"))
+            .andExpect(status().isOk()).andReturn();
+        var body = JSONObject.parseObject(response.getResponse().getContentAsString());
+        assertEquals("# Manual\n", new String(java.util.Base64.getDecoder().decode(body.getString("bytes")), StandardCharsets.UTF_8));
+        verify(spaceAccess).requireDocumentWrite(any(), eq("doc-1"));
+    }
+
     @Test void recycleBinAndDeletionPreviewUseTheRealJsonBoundaryAndCaller() throws Exception {
         var reads = mock(EpistemeReadService.class);
         var accessService = mock(QueryAccessService.class);

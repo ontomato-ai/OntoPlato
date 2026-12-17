@@ -28,9 +28,14 @@ test("dev shares a persistent credential and keeps data in the calling checkout"
     second.ONTOMATO_MODEL_RUNTIME_TOKEN);
   const hosts = JSON.parse(first.AGENT_RUNTIME_HOSTS);
   assert.equal(hosts[0].token, first.AGENT_RUNTIME_SERVICE_TOKEN);
-  assert.deepEqual(hosts.map(host => ({ id: host.id, providers: host.providers, publishProviders: host.publishProviders })), [
-    { id: "workbench", providers: ["platform"], publishProviders: ["platform"] },
-    { id: "ontology", providers: ["platform"], publishProviders: ["platform"] },
+  assert.deepEqual(hosts.map(host => ({
+    id: host.id,
+    providers: host.providers,
+    publishProviders: host.publishProviders,
+    enginePlugins: host.enginePlugins,
+  })), [
+    { id: "workbench", providers: ["platform"], publishProviders: ["platform"], enginePlugins: true },
+    { id: "ontology", providers: ["platform"], publishProviders: ["platform"], enginePlugins: undefined },
   ]);
   assert.equal(first.AGENT_RUNTIME_DATABASE, "fixture_database");
   assert.equal(runtimeEnvironment(product, { POSTGRES_DB: "custom_platform" }).AGENT_RUNTIME_DATABASE, "custom_platform");

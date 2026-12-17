@@ -22,28 +22,24 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi;
 import io.ontomato.dataengine.dataAdapter.DataAdapterPluginLoader;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.MultiDataSourceValidator;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.AdoptInput;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.AdoptPreflightInput;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.PreflightInput;
-import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.SaveInput;
 import io.ontomato.dataengine.plugins.ExternalJarLoader;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory.PluginFailure;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory.PluginRuntimeStatus;
-import io.ontomato.dataengine.productstorage.MarketInstallationStore;
-import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
-import io.ontomato.dataengine.productstorage.MarketInstallationStore.PackageFacts;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.PreflightInput;
+import io.ontomato.dataengine.service.dataadapter.DataAdapterMarketService.SaveInput;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -55,13 +51,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.test.util.ReflectionTestUtils;
-import java.sql.ResultSet;
 
 class DataAdapterMarketServiceTest {
     @TempDir Path tempDir;
 
     @Test
-    void reportsTwoColumnRuntimeStatusWithoutMaskingStartupFailure() throws Exception {
+    void reportsTwoColumnRuntimeStatusWithDiskMetadataWithoutMaskingStartupFailure() throws Exception {
         Path pluginsDir = tempDir.resolve("adapters");
         Path dmDir = pluginsDir.resolve("dm");
         Path badDir = pluginsDir.resolve("bad-spi");
@@ -73,7 +68,7 @@ class DataAdapterMarketServiceTest {
         Files.write(dmDir.resolve("dm-adapter.jar"), dmJar);
         String dmChecksum = MarketPluginDirectory.computePayloadChecksum(dmDir);
         Files.writeString(dmDir.resolve("ontoplato-market.json"), """
-                {"id":"example:data-adapter:dm","version":"1.0.0","checksum":"%s","title":"Dameng Adapter"}
+                {"id":"example:data-adapter:dm","version":"1.0.0","checksum":"%s","title":"Dameng Adapter","platformRange":"^5.0.0","sourceLevel":"public","provides":["dm"]}
                 """.formatted(dmChecksum));
 
         byte[] badJar = compileAdapterJar(tempDir, "com.example.bad", "BadProvider",
@@ -86,16 +81,18 @@ class DataAdapterMarketServiceTest {
                 byId.put(item.pluginId(), item);
             }
 
-            // Loaded adapter unchanged -> loaded + active
             var dm = byId.get("dm");
             assertEquals("loaded", dm.runtimeStatus());
             assertEquals("1.0.0", dm.loadedVersion());
             assertEquals(dmChecksum, dm.loadedChecksum());
             assertEquals(List.of("dm"), dm.adapterTypes());
+            assertEquals("Dameng Adapter", dm.diskTitle());
+            assertEquals("^5.0.0", dm.diskPlatformRange());
+            assertEquals("public", dm.diskSourceLevel());
+            assertEquals(List.of("dm"), dm.diskProvides());
             assertEquals("active", dm.pendingStatus());
             assertFalse(dm.restartRequired());
 
-            // Failed incompatible SPI at startup -> failed + active (NOT masked as pending_enable/pending_replace)
             var bad = byId.get("bad-spi");
             assertEquals("failed", bad.runtimeStatus());
             assertEquals("INCOMPATIBLE", bad.nativeStatus());
@@ -116,11 +113,24 @@ class DataAdapterMarketServiceTest {
             assertEquals("pending_enable", ora.pendingStatus());
             assertTrue(ora.restartRequired());
 
-            // Upgraded on disk -> loaded old version + pending_replace
-            Files.writeString(dmDir.resolve("driver.jar"), "new-driver");
+            // Upgraded on disk with multi-JARs (a-v2 declaring API 2, b-v1 declaring API 1) ->
+            // running column keeps v1/API 1 while diskDeclaredApiVersions reports BOTH ["2", "1"] (no early short-circuit)
+            Files.deleteIfExists(dmDir.resolve("dm-adapter.jar"));
+            Files.write(dmDir.resolve("a-v2.jar"),
+                    compileAdapterJar(tempDir, "com.example.dm2", "DmProviderV2",
+                            List.of(new TypeDef("dm", "Dameng")), String.valueOf(DataAdapterPluginApi.VERSION + 1), "2.0.0"));
+            Files.write(dmDir.resolve("b-v1.jar"),
+                    compileAdapterJar(tempDir, "com.example.dm1b", "DmProviderV1B",
+                            List.of(new TypeDef("dm-aux", "Dameng Aux")), String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0"));
             var dmReplaced = registry.runtimeStatus("dm");
             assertEquals("loaded", dmReplaced.runtimeStatus());
             assertEquals("1.0.0", dmReplaced.loadedVersion());
+            assertEquals(String.valueOf(DataAdapterPluginApi.VERSION), dmReplaced.declaredApiVersion());
+            assertEquals(String.valueOf(DataAdapterPluginApi.VERSION + 1), dmReplaced.diskDeclaredApiVersion());
+            assertEquals(
+                    List.of(String.valueOf(DataAdapterPluginApi.VERSION + 1), String.valueOf(DataAdapterPluginApi.VERSION)),
+                    dmReplaced.diskDeclaredApiVersions());
+            assertNull(dmReplaced.diskMissingApiVersionHeader());
             assertEquals("pending_replace", dmReplaced.pendingStatus());
             assertTrue(dmReplaced.restartRequired());
 
@@ -135,9 +145,8 @@ class DataAdapterMarketServiceTest {
     }
 
     @Test
-    void protectsInUseTypesOnUpgradeAndUninstallAndRejectsTypeConflicts() throws Exception {
+    void protectsInUseTypesOnUpgradeAndUninstallAndRejectsTypeConflictsAndUnmanagedOverwrite() throws Exception {
         Path pluginsDir = tempDir.resolve("adapters");
-        var store = inMemoryStore();
         List<AdapterTypeUsage> activeUsages = new ArrayList<>();
         BusinessConfigDao businessConfigDao = mock(BusinessConfigDao.class);
         when(businessConfigDao.findAdapterTypeUsages(anySet())).thenAnswer(inv -> {
@@ -146,7 +155,7 @@ class DataAdapterMarketServiceTest {
         });
 
         try (var registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir, new JdbcProps())) {
-            var service = new DataAdapterMarketService(registry, businessConfigDao, store);
+            var service = new DataAdapterMarketService(registry, businessConfigDao);
 
             // 1. Conflict with built-in "multi" must be rejected
             byte[] conflictJar = compileAdapterJar(tempDir, "com.example.dup", "DupMultiProvider",
@@ -154,26 +163,32 @@ class DataAdapterMarketServiceTest {
             Map<String, byte[]> conflictFiles = Map.of("dup.jar", conflictJar);
             var conflictPreflight = service.preflight(new PreflightInput(
                     "shadow", "example:data-adapter:shadow", "1.0.0",
-                    MarketPluginDirectory.computePayloadChecksum(conflictFiles), List.of("multi"), null), conflictFiles);
+                    MarketPluginDirectory.computePayloadChecksum(conflictFiles), List.of("multi"), false), conflictFiles);
             assertEquals("DATA_ADAPTER_TYPE_CONFLICT", conflictPreflight.issues().getFirst().code());
 
-            // 2. Install v1.0.0 providing two types: ["custom-a", "custom-legacy"]
+            // 2. Install v1.0.0 providing ["custom-a", "custom-legacy"]
             byte[] v1Jar = compileAdapterJar(tempDir, "com.example.custom1", "CustomV1",
                     List.of(new TypeDef("custom-a", "Custom A"), new TypeDef("custom-legacy", "Custom Legacy")),
                     String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0");
             byte[] validDriverJar = buildMinimalJar("driver-readme.txt", "jdbc driver payload");
             Map<String, byte[]> v1Files = Map.of("custom-adapter.jar", v1Jar, "jdbc-driver.jar", validDriverJar);
             String v1Checksum = MarketPluginDirectory.computePayloadChecksum(v1Files);
-            UUID instanceId = UUID.randomUUID();
-            var v1Artifact = new PackageFacts(instanceId, "example:data-adapter:custom", "Custom Adapter",
-                    "1.0.0", "^5.0.0", v1Checksum, "public", "file", Map.of());
+            String v1Manifest = """
+                    {"id":"example:data-adapter:custom","version":"1.0.0","platformRange":"^5.0.0","sourceLevel":"public","title":"Custom Adapter","checksum":"%s","provides":["custom-a","custom-legacy"]}
+                    """.formatted(v1Checksum);
             var saved = service.marketSave(new SaveInput(
-                    "custom", "{\"id\":\"example:data-adapter:custom\",\"version\":\"1.0.0\"}",
-                    List.of("custom-a", "custom-legacy"), false, v1Artifact), v1Files);
+                    "custom", "example:data-adapter:custom", "1.0.0", v1Checksum, v1Manifest,
+                    List.of("custom-a", "custom-legacy"), false), v1Files);
             assertTrue(saved.restartRequired());
             assertEquals(List.of("custom-a", "custom-legacy"), saved.providerTypes());
             assertTrue(Files.isRegularFile(pluginsDir.resolve("custom/jdbc-driver.jar")));
             assertTrue(Files.isRegularFile(pluginsDir.resolve("custom/ontoplato-market.json")));
+
+            // Duplicate new install -> MARKET_ALREADY_INSTALLED
+            var dupFail = assertThrows(PluginFailure.class, () -> service.marketSave(new SaveInput(
+                    "custom", "example:data-adapter:custom", "1.0.0", v1Checksum, v1Manifest,
+                    List.of("custom-a", "custom-legacy"), false), v1Files));
+            assertEquals("MARKET_ALREADY_INSTALLED", dupFail.code);
 
             // 3. Another adapter claiming "custom-a" must be rejected as external type conflict
             byte[] otherJar = compileAdapterJar(tempDir, "com.example.other", "OtherCustom",
@@ -181,87 +196,87 @@ class DataAdapterMarketServiceTest {
             Map<String, byte[]> otherFiles = Map.of("other.jar", otherJar);
             var extConflict = service.preflight(new PreflightInput(
                     "other-custom", "example:data-adapter:other-custom", "1.0.0",
-                    MarketPluginDirectory.computePayloadChecksum(otherFiles), List.of("custom-a"), null), otherFiles);
+                    MarketPluginDirectory.computePayloadChecksum(otherFiles), List.of("custom-a"), false), otherFiles);
             assertEquals("DATA_ADAPTER_TYPE_CONFLICT", extConflict.issues().getFirst().code());
 
-            // 4. Active datasources use custom-a (single) and custom-legacy (multi)
-            activeUsages.add(new AdapterTypeUsage("domain-sales", "single", null, null, "custom-a"));
-            activeUsages.add(new AdapterTypeUsage("domain-finance", "multi", "erp-legacy", "Legacy ERP", "custom-legacy"));
+            // 4. Active datasources use custom-a (with domain display name) and custom-legacy (multi without display name)
+            activeUsages.add(new AdapterTypeUsage("domain-sales", "Sales Domain", "single", null, null, "custom-a"));
+            activeUsages.add(new AdapterTypeUsage("domain-finance", null, "multi", "erp-legacy", "Legacy ERP", "custom-legacy"));
 
-            // Upgrade to v2.0.0 that drops "custom-legacy" MUST be blocked and name the exact multi-source datasource!
+            // Upgrade to v2.0.0 dropping "custom-legacy" MUST be blocked
             byte[] v2Jar = compileAdapterJar(tempDir, "com.example.custom2", "CustomV2",
                     List.of(new TypeDef("custom-a", "Custom A v2")), String.valueOf(DataAdapterPluginApi.VERSION), "2.0.0");
             Map<String, byte[]> v2Files = Map.of("custom-adapter.jar", v2Jar);
             String v2Checksum = MarketPluginDirectory.computePayloadChecksum(v2Files);
             var upgradeBlocked = service.preflight(new PreflightInput(
-                    "custom", "example:data-adapter:custom", "2.0.0", v2Checksum, List.of("custom-a"), instanceId), v2Files);
+                    "custom", "example:data-adapter:custom", "2.0.0", v2Checksum, List.of("custom-a"), true), v2Files);
             assertEquals(1, upgradeBlocked.issues().size());
             assertEquals("DATA_ADAPTER_IN_USE", upgradeBlocked.issues().getFirst().code());
             assertTrue(upgradeBlocked.issues().getFirst().message().contains("domain-finance"));
             assertTrue(upgradeBlocked.issues().getFirst().message().contains("erp-legacy"));
             assertTrue(upgradeBlocked.issues().getFirst().message().contains("custom-legacy"));
 
-            // Uninstall MUST be blocked and enumerate BOTH affected datasources (single + multi)
-            var uninstallBlocked = service.preflightUninstall(instanceId);
+            // Uninstall MUST be blocked and enumerate BOTH affected datasources
+            var uninstallBlocked = service.preflightUninstall("custom", "example:data-adapter:custom");
             assertEquals(2, uninstallBlocked.issues().size());
-            assertTrue(uninstallBlocked.issues().stream().anyMatch(i -> i.message().contains("domain-sales") && i.message().contains("custom-a")));
-            assertTrue(uninstallBlocked.issues().stream().anyMatch(i -> i.message().contains("domain-finance") && i.message().contains("erp-legacy")));
-            assertThrows(DataAdapterMarketService.Failure.class, () -> service.marketDelete(instanceId));
+            assertTrue(uninstallBlocked.issues().stream().anyMatch(i ->
+                    i.message().contains("Sales Domain")
+                            && i.message().contains("custom-a")
+                            && "Sales Domain".equals(i.params().get("domainName"))
+                            && "domain-sales".equals(i.params().get("domainId"))));
+            assertTrue(uninstallBlocked.issues().stream().anyMatch(i ->
+                    i.message().contains("domain-finance")
+                            && i.message().contains("erp-legacy")
+                            && !i.params().containsKey("domainName")));
+            // Pre-mark one unrelated type to verify failed delete only rolls back newly-marked types
+            registry.markTypesPendingRemoval(List.of("pre-marked-type"));
+            assertThrows(PluginFailure.class, () -> service.marketDelete("custom", "example:data-adapter:custom"));
+            assertFalse(registry.isPendingRemoval("custom-a"));
+            assertFalse(registry.isPendingRemoval("custom-legacy"));
+            assertTrue(registry.isPendingRemoval("pre-marked-type"));
 
-            // Clear usages -> upgrade & uninstall now succeed
+            // Uninstall with mismatched expectedMarketId is rejected with 409 MARKET_SLOT_CONFLICT
+            var mismatchDel = assertThrows(PluginFailure.class,
+                    () -> service.marketDelete("custom", "other:data-adapter:custom"));
+            assertEquals("MARKET_SLOT_CONFLICT", mismatchDel.code);
+            assertEquals("mismatch", mismatchDel.issues.getFirst().params().get("reason"));
+
+            // Clear usages -> upgrade runs final usage scan ONCE (after pending-removal mark) and succeeds
             activeUsages.clear();
-            var v2Artifact = new PackageFacts(instanceId, "example:data-adapter:custom", "Custom Adapter",
-                    "2.0.0", "^5.0.0", v2Checksum, "public", "file", Map.of());
+            int[] upgradeScanCount = {0};
+            boolean[] markedDuringUpgradeScan = {false};
+            when(businessConfigDao.findAdapterTypeUsages(anySet())).thenAnswer(inv -> {
+                upgradeScanCount[0]++;
+                markedDuringUpgradeScan[0] = registry.isPendingRemoval("custom-legacy");
+                Set<String> types = inv.getArgument(0);
+                return activeUsages.stream().filter(u -> types.contains(u.adapterType())).toList();
+            });
+            String v2Manifest = """
+                    {"id":"example:data-adapter:custom","version":"2.0.0","platformRange":"^5.0.0","sourceLevel":"public","title":"Custom Adapter","checksum":"%s","provides":["custom-a"]}
+                    """.formatted(v2Checksum);
             var upgraded = service.marketSave(new SaveInput(
-                    "custom", "{\"id\":\"example:data-adapter:custom\",\"version\":\"2.0.0\"}",
-                    List.of("custom-a"), true, v2Artifact), v2Files);
+                    "custom", "example:data-adapter:custom", "2.0.0", v2Checksum, v2Manifest,
+                    List.of("custom-a"), true), v2Files);
+            assertEquals(1, upgradeScanCount[0], "marketSave must only scan adapter usages once after setting pendingRemoval");
+            assertTrue(markedDuringUpgradeScan[0], "dropped type must be marked pending removal BEFORE final usage scan");
             assertEquals(List.of("custom-a"), upgraded.providerTypes());
+            assertTrue(registry.isPendingRemoval("custom-legacy"));
 
-            service.marketDelete(instanceId);
+            service.marketDelete("custom", "example:data-adapter:custom");
             assertFalse(Files.exists(pluginsDir.resolve("custom")));
-            assertTrue(store.list(null).isEmpty());
-        }
-    }
 
-    @Test
-    void listsAndAdoptsPreexistingDataAdapterDirectoryInPlace() throws Exception {
-        Path pluginsDir = tempDir.resolve("adapters");
-        Path db2Dir = pluginsDir.resolve("db2");
-        Files.createDirectories(db2Dir);
-        byte[] db2Jar = compileAdapterJar(tempDir, "com.example.db2", "Db2Provider",
-                List.of(new TypeDef("db2", "IBM DB2")), String.valueOf(DataAdapterPluginApi.VERSION), "1.1.0");
-        Files.write(db2Dir.resolve("db2-adapter.jar"), db2Jar);
-        String checksum = MarketPluginDirectory.computePayloadChecksum(db2Dir);
-
-        var store = inMemoryStore();
-        BusinessConfigDao businessConfigDao = mock(BusinessConfigDao.class);
-        try (var registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir, new JdbcProps())) {
-            var service = new DataAdapterMarketService(registry, businessConfigDao, store);
-
-            var adoptable = service.listAdoptable();
-            assertEquals(1, adoptable.size());
-            assertEquals("db2", adoptable.getFirst().assetId());
-            assertEquals(checksum, adoptable.getFirst().digest());
-            assertEquals(List.of("db2"), adoptable.getFirst().members());
-            assertTrue(adoptable.getFirst().spiCompatible());
-
-            // Provides mismatch rejected
-            var mismatch = service.preflightAdopt(new AdoptPreflightInput(
-                    "db2", "example:data-adapter:db2", "1.1.0", checksum, List.of("oracle")));
-            assertEquals("MARKET_ADOPT_MISMATCH", mismatch.issues().getFirst().code());
-
-            // Matching adoption registers deployment installation without touching directory
-            UUID instanceId = UUID.randomUUID();
-            var artifact = new PackageFacts(instanceId, "example:data-adapter:db2", "DB2 Adapter",
-                    "1.1.0", "^5.0.0", checksum, "public", "file", Map.of());
-            Installation adopted = service.marketAdopt(new AdoptInput("db2", checksum, List.of("db2"), artifact));
-            assertNull(adopted.domainId());
-            assertEquals(2, adopted.facts().products().size());
-            assertEquals("DATA_ADAPTER", adopted.facts().products().get(0).kind());
-            assertEquals("DATA_ADAPTER_TYPE", adopted.facts().products().get(1).kind());
-            assertEquals("db2", adopted.facts().products().get(1).id());
-            assertFalse(Files.exists(db2Dir.resolve("ontoplato-market.json")));
-            assertTrue(service.listAdoptable().isEmpty());
+            // 5. Refuse overwriting or deleting a manual unmanaged directory without ontoplato-market.json
+            Path manualDir = pluginsDir.resolve("manual-db");
+            Files.createDirectories(manualDir);
+            Files.write(manualDir.resolve("manual.jar"), v2Jar);
+            var overwriteBlocked = service.preflight(new PreflightInput(
+                    "manual-db", "example:data-adapter:manual-db", "1.0.0", v2Checksum, List.of("custom-a"), false), v2Files);
+            assertEquals("MARKET_SLOT_CONFLICT", overwriteBlocked.issues().getFirst().code());
+            assertEquals("unmanaged", overwriteBlocked.issues().getFirst().params().get("reason"));
+            var delUnmanaged = assertThrows(PluginFailure.class, () -> service.marketDelete("manual-db", null));
+            assertEquals("MARKET_SLOT_CONFLICT", delUnmanaged.code);
+            assertEquals("unmanaged", delUnmanaged.issues.getFirst().params().get("reason"));
+            assertTrue(Files.isDirectory(manualDir));
         }
     }
 
@@ -271,12 +286,12 @@ class DataAdapterMarketServiceTest {
         doAnswer(inv -> {
             RowCallbackHandler handler = inv.getArgument(1);
             ResultSet rs = mock(ResultSet.class);
-            // Row 1: single-source domain using "dm"
             when(rs.getString("id")).thenReturn("domain-a");
+            when(rs.getString("domain_name")).thenReturn("Alpha Domain");
             when(rs.getString("content")).thenReturn("{\"dataAdapter\":\"dm\"}");
             handler.processRow(rs);
-            // Row 2: multi-source domain using "dm" and "postgresql"
             when(rs.getString("id")).thenReturn("domain-b");
+            when(rs.getString("domain_name")).thenReturn(null);
             when(rs.getString("content")).thenReturn("""
                     {
                       "dataAdapter": "multi",
@@ -289,8 +304,8 @@ class DataAdapterMarketServiceTest {
                     }
                     """);
             handler.processRow(rs);
-            // Row 3: switched away to postgresql (saved dm connection in dataAdapterConnections must NOT block)
             when(rs.getString("id")).thenReturn("domain-c");
+            when(rs.getString("domain_name")).thenReturn("Gamma Domain");
             when(rs.getString("content")).thenReturn("""
                     {"dataAdapter":"postgresql","dataAdapterConnections":{"dm":{"url":"jdbc:dm://x"}}}
                     """);
@@ -302,20 +317,18 @@ class DataAdapterMarketServiceTest {
         ReflectionTestUtils.setField(dao, "jdbcTemplate", jdbc);
         List<AdapterTypeUsage> usages = dao.findAdapterTypeUsages(Set.of("dm"));
         assertEquals(2, usages.size());
-        assertEquals(new AdapterTypeUsage("domain-a", "single", null, null, "dm"), usages.get(0));
-        assertEquals(new AdapterTypeUsage("domain-b", "multi", "dm-erp", "ERP Dameng", "dm"), usages.get(1));
+        assertEquals(new AdapterTypeUsage("domain-a", "Alpha Domain", "single", null, null, "dm"), usages.get(0));
+        assertEquals(new AdapterTypeUsage("domain-b", null, "multi", "dm-erp", "ERP Dameng", "dm"), usages.get(1));
     }
 
     @Test
-    void neverExecutesPluginBytecodeDuringPreflightAdoptOrUninstallAndValidatesStaticDeclarations() throws Exception {
+    void neverExecutesPluginCodeDuringPreflightAndEnforcesStartupParityAndPendingRemovalGuard() throws Exception {
         String sentinel = "ontomato.test.adapterSideEffectExecuted";
         System.clearProperty(sentinel);
         Path pluginsDir = tempDir.resolve("adapters");
-        var store = inMemoryStore();
         BusinessConfigDao businessConfigDao = mock(BusinessConfigDao.class);
         when(businessConfigDao.findAdapterTypeUsages(anySet())).thenReturn(List.of());
 
-        // Compile a DataAdapterProvider whose static initializer AND constructor set a sentinel and throw!
         byte[] trapJar = compileCustomProviderJar(tempDir, "com.example.trap", "TrapProvider", """
                 package com.example.trap;
                 import io.ontomato.dataengine.config.DataRagConfig;
@@ -334,147 +347,73 @@ class DataAdapterMarketServiceTest {
                 }
                 """.formatted(sentinel, sentinel), String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0", "trapdb");
 
-        // Compile a non-SPI class to verify bytecode interface check rejects it without executing it
-        byte[] nonSpiJar = compileCustomProviderJar(tempDir, "com.example.badspi", "NotAnAdapter", """
-                package com.example.badspi;
-                public class NotAnAdapter {
-                    static { System.setProperty("%s", "NON_SPI_RAN"); }
-                    public NotAnAdapter() {}
-                }
-                """.formatted(sentinel), String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0", null);
-
-        try (var registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir, new JdbcProps())) {
-            var service = new DataAdapterMarketService(registry, businessConfigDao, store);
-
-            // 1. Preflight trap JAR: passes structural check WITHOUT executing static initializer or constructor!
-            Map<String, byte[]> trapFiles = Map.of("trap.jar", trapJar);
-            String trapChecksum = MarketPluginDirectory.computePayloadChecksum(trapFiles);
-            var preflight = service.preflight(new PreflightInput(
-                    "trapdb", "example:data-adapter:trapdb", "1.0.0", trapChecksum, List.of("trapdb"), null), trapFiles);
-            assertTrue(preflight.issues().isEmpty(), preflight.issues().toString());
-            assertNull(System.getProperty(sentinel), "Preflight must NEVER initialize or instantiate plugin classes");
-
-            // 2. Empty provides or mismatched provides vs OntoPlato-Adapter-Types must be rejected statically
-            var emptyProvides = service.preflight(new PreflightInput(
-                    "trapdb", "example:data-adapter:trapdb", "1.0.0", trapChecksum, List.of(), null), trapFiles);
-            assertEquals("MARKET_PACKAGE_INVALID", emptyProvides.issues().getFirst().code());
-
-            var mismatchedProvides = service.preflight(new PreflightInput(
-                    "trapdb", "example:data-adapter:trapdb", "1.0.0", trapChecksum, List.of("otherdb"), null), trapFiles);
-            assertEquals("MARKET_PACKAGE_INVALID", mismatchedProvides.issues().getFirst().code());
-
-            // 3. Non-SPI class rejected by ASM bytecode check without execution
-            Map<String, byte[]> nonSpiFiles = Map.of("bad.jar", nonSpiJar);
-            var nonSpiResult = service.preflight(new PreflightInput(
-                    "badspi", "example:data-adapter:badspi", "1.0.0",
-                    MarketPluginDirectory.computePayloadChecksum(nonSpiFiles), List.of("badspi"), null), nonSpiFiles);
-            assertEquals("DATA_ADAPTER_INVALID", nonSpiResult.issues().getFirst().code());
-            assertTrue(nonSpiResult.issues().getFirst().message().contains("does not implement"));
-            assertNull(System.getProperty(sentinel));
-
-            // 4. Adoption list + preflightAdopt + preflightUninstall on on-disk trap dir must NEVER execute plugin code
-            Path trapDir = pluginsDir.resolve("trapdb");
-            Files.createDirectories(trapDir);
-            Files.write(trapDir.resolve("trap.jar"), trapJar);
-            var adoptable = service.listAdoptable();
-            assertEquals(1, adoptable.size());
-            assertEquals(List.of("trapdb"), adoptable.getFirst().members());
-            assertTrue(adoptable.getFirst().spiCompatible());
-            var adoptPre = service.preflightAdopt(new AdoptPreflightInput(
-                    "trapdb", "example:data-adapter:trapdb", "1.0.0", trapChecksum, List.of("trapdb")));
-            assertTrue(adoptPre.issues().isEmpty(), adoptPre.issues().toString());
-            UUID adoptId = UUID.randomUUID();
-            service.marketAdopt(new AdoptInput("trapdb", trapChecksum, List.of("trapdb"),
-                    new PackageFacts(adoptId, "example:data-adapter:trapdb", "Trap DB", "1.0.0",
-                            "^5.0.0", trapChecksum, "public", "file", Map.of())));
-            var uninstallPre = service.preflightUninstall(adoptId);
-            assertTrue(uninstallPre.issues().isEmpty(), uninstallPre.issues().toString());
-            assertNull(System.getProperty(sentinel), "Adopt & uninstall preflight must NEVER execute plugin code");
-        }
-
-        // 5. Startup loader enforces parity: a lying ontoplato-market.json provides is rejected at startup!
-        Path lyingRoot = tempDir.resolve("lying-adapters");
-        Path lyingDir = lyingRoot.resolve("lying");
-        Files.createDirectories(lyingDir);
-        Files.write(lyingDir.resolve("lying.jar"), compileAdapterJar(tempDir, "com.example.lying", "LyingProvider",
-                List.of(new TypeDef("real-db", "Real DB")), String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0"));
-        Files.writeString(lyingDir.resolve("ontoplato-market.json"), """
-                {"id":"example:data-adapter:lying","version":"1.0.0","provides":["fake-db"]}
-                """);
-        try (var loadResult = DataAdapterPluginLoader.load(lyingRoot, Set.of(), DataAdapterRegistry.class.getClassLoader())) {
-            assertTrue(loadResult.providers().isEmpty());
-            assertEquals(1, loadResult.skipped().size());
-            assertTrue(loadResult.skipped().getFirst().reason().contains("do not match runtime DataAdapterProvider types"));
-        }
-    }
-
-    @Test
-    void blocksPendingRemovedTypesBeforeRestartDetectsDiskConflictsAndPreventsDuplicateOrTamperedOps() throws Exception {
-        Path pluginsDir = tempDir.resolve("adapters");
+        // Pre-install "dm" with ontoplato-market.json so startup loads it cleanly
         Path dmDir = pluginsDir.resolve("dm");
         Files.createDirectories(dmDir);
         byte[] dmJar = compileAdapterJar(tempDir, "com.example.dm", "DmLiveProvider",
                 List.of(new TypeDef("dm", "Dameng")), String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0");
         Files.write(dmDir.resolve("dm-adapter.jar"), dmJar);
         String dmChecksum = MarketPluginDirectory.computePayloadChecksum(dmDir);
-
-        var store = inMemoryStore();
-        BusinessConfigDao businessConfigDao = mock(BusinessConfigDao.class);
-        when(businessConfigDao.findAdapterTypeUsages(anySet())).thenReturn(List.of());
+        Files.writeString(dmDir.resolve("ontoplato-market.json"), """
+                {"id":"example:data-adapter:dm","version":"1.0.0","platformRange":"^5.0.0","sourceLevel":"public","checksum":"%s","provides":["dm"]}
+                """.formatted(dmChecksum));
 
         try (var registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir, new JdbcProps())) {
-            var service = new DataAdapterMarketService(registry, businessConfigDao, store);
+            var service = new DataAdapterMarketService(registry, businessConfigDao);
 
-            // Adopt loaded "dm"
-            UUID dmId = UUID.randomUUID();
-            service.marketAdopt(new AdoptInput("dm", dmChecksum, List.of("dm"),
-                    new PackageFacts(dmId, "example:data-adapter:dm", "Dameng", "1.0.0",
-                            "^5.0.0", dmChecksum, "public", "file", Map.of())));
+            // 1. Preflight trap JAR passes WITHOUT executing static initializer or constructor
+            Map<String, byte[]> trapFiles = Map.of("trap.jar", trapJar);
+            String trapChecksum = MarketPluginDirectory.computePayloadChecksum(trapFiles);
+            var preflight = service.preflight(new PreflightInput(
+                    "trapdb", "example:data-adapter:trapdb", "1.0.0", trapChecksum, List.of("trapdb"), false), trapFiles);
+            assertTrue(preflight.issues().isEmpty(), preflight.issues().toString());
+            assertNull(System.getProperty(sentinel), "Preflight must NEVER initialize or instantiate plugin classes");
 
-            // P1-4: Duplicate new install for the same marketId/dir must be rejected
-            UUID dupId = UUID.randomUUID();
-            var dupFiles = Map.of("dm-adapter.jar", dmJar);
-            var dupFail = assertThrows(DataAdapterMarketService.Failure.class, () -> service.marketSave(new SaveInput(
-                    "dm", "{\"id\":\"example:data-adapter:dm\",\"version\":\"1.0.0\",\"provides\":[\"dm\"]}",
-                    List.of("dm"), false,
-                    new PackageFacts(dupId, "example:data-adapter:dm", "Dameng", "1.0.0",
-                            "^5.0.0", dmChecksum, "public", "file", Map.of())), dupFiles));
-            assertEquals("MARKET_ALREADY_INSTALLED", dupFail.code);
+            // 2. Empty provides or mismatched provides vs OntoPlato-Adapter-Types rejected statically
+            var emptyProvides = service.preflight(new PreflightInput(
+                    "trapdb", "example:data-adapter:trapdb", "1.0.0", trapChecksum, List.of(), false), trapFiles);
+            assertEquals("MARKET_PACKAGE_INVALID", emptyProvides.issues().getFirst().code());
 
-            // P1-6: Unmanaged on-disk directory (not loaded at startup, not in DB) conflicts with BOTH preflight & adopt!
+            var mismatchedProvides = service.preflight(new PreflightInput(
+                    "trapdb", "example:data-adapter:trapdb", "1.0.0", trapChecksum, List.of("otherdb"), false), trapFiles);
+            assertEquals("MARKET_PACKAGE_INVALID", mismatchedProvides.issues().getFirst().code());
+
+            // 3. Unmanaged on-disk directory declaring OntoPlato-Adapter-Types conflicts with preflight
             Path manualDir = pluginsDir.resolve("manual-oracle");
             Files.createDirectories(manualDir);
-            byte[] oracleJar = compileAdapterJar(tempDir, "com.example.ora2", "OracleManual",
-                    List.of(new TypeDef("oracle", "Oracle")), String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0");
+            byte[] oracleJar = compileCustomProviderJar(tempDir, "com.example.ora2", "OracleManual", """
+                    package com.example.ora2;
+                    import io.ontomato.dataengine.config.DataRagConfig;
+                    import io.ontomato.dataengine.dataAdapter.*;
+                    import java.util.List;
+                    import java.util.Map;
+                    public class OracleManual implements DataAdapterProvider {
+                        @Override public String type() { return "oracle"; }
+                        @Override public String label() { return "Oracle"; }
+                        @Override public boolean requiresJoinFields() { return true; }
+                        @Override public List<String> connectionFields() { return List.of("url"); }
+                        @Override public Map<String, String> connectionExamples() { return Map.of("url", "jdbc:ora://h/d"); }
+                        @Override public DataAdapter create(DataAdapterConnection c, DataRagConfig r, Map<String, Object> rule) { return null; }
+                    }
+                    """, String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0", "oracle");
             Files.write(manualDir.resolve("oracle.jar"), oracleJar);
 
-            byte[] shadowOracleJar = compileAdapterJar(tempDir, "com.example.ora3", "OracleShadow",
-                    List.of(new TypeDef("oracle", "Oracle 2")), String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0");
-            Map<String, byte[]> shadowFiles = Map.of("oracle-shadow.jar", shadowOracleJar);
-            String shadowChecksum = MarketPluginDirectory.computePayloadChecksum(shadowFiles);
+            Map<String, byte[]> shadowFiles = Map.of("oracle-shadow.jar", oracleJar);
             var diskConflict = service.preflight(new PreflightInput(
                     "oracle-shadow", "example:data-adapter:oracle-shadow", "1.0.0",
-                    shadowChecksum, List.of("oracle"), null), shadowFiles);
+                    MarketPluginDirectory.computePayloadChecksum(shadowFiles), List.of("oracle"), false), shadowFiles);
             assertEquals("DATA_ADAPTER_TYPE_CONFLICT", diskConflict.issues().getFirst().code());
             assertTrue(diskConflict.issues().getFirst().message().contains("manual-oracle"));
 
-            Path shadowDir = pluginsDir.resolve("oracle-shadow");
-            Files.createDirectories(shadowDir);
-            Files.write(shadowDir.resolve("oracle-shadow.jar"), shadowOracleJar);
-            var adoptConflict = service.preflightAdopt(new AdoptPreflightInput(
-                    "oracle-shadow", "example:data-adapter:oracle-shadow", "1.0.0", shadowChecksum, List.of("oracle")));
-            assertEquals("DATA_ADAPTER_TYPE_CONFLICT", adoptConflict.issues().getFirst().code());
-
-            // P1-4: Tampering with live directory blocks blind uninstall
-            Files.writeString(dmDir.resolve("manual-note.txt"), "tampered");
-            var tampered = assertThrows(DataAdapterMarketService.Failure.class, () -> service.marketDelete(dmId));
-            assertEquals("MARKET_DIRECTORY_MODIFIED", tampered.code);
-            assertTrue(Files.exists(dmDir.resolve("manual-note.txt")));
-            Files.delete(dmDir.resolve("manual-note.txt"));
-
-            // P1-6: After uninstall succeeds, "dm" is immediately blocked in BOTH single-source and multi-source writers before restart!
+            // 4. Pending-removal mark is applied BEFORE the final usage scan and blocks config after delete
             assertTrue(registry.isAvailableForConfiguration("dm"));
-            service.marketDelete(dmId);
+            boolean[] markedDuringUsageScan = {false};
+            when(businessConfigDao.findAdapterTypeUsages(anySet())).thenAnswer(inv -> {
+                markedDuringUsageScan[0] = registry.isPendingRemoval("dm");
+                return List.of();
+            });
+            service.marketDelete("dm", "example:data-adapter:dm");
+            assertTrue(markedDuringUsageScan[0], "adapter types must be marked pending removal BEFORE final usage scan");
             assertTrue(registry.isPendingRemoval("dm"));
             assertFalse(registry.isAvailableForConfiguration("dm"));
             assertThrows(IllegalArgumentException.class, () -> registry.requireConfigurableProvider("dm"));
@@ -490,7 +429,7 @@ class DataAdapterMarketServiceTest {
             assertTrue(multiProblems.stream().anyMatch(p -> p.detail().contains("scheduled for removal")),
                     multiProblems.toString());
 
-            // P1-2: Symlinked JAR inside an adapter directory is rejected at startup and checksum time
+            // 5. Symlinked JAR inside an adapter directory is rejected at startup and checksum time
             Path outsideJar = tempDir.resolve("outside-adapter.jar");
             Files.write(outsideJar, oracleJar);
             Path symDir = pluginsDir.resolve("sym-adapter");
@@ -501,6 +440,21 @@ class DataAdapterMarketServiceTest {
                 assertTrue(loadWithSymlink.skipped().stream()
                         .anyMatch(s -> "sym-adapter".equals(s.pluginDir()) && s.reason().contains("Symbolic link")));
             }
+        }
+
+        // 6. Startup loader enforces parity with ontoplato-market.json provides
+        Path lyingRoot = tempDir.resolve("lying-adapters");
+        Path lyingDir = lyingRoot.resolve("lying");
+        Files.createDirectories(lyingDir);
+        Files.write(lyingDir.resolve("lying.jar"), compileAdapterJar(tempDir, "com.example.lying", "LyingProvider",
+                List.of(new TypeDef("real-db", "Real DB")), String.valueOf(DataAdapterPluginApi.VERSION), "1.0.0"));
+        Files.writeString(lyingDir.resolve("ontoplato-market.json"), """
+                {"id":"example:data-adapter:lying","version":"1.0.0","provides":["fake-db"]}
+                """);
+        try (var loadResult = DataAdapterPluginLoader.load(lyingRoot, Set.of(), DataAdapterRegistry.class.getClassLoader())) {
+            assertTrue(loadResult.providers().isEmpty());
+            assertEquals(1, loadResult.skipped().size());
+            assertTrue(loadResult.skipped().getFirst().reason().contains("do not match runtime DataAdapterProvider types"));
         }
     }
 
@@ -634,44 +588,5 @@ class DataAdapterMarketServiceTest {
             jar.closeEntry();
         }
         return out.toByteArray();
-    }
-
-    private static MarketInstallationStore inMemoryStore() {
-        Map<UUID, Installation> db = new ConcurrentHashMap<>();
-        MarketInstallationStore store = mock(MarketInstallationStore.class);
-        when(store.create(any())).thenAnswer(inv -> {
-            Installation inst = inv.getArgument(0);
-            db.put(inst.instanceId(), inst);
-            return inst;
-        });
-        when(store.update(any())).thenAnswer(inv -> {
-            Installation inst = inv.getArgument(0);
-            db.put(inst.instanceId(), inst);
-            return inst;
-        });
-        when(store.get(any(), any())).thenAnswer(inv -> {
-            UUID id = inv.getArgument(1);
-            Installation inst = db.get(id);
-            if (inst == null) throw new IllegalStateException("Not found: " + id);
-            return inst;
-        });
-        when(store.list(any())).thenAnswer(inv -> List.copyOf(db.values()));
-        when(store.findByProduct(any(), any(), any())).thenAnswer(inv -> {
-            String kind = inv.getArgument(1);
-            String prodId = inv.getArgument(2);
-            return db.values().stream()
-                    .filter(i -> i.facts().products().stream().anyMatch(
-                            p -> kind.equals(p.kind()) && prodId.equals(p.id()) && "installed".equals(p.ownership())))
-                    .toList();
-        });
-        when(store.findByMarketId(any(), any())).thenAnswer(inv -> {
-            String marketId = inv.getArgument(1);
-            return db.values().stream().filter(i -> marketId.equals(i.facts().id())).toList();
-        });
-        doAnswer(inv -> {
-            db.remove(inv.getArgument(1));
-            return null;
-        }).when(store).delete(any(), any());
-        return store;
     }
 }

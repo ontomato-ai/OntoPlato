@@ -9,6 +9,7 @@ import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.metricView.MetricViewBinding;
 import io.ontomato.dataengine.bean.metricView.MetricViewContent;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 
@@ -63,6 +64,8 @@ public interface MetricViewService {
     }
 
     MetricView requireExecutable(String id, User user);
+
+    MetricView requireExecutable(String id, User user, CredentialLimit limit);
 	
 	public void delete(String id, String domainId, String lang) throws Exception;
 

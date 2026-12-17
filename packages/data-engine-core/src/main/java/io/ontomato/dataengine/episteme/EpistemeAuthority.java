@@ -43,7 +43,8 @@ public class EpistemeAuthority {
     }
 
     public QueryAccessService.Access access(User user) {
-        return new QueryAccessService.Access(user, permissions.getDataPermission(user.getId(), user.getDomainId()), null, null, null);
+        return new QueryAccessService.Access(user, permissions.getDataPermission(user.getId(), user.getDomainId()), null, null, null)
+            .withOriginSessionToken(io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId()));
     }
 
     public void requireMember(User user, String memberId) {

@@ -1,3 +1,6 @@
+import { APPLICATION_SHARE_API } from "@ontomato/contracts/application-share-links";
+import { createApplicationShareRouter } from "../api/routes/application-share-links";
+import { shareResponseHeaders } from "../utils/share-response-headers";
 import { epistemeParserRouter } from "../api/routes/episteme-parser";
 import { APPLICATION_ASSETS_API_PATH } from "@ontomato/contracts/application-assets";
 import { applicationAssetsRouter } from "../api/routes/application-assets";
@@ -131,6 +134,10 @@ export function createWorkbenchApp(): Express {
     withServiceLogContext({ correlationId: correlation, runId: req.header("X-Ontomato-Run-Id"), sessionId: req.header("X-Ontomato-Session-Id") }, () =>
       runWithLogContext({ requestId: generateRequestId(), correlationId: correlation }, next));
   });
+  app.use(APPLICATION_SHARE_API, (_req, res, next) => {
+    res.set(shareResponseHeaders);
+    next();
+  });
   app.use(accessLogger);
   app.use(cors((req, callback) => callback(null, {
     exposedHeaders: [SERVER_NOW_HEADER, "X-Correlation-Id"],
@@ -138,7 +145,9 @@ export function createWorkbenchApp(): Express {
   })));
   app.all(assistantExecutionMountPath + assistantOwnerCallbackPath, express.raw({ type: () => true, limit: "50mb" }));
   app.use("/internal/episteme/parse", epistemeParserRouter);
-  app.use(express.json({ limit: "50mb" }));
+  const parseJsonBody = express.json({ limit: "50mb" });
+  app.use(APPLICATION_SHARE_API, createApplicationShareRouter(parseJsonBody));
+  app.use(parseJsonBody);
   app.use((_req: Request, res: Response, next: NextFunction) => {
     const originalJson = res.json.bind(res);
     res.json = ((body?: any) => {

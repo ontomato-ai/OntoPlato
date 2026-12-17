@@ -3,6 +3,7 @@ package io.ontomato.dataengine.service.authorization;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import io.ontomato.dataengine.bean.workflow.GrantScope;
+import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Match;
@@ -59,19 +60,30 @@ public final class AuthorizationService {
     /** The resolved identity remains the placement principal. Application catalogue reads use the original Java user ID. */
     public record SubjectContext(VerifiedIdentity identity, RoleResolution roles, Map<String, List<PolicyRef>> policyRefsByRole,
                                  Set<String> objectPolicyIds, Set<String> managementPolicyIds,
-                                 UserDataPermission liveDataPermission, String javaUserId) {
+                                 UserDataPermission liveDataPermission, String javaUserId,
+                                 AdapterQueryContext liveQueryContext) {
         public SubjectContext(VerifiedIdentity identity, RoleResolution roles, Map<String, List<PolicyRef>> policyRefsByRole,
                               Set<String> objectPolicyIds, Set<String> managementPolicyIds) {
-            this(identity, roles, policyRefsByRole, objectPolicyIds, managementPolicyIds, null, identity.userId());
+            this(identity, roles, policyRefsByRole, objectPolicyIds, managementPolicyIds, null, identity.userId(), null);
+        }
+
+        public SubjectContext(VerifiedIdentity identity, RoleResolution roles, Map<String, List<PolicyRef>> policyRefsByRole,
+                              Set<String> objectPolicyIds, Set<String> managementPolicyIds,
+                              UserDataPermission liveDataPermission, String javaUserId) {
+            this(identity, roles, policyRefsByRole, objectPolicyIds, managementPolicyIds, liveDataPermission, javaUserId, null);
         }
 
         public SubjectContext withLiveDataPermission(UserDataPermission permission) {
-            return new SubjectContext(identity, roles, policyRefsByRole, objectPolicyIds, managementPolicyIds, permission, javaUserId);
+            return new SubjectContext(identity, roles, policyRefsByRole, objectPolicyIds, managementPolicyIds, permission, javaUserId, liveQueryContext);
+        }
+
+        public SubjectContext withLiveQueryContext(AdapterQueryContext queryContext) {
+            return new SubjectContext(identity, roles, policyRefsByRole, objectPolicyIds, managementPolicyIds, liveDataPermission, javaUserId, queryContext);
         }
 
         public SubjectContext withJavaUserId(String userId) {
             return javaUserId.equals(userId) ? this
-                    : new SubjectContext(identity, roles, policyRefsByRole, objectPolicyIds, managementPolicyIds, liveDataPermission, userId);
+                    : new SubjectContext(identity, roles, policyRefsByRole, objectPolicyIds, managementPolicyIds, liveDataPermission, userId, liveQueryContext);
         }
 
         /**
@@ -81,7 +93,7 @@ public final class AuthorizationService {
         public SubjectContext asJavaUser() {
             return identity.userId().equals(javaUserId) ? this
                     : new SubjectContext(new VerifiedIdentity(identity.domainId(), javaUserId, identity.limit()), roles,
-                            policyRefsByRole, objectPolicyIds, managementPolicyIds, liveDataPermission, javaUserId);
+                            policyRefsByRole, objectPolicyIds, managementPolicyIds, liveDataPermission, javaUserId, liveQueryContext);
         }
     }
 

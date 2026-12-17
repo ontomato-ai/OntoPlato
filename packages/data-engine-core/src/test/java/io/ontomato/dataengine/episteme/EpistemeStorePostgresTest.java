@@ -34,6 +34,44 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class EpistemeStorePostgresTest extends PostgresTestDatabase {
+    @Test void migratesAttributeDocumentBindingsFromClassScopeToPerInstanceKeys() {
+        String domain = "episteme-binding-instance-" + UUID.randomUUID();
+        var ontology = mock(AdminService.class);
+        var configs = mock(BusinessConfigService.class);
+        var configuration = new BusinessConfig();
+        when(configs.get(domain)).thenReturn(configuration);
+        var rule = JSONObject.of("classDefs", new JSONArray(), "classList", new JSONArray(), "relationshipDefs", new JSONObject());
+        when(ontology.getPrettyJSONRule(domain)).thenReturn(rule);
+        doAnswer(call -> { configuration.setEpisteme(call.getArgument(0)); return null; })
+            .when(configs).setEpisteme(any(), eq(domain));
+        var schema = new EpistemeSchema(jdbc, ontology, configs);
+        String binding = EpistemeSchema.table(domain, "episteme_attribute_document_binding");
+        try {
+            schema.install(domain);
+            jdbc.execute("ALTER TABLE " + binding + " DROP CONSTRAINT episteme_attribute_document_binding_pkey, DROP COLUMN object_id");
+            jdbc.execute("ALTER TABLE " + binding + " ADD PRIMARY KEY (class_name,attribute_name)");
+            jdbc.update("INSERT INTO " + binding + " (class_name,attribute_name,document_id,space_id,created_by) VALUES (?,?,?,?,?)",
+                "Customer", "profile", "legacy-doc", "space", "user");
+
+            assertTrue(schema.inspectDrift(domain).needsInstall());
+            assertTrue(schema.inspectDrift(domain).newlyAddedColumnsByTable().containsKey("episteme_attribute_document_binding"));
+            schema.install(domain);
+            assertFalse(schema.inspectDrift(domain).needsInstall());
+            assertEquals("", jdbc.queryForObject("SELECT object_id FROM " + binding + " WHERE class_name='Customer'", String.class));
+
+            jdbc.update("INSERT INTO " + binding + " (class_name,object_id,attribute_name,document_id,space_id,created_by) VALUES (?,?,?,?,?,?)",
+                "Customer", "customer-a", "profile", "customer-a-doc", "space", "user");
+            jdbc.update("INSERT INTO " + binding + " (class_name,object_id,attribute_name,document_id,space_id,created_by) VALUES (?,?,?,?,?,?)",
+                "Customer", "customer-b", "profile", "customer-b-doc", "space", "user");
+            assertEquals("customer-a-doc", jdbc.queryForObject("SELECT document_id FROM " + binding
+                + " WHERE class_name='Customer' AND object_id='customer-a' AND attribute_name='profile'", String.class));
+            assertEquals("customer-b-doc", jdbc.queryForObject("SELECT document_id FROM " + binding
+                + " WHERE class_name='Customer' AND object_id='customer-b' AND attribute_name='profile'", String.class));
+        } finally {
+            jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(domain) + "\" CASCADE");
+        }
+    }
+
     @Test void replacesLegacyFileHashUniquenessWithoutDiscardingExistingVersions() {
         String domain = "episteme-chunking-" + UUID.randomUUID();
         var ontology = mock(AdminService.class);

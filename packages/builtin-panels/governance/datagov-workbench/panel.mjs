@@ -1,0 +1,137 @@
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { mountPanel, usePanelContext } from "@ontomato/sdk/panel";
+
+// The governance entry hosts the fused workbench and relays exactly four
+// messages to it. Everything else stays inside the frame: the platform session,
+// the domain, and the application admission never reach the embedded page.
+
+await mountPanel({
+  setup() {
+    const panel = usePanelContext();
+    const { t } = panel;
+    const frame = ref(null);
+    const phase = ref("loading");
+    const chatUrl = ref("");
+    let timer;
+    let token;
+    let origin;
+
+    function requestId(value) {
+      return typeof value === "string" && /^[0-9a-f-]{20,80}$/.test(value);
+    }
+
+    function reply(event, type, requestIdValue, status, payload) {
+      if (!frame.value || event.source !== frame.value.contentWindow) return;
+      event.source.postMessage({ type, token, requestId: requestIdValue, status, data: payload }, origin);
+    }
+
+    async function start() {
+      if (!frame.value) return;
+      clearTimeout(timer);
+      phase.value = "loading";
+      // Platform applications are not bound to a platform project: keep an explicit
+      // positive projectId when provided, otherwise open project 0 so the embedded SPA
+      // exchanges the platform token on boot and rewrites the address for the current domain.
+      const projectMatch = /\/project\/(\d+)(?:\/|\?|$)/.exec(location.href)
+        || /[?&]projectId=(\d+)/.exec(location.href);
+      const resolvedProject = projectMatch && /^[1-9]\d*$/.test(projectMatch[1]) ? projectMatch[1] : "";
+      const template = String(frame.value.dataset.workbenchUrl || "");
+      const url = new URL(template.replace("{projectId}", resolvedProject || "0"), location.origin);
+      if (resolvedProject) url.searchParams.set("projectId", resolvedProject);
+      origin = url.origin;
+      token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join("-");
+      url.searchParams.set("datagovPreviewReady", token);
+      frame.value.src = url.href;
+      timer = setTimeout(() => { phase.value = "timeout"; }, 20000);
+    }
+
+    function onFrameLoad() {
+      if (!frame.value || phase.value !== "loading") return;
+      try {
+        const win = frame.value.contentWindow;
+        const doc = frame.value.contentDocument;
+        const isWorkbenchDocument = Boolean(
+          (win && win.__DATAGOV_EMBED_CONTEXT__)
+          || (doc && doc.getElementById("app")),
+        );
+        if (!isWorkbenchDocument) {
+          clearTimeout(timer);
+          phase.value = "unavailable";
+        }
+      } catch {
+        clearTimeout(timer);
+        phase.value = "unavailable";
+      }
+    }
+
+    // The conversation must not replace the governance module: show the
+    // platform chat in place, same origin as this panel, over the workbench.
+    function openChat(query) {
+      chatUrl.value = `/agents/chat?${query}`;
+    }
+    function closeChat() { chatUrl.value = ""; }
+
+    async function answerSyncRead(event) {
+      const { operation, requestId: id, page, batchId } = event.data;
+      if (!requestId(id)) return;
+      const list = operation === "list" && Number.isInteger(page) && page >= 1 && page <= 100;
+      const detail = operation === "detail" && typeof batchId === "string" && /^[1-9]\d{0,18}$/.test(batchId);
+      if (!list && !detail) return;
+      try {
+        const member = await panel.instance.memberContext("syncRecords");
+        const state = await member.data.read("records", { request: list ? `/releases?page=${page}` : `/releases/${batchId}` });
+        const field = state && state.status === "ready" ? state.value?.fields?.data : null;
+        if (!field || field.kind !== "json" || !field.value || typeof field.value !== "object") {
+          return reply(event, "datagov:sync-result", id, 503);
+        }
+        reply(event, "datagov:sync-result", id, 200, field.value);
+      } catch (error) {
+        reply(event, "datagov:sync-result", id, (error && error.status) || 503);
+      }
+    }
+
+
+    function onMessage(event) {
+      if (!frame.value || event.source !== frame.value.contentWindow || event.origin !== origin) return;
+      const data = event.data;
+      if (!data || data.token !== token) return;
+      switch (data.type) {
+        case "datagov:workbench-ready":
+          clearTimeout(timer);
+          phase.value = "ready";
+          break;
+        case "datagov:chat-open": {
+          const prompt = typeof data.prompt === "string" ? data.prompt.slice(0, 4000).trim() : "";
+          if (!prompt) return;
+          openChat(new URLSearchParams({ prefill: prompt, agentKind: "knowledge-governance" }));
+          break;
+        }
+
+        case "datagov:sync-read":
+          void answerSyncRead(event);
+          break;
+        case "datagov:open-route": {
+          // Only allow specific platform settings routes owned by the platform shell.
+          const path = typeof data.path === "string" ? data.path : "";
+          if (path !== "/settings/model-config") return;
+          try {
+            window.top.location.hash = "#" + path;
+          } catch {
+            window.open(path, "_blank", "noopener");
+          }
+          break;
+        }
+      }
+    }
+
+    onMounted(() => {
+      window.addEventListener("message", onMessage);
+      start();
+    });
+    onBeforeUnmount(() => {
+      clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+    });
+    return { t, frame, phase, start, onFrameLoad, chatUrl, closeChat };
+  },
+});

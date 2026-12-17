@@ -14,6 +14,7 @@ import { isApplicationAssetSourcePath } from "@ontomato/contracts/application-as
 import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { decodeWorkspaceFileBytes } from "../application-assets/validate";
+import { compareCodePoint, createDeterministicZip } from "../market/manifest";
 import {
   APPLICATION_SOURCE_FILE,
   PANELS_SOURCE_DIR,
@@ -77,6 +78,19 @@ function packageRefusal(
   });
 }
 
+function normalizeDependencies<K extends string>(
+  dependencies: readonly { kind: K; id: string; source?: ComponentDependencySource; locations?: readonly string[] }[],
+): Array<{ kind: K; id: string; source?: ComponentDependencySource; locations?: string[] }> {
+  return dependencies
+    .map(({ kind, id, source, locations }) => ({
+      kind,
+      id,
+      ...(source !== undefined ? { source } : {}),
+      ...(locations !== undefined ? { locations: [...locations].sort(compareCodePoint) } : {}),
+    }))
+    .sort((a, b) => compareCodePoint(`${a.kind}:${a.id}`, `${b.kind}:${b.id}`));
+}
+
 export function packageDependencies(source: PackageSource): PackageDependency[] {
   const included = new Set([...source.panels.map(row => `PANEL:${row.id}`), ...source.projections.map(row => `PROJECTION:${row.id}`)]);
   const dependencies = new Map<string, { kind: PackageDependencyKind; id: string; source?: ComponentDependencySource; locations: Set<string> }>();
@@ -129,14 +143,13 @@ export function packageDependencies(source: PackageSource): PackageDependency[] 
   for (const id of source.application.delivery?.projections ?? []) add("PROJECTION", id);
   for (const id of source.application.delivery?.agents ?? []) add("AGENT", id);
   for (const skill of source.application.delivery?.skills ?? []) add("SKILL", typeof skill === "string" ? skill : JSON.stringify(skill));
-  return [...dependencies.values()]
+  return normalizeDependencies([...dependencies.values()]
     .map(({ kind, id, source: depSource, locations }): PackageDependency => ({
       kind,
       id,
       ...(depSource ? { source: depSource } : {}),
-      ...(locations.size > 0 ? { locations: [...locations].sort() } : {}),
-    }))
-    .sort((a, b) => `${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`));
+      ...(locations.size > 0 ? { locations: [...locations] } : {}),
+    })));
 }
 
 function sourceOf(files: WorkspaceFile[], locale?: string): PackageSource {
@@ -156,13 +169,15 @@ function sourceOf(files: WorkspaceFile[], locale?: string): PackageSource {
 }
 
 export function createApplicationPackage(name: string, files: WorkspaceFile[], sdk: PackageSdk, locale?: string): Buffer {
-  const selected = files.filter(file => managed(file.path));
+  const selected = files
+    .filter(file => managed(file.path))
+    .sort((left, right) => compareCodePoint(left.path, right.path));
   if (new Set(selected.map(file => file.path)).size !== selected.length) {
     packageRefusal(locale, "APPLICATION_PACKAGE_DUPLICATE_PATHS", "packageDuplicatePaths");
   }
   for (const file of selected) workspaceFileSchema.parse(file);
   const source = sourceOf(selected, locale);
-  const archive = new AdmZip();
+  const zipEntries: Array<readonly [string, Uint8Array]> = [];
   let size = 0;
   const entries = selected.map(file => {
     const bytes = decodeWorkspaceFileBytes(file);
@@ -173,15 +188,15 @@ export function createApplicationPackage(name: string, files: WorkspaceFile[], s
     if (size > WORKSPACE_TOTAL_BYTES) {
       packageRefusal(locale, "APPLICATION_PACKAGE_TOO_LARGE", "packageTooLarge");
     }
-    archive.addFile(file.path, bytes);
+    zipEntries.push([file.path, bytes]);
     return { path: file.path, size: bytes.length, sha256: digest(bytes) };
   });
   const manifestBytes = Buffer.from(JSON.stringify(packageManifest.parse({ format: "ontoplato-application", version: 1, name, sdk, files: entries, dependencies: packageDependencies(source) }), null, 2));
   if (size + manifestBytes.length > WORKSPACE_TOTAL_BYTES) {
     packageRefusal(locale, "APPLICATION_PACKAGE_TOO_LARGE", "packageTooLarge");
   }
-  archive.addFile(manifestPath, manifestBytes);
-  const result = archive.toBuffer();
+  zipEntries.push([manifestPath, manifestBytes]);
+  const result = createDeterministicZip(zipEntries);
   if (result.length > WORKSPACE_TOTAL_BYTES) {
     packageRefusal(locale, "APPLICATION_PACKAGE_TOO_LARGE", "packageTooLarge");
   }
@@ -274,7 +289,7 @@ export function inspectApplicationPayload(payload: ReadonlyMap<string, Uint8Arra
       "MARKET_INPUT_UNMAPPED");
   }
   const dependencies = packageDependencies(source);
-  if (JSON.stringify(manifest.dependencies) !== JSON.stringify(dependencies)) {
+  if (JSON.stringify(normalizeDependencies(manifest.dependencies)) !== JSON.stringify(dependencies)) {
     packageRefusal(locale, "APPLICATION_PACKAGE_DEPENDENCIES_MISMATCH", "packageDependenciesMismatch");
   }
   return { manifest, files, source, dependencies };

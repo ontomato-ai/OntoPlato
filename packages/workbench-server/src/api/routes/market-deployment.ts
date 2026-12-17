@@ -3,14 +3,12 @@ import multer from "multer";
 import semver from "semver";
 import { z } from "zod";
 import {
-  MARKET_DEPLOYMENT_ROUTES, marketAdoptableKindSchema, marketAdoptRequestSchema,
-  marketApplyRequestSchema, marketApplySourceRequestSchema, marketCatalogPlanRequestSchema,
+  MARKET_DEPLOYMENT_ROUTES, marketApplyRequestSchema, marketApplySourceRequestSchema, marketCatalogPlanRequestSchema,
   marketIdSchema, marketKindSchema, marketSourceLevelSchema, marketSourcePreflightRequestSchema,
   type MarketDeploymentSourcesResponse, type MarketKind,
 } from "@ontomato/contracts/market";
 import { PANEL_UPLOAD_MAX_FILES } from "@ontomato/contracts/panel-upload";
 import { readBuildInfo } from "../../content/build-info";
-import { adoptMarketAsset, listAdoptableAssets, preflightMarketAdopt } from "../../services/market/adopt";
 import {
   applyMarketFromSource, browseMarketCatalog, computeMarketCatalogPlan, downloadMarketBundle,
   listMarketUpgradeCandidates, preflightMarketSource, readMarketCatalogEntry, readMarketCatalogVersions,
@@ -42,14 +40,6 @@ function decodeUpload(req: Request, res: Response, next: NextFunction) {
   });
 }
 
-function optionalUpload(req: Request, res: Response, next: NextFunction) {
-  if (req.is("multipart/form-data")) {
-    decodeUpload(req, res, next);
-    return;
-  }
-  next();
-}
-
 function parseJsonRequestField<T>(req: Request, schema: z.ZodType<T>, missingMessage: string): T {
   const raw = req.is("multipart/form-data") ? req.body?.request : req.body;
   let value: unknown = raw;
@@ -73,16 +63,6 @@ function multipartApplyInput(req: Request) {
     "Supply a request and one or more market ZIP packages",
   );
   return { input, files: req.files.map(file => file.buffer) };
-}
-
-function adoptInput(req: Request) {
-  const input = parseJsonRequestField(
-    req,
-    marketAdoptRequestSchema,
-    "Supply a JSON request field for adoption",
-  );
-  const files = Array.isArray(req.files) ? req.files.map(file => file.buffer) : undefined;
-  return { input, files };
 }
 
 function requireInstance(req: Request) {
@@ -116,7 +96,7 @@ export function createDeploymentMarketRouter(deps: MarketSourceFetchDeps = {}) {
   router.use(requireDeploymentMaintenance);
 
   router.get(MARKET_DEPLOYMENT_ROUTES.sources, handle(async ({ credentials }, _req, res) => {
-    await marketReaderAccess(credentials);
+    const access = await marketReaderAccess(credentials, { includeDiskPlugins: false });
     const { publicConfigured, privateConfigured } = marketSourcesAvailability(deps.env);
     const platformVersion = readBuildInfo().version;
     const response: MarketDeploymentSourcesResponse = {
@@ -124,6 +104,7 @@ export function createDeploymentMarketRouter(deps: MarketSourceFetchDeps = {}) {
       privateConfigured,
       platformVersion,
       platformCoreVersion: semver.parse(platformVersion) ? marketPlatformCore(platformVersion) : null,
+      canChange: access.canChange,
     };
     res.set("Cache-Control", "no-store").json(response);
   }));
@@ -223,24 +204,6 @@ export function createDeploymentMarketRouter(deps: MarketSourceFetchDeps = {}) {
 
   router.delete(MARKET_DEPLOYMENT_ROUTES.uninstall, handle(async (caller, req, res) => {
     res.json(await uninstallFromMarket(caller, requireInstance(req)));
-  }));
-
-  router.get(MARKET_DEPLOYMENT_ROUTES.adoptable, handle(async (caller, req, res) => {
-    const kindParam = typeof req.query.kind === "string" ? req.query.kind : undefined;
-    const kind = kindParam ? marketAdoptableKindSchema.safeParse(kindParam) : undefined;
-    if (kind && !kind.success) throw new HttpError(400, "Invalid adoptable kind", "INVALID_REQUEST");
-    const assets = await listAdoptableAssets(caller, kind?.data);
-    res.set("Cache-Control", "no-store").json({ assets });
-  }));
-
-  router.post(MARKET_DEPLOYMENT_ROUTES.adoptPreflight, optionalUpload, handle(async (caller, req, res) => {
-    const { input, files } = adoptInput(req);
-    res.set("Cache-Control", "no-store").json(await preflightMarketAdopt(caller, input, files, deps));
-  }));
-
-  router.post(MARKET_DEPLOYMENT_ROUTES.adopt, optionalUpload, handle(async (caller, req, res) => {
-    const { input, files } = adoptInput(req);
-    res.json(await adoptMarketAsset(caller, input, files, deps));
   }));
 
   return router;

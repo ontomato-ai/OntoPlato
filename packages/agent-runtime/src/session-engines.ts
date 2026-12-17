@@ -43,6 +43,7 @@ export interface SessionEngineSandboxRequest {
   gatewayUrl: string;
   callback: { host: string; port: number };
   egress?: SessionEngineEgressBinding;
+  engineMount?: { readonly hostDir: string; readonly sandboxDir: string };
 }
 
 export type SessionEngineSandboxFactory = (request: SessionEngineSandboxRequest) => Promise<OpenSessionSandbox>;
@@ -164,10 +165,12 @@ export class SessionEngines {
       const credential = Buffer.from(token);
       const openNative = async (engineRef: string | null) => {
         request.signal.throwIfAborted();
+        const engineMount = this.registry.sandboxMount(request.plugin.id);
         sandbox = await this.sandboxFactory({
           scope, sessionId: id, sessionDirectory: sessionSandboxDirectory(this.root, scope, id), workspaceId: workspaceId ?? null,
           skills: request.skills, limits: request.limits, gatewayUrl: lease.url, callback,
           egress: this.egressBinder?.(scope, id),
+          ...(engineMount ? { engineMount } : {}),
         });
         const processSpace = sandbox;
         if (engineRef === null) {

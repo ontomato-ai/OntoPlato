@@ -1,8 +1,0 @@
-{
-  "name": "ontomato-opencode-bridge",
-  "private": true,
-  "type": "module",
-  "exports": {
-    "./server": "./index.mjs"
-  }
-}

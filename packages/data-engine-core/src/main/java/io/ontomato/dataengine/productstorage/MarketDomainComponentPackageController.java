@@ -4,11 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageService.Failure;
-import io.ontomato.dataengine.productstorage.DomainComponentPackageService.MarketAdoptInput;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageService.MarketDeleteInput;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageService.MarketSaveMetadata;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageService.MarketSaveResult;
-import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
@@ -114,15 +112,6 @@ class MarketDomainComponentPackageController {
             throw DomainComponentPackageService.invalidRequest("A domainId is required.");
         }
         service.marketDelete(input, marketActor(request, input.domainId()));
-    }
-
-    @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
-    @PostMapping("/adopt")
-    public Installation adopt(HttpServletRequest request, @RequestBody MarketAdoptInput input) {
-        if (input == null || blank(input.domainId())) {
-            throw DomainComponentPackageService.invalidRequest("A domainId is required.");
-        }
-        return service.marketAdopt(input, marketActor(request, input.domainId()));
     }
 
     @ExceptionHandler(Failure.class)

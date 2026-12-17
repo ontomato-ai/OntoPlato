@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "Log di servizio",
+      "applicationShareLink": "Link di condivisione applicazione",
     },
   },
   "platform": {
@@ -1235,5 +1236,30 @@ export default {
       "add": "Aggiungi",
       "remove": "Rimuovi dall’area di lavoro personale"
     }
+  },
+  "share": {
+    "action": "Condividi",
+    "myShares": "Le mie condivisioni",
+    "dialogTitle": "Condividi applicazione",
+    "identityLabel": "Visualizza come",
+    "identitySelf": "Me stesso",
+    "identitySelfWithName": "Me stesso ({name})",
+    "identityOther": "Un altro membro",
+    "memberPlaceholder": "Cerca membri del dominio",
+    "memberFallback": "il membro selezionato",
+    "noEligibleMembers": "Nessun membro idoneo",
+    "expirationLabel": "Scadenza",
+    "expiration7Days": "7 giorni",
+    "expiration30Days": "30 giorni",
+    "expirationCustom": "Data personalizzata",
+    "expirationPermanent": "Senza scadenza",
+    "customDatePlaceholder": "Seleziona data e ora di scadenza",
+    "expirationFutureRequired": "Seleziona una data e un’ora future",
+    "scopeNotice": "Chiunque disponga di questo link può visualizzare tutto ciò che {member} può vedere in questa applicazione, incluse le pagine non raggiungibili dalla pagina iniziale; contenuti e autorizzazioni si aggiornano in tempo reale.",
+    "create": "Crea link",
+    "shownOnce": "Questo link viene mostrato una sola volta. Non sarà più visibile dopo la chiusura di questa finestra.",
+    "done": "Fine",
+    "unavailable": "Questo link di condivisione non è disponibile o è scaduto",
+    "rateLimited": "Troppe richieste. Riprova più tardi."
   },
 };

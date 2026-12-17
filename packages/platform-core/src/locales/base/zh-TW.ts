@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "服務日誌",
+      "applicationShareLink": "應用分享連結",
     },
   },
   "platform": {
@@ -1235,5 +1236,30 @@ export default {
       "add": "新增",
       "remove": "從個人工作台移除"
     }
+  },
+  "share": {
+    "action": "分享",
+    "myShares": "我的分享",
+    "dialogTitle": "分享應用",
+    "identityLabel": "存取身份",
+    "identitySelf": "本人",
+    "identitySelfWithName": "本人（{name}）",
+    "identityOther": "指定成員",
+    "memberPlaceholder": "搜尋本域成員",
+    "memberFallback": "所選成員",
+    "noEligibleMembers": "暫無可選成員",
+    "expirationLabel": "有效期限",
+    "expiration7Days": "7 天",
+    "expiration30Days": "30 天",
+    "expirationCustom": "自訂日期",
+    "expirationPermanent": "永久",
+    "customDatePlaceholder": "選擇到期時間",
+    "expirationFutureRequired": "請選擇未來的到期時間",
+    "scopeNotice": "任何拿到連結的人，都能在這個應用裡看到{member}能看到的全部內容，包括從起始頁導航不到的頁面；內容和權限會即時變化。",
+    "create": "產生連結",
+    "shownOnce": "此連結僅顯示這一次，關閉後無法再次查看。",
+    "done": "完成",
+    "unavailable": "連結不可用或已失效",
+    "rateLimited": "存取過於頻繁，請稍後再試"
   },
 };

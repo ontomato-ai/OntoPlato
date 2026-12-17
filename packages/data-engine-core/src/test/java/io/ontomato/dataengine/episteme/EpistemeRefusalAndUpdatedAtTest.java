@@ -262,9 +262,11 @@ class EpistemeRefusalAndUpdatedAtTest {
         var jdbc = mock(JdbcTemplate.class);
         var authority = mock(EpistemeAuthority.class);
         var parser = mock(EpistemeParser.class);
+        var reads = mock(EpistemeReadService.class);
+        when(reads.one(any(), eq("version"), eq("ver-1"))).thenReturn(JSONObject.of("parse_revision", 0));
         var actions = new EpistemeActions(
                 jdbc, noopTransactions(), mock(ActionDao.class), mock(FunctionDao.class),
-                mock(AdminService.class), authority, mock(EpistemeReadService.class), mock(EpistemeExtraction.class));
+                mock(AdminService.class), authority, reads, mock(EpistemeExtraction.class));
         actions.setParser(parser);
 
         when(jdbc.queryForList(contains("episteme_receipt"), anyString())).thenReturn(List.of());
@@ -297,8 +299,10 @@ class EpistemeRefusalAndUpdatedAtTest {
         for (String state : List.of("registered", "failed", "parsed", "extracted", "indexed")) {
             var jdbc = mock(JdbcTemplate.class);
             var parser = mock(EpistemeParser.class);
+            var reads = mock(EpistemeReadService.class);
+            when(reads.one(any(), eq("version"), eq("ver-1"))).thenReturn(JSONObject.of("parse_revision", 1));
             var actions = new EpistemeActions(jdbc, noopTransactions(), mock(ActionDao.class), mock(FunctionDao.class),
-                    mock(AdminService.class), mock(EpistemeAuthority.class), mock(EpistemeReadService.class), mock(EpistemeExtraction.class));
+                    mock(AdminService.class), mock(EpistemeAuthority.class), reads, mock(EpistemeExtraction.class));
             actions.setParser(parser);
             when(jdbc.queryForList(contains("episteme_receipt"), anyString())).thenReturn(List.of());
             when(jdbc.queryForList(contains("episteme_version"), eq("ver-1"), eq("doc-1")))

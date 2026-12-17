@@ -281,10 +281,12 @@ async function pollTasks(initial = false) {
     let changed = false;
     for (const row of rows) {
       const previous = knownTaskStates.get(row.id);
-      if (!initial && previous && previous !== row.state && ["completed", "failed", "cancelled"].includes(row.state)) {
+      const signature = `${row.state}:${row.completedSteps ?? 0}`;
+      if (!initial && previous && previous !== signature
+        && (["completed", "failed", "cancelled"].includes(row.state) || Number(row.completedSteps) >= 3)) {
         changed = true;
       }
-      knownTaskStates.set(row.id, row.state);
+      knownTaskStates.set(row.id, signature);
     }
     ingestionTasks.value = rows;
     if (changed) {
@@ -715,12 +717,14 @@ let previewGeneration = 0;
 function sourceLocation(value: unknown): Row { if (typeof value === "object" && value) return value as Row; try { return JSON.parse(String(value)); } catch { return {}; } }
 const location = computed(() => sourceLocation(activePassage.value?.location));
 const sourceStyle = computed(() => { if (!Array.isArray(location.value.bbox)) return {}; const [x1, y1, x2, y2] = location.value.bbox, scale = location.value.unit === "point" ? 150 / 72 : 1; return { left: `${100 * x1 * scale / sourceWidth.value}%`, top: `${100 * y1 * scale / sourceHeight.value}%`, width: `${100 * (x2 - x1) * scale / sourceWidth.value}%`, height: `${100 * (y2 - y1) * scale / sourceHeight.value}%` }; });
-watch([version, isSpreadsheetSource, () => location.value.page, () => !props.embedded || citationTab.value === "source"], async () => {
+watch([version, isSpreadsheetSource, () => location.value.page, () => !props.embedded || citationTab.value === "source"], async (_values, _oldValues, onCleanup) => {
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
   const generation = ++previewGeneration; if (sourceUrl.value) URL.revokeObjectURL(sourceUrl.value); sourceUrl.value = ""; sourceError.value = ""; sourceLoading.value = false;
   if (isSpreadsheetSource.value || props.embedded && citationTab.value !== "source" || !version.value || !/\.(pdf|docx?|pptx?|xlsx?|png|jpe?g|tiff?|bmp|webp)$/i.test(currentVersion.value?.filename ?? "")) return;
   sourceLoading.value = true;
-  try { const response = await fetch(`${api}/episteme/versions/${encodeURIComponent(version.value)}/source?page=${location.value.page ?? 1}`, { headers: headers() }); if (!response.ok) throw new Error(t("requestFailed")); const blob = await response.blob(); if (generation === previewGeneration) sourceUrl.value = URL.createObjectURL(blob); }
-  catch (reason) { if (generation === previewGeneration) sourceError.value = String(reason); }
+  try { const response = await fetch(`${api}/episteme/versions/${encodeURIComponent(version.value)}/source?page=${location.value.page ?? 1}`, { headers: headers(), signal: controller.signal }); if (!response.ok) throw new Error(t("requestFailed")); const blob = await response.blob(); if (generation === previewGeneration) sourceUrl.value = URL.createObjectURL(blob); }
+  catch (reason) { if (!controller.signal.aborted && generation === previewGeneration) sourceError.value = String(reason); }
   finally { if (generation === previewGeneration) sourceLoading.value = false; }
 });
 onBeforeUnmount(() => { searchController?.abort(); historyController?.abort(); stopped = true; if (taskTimer) clearTimeout(taskTimer); previewGeneration++; if (sourceUrl.value) URL.revokeObjectURL(sourceUrl.value); });

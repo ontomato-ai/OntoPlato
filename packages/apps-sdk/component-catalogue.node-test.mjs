@@ -718,6 +718,15 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     for (const removed of ["DashboardMetricPreview", "ScheduledTaskAppFilterBar", "ScheduledTaskRunDetail", "DataAdapterTestReport"]) {
       assert.equal(catalogue.components.find((c) => c.componentId === removed), undefined, `${removed} must be removed from the SDK catalogue`);
     }
+    const readOnlyOmitted = catalogue.components
+      .filter((c) => c.omitInReadOnlyHost === true)
+      .map((c) => c.componentId)
+      .sort();
+    assert.deepEqual(
+      readOnlyOmitted,
+      ["AgentChat", "ConversationEntry", "FileUploadControl", "OperationButton"],
+      "exactly the four action/conversation controls declare omitInReadOnlyHost: true",
+    );
     const chat = declared.get("AgentChat");
     assert.equal(chat.data.reply.delivery, "append");
     assert.equal(chat.data.taskSnapshot.delivery, "value");

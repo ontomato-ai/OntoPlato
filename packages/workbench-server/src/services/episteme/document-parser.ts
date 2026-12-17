@@ -10,6 +10,8 @@ import { HttpError } from "../../utils/errors";
 import { epistemeError } from "./errors";
 import { createLogger } from "../../logging/logger";
 
+import { sourceArtifacts, type SourceArtifactScope } from "./source-artifacts";
+
 const execute = promisify(execFile);
 const logger = createLogger("knowledge-document-parser");
 const parser = fileURLToPath(new URL("../../../resources/episteme/parser.py", import.meta.url));
@@ -33,7 +35,7 @@ export const documentParseResultSchema = z.object({
 export type DocumentParseResult = z.infer<typeof documentParseResultSchema>;
 
 /** Files stay in a server-owned temporary directory; no user path or shell command is executed. */
-export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string, locale?: string): Promise<DocumentParseResult> {
+export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string, locale?: string, scope?: SourceArtifactScope): Promise<DocumentParseResult> {
   if (bytes.byteLength > KNOWLEDGE_FILE_MAX_BYTES) throw epistemeError(413, "PARSER_FILE_LIMIT", locale);
   if (!/\.(pdf|docx?|pptx?|xlsx?|md|markdown|html?|txt|png|jpe?g|tiff?|bmp|webp)$/i.test(filename)) {
     throw epistemeError(415, "PARSER_FORMAT_UNSUPPORTED", locale);
@@ -42,9 +44,11 @@ export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string
   try {
     const path = join(directory, "source" + filename.slice(filename.lastIndexOf(".")).toLowerCase());
     await writeFile(path, bytes, { mode: 0o600 });
-    const { stdout } = await execute(process.env.EPISTEME_PYTHON ?? "python3", [parser, path, "--name", filename], {
-      timeout: 600000, maxBuffer: 32 * 1024 * 1024,
-    });
+    const parse = async (prepared?: string) => execute(process.env.EPISTEME_PYTHON ?? "python3",
+      [parser, path, "--name", filename, ...(prepared ? ["--prepared-pdf", prepared] : [])], { timeout: 600000, maxBuffer: 32 * 1024 * 1024 });
+    const { stdout } = scope && /\.(pdf|docx?|pptx?|xlsx?)$/i.test(filename)
+      ? await sourceArtifacts.use(scope, filename, async () => bytes, async artifact => parse(await sourceArtifacts.pdf(artifact)))
+      : await parse();
     return documentParseResultSchema.parse(JSON.parse(stdout));
   } catch (error) {
     if (error instanceof HttpError) throw error;
@@ -66,15 +70,9 @@ export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string
 }
 
 /** The source has already passed full-file authorization in the kernel. */
-export async function previewKnowledgePage(bytes: Uint8Array, filename: string, page: number) {
+export async function previewKnowledgePage(load: () => Promise<Uint8Array>, filename: string, page: number, scope: SourceArtifactScope) {
   const extension = filename.slice(filename.lastIndexOf(".")).toLowerCase();
   if (![".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"].includes(extension)) throw new HttpError(415, "This source uses structured text locations");
-  const directory = await mkdtemp(join(tmpdir(), "episteme-preview-"));
-  try {
-    const source = join(directory, `source${extension}`), target = join(directory, "page.png");
-    await writeFile(source, bytes, { mode: 0o600 });
-    await execute(process.env.EPISTEME_PYTHON ?? "python3", [fileURLToPath(new URL("../../../resources/episteme/preview.py", import.meta.url)), source, target, String(page)], { timeout: 120000, maxBuffer: 1024 * 1024 });
-    const { readFile } = await import("node:fs/promises");
-    return { bytes: await readFile(target), mime: [".jpg", ".jpeg"].includes(extension) ? "image/jpeg" : extension === ".webp" ? "image/webp" : "image/png" };
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  const bytes = await sourceArtifacts.use(scope, filename, load, artifact => sourceArtifacts.page(artifact, page));
+  return { bytes, mime: [".jpg", ".jpeg"].includes(extension) ? "image/jpeg" : extension === ".webp" ? "image/webp" : "image/png" };
 }

@@ -4,13 +4,15 @@
 
 Please do **not** report security vulnerabilities in public GitHub issues, discussions, or pull requests.
 
-Report them privately through GitHub: open this repository's **Security** tab and choose **Report a vulnerability**. Please include:
+[Report a vulnerability privately](https://github.com/ontomato-ai/OntoPlato/security/advisories/new) in English or Chinese. Replace real credentials, private addresses and customer data with placeholders. Include the following details in your report.
 
 - the OntoPlato version or commit you tested,
 - the affected component (Workbench, Data Engine, Agent Runtime, Gateway, Praxis, agent skills, or deployment files),
 - steps to reproduce, and the security impact observed.
 
 We will acknowledge your report, keep you updated while we investigate, and credit you in the advisory unless you prefer to remain anonymous.
+
+请[私下报告漏洞](https://github.com/ontomato-ai/OntoPlato/security/advisories/new)，中英文均可。请提供版本、受影响的组件、复现步骤和安全影响。请将真实凭据、内部地址和客户数据替换成示例，避免在公开 Issue 或 PR 中披露细节。
 
 ## Supported versions
 

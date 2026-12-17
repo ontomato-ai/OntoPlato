@@ -95,3 +95,26 @@ it("rejects edited multipart requests that omit the base revision or attach mult
   }
   expect(save).not.toHaveBeenCalled();
 });
+
+it("reauthorizes cached source previews before loading bytes or invoking the renderer", async () => {
+  vi.spyOn(service, "queryKnowledge").mockResolvedValue([{ id: "v", filename: "guide.pdf", file_hash: "hash" }]);
+  const parser = await import("../../../services/episteme/document-parser");
+  const preview = vi.spyOn(parser, "previewKnowledgePage").mockResolvedValue({ bytes: new Uint8Array([1]), mime: "image/png" });
+  const originalFetch = globalThis.fetch;
+  const requests: string[] = [];
+  let allowed = true;
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+    if (String(url).endsWith("/episteme/files/v")) {
+      requests.push(init?.method ?? "GET");
+      return Promise.resolve(new Response(null, { status: allowed ? 200 : 403 }));
+    }
+    return originalFetch(url, init);
+  });
+  expect((await fetch(`${base}/episteme/versions/v/source?page=1`)).status).toBe(200);
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(requests).toEqual(["HEAD"]);
+  allowed = false;
+  expect((await fetch(`${base}/episteme/versions/v/source?page=1`)).status).toBe(403);
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(requests).toEqual(["HEAD", "HEAD"]);
+});

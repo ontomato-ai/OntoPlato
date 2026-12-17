@@ -13,7 +13,7 @@ import type { ApplicationEntryMenu, CurrentApplicationEntry, DirectProjection } 
 import type { PanelCurrentUser, ProductPanelLiveReadItem, ProductPanelNestedReadRequest, ProductPanelReadRequest, ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { canOpenEntryAddress } from "../host-ports";
-import { getPanelSdkCatalog } from "../sdk-catalog";
+import { getPanelSdkCatalog, hasPanelSdkCatalog } from "../sdk-catalog";
 import { createPanelInstance, type PanelInstance, type PanelInstanceOptions, type PanelOperationCompletion, type PublisherPath } from "./instance";
 import { createNotifyDeduplicator } from "./notify-dedup";
 import type { ComponentPackageReader } from "./component-packages";
@@ -58,6 +58,13 @@ export {
  * A panel's frame and the platform's document read the same declaration; a member key is what the SDK calls a slot.
  */
 
+/** Whether an official SDK component declares `omitInReadOnlyHost: true` in the SDK catalogue. */
+export function isReadOnlyOmittedComponent(componentId: string): boolean {
+  const name = componentId.startsWith("@ontomato/sdk:") ? componentId.slice("@ontomato/sdk:".length) : componentId;
+  if (!hasPanelSdkCatalog() || name.includes(":")) return false;
+  return getPanelSdkCatalog().findComponentMeta(name)?.omitInReadOnlyHost === true;
+}
+
 /** The objects and types an operation reports it changed. */
 export type PanelOperationAffected = ReturnType<typeof panelOperationAffectedSchema.parse>;
 
@@ -71,6 +78,8 @@ export interface DirectProjectionReadOptions {
 }
 
 export interface DirectPanelInstanceOptions extends Omit<PanelInstanceOptions, "readProjection"> {
+  /** Read-only host mode (shared application links): omits write controls, conversation entries, and operation admission reads. */
+  readOnly?: boolean;
   applicationFiles?: ApplicationFilesClient;
   overlayRoot?: DirectPanelRun["overlayRoot"];
   windowOverlayRoot?: DirectPanelRun["windowOverlayRoot"];
@@ -228,6 +237,8 @@ export interface MemberData {
 }
 
 export interface DirectPanelInstance extends PanelInstance {
+  /** True when mounted under a read-only host (shared links). */
+  readonly readOnly: boolean;
   readonly applicationFiles?: ApplicationFilesClient;
   readonly overlayRoot?: PanelContext["overlayRoot"];
   readonly windowOverlayRoot?: PanelContext["windowOverlayRoot"];
@@ -739,6 +750,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       void localDraftVersion.value;
       return Boolean(options.localDrafts?.hasObject(target.className, target.primaryKey));
     },
+    readOnly: Boolean(options.readOnly),
     direct,
     readComponentPackage: options.readComponentPackage,
     loadDomainComponent: options.loadDomainComponent,
@@ -1272,6 +1284,9 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       };
     },
     memberOperations(member: string, projection: DirectProjection, inputs: () => MemberInputs) {
+      if (options.readOnly) {
+        return computed<MemberOperationsState>(() => ({ status: "ready", value: {} }));
+      }
       const { state, reread } = watchMemberOperations(options.read, projection, () => instance.memberPathOf(member), inputs, () => active);
       const entry = { projection, inputs, reread };
       operationReads.add(entry);

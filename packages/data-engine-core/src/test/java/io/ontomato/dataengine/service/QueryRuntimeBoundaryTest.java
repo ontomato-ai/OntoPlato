@@ -217,6 +217,7 @@ class QueryRuntimeBoundaryTest {
     permission.addRowPermission("team", "/sales", io.ontomato.dataengine.core.db.mql.MQLQuery.LogicQuery.and(
         new io.ontomato.dataengine.core.db.mql.MQLQuery.PropertyQuery("count", "=", 2)));
     var adapter = mock(io.ontomato.dataengine.dataAdapter.DataAdapter.class);
+    when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
     when(adapter.executeDsl(anyString(), any(), any(), any())).thenAnswer(call -> {
       var sent = com.alibaba.fastjson2.JSON.parseArray(call.getArgument(0, String.class)).getJSONObject(0);
       assertTrue(sent.getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("graph")

@@ -117,7 +117,7 @@ Use fixed image versions paired with source tags for production or stable testin
 
 ## Contributing
 
-- **Questions, ideas, bug reports, and feature proposals**: [GitHub Issues](https://github.com/ontomato-ai/OntoPlato/issues)
+- [Get help](SUPPORT.md) · [Report a bug or suggest a change](https://github.com/ontomato-ai/OntoPlato/issues/new/choose) · [Community code of conduct](CODE_OF_CONDUCT.md)
 - **Contribution guide, test rules, and contributor terms**: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - **Local development and container builds**: [Local Development](docs/en/deployment/development.md) · [Build and Release](docs/en/deployment/build-and-release.md)
 

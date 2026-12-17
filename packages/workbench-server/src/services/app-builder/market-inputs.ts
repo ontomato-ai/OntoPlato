@@ -177,6 +177,65 @@ function referenceKey(type: SiteReference["type"], path: readonly Segment[], par
   }
 }
 
+function datumObjectType(
+  datum: Row | undefined,
+  inputs: Row | undefined,
+): { objectType: string; fromInstancesClassName: boolean } | undefined {
+  const source = object(datum?.source);
+  const sourceType = object(source?.type);
+  const typeId = sourceType && sourceType.kind !== "Relationship" && sourceType.kind !== "PlatformObjectType"
+    ? sourceType.id
+    : undefined;
+  const instancesClassName = sourceType?.id === "platform:ObjectType" && datum?.read === "instances"
+    ? object(object(datum?.params)?.className)?.literal
+    : undefined;
+  const literalClassName = object(object(source?.object)?.literal)?.className;
+  const inputName = object(source?.object)?.input;
+  const inputPort = typeof inputName === "string" ? object(inputs?.[inputName]) : undefined;
+  const inputObjectType = inputPort?.kind === "object" && typeof inputPort.objectType === "string" && inputPort.objectType !== "@any"
+    ? inputPort.objectType
+    : undefined;
+  const type = typeId ?? instancesClassName ?? literalClassName ?? inputObjectType;
+  if (typeof type !== "string" || type.startsWith("platform:")) return undefined;
+  return { objectType: type, fromInstancesClassName: typeId === undefined && type === instancesClassName };
+}
+
+function fieldReferenceObjectType(
+  path: readonly Segment[],
+  datumSourceTypes: ReadonlyMap<string, string>,
+  singleSourceType: string | undefined,
+): string | undefined {
+  const leaf = path.at(-1);
+  if (path[0] === "data") {
+    if (typeof path[1] !== "string" || path[2] !== "params") return undefined;
+    const datumType = datumSourceTypes.get(path[1]);
+    if (!datumType) return undefined;
+    // Literal field lists in `data.<datum>.params.fields`, excluding `{ input }` port names.
+    if (path[3] === "fields" && path[4] === "literal") {
+      return path.length === 5 || (path.length === 6 && typeof leaf === "number") ? datumType : undefined;
+    }
+    // Filter and sort field keys: `params.filters.literal[i].field`, `params.sort.literal.field`, `params.sort.literal[i].field`.
+    if ((path[3] === "filters" || path[3] === "sort") && path[4] === "literal" && leaf === "field") {
+      return datumType;
+    }
+    return undefined;
+  }
+  if (!singleSourceType) return undefined;
+  // Operation bindings reference row ontology fields only via `target.rowField` or `params.<name>.rowField`.
+  if (path[0] === "operations") {
+    const isTargetRowField = path.length === 4 && typeof path[1] === "string" && path[2] === "target" && path[3] === "rowField";
+    const isParamRowField = path.length === 5 && typeof path[1] === "string" && path[2] === "params" && typeof path[3] === "string" && path[4] === "rowField";
+    return isTargetRowField || isParamRowField ? singleSourceType : undefined;
+  }
+  // Display/config field references (e.g. `config.field`, `config.items[i].field`, `rowActions.items[i].when.field`),
+  // excluding `columns[].resultFrom.field` which picks a key from an operation result JSON.
+  if (path[0] === "config") {
+    if (leaf === "rowField") return singleSourceType;
+    if (leaf === "field" && path.at(-2) !== "resultFrom") return singleSourceType;
+  }
+  return undefined;
+}
+
 function references(pack: Pick<InspectedApplicationPackage, "files" | "source">): SiteReference[] {
   const deps = packageDependencies(pack.source).filter(dep => !builtIn(dep));
   const byId = new Map<string, PackageDependency[]>();
@@ -184,21 +243,39 @@ function references(pack: Pick<InspectedApplicationPackage, "files" | "source">)
   const refs: SiteReference[] = [];
   for (const [file, root] of documents(pack.files)) {
     const data = object(root.data);
-    const sourceTypes = new Set(Object.values(data ?? {}).flatMap(value => {
-      const datum = object(value);
-      const source = object(datum?.source);
-      const type = object(source?.type)?.id ?? object(object(source?.object)?.literal)?.className;
-      return typeof type === "string" && !type.startsWith("platform:") ? [type] : [];
-    }));
-    const [objectType] = sourceTypes;
+    const inputs = object(root.inputs);
+    const datumSourceTypes = new Map<string, string>();
+    const instancesClassDatums = new Set<string>();
+    const sourceTypes = new Set<string>();
+    for (const [datumKey, value] of Object.entries(data ?? {})) {
+      const resolved = datumObjectType(object(value), inputs);
+      if (resolved) {
+        datumSourceTypes.set(datumKey, resolved.objectType);
+        if (resolved.fromInstancesClassName) instancesClassDatums.add(datumKey);
+        sourceTypes.add(resolved.objectType);
+      }
+    }
+    const singleSourceType = sourceTypes.size === 1 ? [...sourceTypes][0] : undefined;
     function visit(value: unknown, path: Segment[], parents: Row[]) {
       if (typeof value === "string") {
         for (const dep of byId.get(value) ?? []) {
           if (referenceKey(dep.kind, path, parents)) refs.push({ type: dep.kind, source: value, file, path });
         }
-        if (sourceTypes.size === 1 && objectType && (path.at(-1) === "field" || path.at(-1) === "rowField" ||
-            path.includes("params") && (path.includes("fields") || path.includes("sort") || path.includes("filters")))) {
-          refs.push({ type: "FIELD", source: value, file, path, objectType });
+        if (
+          path.length === 5
+          && path[0] === "data"
+          && typeof path[1] === "string"
+          && path[2] === "params"
+          && path[3] === "className"
+          && path[4] === "literal"
+          && instancesClassDatums.has(path[1])
+          && datumSourceTypes.get(path[1]) === value
+        ) {
+          refs.push({ type: "OBJECT_TYPE", source: value, file, path });
+        }
+        const fieldObjectType = fieldReferenceObjectType(path, datumSourceTypes, singleSourceType);
+        if (fieldObjectType) {
+          refs.push({ type: "FIELD", source: value, file, path, objectType: fieldObjectType });
         }
         return;
       }

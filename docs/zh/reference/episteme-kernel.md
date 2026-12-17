@@ -117,6 +117,10 @@ MCP 能力包括 `search_knowledge`、`get_passage`、`get_document`、`get_obje
 
 图片和扫描页保留原图媒体引用。域内聊天模型接收有界图片输入后生成视觉描述，描述与 OCR 分开记录。通过 `GET /api/episteme/images/:passageId` 读取原图时重新检查段落、文档及版本权限。无法调用视觉模型或来源标签禁止出境时，保留原图和 OCR，`description_state` 明确记录 `unavailable` 或 `restricted`；不会把 OCR 称为视觉描述。可用 `EPISTEME_VISION_MODEL` 指定域内视觉模型，否则使用默认聊天模型。
 
+多图文档的视觉描述在基础解析、索引和发布完成后执行，不阻塞首次阅读。仅调用明确声明视觉能力的聊天模型；未配置专用模型时使用支持视觉的默认聊天模型，否则标记为不可用并保留OCR结果。图片OCR按内容去重，最多对64种内嵌图片做识别，最多两个OCR任务并行。模型调用在短事务之外执行，写回前重新校验权限和解析版本。
+
+Office转PDF结果和按页预览在当前Workbench进程内复用，按域、文档版本、文件哈希隔离。每次预览仍重新校验完整原文件权限；不因缓存命中继续使用已撤销权限。衍生文件缓存默认预算512MiB、最多16份文档、闲置1小时回收；使用中的文件在操作结束后参与回收。重启后的首次预览仍需要重新转换。浏览器不长期保存预览，快速翻页取消过期请求。
+
 `POST /api/episteme/search` 接受 `version_scope`（`current`、`history`、`all`）与可选的 `version_ids`。默认只读取当前版本；历史结果包含版本号和历史标识。开启 `neighborhood` 时必须指定一类对象和一个对象标识，仅扩展管理员在 `EPISTEME_NEIGHBOR_RELATIONSHIPS` 逗号列表中允许、且调用者可见的一跳关系，最多纳入 30 个邻居。各邻居按类与标识配对，不混淆不同类的同名标识。
 
 `POST /api/episteme/answer` 接受 `space_id`、`query`、`route=auto|narrative|fact|mixed`、版本范围与可选对象。文档问题检索原文；业务统计和属性问题经现有取数员走 ABC 与 MQL；混合问题拆成两路。每句返回引用，证据不足返回 `insufficient`，混合问题只找到一路时返回 `partial`。事实结果保留取数员的正式数据集引用，以可读列展示，不把业务数据再次送入文档综合模型。工作台以右侧抽屉阅读问答、检索结果及对象知识的出处，关闭后保留当前页面。检索筛选可以选择已发布的 Definition 并填写声明的参数。

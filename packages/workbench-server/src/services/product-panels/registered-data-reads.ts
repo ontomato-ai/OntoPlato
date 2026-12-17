@@ -1,3 +1,4 @@
+import { applicationShareLinkDataRead } from "../applications/share-management-panel";
 import { marketDataReads } from "../market/panel-capability";
 import { dataAdapterDataReadRegistrations } from "../admin/data-adapters-panel";
 import { feedbackDataReadRegistrations } from "../admin/feedback-panel-reads";
@@ -44,6 +45,7 @@ export const registeredDataReads: readonly RegisteredDataReadRegistration[] = [
   ...customerDataReadRegistrations,
   ...applicationCatalogueDataReadRegistrations,
   ...marketDataReads,
+  applicationShareLinkDataRead,
   applicationGalleryDataReadRegistration,
   railDefaultsDataReadRegistration,
   railDefaultCandidatesDataReadRegistration,

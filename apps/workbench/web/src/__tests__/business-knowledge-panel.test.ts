@@ -1515,7 +1515,7 @@ describe("business-knowledge builtin panel batch approve skipped receipt", () =>
       findBatchActionButton(element, "Approve")!.click();
 
       const confirmButton = await vi.waitFor(() => {
-        const button = document.body.querySelector<HTMLButtonElement>(".el-message-box__btns .el-button--primary");
+        const button = document.body.querySelector<HTMLButtonElement>(".el-message-box__btns .el-button--danger");
         expect(button).not.toBeNull();
         return button!;
       });
@@ -1609,7 +1609,7 @@ describe("business-knowledge builtin panel batch approve skipped receipt", () =>
       findBatchActionButton(element, "Approve")!.click();
 
       const confirmButton = await vi.waitFor(() => {
-        const button = document.body.querySelector<HTMLButtonElement>(".el-message-box__btns .el-button--primary");
+        const button = document.body.querySelector<HTMLButtonElement>(".el-message-box__btns .el-button--danger");
         expect(button).not.toBeNull();
         return button!;
       });

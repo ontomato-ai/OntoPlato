@@ -65,8 +65,8 @@ html:root :is(button, a, input, select, textarea, summary, [tabindex]):focus-vis
   border-radius: var(--radius-md);
 }
 
-:root .el-button.is-text:not(.is-disabled):hover { background: var(--ui-fill-tertiary); }
-:root .el-button.is-text:not(.is-disabled):active { background: var(--ui-fill-quaternary); }
+:root .el-button.is-text:not(.is-disabled, .el-button--danger):hover { background: var(--ui-fill-tertiary); }
+:root .el-button.is-text:not(.is-disabled, .el-button--danger):active { background: var(--ui-fill-quaternary); }
 :root .el-button.is-disabled { cursor: not-allowed; }
 
 :root .el-button { --el-button-outline-color: var(--brand-link); }
@@ -161,12 +161,17 @@ html:root .composer textarea:focus-visible { outline: none; }
 :root .platform-page-header .action.danger {
   border-color: var(--el-color-danger-light-5);
   background: var(--el-color-danger-light-9);
-  color: var(--el-color-danger);
+  color: var(--el-color-danger-text);
 }
 :root .platform-page-header .action.danger:not(:disabled):hover {
   border-color: var(--el-color-danger);
-  background: var(--el-color-danger);
-  color: var(--on-primary, #fff);
+  background: var(--el-color-danger-light-8);
+  color: var(--el-color-danger-text);
+}
+:root .platform-page-header .action.danger:not(:disabled):active {
+  border-color: var(--el-color-danger-text);
+  background: var(--el-color-danger-light-8);
+  color: var(--el-color-danger-text);
 }
 :root .platform-page-header .action.danger:disabled {
   border-color: var(--el-border-color-light);

@@ -128,6 +128,7 @@ describe("runtime engine catalog", () => {
             codexPatch: describe("codex", "apply_patch", {
               changes: [{ path: "a.md", diff: "", kind: { type: "update" } }],
             }),
+            removedExternal: describe("removed-external", "custom_tool", { any: "arg" }),
           };
           throw stopAfterBackfill;
         },
@@ -139,6 +140,7 @@ describe("runtime engine catalog", () => {
       pi: { kind: "command", command: "pwd" },
       codexCommand: { kind: "command", command: "ls" },
       codexPatch: { kind: "file_change", paths: ["a.md"] },
+      removedExternal: { kind: "other" },
     });
   });
 

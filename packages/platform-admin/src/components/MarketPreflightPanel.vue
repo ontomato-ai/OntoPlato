@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { Loader2 } from "lucide-vue-next";
 import type { MarketIssue, MarketPlanStep } from "@ontomato/contracts/market";
 import { useI18n } from "vue-i18n";
 
 const props = defineProps<{
   steps: readonly MarketPlanStep[] | null;
   loading?: boolean;
+  loadingText?: string;
 }>();
 
 const { t } = useI18n();
 const issues = computed(() => (props.steps ?? []).flatMap(step => step.issues));
 const impacts = computed(() => (props.steps ?? []).flatMap(step => step.impacts));
+const resolvedLoadingText = computed(() => props.loadingText || t("superAdmin.market.preflightRunning"));
 
 function stepLabel(step: MarketPlanStep): string {
   return `${step.title} ${step.artifact.version}`;
@@ -23,8 +26,22 @@ function issueReference(issue: MarketIssue): string {
 </script>
 
 <template>
-  <div v-loading="loading" class="market-preflight-panel">
-    <template v-if="steps">
+  <div
+    v-loading="Boolean(loading && steps)"
+    :element-loading-text="resolvedLoadingText"
+    class="market-preflight-panel"
+  >
+    <div
+      v-if="loading && !steps"
+      class="preflight-loading"
+      data-test="preflight-loading"
+      role="status"
+      aria-live="polite"
+    >
+      <Loader2 class="preflight-spinner" :size="20" />
+      <span>{{ resolvedLoadingText }}</span>
+    </div>
+    <template v-else-if="steps">
       <section class="preflight-section">
         <h4>{{ t("superAdmin.market.preflightSteps") }}</h4>
         <ol class="preflight-steps">
@@ -77,6 +94,37 @@ function issueReference(issue: MarketIssue): string {
 <style scoped>
 .market-preflight-panel {
   min-height: 48px;
+}
+
+.preflight-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 120px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 8px;
+  background: var(--el-fill-color-lighter);
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.preflight-spinner {
+  animation: preflight-spin 1s linear infinite;
+  color: var(--el-color-primary);
+  flex-shrink: 0;
+}
+
+@keyframes preflight-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .preflight-section + .preflight-section {

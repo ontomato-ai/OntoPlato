@@ -4,6 +4,7 @@ import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.applications.ApplicationShareLinks;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
@@ -67,23 +68,27 @@ public final class ObjectAuthorizationController {
     private final AuthorizationService authorization;
     private final AuthorizationPolicies policies;
     private final ObjectPermissionService objectPermissions;
+    private final ApplicationShareLinks shares;
 
     public ObjectAuthorizationController(WorkbenchServiceAuthentication workbench, SaTokenIdentityService identity,
             AuthorizationService authorization, AuthorizationPolicies policies,
-            ObjectPermissionService objectPermissions) {
+            ObjectPermissionService objectPermissions, ApplicationShareLinks shares) {
         this.workbench = workbench;
         this.identity = identity;
         this.authorization = authorization;
         this.policies = policies;
         this.objectPermissions = objectPermissions;
+        this.shares = shares;
     }
 
     @PostMapping(DECIDE_BATCH)
     public BatchResult decideBatch(HttpServletRequest request, @RequestBody BatchInput input) {
-        var actor = actor(request);
+        var share = request.getHeader(ApplicationShareLinks.HEADER) == null ? null : shares.resolve(request);
+        var actor = share == null ? actor(request) : share.subject().identity();
         if (input.requests() == null) throw badRequest("A requests array is required.");
         var operations = input.requests().stream().map(item -> operation(actor, item)).toList();
-        return new BatchResult(authorization.decideBatch(authorization.resolveSubject(actor), operations));
+        var subject = share == null ? authorization.resolveSubject(actor) : share.subject();
+        return new BatchResult(authorization.decideBatch(subject, operations));
     }
 
     @Owned

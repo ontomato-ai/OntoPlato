@@ -75,8 +75,6 @@ public class PlatformTasks {
   @Value("${SCHEDULE_TIMEZONE:}")
   private String configuredZone;
 
-  /** The largest serialized CloudEvent a public HTTP ingress admits. */
-  static final int PUBLIC_EVENT_MAX_BYTES = 64 * 1024;
 
   /** A refusal text localized at the HTTP boundary; {limit} is replaced by the limit. */
   record LocalizedMessage(String key, int limit) {
@@ -623,16 +621,31 @@ public class PlatformTasks {
    * it, within its per-minute limit, and answers with the run id and status only; every other trigger admits it as
    * the signed-in caller.
    */
-  public JsonNode event(String id, JsonNode body, UUID idempotencyKey, String locale, boolean preview) {
+  public JsonNode event(String id, java.io.InputStream input, UUID idempotencyKey, String locale, boolean preview)
+      throws java.io.IOException {
     var task = store.get(id, false);
-    if (task == null || !task.definition().publicIngress()) {
-      var caller = current();
-      return admitEvent(id, CloudEvent.parse(body, idempotencyKey), caller, true, locale, preview).wire(caller.getId());
+    boolean anonymous = task != null && task.definition().publicIngress();
+    User caller = anonymous ? null : current();
+    JsonNode body;
+    try {
+      if (anonymous) {
+        // Bound the actual wire bytes before parsing, including requests without Content-Length.
+        int limit = task.definition().maxEventKiB();
+        int bytes = limit * 1024;
+        byte[] payload = input.readNBytes(bytes + 1);
+        if (payload.length > bytes)
+          throw new ScheduleException(413, "EVENT_TOO_LARGE", "The event exceeds " + bytes + " bytes",
+              Map.of("message", new LocalizedMessage("platformSchedules.publicEvent.tooLarge", limit)));
+        body = JSON.readTree(payload);
+      } else {
+        body = JSON.readTree(input);
+      }
+    } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
+      throw bad("Invalid CloudEvent JSON");
     }
-    if (body != null && body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > PUBLIC_EVENT_MAX_BYTES)
-      throw new ScheduleException(413, "EVENT_TOO_LARGE", "The event exceeds " + PUBLIC_EVENT_MAX_BYTES + " bytes",
-          Map.of("message", new LocalizedMessage("platformSchedules.publicEvent.tooLarge", PUBLIC_EVENT_MAX_BYTES / 1024)));
-    var run = admitEvent(id, CloudEvent.parse(body, idempotencyKey), activeExecutor(task), false, task.locale(), preview);
+    var event = CloudEvent.parse(body, idempotencyKey);
+    if (!anonymous) return admitEvent(id, event, caller, true, locale, preview).wire(caller.getId());
+    var run = admitEvent(id, event, activeExecutor(task), false, task.locale(), preview);
     return object("id", run.id(), "status", run.status());
   }
 

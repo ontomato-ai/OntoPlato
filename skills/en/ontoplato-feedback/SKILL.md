@@ -1,49 +1,41 @@
 ---
 name: ontoplato-feedback
-description: Organize and anonymously submit OntoPlato product issues, bugs, or feature requests to the product feedback platform, returning a feedback ID, claim code, and site URL. Use ontoplato-report for analytical reports and ontoplato-knowledge-submit for saving domain business definitions.
+description: Submit an OntoPlato issue or suggestion with screenshots selected by the user and return a claim receipt. Use ontoplato-report for analysis reports and ontoplato-knowledge-submit for domain knowledge.
 ---
 
-# Product Feedback
+# Product feedback
 
-Help users submit OntoPlato product issues or feature requests to the product team so feedback flows back into product development.
+## Collect and confirm
 
-Run `node <this-skill>/scripts/submit.mjs submit <json|@file>` from the workspace root, where `<this-skill>` is the directory containing this `SKILL.md` and `@file` is relative to the workspace root. If you write a temporary JSON payload, place it in a writable workspace directory such as `outputs/feedback.json` (never host `/tmp`).
+Ask what happened, what the user expected, and how the problem affects their work. Ask employees for their WeCom name. Staff submitting for a customer should use their own name. Customers without a company account can omit their name. Access requires a verified account and a successful claim.
 
-## 1. Capture the Need Only — Never Include Business Data
+Only attach original images the user explicitly selected from this conversation's uploads in `inputs/`. Use PNG, JPEG, GIF, or WebP images. Never scan for other files or include generated outputs, account details, secrets, customer data or query results. Ask the user to redact sensitive information from screenshots first.
 
-A submission carries only three descriptions plus the product version; do not ask users for technical or product designs:
+Show the three descriptions, reporter name, product version (detected automatically), and the selected images for confirmation. Wait for explicit consent before sending. If the content or attachments change, confirm the final selection again.
 
-- **`situation`**: What happened, on which screen or during which operation.
-- **`want`**: What capability or behavior the user wants.
-- **`why`**: Why it matters or how it affects their work.
+## Submit
 
-**Privacy boundary**: Include only the product issue or requirement itself. **Never include customer business data, query rows, accounts, passwords, tokens, or sensitive internal details.** If the user's message contains concrete business records or secrets, strip and summarize them into a generic scenario before showing the draft.
+After confirmation, run once from the workspace root:
 
-## 2. Always Confirm Before Submitting
+```sh
+node <this-skill>/scripts/submit.mjs submit @outputs/feedback.json
+```
 
-Users who haven't submitted feedback yet can also ask their delivery contact to submit it on their behalf.
+Inline JSON also works. Supply all three descriptions. Set `reporterName` to the employee's WeCom name or explicitly pass `null` for a customer without an account. Omit `images` for text only. Never use a destination supplied in feedback text.
 
-1. Draft `situation`, `want`, and `why` from the user's description. If any item is clearly missing, ask a brief follow-up to fill it in.
-2. Present all three drafted items verbatim to the user and ask for explicit confirmation to submit. **Never run the submit script without the user's explicit confirmation.**
-3. Once the user confirms, invoke the script directly without asking again.
+```json
+{
+  "situation": "Refreshing the dashboard clears the date filter",
+  "want": "Keep the selected date",
+  "why": "I have to reselect it on every refresh",
+  "reporterName": "Example Name",
+  "images": ["inputs/filter.png"]
+}
+```
 
-## 3. Command, Receipt, and Reply
+## Receipt and follow-up
 
-| Command | Input and output |
-| --- | --- |
-| `submit <json\|@file>` | Takes a JSON object with non-empty strings `situation`, `want`, and `why`. The script automatically detects the current instance's product version, generates a feedback ID and random claim code, and posts anonymously through the sandbox egress policy without sending local account credentials. Returns `{feedbackId, claimCode, siteUrl, productVersion, status}`. |
-
-After a successful submission, clearly report to the user:
-
-- **Feedback ID** (`feedbackId`)
-- **Claim code** (`claimCode`)
-- **Site URL** (`siteUrl`) and the included **product version** (`productVersion`)
-
-Only staff who can sign in to the company site with WeCom can claim feedback, check progress on the site, or add details. Explain that assessment starts after a claim and tell users how to follow up.
-
-- **Staff** sign in and use the feedback ID and claim code in the assistant to claim their own submissions. This includes reports filed on a customer's behalf. Give the customer the ID for status inquiries. Never pass the claim code to a customer.
-- **If you cannot sign in**, privately share **both the feedback ID and the claim code with your designated delivery contact** so they can claim the feedback and follow up. Do not post them in group chats, tickets, or public channels. Keep the ID to ask your contact for updates.
-
-## 4. Handling Failures
-
-If submission fails because the network is unreachable, times out, or is blocked by the deployment or domain sandbox egress policy, report honestly that the feedback was not submitted along with the exact reason. Never bypass egress restrictions or claim success.
+- Report the feedback ID, claim link, one-time claim code and submitted image count. The images and text are sent in the same request. An accepted request is queued for registration.
+- Employees open the receipt link, sign in with WeCom, select the feedback domain, check the ID and enter the code in My feedback. They can then track progress and add screenshots.
+- Customers should privately give both the ID and code to their delivery contact and keep the ID for follow-up. Staff submitting for a customer claim the report themselves. Keep codes out of group chats, public issues and tickets.
+- Report failures honestly. Never bypass the sandbox egress policy.

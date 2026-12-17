@@ -42,6 +42,7 @@ public class MarketInstallationStore {
                         String version, String platformRange, String checksum, String sourceLevel,
                         String acquisition, Map<String, JsonNode> inputs, List<Product> products, List<Grant> grants) {}
     public record Installation(UUID instanceId, String domainId, Facts facts) {}
+    public record ExecutionEngineAgentUsage(String domainId, String domainName, String agentId, String agentName) {}
 
     private static final String COLUMNS = "instance_id, domain_id, facts";
     private static final String SCOPE = "domain_id IS NOT DISTINCT FROM ?";
@@ -125,6 +126,26 @@ public class MarketInstallationStore {
     public List<Installation> listAll() {
         return db.query("SELECT " + COLUMNS + " FROM market_installation"
                 + " ORDER BY domain_id NULLS FIRST, facts->>'id', instance_id", this::read);
+    }
+
+    /** Lists all agents across all domains whose definition explicitly selects the given execution engine. */
+    public List<ExecutionEngineAgentUsage> findAgentsUsingExecutionEngine(String engineId) {
+        return db.query("""
+                SELECT o.domain_id,
+                       COALESCE(NULLIF(BTRIM(d.name), ''), o.domain_id) AS domain_name,
+                       o.id AS agent_id,
+                       COALESCE(NULLIF(BTRIM(o.name), ''), NULLIF(BTRIM(o.definition->>'name'), ''), o.id) AS agent_name
+                FROM governed_product_object o
+                LEFT JOIN sys_domain d ON d.id = o.domain_id
+                WHERE o.kind = 'AGENT' AND o.definition->>'engine' = ?
+                ORDER BY domain_name, o.domain_id, agent_name, o.id
+                """,
+                (row, index) -> new ExecutionEngineAgentUsage(
+                        row.getString("domain_id"),
+                        row.getString("domain_name"),
+                        row.getString("agent_id"),
+                        row.getString("agent_name")),
+                engineId);
     }
 
     /** Finds installations that introduced the product, for the owner's lifecycle operations. */
