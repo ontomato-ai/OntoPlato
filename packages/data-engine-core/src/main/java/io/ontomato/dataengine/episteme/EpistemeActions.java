@@ -543,6 +543,14 @@ public class EpistemeActions implements NativeActionExecutor {
         if (documentId == null || documentId.isBlank()) documentId = UUID.randomUUID().toString();
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + documentId);
         var docs = jdbc.queryForList("SELECT * FROM " + table(domain, "document") + " WHERE id=? FOR UPDATE", documentId);
+        if (!docs.isEmpty()) {
+            if (!space.equals(docs.getFirst().get("space_id"))) throw new IllegalArgumentException("Document belongs to a different space");
+            if ("offline".equals(docs.getFirst().get("state"))) throw refusal(lang, "EPISTEME_DOCUMENT_OFFLINE");
+            if (spaceAccess != null) spaceAccess.requireDocumentWrite(user, documentId);
+        }
+        var duplicate = jdbc.queryForList("SELECT * FROM " + table(domain, "version") + " WHERE document_id=? AND file_hash=? AND COALESCE(chunking_json,?)=?",
+            documentId, hash, chunkingOptions(null).toJSONString(), chunking);
+        if (!duplicate.isEmpty()) return JSONObject.of("document_id", documentId, "version_id", duplicate.getFirst().get("id"), "duplicate", true);
         if (body.containsKey("edited_from_version_id")) {
             var latest = jdbc.queryForList("SELECT id FROM " + table(domain, "version") + " WHERE document_id=? ORDER BY version_no DESC LIMIT 1", documentId);
             if (docs.isEmpty() || latest.isEmpty() || !body.containsKey("expected_document_revision")
@@ -565,11 +573,8 @@ public class EpistemeActions implements NativeActionExecutor {
                 "state", "draft", "revision", 0, "effective_from", body.getString("effective_from"), "effective_to", body.getString("effective_to"),
                 "review_at", body.getString("review_at"), "updated_at", now));
         } else {
-            if (!space.equals(docs.getFirst().get("space_id"))) throw new IllegalArgumentException("Document belongs to a different space");
-            if ("offline".equals(docs.getFirst().get("state"))) throw refusal(lang, "EPISTEME_DOCUMENT_OFFLINE");
+            // Existing-document scope and contribution permission were checked before the idempotent version lookup.
         }
-        var duplicate = jdbc.queryForList("SELECT * FROM " + table(domain, "version") + " WHERE document_id=? AND file_hash=? AND COALESCE(chunking_json,?)=?", documentId, hash, chunkingOptions(null).toJSONString(), chunking);
-        if (!duplicate.isEmpty()) return JSONObject.of("document_id", documentId, "version_id", duplicate.getFirst().get("id"), "duplicate", true);
         String version = UUID.randomUUID().toString();
         Integer number = jdbc.queryForObject("SELECT COALESCE(MAX(version_no),0)+1 FROM " + table(domain, "version") + " WHERE document_id=?", Integer.class, documentId);
         jdbc.update("INSERT INTO " + table(domain, "media") + " (id,bytes) VALUES (?,?)", version, bytes);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { HttpError } from "../../utils/errors";
 import { knowledgeCapabilities, type KnowledgeCapability } from "./capabilities";
-import { epistemePost, queryKnowledge, type EpistemeCaller } from "./service";
+import { configuration, epistemePost, queryKnowledge, uploadKnowledge, type EpistemeCaller } from "./service";
 
 /** Read-only tools use the active run's execution identity, never a saved administrator token. */
 export async function agentKnowledgeTools(caller: EpistemeCaller, selectedSpaces: readonly string[] = []): Promise<KnowledgeCapability[]> {
@@ -75,6 +75,67 @@ export async function agentKnowledgeTools(caller: EpistemeCaller, selectedSpaces
     tools.push({ name: "find_knowledge_objects", title: "Find business objects by name or account before reading linked knowledge",
       input: z.object({ class_name: z.string().min(1), query: z.string().max(200), limit: z.number().int().min(1).max(50).default(10) }).strict(),
       execute: input => epistemePost(caller, "object-options", input) });
+  }
+  const { actions } = await configuration(caller);
+  if (actions.register && actions["submit-parsed"] && actions["submit-extracted"] && actions.index && actions.publish) {
+    const linkAttributeInput = z.object({ class_name: z.string().min(1).max(200), attribute_name: z.string().min(1).max(200),
+      document_id: z.string().min(1).max(200), space_id: z.string().min(1).max(200) }).strict();
+    tools.push({ name: "link_knowledge_document_to_attribute", title: "Link a knowledge document to a business class attribute",
+      input: linkAttributeInput,
+      execute: async raw => {
+        const input = linkAttributeInput.parse(raw);
+        if (restricted && !(await scopes()).some(item => String(item.id) === String(input.space_id)))
+          throw new HttpError(403, "Knowledge space is outside the agent's scope");
+        return epistemePost(caller, "attribute-document-binding", { ...input, operation: "save" });
+      } });
+    const appendAttributeInput = z.object({ class_name: z.string().min(1).max(200),
+      object_id: z.string().min(1).max(200).optional(), attribute_name: z.string().min(1).max(200),
+      section_title: z.string().min(1).max(300), content: z.string().min(1).max(20000),
+      idempotency_key: z.string().min(1).max(200) }).strict();
+    tools.push({ name: "append_attribute_knowledge", title: "Append content to the document linked to a business object attribute",
+      input: appendAttributeInput,
+      execute: async raw => {
+        const input = appendAttributeInput.parse(raw);
+        const binding = await epistemePost(caller, "attribute-document-binding", {
+          operation: "get", class_name: input.class_name, attribute_name: input.attribute_name,
+        }) as { linked: boolean; document_id?: string; space_id?: string };
+        if (!binding.linked || !binding.document_id || !binding.space_id)
+          throw new HttpError(404, "No knowledge document is linked to this business class attribute");
+        if (restricted && !(await scopes()).some(item => String(item.id) === String(binding.space_id)))
+          throw new HttpError(403, "Knowledge space is outside the agent's scope");
+        if (input.object_id) await epistemePost(caller, "object-knowledge", {
+          space_id: binding.space_id, class_name: input.class_name, object_id: input.object_id,
+        });
+        const document = await queryKnowledge(caller, "document", { field: "id", operator: "=", value: binding.document_id });
+        const target = document[0];
+        if (!target || String(target.space_id) !== binding.space_id)
+          throw new HttpError(404, "The linked document is unavailable in this knowledge space");
+        if (target.state !== "active" || !target.current_version_id)
+          throw new HttpError(409, "The linked document is not active");
+        const versionId = String(target.current_version_id);
+        const context = await epistemePost(caller, "document-edit-context", {
+          document_id: target.id, version_id: versionId, latest_required: false,
+        }) as { document: Record<string, unknown>; version: Record<string, unknown> };
+        const filename = String(context.version.filename ?? "");
+        if (!/\.(md|markdown|txt)$/i.test(filename))
+          throw new HttpError(415, "Agent document updates currently support Markdown and text files");
+        const source = await epistemePost(caller, "document-edit-source", {
+          document_id: target.id, version_id: versionId,
+        }) as { bytes: string; document: Record<string, unknown>; version: Record<string, unknown> };
+        const original = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(source.bytes, "base64"));
+        const separator = original.length === 0 || original.endsWith("\n\n") ? "" : original.endsWith("\n") ? "\n" : "\n\n";
+        const sectionTitle = `${input.class_name}.${input.attribute_name} · ${input.section_title.trim()}`;
+        const updated = `${original}${separator}## ${sectionTitle}\n\n${input.content.trim()}\n`;
+        const chunking = typeof context.version.chunking_json === "string"
+          ? JSON.parse(context.version.chunking_json) : context.version.chunking_json;
+        return uploadKnowledge(caller, new TextEncoder().encode(updated), filename, {
+          space_id: target.space_id, document_id: target.id, title: target.title,
+          document_type: target.document_type, chunking, activate: true,
+          edited_from_version_id: versionId,
+          expected_document_revision: context.document.revision,
+          expected_current_version_id: context.document.current_version_id ?? "",
+        }, input.idempotency_key);
+      } });
   }
   return tools;
 }

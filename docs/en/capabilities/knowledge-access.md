@@ -38,6 +38,12 @@ An empty scope selection uses the executing user's existing readable spaces. A c
 
 Answers, articles, and passage feedback in a scenario can reference its selected source documents. They preserve the original document, version, and passage identifiers and inherit source labels. Saving still checks source access: unselected documents and documents whose access has been revoked cannot supply new evidence.
 
+## Add attribute knowledge from an Agent conversation
+
+In a conversation, ask the Agent to link a knowledge document to a business class attribute; each attribute stores one write target. Later, when explicitly asked to update that attribute's knowledge, the Agent appends a section labeled with the object class and attribute name to the linked document and publishes a new version. Writing stops with a reason when no document is linked, the document cannot be maintained, or its version has changed.
+
+The write uses the executing user's knowledge-space scope, document contribution permission, and version concurrency check. The Agent cannot write to a document excluded from the scenario or unavailable to the executing user.
+
 ## Existing environments and verification
 
 Existing spaces preserve their previous data-policy behavior so upgrades do not silently change sharing. A manager can explicitly select a new type to enable inherited access; newly created spaces default to personal. After updating, compile and start the backend, allow schema synchronization to complete, then verify signed-in pages and APIs.

@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class EpistemeSchema {
     public static final Map<String, Map<String, String>> TABLES = tables();
-    private static final List<String> AUXILIARY_TABLES = List.of("episteme_media", "episteme_receipt");
+    private static final List<String> AUXILIARY_TABLES = List.of("episteme_media", "episteme_receipt", "episteme_attribute_document_binding");
     private static final String[][] INTERNAL_RELATIONSHIPS = {
         {"document_space", "episteme_document", "space_id", "episteme_space", "所属知识空间"},
         {"version_document", "episteme_version", "document_id", "episteme_document", "所属知识文档"},
@@ -98,7 +98,7 @@ public class EpistemeSchema {
     }
 
     public static String table(String domain, String name) {
-        if (!TABLES.containsKey(name) && !List.of("episteme_media", "episteme_receipt", "episteme_index").contains(name))
+        if (!TABLES.containsKey(name) && !List.of("episteme_media", "episteme_receipt", "episteme_attribute_document_binding", "episteme_index").contains(name))
             throw new IllegalArgumentException("Unknown knowledge table");
         return '"' + schema(domain) + "\".\"" + name + '"';
     }
@@ -320,6 +320,10 @@ public class EpistemeSchema {
         }
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_media") + " (id text PRIMARY KEY, bytes bytea NOT NULL)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_receipt") + " (id text PRIMARY KEY, request_hash text NOT NULL, result text NOT NULL)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_attribute_document_binding")
+            + " (class_name text NOT NULL, attribute_name text NOT NULL, document_id text NOT NULL, space_id text NOT NULL, created_by text NOT NULL, created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now(), PRIMARY KEY (class_name, attribute_name))");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS episteme_attribute_document_binding_document ON "
+            + table(domain, "episteme_attribute_document_binding") + " (document_id)");
         // Index the settings hash so large transcription corrections do not exceed PostgreSQL's btree key limit.
         jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS episteme_version_chunking_hash ON " + table(domain, "episteme_version")
             + " (document_id,file_hash,md5(COALESCE(chunking_json, '{\"maxLength\":1600,\"overlap\":0}')))");
