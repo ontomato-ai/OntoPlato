@@ -316,9 +316,13 @@ public class PlatformAuthoringService {
     var classes = run.classes();
     Long credentialExpiresAt = identity.getCurrentCredentialExpiresAt();
     if (credentialExpiresAt != null && credentialExpiresAt <= System.currentTimeMillis()) throw closed();
+    boolean samePrincipal = run.executor().equals(run.owner().userId());
+    String originSessionToken = samePrincipal
+        ? io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(run.executor(), run.owner().domainId())
+        : null;
     return new QueryAccessService.Access(new QueryAccessService.GrantUser(run.executor(), run.owner().domainId()),
         permission, null, null, credentialExpiresAt, QueryAccessService.classScope(permission, classes), target,
-        run.executor().equals(run.owner().userId()) ? null : run.executor(), run.owner().userId());
+        samePrincipal ? null : run.executor(), run.owner().userId(), originSessionToken);
   }
 
   private ExecutionTarget executionTarget(Run run) {

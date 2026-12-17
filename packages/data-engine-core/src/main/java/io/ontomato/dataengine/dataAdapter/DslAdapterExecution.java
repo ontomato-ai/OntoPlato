@@ -34,11 +34,27 @@ public final class DslAdapterExecution {
 	 */
 	public static String execute(DataAdapter adapter, String queryJson, String sessionId,
 			DslExecutionMode mode, List<String> generatedMqls) throws Exception {
-		if (adapter instanceof MultiDataSourceAdapter || adapter instanceof EpistemeRoutingAdapter) {
-			return adapter.executeDsl(queryJson, sessionId, mode, generatedMqls);
+		return execute(adapter, queryJson, sessionId, mode, generatedMqls, null);
+	}
+
+	/**
+	 * Enforce adapter capabilities, resolve any single authorized upstream credential only at the
+	 * concrete leaf adapter after routing, and delegate to {@link DataAdapter#executeDsl}.
+	 */
+	public static String execute(DataAdapter adapter, String queryJson, String sessionId,
+			DslExecutionMode mode, List<String> generatedMqls, AdapterQueryContext queryContext) throws Exception {
+		if (adapter instanceof MultiDataSourceAdapter multi) {
+			return multi.executeDsl(queryJson, sessionId, mode, generatedMqls, queryContext);
+		}
+		if (adapter instanceof EpistemeRoutingAdapter episteme) {
+			return episteme.executeDsl(queryJson, sessionId, mode, generatedMqls, queryContext);
 		}
 		String prepared = prepare(adapter, queryJson);
-		return adapter.executeDsl(prepared, sessionId, mode, generatedMqls);
+		if (queryContext == null) {
+			return adapter.executeDsl(prepared, sessionId, mode, generatedMqls);
+		}
+		DataAdapterExecutionContext leafContext = queryContext.resolveForLeaf(adapter);
+		return adapter.executeDsl(prepared, sessionId, mode, generatedMqls, leafContext);
 	}
 
 	/**

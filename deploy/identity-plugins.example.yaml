@@ -19,3 +19,17 @@ plugins:
       searchBase: dc=example,dc=com
       bindDn: uid=reader,ou=service,dc=example,dc=com
       bindPassword: "${LDAP_BIND_PASSWORD}"
+# Example redirect plugin with operator-authorized upstream data credential targets:
+#   - id: partner-sso
+#     enabled: true
+#     order: 20
+#     allowedCapabilities: [redirect]
+#     upstreamCredentialTargets:
+#       - target: partner-ontology
+#         adapterTypes: ["partner-api"]
+#         allowedBaseUrls:
+#           - "https://ontology.partner.example/api/v1"
+#     settings:
+#       issuerUrl: https://sso.partner.example
+#       clientId: ontoplato-web
+#       clientSecret: "${PARTNER_SSO_CLIENT_SECRET}"

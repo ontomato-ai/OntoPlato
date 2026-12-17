@@ -6,6 +6,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -16,9 +17,12 @@ import com.alibaba.fastjson2.JSONException;
 import io.ontomato.dataengine.config.ServiceConst;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.identityplugin.UpstreamCredentialStore;
+import io.ontomato.dataengine.util.SaTokenSession;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.http.HttpStatus;
@@ -42,14 +46,27 @@ public class QueryGrantService {
   private final JdbcTemplate jdbc;
   private final String signingKey;
   private final WorkbenchServiceAuthentication serviceAuthentication;
+  private final UpstreamCredentialStore upstreamCredentials;
+
+  private record IssuedGrant(String id, String token, long expiresAt) {}
 
   public QueryGrantService(
       JdbcTemplate jdbc,
       @Value("${ONTOMATO_QUERY_SIGNING_KEY:}") String signingKey,
       WorkbenchServiceAuthentication serviceAuthentication) {
+    this(jdbc, signingKey, serviceAuthentication, null);
+  }
+
+  @Autowired
+  public QueryGrantService(
+      JdbcTemplate jdbc,
+      @Value("${ONTOMATO_QUERY_SIGNING_KEY:}") String signingKey,
+      WorkbenchServiceAuthentication serviceAuthentication,
+      @Autowired(required = false) UpstreamCredentialStore upstreamCredentials) {
     this.jdbc = jdbc;
     this.signingKey = signingKey;
     this.serviceAuthentication = serviceAuthentication;
+    this.upstreamCredentials = upstreamCredentials;
   }
 
   @PostConstruct
@@ -67,7 +84,10 @@ public class QueryGrantService {
 
   public java.util.List<String> revokeContext(String contextId) {
     var executions=jdbc.queryForList("SELECT run_id FROM query_runtime_grants WHERE context_id=?",String.class,contextId);
+    var ids = upstreamCredentials == null ? List.<String>of()
+        : jdbc.queryForList("SELECT id FROM query_runtime_grants WHERE context_id=?", String.class, contextId);
     jdbc.update("UPDATE query_runtime_grants SET revoked=true WHERE context_id=?",contextId);
+    if (upstreamCredentials != null) upstreamCredentials.revokeGrants(ids);
     return executions;
   }
   public String issueExecution(PythonAuthority authority, String execution, long expiresAt) {
@@ -112,6 +132,7 @@ public class QueryGrantService {
       if (readMode != ExecutionTarget.ClassScopeMode.RESTRICTED) throw forbidden();
       expiresAt = Math.min(expiresAt, requireContext(binding, authority.userId(), authority.domainId(), classes).expiresAt());
     }
+    String parentJti = null;
     if (authority.parentGrant() != null) {
       var reference = authority.parentGrant();
       var parent = verify(reference.token(), reference.runId());
@@ -123,6 +144,7 @@ public class QueryGrantService {
           || !Objects.equals(sandbox, parent.getString("sandboxId"))
           || !Objects.equals(binding.getString("contextId"), parent.getString("contextId")))
         throw forbidden();
+      parentJti = parent.getString("jti");
       var parentMode = classScopeMode(parent);
       var parentClasses = parent.getList("classNames", String.class);
       if (parentMode == ExecutionTarget.ClassScopeMode.RESTRICTED) {
@@ -138,7 +160,7 @@ public class QueryGrantService {
       if (operations.isEmpty()) throw forbidden();
       expiresAt = Math.min(expiresAt, parent.getLongValue("expiresAt"));
       var ancestors = new ArrayList<>(parent.getList("ancestors", String.class));
-      ancestors.add(parent.getString("jti"));
+      ancestors.add(parentJti);
       binding.put("ancestors", ancestors);
       binding.put("requiresQueryAccess", parent.getBooleanValue("requiresQueryAccess"));
     }
@@ -146,8 +168,10 @@ public class QueryGrantService {
     if (("user-read".equals(purpose) || ACTION_EXECUTION.equals(purpose) || "sandbox-write".equals(purpose))
         && operations.contains(QueryGrantOperation.DATA_QUERY))
       operations.add(QueryGrantOperation.DATA_VECTOR_READ);
-    return issue(authority.userId(), authority.domainId(), purpose, run, expiresAt,
+    IssuedGrant issued = issueGrant(authority.userId(), authority.domainId(), purpose, run, expiresAt,
         readMode, classes, sandbox, binding, operations, true);
+    bindDerivedUpstreamOrigin(authority, parentJti, issued);
+    return issued.token();
   }
 
   static List<String> intersectClasses(List<String> ceiling, List<String> requested) {
@@ -228,12 +252,36 @@ public class QueryGrantService {
     }
     var mode = (target.restricted() || !access.classNames().isEmpty())
         ? ExecutionTarget.ClassScopeMode.RESTRICTED : ExecutionTarget.ClassScopeMode.CALLER;
-    return issue(access.user().getId(), access.user().getDomainId(), purpose, runId,
+    IssuedGrant issued = issueGrant(access.user().getId(), access.user().getDomainId(), purpose, runId,
         expiresAt, mode, access.classNames(), target.sandboxId(), binding, operations(purpose, binding), false);
+    if (upstreamCredentials != null && access.canPropagateUpstreamCredentials()) {
+      Instant grantDeadline = Instant.ofEpochMilli(issued.expiresAt());
+      if (access.originSessionToken() != null) {
+        upstreamCredentials.bindGrant(
+            issued.id(),
+            access.originSessionToken(),
+            access.user().getId(),
+            access.user().getDomainId(),
+            grantDeadline);
+      } else if (access.grant() != null) {
+        upstreamCredentials.inheritGrant(
+            issued.id(),
+            access.grant().getString("jti"),
+            access.user().getId(),
+            access.user().getDomainId(),
+            grantDeadline);
+      }
+    }
+    return issued.token();
   }
 
   /** The authoring owner binds the child to its actual write sandbox before issuing the parent. */
   public String issueAuthoringParent(PythonAuthority authority, String runId, long expiresAt) {
+    return issueAuthoringParent(authority, runId, expiresAt, null);
+  }
+
+  /** The authoring owner binds the child to its actual write sandbox before issuing the parent. */
+  public String issueAuthoringParent(PythonAuthority authority, String runId, long expiresAt, String parentJti) {
     if (authority.action() != null) throw forbidden();
     var binding = executionBinding(authority);
     var target = authority.target();
@@ -243,12 +291,51 @@ public class QueryGrantService {
     binding.put("delegatedPurpose", authority.purpose());
     var mode = (authority.classScopeMode() == ExecutionTarget.ClassScopeMode.RESTRICTED || target.restricted())
         ? ExecutionTarget.ClassScopeMode.RESTRICTED : ExecutionTarget.ClassScopeMode.CALLER;
-    return issue(authority.userId(), authority.domainId(), "authoring-test", runId, expiresAt,
+    IssuedGrant issued = issueGrant(authority.userId(), authority.domainId(), "authoring-test", runId, expiresAt,
         mode, authority.classNames(), sandboxId(authority.sandboxId()), binding,
         operations(authority.purpose(), binding), false);
+    String effectiveParentJti = parentJti;
+    if (effectiveParentJti == null
+        && authority.parentGrant() != null
+        && authority.parentGrant().token() != null
+        && authority.parentGrant().runId() != null) {
+      effectiveParentJti = verify(authority.parentGrant().token(), authority.parentGrant().runId()).getString("jti");
+    }
+    bindDerivedUpstreamOrigin(authority, effectiveParentJti, issued);
+    return issued.token();
+  }
+
+  private void bindDerivedUpstreamOrigin(PythonAuthority authority, String parentJti, IssuedGrant issued) {
+    if (upstreamCredentials == null
+        || (authority.action() != null && authority.action().workflowStep() != null)
+        || !PythonAuthority.samePrincipal(authority.userId(), authority.executionUserId(), authority.initiatorUserId())) {
+      return;
+    }
+    Instant deadline = Instant.ofEpochMilli(issued.expiresAt());
+    if (parentJti != null) {
+      upstreamCredentials.inheritGrant(issued.id(), parentJti, authority.userId(), authority.domainId(), deadline);
+      return;
+    }
+    if (authority.originSessionToken() != null) {
+      upstreamCredentials.bindGrant(
+          issued.id(), authority.originSessionToken(), authority.userId(), authority.domainId(), deadline);
+      return;
+    }
+    if (authority.callerToken() != null && authority.callerApiKey() == null
+        && SaTokenSession.isInteractiveToken(authority.callerToken())) {
+      upstreamCredentials.bindGrant(
+          issued.id(), authority.callerToken(), authority.userId(), authority.domainId(), deadline);
+    }
   }
 
   private String issue(String userId, String domainId, String purpose, String runId,
+      long expiresAt, ExecutionTarget.ClassScopeMode classScopeMode, List<String> classNames,
+      String sandboxId, JSONObject binding, Set<QueryGrantOperation> operations, boolean codeExecution) {
+    return issueGrant(userId, domainId, purpose, runId, expiresAt, classScopeMode, classNames,
+        sandboxId, binding, operations, codeExecution).token();
+  }
+
+  private IssuedGrant issueGrant(String userId, String domainId, String purpose, String runId,
       long expiresAt, ExecutionTarget.ClassScopeMode classScopeMode, List<String> classNames,
       String sandboxId, JSONObject binding, Set<QueryGrantOperation> operations, boolean codeExecution) {
     if (userId == null || domainId == null || runId == null || expiresAt <= System.currentTimeMillis())
@@ -298,7 +385,7 @@ public class QueryGrantService {
         expiresAt);
     if (codeExecution && binding.getString("contextId") != null)
       jdbc.update("UPDATE query_runtime_grants SET context_id=? WHERE id=?",binding.getString("contextId"),id);
-    return token;
+    return new IssuedGrant(id, token, expiresAt);
   }
 
   public JSONObject verifyRequest(String token, String runId, String method, String path) {
@@ -528,7 +615,11 @@ public class QueryGrantService {
     var action = claims.getJSONObject("actionExecution").toJavaObject(ActionRuntimeGrant.class);
     if (!action.domainId().equals(user.getDomainId()) || !action.userId().equals(user.getId()))
       throw new OwnerRefusal("ACTION_SUBJECT_MISMATCH", "The current user does not match the action execution.");
-    owner.requireCurrent(user, action, target(claims));
+    if (owner instanceof ActionRuntimeGrant.GrantAwareOwner grantAware) {
+      grantAware.requireCurrent(user, action, target(claims), claims);
+    } else {
+      owner.requireCurrent(user, action, target(claims));
+    }
   }
 
   public static ExecutionTarget target(JSONObject claims) {
@@ -564,10 +655,14 @@ public class QueryGrantService {
   }
 
   public void revoke(String domainId, String runId) {
+    var ids = upstreamCredentials == null ? List.<String>of()
+        : jdbc.queryForList("SELECT id FROM query_runtime_grants WHERE domain_id=? AND run_id=?",
+            String.class, domainId, runId);
     jdbc.update(
         "UPDATE query_runtime_grants SET revoked=true WHERE domain_id=? AND run_id=?",
         domainId,
         runId);
+    if (upstreamCredentials != null) upstreamCredentials.revokeGrants(ids);
   }
 
   /** Only the query executor writes this already classified error, never the Python process. */

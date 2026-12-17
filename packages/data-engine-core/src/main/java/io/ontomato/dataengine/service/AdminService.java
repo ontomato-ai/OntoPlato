@@ -41,6 +41,12 @@ public interface AdminService {
 	
 	public String queryDistinctAttrValue(String className, String attrName, String like, int limit, UserDataPermission permission, String domainId);
 
+	default String queryDistinctAttrValue(String className, String attrName, String like, int limit,
+			UserDataPermission permission, String domainId,
+			io.ontomato.dataengine.dataAdapter.AdapterQueryContext queryContext) {
+		return queryDistinctAttrValue(className, attrName, like, limit, permission, domainId);
+	}
+
 	public String getBussinessKnowledgeMarkdown(String domainId);
 	
 	public JSONObject getPrettyJSONRule(String domainId);

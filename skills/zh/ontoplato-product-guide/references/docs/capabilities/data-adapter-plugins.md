@@ -45,6 +45,16 @@ OntoPlato-Adapter-Api-Version: 1
   - 版本不一致或缺少声明：跳过整个插件子目录，在启动日志中明确报出目录名、JAR 文件名、插件声明版本与当前产品期望的接口版本；运行期如果业务域请求该数据源类型，接口会明确返回“适配器未安装或插件接口版本不匹配”的提示。
 - 只要产品没有对适配器公开契约做破坏性变更，`VERSION` 保持不变，已有插件在产品升级后无需重新构建；一旦发生破坏性变更，`VERSION` 会递增（由契约签名测试守护）。
 - `DataAdapter` 对文本检索条件（`handlesTextCondition()`）和时序条件（`supportsTimeseriesCondition()`）提供默认返回 `false` 的能力方法，保持接口版本 `1` 兼容：关系型适配器无需改写即可由平台统一将 `conditions.text`（`operator: "match"`、`boost: 1.0`）改写为已授权文本列的 `like` 查询；不支持的文本选项或时序条件将明确返回 422（`UNSUPPORTED_CONSTRUCT`），不会静默忽略。
+- `DataAdapter` 同时提供保持接口版本 `1` 兼容的只读调用上下文扩展方法：`executeDsl(..., DataAdapterExecutionContext)`（默认转调原四参 `executeDsl`）、`upstreamCredentialRequest()`（默认返回 `Optional.empty()`）与 `resultsDependOnCaller()`（默认等同于 `upstreamCredentialRequest().isPresent()`）。使用这些增量能力的插件应在分发说明中注明所需的最低 OntoPlato 宿主版本，不能仅凭 `api1` 标签假定在旧宿主上能获得用户上下文。
+
+## 调用者身份与上游用户凭据（可选）
+
+外部数据源需要按当前查询用户执行上游数据鉴权或透传单点登录换取的上游凭据时，数据适配器可覆写以下方法：
+
+- **`executeDsl(queryJson, sessionId, mode, generatedMqls, context)`**：接收显式传入的 `DataAdapterExecutionContext`，包含 `domainId()`、`invocationKind()`（`INTERACTIVE_USER`、`DELEGATED_USER`、`NON_INTERACTIVE_USER`、`SYSTEM`）、可选的 `caller()`（`DataAdapterCaller(domainId, userId, loginCode)`，不包含 `userName`）以及可选的单个 `upstreamCredential()`（`DataAdapterUpstreamCredential(pluginId, target, token, expiresAt)`）。上下文按次显式传递，不得缓存在适配器实例、连接对象或 `ThreadLocal` 中。
+- **`upstreamCredentialRequest()`**：声明本叶子适配器所需的单个 `UpstreamCredentialRequest(target, destination)`。平台仅在多源与知识库路由后的最终叶子适配器上按 `identity-plugins.yaml` 中的 `upstreamCredentialTargets` 校验并下发匹配凭据；无匹配时 `context.upstreamCredential()` 为空。
+- **`resultsDependOnCaller()`**：若上游返回结果随调用身份变化，必须返回 `true`（声明了 `upstreamCredentialRequest()` 时默认已为 `true`；使用服务凭据 + `caller` 标识查数的适配器需显式覆写为 `true`），以便平台绕过跨请求结果缓存、图样本复用与跨身份并发合并。
+- **严禁静默降级与统一错误分类**：需要本人上游凭据的连接在凭据缺失、过期、非交互调用（API Key、独立执行账号、后台任务、`SYSTEM`）或被上游拒绝时，**严禁**回退到服务账号重试，必须抛出 `DataAdapterUpstreamAuthException` 区分 `CREDENTIAL_REQUIRED`、`CREDENTIAL_EXPIRED`、`AUTHENTICATION_REJECTED`、`ACCESS_DENIED` 与 `SERVICE_UNAVAILABLE`（异常消息与日志中不得输出任何令牌明文）。平台将以非 `401` 状态码（`422`/`403`/`503`）返回结构化错误，不强制清除仍有效的本地登录态。
 
 ## 插件允许使用的产品类
 
@@ -53,6 +63,7 @@ OntoPlato-Adapter-Api-Version: 1
 | 分类 | 允许使用的类 |
 | --- | --- |
 | 核心扩展点 | `io.ontomato.dataengine.dataAdapter.DataAdapterProvider`、`DataAdapter`、`DataAdapterConnection`、`DataAdapterConnectionField`、`DataAdapterPluginApi` |
+| 调用者与上游凭据上下文（可选） | `io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext`、`DataAdapterCaller`、`DataAdapterUpstreamCredential`、`UpstreamCredentialRequest`、`DataAdapterUpstreamAuthException` |
 | DSL 与校验辅助 | `io.ontomato.dataengine.dataAdapter.DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`、`ConfigurationProblem` |
 | 写动作与沙箱契约（可选） | `io.ontomato.dataengine.dataAdapter.SandboxDataAdapter`、`SandboxTarget`、`SandboxCapability`、`JdbcSandboxArtifacts`、`KeyFieldGraphContract`、`OntologyRelation` |
 | 接口签名参数与工具 | `io.ontomato.dataengine.config.DataRagConfig`、`BusinessConfig`、`io.ontomato.dataengine.dao.VectorResourceDao`、`io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission`、`io.ontomato.dataengine.util.DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`） |

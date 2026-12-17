@@ -149,6 +149,7 @@ plugins:
 | `timeoutsMs` | object | See below | Per-call platform timeouts in positive milliseconds |
 | `authPolicy` | object | All off / empty | Sign-in and first-time provisioning policy enforced solely by the platform (plugins do not decide domains or roles) |
 | `directoryPolicy` | object | Manual / empty / off | Directory sync schedule, target domains, and destructive cleanup switches |
+| `upstreamCredentialTargets` | list of objects | `[]` | `redirect` only: operator allowlist binding upstream data credentials returned by this plugin to allowed target names, data adapter types, and base URL prefixes |
 | `settings` | map | `{}` | Site-specific parameters passed to `IdentityPlugin.create(settings)`; string values support `${ENV_VAR}` substitution |
 
 Hard configuration validation rules:
@@ -193,6 +194,33 @@ Platform invariants: `superAdmin` and built-in domain administrators always auth
 | `targetDomainIds` | list of strings | `[]` | Target domain IDs this plugin is allowed to synchronize; sync is unavailable when empty |
 | `allowDomainMembershipRevoke` | boolean | `false` | Allows `REVOKE_DOMAIN` in a snapshot to revoke domain membership for absent members |
 | `allowGlobalAccountDelete` | boolean | `false` | Allows `globalDepartures` in a snapshot to delete global accounts |
+
+### Trusted upstream credential targets (`upstreamCredentialTargets`)
+
+When redirect SSO also obtains an upstream user credential for a trusted external data adapter (such as a partner ontology API token), the deployer must declare the trusted target binding in `identity-plugins.yaml`:
+
+```yaml
+  - id: partner-sso
+    enabled: true
+    order: 20
+    allowedCapabilities: [redirect]
+    upstreamCredentialTargets:
+      - target: partner-ontology
+        adapterTypes: ["partner-api"]
+        allowedBaseUrls:
+          - "https://ontology.partner.example/api/v1"
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `target` | string | Target identifier matching both the plugin's `UpstreamCredential.target()` and the data adapter's `UpstreamCredentialRequest.target()` (unique per plugin) |
+| `adapterTypes` | list of strings | Data adapter types (`DataAdapterProvider.type()`) authorized to receive this credential |
+| `allowedBaseUrls` | list of strings | Allowed upstream base URL prefixes (`http`/`https` only; no `userinfo`, query, fragment, or `..` segments), matched by exact scheme, host, port, and path-segment prefix so datasource editors cannot redirect a URL to steal login tokens |
+
+Security and lifecycle guarantees:
+
+- Only when `target`, the concrete leaf `adapterType`, and the leaf adapter's actual `destination` URI all match `upstreamCredentialTargets` does the platform pass **that single credential** to that leaf adapter; unrelated adapters after multi-source or Episteme routing receive none.
+- Upstream credentials live strictly in `data-engine` JVM memory and are **never** written to `LoginTicketStore`, `SaSession`, PostgreSQL, or signed `QueryGrant` tokens. Pending credentials transfer atomically across multi-domain selection tickets (without extending upstream expiry) and are cleared on non-redemption, expiry, logout, or `data-engine` restart. After a restart, local login may remain active while reads requiring an external user credential fail explicitly and prompt SSO re-authentication—never clearing the local session or silently falling back to a service credential.
 
 ---
 
@@ -332,7 +360,9 @@ interface RedirectHandler {
     - `protocolState`: protocol-specific temporary values stored by the platform until callback (such as protocol `state`, nonce, or PKCE verifier). **Must be non-null with non-null keys and values**—return `Map.of()` when empty.
 - **`completeLogin(CompleteRequest(callbackUri, parameters, protocolState))`**:
   - Input: the same `callbackUri`, all GET query parameters from the callback (`Map<String, List<String>>`), and the saved `protocolState`.
-  - Return: `Optional.of(new RedirectIdentity(identity, domainHint))` on success (`domainHint` may be `null`; when provided, the platform still enforces active domain membership and `allowedDomains`), `Optional.empty()` on authentication rejection, or throw on external errors.
+  - Return: `Optional.of(new RedirectIdentity(identity, domainHint))` on success, or `Optional.of(new RedirectIdentity(identity, domainHint, List.of(new UpstreamCredential(target, token, expiresAt))))` when the plugin also obtained an upstream API credential for a data adapter (`domainHint` and `expiresAt` may be `null`; the platform still enforces active domain membership and `allowedDomains`, and retains only targets declared in `upstreamCredentialTargets`); return `Optional.empty()` on authentication rejection, or throw on external errors.
+  - **Do not repurpose unrelated login tokens**: plugins must obtain the exact API credential accepted by the upstream data service and must not pass OIDC ID tokens, UserInfo `access_token`s, refresh tokens, or CAS service tickets as data API credentials by default.
+  - **Minimum host version**: `UpstreamCredential` and the 3-argument `RedirectIdentity` constructor are backwards-compatible additions within `OntoPlato-Identity-Api-Version: 1` (the 2-argument constructor remains valid). Plugins using these additions must declare their required minimum OntoPlato host version rather than relying on `api1` alone.
 - **Protocol state and replay protection belong to the plugin**: the platform's flow binding verifies only that the callback belongs to this browser and plugin initiation. **Generating and verifying protocol `state`, nonce, or PKCE verifiers, validating external tickets or authorization codes, and enforcing protocol replay protection are the plugin's responsibility inside `beginLogin` and `completeLogin`.**
 
 #### Directory handler: `DirectoryHandler` and `DirectorySnapshot`

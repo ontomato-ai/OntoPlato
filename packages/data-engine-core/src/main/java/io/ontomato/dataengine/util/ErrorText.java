@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.util;
 
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.service.ProgramExecutionException;
 import io.ontomato.dataengine.service.ProgramExecutionException.Reason;
@@ -37,6 +38,7 @@ public final class ErrorText {
   /** The single query error boundary, including internal Python queries and adapter write queries. */
   public static String queryError(Throwable error) {
     for (Throwable current = error; current != null; current = current.getCause()) {
+      if (current instanceof DataAdapterUpstreamAuthException auth) return auth.getMessage();
       if (current instanceof DslContractViolationException) return current.getMessage();
       if (current instanceof SQLException sql && sql.getSQLState() != null) {
         if (sql.getSQLState().startsWith("42") && sql.getMessage() != null)
