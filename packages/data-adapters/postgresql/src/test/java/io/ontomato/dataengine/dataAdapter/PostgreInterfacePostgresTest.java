@@ -133,6 +133,36 @@ class PostgreInterfacePostgresTest {
           .collect(java.util.stream.Collectors.toSet()));
       assertTrue(graphRows.stream().allMatch(value -> "al_high".equals(JSONObject.from(value).getString("alert_id"))));
 
+      JSONObject incoming = execute(adapter, """
+          {
+            "problem":"Alerts with their airport through an incoming Interface relationship",
+            "answer":{"steps":[{
+              "graph":{"patterns":[{
+                "objects":[
+                  {"idx":0,"variable":"alertRecord","class":"AlertRecord"},
+                  {"idx":1,"variable":"airport","class":"airport"}
+                ],
+                "relationship":[
+                  {"from":0,"to":1,"type":["belongs_to_airport"],"min_hops":1,"max_hops":1}
+                ]
+              }]},
+              "output":{"to_user":true,
+                "fields":[
+                  {"variable":"alertRecord","field":"__ontomato_class","as":"alert_class"},
+                  {"variable":"alertRecord","field":"__ontomato_key","as":"alert_key"},
+                  {"variable":"airport","field":"id","as":"airport_id"}
+                ]
+              }
+            }]}
+          }
+          """, permission);
+      JSONArray incomingRows = incoming.getJSONArray("data").getJSONObject(0).getJSONArray("answer");
+      assertEquals(1, incomingRows.size(), incomingRows.toJSONString());
+      JSONObject incomingRow = incomingRows.getJSONObject(0);
+      assertEquals("alert", incomingRow.getString("alert_class"));
+      assertEquals("al_high", incomingRow.getString("alert_key"));
+      assertEquals("a1", incomingRow.getString("airport_id"));
+
       JSONObject aggregate = execute(adapter, """
           {
             "problem":"Facilities by region",
@@ -256,19 +286,32 @@ class PostgreInterfacePostgresTest {
             "airport_has_alert": {"fromclass":"airport","toclass":"alert","type":"fk","fromField":"alert_id","toField":"id"},
             "plant_has_alert": {"fromclass":"plant","toclass":"alert","type":"fk","fromField":"alert_id","toField":"id"}
           },
-          "interfaceDefs": [{
-            "name": "Facility",
-            "attrs": [
-              {"name": "name", "type": "varchar", "required": true},
-              {"name": "region", "type": "varchar", "required": true}
-            ],
-            "relationships": [{
-              "name": "facility_has_alert",
-              "target": {"kind": "class", "name": "alert"},
-              "cardinality": "many",
-              "required": true
-            }]
-          }],
+          "interfaceDefs": [
+            {
+              "name": "Facility",
+              "attrs": [
+                {"name": "name", "type": "varchar", "required": true},
+                {"name": "region", "type": "varchar", "required": true}
+              ],
+              "relationships": [{
+                "name": "facility_has_alert",
+                "target": {"kind": "class", "name": "alert"},
+                "cardinality": "many",
+                "required": true
+              }]
+            },
+            {
+              "name": "AlertRecord",
+              "attrs": [{"name": "severity", "type": "varchar", "required": true}],
+              "relationships": [{
+                "name": "belongs_to_airport",
+                "target": {"kind": "class", "name": "airport"},
+                "direction": "incoming",
+                "cardinality": "one",
+                "required": true
+              }]
+            }
+          ],
           "interfaceImplementations": [
             {
               "interface": "Facility",
@@ -281,6 +324,12 @@ class PostgreInterfacePostgresTest {
               "className": "plant",
               "attributes": {"name": "plant_name", "region": "region"},
               "relationships": {"facility_has_alert": {"relation": "plant_has_alert", "targetClass": "alert"}}
+            },
+            {
+              "interface": "AlertRecord",
+              "className": "alert",
+              "attributes": {"severity": "severity"},
+              "relationships": {"belongs_to_airport": {"relation": "airport_has_alert", "targetClass": "airport"}}
             }
           ]
         }

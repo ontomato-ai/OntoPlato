@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OntologyInterfaceService;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionView;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeView;
@@ -246,6 +247,9 @@ public class OntologyInterfacePanelReads {
         fields.put("targetKind", view.targetKind());
         fields.put("targetName", view.targetName());
         fields.put("target", view.targetName());
+        fields.put("direction", langService.get(lang,
+                OntologyInterfaceRegistry.RELATIONSHIP_DIRECTION_INCOMING.equals(view.direction())
+                        ? "Admin.interface.directionIncoming" : "Admin.interface.directionOutgoing"));
         fields.put("cardinality", view.cardinality());
         fields.put("required", Boolean.toString(view.required()));
         fields.put("description", view.description());
@@ -254,6 +258,7 @@ public class OntologyInterfacePanelReads {
                 "name", "Admin.interface.relationshipName",
                 "targetKind", "Admin.interface.targetKind",
                 "targetName", "Admin.interface.target",
+                "direction", "Admin.interface.relationshipDirection",
                 "cardinality", "Admin.interface.cardinality",
                 "required", "Admin.interface.required",
                 "description", "Admin.form.relationDesc");

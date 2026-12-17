@@ -273,11 +273,15 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         var name = trim(raw.name());
         var targetKind = trim(raw.targetKind());
         var targetName = trim(raw.targetName());
+        String direction = OntologyInterfaceRegistry.normalizeRelationshipDirection(raw.direction());
         var cardinality = trim(raw.cardinality());
         List<ObjectNode> errors = new ArrayList<>();
         required(errors, "name", name, msg(lang, "Admin.interface.relationshipNameRequired"));
         required(errors, "targetKind", targetKind, msg(lang, "Admin.interface.targetRequired"));
         required(errors, "targetName", targetName, msg(lang, "Admin.interface.targetRequired"));
+        if (direction == null) {
+            errors.add(field("direction", "invalid_option", msg(lang, "Admin.interface.directionInvalid")));
+        }
         required(errors, "cardinality", cardinality, msg(lang, "Admin.interface.cardinalityRequired"));
         if (!name.isEmpty()) validateName(name, "name", errors, lang);
         if (relationships(definition).stream().anyMatch(item -> name.equals(trim(item.get("name"))))) {
@@ -302,6 +306,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         var relationship = new LinkedHashMap<String, Object>();
         relationship.put("name", name);
         relationship.put("target", new LinkedHashMap<>(Map.of("kind", targetKind, "name", targetName)));
+        relationship.put("direction", direction);
         relationship.put("cardinality", cardinality);
         relationship.put("required", isRequired);
         relationship.put("description", trim(raw.description()));
@@ -317,7 +322,19 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         var definition = requireInterface(rule, interfaceName, lang);
         var relationship = requireRelationship(definition, trim(raw.name()), lang);
         var cardinality = trim(raw.cardinality());
+        String existingDirection = OntologyInterfaceRegistry.relationshipDirection(relationship);
+        String direction = trim(raw.direction()).isEmpty()
+                ? existingDirection : OntologyInterfaceRegistry.normalizeRelationshipDirection(raw.direction());
         List<ObjectNode> errors = new ArrayList<>();
+        if (direction == null) {
+            errors.add(field("direction", "invalid_option", msg(lang, "Admin.interface.directionInvalid")));
+        } else if (!direction.equals(existingDirection)
+                && implementations(rule, interfaceName).stream()
+                        .anyMatch(implementation -> OntologyInterfaceRegistry.relationshipMapping(
+                                implementation, trim(relationship.get("name"))) != null)) {
+            errors.add(field("direction", "invalid_option",
+                    msg(lang, "Admin.interface.relationshipDirectionInUse")));
+        }
         if (!CARDINALITIES.contains(cardinality)) {
             errors.add(field("cardinality", "invalid_option", msg(lang, "Admin.interface.cardinalityInvalid")));
         }
@@ -325,6 +342,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
             ensureRequiredMappingCanBeAdded(rule, interfaceName, errors, lang);
         }
         fail(errors, lang);
+        relationship.put("direction", direction);
         relationship.put("cardinality", cardinality);
         relationship.put("required", Boolean.TRUE.equals(raw.required()));
         relationship.put("description", trim(raw.description()));
@@ -438,7 +456,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         }
         validateMappings(rule, definition, className, classDef, raw, errors, lang, user.getDomainId());
         fail(errors, lang);
-        var implementation = implementationMap(rule, raw, className);
+        var implementation = implementationMap(rule, definition, raw, className);
         implementationDefinitions(rule).add(implementation);
         write(user, rule);
         return implementationView(rule, interfaceName, implementation);
@@ -460,7 +478,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         validateMappings(rule, definition, className, classDef, raw, errors, lang, user.getDomainId());
         fail(errors, lang);
         implementation.put("attributes", new LinkedHashMap<>(nullSafe(raw.attributes())));
-        implementation.put("relationships", relationshipMaps(rule, raw.relationships()));
+        implementation.put("relationships", relationshipMaps(rule, definition, raw.relationships()));
         implementation.put("actions", actionMaps(raw.actions()));
         write(user, rule);
         return implementationView(rule, interfaceName, implementation);
@@ -590,6 +608,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         boolean edit = "object".equals(body.target() == null ? null : body.target().kind());
         var rawValues = body.values() == null ? Map.<String, Object>of() : body.values();
         var values = new LinkedHashMap<String, Object>();
+        boolean directionLocked = false;
         if (edit) {
             var key = parseKey(body.target().primaryKey(), lang);
             var relationship = requireRelationship(requireInterface(rule, key.getFirst(), lang), key.get(1), lang);
@@ -598,20 +617,28 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
             values.put("name", Objects.toString(relationship.get("name"), ""));
             values.put("targetKind", target == null ? "class" : Objects.toString(target.get("kind"), "class"));
             values.put("targetName", target == null ? "" : Objects.toString(target.get("name"), ""));
+            values.put("direction", OntologyInterfaceRegistry.relationshipDirection(relationship));
             values.put("cardinality", Objects.toString(relationship.get("cardinality"), "many"));
             values.put("required", Boolean.TRUE.equals(relationship.get("required")));
             values.put("description", Objects.toString(relationship.get("description"),
                     Objects.toString(relationship.get("desc"), "")));
+            directionLocked = implementations(rule, key.getFirst()).stream()
+                    .anyMatch(implementation -> OntologyInterfaceRegistry.relationshipMapping(
+                            implementation, key.get(1)) != null);
         } else {
             values.put("interfaceName", formString(rawValues, "interfaceName"));
             values.put("name", "");
             values.put("targetKind", "class");
             values.put("targetName", "");
+            values.put("direction", OntologyInterfaceRegistry.RELATIONSHIP_DIRECTION_OUTGOING);
             values.put("cardinality", "many");
             values.put("required", false);
             values.put("description", "");
         }
         values.putAll(rawValues);
+        String direction = OntologyInterfaceRegistry.normalizeRelationshipDirection(formString(values, "direction"));
+        values.put("direction", direction == null
+                ? OntologyInterfaceRegistry.RELATIONSHIP_DIRECTION_OUTGOING : direction);
         String targetKind = "interface".equals(formString(values, "targetKind")) ? "interface" : "class";
         values.put("targetKind", targetKind);
         JSONArray targetOptions = relationshipTargetOptions(rule, targetKind);
@@ -625,6 +652,15 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
                 PanelFormFields.text(false), PanelFormFields.schema("string"), true));
         fields.add(field("/name", msg(lang, "Admin.interface.relationshipName"), true,
                 PanelFormFields.text(false, 80), PanelFormFields.stringSchema(80), edit));
+        fields.add(field("/direction", msg(lang, "Admin.interface.relationshipDirection"), true,
+                PanelFormFields.select(JSONArray.of(
+                        PanelFormFields.option(
+                                OntologyInterfaceRegistry.RELATIONSHIP_DIRECTION_OUTGOING,
+                                msg(lang, "Admin.interface.directionOutgoing")),
+                        PanelFormFields.option(
+                                OntologyInterfaceRegistry.RELATIONSHIP_DIRECTION_INCOMING,
+                                msg(lang, "Admin.interface.directionIncoming")))),
+                PanelFormFields.schema("string"), directionLocked));
         fields.add(field("/targetKind", msg(lang, "Admin.interface.targetKind"), true,
                 PanelFormFields.select(JSONArray.of(
                         PanelFormFields.option("class", msg(lang, "Admin.interface.targetClass")),
@@ -642,9 +678,10 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         fields.add(field("/description", msg(lang, "Admin.form.relationDesc"), false,
                 PanelFormFields.text(true, 400), PanelFormFields.stringSchema(400), false));
         return form(fields, values, schema(
-                List.of("interfaceName", "name", "targetKind", "targetName", "cardinality"), Map.of(
+                List.of("interfaceName", "name", "direction", "targetKind", "targetName", "cardinality"), Map.of(
                         "interfaceName", PanelFormFields.schema("string"),
                         "name", PanelFormFields.schema("string"),
+                        "direction", PanelFormFields.schema("string"),
                         "targetKind", PanelFormFields.schema("string"),
                         "targetName", PanelFormFields.schema("string"),
                         "cardinality", PanelFormFields.schema("string"),
@@ -871,17 +908,21 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
                         msg(lang, "Admin.interface.relationshipMissing").replace("{name}", relationName)));
                 continue;
             }
-            if (!className.equals(trim(concrete.get("fromclass")))) {
+            boolean incoming = OntologyInterfaceRegistry.relationshipIncoming(relationship);
+            String counterpartClass = incoming ? trim(concrete.get("fromclass")) : trim(concrete.get("toclass"));
+            String implementationClass = incoming ? trim(concrete.get("toclass")) : trim(concrete.get("fromclass"));
+            if (!className.equals(implementationClass)) {
                 errors.add(field(RELATIONSHIP_PREFIX + relName, "invalid_option",
-                        msg(lang, "Admin.interface.relationshipSourceMismatch")));
+                        msg(lang, incoming ? "Admin.interface.relationshipDirectionMismatch"
+                                : "Admin.interface.relationshipSourceMismatch")));
                 continue;
             }
             var target = map(relationship.get("target"));
             String kind = target == null ? "class" : trim(target.get("kind"));
             String targetName = target == null ? "" : trim(target.get("name"));
-            String targetClass = trim(concrete.get("toclass"));
-            if ("class".equals(kind) && !targetName.equals(targetClass)
-                    || "interface".equals(kind) && OntologyInterfaceRegistry.implementation(rule, targetName, targetClass) == null) {
+            if ("class".equals(kind) && !targetName.equals(counterpartClass)
+                    || "interface".equals(kind)
+                            && OntologyInterfaceRegistry.implementation(rule, targetName, counterpartClass) == null) {
                 errors.add(field(RELATIONSHIP_PREFIX + relName, "invalid_option",
                         msg(lang, "Admin.interface.relationshipTargetMismatch")));
             }
@@ -917,12 +958,13 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
     }
 
     private static Map<String, Object> implementationMap(
-            Map<String, Object> rule, InterfaceImplementationInput raw, String className) {
+            Map<String, Object> rule, Map<String, Object> definition,
+            InterfaceImplementationInput raw, String className) {
         var implementation = new LinkedHashMap<String, Object>();
         implementation.put("interface", trim(raw.interfaceName()));
         implementation.put("className", className);
         implementation.put("attributes", new LinkedHashMap<>(nullSafe(raw.attributes())));
-        implementation.put("relationships", relationshipMaps(rule, raw.relationships()));
+        implementation.put("relationships", relationshipMaps(rule, definition, raw.relationships()));
         implementation.put("actions", actionMaps(raw.actions()));
         return implementation;
     }
@@ -939,7 +981,8 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
     }
 
     private static Map<String, Object> relationshipMaps(
-            Map<String, Object> rule, Map<String, InterfaceRelationshipMapping> raw) {
+            Map<String, Object> rule, Map<String, Object> definition,
+            Map<String, InterfaceRelationshipMapping> raw) {
         var result = new LinkedHashMap<String, Object>();
         if (raw == null) return result;
         var concreteRelations = relationshipDefinitions(rule);
@@ -948,8 +991,11 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
             var value = new LinkedHashMap<String, Object>();
             value.put("relation", trim(mapping.relation()));
             var concrete = concreteRelations.get(trim(mapping.relation()));
+            Map<String, Object> contract = OntologyInterfaceRegistry.relationshipContract(definition, name);
+            boolean incoming = OntologyInterfaceRegistry.relationshipIncoming(contract);
             value.put("targetClass", concrete == null
-                    ? trim(mapping.targetClass()) : trim(concrete.get("toclass")));
+                    ? trim(mapping.targetClass())
+                    : trim(concrete.get(incoming ? "fromclass" : "toclass")));
             result.put(name, value);
         });
         return result;
@@ -973,6 +1019,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         return new InterfaceRelationshipView(interfaceName, trim(relationship.get("name")),
                 target == null ? "" : trim(target.get("kind")),
                 target == null ? "" : trim(target.get("name")),
+                OntologyInterfaceRegistry.relationshipDirection(relationship),
                 trim(relationship.get("cardinality")), Boolean.TRUE.equals(relationship.get("required")),
                 Objects.toString(relationship.get("description"),
                         Objects.toString(relationship.get("desc"), "")));
@@ -1048,13 +1095,16 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         var target = map(relationship.get("target"));
         String kind = target == null ? "class" : trim(target.get("kind"));
         String targetName = target == null ? "" : trim(target.get("name"));
+        boolean incoming = OntologyInterfaceRegistry.relationshipIncoming(relationship);
         JSONArray result = new JSONArray();
         for (var entry : relationshipDefinitions(rule).entrySet()) {
             var definition = entry.getValue();
-            if (!className.equals(trim(definition.get("fromclass")))) continue;
+            String fromClass = trim(definition.get("fromclass"));
             String toClass = trim(definition.get("toclass"));
-            boolean matches = "class".equals(kind) ? targetName.equals(toClass)
-                    : OntologyInterfaceRegistry.implementation(rule, targetName, toClass) != null;
+            if (!className.equals(incoming ? toClass : fromClass)) continue;
+            String counterpartClass = incoming ? fromClass : toClass;
+            boolean matches = "class".equals(kind) ? targetName.equals(counterpartClass)
+                    : OntologyInterfaceRegistry.implementation(rule, targetName, counterpartClass) != null;
             if (!matches) continue;
             String desc = trim(definition.get("desc"));
             result.add(PanelFormFields.option(entry.getKey(),

@@ -4277,6 +4277,9 @@
         "targetName" : {
           "type" : "string"
         },
+        "direction" : {
+          "type" : "string"
+        },
         "cardinality" : {
           "type" : "string"
         },
@@ -4287,7 +4290,7 @@
           "type" : "string"
         }
       },
-      "required" : [ "interfaceName", "name", "targetKind", "targetName", "cardinality", "required", "description" ],
+      "required" : [ "interfaceName", "name", "targetKind", "targetName", "direction", "cardinality", "required", "description" ],
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },

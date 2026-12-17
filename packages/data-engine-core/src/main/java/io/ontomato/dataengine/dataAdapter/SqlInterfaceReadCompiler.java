@@ -369,10 +369,12 @@ public final class SqlInterfaceReadCompiler {
                 + (fromIsInterface && toIsInterface
                     ? fromClass + " / " + toClass : lastInterfaceName));
       }
-      boolean reverse = declaredOnTo;
-      String interfaceName = reverse ? toClass : fromClass;
-      Map<String, Object> sourceDefinition = reverse ? toDefinition : fromDefinition;
-      String concreteDslClass = reverse ? fromClass : toClass;
+      boolean interfaceIsFrom = declaredOnFrom;
+      String interfaceName = interfaceIsFrom ? fromClass : toClass;
+      Map<String, Object> ownerDefinition = interfaceIsFrom ? fromDefinition : toDefinition;
+      Map<String, Object> contract = OntologyInterfaceRegistry.relationshipContract(ownerDefinition, contractName);
+      boolean incoming = OntologyInterfaceRegistry.relationshipIncoming(contract);
+      String concreteDslClass = interfaceIsFrom ? toClass : fromClass;
       lastInterfaceName = interfaceName;
       for (Map<String, Object> implementation :
           OntologyInterfaceRegistry.implementations(jsonRule, interfaceName)) {
@@ -399,24 +401,36 @@ public final class SqlInterfaceReadCompiler {
               "Interface relationship [" + relationName + "] cannot be traversed by this source");
         }
 
+        String physicalSourceClass = incoming ? concreteTargetClass : concreteInterfaceClass;
+        String physicalTargetClass = incoming ? concreteInterfaceClass : concreteTargetClass;
+        if (!Objects.equals(relation.fromClass(), physicalSourceClass)
+            || !Objects.equals(relation.toClass(), physicalTargetClass)) {
+          throw new DslContractViolationException(
+              DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+              "relationship[" + relationName + "]",
+              "Mapped Interface relationship endpoints do not match the declared direction");
+        }
+
         String sourceAlias = "__if_from_" + relationshipIndex + "_" + branches.size();
         String targetAlias = "__if_to_" + relationshipIndex + "_" + branches.size();
-        String sourceTable = dialect.tableName(concreteInterfaceClass)
+        String sourceTable = dialect.tableName(physicalSourceClass)
             + " as " + dialect.quoteIdentifier(sourceAlias);
-        String targetTable = dialect.tableName(concreteTargetClass)
+        String targetTable = dialect.tableName(physicalTargetClass)
             + " as " + dialect.quoteIdentifier(targetAlias);
         String sourceKey = dialect.columnReference(
             sourceAlias,
             dialect.physicalIdentifier(DslUtil.getPrimaryKey(
-                classDefinition(jsonRule, concreteInterfaceClass))));
+                classDefinition(jsonRule, physicalSourceClass))));
         String targetKey = dialect.columnReference(
             targetAlias,
             dialect.physicalIdentifier(DslUtil.getPrimaryKey(
-                classDefinition(jsonRule, concreteTargetClass))));
-        String fromClassExpr = reverse ? concreteTargetClass : concreteInterfaceClass;
-        String toClassExpr = reverse ? concreteInterfaceClass : concreteTargetClass;
-        String fromKey = reverse ? targetKey : sourceKey;
-        String toKey = reverse ? sourceKey : targetKey;
+                classDefinition(jsonRule, physicalTargetClass))));
+        String interfaceKey = incoming ? targetKey : sourceKey;
+        String counterpartKey = incoming ? sourceKey : targetKey;
+        String fromClassExpr = interfaceIsFrom ? concreteInterfaceClass : concreteTargetClass;
+        String toClassExpr = interfaceIsFrom ? concreteTargetClass : concreteInterfaceClass;
+        String fromKey = interfaceIsFrom ? interfaceKey : counterpartKey;
+        String toKey = interfaceIsFrom ? counterpartKey : interfaceKey;
         String select = "select " + dialect.stringLiteral(fromClassExpr) + " as "
             + dialect.quoteIdentifier("__from_class") + ", "
             + fromKey + " as " + dialect.quoteIdentifier("__from_key") + ", "

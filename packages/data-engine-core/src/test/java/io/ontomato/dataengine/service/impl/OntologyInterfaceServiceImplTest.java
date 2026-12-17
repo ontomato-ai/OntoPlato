@@ -38,6 +38,7 @@ import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceCreate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceImplementationInput;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceRelationshipCreate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceRelationshipMapping;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceRelationshipUpdate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceUpdate;
 import io.ontomato.dataengine.service.OntologyModelService.FormRequest;
 import io.ontomato.dataengine.service.OntologyModelService.FormTarget;
@@ -55,7 +56,8 @@ class OntologyInterfaceServiceImplTest {
           "datasetdesc":"",
           "classlist":["Device","Site"],
           "relationship_rule":{
-            "owns":{"fromclass":"Device","toclass":"Site","desc":"owns","fromField":"site_id","toField":"id"}
+            "owns":{"fromclass":"Device","toclass":"Site","desc":"owns","fromField":"site_id","toField":"id"},
+            "site_devices":{"fromclass":"Site","toclass":"Device","desc":"devices","fromField":"id","toField":"site_id"}
           },
           "classDef":[
             {"className":"Device","showName":"Device","classDesc":"","attrs":[
@@ -304,6 +306,74 @@ class OntologyInterfaceServiceImplTest {
             assertTrue(option.has("disabled"));
             assertTrue(option.has("disabledReason"));
         }
+    }
+
+    @Test
+    void interfaceRelationshipFormSelectsAndPreservesDirection() {
+        interfaces.createInterface(new InterfaceCreate(
+                "Facility", "Facility", "", "name", "Name", "varchar", true), user, "en");
+        var create = interfaces.interfaceRelationshipForm(new FormRequest(
+                new FormTarget("draft", null, null),
+                Map.of("interfaceName", "Facility"), null), "d1", "en");
+        var createDirection = create.fields().stream()
+                .filter(field -> "/direction".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("outgoing", create.values().get("direction"));
+        assertEquals("select", createDirection.path("control").path("kind").asText());
+        assertEquals(List.of("outgoing", "incoming"),
+                createDirection.path("control").path("options").findValuesAsText("value"));
+
+        var saved = interfaces.createInterfaceRelationship(new InterfaceRelationshipCreate(
+                "Facility", "hasSite", "class", "Site", "one", false, "", "incoming"), user, "en");
+        assertEquals("incoming", saved.direction());
+        var edit = interfaces.interfaceRelationshipForm(new FormRequest(
+                new FormTarget("object", null, "[\"Facility\",\"hasSite\"]"), Map.of(), null), "d1", "en");
+        var editDirection = edit.fields().stream()
+                .filter(field -> "/direction".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("incoming", edit.values().get("direction"));
+        assertTrue(!editDirection.path("readOnly").asBoolean());
+    }
+
+    @Test
+    void incomingRelationshipMapsConcreteRelationEndingAtImplementationClass() {
+        interfaces.createInterface(new InterfaceCreate(
+                "Facility", "Facility", "", "name", "Name", "varchar", true), user, "en");
+        interfaces.createInterfaceRelationship(new InterfaceRelationshipCreate(
+                "Facility", "hasSite", "class", "Site", "one", true, "", "incoming"), user, "en");
+        interfaces.createInterfaceImplementation(new InterfaceImplementationInput(
+                "Facility", "Device", Map.of("name", "name"),
+                Map.of("hasSite", new InterfaceRelationshipMapping("site_devices", "")), Map.of()), user, "en");
+
+        var implementation = OntologyInterfaceRegistry.implementation(stored, "Facility", "Device");
+        var mapping = OntologyInterfaceRegistry.relationshipMapping(implementation, "hasSite");
+        assertEquals("site_devices", mapping.get("relation"));
+        assertEquals("Site", mapping.get("targetClass"));
+
+        var form = interfaces.interfaceImplementationForm(new FormRequest(
+                new FormTarget("object", null, "[\"Facility\",\"Device\"]"), Map.of(), null), "d1", "en");
+        var relationship = form.fields().stream()
+                .filter(field -> "/rel__hasSite".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        var values = relationship.path("control").path("options").findValuesAsText("value");
+        assertEquals(List.of("site_devices"), values);
+        assertEquals("site_devices", form.values().get("rel__hasSite"));
+
+        var edit = interfaces.interfaceRelationshipForm(new FormRequest(
+                new FormTarget("object", null, "[\"Facility\",\"hasSite\"]"), Map.of(), null), "d1", "en");
+        var direction = edit.fields().stream()
+                .filter(field -> "/direction".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(direction.path("readOnly").asBoolean());
+        assertThrows(OntologyModelException.class, () -> interfaces.updateInterfaceRelationship(
+                new InterfaceRelationshipUpdate("Facility", "hasSite", "one", true, "", "outgoing"), user, "en"));
+        assertEquals("incoming", OntologyInterfaceRegistry.relationshipDirection(
+                OntologyInterfaceRegistry.relationshipContract(
+                        OntologyInterfaceRegistry.definition(stored, "Facility"), "hasSite")));
     }
 
     @Test

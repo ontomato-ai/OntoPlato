@@ -118,10 +118,13 @@ public class DBSchemaUtil {
             for (Object value : relationships) {
                 if (!(value instanceof Map<?, ?> relationship)) continue;
                 Map<?, ?> target = relationship.get("target") instanceof Map<?, ?> map ? map : Map.of();
-                String targetName = Objects.toString(target.get("kind"), "") + ":"
+                String interfaceLabel = "Interface:" + interfaceName;
+                String targetLabel = Objects.toString(target.get("kind"), "") + ":"
                         + Objects.toString(target.get("name"), "");
-                sbMarkDownRelationship.append("| Interface:").append(interfaceName)
-                        .append(" | ").append(targetName)
+                boolean incoming = OntologyInterfaceRegistry.relationshipIncoming(
+                        (Map<String, Object>) relationship);
+                sbMarkDownRelationship.append("| ").append(incoming ? targetLabel : interfaceLabel)
+                        .append(" | ").append(incoming ? interfaceLabel : targetLabel)
                         .append(" | ").append(Objects.toString(relationship.get("name"), ""))
                         .append(" | ").append(Objects.toString(relationship.get("description"),
                                 Objects.toString(relationship.get("desc"), "")))
@@ -180,12 +183,14 @@ public class DBSchemaUtil {
         }
         if (interfaceDef.get("relationships") instanceof List<?> relationships && !relationships.isEmpty()) {
             markdown.append("\nRelationships:\n");
-            markdown.append("| relationship name | target | cardinality | required | relationship description |\n");
-            markdown.append("| ----------------- | ------ | ----------- | -------- | ------------------------ |\n");
+            markdown.append("| relationship name | direction | target | cardinality | required | relationship description |\n");
+            markdown.append("| ----------------- | --------- | ------ | ----------- | -------- | ------------------------ |\n");
             for (Object value : relationships) {
                 if (!(value instanceof Map<?, ?> relationship)) continue;
                 Map<?, ?> target = relationship.get("target") instanceof Map<?, ?> map ? map : Map.of();
                 markdown.append("| ").append(relationship.get("name"))
+                        .append(" | ").append(OntologyInterfaceRegistry.relationshipDirection(
+                                (Map<String, Object>) relationship))
                         .append(" | ").append(Objects.toString(target.get("kind"), ""))
                         .append(":").append(Objects.toString(target.get("name"), ""))
                         .append(" | ").append(Objects.toString(relationship.get("cardinality"), ""))

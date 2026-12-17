@@ -2082,6 +2082,30 @@
     "value": "接口关系 {name} 的实现关系"
   },
   {
+    "key": "Admin.interface.relationshipDirection",
+    "value": "方向"
+  },
+  {
+    "key": "Admin.interface.directionOutgoing",
+    "value": "当前接口 → 目标"
+  },
+  {
+    "key": "Admin.interface.directionIncoming",
+    "value": "目标 → 当前接口"
+  },
+  {
+    "key": "Admin.interface.directionInvalid",
+    "value": "关系方向必须是 outgoing 或 incoming"
+  },
+  {
+    "key": "Admin.interface.relationshipDirectionInUse",
+    "value": "已有实现类映射此关系，请先清除映射再修改方向"
+  },
+  {
+    "key": "Admin.interface.relationshipDirectionMismatch",
+    "value": "具体关系方向与接口关系契约不一致"
+  },
+  {
     "key": "Admin.interface.mappingRequired",
     "value": "请为 {name} 选择映射"
   },

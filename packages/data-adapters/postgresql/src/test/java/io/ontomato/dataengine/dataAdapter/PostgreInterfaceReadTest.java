@@ -394,6 +394,93 @@ class PostgreInterfaceReadTest {
   }
 
   @Test
+  void compilesIncomingInterfaceRelationshipUsingTheConcreteDirection() {
+    JSONObject ontology = JSON.parseObject("""
+        {
+          "classDef": [
+            {
+              "className": "airport",
+              "attrs": [
+                {"name": "id", "type": "varchar", "enable": true, "primaryKey": true},
+                {"name": "airport_name", "type": "varchar", "enable": true},
+                {"name": "alert_id", "type": "varchar", "enable": true}
+              ]
+            },
+            {
+              "className": "alert",
+              "attrs": [
+                {"name": "id", "type": "varchar", "enable": true, "primaryKey": true},
+                {"name": "severity", "type": "varchar", "enable": true}
+              ]
+            }
+          ],
+          "relationship_rule": {
+            "airport_has_alert": {
+              "fromclass": "airport", "toclass": "alert", "type": "fk",
+              "fromField": "alert_id", "toField": "id"
+            }
+          },
+          "interfaceDefs": [{
+            "name": "AlertRecord",
+            "attrs": [{"name": "severity", "type": "varchar", "required": true}],
+            "relationships": [{
+              "name": "belongs_to_airport",
+              "target": {"kind": "class", "name": "airport"},
+              "direction": "incoming",
+              "cardinality": "one",
+              "required": true
+            }]
+          }],
+          "interfaceImplementations": [{
+            "interface": "AlertRecord",
+            "className": "alert",
+            "attributes": {"severity": "severity"},
+            "relationships": {
+              "belongs_to_airport": {"relation": "airport_has_alert", "targetClass": "airport"}
+            }
+          }]
+        }
+        """);
+    JSONObject dsl = JSON.parseObject("""
+        {
+          "problem": "Alerts with their airport",
+          "answer": {
+            "steps": [{
+              "graph": {
+                "patterns": [{
+                  "objects": [
+                    {"idx": 0, "variable": "alert", "class": "AlertRecord"},
+                    {"idx": 1, "variable": "airport", "class": "airport"}
+                  ],
+                  "relationship": [{
+                    "from": 0, "to": 1, "type": ["belongs_to_airport"], "min_hops": 1, "max_hops": 1
+                  }]
+                }]
+              },
+              "output": {
+                "to_user": true,
+                "fields": [
+                  {"variable": "alert", "field": "severity", "as": "severity"},
+                  {"variable": "airport", "field": "airport_name", "as": "airport_name"}
+                ]
+              }
+            }]
+          }
+        }
+        """);
+    PostgreAdapter adapter = new PostgreAdapter(new DataAdapterConnection(), ontology);
+
+    String sql = ReflectionTestUtils.invokeMethod(
+        adapter, "toSql", dsl, ontology, new DslRowLimit.Tracker());
+
+    assertTrue(sql.contains("'alert' as \"__from_class\""), sql);
+    assertTrue(sql.contains("'airport' as \"__to_class\""), sql);
+    assertTrue(sql.contains("from \"airport\""), sql);
+    assertTrue(sql.contains("inner join \"alert\""), sql);
+    assertTrue(sql.contains("\"alert_id\""), sql);
+  }
+
+  @Test
   void resolvesInterfaceToInterfaceRelationshipFromTheDeclaringEndpoint() {
     JSONObject ontology = JSON.parseObject("""
         {

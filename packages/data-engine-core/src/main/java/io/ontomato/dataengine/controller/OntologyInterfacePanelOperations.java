@@ -212,14 +212,14 @@ public class OntologyInterfacePanelOperations {
         User user = access.require(OntologyModelController.Operations.CHANGE);
         if (call.target().draft()) {
             var view = interfaces.createInterfaceRelationship(convert(select(input,
-                    "interfaceName", "name", "targetKind", "targetName", "cardinality",
+                    "interfaceName", "name", "targetKind", "targetName", "direction", "cardinality",
                     "required", "description"), InterfaceRelationshipCreate.class), user, lang);
             return new Receipt(view, List.of(interfaceIdentity(view.interfaceName())), null, null);
         }
         var key = key(call.target().primaryKey());
         var view = interfaces.updateInterfaceRelationship(new InterfaceRelationshipUpdate(key.getFirst(), key.get(1),
                 text(input.values(), "cardinality"), bool(input.values(), "required"),
-                text(input.values(), "description")), user, lang);
+                text(input.values(), "description"), text(input.values(), "direction")), user, lang);
         return new Receipt(view, List.of(interfaceIdentity(view.interfaceName())), null, null);
     }
 

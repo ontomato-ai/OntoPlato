@@ -40,9 +40,10 @@
 - Interface 是共享契约，不可实例化为物理对象，不支持继承另一个 Interface，也不定义 `methods`、读方法或写方法。
 - 同一 Interface 的全部实现类必须属于同一个 adapter source。Interface 关系及其实现类上映射的具体关系也不能跨 adapter source。
 - Interface 属性契约至少一个；每个属性包含 `name`、`type`、`required`，可带 `showName`、`attrDesc`。`__ontomato_` 前缀为平台身份字段保留，不能用作 Interface 属性名。
-- Interface 关系契约是数组项 `{name, target: {kind: "class" | "interface", name}, cardinality: "one" | "many", required, description}`。`target.kind: "interface"` 表示到另一个 Interface 的关联关系，不是 Interface 继承。
+- Interface 关系契约是数组项 `{name, target: {kind: "class" | "interface", name}, direction: "outgoing" | "incoming", cardinality: "one" | "many", required, description}`。`direction` 缺省为 `outgoing`：`outgoing` 表示当前 Interface 是起点、目标是对端；`incoming` 表示目标是对端起点、当前 Interface 是终点。`target` 始终表示对端类型；`target.kind: "interface"` 表示到另一个 Interface 的关联关系，不是 Interface 继承。
 - `interfaceImplementations[].attributes` 把 Interface 属性名映射到实现类的已启用属性名，类型必须一致；必填属性必须有映射。
-- `interfaceImplementations[].relationships` 把 Interface 关系名映射为 `{relation: 具体关系名, targetClass: 具体目标类名}`。`relation` 必须是从该实现类出发、指向 `targetClass` 的具体关系；若契约目标是 Interface，`targetClass` 必须实现该目标 Interface。
+- `interfaceImplementations[].relationships` 把 Interface 关系名映射为 `{relation: 具体关系名, targetClass: 对端具体类名}`。`targetClass` 始终是契约对端类型的实现类；若契约目标是 Interface，`targetClass` 必须实现该目标 Interface。`direction: "outgoing"` 时具体关系的 `fromclass` 必须是实现类、`toclass` 必须是 `targetClass`；`direction: "incoming"` 时具体关系的 `fromclass` 必须是 `targetClass`、`toclass` 必须是实现类。
+- 反向关系示例：Interface `AlertRecord` 由 `alert` 实现，关系契约 `belongs_to_airport` 指向类 `airport` 且 `direction: "incoming"`，映射为 `{relation: "airport_has_alert", targetClass: "airport"}`；对应具体关系是 `airport -> alert`。
 - `actionDefs` 声明动作契约：`{name, showName, required, description, parameters: [{name, type, description}]}`。`parameters` 至少一项，第一项必须固定为 `{"name":"objectKey","type":"TYPE_STRING"}`；`objectKey` 可以为空值；动作契约不支持 `TYPE_FILE` 参数。
 - `interfaceImplementations[].actions` 是 `interface actionDef name -> 具体 Action ID` 的映射，不是内联代码。映射的 Action 必须在同一域、为写 Action、`approvalMode` 为自动执行、无 `TYPE_FILE` 参数，且参数名称、类型和顺序与 `actionDefs` 完全一致。必填动作在每个实现类上必须有映射。
 - `contractHash` 是服务端根据契约生成的只读校验值，回读结果会带有它；不要把它当作业务配置字段手工维护。
@@ -78,6 +79,7 @@ Interface 定义与实现映射示例（追加到同一 ontomap；`<actionId>` �
         {
           "name": "facility_has_alert",
           "target": {"kind": "class", "name": "alert"},
+          "direction": "outgoing",
           "cardinality": "many",
           "required": true,
           "description": "存在告警"

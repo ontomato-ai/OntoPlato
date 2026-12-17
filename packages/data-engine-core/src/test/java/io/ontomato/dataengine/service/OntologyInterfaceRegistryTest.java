@@ -146,4 +146,84 @@ class OntologyInterfaceRegistryTest {
         .getJSONArray("parameters").getJSONObject(0).put("name", "id");
     assertThrows(IllegalArgumentException.class, () -> OntologyInterfaceRegistry.validate(rule));
   }
+
+  @Test
+  void relationshipDirectionDefaultsToOutgoingAndChangesTheContractHashWhenIncoming() {
+    JSONObject relationship = JSON.parseObject("""
+        {
+          "name": "hasSite",
+          "target": {"kind": "class", "name": "Site"},
+          "cardinality": "one",
+          "required": false
+        }
+        """);
+    JSONObject definition = JSONObject.of(
+        "name", "Facility",
+        "attrs", JSON.parseArray("[{\"name\":\"name\",\"type\":\"varchar\",\"required\":true}]"),
+        "relationships", JSON.parseArray("[" + relationship.toJSONString() + "]"));
+    String defaulted = OntologyInterfaceRegistry.contractHash(definition);
+    assertEquals("outgoing", OntologyInterfaceRegistry.relationshipDirection(relationship));
+
+    JSONObject definitionRelationship = definition.getJSONArray("relationships").getJSONObject(0);
+    definitionRelationship.put("direction", "outgoing");
+    assertEquals(defaulted, OntologyInterfaceRegistry.contractHash(definition));
+    definitionRelationship.put("direction", "incoming");
+    assertTrue(!defaulted.equals(OntologyInterfaceRegistry.contractHash(definition)));
+  }
+
+  @Test
+  void validatesIncomingRelationshipDirectionAgainstConcreteEndpoints() {
+    JSONObject rule = JSON.parseObject("""
+        {
+          "classDef": [
+            {"className": "Device", "attrs": [
+              {"name": "id", "type": "varchar", "primaryKey": true},
+              {"name": "name", "type": "varchar"},
+              {"name": "site_id", "type": "varchar"}
+            ]},
+            {"className": "Site", "attrs": [
+              {"name": "id", "type": "varchar", "primaryKey": true}
+            ]}
+          ],
+          "relationship_rule": {
+            "site_devices": {
+              "fromclass": "Site", "toclass": "Device", "type": "fk",
+              "fromField": "id", "toField": "site_id"
+            }
+          },
+          "interfaceDefs": [{
+            "name": "Facility",
+            "attrs": [{"name": "name", "type": "varchar", "required": true}],
+            "relationships": [{
+              "name": "hasSite",
+              "target": {"kind": "class", "name": "Site"},
+              "direction": "incoming",
+              "cardinality": "one",
+              "required": true
+            }]
+          }],
+          "interfaceImplementations": [{
+            "interface": "Facility",
+            "className": "Device",
+            "attributes": {"name": "name"},
+            "relationships": {
+              "hasSite": {"relation": "site_devices", "targetClass": "Site"}
+            }
+          }]
+        }
+        """);
+    OntologyInterfaceRegistry.validate(rule);
+
+    rule.getJSONArray("interfaceDefs").getJSONObject(0).getJSONArray("relationships")
+        .getJSONObject(0).put("direction", "outgoing");
+    IllegalArgumentException mismatch = assertThrows(IllegalArgumentException.class,
+        () -> OntologyInterfaceRegistry.validate(rule));
+    assertTrue(mismatch.getMessage().contains("direction does not match"), mismatch.getMessage());
+
+    rule.getJSONArray("interfaceDefs").getJSONObject(0).getJSONArray("relationships")
+        .getJSONObject(0).put("direction", "sideways");
+    IllegalArgumentException invalid = assertThrows(IllegalArgumentException.class,
+        () -> OntologyInterfaceRegistry.validate(rule));
+    assertTrue(invalid.getMessage().contains("direction must be outgoing or incoming"), invalid.getMessage());
+  }
 }

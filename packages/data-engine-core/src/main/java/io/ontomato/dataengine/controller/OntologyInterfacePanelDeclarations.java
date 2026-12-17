@@ -145,8 +145,9 @@ public final class OntologyInterfacePanelDeclarations {
 
     private static JSONObject relationshipView() {
         return schema(of("interfaceName", TEXT, "name", TEXT, "targetKind", TEXT, "targetName", TEXT,
-                        "cardinality", TEXT, "required", of("type", "boolean"), "description", TEXT),
-                "interfaceName", "name", "targetKind", "targetName", "cardinality", "required", "description");
+                        "direction", TEXT, "cardinality", TEXT, "required", of("type", "boolean"), "description", TEXT),
+                "interfaceName", "name", "targetKind", "targetName", "direction", "cardinality", "required",
+                "description");
     }
 
     private static JSONObject actionView() {

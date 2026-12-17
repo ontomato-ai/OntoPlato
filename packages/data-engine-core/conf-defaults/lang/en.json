@@ -1134,6 +1134,30 @@
     "value": "Implementation relationship for {name}"
   },
   {
+    "key": "Admin.interface.relationshipDirection",
+    "value": "Direction"
+  },
+  {
+    "key": "Admin.interface.directionOutgoing",
+    "value": "Current Interface -> target"
+  },
+  {
+    "key": "Admin.interface.directionIncoming",
+    "value": "Target -> current Interface"
+  },
+  {
+    "key": "Admin.interface.directionInvalid",
+    "value": "Relationship direction must be outgoing or incoming"
+  },
+  {
+    "key": "Admin.interface.relationshipDirectionInUse",
+    "value": "Clear existing implementation mappings before changing the relationship direction"
+  },
+  {
+    "key": "Admin.interface.relationshipDirectionMismatch",
+    "value": "Concrete relationship direction does not match the Interface relationship"
+  },
+  {
     "key": "Admin.interface.mappingRequired",
     "value": "Select a mapping for {name}"
   },

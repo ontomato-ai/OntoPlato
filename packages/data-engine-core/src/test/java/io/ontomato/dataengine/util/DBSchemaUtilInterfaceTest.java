@@ -56,6 +56,9 @@ class DBSchemaUtilInterfaceTest {
     String facility = DBSchemaUtil.generateMarkDownByClassName("Facility", rule);
     assertTrue(facility.contains("interface name: Facility"), facility);
     assertTrue(facility.contains("facility_has_alert"), facility);
+    assertTrue(facility.contains("| direction |"), facility);
+    assertTrue(facility.contains("| outgoing |"), facility);
+    assertTrue(schema.get(DBSchemaUtil.KEY_RELATIONSHIP_DEF).contains("| Interface:Facility | class:alert |"));
     assertFalse(facility.contains("Methods:"), facility);
 
     Map<String, String> concreteOnly = DBSchemaUtil.getDBSchema(rule, List.of("airport"));

@@ -31,6 +31,8 @@ public final class OntologyInterfaceRegistry {
   public static final String INTERFACE_LIST = "interfaceList";
   public static final String ACTION_DEFS = "actionDefs";
   public static final String ACTION_MAPPINGS = "actions";
+  public static final String RELATIONSHIP_DIRECTION_OUTGOING = "outgoing";
+  public static final String RELATIONSHIP_DIRECTION_INCOMING = "incoming";
   /** Internal DSL annotation carrying one row predicate per concrete Interface implementation. */
   public static final String INTERFACE_ROW_PERMISSIONS = "__ontomato_interface_rows";
   /** Per-implementation projection metadata used by adapters to mask detail values independently. */
@@ -159,6 +161,27 @@ public final class OntologyInterfaceRegistry {
       if (relationshipName.equals(relationship.get("name"))) return relationship;
     }
     return null;
+  }
+
+  public static String normalizeRelationshipDirection(String value) {
+    String direction = text(value);
+    if (direction == null || RELATIONSHIP_DIRECTION_OUTGOING.equalsIgnoreCase(direction)) {
+      return RELATIONSHIP_DIRECTION_OUTGOING;
+    }
+    if (RELATIONSHIP_DIRECTION_INCOMING.equalsIgnoreCase(direction)) {
+      return RELATIONSHIP_DIRECTION_INCOMING;
+    }
+    return null;
+  }
+
+  public static String relationshipDirection(Map<String, Object> relationship) {
+    String direction = normalizeRelationshipDirection(
+        relationship == null ? null : text(relationship.get("direction")));
+    return direction == null ? RELATIONSHIP_DIRECTION_OUTGOING : direction;
+  }
+
+  public static boolean relationshipIncoming(Map<String, Object> relationship) {
+    return RELATIONSHIP_DIRECTION_INCOMING.equals(relationshipDirection(relationship));
   }
 
   @SuppressWarnings("unchecked")
@@ -320,6 +343,11 @@ public final class OntologyInterfaceRegistry {
           || "interface".equals(kind) && !interfaces.containsKey(targetName)) {
         throw new IllegalArgumentException("Interface relationship target is not defined: " + interfaceName + "." + name + " -> " + targetName);
       }
+      String rawDirection = text(relationship.get("direction"));
+      if (rawDirection != null && normalizeRelationshipDirection(rawDirection) == null) {
+        throw new IllegalArgumentException("Interface relationship direction must be outgoing or incoming: "
+            + interfaceName + "." + name + " = " + rawDirection);
+      }
     }
   }
 
@@ -468,6 +496,23 @@ public final class OntologyInterfaceRegistry {
               + ": " + definition.get("name") + "." + name + " -> " + targetClass);
         }
       }
+      Object rawConcrete = rule.get("relationship_rule") instanceof Map<?, ?> relations
+          ? relations.get(relation) : null;
+      if (!(rawConcrete instanceof Map<?, ?> concreteRaw)) {
+        throw new IllegalArgumentException("Mapped Interface relationship is missing: " + relation);
+      }
+      Map<String, Object> concrete = castMap(concreteRaw);
+      String implementationClass = text(implementation.get("className"));
+      String fromClass = text(concrete.get("fromclass"));
+      String toClass = text(concrete.get("toclass"));
+      boolean incoming = relationshipIncoming(contract);
+      boolean matchesDirection = incoming
+          ? Objects.equals(targetClass, fromClass) && Objects.equals(implementationClass, toClass)
+          : Objects.equals(implementationClass, fromClass) && Objects.equals(targetClass, toClass);
+      if (!matchesDirection) {
+        throw new IllegalArgumentException("Concrete relationship direction does not match Interface contract: "
+            + definition.get("name") + "." + name + " -> " + relation);
+      }
     }
   }
 
@@ -555,6 +600,9 @@ public final class OntologyInterfaceRegistry {
       JSONObject item = new JSONObject();
       item.put("name", relationship.get("name"));
       item.put("target", relationship.get("target"));
+      if (relationshipIncoming(relationship)) {
+        item.put("direction", RELATIONSHIP_DIRECTION_INCOMING);
+      }
       item.put("cardinality", relationship.get("cardinality"));
       item.put("required", Boolean.TRUE.equals(relationship.get("required")));
       result.add(item);

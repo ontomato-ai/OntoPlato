@@ -40,9 +40,10 @@
 - An Interface is a shared contract. It cannot be instantiated as a physical object, cannot inherit from another Interface, and defines no `methods`, read methods, or write methods.
 - All implementations of one Interface must belong to one adapter source. Interface relationships and the concrete relationships mapped for them cannot cross adapter sources.
 - An Interface declares at least one attribute, each with `name`, `type`, `required`, and optional `showName` / `attrDesc`. The `__ontomato_` prefix is reserved for platform identity fields and cannot be used as an Interface attribute name.
-- Each Interface relationship is `{name, target: {kind: "class" | "interface", name}, cardinality: "one" | "many", required, description}`. `target.kind: "interface"` models an association to another Interface, not Interface inheritance.
+- Each Interface relationship is `{name, target: {kind: "class" | "interface", name}, direction: "outgoing" | "incoming", cardinality: "one" | "many", required, description}`. `direction` defaults to `outgoing`: `outgoing` makes the current Interface the source and `target` the counterpart endpoint; `incoming` makes the counterpart the source and the current Interface the target. `target` always names the counterpart type. `target.kind: "interface"` models an association to another Interface, not Interface inheritance.
 - `interfaceImplementations[].attributes` maps each Interface attribute name to an enabled attribute on the concrete class. Types must match and every required attribute must be mapped.
-- `interfaceImplementations[].relationships` maps an Interface relationship name to `{relation: concreteRelationshipName, targetClass: concreteTargetClassName}`. `relation` must start at the implementing class and point to `targetClass`; when the contract target is an Interface, `targetClass` must implement that Interface.
+- `interfaceImplementations[].relationships` maps an Interface relationship name to `{relation: concreteRelationshipName, targetClass: counterpartConcreteClassName}`. `targetClass` is always the concrete class implementing the counterpart type; when the contract target is an Interface, `targetClass` must implement that Interface. With `direction: "outgoing"`, the concrete relationship must have `fromclass = implementingClass` and `toclass = targetClass`; with `direction: "incoming"`, it must have `fromclass = targetClass` and `toclass = implementingClass`.
+- Incoming example: Interface `AlertRecord` is implemented by `alert`, declares `belongs_to_airport` targeting class `airport` with `direction: "incoming"`, and maps it as `{relation: "airport_has_alert", targetClass: "airport"}`; the concrete relationship is `airport -> alert`.
 - `actionDefs` declares Action contracts as `{name, showName, required, description, parameters: [{name, type, description}]}`. `parameters` is non-empty and its first entry must be exactly `{"name":"objectKey","type":"TYPE_STRING"}`; `objectKey` may be null. Action contracts do not support `TYPE_FILE` parameters.
 - `interfaceImplementations[].actions` maps each Interface `actionDef` name to a concrete Action ID, not inline code. The mapped Action must be in the same domain, be a write Action, use automatic approval mode, declare no `TYPE_FILE` parameter, and match the contract's parameter names, types, and order exactly. Every required Action must be mapped for each implementation.
 - `contractHash` is a read-only contract digest computed by the service and returned on readback; do not maintain it as a hand-authored business field.
@@ -78,6 +79,7 @@ Interface definition and implementation example (append to the same ontomap; rep
         {
           "name": "facility_has_alert",
           "target": {"kind": "class", "name": "alert"},
+          "direction": "outgoing",
           "cardinality": "many",
           "required": true,
           "description": "has alerts"

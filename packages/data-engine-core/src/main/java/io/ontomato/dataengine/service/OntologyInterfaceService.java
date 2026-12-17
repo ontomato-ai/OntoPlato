@@ -20,7 +20,7 @@ public interface OntologyInterfaceService {
     }
 
     record InterfaceRelationshipView(String interfaceName, String name, String targetKind, String targetName,
-            String cardinality, boolean required, String description) {
+            String direction, String cardinality, boolean required, String description) {
     }
 
     record InterfaceActionParameter(String name, String type, String description) {
@@ -50,11 +50,19 @@ public interface OntologyInterfaceService {
     }
 
     record InterfaceRelationshipCreate(String interfaceName, String name, String targetKind, String targetName,
-            String cardinality, Boolean required, String description) {
+            String cardinality, Boolean required, String description, String direction) {
+        public InterfaceRelationshipCreate(String interfaceName, String name, String targetKind, String targetName,
+                String cardinality, Boolean required, String description) {
+            this(interfaceName, name, targetKind, targetName, cardinality, required, description, "outgoing");
+        }
     }
 
     record InterfaceRelationshipUpdate(String interfaceName, String name, String cardinality, Boolean required,
-            String description) {
+            String description, String direction) {
+        public InterfaceRelationshipUpdate(String interfaceName, String name, String cardinality, Boolean required,
+                String description) {
+            this(interfaceName, name, cardinality, required, description, null);
+        }
     }
 
     record InterfaceRelationshipMapping(String relation, String targetClass) {
