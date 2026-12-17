@@ -1,9 +1,0 @@
-[
-  "read",
-  "write",
-  "edit",
-  "patch",
-  "glob",
-  "grep",
-  "shell"
-]
