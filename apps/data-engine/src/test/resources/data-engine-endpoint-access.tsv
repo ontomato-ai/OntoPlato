@@ -97,6 +97,7 @@ GET /platform/governance/policy-configuration/management-catalog	login-or-servic
 GET /platform/identity-plugins	login-or-service-token	super-admin
 GET /platform/identity-plugins/{pluginId}/directory/runs	login-or-service-token	super-admin
 GET /platform/rail-defaults	login-or-service-token	handler-owned
+GET /platform/share-links/options	login-or-service-token	login
 GET /platform/site-appearance	public	handler-owned
 GET /platform/triggers	login-or-service-token	handler-owned
 GET /platform/triggers/targets	login-or-service-token	handler-owned
@@ -158,7 +159,7 @@ POST /admin/getschemamarkdown-v2	login-or-service-token	domain-operation:ontolog
 POST /admin/queryDistinctAttrValue	login-or-service-token	handler-owned
 POST /admin/setSchema	login-or-service-token	domain-operation:ontology-model.change
 POST /authorization/objects/change	login-or-service-token	service-token-and-user
-POST /authorization/objects/decide-batch	login-or-service-token	service-token-and-user
+POST /authorization/objects/decide-batch	login-or-service-token	service-token-and-user-or-share
 POST /authorization/objects/detail	login-or-service-token	service-token-and-user
 POST /authorization/objects/first-publication	login-or-service-token	service-token-and-user
 POST /authorization/objects/first-publication-options	login-or-service-token	service-token-and-user
@@ -240,6 +241,7 @@ POST /internal/agent-execution/prepare-setting	login-or-service-token	service-to
 POST /internal/agent-execution/resolve	login-or-service-token	service-token
 POST /internal/agent-execution/validate-setting	login-or-service-token	service-token
 POST /internal/ontology/query/vector-attachment	login-or-service-token	python-execution-grant:read/write/trial+DETAIL+row+current-scope-attachment
+POST /internal/panel/application-share-links/revoke	login-or-service-token	service-token-and-user
 POST /internal/panel/business-knowledge/approve	login-or-service-token	domain-operation:business-knowledge.change
 POST /internal/panel/business-knowledge/inspect-delete	login-or-service-token	domain-operation:business-knowledge.read
 POST /internal/panel/business-knowledge/record	login-or-service-token	domain-operation:business-knowledge.read
@@ -282,13 +284,13 @@ POST /internal/praxis/run-credential	login-or-service-token	praxis-service-token
 POST /internal/praxis/step-candidates	login-or-service-token	praxis-service-token
 POST /internal/praxis/step-credential	login-or-service-token	praxis-service-token
 POST /internal/product-storage/batch-upsert	login-or-service-token	service-token-and-conditional-user
-POST /internal/product-storage/component-packages/asset	login-or-service-token	service-token-and-user
+POST /internal/product-storage/component-packages/asset	login-or-service-token	service-token-and-user-or-share
 POST /internal/product-storage/component-packages/delete	login-or-service-token	service-token-and-user
 POST /internal/product-storage/component-packages/list	login-or-service-token	service-token-and-user
 POST /internal/product-storage/component-packages/market/delete	login-or-service-token	handler-owned
 POST /internal/product-storage/component-packages/market/save	login-or-service-token	handler-owned
 POST /internal/product-storage/component-packages/prepare	login-or-service-token	service-token-and-user
-POST /internal/product-storage/component-packages/resolve	login-or-service-token	service-token-and-user
+POST /internal/product-storage/component-packages/resolve	login-or-service-token	service-token-and-user-or-share
 POST /internal/product-storage/component-packages/save	login-or-service-token	service-token-and-user
 POST /internal/product-storage/delete	login-or-service-token	service-token-and-conditional-user
 POST /internal/product-storage/get	login-or-service-token	service-token
@@ -314,8 +316,9 @@ POST /internal/product-storage/revisions	login-or-service-token	service-token
 POST /internal/product-storage/skills/market/delete	login-or-service-token	handler-owned
 POST /internal/product-storage/skills/market/save	login-or-service-token	handler-owned
 POST /internal/product-storage/upsert	login-or-service-token	service-token-and-conditional-user
+POST /internal/share-links/access	login-or-service-token	service-token-and-share
 POST /internal/workbench-management/require	login-or-service-token	service-token-and-user
-POST /internal/workbench-panel-reads	login-or-service-token	service-token
+POST /internal/workbench-panel-reads	login-or-service-token	service-token-and-user-or-share
 POST /knowledge/findknowledge	login-or-service-token	handler-owned
 POST /metricView/delete	login-or-service-token	handler-owned
 POST /metricView/execute	login-or-service-token	handler-owned
@@ -471,6 +474,7 @@ POST /platform/identity-plugins/{pluginId}/directory/preview	login-or-service-to
 POST /platform/identity-plugins/{pluginId}/directory/sync	login-or-service-token	super-admin
 POST /platform/identity/principals	login-or-service-token	handler-owned
 POST /platform/rail-defaults/operations/{operation:add|remove|move}	login-or-service-token	handler-owned
+POST /platform/share-links	login-or-service-token	login
 POST /platform/site-appearance/save	login-or-service-token	handler-owned
 POST /platform/triggers	login-or-service-token	handler-owned
 POST /platform/triggers/applications/{appId}/form	login-or-service-token	handler-owned

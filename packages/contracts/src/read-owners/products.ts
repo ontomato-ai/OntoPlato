@@ -12,7 +12,7 @@ import {
   APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_RESTORE_SOURCE_COMMIT,
   APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE, APPLICATION_UPDATE_BUILDER_META,
   APPLICATION_UPLOAD_BUILDER_ASSET,
-  ONTOLOGY_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, RESET_HOME_PANEL,
+  APPLICATION_SHARE_LINK, REVOKE_APPLICATION_SHARE_LINK, ONTOLOGY_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, RESET_HOME_PANEL,
   SDK_COMPONENT, SET_HOME_PANEL,
 } from "../platform-object-identifiers";
 import {
@@ -62,6 +62,18 @@ const sDKComponentDefinitionShape = {
 } as const;
 
 export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
+  [APPLICATION_SHARE_LINK]: {
+    ...describeType("applicationShareLink"),
+    reads: {
+      list: {
+        source: "type", parameterMode: "fixed",
+        params: { scope: "applicationShareScope", cursor: "cursor", size: "size" },
+        result: sdkResults.panelRecordQuery,
+        meaning: "Share links created by the signed-in member, or all links in the current domain for effective administrators.",
+      },
+    },
+    operations: [REVOKE_APPLICATION_SHARE_LINK],
+  },
   [MARKET]: {
     ...describeType("market"),
     reads: {

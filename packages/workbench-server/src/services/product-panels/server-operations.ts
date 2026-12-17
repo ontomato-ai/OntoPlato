@@ -1,3 +1,4 @@
+import { revokeApplicationShareLinkOperation } from "../applications/share-management-panel";
 import type { z } from "zod";
 import type { PanelDownloadFile } from "@ontomato/contracts/panel-download";
 import type { PanelAgentRunRef, PanelHumanOperationIntent, PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
@@ -274,6 +275,7 @@ const registrations: readonly PanelServerOperation[] = [
   ...platformHomeOperations,
   ...builderProjectOperations,
   ...marketPanelOperations,
+  revokeApplicationShareLinkOperation,
   ...dashboardOperations,
   ...productCatalogOperations,
   ...objectDetailOperations,

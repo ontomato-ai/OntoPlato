@@ -463,7 +463,7 @@ public class OntologyQueryService {
   public MetricView metric(String id, String revision, QueryAccessService.Access access) {
     if (id == null || id.isBlank() || revision == null || revision.isBlank())
       throw new IllegalArgumentException("Metric id and revision are required");
-    MetricView metric = metrics.requireExecutable(id, access.user());
+    MetricView metric = executableMetric(id, access);
     if (!revision(metric).equals(revision))
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Metric specification changed; retrieve it again");
@@ -472,7 +472,7 @@ public class OntologyQueryService {
 
   public JSONObject describeMetric(String id, QueryAccessService.Access access) {
     if (id == null || id.isBlank()) throw new IllegalArgumentException("Metric id is required");
-    MetricView metric = metrics.requireExecutable(id, access.user());
+    MetricView metric = executableMetric(id, access);
     JSONObject analysis = metricAnalysis(metric);
     QueryPermissions.authorizeInputs(analysis, access.permission(), classes(access));
     var columns = analysis.getJSONArray("nodes").stream().map(JSONObject::from)
@@ -484,6 +484,11 @@ public class OntologyQueryService {
         "parameterDefs", metric.getFunction().getParameters(), "outputColumns", columns,
         "sourceObjectTypes", analysis.getJSONArray("nodes").stream().map(JSONObject::from)
             .map(node -> node.getString("className")).filter(Objects::nonNull).distinct().sorted().toList());
+  }
+
+  private MetricView executableMetric(String id, QueryAccessService.Access access) {
+    return access.credentialLimit() == null ? metrics.requireExecutable(id, access.user())
+        : metrics.requireExecutable(id, access.user(), access.credentialLimit());
   }
 
   private JSONObject metricAnalysis(MetricView metric) {

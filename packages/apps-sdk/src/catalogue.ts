@@ -118,6 +118,7 @@ const components: readonly ComponentMetadata[] = [
     exportName: "AgentChat",
     role: "control",
     group: "conversation",
+    omitInReadOnlyHost: true,
     meaning:
       "Displays the selected agent's conversation. Bind candidates to AgentDefinition.conversationCandidates and history, reply, taskSnapshot, taskProcess and runArtifacts to the selected AgentSession. The member's agent declaration supplies the initial selection. The optional agentKind input requests an agent from the registered candidates. A supplied agentId takes precedence even when that ID is unavailable. Bind the draft input and output to the same string state to prefill and observe the current composer text. The read-only cancelRunId identifies the run that the selected session can stop; offer a stop action only when it has a value. The read-only reportSkill reports whether the active agent carries the built-in report skill. For an additional composer, contextSuffix supplies { sessionId, suffix } from the same member; append a nonempty suffix after a blank line only for the matching session. Bind createSession to the selected agent, and send, answer and cancel to the selected session. Session and agent IDs support reopening a conversation. Set sessionApplicationId to admit requested session IDs against their registered history before opening. Artifact identifies the selected file for AgentArtifactPreview. Use the projection ref to call component.requestArtifactAction(message) to request an artifact action in the open session; it requires acceptance of a new run. A custom conversation component can call useAgentSessionReader() from @ontomato/sdk/chat during setup to use the same history and reply reader as AgentChat. Its member must declare the sessionTarget input and both history and reply reads. Setup reports the name of any missing declaration. The reader exposes history and reply values with separate historyState and replyState. Call refreshTail() for a manual refresh or pass the original successful member operation receipt to follow its run. Calls within one member share their observation. The component claims the page composer while mounted. sessionContext supplies the creation context.",
     effects: "Creates conversations and sends, answers or cancels through the member's registered operations. Reads and operations use the current reader's permissions.",
@@ -471,6 +472,7 @@ const components: readonly ComponentMetadata[] = [
     exportName: "OperationButton",
     role: "control",
     group: "action",
+    omitInReadOnlyHost: true,
     meaning:
       "Runs one declared platform operation or customer business Action on an object, on a checked list, or with no target; use for writes and batch actions.\n\n- It shows and runs the operation as its owner admits it now, never a copy of what the page knew when the panel was written. Set `iconOnly` with an `icon` to show a compact action. Its surface label supplies the hover title and accessible name. When the owner marks the operation unavailable and `hideWhenUnavailable` is false, the button stays disabled and shows the owner's reason in a hover/focus tooltip.\n- When the owner declares editable inputs, a click collects and validates them in a parameter dialog first; an operation without editable parameters runs straight away. `initialValues` fills that dialog with values the reader may change (such as a question taken from the record on the page), while `parameters` are fixed and skip the dialog once every required input is given.\n- The outcome is reported where the reader is looking: one message for a single write, item by item beside a batch, and a refusal or failure beside the button. A read that answers with a top-level message is said in the owner's words too.\n- What a write removed is let go of by the panel: a selection holding it is cleared and a checked list drops it.",
     effects: "Runs the named operation as the reader, as its owner admits it now.",
@@ -505,6 +507,7 @@ const components: readonly ComponentMetadata[] = [
     exportName: "FileUploadControl",
     role: "control",
     group: "action",
+    omitInReadOnlyHost: true,
     meaning:
       "Validates, uploads and runs a declared file-upload operation on the file the reader picks; use for file imports and single-file Actions.\n\n- The operation is the projection's and its owner must declare upload inputs (`uploads[]`): the control checks the picked file's kind and size against that declaration, stages it with the resolved target, and runs the operation once with it. When an operation declares multiple upload inputs, set `input` to select the target input pointer. When the owner marks the operation unavailable, the trigger stays disabled and shows the owner's reason in a hover/focus tooltip.\n- An owner refusal is the panel's to follow up: the control hands back the host's response and the staged file's receipt and stops there.\n- It reads no datum: the operation's owner describes it as admitted now.",
     effects: "Uploads the picked file for the named operation and runs it as the reader, as its owner admits it now.",
@@ -1134,6 +1137,7 @@ const components: readonly ComponentMetadata[] = [
     exportName: "ConversationEntry",
     role: "control",
     group: "conversation",
+    omitInReadOnlyHost: true,
     meaning:
       "Places a way into a conversation with a platform agent — a button, or an embedded prompt box — from a panel member; use to start or hand off an agent chat.\n\n- As a button it asks the platform host to open the page's composer with what the member declares, so the conversation itself stays the shell's; embedded, it draws the platform's inline composer and serves the page's other triggers while mounted.\n- Nothing is sent that the reader did not mean: an empty prefill is not submitted, and a fresh conversation is a choice the member declares rather than a default.\n- The composer's agent choice is the platform's standard picker; a page whose composer skin differs supplies its own through a slot.",
     effects: "Applies the declared conversation behavior on click. In inline mode, sends the reader's typed prompt to the platform agent counter.",

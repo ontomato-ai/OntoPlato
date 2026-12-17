@@ -22,6 +22,8 @@ export type PanelAssetLocator =
       assetApplicationId?: string;
       manifest?: ApplicationAssetManifest;
       nested?: NestedPanelAssetMount;
+      /** Optional custom asset byte loader (used by the share channel's POST /api/shared/assets). */
+      fetchAsset?: (assetPath: string, entry: { digest: string }) => Promise<Blob>;
     }
   | {
       kind: "app-candidate";
@@ -139,9 +141,19 @@ export async function resolvePanelAssets(
 
   try {
     await Promise.all([...uniquePaths].map(async assetPath => {
-      const url = assetByteUrl(locator, assetPath, manifest, resolvedApplicationId);
-      const response = await nodeApiRequest(url, { headers: { "Cache-Control": "no-store" } });
-      const blob = await response.blob();
+      let blob: Blob;
+      if (locator.kind === "registered" && locator.fetchAsset) {
+        const assetAppId = resolvedApplicationId ?? locator.assetApplicationId ?? locator.applicationId;
+        const entry = manifest?.[assetPath];
+        if (!entry) {
+          throw new Error(`Application '${assetAppId}' does not provide asset '${assetPath}'`);
+        }
+        blob = await locator.fetchAsset(assetPath, entry);
+      } else {
+        const url = assetByteUrl(locator, assetPath, manifest, resolvedApplicationId);
+        const response = await nodeApiRequest(url, { headers: { "Cache-Control": "no-store" } });
+        blob = await response.blob();
+      }
       blobUrls.set(assetPath, URL.createObjectURL(blob));
     }));
   } catch (error) {

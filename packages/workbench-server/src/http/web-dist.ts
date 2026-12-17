@@ -1,6 +1,8 @@
+import { APPLICATION_SHARE_DOCUMENT } from "@ontomato/contracts/application-share-links";
 import path from "path";
 import express, { Express, Request, Response } from "express";
 import { webDistDir } from "../content/layout";
+import { shareResponseHeaders } from "../utils/share-response-headers";
 
 const SHELL_CACHE_CONTROL = "no-cache, no-store";
 const ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
@@ -28,6 +30,11 @@ function resourceExtension(pathName: string): string | null {
  */
 export function mountWebDist(app: Express): void {
   const staticPath = webDistDir();
+  app.get(APPLICATION_SHARE_DOCUMENT, (_req, res) => {
+    res.set(shareResponseHeaders).sendFile(path.resolve(staticPath, "index.html"), {
+      cacheControl: false, lastModified: false,
+    });
+  });
   app.use(
     express.static(staticPath, {
       setHeaders(res, filePath) {

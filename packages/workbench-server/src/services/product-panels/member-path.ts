@@ -57,6 +57,13 @@ function targetKey({ kind, id }: Target) {
   return `${kind}\0${id}`;
 }
 
+export interface PanelPlacementPolicy {
+  personalState: boolean;
+  unrestrictedCandidates: boolean;
+}
+
+const defaultPlacementPolicy: PanelPlacementPolicy = { personalState: true, unrestrictedCandidates: true };
+
 export class PanelReadBatchCache {
   private readonly entries = new Map<string, Promise<PanelEntry>>();
   private readonly grants = new Map<string, Promise<void>>();
@@ -67,7 +74,9 @@ export class PanelReadBatchCache {
 
   private readonly registeredEntry: (source: PanelUseRef) => Promise<PanelEntry>;
 
-  constructor(owner: ProductOwner, private readonly viewer: AssistantCredentials, registeredEntry?: (source: PanelUseRef) => Promise<PanelEntry>) {
+  constructor(owner: ProductOwner, private readonly viewer: AssistantCredentials,
+    registeredEntry?: (source: PanelUseRef) => Promise<PanelEntry>,
+    readonly placementPolicy = defaultPlacementPolicy) {
     this.domainId = owner.domainId;
     this.registeredEntry = registeredEntry ?? (source => readRegisteredPanelEntry(viewer, source, owner));
   }
@@ -181,7 +190,7 @@ export async function requireRegisteredPanelRoot(
 
 async function declaredTarget(
   owner: ProductOwner, panel: PanelPathRoot, target: PanelMemberTarget,
-  selection: AnyPathSegment["selection"], entry?: ApplicationPanelUse,
+  selection: AnyPathSegment["selection"], entry: ApplicationPanelUse | undefined, policy: PanelPlacementPolicy,
 ): Promise<Target> {
   if ("fromState" in target) {
     if (!selection || !("stateValue" in selection)) unavailable();
@@ -206,7 +215,7 @@ async function declaredTarget(
       ? kind === "panel" && target.candidates.panelIds.includes(id)
       : "projectionIds" in target.candidates
         ? kind === "projection" && target.candidates.projectionIds.includes(id)
-        : target.candidates.rule === "usable";
+        : policy.unrestrictedCandidates && target.candidates.rule === "usable";
     if (!allowed) throw new HttpError(404, "The selected product is outside this member's candidates", "PANEL_MEMBER_UNAVAILABLE");
     return { kind, id };
   }
@@ -219,7 +228,7 @@ async function declaredTarget(
 
 async function selectedPlacement(
   owner: ProductOwner, root: PanelPathRoot, panel: PanelPathRoot, keys: PanelStatePathKey[],
-  segment: AnyPathSegment, controlled: string[], client: QueryClient = getPostgresPool(),
+  segment: AnyPathSegment, controlled: string[], policy: PanelPlacementPolicy, client: QueryClient = getPostgresPool(),
 ): Promise<PanelPlacement> {
   const name = segment.member.slice("$state.".length);
   const field = panel.manifest.state[name];
@@ -227,7 +236,7 @@ async function selectedPlacement(
   const selection = segment.selection;
   if (!field || field.type.kind !== "placement" || !selection || !("placement" in selection)) unavailable();
   let value = field.default;
-  if (field.personal && root.id !== undefined && panel.id !== undefined) {
+  if (policy.personalState && field.personal && root.id !== undefined && panel.id !== undefined) {
     const key = panelStateKey(owner.domainId, root.id, keys, panel.id, name);
     const { rows } = await client.query<{ value: typeof value }>(
       `SELECT value FROM ${qualifiedTable("user_preferences")} WHERE user_id=$1 AND key=$2`,
@@ -267,6 +276,7 @@ async function resolveMemberPath<Root extends PanelPathRoot>(
 ) {
   let panel: Root | ProductPanel = root;
   const ancestors = new Set(root.id === undefined ? [] : [root.id]);
+  const policy = batchCache?.placementPolicy ?? defaultPlacementPolicy;
   const keys: PanelStatePathKey[] = [];
   const trail: ResolvedPanelPathStep[] = [];
   let controlled = Object.keys(entry && root.id === entry.panelId ? entry.inputs ?? {} : {});
@@ -274,7 +284,7 @@ async function resolveMemberPath<Root extends PanelPathRoot>(
     const isFinal = index === memberPath.length - 1;
     const declared = panel.manifest.members[segment.member];
     const placement = segment.member.startsWith("$state.")
-      ? await selectedPlacement(owner, root, panel, keys, segment, controlled, client) : undefined;
+      ? await selectedPlacement(owner, root, panel, keys, segment, controlled, policy, client) : undefined;
     if (!declared && !placement) {
       if (panel.id === undefined)
         throw new HttpError(403, `Panel does not declare member '${segment.member}'`, "FORBIDDEN");
@@ -284,7 +294,7 @@ async function resolveMemberPath<Root extends PanelPathRoot>(
     const key = pathKey(segment);
     if (placement) keys.push([key[0], key[1], placement.id]);
     else keys.push(key);
-    const target = await declaredTarget(owner, panel, member.target, placement ? undefined : segment.selection, entry);
+    const target = await declaredTarget(owner, panel, member.target, placement ? undefined : segment.selection, entry, policy);
     if (target.kind === "panel" && ancestors.has(target.id))
       throw new HttpError(409, `Panel member '${segment.member}' forms a cycle`, "PANEL_REFERENCE_CYCLE");
     const candidate = candidateDefinition?.(target);
@@ -311,7 +321,7 @@ async function resolveMemberPath<Root extends PanelPathRoot>(
 
 export async function readNestedPanel(
   owner: ProductOwner, credentials: AssistantCredentials, { source, memberPath }: ProductPanelNestedReadRequest,
-  bundleForRender = false,
+  bundleForRender = false, batchCache?: PanelReadBatchCache,
 ): Promise<ProductPanelNestedReadResponse> {
   let entryInputs: ApplicationPanelUse["inputs"];
   const placement = await (async () => {
@@ -324,9 +334,9 @@ export async function readNestedPanel(
       const { resolveApplicationPreviewPath } = await import("../app-builder/preview-service");
       return resolveApplicationPreviewPath(owner, credentials, source.app.id, source.app, memberPath);
     }
-    const { panel, entry } = await requireRegisteredPanelRoot(owner, credentials, source);
+    const { panel, entry } = await requireRegisteredPanelRoot(owner, credentials, source, { batchCache });
     entryInputs = entry?.inputs;
-    return resolveMemberPath(owner, credentials, panel, memberPath, entry);
+    return resolveMemberPath(owner, credentials, panel, memberPath, entry, undefined, batchCache);
   })();
   if (placement.kind !== "panel" || !("revision" in placement.panel))
     throw new HttpError(404, "The member path does not select a panel", "PANEL_MEMBER_UNAVAILABLE");

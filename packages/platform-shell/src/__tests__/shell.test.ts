@@ -682,6 +682,22 @@ describe("account menu", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("shows My shares shortcut only when the account supplies openShareLinks", async () => {
+    const openShareLinks = vi.fn();
+    const onClose = vi.fn();
+    const root = await mount(PlatformAccountMenu, {
+      account: { userName: "Ada", signOut: vi.fn(), openShareLinks },
+      preferences: preferences(),
+      labels: { ...labels, myShares: "My shares" },
+      onClose,
+    });
+    const rows = [...root.querySelectorAll<HTMLButtonElement>('.platform-account-menu > [role="menuitem"]')];
+    expect(rows.map((row) => row.textContent?.trim())).toEqual(["Dark", "My shares", "Sign out"]);
+    rows[1]?.click();
+    expect(openShareLinks).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("mirrors submenu chevron and keyboard arrow navigation between LTR and RTL", async () => {
     const setLocale = vi.fn();
     const locales = ["en", "zh-CN", "ar"];

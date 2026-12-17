@@ -62,6 +62,8 @@ export interface PanelRuntimeHostPorts {
    * (backed by the loaded navigation catalogue's `entryPaths` on Web).
    */
   canOpenEntry?(address: string): boolean;
+  /** Optional authorization scope key override for client caches (used by guest share hosts). */
+  authScopeKey?(): string;
   applicationPreviewFrame?: ApplicationPreviewFrameHostPort;
 }
 
@@ -77,6 +79,10 @@ export function getPanelRuntimeHost(): PanelRuntimeHostPorts {
   if (!registeredHostPorts) {
     throw new Error("Panel runtime host ports are not configured (call configurePanelRuntimeHost during platform startup)");
   }
+  return registeredHostPorts;
+}
+
+export function optionalPanelRuntimeHost(): PanelRuntimeHostPorts | null {
   return registeredHostPorts;
 }
 

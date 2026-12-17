@@ -7,6 +7,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.applications.ApplicationShareContext;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -94,6 +95,11 @@ public class QueryAccessService {
     return new Access(viewer, permission, null, null, identity.getCurrentCredentialExpiresAt());
   }
 
+  public Access captureSharedPanelAccess(ApplicationShareContext share, Callable<UserDataPermission> livePermission) throws Exception {
+    return new Access(share.user(), livePermission.call(), null, null, share.expiresAt(),
+        java.util.List.of(), ExecutionTarget.LIVE, null, null, share.subject().identity().limit());
+  }
+
   public static java.util.List<String> classScope(UserDataPermission permission, java.util.List<String> requested) {
     java.util.List<String> selected = requested == null ? java.util.List.of() : requested;
     if (permission.isFullData()) return java.util.List.copyOf(selected);
@@ -106,24 +112,29 @@ public class QueryAccessService {
   /** Request authority is captured once; neither source beans nor accessor results can mutate it. */
   public record Access(
       User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
-      java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId) {
+      java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId,
+      AuthorizationService.CredentialLimit credentialLimit) {
+    public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
+        java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId) {
+      this(user, permission, grant, credential, expiresAt, classNames, target, executionUserId, initiatorUserId, null);
+    }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt, java.util.List<String> classNames, ExecutionTarget target) {
       this(user,permission,grant,credential,expiresAt,classNames,target,grant==null?null:grant.getString("executionUserId"),grant==null?null:grant.getString("initiatorUserId"));
     }
     public AuthorizationService.VerifiedIdentity verifiedIdentity() {
       return new AuthorizationService.VerifiedIdentity(
-          user.getDomainId(), user.getId(), QueryGrantService.limit(grant));
+          user.getDomainId(), user.getId(), credentialLimit == null ? QueryGrantService.limit(grant) : credentialLimit);
     }
 
     public Access withExecution(String userId, String initiator) {
-      return new Access(user,permission,grant,credential,expiresAt,classNames,target,userId,initiator);
+      return new Access(user,permission,grant,credential,expiresAt,classNames,target,userId,initiator,credentialLimit);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt, java.util.List<String> classNames) {
       this(user,permission,grant,credential,expiresAt,classNames,ExecutionTarget.LIVE);
     }
     public Access withTarget(ExecutionTarget value) {
       return new Access(user,permission,grant,credential,expiresAt,value.restricted()?value.classNames():classNames,value,
-          value.initiatorUserId()!=null?value.executionUserId():executionUserId,value.initiatorUserId()!=null?value.initiatorUserId():initiatorUserId);
+          value.initiatorUserId()!=null?value.executionUserId():executionUserId,value.initiatorUserId()!=null?value.initiatorUserId():initiatorUserId,credentialLimit);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt) {
       this(user, permission, grant, credential, expiresAt,

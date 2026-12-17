@@ -1,3 +1,4 @@
+import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
 import { z } from "zod";
 import { applicationMetadataSchema } from "@ontomato/contracts/application-metadata";
 import {
@@ -149,6 +150,9 @@ async function requestJavaPanelReads<T>(
   const headers = buildBackendHeaders(token, undefined, locale, token ? undefined : apiKey, {
     ...productGovernanceServiceHeaders(),
     ...(scoped ? narrowingHeaders(credentials) : {}),
+    ...(credentials.headers?.[APPLICATION_SHARE_HEADER] !== undefined && {
+      [APPLICATION_SHARE_HEADER]: credentials.headers[APPLICATION_SHARE_HEADER],
+    }),
   });
   let decoded: ReturnType<typeof reply.safeParse> | undefined;
   const decode = (text: string) => {

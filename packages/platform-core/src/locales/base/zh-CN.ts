@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "服务日志",
+      "applicationShareLink": "应用分享链接",
     },
   },
   "platform": {
@@ -1235,5 +1236,30 @@ export default {
       "add": "添加",
       "remove": "从个人工作台移除"
     }
+  },
+  "share": {
+    "action": "分享",
+    "myShares": "我的分享",
+    "dialogTitle": "分享应用",
+    "identityLabel": "访问身份",
+    "identitySelf": "本人",
+    "identitySelfWithName": "本人（{name}）",
+    "identityOther": "指定成员",
+    "memberPlaceholder": "搜索本域成员",
+    "memberFallback": "所选成员",
+    "noEligibleMembers": "暂无可选成员",
+    "expirationLabel": "有效期",
+    "expiration7Days": "7 天",
+    "expiration30Days": "30 天",
+    "expirationCustom": "自定义日期",
+    "expirationPermanent": "永久",
+    "customDatePlaceholder": "选择到期时间",
+    "expirationFutureRequired": "请选择未来的到期时间",
+    "scopeNotice": "任何拿到链接的人，都能在这个应用里看到{member}能看到的全部内容，包括从起始页导航不到的页面；内容和权限会实时变化。",
+    "create": "生成链接",
+    "shownOnce": "此链接仅显示这一次，关闭后无法再次查看。",
+    "done": "完成",
+    "unavailable": "链接不可用或已失效",
+    "rateLimited": "访问过于频繁，请稍后再试"
   },
 };
