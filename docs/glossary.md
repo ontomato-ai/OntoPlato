@@ -222,7 +222,8 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 展开分组 | Expand groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Expand source document groups. |
 | 市场 | Market | `builtin-panels/workspace/application-gallery/panel.json` | Secondary view in Application gallery combining the merged installable catalog and installed package management. |
 | 可安装 / 已安装 | Installable / Installed | `builtin-panels/workspace/application-gallery/panel.json` | Switch inside the Market view between browsing configured source catalogs and managing installed market instances. |
-| 我维护的 | Maintained by me | `builtin-panels/workspace/application-gallery/panel.json` | Filter in the Gallery view listing applications the current user has maintenance permission for, with export and local-maintenance actions. |
+| 我维护的 | Maintained by me | `builtin-panels/workspace/application-gallery/panel.json` | Switch in the Gallery view that replaces the cards with a table of applications the current user has maintenance permission for; each row has export and local-maintenance buttons. |
+| 导出 | Export | `builtin-panels/workspace/application-gallery/panel.json` (`market.export`) | Row button in the Maintained by me table that opens the export form. |
 | 导出安装包 | Export package | `builtin-panels/workspace/application-gallery/panel.json` | Export a maintainable application as a market package ZIP archive. |
 | 市场包 | Market package | `builtin-panels/workspace/application-gallery/panel.json` | Portable ZIP archive distributed for market installation and upgrade. |
 | 统一清单 | Unified manifest | Docs convention (`ontoplato-market.json`) | Market manifest every market package carries next to its original format. |

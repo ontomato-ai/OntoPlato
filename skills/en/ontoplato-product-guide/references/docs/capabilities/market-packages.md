@@ -29,7 +29,7 @@ The unified manifest `ontoplato-market.json` describes the package's identity, c
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | Yes | Package ID in the form `publisher:kind:name`; each segment consists of lowercase letters and digits joined by single `-`, `_`, or `.`. It carries no source level, so the ID stays the same when a package moves from private to public. |
+| `id` | Yes | Package ID in the form `publisher:kind:name`; each segment consists of lowercase letters and digits joined by single `-`, `_`, or `.`. It carries no source level, so the ID stays the same when a package moves from private to public. The publisher segment identifies the organization or person publishing the package: use your own identifier that stays the same across deployments (such as `acme`), not the name of a business domain or deployment. Source repositories review ownership per full package ID, and later versions must keep the same package ID; a different ID is a different package. |
 | `kind` | Yes | Kind of work; must equal the kind segment of `id`. |
 | `version` | Yes | Canonical SemVer version such as `1.0.0`. Each `id@version` can be published only once and is never overwritten. |
 | `platformRange` | Yes | Compatible platform version range in SemVer range syntax, such as `~5.1.0`. Only the platform's major, minor, and patch numbers are compared, so `5.1.0-dev` and `5.1.0-rc.1` both count as `5.1.0`; this is a coarse filter, and whether a plugin loads is still decided by its API version. |
@@ -37,7 +37,7 @@ The unified manifest `ontoplato-market.json` describes the package's identity, c
 | `description` | Yes | Description shown in the market catalog; no leading or trailing whitespace. |
 | `provides` | Yes | Members the package provides; see the table above for each kind. Generated on export for applications. |
 | `inputs` | Yes | Dependency packages and site inputs to map at installation. Only application packages may be non-empty; export generates them from the application's actual references, and the author only confirms whether each is required or optional. An optional input must list in `disableWhenMissing` the use points disabled when it is missing. Other kinds write `[]`. |
-| `maintainer` | Yes | Maintainer, `{ "name": "…", "contact": "…" }`. Source catalogs display it; change it in the source repository without publishing a new version. |
+| `maintainer` | Yes | Maintainer, `{ "name": "…", "contact": "…" }`; neither may be empty. `name` is the person or team responsible for the package, and `contact` is a channel installers can use to reach the maintainers, such as a project home page, an issue tracker, or a team mailbox. Source catalogs display it, and for the public source it is written into the public index, so use only a name and contact that may be public. Change it in the source repository without publishing a new version. |
 | `sourceLevel` | Written by `market-cli` | Source level `public` or `private`, written from `stage --source`; any author value is overwritten. |
 | `checksum` | Written by `market-cli` | Payload checksum `sha256:…`, computed over all payload files. |
 
@@ -45,8 +45,8 @@ The unified manifest `ontoplato-market.json` describes the package's identity, c
 
 Application market packages are exported from Application gallery. The exported ZIP already carries the unified manifest, so no separate `market.json` is needed.
 
-1. **Open the export form**: With an account that maintains the application, open **Application gallery → Gallery → Maintained by me** and choose **Export** from the application's row menu.
-2. **Confirm the manifest content**: The form proposes the package ID `<publisher>:application:<name>`, version `1.0.0`, platform range `~<current platform version>`, and the operator as maintainer; confirm for each external input the application references whether it is required or optional, and for optional inputs state what is disabled when they are missing. The source level defaults to private; when the package is submitted to the public source, `market-cli` rewrites it to public, so there is no need to change it here.
+1. **Open the export form**: With an account that maintains the application, open **Application gallery → Gallery**, turn on the **Maintained by me** switch, and click **Export** on the application's row in the table that appears.
+2. **Confirm the manifest content**: The form proposes the package ID `<publisher>:application:<name>` (the publisher segment comes from the current business domain's name), version `1.0.0`, and platform range `~<current platform version>`; the maintainer defaults to the operator, and the maintainer contact has no default and is required. Before submitting to a source, rewrite the publisher segment and maintainer as described in the `id` and `maintainer` rows of "Unified manifest fields" above. Then confirm for each external input the application references whether it is required or optional, and for optional inputs state what is disabled when they are missing. The source level defaults to private; when the package is submitted to the public source, `market-cli` rewrites it to public, so there is no need to change it here.
 3. **Export**: Click **Export package**. The resulting ZIP is the `package.zip` to submit.
 
 ## Get market packages for component packages, skills, identity plugins, and data adapters
@@ -57,9 +57,9 @@ The original formats of these four kinds carry no unified manifest. Authors prep
 2. **Add the payload**:
    - **Component package**: All files of the component package root (`package.json`, the component declaration file, and entry files). Before adding them, check the package with the `--component-package` or `--domain-component-package` option of the panel check command, as described in [Apps and workbench](apps-and-workbench.md).
    - **Skill**: The skill directory, with `SKILL.md` at the payload root or in its single subdirectory.
-   - **Identity plugin**: The files of the built plugin directory `<plugin-id>/` (the plugin JAR and runtime dependency JARs); see [Identity plugin development and installation](../identity-plugins/development-and-install.md) for building it. You may add `identity-plugins.example.yaml` at the root; after installation, Super Admin Console shows it as the registration example and lists each `${UPPERCASE_NAME}` in it as an environment variable to set.
+   - **Identity plugin**: The files of the built plugin directory `<plugin-id>/` (the plugin JAR and runtime dependency JARs); see [Identity plugin development and installation](../identity-plugins/development-and-install.md) for building it. You may also add `identity-plugins.example.yaml`; after installation, Super Admin Console shows it as the registration example and lists each `${UPPERCASE_NAME}` in it as an environment variable to set. To test-install an example that uses variables, see "Install and uninstall from the market" in that page.
    - **Data adapter**: The files of the built plugin subdirectory (the plugin JAR and unrepackaged driver JARs); see [Data adapter plugins](data-adapter-plugins.md).
-   - Identity plugin and data adapter JARs go at the payload root, or all inside a single top-level directory (such as `standard-ldap/`). With a top-level directory, the market package `market-cli` produces keeps that level, writes the unified manifest inside it (`<directory>/ontoplato-market.json`), and computes the checksum over paths relative to it; the platform removes that level when it reads and installs the package.
+   - Identity plugin and data adapter JARs go at the payload root, or all inside a single top-level directory (such as `standard-ldap/`). With a top-level directory, every payload file must be inside it, and `identity-plugins.example.yaml` goes there too, next to the JARs: the platform reads the example only from the root left after removing that level, so an example at any other level is not shown. The market package `market-cli` produces keeps that level, writes the unified manifest inside it (`<directory>/ontoplato-market.json`), and computes the checksum over paths relative to it; the platform removes that level when it reads and installs the package.
 3. **Write `market.json`**: Fill it in as described in "Unified manifest fields" above, without `sourceLevel` and `checksum`. Identity plugin example:
 
    ```json
@@ -115,7 +115,7 @@ node --import ./packages/contracts/node_modules/tsx/dist/loader.mjs \
   --platform 5.1.0 --scope deployment
 ```
 
-Set `--scope` to `deployment` (identity plugins, data adapters, platform-shared component packages) or `domain` (applications, skills, domain component packages). When a private-source package depends on public-source packages, run it with `--source private` and also pass `--public-index <public index>`. The output lists the dependency packages to install together and the site inputs; it fails when the platform version is outside the compatible range. `market-cli verify-download` is for publishing pipelines to check that an artifact downloaded after upload matches the index.
+Set `--platform` to the target instance's platform version: the `build.version` returned by its `GET /api/health`, or `<revision>` in the root `pom.xml` of the target version's source. It must be a SemVer version, and only major, minor, and patch are compared, so `5.1.0-dev`, `5.1.0-rc.1`, and `5.1.0` give the same result. Set `--scope` to `deployment` (identity plugins, data adapters, platform-shared component packages) or `domain` (applications, skills, domain component packages). When a private-source package depends on public-source packages, run it with `--source private` and also pass `--public-index <public index>`. The output lists the dependency packages to install together and the site inputs; it fails when the platform version is outside the compatible range. `market-cli verify-download` is for publishing pipelines to check that an artifact downloaded after upload matches the index.
 
 ## Submit to the public source
 
@@ -157,7 +157,7 @@ A private source distributes packages only within your own organization. It cons
 ## Verify
 
 1. `market-cli stage` exits with `0`, and `artifacts` in standard output lists every `id` and `version` to publish.
-2. Test-install the generated `artifacts/<artifact path>` on a test instance: for domain-level work, click **Install from file** in the **Application gallery** header; for identity plugins, data adapters, and platform-shared component packages, click **Install from file** in **Super Admin Console → Market**. Identity plugins and data adapters also need the registration the page prompts for and a `data-engine` restart; the runtime state showing the newly installed version is the evidence.
+2. Test-install the generated `artifacts/<artifact path>` on a test instance: for domain-level work, click **Install from file** in the **Application gallery** header; for identity plugins, data adapters, and platform-shared component packages, click **Install from file** in **Super Admin Console → Market**. For identity plugins, register, restart, and check the status as described in "Install and uninstall from the market" in [Identity plugin development and installation](../identity-plugins/development-and-install.md), and follow the same section to test uninstallation; data adapters need the `data-engine` restart the page prompts for. The runtime state showing the newly installed version is the evidence.
 3. After the source publishes, open **Application gallery → Market → Installable** or **Super Admin Console → Market** on an instance connected to that source and confirm that the package ID and new version are found.
 
 ## Withdrawal and troubleshooting
