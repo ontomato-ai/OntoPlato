@@ -249,6 +249,12 @@ public class TaskStore {
         definition.frequency().toString(), definition.timeZone(), definition.notifyEmail(), notifyEmailSetBy, locale, reviewer, publish ? 1 : 0, timestamp(next), id);
   }
 
+  public void updateCoauthors(String id, String domainId, List<String> coauthors) {
+    db.update("""
+        UPDATE trigger_def SET coauthor_ids=?::jsonb, updated_at=now() WHERE id=? AND domain_id=?
+        """, JSON.valueToTree(coauthors == null ? List.of() : coauthors).toString(), id, domainId);
+  }
+
   public void lifecycle(String id, String status, boolean enabled, String reviewer, boolean publish, Instant next) {
     db.update("""
         UPDATE trigger_def SET status=?,enabled=?,reviewed_by=?,version=version+?,next_run_at=?,

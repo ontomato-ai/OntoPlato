@@ -36703,6 +36703,11 @@
         },
         {
           "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
           "targetId": "platform:Workflow",
           "usage": "projection.object-type"
         }
@@ -36725,6 +36730,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -36732,6 +36747,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },
@@ -38910,6 +38931,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:PermissionPolicy",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -38930,6 +38956,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -38937,6 +38973,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },
@@ -39579,6 +39621,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:Trigger",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -39599,6 +39646,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -39606,6 +39663,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },
@@ -40786,6 +40849,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:ProductPanel",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -40806,6 +40874,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -40813,6 +40891,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },
@@ -45722,6 +45806,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:PermissionPolicy",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -45742,6 +45831,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -45749,6 +45848,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },
@@ -48651,6 +48756,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:PermissionPolicy",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -48671,6 +48781,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -48678,6 +48798,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },
@@ -48706,6 +48832,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:PermissionPolicy",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -48726,6 +48857,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -48733,6 +48874,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },
@@ -57109,6 +57256,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:SDKComponent",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -57129,6 +57281,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -57136,6 +57298,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },
@@ -57322,6 +57490,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:ProductProjection",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -57342,6 +57515,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -57349,6 +57532,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },
@@ -63041,6 +63230,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:PermissionPolicy",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:User",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -63061,6 +63255,16 @@
             },
             "read": "objectPermissions",
             "params": {}
+          },
+          "members": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:User"
+              }
+            },
+            "read": "memberOptions",
+            "params": {}
           }
         },
         "operations": {
@@ -63068,6 +63272,12 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "permissionPolicies.changeObjectPermission"
+            }
+          },
+          "coauthors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "objectCoauthors.update"
             }
           }
         },

@@ -185,14 +185,23 @@ public class WorkflowDao {
 	public Workflow updateDraft(Workflow workflow) {
 		jdbcTemplate.update("""
 				UPDATE workflow SET name = ?, description = ?, steps = ?, definition = ?, run_class_name = ?,
-					run_contract = ?, temporary = ?, case_form_schema = ?, modify_timestamp = ?
+					run_contract = ?, temporary = ?, case_form_schema = ?,
+					coauthor_ids = COALESCE(?, coauthor_ids), modify_timestamp = ?
 				WHERE id = ? AND domain_id = ?
 				""",
 				workflow.getName(), workflow.getDescription(), stepsJson(workflow), definitionJson(workflow),
 				workflow.getRunClassName(),
 				runContractJson(workflow), workflow.getTemporary(), caseFormSchemaJson(workflow),
+				workflow.getCoauthorIds() == null ? null : JSON.toJSONString(workflow.getCoauthorIds()),
 				System.currentTimeMillis(), workflow.getId(), workflow.getDomainId());
 		return queryById(workflow.getId());
+	}
+
+	public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
+		jdbcTemplate.update(
+				"UPDATE " + TABLE + " SET coauthor_ids = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds),
+				System.currentTimeMillis(), id, domainId);
 	}
 
 	public void updateLifecycle(Workflow workflow) {

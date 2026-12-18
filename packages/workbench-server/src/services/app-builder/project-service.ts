@@ -45,6 +45,7 @@ import {
   type PanelAssetCheckTarget,
 } from "../application-assets/validate";
 import { readInitialEntryCandidates } from "../governance/policy-access";
+import { readPrincipalDirectory } from "../identity/principal-directory";
 import { storedPanelAuthoringDefinition } from "../product-panels/stored-panel-definition";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import {
@@ -61,7 +62,7 @@ import { assertAppBuilderAccess } from "./access";
 import { readAdmittedLiveApplicationSnapshot, readBuilderApplicationMetadata, readLiveApplicationSnapshot, type LiveSnapshotResult } from "./live-snapshot";
 import {
   appBuilderProjectStore, appWorkspaceSlot, draftApplicationMetaSchema,
-  type AppBuilderProjectRow, type AppBuilderReleaseRow, type DraftApplicationMeta, type OwnedResourceRef,
+  type AppBuilderProjectRow, type AppBuilderReleaseRow, type DraftApplicationMeta,
 } from "./project-store";
 import {
   APPLICATION_SOURCE_FILE, PANELS_SOURCE_DIR, applicationDirectPanelIds, computeLiveFingerprint,
@@ -201,14 +202,16 @@ function filesAreCanonicalEqual(a: unknown, b: unknown): boolean {
 
 function draftMetadata(owner: AssistantOwner, project: AppBuilderProjectRow | null) {
   if (!project?.draftMeta) return;
-  if (project.createdBy !== owner.userId) throw new HttpError(404, "Application project not found", "NOT_FOUND");
+  if (project.createdBy !== owner.userId && !project.coauthorIds.includes(owner.userId)) {
+    throw new HttpError(404, "Application project not found", "NOT_FOUND");
+  }
   return project.draftMeta;
 }
 
 /**
  * Authorizes access to an application project:
  * - Published domain application: caller must satisfy Java `canMaintain === true` (excludes `builtin` & `connected`).
- * - Unpublished draft: must exist in `app_builder_projects` with `draft_meta IS NOT NULL` AND `created_by === owner.userId`.
+ * - Unpublished draft: must exist in `app_builder_projects` with `draft_meta IS NOT NULL` AND caller is `created_by` or in `coauthor_ids`.
  */
 export async function authorizeBuilderProject(
   owner: AssistantOwner,
@@ -300,7 +303,7 @@ export async function mergeBuilderProjects(
   owner: AssistantOwner, locale: string | undefined, editableApps: z.infer<typeof builderProjectRowsSchema>, search?: string,
 ): Promise<BuilderProjectSummary[]> {
   const [drafts, projectMap] = await Promise.all([
-    appBuilderProjectStore.listDraftsByCreator(owner.domainId, owner.userId),
+    appBuilderProjectStore.listDraftsForAuthor(owner.domainId, owner.userId),
     appBuilderProjectStore.listByAppIds(owner.domainId, editableApps.map(row => row.id)),
   ]);
 
@@ -412,6 +415,10 @@ export async function readBuilderProjectStatus(ctx: AuthorizedProjectContext, lo
     ...ctx.metadata,
     name: localizedNameOf(ctx.metadata.names, locale, ctx.appId),
     published: ctx.published,
+    ...(!ctx.published && ctx.project ? {
+      createdBy: ctx.project.createdBy,
+      coauthorIds: ctx.project.coauthorIds,
+    } : {}),
     materialized: workspace !== null,
     workspaceId,
     busy: (workspace?.activeRunCount ?? 0) > 0,
@@ -585,11 +592,43 @@ export async function createDraftProject(
   return { appId, workspaceId: workspace.id };
 }
 
+async function normalizeAndValidateDraftCoauthors(
+  credentials: AssistantCredentials,
+  creatorId: string,
+  existingCoauthors: readonly string[],
+  requested: readonly string[],
+): Promise<string[]> {
+  const existing = new Set(existingCoauthors);
+  const normalized: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of requested) {
+    const id = raw.trim();
+    if (!id || id === creatorId || seen.has(id)) continue;
+    seen.add(id);
+    normalized.push(id);
+  }
+  const newlyAdded = normalized.filter(id => !existing.has(id));
+  if (newlyAdded.length > 0) {
+    const active = await readPrincipalDirectory(credentials, {
+      kind: "member",
+      ids: newlyAdded,
+      activeOnly: true,
+    });
+    const activeSet = new Set(active.options.map(option => option.id));
+    for (const id of newlyAdded) {
+      if (!activeSet.has(id)) {
+        throw new HttpError(400, `Coauthor must be an active member of this domain: ${id}`, "INVALID_REQUEST");
+      }
+    }
+  }
+  return normalized;
+}
+
 export async function updateDraftProjectMeta(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
-  input: { name?: string; description?: string; icon?: string },
+  input: { name?: string; description?: string; icon?: string; coauthorIds?: string[] },
 ): Promise<AppBuilderProjectRow> {
   const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
   if (ctx.published || !ctx.project?.draftMeta) {
@@ -607,10 +646,13 @@ export async function updateDraftProjectMeta(
       : current.descriptions,
     icon: input.icon ?? current.icon,
   };
+  const nextCoauthors = input.coauthorIds !== undefined
+    ? await normalizeAndValidateDraftCoauthors(credentials, ctx.project.createdBy, ctx.project.coauthorIds, input.coauthorIds)
+    : undefined;
   if (nextName) {
     await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}`, "PATCH", { name: nextName });
   }
-  const updated = await appBuilderProjectStore.updateDraftMeta(owner.domainId, appId, nextMeta);
+  const updated = await appBuilderProjectStore.updateDraftMeta(owner.domainId, appId, nextMeta, nextCoauthors);
   if (!updated) throw new HttpError(404, "Draft project not found", "NOT_FOUND");
   return updated;
 }
@@ -619,14 +661,15 @@ export async function updateBuilderProjectMeta(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
-  input: { name?: string; description?: string; icon?: string },
+  input: { name?: string; description?: string; icon?: string; coauthorIds?: string[] },
 ): Promise<void> {
   const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
-  if (input.name === undefined && input.description === undefined && input.icon === undefined) return;
+  if (input.name === undefined && input.description === undefined && input.icon === undefined && input.coauthorIds === undefined) return;
   if (!ctx.published) {
     await updateDraftProjectMeta(owner, credentials, appId, input);
     return;
   }
+  if (input.name === undefined && input.description === undefined && input.icon === undefined) return;
 
   const detail = await getBuilderProjectStatus(owner, credentials, appId);
   if (input.icon && input.icon !== detail.icon) domainApplicationIconSchema.parse(input.icon);
@@ -661,7 +704,7 @@ export async function ensureMaterializedWorkspace(
     if (existing) return existing;
 
     const [{ snapshot }, assets] = await Promise.all([
-      readLiveApplicationSnapshot(owner.domainId, appId, credentials, { claimUnclaimed: true, client }),
+      readLiveApplicationSnapshot(owner.domainId, appId, credentials, { ownedOnly: true, client }),
       applicationAssetsStore.listAll(owner.domainId, appId, client),
     ]);
     const name = localizedNameOf(snapshot.application.declaration.names, credentials.locale, appId);
@@ -888,7 +931,7 @@ export async function syncApplicationBuilderSource(
 
   const ws = workspaceSchema.parse(await runtime.request(`/v1/workspaces/${existing.workspaceId}`));
 
-  const live = await readLiveApplicationSnapshot(owner.domainId, appId, credentials, { claimUnclaimed: true });
+  const live = await readLiveApplicationSnapshot(owner.domainId, appId, credentials, { ownedOnly: true });
 
   const liveFingerprint = computeLiveFingerprint(live.snapshot);
 
@@ -1025,6 +1068,7 @@ async function applyPanelSourceToPlatform(
   projections: Array<{ id: string; input: ProductProjectionInput }>,
   assets: readonly ApplicationAssetRecord[],
   overrides?: { name?: string; icon?: string; initialOpenEntryIds?: string[] },
+  draftOwnership?: { draftOwnerUserId: string; draftCoauthorIds: string[] },
 ): Promise<BuilderPublication> {
   const { initialOpenEntryIds: manifestOpenEntries, ...definition } = manifest;
   const initialOpenEntryIds = isPublished ? null : (overrides?.initialOpenEntryIds ?? manifestOpenEntries);
@@ -1053,24 +1097,16 @@ async function applyPanelSourceToPlatform(
     panels,
     projections,
   });
-  const prepared = await java.prepareSourcePublication(appId, registration, !isPublished);
+  const prepared = await java.prepareSourcePublication(appId, registration, !isPublished, isPublished ? undefined : draftOwnership);
   const references = applicationPanelReferencesRequestSchema.parse(prepared.references);
   const { domainId } = owner;
   if (references.domainId !== domainId || references.applicationId !== appId) {
     throw new HttpError(502, "Prepared registration belongs to a different application or domain", "APPLICATION_REGISTRATION_MISMATCH");
   }
-  const claimed: OwnedResourceRef[] = [
-    ...panels.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "panel", resourceId: p.id })),
-    ...projections.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "projection", resourceId: p.id })),
-  ];
   const changes: { kind: CurrentProductKind; id: string }[] = [];
   const publication = await transaction(async client => {
     await lockProducts(client, owner);
     await validateCommitPanelAssetReferences(domainId, manifest, panels, assets, credentials.locale);
-    if (claimed.length) {
-      const owners = await appBuilderProjectStore.claimUnclaimedResources(domainId, appId, claimed, client);
-      assertNoForeignResourceOwnership(appId, owners.panels, owners.projections, credentials.locale);
-    }
 
     // Prepare, validate, and collect all changed projections & panels before writing atomically to Java.
     const domainProjectionIds = projections.filter(p => !isBuiltinProductId(p.id)).map(p => p.id);
@@ -1079,6 +1115,38 @@ async function applyPanelSourceToPlatform(
       findCurrentProducts(domainId, "projection", domainProjectionIds),
       findCurrentProducts(domainId, "panel", domainPanelIds),
     ]);
+
+    const foreignPanels = new Map<string, string>();
+    const foreignProjections = new Map<string, string>();
+    for (const [id, existing] of existingPanels) {
+      if (existing.ownerAppId && existing.ownerAppId !== appId) {
+        foreignPanels.set(id, existing.ownerAppId);
+      } else if (!existing.ownerAppId) {
+        const params = { id };
+        throw new HttpError(
+          409,
+          tForLocale(credentials.locale, "panels.appBuilder.panelNotOwnedByApp", params),
+          "RESOURCE_NOT_OWNED_BY_APP",
+          { kind: "panel", id },
+          { localized: true, params },
+        );
+      }
+    }
+    for (const [id, existing] of existingProjections) {
+      if (existing.ownerAppId && existing.ownerAppId !== appId) {
+        foreignProjections.set(id, existing.ownerAppId);
+      } else if (!existing.ownerAppId) {
+        const params = { id };
+        throw new HttpError(
+          409,
+          tForLocale(credentials.locale, "panels.appBuilder.projectionNotOwnedByApp", params),
+          "RESOURCE_NOT_OWNED_BY_APP",
+          { kind: "projection", id },
+          { localized: true, params },
+        );
+      }
+    }
+    assertNoForeignResourceOwnership(appId, foreignPanels, foreignProjections, credentials.locale);
 
     const pendingProjections = new Map<string, ProductProjectionInput>();
     const pendingPanels = new Map<string, ProductPanelInput>();
@@ -1132,6 +1200,7 @@ async function applyPanelSourceToPlatform(
         kind: "PROJECTION",
         id,
         ownerId: owner.userId,
+        ownerAppId: appId,
         name: effectiveInput.name ?? "",
         status: "ACTIVE",
         expectedRevision: existing?.revision ?? 0,
@@ -1158,6 +1227,7 @@ async function applyPanelSourceToPlatform(
         kind: "PANEL",
         id,
         ownerId: owner.userId,
+        ownerAppId: appId,
         name: input.name ?? "",
         status: "ACTIVE",
         expectedRevision: existing?.revision ?? 0,
@@ -1311,6 +1381,10 @@ export async function publishApplicationBuilderSource(
       name: input.name,
       icon: input.icon,
       ...(input.initialOpenEntryIds !== undefined && { initialOpenEntryIds: input.initialOpenEntryIds }),
+    },
+    ctx.published ? undefined : {
+      draftOwnerUserId: ctx.project.createdBy,
+      draftCoauthorIds: ctx.project.coauthorIds,
     },
   );
 }

@@ -181,6 +181,7 @@ export const REMOVE_ROLE_POLICIES = "roles.removePolicies";
 export const DELETE_PERMISSION_POLICY = "permissionPolicies.delete";
 export const FILL_POLICY_ENTRY_GAPS = "permissionPolicies.fillEntryGaps";
 export const CHANGE_OBJECT_PERMISSION = "permissionPolicies.changeObjectPermission";
+export const UPDATE_OBJECT_COAUTHORS = "objectCoauthors.update";
 export const INSPECT_POLICY_ACCESS = "permissionPolicies.inspectAccess";
 export const DELETE_ORG_UNIT = "orgUnits.delete";
 export const ADD_ORG_UNIT_MEMBER = "orgUnits.addMember";

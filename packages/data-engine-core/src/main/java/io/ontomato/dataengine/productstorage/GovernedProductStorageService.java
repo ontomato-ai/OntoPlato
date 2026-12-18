@@ -309,10 +309,46 @@ public class GovernedProductStorageService {
         });
     }
 
+    public MigrateOwnerAppsResult migrateOwnerApps(MigrateOwnerAppsInput input) {
+        return transactions.execute(tx -> {
+            String domainId = input.domainId();
+            store.lockDomain(domainId);
+            var outcomes = new ArrayList<OwnerAppMigrationOutcome>(input.items().size());
+            var appExistsCache = new LinkedHashMap<String, Boolean>();
+            for (var item : input.items()) {
+                var key = new Key(domainId, item.kind(), item.resourceId());
+                boolean appExists = appExistsCache.computeIfAbsent(item.appId(),
+                        appId -> store.domainApplicationExists(domainId, appId));
+                var existing = store.find(key, false, false);
+                if (!appExists || existing == null) {
+                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.resourceId(), item.appId(),
+                            OwnerAppMigrationStatus.ORPHANED, null));
+                    continue;
+                }
+                if (existing.ownerAppId() == null) {
+                    store.setOwnerAppIfNull(key, item.appId());
+                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.resourceId(), item.appId(),
+                            OwnerAppMigrationStatus.MIGRATED, item.appId()));
+                } else if (existing.ownerAppId().equals(item.appId())) {
+                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.resourceId(), item.appId(),
+                            OwnerAppMigrationStatus.ALREADY_MATCHED, existing.ownerAppId()));
+                } else {
+                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.resourceId(), item.appId(),
+                            OwnerAppMigrationStatus.CONFLICT, existing.ownerAppId()));
+                }
+            }
+            return new MigrateOwnerAppsResult(List.copyOf(outcomes));
+        });
+    }
+
     private UpsertResult write(String domain, UpsertInput input, boolean enforce, SubjectContext subject,
             UUID writingInstallationId, boolean writingMarketPackage) {
         var key = new Key(domain, input.kind(), input.id());
         requireCustomId(key);
+        String requestedOwnerAppId = input.ownerAppId();
+        if (requestedOwnerAppId != null && key.kind() != Kind.PANEL && key.kind() != Kind.PROJECTION) {
+            throw badRequest("ownerAppId is only supported for PANEL and PROJECTION products.");
+        }
         if (key.kind() != Kind.SKILL) {
             marketInstallations.requireProductWrite(domain, key.kind().name(), key.id(), writingInstallationId);
         }
@@ -338,6 +374,29 @@ public class GovernedProductStorageService {
                 if (!created) requireAllowed(edit(subject, existing));
             }
         }
+        String ownerAppId;
+        if (created) {
+            ownerAppId = requestedOwnerAppId;
+            if (ownerAppId != null && enforce && !writingMarketPackage) {
+                requireOwnerAppAuthority(domain, ownerAppId, subject);
+            }
+        } else {
+            ownerAppId = existing.ownerAppId();
+            if (requestedOwnerAppId != null) {
+                if (existing.ownerAppId() != null && !existing.ownerAppId().equals(requestedOwnerAppId)) {
+                    throw new Conflict(HttpStatus.CONFLICT, "RESOURCE_OWNED_BY_ANOTHER_APP",
+                            "Product is owned by another application: " + existing.ownerAppId(), null);
+                }
+                if (existing.ownerAppId() == null) {
+                    if (writingMarketPackage && writingInstallationId != null) {
+                        ownerAppId = requestedOwnerAppId;
+                    } else {
+                        throw new Conflict(HttpStatus.CONFLICT, "RESOURCE_NOT_OWNED_BY_APP",
+                                "Existing standalone product cannot be claimed by an application: " + key.id(), null);
+                    }
+                }
+            }
+        }
         String owner = created || key.kind() == Kind.OBJECT_DETAIL ? input.ownerId() : existing.ownerId();
         if (enforce && (created || key.kind() == Kind.OBJECT_DETAIL) && !subject.identity().userId().equals(owner))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The product owner must be the acting user.");
@@ -345,7 +404,7 @@ public class GovernedProductStorageService {
         String name = input.name() == null ? "" : input.name();
         String status = input.status() == null ? "ACTIVE" : input.status();
         if (created) {
-            store.insert(key, owner, name, status, 1, input.definition().toString(), null, null, false);
+            store.insert(key, owner, ownerAppId, name, status, 1, input.definition().toString(), null, null, false);
             if (sharedPublication(input.firstPublication())) {
                 policies.firstPublication(subject, authorizationTarget(key),
                         new AuthorizationTypes.OwnerFacts(owner, AuthorizationTypes.DefinitionState.DRAFT),
@@ -354,7 +413,7 @@ public class GovernedProductStorageService {
                                 input.firstPublication().policyId()));
             }
         } else {
-            store.update(key, owner, name, status, input.definition().toString());
+            store.update(key, owner, ownerAppId, name, status, input.definition().toString());
         }
         store.replaceReferences(key, input.references());
         if (key.kind() == Kind.SKILL && writingInstallationId == null) {
@@ -362,6 +421,25 @@ public class GovernedProductStorageService {
         }
         audit(key, subject, created ? AuditLog.OPERATION_ADD : AuditLog.OPERATION_UPD);
         return new UpsertResult(store.find(key, true, true), created);
+    }
+
+    private void requireOwnerAppAuthority(String domain, String ownerAppId, SubjectContext subject) {
+        ApplicationCatalog.validateId(ownerAppId);
+        if (!ownerAppId.startsWith("app-")) {
+            throw badRequest("An owning application requires an app- ID.");
+        }
+        var existingApp = applications.find(ownerAppId);
+        if (existingApp.isPresent()) {
+            if (!domain.equals(existingApp.get().getString("domainId"))) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The owning application must be in your domain.");
+            }
+            if (!applications.canEditDomainApp(domain, ownerAppId, subject)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "You do not have permission to assign products to this application.");
+            }
+        } else {
+            requireAllowed(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.APPLICATION)));
+        }
     }
 
     public DeleteResult delete(DeleteInput input, SubjectContext subject) {
@@ -493,6 +571,13 @@ public class GovernedProductStorageService {
     }
 
     private record VisibilityKey(String domainId, String id, boolean builtin) {}
+    private record VisibilityOwnership(String ownerId, List<String> coauthorIds) {
+        static final VisibilityOwnership NONE = new VisibilityOwnership("", List.of());
+
+        static VisibilityOwnership of(StoredRecord row) {
+            return new VisibilityOwnership(row.ownerId() == null ? "" : row.ownerId(), row.effectiveCoauthorIds());
+        }
+    }
 
     private UsedBy usedBy(UsedByInput input, List<StoredRecord> rows, List<BuiltinProductCatalog.Item> fixed,
             SubjectContext subject) {
@@ -507,33 +592,33 @@ public class GovernedProductStorageService {
             uses.frames().forEach(frame -> frames.add(new FrameUse(frame.applicationId(), frame.names())));
         }
 
-        var panelEntries = new LinkedHashMap<VisibilityKey, Map.Entry<ProductUse, String>>();
-        var projectionEntries = new LinkedHashMap<VisibilityKey, Map.Entry<ProductUse, String>>();
+        var panelEntries = new LinkedHashMap<VisibilityKey, Map.Entry<ProductUse, VisibilityOwnership>>();
+        var projectionEntries = new LinkedHashMap<VisibilityKey, Map.Entry<ProductUse, VisibilityOwnership>>();
         var details = new ArrayList<ObjectDetailUse>();
-        var componentEntries = new LinkedHashMap<VisibilityKey, Map.Entry<ComponentUse, String>>();
-        var agentEntries = new LinkedHashMap<VisibilityKey, Map.Entry<AgentUse, String>>();
+        var componentEntries = new LinkedHashMap<VisibilityKey, Map.Entry<ComponentUse, VisibilityOwnership>>();
+        var agentEntries = new LinkedHashMap<VisibilityKey, Map.Entry<AgentUse, VisibilityOwnership>>();
 
         for (var row : rows) {
             switch (row.kind()) {
                 case PANEL -> panelEntries.putIfAbsent(new VisibilityKey(row.domainId(), row.id(), false),
-                        Map.entry(new ProductUse(row.domainId(), row.id(), row.name(), false), row.ownerId() == null ? "" : row.ownerId()));
+                        Map.entry(new ProductUse(row.domainId(), row.id(), row.name(), false), VisibilityOwnership.of(row)));
                 case PROJECTION -> projectionEntries.putIfAbsent(new VisibilityKey(row.domainId(), row.id(), false),
-                        Map.entry(new ProductUse(row.domainId(), row.id(), row.name(), false), row.ownerId() == null ? "" : row.ownerId()));
+                        Map.entry(new ProductUse(row.domainId(), row.id(), row.name(), false), VisibilityOwnership.of(row)));
                 case OBJECT_DETAIL -> details.add(new ObjectDetailUse(row.domainId(), row.id()));
                 case COMPONENT -> componentEntries.putIfAbsent(new VisibilityKey(row.domainId(), row.id(), false),
-                        Map.entry(new ComponentUse(row.domainId(), row.id(), row.name()), row.ownerId() == null ? "" : row.ownerId()));
+                        Map.entry(new ComponentUse(row.domainId(), row.id(), row.name()), VisibilityOwnership.of(row)));
                 case AGENT -> agentEntries.putIfAbsent(new VisibilityKey(row.domainId(), row.id(), false),
-                        Map.entry(new AgentUse(row.domainId(), row.id(), row.name()), row.ownerId() == null ? "" : row.ownerId()));
+                        Map.entry(new AgentUse(row.domainId(), row.id(), row.name()), VisibilityOwnership.of(row)));
                 case SKILL -> { }
             }
         }
         for (var item : fixed) {
             if (item.kind() == Kind.PANEL) {
                 panelEntries.putIfAbsent(new VisibilityKey(null, item.id(), true),
-                        Map.entry(new ProductUse(null, item.id(), item.name(), true), ""));
+                        Map.entry(new ProductUse(null, item.id(), item.name(), true), VisibilityOwnership.NONE));
             } else if (item.kind() == Kind.PROJECTION) {
                 projectionEntries.putIfAbsent(new VisibilityKey(null, item.id(), true),
-                        Map.entry(new ProductUse(null, item.id(), item.name(), true), ""));
+                        Map.entry(new ProductUse(null, item.id(), item.name(), true), VisibilityOwnership.NONE));
             }
         }
         if (input.targetKind() == TargetKind.COMPONENT) {
@@ -546,14 +631,14 @@ public class GovernedProductStorageService {
                         if (panelRow.kind() == Kind.PANEL) {
                             panelEntries.putIfAbsent(new VisibilityKey(panelRow.domainId(), panelRow.id(), false),
                                     Map.entry(new ProductUse(panelRow.domainId(), panelRow.id(), panelRow.name(), false),
-                                            panelRow.ownerId() == null ? "" : panelRow.ownerId()));
+                                            VisibilityOwnership.of(panelRow)));
                         }
                     }
                 }
                 for (var item : builtins.findReferencing(TargetKind.PROJECTION, projectionId)) {
                     if (item.kind() == Kind.PANEL) {
                         panelEntries.putIfAbsent(new VisibilityKey(null, item.id(), true),
-                                Map.entry(new ProductUse(null, item.id(), item.name(), true), ""));
+                                Map.entry(new ProductUse(null, item.id(), item.name(), true), VisibilityOwnership.NONE));
                     }
                 }
             }
@@ -605,10 +690,10 @@ public class GovernedProductStorageService {
     }
 
     private boolean visibleTo(SubjectContext subject, Map<AuthorizationTypes.Kind, ObjectVisibilityRange> ranges,
-            AuthorizationTypes.Kind kind, String id, String ownerId) {
+            AuthorizationTypes.Kind kind, String id, VisibilityOwnership ownership) {
         if (subject == null) return true;
         var range = ranges.computeIfAbsent(kind, k -> useRange(authorization, subject, k));
-        return range != null && range.admits(id, ownerId.isEmpty() ? null : ownerId);
+        return range != null && range.admits(id, ownership.ownerId().isEmpty() ? null : ownership.ownerId(), ownership.coauthorIds());
     }
 
     private static boolean isSelfReference(UsedByInput input, StoredRecord source) {
@@ -654,7 +739,8 @@ public class GovernedProductStorageService {
     private AuthorizationService.Decision edit(SubjectContext subject, StoredRecord row) {
         return authorization.decide(subject, new AuthorizationService.ObjectAccess(authorizationTarget(row.key()),
                 AuthorizationTypes.Verb.EDIT,
-                new AuthorizationTypes.OwnerFacts(row.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED)));
+                new AuthorizationTypes.OwnerFacts(row.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED,
+                        row.effectiveCoauthorIds())));
     }
 
     private static AuthorizationTypes.Kind authorizationKind(Kind kind) {

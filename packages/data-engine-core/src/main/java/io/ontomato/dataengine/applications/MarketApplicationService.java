@@ -130,7 +130,7 @@ class MarketApplicationService {
                         || (input.expectedRevision() != 0 && !owned(prior, input.kind().name(), input.id()))) {
                     throw ApplicationCatalog.bad("A supplied definition is outside the application's owned products");
                 }
-                batch.add(new UpsertInput(domain, input.kind(), input.id(), subject.identity().userId(),
+                batch.add(new UpsertInput(domain, input.kind(), input.id(), subject.identity().userId(), appId,
                         input.name(), input.status(), input.expectedRevision(), input.definition(), input.references(), null, true));
             }
             var actual = products.batchUpsertForMarket(new BatchInput(domain, batch, true), subject, writing);

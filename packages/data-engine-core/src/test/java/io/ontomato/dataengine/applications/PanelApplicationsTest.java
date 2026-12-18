@@ -340,7 +340,7 @@ class PanelApplicationsTest {
         var args = ArgumentCaptor.forClass(Object[].class);
         verify(db, atLeastOnce()).update(sql.capture(), args.capture());
         var saveIdx = sql.getAllValues().indexOf(sql.getAllValues().stream().filter(s -> s.contains("INSERT INTO sys_application")).findFirst().orElseThrow());
-        assertEquals("build", args.getAllValues().get(saveIdx)[9]);
+        assertEquals("build", args.getAllValues().get(saveIdx)[10]);
 
         var invalid = new ApplicationController.PanelRegistration(
             new ApplicationController.PanelEntry("/applications/" + id, "panels"),
@@ -360,6 +360,46 @@ class PanelApplicationsTest {
         when(grants.principalNames(any(), anyList())).thenReturn(Map.of());
         assertEquals("build", catalog.managePanelUses(id, user).getString("category"));
         assertEquals("build", catalog.catalogueRecord(id, user).getString("category"));
+    }
+
+    @Test void coauthorFirstPublishPreservesDraftCreatorAndCoauthorsAndRejectsOutsidersOrRepublishOverride() {
+        var id = "app-draft-collab";
+        var entry = at("main", "/applications/" + id + "/main");
+        doReturn(app(id, "panels", List.of(entry))).when(catalog).require(id);
+        when(grants.activePrincipalIds(eq("domain"), anyCollection())).thenReturn(Set.of("alice", "author", "carol"));
+        var meta = metadata();
+
+        // Coauthor "author" first-publishes alice's draft: owner_user_id must stay alice, coauthor_ids keeps author & carol.
+        var coauthorDraft = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/" + id, "panels"),
+            List.of(entry), meta, List.of(), null, null, null, null, null,
+            "alice", List.of("author", "carol", "alice"));
+        publish(id, coauthorDraft, user);
+
+        var sql = ArgumentCaptor.forClass(String.class);
+        var args = ArgumentCaptor.forClass(Object[].class);
+        verify(db, atLeastOnce()).update(sql.capture(), args.capture());
+        var saveIdx = sql.getAllValues().indexOf(sql.getAllValues().stream()
+                .filter(s -> s.contains("INSERT INTO sys_application")).findFirst().orElseThrow());
+        assertEquals("alice", args.getAllValues().get(saveIdx)[3]);
+        assertEquals("[\"author\",\"carol\"]", args.getAllValues().get(saveIdx)[4]);
+
+        // Outsider "author" who is neither draft creator nor draft coauthor cannot first-publish alice's draft.
+        var outsiderDraft = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/" + id, "panels"),
+            List.of(entry), meta, List.of(), null, null, null, null, null,
+            "alice", List.of("carol"));
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> publish(id, outsiderDraft, user))
+                .getStatusCode().value());
+
+        // Republish of already-published app rejects draft ownership fields.
+        var published = app(id, "panels", List.of(entry));
+        published.put("ownerUserId", "alice");
+        published.put("coauthorIds", List.of("author"));
+        doReturn(List.of(published)).when(catalog).all();
+        EntryAuthorizationFixture.allowEdit(authorization, user, published);
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> publish(id, coauthorDraft, user))
+                .getStatusCode().value());
     }
 
     @Test void rejectsDomainPathsOutsideTheAssignedSpaceAndNormalizedDuplicatesWithoutWrites() {

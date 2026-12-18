@@ -14,7 +14,9 @@ import {
   APPLICATION_CREATE_DRAFT,
   APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
+  USER,
 } from "@ontomato/contracts/platform-object-types";
+import { principalDirectoryResponseSchema } from "@ontomato/contracts/principal-directory";
 import { applicationCatalogSchema, applicationDeclarationSchema } from "@ontomato/contracts/platform-identity";
 import { workspaceNameSchema, workspacePageSchema, type WorkspaceCommit } from "@ontomato/contracts/workspaces";
 import { tForLocale } from "../../i18n";
@@ -56,6 +58,7 @@ export const builderDraftFieldsSchema = z.object({
   name: workspaceNameSchema.shape.name,
   description: z.string().max(1000).optional(),
   icon: applicationDeclarationSchema.shape.icon.optional(),
+  coauthorIds: z.array(z.string().min(1)).optional(),
 }).strict();
 
 export const builderPublishFieldsSchema = z.object({
@@ -357,10 +360,16 @@ export class ApplicationBuilderReadAdapter {
     );
   }
 
-  presentBuilderMetaForm(appId: string, detail: Awaited<ReturnType<typeof readBuilderProjectStatus>>, values?: PanelFormValues) {
+  presentBuilderMetaForm(
+    appId: string,
+    detail: Awaited<ReturnType<typeof readBuilderProjectStatus>>,
+    values?: PanelFormValues,
+    memberOptions?: Array<{ id: string; name: string }>,
+  ) {
     const description = detail.descriptions[this.credentials.locale ?? "en"]
       ?? Object.values(detail.descriptions)[0]
       ?? "";
+    const draftCoauthors = !detail.published ? (detail.coauthorIds ?? []) : undefined;
     const fields: PanelFormField[] = [
       {
         path: "/name",
@@ -386,10 +395,38 @@ export class ApplicationBuilderReadAdapter {
         valueSchema: { type: "string" },
         control: { kind: "application-icon" },
       },
+      ...(!detail.published && memberOptions
+        ? [{
+            path: "/coauthorIds",
+            label: this.text("coauthors"),
+            required: false,
+            readOnly: false,
+            valueSchema: jsonSchema(z.array(z.string().min(1))),
+            control: {
+              kind: "select" as const,
+              multiple: true,
+              options: memberOptions
+                .filter(option => option.id !== detail.createdBy)
+                .map(option => ({
+                  value: option.id,
+                  label: option.name,
+                  description: null,
+                  disabled: false,
+                  disabledReason: null,
+                })),
+            },
+          }]
+        : []),
     ];
     return formDescription(
       fields,
-      { name: detail.name, description, icon: detail.icon, ...values },
+      {
+        name: detail.name,
+        description,
+        icon: detail.icon,
+        ...(draftCoauthors !== undefined && { coauthorIds: draftCoauthors }),
+        ...values,
+      },
       APPLICATION_UPDATE_BUILDER_META,
       `/api/app-builder/projects/${encodeURIComponent(appId)}/meta`,
       jsonSchema(builderDraftFieldsSchema),
@@ -587,12 +624,18 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
     const project = await prepareBuilderProjectMetadataRead(owner, selection.primaryKey!);
     const values = builderFormValues(params);
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    const isDraft = project.call === undefined;
     return {
-      call: project.call,
+      call: isDraft
+        ? { type: USER, name: "principalDirectory", parameters: { kind: "member", keyword: "", limit: 100 } }
+        : project.call,
       async present(payload: unknown) {
-        const context = project.present(payload);
+        const context = project.present(isDraft ? undefined : payload);
         const detail = await readBuilderProjectStatus(context, credentials.locale);
-        return adapter.presentBuilderMetaForm(context.appId, detail, values);
+        const memberOptions = isDraft
+          ? principalDirectoryResponseSchema.parse(payload).options
+          : undefined;
+        return adapter.presentBuilderMetaForm(context.appId, detail, values, memberOptions);
       },
     };
   }),

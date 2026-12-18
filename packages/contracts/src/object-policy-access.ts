@@ -108,6 +108,11 @@ const objectPermissionAuthorRefSchema = z.object({
   name: z.string(),
 }).strict();
 
+const objectPermissionApplicationRefSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+}).strict();
+
 export const objectPermissionDomainWideRowSchema = z.object({
   supported: z.boolean(),
   enabled: z.boolean(),
@@ -124,6 +129,11 @@ export const objectPermissionAuthorRowSchema = z.object({
   authors: z.array(objectPermissionAuthorRefSchema),
   levelLabel: z.string(),
   userCount: z.number().int().min(0),
+  owner: objectPermissionAuthorRefSchema.nullable().optional(),
+  coauthors: z.array(objectPermissionAuthorRefSchema).optional(),
+  canEditCoauthors: z.boolean().optional(),
+  inheritedFromApplication: objectPermissionApplicationRefSchema.nullable().optional(),
+  inheritedAuthors: z.array(objectPermissionAuthorRefSchema).optional(),
 }).strict();
 
 export const objectPermissionPolicyGrantRowSchema = z.object({
@@ -192,6 +202,21 @@ export const objectPermissionChangeResultSchema = z.object({
   changed: z.boolean(),
 }).strict();
 export type ObjectPermissionChangeResult = z.infer<typeof objectPermissionChangeResultSchema>;
+
+export const objectCoauthorUpdateInputSchema = z.object({
+  kind: objectPermissionKindSchema,
+  id: z.string().trim().min(1),
+  coauthorIds: z.array(z.string().trim().min(1)),
+}).strict();
+export type ObjectCoauthorUpdateInput = z.infer<typeof objectCoauthorUpdateInputSchema>;
+
+export const objectCoauthorUpdateResultSchema = z.object({
+  kind: objectPermissionKindSchema,
+  id: z.string(),
+  coauthorIds: z.array(z.string()),
+  authorRow: objectPermissionAuthorRowSchema.nullable().optional(),
+}).strict();
+export type ObjectCoauthorUpdateResult = z.infer<typeof objectCoauthorUpdateResultSchema>;
 
 export const objectPermissionDetailShape = {
   id: "platform:PermissionPolicy/ObjectPermissions",

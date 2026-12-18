@@ -10,7 +10,7 @@ import { config } from "../../config/application";
 import { findCurrentProducts } from "../../infrastructure/product-current";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { backendGet, buildBackendHeaders } from "../../utils/backend-client";
-import { appBuilderProjectStore, draftApplicationMetaSchema, type OwnedResourceRef } from "./project-store";
+import { draftApplicationMetaSchema } from "./project-store";
 import {
   applicationDirectPanelIds, panelDirectReferences,
   type ApplicationSourceManifest,
@@ -18,12 +18,6 @@ import {
 } from "./source-codec";
 
 export interface ReadLiveSnapshotOptions {
-  /**
-   * When true, claims any currently unclaimed domain panels/projections referenced by this app
-   * into `app_builder_owned_resources` so another app cannot claim or overwrite them.
-   * Must be false during read-only inspection (Standard §4.3: reads never write).
-   */
-  claimUnclaimed?: boolean;
   ownedOnly?: boolean;
   client?: PoolClient;
 }
@@ -89,11 +83,10 @@ function stripLegacyCommands(definition: unknown): unknown {
 
 /**
  * Loads the current authoritative definition of a published domain application from Java + Node,
- * strictly enforcing single-application ownership (`app_builder_owned_resources`):
+ * strictly enforcing single-application ownership (`governed_product_object.owner_app_id`):
  * - Built-in (`builtin-product-*`) panels/projections are never part of a domain app's source.
- * - Domain panels/projections already owned by ANOTHER application are excluded from this app's
- *   source, fingerprint, and drift detection (and this app does not walk into foreign panels'
- *   internal projections).
+ * - Domain panels/projections not owned by this application (owned by another app or standalone)
+ *   are excluded from this app's source, fingerprint, and drift detection, and never claimed.
  */
 export async function readLiveApplicationSnapshot(
   domainId: string,
@@ -157,21 +150,16 @@ async function assembleLiveApplicationSnapshot(
     if (!batch.length) break;
     for (const id of batch) visitedPanels.add(id);
 
-    const [owners, rows] = await Promise.all([
-      appBuilderProjectStore.findResourceOwners(domainId, "panel", batch, options.client),
-      findCurrentProducts(domainId, "panel", batch),
-    ]);
+    const rows = await findCurrentProducts(domainId, "panel", batch);
 
     const nextPanels: string[] = [];
     for (const panelId of batch) {
-      const ownerAppId = owners.get(panelId);
-      if (ownerAppId && ownerAppId !== appId) {
+      const row = rows.get(panelId);
+      if (!row || row.domainId === null) continue;
+      if (row.ownerAppId !== appId) {
         foreignPanelIds.add(panelId);
         continue;
       }
-      if (!ownerAppId && options.ownedOnly) continue;
-      const row = rows.get(panelId);
-      if (!row || row.domainId === null) continue;
       const input: ProductPanelInput = productPanelInputSchema.parse(stripLegacyCommands(row.definition));
       ownedPanels.set(panelId, { id: panelId, revision: row.revision, input });
       panelLabels.set(panelId, input.name || panelId);
@@ -194,49 +182,22 @@ async function assembleLiveApplicationSnapshot(
   }
 
   const allCandidateProjIds = [...candidateProjectionIds].sort();
-  const [projOwners, projRows] = allCandidateProjIds.length
-    ? await Promise.all([
-        appBuilderProjectStore.findResourceOwners(domainId, "projection", allCandidateProjIds, options.client),
-        findCurrentProducts(domainId, "projection", allCandidateProjIds),
-      ])
-    : [new Map<string, string>(), new Map()];
+  const projRows = allCandidateProjIds.length
+    ? await findCurrentProducts(domainId, "projection", allCandidateProjIds)
+    : new Map();
 
   const foreignProjectionIds = new Set<string>();
   const ownedProjections = new Map<string, LiveProjectionResource>();
   for (const projId of allCandidateProjIds) {
-    const ownerAppId = projOwners.get(projId);
-    if (ownerAppId && ownerAppId !== appId) {
+    const row = projRows.get(projId);
+    if (!row || row.domainId === null) continue;
+    if (row.ownerAppId !== appId) {
       foreignProjectionIds.add(projId);
       continue;
     }
-    if (!ownerAppId && options.ownedOnly) continue;
-    const row = projRows.get(projId);
-    if (!row || row.domainId === null) continue;
     const input: ProductProjectionInput = productProjectionInputSchema.parse(row.definition);
     ownedProjections.set(projId, { id: projId, revision: row.revision, input });
     projectionLabels.set(projId, input.name || projId);
-  }
-
-  // On explicit materialization/sync, atomically claim unclaimed resources and filter out
-  // any resource simultaneously claimed by another application.
-  if (options.claimUnclaimed && (ownedPanels.size > 0 || ownedProjections.size > 0)) {
-    const toClaim: OwnedResourceRef[] = [
-      ...[...ownedPanels.keys()].map((resourceId): OwnedResourceRef => ({ kind: "panel", resourceId })),
-      ...[...ownedProjections.keys()].map((resourceId): OwnedResourceRef => ({ kind: "projection", resourceId })),
-    ];
-    const effective = await appBuilderProjectStore.claimUnclaimedResources(domainId, appId, toClaim, options.client);
-    for (const [panelId, ownerAppId] of effective.panels) {
-      if (ownerAppId !== appId) {
-        ownedPanels.delete(panelId);
-        foreignPanelIds.add(panelId);
-      }
-    }
-    for (const [projId, ownerAppId] of effective.projections) {
-      if (ownerAppId !== appId) {
-        ownedProjections.delete(projId);
-        foreignProjectionIds.add(projId);
-      }
-    }
   }
 
   const snapshot: LivePanelApplicationSnapshot = {

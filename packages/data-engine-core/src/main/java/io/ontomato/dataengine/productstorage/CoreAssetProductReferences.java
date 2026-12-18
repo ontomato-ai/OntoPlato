@@ -58,17 +58,17 @@ public class CoreAssetProductReferences {
 
     private record SourceKey(boolean builtin, String id) {}
 
-    private record Source(Kind kind, Product product, String ownerId) {
+    private record Source(Kind kind, Product product, String ownerId, List<String> coauthorIds) {
         boolean visible(ObjectVisibilityRange range) {
-            return range != null && range.admits(product.id(), ownerId);
+            return range != null && range.admits(product.id(), ownerId, coauthorIds);
         }
 
         static Source stored(StoredRecord row) {
-            return new Source(row.kind(), new Product(row.id(), row.name(), false), row.ownerId());
+            return new Source(row.kind(), new Product(row.id(), row.name(), false), row.ownerId(), row.effectiveCoauthorIds());
         }
 
         static Source builtin(BuiltinProductCatalog.Item item) {
-            return new Source(item.kind(), new Product(item.id(), item.name(), true), null);
+            return new Source(item.kind(), new Product(item.id(), item.name(), true), null, List.of());
         }
     }
 

@@ -68,12 +68,6 @@ vi.mock("../../application-assets/store", () => ({
     listManifest: async () => ({}),
   },
 }));
-vi.mock("../project-store", () => ({
-  appBuilderProjectStore: {
-    claimUnclaimedResources: async () => ({ panels: new Map(), projections: new Map() }),
-    removeOwnedResources: async () => {},
-  },
-}));
 vi.mock("../sdk", () => ({
   readCurrentAppSdkRelease: async () => ({ manifest: sdk }),
   readCurrentAppSdkComponents: async () => ({

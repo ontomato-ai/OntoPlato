@@ -15,7 +15,7 @@ export type ObjectKind = "AGENT" | "PANEL" | "PROJECTION" | "COMPONENT" | "METRI
 export type ObjectVerb = "USE" | "VIEW" | "EDIT";
 export interface ObjectDefinition {
   target: { domainId: string; kind: ObjectKind; id: string };
-  ownerFacts: { ownerId: string | null; state: "DRAFT" | "PUBLISHED" };
+  ownerFacts: { ownerId: string | null; state: "DRAFT" | "PUBLISHED"; coauthorIds?: string[] };
 }
 export type ObjectDecisionRequest = (ObjectDefinition & { verb: ObjectVerb }) | { save: ObjectKind };
 

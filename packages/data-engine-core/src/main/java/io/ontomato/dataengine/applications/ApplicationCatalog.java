@@ -22,6 +22,7 @@ import java.time.format.DateTimeParseException;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
@@ -256,7 +257,7 @@ public class ApplicationCatalog {
     public JSONObject require(String id) {
         return require(all(), id);
     }
-    Optional<JSONObject> find(String id) {
+    public Optional<JSONObject> find(String id) {
         return all().stream().filter(a -> id.equals(a.getString("id"))).findFirst();
     }
     private static JSONObject require(List<JSONObject> apps, String id) {
@@ -1169,7 +1170,7 @@ public class ApplicationCatalog {
             if (cached.isEmpty()) return PanelDecision.UNAVAILABLE;
             var panel = cached.get();
             boolean inScope = panel.builtin() || Objects.equals(panel.domainId(), actor.domainId());
-            boolean usable = inScope && panelUseRange().admits(panel.id(), panel.ownerId());
+            boolean usable = inScope && panelUseRange().admits(panel.id(), panel.ownerId(), panel.effectiveCoauthorIds());
             return usable ? PanelDecision.ALLOWED : PanelDecision.FORBIDDEN;
         }
 
@@ -1627,9 +1628,14 @@ public class ApplicationCatalog {
 
     private void save(String id, String domain, String service, String owner, String kind, String rail, String category, int sort,
                       JSONObject entry, String adapter, String releaseId, Declaration d, JSONObject panelSettings, boolean allowStandalone) {
+        save(id, domain, service, owner, List.of(), kind, rail, category, sort, entry, adapter, releaseId, d, panelSettings, allowStandalone);
+    }
+
+    private void save(String id, String domain, String service, String owner, List<String> coauthorIds, String kind, String rail, String category, int sort,
+                      JSONObject entry, String adapter, String releaseId, Declaration d, JSONObject panelSettings, boolean allowStandalone) {
         db.update("""
-            INSERT INTO sys_application(id,domain_id,owner_service,owner_user_id,kind,names,descriptions,icon,rail,category,sort,entry,schedule_adapter,release_id,groups,entry_path,panel_uses,panel_settings,allow_standalone,include_platform_agents_in_chat,updated_at)
-            VALUES(?,?,?,?,?,?::jsonb,?::jsonb,?,?,?,?,?::jsonb,?,?,?::jsonb,?,?::jsonb,?::jsonb,?,?,now()) ON CONFLICT(id) DO UPDATE SET
+            INSERT INTO sys_application(id,domain_id,owner_service,owner_user_id,coauthor_ids,kind,names,descriptions,icon,rail,category,sort,entry,schedule_adapter,release_id,groups,entry_path,panel_uses,panel_settings,allow_standalone,include_platform_agents_in_chat,updated_at)
+            VALUES(?,?,?,?,?::jsonb,?,?::jsonb,?::jsonb,?,?,?,?,?::jsonb,?,?,?::jsonb,?,?::jsonb,?::jsonb,?,?,now()) ON CONFLICT(id) DO UPDATE SET
             names=excluded.names,descriptions=excluded.descriptions,icon=excluded.icon,rail=excluded.rail,category=excluded.category,sort=excluded.sort,
             entry=excluded.entry,schedule_adapter=excluded.schedule_adapter,
             release_id=excluded.release_id,groups=excluded.groups,entry_path=excluded.entry_path,panel_uses=excluded.panel_uses,panel_settings=excluded.panel_settings,allow_standalone=excluded.allow_standalone,include_platform_agents_in_chat=excluded.include_platform_agents_in_chat,updated_at=now()
@@ -1643,8 +1649,21 @@ public class ApplicationCatalog {
                  excluded.category, excluded.sort, excluded.entry, excluded.schedule_adapter,
                  excluded.release_id, excluded.groups, excluded.entry_path, excluded.panel_uses,
                  excluded.panel_settings, excluded.allow_standalone, excluded.include_platform_agents_in_chat)
-            """, id,domain,service,owner,kind,JSON.toJSONString(d.names()),JSON.toJSONString(d.descriptions()),d.icon(),rail,category,sort,
+            """, id,domain,service,owner,JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds),kind,JSON.toJSONString(d.names()),JSON.toJSONString(d.descriptions()),d.icon(),rail,category,sort,
             entry.toJSONString(),adapter,releaseId,JSON.toJSONString(d.groups()),entry.getString("path"),JSON.toJSONString(d.panelUses(), JSONWriter.Feature.WriteMapNullValue),panelSettings.toJSONString(),allowStandalone,d.includePlatformAgentsInChat());
+    }
+
+    public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
+        db.update("UPDATE sys_application SET coauthor_ids = ?::jsonb, updated_at = now() WHERE id = ? AND domain_id = ?",
+                JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds), id, domainId);
+    }
+
+    public boolean canEditDomainApp(String domainId, String appId, SubjectContext subject) {
+        return find(appId)
+                .filter(app -> domainId.equals(app.getString("domainId")))
+                .map(app -> authorization.decide(subject.asJavaUser(),
+                        new ObjectAccess(applicationTarget(app), Verb.EDIT, ownerFacts(app))).allowed())
+                .orElse(false);
     }
     public static void validateId(String id) {
         if (id == null || !id.matches("[a-z][a-z0-9-]{0,63}")) throw bad("Invalid application ID");
@@ -1781,6 +1800,8 @@ public class ApplicationCatalog {
                 keys = Set.of(ApplicationEntryEvents.entryId(id, entryKey));
             if (!keys.isEmpty()) access.retireEntries(user.getDomainId(), keys);
             ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(), ApplicationEntryEvents.roots(app), Map.of());
+            db.update("UPDATE governed_product_object SET owner_app_id = NULL, updated_at = now() WHERE domain_id = ? AND owner_app_id = ?",
+                user.getDomainId(), id);
             // The entry table is stored in this application row.
             db.update("DELETE FROM sys_application WHERE id=? AND domain_id=?", id, user.getDomainId());
         });
@@ -2098,6 +2119,27 @@ public class ApplicationCatalog {
             });
             var old = current.orElse(null);
             if (old == null && (supplied == null || body.initialOpenEntryIds() == null)) throw bad("New applications require metadata and initialOpenEntryIds");
+            if (old != null && (body.draftOwnerUserId() != null || body.draftCoauthorIds() != null))
+                throw bad("Draft ownership fields are only allowed on first publication");
+            String firstPublishOwnerId = user.getId();
+            List<String> firstPublishCoauthorIds = List.of();
+            if (old == null) {
+                var coauthorValidator = new DomainCoauthorValidator(principals);
+                if (body.draftOwnerUserId() != null) {
+                    if (body.draftOwnerUserId().isBlank()) throw bad("draftOwnerUserId must be nonblank");
+                    firstPublishOwnerId = body.draftOwnerUserId().trim();
+                    if (!firstPublishOwnerId.equals(user.getId())) {
+                        coauthorValidator.requireActiveMembers(user.getDomainId(), List.of(firstPublishOwnerId));
+                    }
+                }
+                if (body.draftCoauthorIds() != null) {
+                    firstPublishCoauthorIds = coauthorValidator.normalizeAndValidate(
+                            user.getDomainId(), firstPublishOwnerId, List.of(), body.draftCoauthorIds());
+                }
+                if (!user.getId().equals(firstPublishOwnerId) && !firstPublishCoauthorIds.contains(user.getId())) {
+                    throw denied();
+                }
+            }
             var useIds = new HashSet<>(uses.stream().map(ApplicationPanelUse::id).toList());
             if (body.initialOpenEntryIds() != null && (old == null || marketOpening != null)
                     && !useIds.containsAll(body.initialOpenEntryIds()))
@@ -2130,7 +2172,8 @@ public class ApplicationCatalog {
             } else {
                 var declaration = new Declaration(supplied.names(), supplied.descriptions(), supplied.icon(), supplied.groups(),
                     supplied.includePlatformAgentsInChat(), uses);
-                save(id, user.getDomainId(), "workbench", old == null ? user.getId() : old.getString("ownerUserId"),
+                save(id, user.getDomainId(), "workbench", old == null ? firstPublishOwnerId : old.getString("ownerUserId"),
+                    old == null ? firstPublishCoauthorIds : List.of(),
                     "product", old == null ? "apps" : old.getString("rail"), category,
                     old == null ? 100 : old.getIntValue("sort"), entry, null, null, declaration, settings.json(), allowStandalone);
                 stored = require(id);

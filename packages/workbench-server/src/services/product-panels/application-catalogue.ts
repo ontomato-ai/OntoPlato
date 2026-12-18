@@ -493,8 +493,20 @@ export function applicationCatalogueClient(viewer: AssistantCredentials) {
       );
       return ownerData(response.text, relocateApplicationSourceResultSchema);
     },
-    async prepareSourcePublication(id: string, values: unknown, create: boolean) {
-      const registration = (create ? applicationCatalogueCreateSchema : registerApplicationPanelUsesRequestSchema).parse(values);
+    async prepareSourcePublication(
+      id: string,
+      values: unknown,
+      create: boolean,
+      draftOwnership?: { draftOwnerUserId?: string; draftCoauthorIds?: string[] },
+    ) {
+      const parsed = (create ? applicationCatalogueCreateSchema : registerApplicationPanelUsesRequestSchema).parse(values);
+      const registration = create && draftOwnership
+        ? {
+            ...parsed,
+            ...(draftOwnership.draftOwnerUserId !== undefined && { draftOwnerUserId: draftOwnership.draftOwnerUserId }),
+            ...(draftOwnership.draftCoauthorIds !== undefined && { draftCoauthorIds: draftOwnership.draftCoauthorIds }),
+          }
+        : parsed;
       const response = await backendPost("application-catalogue-prepare-source", sourcePath(id, create), registration, sourceOptions());
       const { references } = ownerData(response.text, z.object({ references: z.record(z.unknown()) }));
       return { registration, references, create };

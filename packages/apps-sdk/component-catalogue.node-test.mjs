@@ -106,7 +106,10 @@ const DECLARED_DATA = {
   ObjectTree: { files: ["panelRecordList", "panelRecordQuery"], rows: ["panelRecordList", "panelRecordQuery"] },
   ObjectTextReader: { sources: ["panelRecordList"], page: ["panelRecordQuery"], record: ["panelRecord"] },
   AnnotatedCode: { content: ["platform:Action/AnnotatedCode"] },
-  ObjectPermissions: { detail: ["platform:PermissionPolicy/ObjectPermissions"] },
+  ObjectPermissions: {
+    detail: ["platform:PermissionPolicy/ObjectPermissions"],
+    members: ["panelOptionList"],
+  },
 };
 
 test("the built SDK's components.json is the catalogue its contract declares", (t) => {

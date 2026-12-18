@@ -103,12 +103,6 @@ vi.mock("../../product-panels/references", () => ({
 vi.mock("../../application-assets/store", () => ({
   applicationAssetsStore: { replaceAll: async () => {}, listAll: async () => [] },
 }));
-vi.mock("../project-store", () => ({
-  appBuilderProjectStore: {
-    claimUnclaimedResources: async () => ({ panels: new Map(), projections: new Map() }),
-    removeOwnedResources: async () => {},
-  },
-}));
 vi.mock("../component-dependencies", () => ({
   verifyApplicationComponentDependencies: async () => {},
 }));

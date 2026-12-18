@@ -129,6 +129,21 @@ public class GovernedProductStorageController {
         return storage.usedBy(input, input.filterByViewer() ? actor(request, input.domainId()) : null);
     }
 
+    @PostMapping("/migrate-owner-apps")
+    public MigrateOwnerAppsResult migrateOwnerApps(HttpServletRequest request, @RequestBody MigrateOwnerAppsInput input) {
+        workbench.authenticate(request);
+        if (input == null) throw badRequest("A migration payload is required.");
+        requireDomain(input.domainId());
+        if (input.items() == null) throw badRequest("An items array is required.");
+        for (var item : input.items()) {
+            if (item == null || (item.kind() != Kind.PANEL && item.kind() != Kind.PROJECTION)
+                    || blank(item.resourceId()) || blank(item.appId())) {
+                throw badRequest("Each migration item requires kind PANEL or PROJECTION, resourceId, and appId.");
+            }
+        }
+        return storage.migrateOwnerApps(input);
+    }
+
     @PostMapping("/policy-catalog")
     public PolicyCatalogResult policyCatalog(HttpServletRequest request, @RequestBody PolicyCatalogInput input) {
         workbench.authenticate(request);
@@ -175,6 +190,11 @@ public class GovernedProductStorageController {
     private static void requireUpsert(UpsertInput input) {
         if (input == null) throw badRequest("A product is required.");
         requireBody(input.kind(), input.id(), input.ownerId(), input.status(), input.definition(), input.references());
+        if (input.ownerAppId() != null) {
+            if (input.ownerAppId().isBlank()) throw badRequest("ownerAppId cannot be blank.");
+            if (input.kind() != Kind.PANEL && input.kind() != Kind.PROJECTION)
+                throw badRequest("ownerAppId is only supported for PANEL and PROJECTION products.");
+        }
         var revision = input.expectedRevision();
         if (revision == null ? input.kind() != Kind.OBJECT_DETAIL : revision < 0)
             throw badRequest("Expected revision is required except for object detail mappings.");

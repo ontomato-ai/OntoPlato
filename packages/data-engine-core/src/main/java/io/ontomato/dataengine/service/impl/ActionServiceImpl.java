@@ -68,6 +68,7 @@ import io.ontomato.dataengine.service.agent.OntologyGenerationPrompts;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import io.ontomato.dataengine.service.agent.OntologyGenerationService;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DBSchemaUtil;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -117,6 +118,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Gran
   @Autowired private CoreAssetProductReferences productReferences;
 
   @Autowired private ActionTrialStore actionTrials;
+
+  @Autowired(required = false) private DomainCoauthorValidator coauthorValidator;
 
   @Autowired private OntologyGenerationService generationService;
 
@@ -271,9 +274,6 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Gran
         actionDao.lock(action.getId(), action.getDomainId());
         previous = requireOwnedAction(action.getId(), owner.domainId(), lang);
         authorization.requireSave(subject, previous);
-        if (action.getCoauthorIds() != null && !Objects.equals(action.getCoauthorIds(), previous.getCoauthorIds())
-            && !owner.userId().equals(previous.getCreatedBy()))
-          throw new ActionAuthorization.Denied("ACTION_COAUTHORS_FORBIDDEN", "Only the author can change coauthors.");
         if (scheduledReferences.referencesAction(action.getId())
             && !Objects.equals(previous.getFunction().getId(), action.getFunction().getId()))
           throw new OwnerRefusal("ACTION_REFERENCED", "A scheduled action must retain its referenced function");
@@ -288,6 +288,13 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Gran
       }
       action.setDomainId(owner.domainId());
       action.setCreatedBy(previous == null ? owner.userId() : previous.getCreatedBy());
+      if (action.getCoauthorIds() != null && coauthorValidator != null) {
+        action.setCoauthorIds(coauthorValidator.normalizeAndValidate(
+            owner.domainId(),
+            action.getCreatedBy(),
+            previous == null ? List.of() : previous.getCoauthorIds(),
+            action.getCoauthorIds()));
+      }
       Function function = action.getFunction();
       function.setDomainId(action.getDomainId());
       function.setCreatedBy(previous != null && previous.getFunction() != null

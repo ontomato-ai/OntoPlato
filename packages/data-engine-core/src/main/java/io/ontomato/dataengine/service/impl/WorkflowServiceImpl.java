@@ -41,6 +41,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
 import io.ontomato.dataengine.service.identity.UserCredentials;
 
@@ -71,6 +72,8 @@ public class WorkflowServiceImpl implements WorkflowService {
     private PraxisWorkflowRunClient praxisRuns;
     @Autowired(required = false)
     private AuthorizationPolicies authorizationPolicies;
+    @Autowired(required = false)
+    private DomainCoauthorValidator coauthorValidator;
 
     public WorkflowServiceImpl(
             WorkflowDao workflows,
@@ -107,6 +110,14 @@ public class WorkflowServiceImpl implements WorkflowService {
         var subject = definitions.current();
         definitions.requireSave(subject, Kind.WORKFLOW,
                 previous == null ? null : CapabilityDefinitions.access(previous, Verb.EDIT));
+        if (workflow.getCoauthorIds() != null && coauthorValidator != null) {
+            String creator = previous == null ? workflow.getCreatedBy() : previous.getCreatedBy();
+            workflow.setCoauthorIds(coauthorValidator.normalizeAndValidate(
+                    workflow.getDomainId(),
+                    creator,
+                    previous == null ? List.of() : previous.getCoauthorIds(),
+                    workflow.getCoauthorIds()));
+        }
         validate(workflow, workflow.getDomainId(), false);
         return previous == null ? workflows.insertDraft(workflow) : workflows.updateDraft(workflow);
     }

@@ -91,6 +91,7 @@ export interface StoredAgentDefinition {
 
 export interface AgentRow {
   owner_id: string | null;
+  coauthor_ids?: string[];
   execution_user_id: string | null;
   id: string;
   domain_id: string;
@@ -119,6 +120,9 @@ export function agentRowFromStoredRecord(record: StoredProductRecord): AgentRow 
     id: record.id,
     domain_id: record.domainId,
     owner_id: record.ownerId,
+    ...((record.effectiveCoauthorIds ?? record.coauthorIds) !== undefined && {
+      coauthor_ids: record.effectiveCoauthorIds ?? record.coauthorIds,
+    }),
     revision: record.revision,
     kind: def.kind!,
     name: def.name ?? record.name,

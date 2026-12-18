@@ -11,6 +11,7 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
+import io.ontomato.dataengine.productstorage.GovernedProductOwnership;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
@@ -76,6 +77,8 @@ public class AuthorizationPolicies {
     private final FunctionDao functions;
     private final MetricViewDao metrics;
     private final WorkflowDao workflows;
+    @Autowired(required = false)
+    private GovernedProductOwnership productOwnership;
 
     @Autowired
     @Lazy
@@ -704,7 +707,17 @@ public class AuthorizationPolicies {
 
     private boolean ownsShareableDefinition(SubjectContext publisher, ObjectTarget target, String workbenchOwner) {
         var facts = switch (target.kind()) {
-            case PANEL, PROJECTION, COMPONENT, AGENT -> new OwnerFacts(workbenchOwner, DefinitionState.PUBLISHED);
+            case PANEL, PROJECTION, COMPONENT, AGENT -> {
+                if (productOwnership != null) {
+                    // Use Java's authoritative direct ownership only; inherited app coauthors do not grant
+                    // authority to open resources domain-wide.
+                    var product = productOwnership.find(target.domainId(), target.kind(), target.id()).orElse(null);
+                    yield product == null || product.builtin()
+                            ? null
+                            : new OwnerFacts(product.ownerId(), DefinitionState.PUBLISHED, product.directCoauthorIds());
+                }
+                yield new OwnerFacts(workbenchOwner, DefinitionState.PUBLISHED);
+            }
             case ACTION -> {
                 var row = actions.queryById(target.id());
                 var action = row == null ? null : (Action) row[0];

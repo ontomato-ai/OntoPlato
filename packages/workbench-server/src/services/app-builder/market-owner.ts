@@ -46,7 +46,6 @@ import {
   validateApplicationInputs, validateApplicationProvides,
 } from "./market-inputs";
 import { assertNoForeignResourceOwnership, deleteBuilderRecords } from "./project-service";
-import { appBuilderProjectStore, type OwnedResourceRef } from "./project-store";
 import { readCurrentAppSdkRelease } from "./sdk";
 import { parseApplicationSource } from "./source-codec";
 
@@ -387,15 +386,21 @@ export const applicationMarketOwner: MarketOwner = {
       const panels = new Map(relocated.panels.map(row => [row.id, row.input]));
       const projections = new Map(relocated.projections.map(row => [row.id, row.input]));
       const proposed = { panels, projections };
-      const owned: OwnedResourceRef[] = [
-        ...[...panels.keys()].map(resourceId => ({ kind: "panel" as const, resourceId })),
-        ...[...projections.keys()].map(resourceId => ({ kind: "projection" as const, resourceId })),
-      ];
-      const owners = await appBuilderProjectStore.claimUnclaimedResources(actor.domainId, appId, owned, client);
-      assertNoForeignResourceOwnership(appId, owners.panels, owners.projections, credentials.locale);
+      const [existingPanels, existingProjections] = await Promise.all([
+        findCurrentProducts(actor.domainId, "panel", [...panels.keys()]),
+        findCurrentProducts(actor.domainId, "projection", [...projections.keys()]),
+      ]);
+      const panelOwners = new Map<string, string>();
+      const projectionOwners = new Map<string, string>();
+      for (const [id, existing] of existingPanels) {
+        if (existing.ownerAppId) panelOwners.set(id, existing.ownerAppId);
+      }
+      for (const [id, existing] of existingProjections) {
+        if (existing.ownerAppId) projectionOwners.set(id, existing.ownerAppId);
+      }
+      assertNoForeignResourceOwnership(appId, panelOwners, projectionOwners, credentials.locale);
       const removed = (command.previous?.products ?? []).filter(product => product.ownership === "installed" &&
         (product.kind === "PANEL" ? !panels.has(product.id) : product.kind === "PROJECTION" && !projections.has(product.id)));
-      await appBuilderProjectStore.removeOwnedResources(actor.domainId, appId, removed.map(product => product.id), client);
       for (const [id, input] of projections) {
         await validateProjectionForSave(client, actor, credentials, id, input);
         await validateCurrentProductReferences(actor, credentials, "projection", id, input, client, proposed);
@@ -407,20 +412,16 @@ export const applicationMarketOwner: MarketOwner = {
         "prepare", appId, credentials, { registration, previousVersion })).references;
       await applicationAssetsStore.replaceAll(actor.domainId, appId, relocated.assets, client);
       await validateApplicationPanelReferences({ ...references, registrant: credentials }, credentials.locale, client, proposed);
-      const [existingPanels, existingProjections] = await Promise.all([
-        findCurrentProducts(actor.domainId, "panel", [...panels.keys()]),
-        findCurrentProducts(actor.domainId, "projection", [...projections.keys()]),
-      ]);
       const definitions: Array<{ sourceId: string; product: ProductStorageBatchUpsertItem }> = [];
       for (const [sourceId, id] of Object.entries(plan.panelIdMap)) {
         const input = panels.get(id)!;
-        definitions.push({ sourceId, product: { id, kind: "PANEL", ownerId: actor.userId, status: "ACTIVE",
+        definitions.push({ sourceId, product: { id, kind: "PANEL", ownerId: actor.userId, ownerAppId: appId, status: "ACTIVE",
           name: input.name ?? "", expectedRevision: existingPanels.get(id)?.revision ?? 0,
           definition: { ...input }, references: extractPanelReferenceEdges(input), enforceUserAuthorization: true } });
       }
       for (const [sourceId, id] of Object.entries(plan.projectionIdMap)) {
         const input = projections.get(id)!;
-        definitions.push({ sourceId, product: { id, kind: "PROJECTION", ownerId: actor.userId, status: "ACTIVE",
+        definitions.push({ sourceId, product: { id, kind: "PROJECTION", ownerId: actor.userId, ownerAppId: appId, status: "ACTIVE",
           name: input.name ?? "", expectedRevision: existingProjections.get(id)?.revision ?? 0,
           definition: { ...input }, references: extractProjectionReferenceEdges(input), enforceUserAuthorization: true } });
       }

@@ -101,7 +101,7 @@ class GovernedProductStorageServiceTest {
         when(store.find(key, true, true)).thenReturn(updated);
         assertEquals(new UpsertResult(updated, false),
                 storage.upsert(write(Kind.PANEL, id, 7, null, false), null));
-        verify(store).update(key, "owner", "Definition", "ACTIVE", "{}");
+        verify(store).update(key, "owner", null, "Definition", "ACTIVE", "{}");
         verify(store).replaceReferences(key, List.of(MEMBER));
         verify(audit).save(argThat(event -> AuditLog.OPERATION_UPD.equals(event.getOperation())
                 && id.equals(event.getDescription())), eq(DOMAIN));
@@ -121,7 +121,7 @@ class GovernedProductStorageServiceTest {
                 () -> storage.batchUpsert(input, subject)).code);
         var ordered = inOrder(store, policies, audit, manager);
         ordered.verify(store).lockDomain(DOMAIN);
-        ordered.verify(store).insert(key, "editor", "Definition", "ACTIVE", 1, "{}", null, null, false);
+        ordered.verify(store).insert(key, "editor", null, "Definition", "ACTIVE", 1, "{}", null, null, false);
         ordered.verify(policies).firstPublication(eq(subject), eq(new AuthorizationTypes.ObjectTarget(
                 DOMAIN, AuthorizationTypes.Kind.PANEL, "panel")), eq(new AuthorizationTypes.OwnerFacts(
                 "editor", AuthorizationTypes.DefinitionState.DRAFT)),
@@ -242,7 +242,7 @@ class GovernedProductStorageServiceTest {
         when(store.find(key, true, true)).thenReturn(preset);
 
         assertEquals(new UpsertResult(preset, true), storage.upsert(input, null));
-        verify(store).insert(key, null, "Preset", "ACTIVE", 1, "{}", null, null, false);
+        verify(store).insert(key, null, null, "Preset", "ACTIVE", 1, "{}", null, null, false);
 
         when(store.find(key, false, false)).thenReturn(preset);
         when(authorization.decide(subject, new Management(ObjectSave.AGENT))).thenReturn(new Decision(true, null, null));
@@ -250,7 +250,7 @@ class GovernedProductStorageServiceTest {
                 AuthorizationTypes.Verb.EDIT, new AuthorizationTypes.OwnerFacts(null, AuthorizationTypes.DefinitionState.PUBLISHED));
         when(authorization.decide(subject, access)).thenReturn(new Decision(true, null, null));
         storage.upsert(write(Kind.AGENT, key.id(), 1, null, true), subject);
-        verify(store).update(key, null, "Definition", "ACTIVE", "{}");
+        verify(store).update(key, null, null, "Definition", "ACTIVE", "{}");
     }
 
     @Test
@@ -480,6 +480,61 @@ class GovernedProductStorageServiceTest {
         storage.delete(new DeleteInput(DOMAIN, Kind.SKILL, "demo-skill", 1, false, null, null, List.of(), false), null);
         verify(marketInstallations, times(2)).deleteByProduct(DOMAIN, "SKILL", "demo-skill");
         verify(marketInstallations, never()).requireProductWrite(eq(DOMAIN), eq("SKILL"), eq("demo-skill"), any());
+    }
+
+    @Test
+    void ownerAppCannotClaimExistingStandaloneOrForeignProduct() {
+        var standaloneKey = key(Kind.PANEL, "ext-panel");
+        var standalone = new StoredRecord(DOMAIN, Kind.PANEL, "ext-panel", "owner", List.of(), List.of(), null,
+                "External", "ACTIVE", 1, "101", TIME, TIME, null, List.of());
+        when(store.find(standaloneKey, false, false)).thenReturn(standalone);
+        when(authorization.decide(eq(subject), any())).thenReturn(new Decision(true, null, null));
+
+        var claimStandalone = new UpsertInput(DOMAIN, Kind.PANEL, "ext-panel", "editor", "app-a", "External", "ACTIVE",
+                1, JSON.createObjectNode(), List.of(), null, true);
+        assertEquals("RESOURCE_NOT_OWNED_BY_APP",
+                assertThrows(GovernedProductStorageService.Conflict.class, () -> storage.upsert(claimStandalone, subject)).code);
+
+        var ownedByB = new StoredRecord(DOMAIN, Kind.PANEL, "owned-b", "owner", List.of(), List.of(), "app-b",
+                "Owned", "ACTIVE", 1, "101", TIME, TIME, null, List.of());
+        when(store.find(key(Kind.PANEL, "owned-b"), false, false)).thenReturn(ownedByB);
+        var claimForeign = new UpsertInput(DOMAIN, Kind.PANEL, "owned-b", "editor", "app-a", "Owned", "ACTIVE",
+                1, JSON.createObjectNode(), List.of(), null, true);
+        assertEquals("RESOURCE_OWNED_BY_ANOTHER_APP",
+                assertThrows(GovernedProductStorageService.Conflict.class, () -> storage.upsert(claimForeign, subject)).code);
+    }
+
+    @Test
+    void migrateOwnerAppsVerifiesDomainApplicationAndDistinguishesOutcomes() {
+        when(store.domainApplicationExists(DOMAIN, "app-a")).thenReturn(true);
+        when(store.domainApplicationExists(DOMAIN, "app-gone")).thenReturn(false);
+        when(store.find(key(Kind.PANEL, "p-new"), false, false))
+                .thenReturn(new StoredRecord(DOMAIN, Kind.PANEL, "p-new", "u1", List.of(), List.of(), null,
+                        "P", "ACTIVE", 1, "1", TIME, TIME, null, List.of()));
+        when(store.find(key(Kind.PROJECTION, "proj-same"), false, false))
+                .thenReturn(new StoredRecord(DOMAIN, Kind.PROJECTION, "proj-same", "u1", List.of(), List.of(), "app-a",
+                        "Pr", "ACTIVE", 1, "1", TIME, TIME, null, List.of()));
+        when(store.find(key(Kind.PANEL, "p-conflict"), false, false))
+                .thenReturn(new StoredRecord(DOMAIN, Kind.PANEL, "p-conflict", "u1", List.of(), List.of(), "app-other",
+                        "C", "ACTIVE", 1, "1", TIME, TIME, null, List.of()));
+        when(store.find(key(Kind.PANEL, "p-missing"), false, false)).thenReturn(null);
+
+        var result = storage.migrateOwnerApps(new MigrateOwnerAppsInput(DOMAIN, List.of(
+                new OwnerAppMigrationItem(Kind.PANEL, "p-new", "app-a"),
+                new OwnerAppMigrationItem(Kind.PROJECTION, "proj-same", "app-a"),
+                new OwnerAppMigrationItem(Kind.PANEL, "p-conflict", "app-a"),
+                new OwnerAppMigrationItem(Kind.PANEL, "p-missing", "app-a"),
+                new OwnerAppMigrationItem(Kind.PANEL, "p-new", "app-gone"))));
+
+        assertEquals(List.of(
+                new OwnerAppMigrationOutcome(Kind.PANEL, "p-new", "app-a", OwnerAppMigrationStatus.MIGRATED, "app-a"),
+                new OwnerAppMigrationOutcome(Kind.PROJECTION, "proj-same", "app-a", OwnerAppMigrationStatus.ALREADY_MATCHED, "app-a"),
+                new OwnerAppMigrationOutcome(Kind.PANEL, "p-conflict", "app-a", OwnerAppMigrationStatus.CONFLICT, "app-other"),
+                new OwnerAppMigrationOutcome(Kind.PANEL, "p-missing", "app-a", OwnerAppMigrationStatus.ORPHANED, null),
+                new OwnerAppMigrationOutcome(Kind.PANEL, "p-new", "app-gone", OwnerAppMigrationStatus.ORPHANED, null)),
+                result.outcomes());
+        verify(store).setOwnerAppIfNull(key(Kind.PANEL, "p-new"), "app-a");
+        verify(store, never()).setOwnerAppIfNull(key(Kind.PANEL, "p-conflict"), "app-a");
     }
 
     private static Key key(Kind kind, String id) {

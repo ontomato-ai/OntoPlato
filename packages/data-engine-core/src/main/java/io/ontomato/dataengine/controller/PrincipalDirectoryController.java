@@ -25,9 +25,15 @@ public class PrincipalDirectoryController {
         this.directory = directory;
     }
 
-    public record DirectoryRead(String kind, List<String> ids, String keyword, Integer limit) {}
+    public record DirectoryRead(String kind, List<String> ids, String keyword, Integer limit, Boolean activeOnly) {
+        public DirectoryRead(String kind, List<String> ids, String keyword, Integer limit) {
+            this(kind, ids, keyword, limit, null);
+        }
+    }
     public record DirectoryEntry(String id, String name, String kind) {}
     public record DirectoryResult(List<DirectoryEntry> options) {}
+    private record MemberOption(String primaryKey, String value, String label) {}
+    private record MemberOptionList(List<MemberOption> options) {}
 
     @Owned
     @PostMapping(PATH)
@@ -46,6 +52,18 @@ public class PrincipalDirectoryController {
                 read(subject.identity().domainId(), json.convertValue(parameters, DirectoryRead.class)));
     }
 
+    @Bean
+    WorkbenchPanelRead domainMemberOptionsPanelRead() {
+        return new WorkbenchPanelRead("platform:User", "memberOptions", (subject, parameters) -> {
+            String keyword = parameters.getOrDefault("keyword", "") instanceof String text ? text.strip() : "";
+            var candidates = directory.searchPrincipals(subject.identity().domainId(), keyword, 100);
+            var options = candidates.stream()
+                    .map(option -> new MemberOption(option.id(), option.id(), option.name()))
+                    .toList();
+            return new MemberOptionList(options);
+        });
+    }
+
     private DirectoryResult read(String domainId, DirectoryRead request) {
         String kind = request.kind();
         boolean members = "member".equals(kind);
@@ -58,7 +76,9 @@ public class PrincipalDirectoryController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected member IDs for name resolution");
             }
             var ids = request.ids().stream().distinct().toList();
-            var names = directory.principalNames(domainId, ids);
+            var names = Boolean.TRUE.equals(request.activeOnly())
+                    ? directory.activePrincipalNames(domainId, ids)
+                    : directory.principalNames(domainId, ids);
             return new DirectoryResult(ids.stream()
                     .filter(names::containsKey)
                     .map(id -> new DirectoryEntry(id, names.get(id), kind))
