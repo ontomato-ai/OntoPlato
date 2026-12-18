@@ -831,14 +831,16 @@ public class DomainComponentPackageService {
         return authorization.decide(subject, new AuthorizationService.ObjectAccess(
                 componentTarget(member.domainId(), member.componentId()),
                 AuthorizationTypes.Verb.EDIT,
-                new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED)));
+                new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED,
+                        member.coauthorIds())));
     }
 
     private AuthorizationService.Decision use(SubjectContext subject, DomainComponentPackageStore.MemberRecord member) {
         return authorization.decide(subject, new AuthorizationService.ObjectAccess(
                 componentTarget(member.domainId(), member.componentId()),
                 AuthorizationTypes.Verb.USE,
-                new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED)));
+                new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED,
+                        member.coauthorIds())));
     }
 
     private static void requireAllowed(AuthorizationService.Decision decision) {

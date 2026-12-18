@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -77,7 +78,7 @@ class ActionGrantGuardTest {
 
   @BeforeEach
   void setUp() {
-    service = new ActionServiceImpl();
+    service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
     actionDao = mock(ActionDao.class);
     functionDao = mock(FunctionDao.class);
     programs = mock(ABCProgramService.class);

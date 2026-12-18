@@ -12,7 +12,6 @@ import { workspaceCommitSchema, workspaceIdSchema } from "@ontomato/contracts/wo
 import { HttpError } from "../../utils/errors";
 import { context, wrap } from "../utils/agent-host";
 import { findCurrentProduct } from "../../infrastructure/product-current";
-import { appBuilderProjectStore } from "../../services/app-builder/project-store";
 import {
   panelReferencedAssetPaths,
   resolvePanelAssetContext,
@@ -124,8 +123,8 @@ async function requireCrossHostPanelAssetAuthorization(
   targetAppId: string,
   assetPath?: string,
 ) {
-  const owners = await appBuilderProjectStore.findResourceOwners(domainId, "panel", [panel.id]);
-  if (owners.get(panel.id) !== targetAppId) {
+  const row = await findCurrentProduct(domainId, "panel", panel.id);
+  if (row?.ownerAppId !== targetAppId) {
     throw new HttpError(404, "Application asset not found", "NOT_FOUND");
   }
   if (assetPath !== undefined && !panelReferencedAssetPaths(panel.content).has(assetPath)) {

@@ -72,6 +72,12 @@ export function translateStorageWriteConflict(error: unknown, kind: CurrentProdu
   if (conflict?.kind === "REVISION_CONFLICT") {
     throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
   }
+  if (conflict?.kind === "RESOURCE_OWNED_BY_ANOTHER_APP") {
+    throw new HttpError(409, conflict.message, "RESOURCE_OWNED_BY_ANOTHER_APP");
+  }
+  if (conflict?.kind === "RESOURCE_NOT_OWNED_BY_APP") {
+    throw new HttpError(409, conflict.message, "RESOURCE_NOT_OWNED_BY_APP");
+  }
   throw error;
 }
 

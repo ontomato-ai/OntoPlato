@@ -1202,17 +1202,18 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "detail",
     meaning:
-      "Unified Permissions tab shared by every governable object detail panel. Renders domain-wide access, author rows, policy grants with role/user impact and entry provenance, and an Add-to-Policy dialog backed directly by the authorization owner.",
+      "Unified Permissions tab shared by every governable object detail panel. Renders domain-wide access, creator/coauthors (with coauthor management and inherited app authors), policy grants with role/user impact and entry provenance, and Add-to-Policy / Manage-Coauthors dialogs backed directly by the authorization owner.",
     effects:
-      "Reads the bound `detail` datum (`objectPermissions`) as the reader and dispatches permission changes through the bound `change` operation (`permissionPolicies.changeObjectPermission`).",
+      "Reads the bound `detail` datum (`objectPermissions`) and optional `members` datum (`platform:User.memberOptions`), dispatches permission changes through `change` (`permissionPolicies.changeObjectPermission`), and updates coauthors through `coauthors` (`objectCoauthors.update`).",
     bindsElement: ["PlatformObjectType:*"],
     data: {
       detail: { results: ["platform:PermissionPolicy/ObjectPermissions"], required: true },
+      members: { results: ["panelOptionList"], required: false },
     },
     readOnlyOutputs: {
       status: { kind: "scalar", type: "string" },
     },
-    configProps: ["policyDetailPath", "changeOperation"],
+    configProps: ["policyDetailPath", "changeOperation", "coauthorsOperation"],
   }),
   defineComponentMeta({
     componentId: "ProductAssetGraph",

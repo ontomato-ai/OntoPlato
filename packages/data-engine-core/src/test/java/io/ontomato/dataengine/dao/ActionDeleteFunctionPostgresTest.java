@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
@@ -62,7 +63,7 @@ class ActionDeleteFunctionPostgresTest extends PostgresTestDatabase {
         when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         var store = new OntologyAgentStore(jdbc, new DataSourceTransactionManager(dataSource));
 
-        var service = new ActionServiceImpl();
+        var service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
         ReflectionTestUtils.setField(service, "store", store);
         ReflectionTestUtils.setField(service, "actionDao", actionDao);
         ReflectionTestUtils.setField(service, "functionDao", functionDao);

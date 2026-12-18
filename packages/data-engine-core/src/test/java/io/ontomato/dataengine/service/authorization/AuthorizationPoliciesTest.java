@@ -8,8 +8,6 @@ import static org.mockito.Mockito.*;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.action.ActionTarget;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
-import io.ontomato.dataengine.bean.metricView.MetricView;
-import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
@@ -31,7 +29,6 @@ class AuthorizationPoliciesTest {
     private final JdbcAuthorizationStore store = mock(JdbcAuthorizationStore.class);
     private final ActionDao actions = mock(ActionDao.class);
     private final AdminService admin = mock(AdminService.class);
-    private final MetricViewDao metrics = mock(MetricViewDao.class);
     private final ManagementOperations operations = new ManagementOperations(List.of(
             new AuthorizationPolicies.Operations(),
             () -> List.of(
@@ -43,7 +40,7 @@ class AuthorizationPoliciesTest {
                             ManagementOperations.Access.CHANGE))));
     private final AuthorizationService authorization = new AuthorizationService(
             subjects, store, operations, mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
-    private final AuthorizationPolicies policies = new AuthorizationPolicies(store, operations, authorization, actions, admin, null, metrics, null);
+    private final AuthorizationPolicies policies = new AuthorizationPolicies(store, operations, authorization, actions, admin);
 
     private SubjectContext adminCtx;
     private SubjectContext readOnlyCtx;
@@ -67,21 +64,12 @@ class AuthorizationPoliciesTest {
     }
 
     @Test
-    void firstOpeningUsesOwnershipAndReportsNotGrantedDefinitions() {
+    void firstOpeningWithoutGovernanceChangeGrantsNeitherTheEntryNorDependencies() {
         var fixture = openingCandidates();
-        var borrower = new SubjectContext(readOnlyCtx.identity(), readOnlyCtx.roles(), Map.of(),
-                Set.of("borrowed-use"), readOnlyCtx.managementPolicyIds());
-        when(store.objectGrantsForVerbs(fixture.metric().target(), Set.of(Verb.USE, Verb.EDIT), borrower.objectPolicyIds()))
-                .thenReturn(List.of(new ObjectGrant("borrowed-use", fixture.metric().target(), Verb.USE, null)));
-        assertTrue(authorization.decide(borrower, new ObjectAccess(fixture.metric().target(), Verb.USE,
-                new OwnerFacts("someone-else", DefinitionState.PUBLISHED))).allowed());
-        var receipt = policies.grantInitialEntries(borrower, Set.of(fixture.entry().id()), fixture.candidates());
-
-        assertEquals(List.of("Runs the report"), receipt.granted());
-        assertEquals(List.of("Borrowed metric"), receipt.notGranted());
-        verify(store).grantObject(new ObjectGrant(POLICY, fixture.entry(), Verb.ENTER, null));
-        verify(store).grantObject(fixture.action());
-        verify(store, never()).grantObject(fixture.metric());
+        var failure = assertThrows(ResponseStatusException.class,
+                () -> policies.grantInitialEntries(readOnlyCtx, Set.of(fixture.entry().id()), fixture.candidates()));
+        assertEquals(HttpStatus.FORBIDDEN, failure.getStatusCode());
+        verify(store, never()).grantObject(any());
     }
 
     @Test
@@ -93,6 +81,7 @@ class AuthorizationPoliciesTest {
 
         assertEquals(List.of("Runs the report", "Borrowed metric"), receipt.granted());
         assertTrue(receipt.notGranted().isEmpty());
+        verify(store).grantObject(new ObjectGrant(POLICY, fixture.entry(), Verb.ENTER, null));
         verify(store).grantObject(fixture.action());
         verify(store).grantObject(fixture.metric());
     }
@@ -110,18 +99,14 @@ class AuthorizationPoliciesTest {
         action.setCreatedBy("viewer");
         when(actions.queryById(action.getId())).thenReturn(new Object[] {action});
         when(admin.getJSONRule(DOMAIN)).thenReturn(Map.of());
-        var metric = new MetricView();
-        metric.setId("shared-metric");
-        metric.setDomainId(DOMAIN);
-        metric.setCreatedBy("someone-else");
-        when(metrics.queryById(metric.getId(), DOMAIN)).thenReturn(new Object[] {metric});
+        var metricId = "shared-metric";
         var scope = new GrantScope(GrantScope.Kind.all, null, null);
         var candidates = List.of(new AuthorizationPolicies.EntryContentCandidates(entry.id(), List.of(
                 new AuthorizationPolicies.EntryContentFact(Kind.ACTION, action.getId(), Verb.EXECUTE, scope, null, "Runs the report"),
-                new AuthorizationPolicies.EntryContentFact(Kind.METRIC, metric.getId(), Verb.USE, null, null, "Borrowed metric"))));
+                new AuthorizationPolicies.EntryContentFact(Kind.METRIC, metricId, Verb.USE, null, null, "Borrowed metric"))));
         return new OpeningFixture(entry,
                 new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ACTION, action.getId()), Verb.EXECUTE, scope),
-                new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.METRIC, metric.getId()), Verb.USE, null), candidates);
+                new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.METRIC, metricId), Verb.USE, null), candidates);
     }
 
     @Test

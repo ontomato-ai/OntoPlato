@@ -270,11 +270,19 @@
         "component": "ObjectPermissions",
         "target": "selected",
         "data": {
-          "detail": "objectPermissions"
+          "detail": "objectPermissions",
+          "members": {
+            "type": "platform:User",
+            "read": "memberOptions"
+          }
         },
         "operations": {
           "change": {
             "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          },
+          "coauthors": {
+            "operation": "objectCoauthors.update",
             "type": "platform:PermissionPolicy"
           }
         },

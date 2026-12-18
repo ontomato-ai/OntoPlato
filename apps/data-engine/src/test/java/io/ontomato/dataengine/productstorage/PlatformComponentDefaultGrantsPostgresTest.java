@@ -130,7 +130,7 @@ class PlatformComponentDefaultGrantsPostgresTest {
         authStore = new JdbcAuthorizationStore(jdbc, domainMemberPolicy);
         var operations = new ManagementOperations(List.of(new ObjectSave()));
         var authorization = new AuthorizationService(mock(AuthorizationSubjects.class), authStore, operations, null, null);
-        policies = new AuthorizationPolicies(authStore, operations, authorization, null, null, null, null, null);
+        policies = new AuthorizationPolicies(authStore, operations, authorization, null, null);
 
         builtinProducts = new BuiltinProductCatalog(json);
         productStore = new GovernedProductStore(jdbc, json);

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.ontomato.dataengine.productstorage.RailDefaults.Item;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -80,6 +81,36 @@ class DomainConfigPackageVersionTest {
         items.removeAll();
         var cleared = DomainConfigPackage.parse(source, tables(true), "d", Locale.ENGLISH);
         assertEquals(List.of(), cleared.tables().get(DOMAIN_RAIL_DEFAULT).getFirst().payload("items"));
+    }
+
+    @Test
+    void functionAndMetricViewAcceptBothOmittedAndPresentCoauthorIds() {
+        var source = bundle(5, true);
+        var tables = (ObjectNode) source.path("tables");
+        var fnLegacy = tables.withArray(DomainDataTable.FUNCTION.key()).addObject();
+        fnLegacy.put("id", "fn-legacy").put("domain_id", "d").put("name", "Legacy").put("operation", "READ");
+        var fnWithCoauthors = tables.withArray(DomainDataTable.FUNCTION.key()).addObject();
+        fnWithCoauthors.put("id", "fn-co").put("domain_id", "d").put("name", "Collab").put("operation", "READ")
+                .put("coauthor_ids", "[\"u2\",\"u3\"]");
+        var mvLegacy = tables.withArray(DomainDataTable.METRIC_VIEW.key()).addObject();
+        mvLegacy.put("id", "mv-legacy").put("domain_id", "d").put("name", "LegacyMv");
+        var mvWithCoauthors = tables.withArray(DomainDataTable.METRIC_VIEW.key()).addObject();
+        mvWithCoauthors.put("id", "mv-co").put("domain_id", "d").put("name", "CollabMv")
+                .put("coauthor_ids", "[\"u4\"]");
+
+        var parsed = DomainConfigPackage.parse(source, tables(true), "d", Locale.ENGLISH);
+        assertNull(parsed.tables().get(DomainDataTable.FUNCTION).get(0).payload("coauthor_ids"));
+        assertEquals(List.of("u2", "u3"), parsed.tables().get(DomainDataTable.FUNCTION).get(1).payload("coauthor_ids"));
+        assertNull(parsed.tables().get(DomainDataTable.METRIC_VIEW).get(0).payload("coauthor_ids"));
+        assertEquals(List.of("u4"), parsed.tables().get(DomainDataTable.METRIC_VIEW).get(1).payload("coauthor_ids"));
+    }
+
+    @Test
+    void crossDomainImportDropsDepartedCoauthorsAndDeduplicatesMappedMembers() {
+        var sourceIds = List.of("departed", "member", "alias");
+        assertEquals(List.of("target-member"), DomainConfigImportService.remapMemberIds(sourceIds,
+                Map.of("member", "target-member", "alias", "target-member")));
+        assertEquals(sourceIds, DomainConfigImportService.remapMemberIds(sourceIds, null));
     }
 
     @Test

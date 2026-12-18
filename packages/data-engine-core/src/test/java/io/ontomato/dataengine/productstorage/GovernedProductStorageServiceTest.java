@@ -4,9 +4,16 @@ import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
+import io.ontomato.dataengine.applications.ApplicationController;
+import io.ontomato.dataengine.applications.ApplicationErrors;
+import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelFrameUse;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelUseLocation;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelUsers;
@@ -17,10 +24,16 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
+import java.sql.Connection;
+import javax.sql.DataSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -101,7 +114,7 @@ class GovernedProductStorageServiceTest {
         when(store.find(key, true, true)).thenReturn(updated);
         assertEquals(new UpsertResult(updated, false),
                 storage.upsert(write(Kind.PANEL, id, 7, null, false), null));
-        verify(store).update(key, "owner", "Definition", "ACTIVE", "{}");
+        verify(store).update(key, "owner", null, "Definition", "ACTIVE", "{}");
         verify(store).replaceReferences(key, List.of(MEMBER));
         verify(audit).save(argThat(event -> AuditLog.OPERATION_UPD.equals(event.getOperation())
                 && id.equals(event.getDescription())), eq(DOMAIN));
@@ -121,7 +134,7 @@ class GovernedProductStorageServiceTest {
                 () -> storage.batchUpsert(input, subject)).code);
         var ordered = inOrder(store, policies, audit, manager);
         ordered.verify(store).lockDomain(DOMAIN);
-        ordered.verify(store).insert(key, "editor", "Definition", "ACTIVE", 1, "{}", null, null, false);
+        ordered.verify(store).insert(key, "editor", null, "Definition", "ACTIVE", 1, "{}", null, null, false);
         ordered.verify(policies).firstPublication(eq(subject), eq(new AuthorizationTypes.ObjectTarget(
                 DOMAIN, AuthorizationTypes.Kind.PANEL, "panel")), eq(new AuthorizationTypes.OwnerFacts(
                 "editor", AuthorizationTypes.DefinitionState.DRAFT)),
@@ -242,7 +255,7 @@ class GovernedProductStorageServiceTest {
         when(store.find(key, true, true)).thenReturn(preset);
 
         assertEquals(new UpsertResult(preset, true), storage.upsert(input, null));
-        verify(store).insert(key, null, "Preset", "ACTIVE", 1, "{}", null, null, false);
+        verify(store).insert(key, null, null, "Preset", "ACTIVE", 1, "{}", null, null, false);
 
         when(store.find(key, false, false)).thenReturn(preset);
         when(authorization.decide(subject, new Management(ObjectSave.AGENT))).thenReturn(new Decision(true, null, null));
@@ -250,7 +263,7 @@ class GovernedProductStorageServiceTest {
                 AuthorizationTypes.Verb.EDIT, new AuthorizationTypes.OwnerFacts(null, AuthorizationTypes.DefinitionState.PUBLISHED));
         when(authorization.decide(subject, access)).thenReturn(new Decision(true, null, null));
         storage.upsert(write(Kind.AGENT, key.id(), 1, null, true), subject);
-        verify(store).update(key, null, "Definition", "ACTIVE", "{}");
+        verify(store).update(key, null, null, "Definition", "ACTIVE", "{}");
     }
 
     @Test
@@ -480,6 +493,182 @@ class GovernedProductStorageServiceTest {
         storage.delete(new DeleteInput(DOMAIN, Kind.SKILL, "demo-skill", 1, false, null, null, List.of(), false), null);
         verify(marketInstallations, times(2)).deleteByProduct(DOMAIN, "SKILL", "demo-skill");
         verify(marketInstallations, never()).requireProductWrite(eq(DOMAIN), eq("SKILL"), eq("demo-skill"), any());
+    }
+
+    @Test
+    void ownerAppCannotClaimExistingStandaloneOrForeignProduct() {
+        var standaloneKey = key(Kind.PANEL, "ext-panel");
+        var standalone = new StoredRecord(DOMAIN, Kind.PANEL, "ext-panel", "owner", List.of(), List.of(), null,
+                "External", "ACTIVE", 1, "101", TIME, TIME, null, List.of());
+        when(store.find(standaloneKey, false, false)).thenReturn(standalone);
+        when(authorization.decide(eq(subject), any())).thenReturn(new Decision(true, null, null));
+
+        var claimStandalone = new UpsertInput(DOMAIN, Kind.PANEL, "ext-panel", "editor", "app-a", "External", "ACTIVE",
+                1, JSON.createObjectNode(), List.of(), null, true);
+        assertEquals("RESOURCE_NOT_OWNED_BY_APP",
+                assertThrows(GovernedProductStorageService.Conflict.class, () -> storage.upsert(claimStandalone, subject)).code);
+
+        var ownedByB = new StoredRecord(DOMAIN, Kind.PANEL, "owned-b", "owner", List.of(), List.of(), "app-b",
+                "Owned", "ACTIVE", 1, "101", TIME, TIME, null, List.of());
+        when(store.find(key(Kind.PANEL, "owned-b"), false, false)).thenReturn(ownedByB);
+        var claimForeign = new UpsertInput(DOMAIN, Kind.PANEL, "owned-b", "editor", "app-a", "Owned", "ACTIVE",
+                1, JSON.createObjectNode(), List.of(), null, true);
+        assertEquals("RESOURCE_OWNED_BY_ANOTHER_APP",
+                assertThrows(GovernedProductStorageService.Conflict.class, () -> storage.upsert(claimForeign, subject)).code);
+    }
+
+    @Test
+    void ordinaryUpsertCannotAttachAProductToAnApplicationThatDoesNotExist() {
+        when(authorization.decide(eq(subject), any())).thenReturn(new Decision(true, null, null));
+        var input = new UpsertInput(DOMAIN, Kind.PANEL, "new-panel", "editor", "app-missing", "New", "ACTIVE",
+                0, JSON.createObjectNode(), List.of(), null, true);
+        var failure = assertThrows(ResponseStatusException.class, () -> storage.upsert(input, subject));
+        assertEquals(403, failure.getStatusCode().value());
+        verify(store, never()).insert(any(), any(), any(), any(), any(), anyInt(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void applicationPublicationRejectsAnUnchangedStandalonePanel() {
+        var id = "standalone";
+        when(store.find(key(Kind.PANEL, id), false, false)).thenReturn(row(Kind.PANEL, id, 1));
+        var failure = assertThrows(GovernedProductStorageService.Conflict.class, () ->
+                storage.publishApplicationProducts(DOMAIN, "app-a", List.of(), List.of(new Target(Kind.PANEL, id)), subject));
+        assertEquals(409, failure.status().value());
+        assertEquals("RESOURCE_NOT_OWNED_BY_APP", failure.code);
+    }
+
+    @Test
+    void sourcePublicationRollsBackApplicationAndProductWritesOnOwnershipConflict() throws Exception {
+        var connection = mock(Connection.class);
+        var source = mock(DataSource.class);
+        when(source.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(true);
+        var transactions = new TransactionTemplate(new DataSourceTransactionManager(source));
+        var products = new GovernedProductStorageService(store, transactions, builtins, platformPackages,
+                authorization, policies, apps, audit, marketInstallations);
+        var identity = mock(SaTokenIdentityService.class);
+        var user = mock(User.class);
+        when(identity.getCurrentUser()).thenReturn(user);
+        when(user.getDomainId()).thenReturn(DOMAIN);
+        when(apps.publishValidatedPanelSource(eq("app-a"), any(), eq(user), eq(true), any(), any(), any())).thenAnswer(call -> {
+            assertSame(connection, DataSourceUtils.getConnection(source));
+            Runnable writeOwned = call.getArgument(5);
+            writeOwned.run();
+            return new com.alibaba.fastjson2.JSONObject();
+        });
+        when(apps.productPublicationSubject(user)).thenReturn(subject);
+        when(apps.canEditDomainApp(DOMAIN, "app-a", subject)).thenReturn(true);
+        when(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.PANEL)))
+                .thenReturn(new Decision(true, null, null));
+        var panel = key(Kind.PANEL, "new-panel");
+        when(store.insert(eq(panel), eq("editor"), eq("app-a"), anyString(), anyString(), eq(1),
+                anyString(), isNull(), isNull(), eq(false))).thenAnswer(call -> {
+            assertSame(connection, DataSourceUtils.getConnection(source));
+            return 1;
+        });
+        var standalone = key(Kind.PANEL, "standalone");
+        when(store.find(standalone, false, false)).thenReturn(row(Kind.PANEL, "standalone", 1));
+        var http = MockMvcBuilders.standaloneSetup(new ApplicationController(apps, identity,
+                new WorkbenchServiceAuthentication("test-service"), products, transactions))
+                .setControllerAdvice(new ApplicationErrors()).build();
+
+        http.perform(put("/internal/platform/applications/app-a/source-publication?create=true")
+                .header(WorkbenchServiceAuthentication.HEADER, "test-service")
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"registration":{},"validation":{},
+                         "products":[{"kind":"PANEL","id":"new-panel","ownerId":"editor","ownerAppId":"app-other",
+                                      "expectedRevision":0,"definition":{},"references":[]}],
+                         "declaredOwnedTargets":[{"kind":"PANEL","id":"new-panel"},{"kind":"PANEL","id":"standalone"}]}
+                        """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_OWNED_BY_APP"));
+        var writes = inOrder(apps, store, connection);
+        writes.verify(apps).publishValidatedPanelSource(eq("app-a"), any(), eq(user), eq(true), any(), any(), any());
+        writes.verify(store).insert(eq(panel), eq("editor"), eq("app-a"), anyString(), anyString(), eq(1),
+                anyString(), isNull(), isNull(), eq(false));
+        writes.verify(connection).rollback();
+        verify(connection, never()).commit();
+    }
+
+    @Test
+    void deletePreflightUsesInheritedAppAuthorsBeforeOwnershipIsCleared() {
+        var target = new Target(Kind.PANEL, "upgraded-panel");
+        var row = new StoredRecord(DOMAIN, Kind.PANEL, target.id(), "upgrading-maintainer", List.of(),
+                List.of("editor"), "app-a", "Panel", "ACTIVE", 1, "101", TIME, TIME, null, List.of());
+        when(store.find(key(Kind.PANEL, target.id()), false, false)).thenReturn(row);
+        var edit = new ObjectAccess(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, target.id()),
+                AuthorizationTypes.Verb.EDIT, new AuthorizationTypes.OwnerFacts("upgrading-maintainer",
+                        AuthorizationTypes.DefinitionState.PUBLISHED, List.of("editor")));
+        when(authorization.decide(subject, edit)).thenReturn(new Decision(true, null, null));
+        var instanceId = java.util.UUID.randomUUID();
+
+        storage.requireDeleteAuthorized(DOMAIN, target, subject, instanceId);
+        verify(marketInstallations).requireProductWrite(DOMAIN, "PANEL", target.id(), instanceId);
+    }
+
+    @Test
+    void publishApplicationProductsAlwaysEnforcesProductAuthorizationEvenWhenRequestFlagIsFalse() {
+        var panel = new UpsertInput(DOMAIN, Kind.PANEL, "new-panel", "editor", "app-a",
+                "Panel", "ACTIVE", 0, JSON.createObjectNode(), List.of(), null, false);
+        when(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.PANEL)))
+                .thenReturn(new Decision(false, "FORBIDDEN", "panels.save required"));
+
+        var error = assertThrows(ResponseStatusException.class, () ->
+                storage.publishApplicationProducts(DOMAIN, "app-a", List.of(panel), List.of(new Target(Kind.PANEL, "new-panel")), subject));
+        assertEquals(403, error.getStatusCode().value());
+        verify(store, never()).insert(any(), any(), any(), any(), any(), anyInt(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void deletePreauthorizedPreservesRealActorInAuditLog() {
+        var target = new Target(Kind.PANEL, "upgraded-panel");
+        var row = new StoredRecord(DOMAIN, Kind.PANEL, target.id(), "upgrading-maintainer", List.of(),
+                List.of(), null, "Panel", "ACTIVE", 1, "101", TIME, TIME, null, List.of());
+        when(store.find(key(Kind.PANEL, target.id()), false, false)).thenReturn(row);
+        when(store.referring(any())).thenReturn(List.of());
+        when(apps.panelUsesByPanel(DOMAIN, target.id())).thenReturn(new ApplicationCatalog.PanelUsers(List.of(), List.of()));
+        var instanceId = java.util.UUID.randomUUID();
+
+        storage.deletePreauthorized(new DeleteInput(DOMAIN, Kind.PANEL, target.id(), null, false, null, null, List.of(target), false),
+                subject, instanceId);
+
+        verify(authorization, never()).decide(eq(subject), any(ObjectAccess.class));
+        var auditCaptor = org.mockito.ArgumentCaptor.forClass(io.ontomato.dataengine.bean.AuditLog.class);
+        verify(audit).save(auditCaptor.capture(), eq(DOMAIN));
+        assertEquals("editor", auditCaptor.getValue().getUserId());
+    }
+
+    @Test
+    void migrateOwnerAppsVerifiesDomainApplicationAndDistinguishesOutcomes() {
+        when(store.domainApplicationExists(DOMAIN, "app-a")).thenReturn(true);
+        when(store.domainApplicationExists(DOMAIN, "app-gone")).thenReturn(false);
+        when(store.find(key(Kind.PANEL, "p-new"), false, false))
+                .thenReturn(new StoredRecord(DOMAIN, Kind.PANEL, "p-new", "u1", List.of(), List.of(), null,
+                        "P", "ACTIVE", 1, "1", TIME, TIME, null, List.of()));
+        when(store.find(key(Kind.PROJECTION, "proj-same"), false, false))
+                .thenReturn(new StoredRecord(DOMAIN, Kind.PROJECTION, "proj-same", "u1", List.of(), List.of(), "app-a",
+                        "Pr", "ACTIVE", 1, "1", TIME, TIME, null, List.of()));
+        when(store.find(key(Kind.PANEL, "p-conflict"), false, false))
+                .thenReturn(new StoredRecord(DOMAIN, Kind.PANEL, "p-conflict", "u1", List.of(), List.of(), "app-other",
+                        "C", "ACTIVE", 1, "1", TIME, TIME, null, List.of()));
+        when(store.find(key(Kind.PANEL, "p-missing"), false, false)).thenReturn(null);
+
+        var result = storage.migrateOwnerApps(new MigrateOwnerAppsInput(DOMAIN, List.of(
+                new OwnerAppMigrationItem(Kind.PANEL, "p-new", "app-a"),
+                new OwnerAppMigrationItem(Kind.PROJECTION, "proj-same", "app-a"),
+                new OwnerAppMigrationItem(Kind.PANEL, "p-conflict", "app-a"),
+                new OwnerAppMigrationItem(Kind.PANEL, "p-missing", "app-a"),
+                new OwnerAppMigrationItem(Kind.PANEL, "p-new", "app-gone"))));
+
+        assertEquals(List.of(
+                new OwnerAppMigrationOutcome(Kind.PANEL, "p-new", "app-a", OwnerAppMigrationStatus.MIGRATED, "app-a"),
+                new OwnerAppMigrationOutcome(Kind.PROJECTION, "proj-same", "app-a", OwnerAppMigrationStatus.ALREADY_MATCHED, "app-a"),
+                new OwnerAppMigrationOutcome(Kind.PANEL, "p-conflict", "app-a", OwnerAppMigrationStatus.CONFLICT, "app-other"),
+                new OwnerAppMigrationOutcome(Kind.PANEL, "p-missing", "app-a", OwnerAppMigrationStatus.ORPHANED, null),
+                new OwnerAppMigrationOutcome(Kind.PANEL, "p-new", "app-gone", OwnerAppMigrationStatus.ORPHANED, null)),
+                result.outcomes());
+        verify(store).setOwnerAppIfNull(key(Kind.PANEL, "p-new"), "app-a");
+        verify(store, never()).setOwnerAppIfNull(key(Kind.PANEL, "p-conflict"), "app-a");
     }
 
     private static Key key(Kind kind, String id) {

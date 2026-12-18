@@ -37,7 +37,7 @@ class AuthorizationAccessInspectorTest {
     private final ManagementOperations operations = new ManagementOperations(List.of(new AuthorizationPolicies.Operations()));
     private final AuthorizationService authorization = new AuthorizationService(subjects, store, operations,
             workflowGrants, mock(UserPermissionSvc.class));
-    private final AuthorizationPolicies policies = new AuthorizationPolicies(store, operations, authorization, actions, null, null, null, null);
+    private final AuthorizationPolicies policies = new AuthorizationPolicies(store, operations, authorization, actions, null);
     private final AuthorizationAccessInspector inspector =
             new AuthorizationAccessInspector(authorization, store, policies, workflows, workflowGrants, actions, applications);
     private static final ObjectTarget ENTRY = new ObjectTarget("domain", Kind.ENTRY, "app/use");

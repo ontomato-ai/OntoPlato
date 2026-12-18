@@ -38,6 +38,7 @@ import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import cn.dev33.satoken.spring.SaTokenContextForSpringInJakartaServlet;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.action.ActionTarget;
@@ -353,7 +354,7 @@ class AdapterCallerContextReviewFixesTest {
 		when(dataPermissions.getDataPermission(USER_ID, DOMAIN)).thenReturn(perm);
 		OntologyQueryService queries = mock(OntologyQueryService.class);
 
-		ActionServiceImpl actionService = new ActionServiceImpl();
+		ActionServiceImpl actionService = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
 		ReflectionTestUtils.setField(actionService, "actionDao", actionDao);
 		ReflectionTestUtils.setField(actionService, "functionDao", functionDao);
 		ReflectionTestUtils.setField(actionService, "authorization", authz);
@@ -511,7 +512,7 @@ class AdapterCallerContextReviewFixesTest {
 			MemberIdentitySnapshotLookup snapshots = mock(MemberIdentitySnapshotLookup.class);
 			when(snapshots.snapshot(any(), any())).thenReturn(new JSONObject());
 
-			ActionServiceImpl actionService = new ActionServiceImpl();
+			ActionServiceImpl actionService = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
 			ReflectionTestUtils.setField(actionService, "actionDao", actionDao);
 			ReflectionTestUtils.setField(actionService, "functionDao", functionDao);
 			ReflectionTestUtils.setField(actionService, "authorization", authz);

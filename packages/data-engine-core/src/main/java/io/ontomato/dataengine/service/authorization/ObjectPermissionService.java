@@ -16,6 +16,8 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
+import io.ontomato.dataengine.productstorage.GovernedProductOwnership;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore;
 import io.ontomato.dataengine.schedules.TaskStore;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
@@ -52,6 +54,7 @@ public class ObjectPermissionService {
     public record EntryRef(String id, String label) {}
     public record RoleRef(String id, String name) {}
     public record AuthorRef(String id, String name) {}
+    public record InheritedApplicationRef(String id, String name) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DomainWideSummary(boolean supported, boolean enabled,
@@ -72,7 +75,19 @@ public class ObjectPermissionService {
                                 GrantScope scope, List<GrantScope> scopes, String scopeLabel, int affectedUserCount, String hint) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record AuthorRow(List<AuthorRef> authors, String levelLabel, int userCount) {}
+    public record AuthorRow(
+            List<AuthorRef> authors,
+            AuthorRef owner,
+            List<AuthorRef> coauthors,
+            boolean canEditCoauthors,
+            InheritedApplicationRef inheritedFromApplication,
+            List<AuthorRef> inheritedAuthors,
+            String levelLabel,
+            int userCount) {
+        public AuthorRow(List<AuthorRef> authors, String levelLabel, int userCount) {
+            this(authors, null, List.of(), false, null, null, levelLabel, userCount);
+        }
+    }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PolicyGrantRow(String policyId, String policyName,
@@ -104,6 +119,7 @@ public class ObjectPermissionService {
     public record ChangeResult(String kind, String id, String policyId, String action, boolean changed) {}
 
     private record ResolvedObject(ObjectTarget target, String name, OwnerFacts ownerFacts,
+                                  List<String> directCoauthorIds, String ownerAppId, boolean coauthorReadOnly,
                                   ActionTargetMeta actionTarget) {}
 
     private final AuthorizationService authorization;
@@ -117,6 +133,10 @@ public class ObjectPermissionService {
     private final FunctionDao functions;
     private final WorkflowDao workflows;
     private final TaskStore triggers;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GovernedProductOwnership productOwnership;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MarketInstallationStore marketInstallations;
 
     public ObjectPermissionService(
             AuthorizationService authorization,
@@ -235,7 +255,11 @@ public class ObjectPermissionService {
         var usersByRole = effectiveUsersByRole(domainId, allRoleIds);
 
         var domainRow = buildDomainWideRow(kind, domainGrants, store.activeDomainMemberCount(domainId), copy);
-        var authorRow = buildAuthorRow(domainId, kind, item.ownerFacts(), copy);
+        boolean canEditCoauthors = !item.coauthorReadOnly()
+                && ObjectCoauthorService.supports(kind)
+                && canEdit
+                && authorization.decide(subjectForCheck, ObjectSave.request(kind)).allowed();
+        var authorRow = buildAuthorRow(domainId, item, canEditCoauthors, copy);
 
         var entriesMap = input.entriesByPolicy() == null ? Map.<String, List<EntryRef>>of() : input.entriesByPolicy();
         var policyRows = new ArrayList<PolicyGrantRow>(ordinaryByPolicy.size());
@@ -327,8 +351,8 @@ public class ObjectPermissionService {
         var target = new ObjectTarget(domainId, input.kind(), input.id().trim());
 
         // Enforce existence, domain ownership and private-draft isolation.
-        if (isJavaOwned(input.kind())) {
-            var item = resolveJavaObject(domainId, input.kind(), target.id(), copy, true);
+        if (isJavaOwned(input.kind()) || productOwnership != null) {
+            var item = resolveObject(domainId, input.kind(), target.id(), null, input.ownerFacts(), copy, true);
             target = item.target();
             var subjectForCheck = usesJavaUserId(target.kind()) ? ctx.asJavaUser() : ctx;
             if (item.ownerFacts().state() == DefinitionState.DRAFT
@@ -657,18 +681,79 @@ public class ObjectPermissionService {
                 null, null, null, domainMembers, null);
     }
 
-    private AuthorRow buildAuthorRow(String domainId, Kind kind, OwnerFacts facts, GovernancePanelCopy copy) {
-        var ids = new LinkedHashSet<String>();
-        if (facts.ownerId() != null && !facts.ownerId().isBlank()) ids.add(facts.ownerId());
-        for (String coauthor : facts.coauthorIds()) {
-            if (coauthor != null && !coauthor.isBlank()) ids.add(coauthor);
+    AuthorRow authorRowFor(SubjectContext ctx, Kind kind, String id, GovernancePanelCopy copy) {
+        String domainId = ctx.identity().domainId();
+        var item = resolveObject(domainId, kind, id, null, null, copy, true);
+        var actualKind = item.target().kind();
+        var subjectForCheck = usesJavaUserId(actualKind) ? ctx.asJavaUser() : ctx;
+        boolean canEdit = authorization.decide(subjectForCheck, new ObjectAccess(item.target(), Verb.EDIT, item.ownerFacts())).allowed();
+        boolean canEditCoauthors = !item.coauthorReadOnly()
+                && ObjectCoauthorService.supports(actualKind)
+                && canEdit
+                && authorization.decide(subjectForCheck, ObjectSave.request(actualKind)).allowed();
+        return buildAuthorRow(domainId, item, canEditCoauthors, copy);
+    }
+
+    private AuthorRow buildAuthorRow(String domainId, ResolvedObject item, boolean canEditCoauthors, GovernancePanelCopy copy) {
+        Kind kind = item.target().kind();
+        OwnerFacts facts = item.ownerFacts();
+        String ownerId = facts.ownerId() != null && !facts.ownerId().isBlank() ? facts.ownerId() : null;
+        var directCoauthorIds = new LinkedHashSet<String>();
+        for (String coauthor : item.directCoauthorIds()) {
+            if (coauthor != null && !coauthor.isBlank() && !coauthor.equals(ownerId)) {
+                directCoauthorIds.add(coauthor);
+            }
         }
-        if (ids.isEmpty()) return null;
-        var names = principals.principalNames(domainId, List.copyOf(ids));
-        var authors = ids.stream()
+        InheritedApplicationRef inheritedApp = null;
+        var inheritedAuthorIds = new LinkedHashSet<String>();
+        if (item.ownerAppId() != null && applications != null) {
+            var app = applications.find(item.ownerAppId())
+                    .filter(candidate -> Objects.equals(domainId, candidate.getString("domainId")))
+                    .orElse(null);
+            if (app != null) {
+                inheritedApp = new InheritedApplicationRef(
+                        item.ownerAppId(),
+                        localizedAppName(app.getJSONObject("names"), item.ownerAppId(), copy));
+                var appFacts = ApplicationCatalog.ownerFacts(app);
+                if (appFacts != null) {
+                    if (appFacts.ownerId() != null && !appFacts.ownerId().isBlank()
+                            && !appFacts.ownerId().equals(ownerId) && !directCoauthorIds.contains(appFacts.ownerId())) {
+                        inheritedAuthorIds.add(appFacts.ownerId());
+                    }
+                    for (String appCoauthor : appFacts.coauthorIds()) {
+                        if (appCoauthor != null && !appCoauthor.isBlank()
+                                && !appCoauthor.equals(ownerId) && !directCoauthorIds.contains(appCoauthor)) {
+                            inheritedAuthorIds.add(appCoauthor);
+                        }
+                    }
+                }
+            }
+        }
+        var allIds = new LinkedHashSet<String>();
+        if (ownerId != null) allIds.add(ownerId);
+        allIds.addAll(directCoauthorIds);
+        allIds.addAll(inheritedAuthorIds);
+        if (allIds.isEmpty() && !canEditCoauthors) return null;
+        var names = allIds.isEmpty() ? Map.<String, String>of() : principals.principalNames(domainId, List.copyOf(allIds));
+        AuthorRef ownerRef = ownerId == null ? null : new AuthorRef(ownerId, names.getOrDefault(ownerId, ownerId));
+        var coauthorRefs = directCoauthorIds.stream()
                 .map(id -> new AuthorRef(id, names.getOrDefault(id, id)))
                 .toList();
-        return new AuthorRow(authors, ObjectPermissionVocabulary.authorLevelLabel(kind, copy), authors.size());
+        var inheritedRefs = inheritedAuthorIds.isEmpty() ? null : inheritedAuthorIds.stream()
+                .map(id -> new AuthorRef(id, names.getOrDefault(id, id)))
+                .toList();
+        var authors = allIds.stream()
+                .map(id -> new AuthorRef(id, names.getOrDefault(id, id)))
+                .toList();
+        return new AuthorRow(
+                authors,
+                ownerRef,
+                coauthorRefs,
+                canEditCoauthors,
+                inheritedApp,
+                inheritedRefs,
+                ObjectPermissionVocabulary.authorLevelLabel(kind, copy),
+                authors.size());
     }
 
     private ResolvedObject resolveObject(String domainId, Kind kind, String id, String providedName,
@@ -679,11 +764,28 @@ public class ObjectPermissionService {
         if (isJavaOwned(kind)) {
             return resolveJavaObject(domainId, kind, id.trim(), copy, requireExists);
         }
+        String trimmedId = id.trim();
+        if (productOwnership != null) {
+            var product = productOwnership.find(domainId, kind, trimmedId).orElse(null);
+            if (product != null) {
+                String name = providedName == null || providedName.isBlank() ? product.name() : providedName.trim();
+                var facts = new OwnerFacts(product.ownerId(), DefinitionState.PUBLISHED, product.effectiveCoauthorIds());
+                return new ResolvedObject(new ObjectTarget(domainId, kind, trimmedId), name, facts,
+                        product.directCoauthorIds(), product.ownerAppId(), product.readOnly(), null);
+            }
+            if (requireExists) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found.");
+            }
+            String fallbackName = providedName == null || providedName.isBlank() ? trimmedId : providedName.trim();
+            return new ResolvedObject(new ObjectTarget(domainId, kind, trimmedId), fallbackName,
+                    new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
+        }
         if (providedOwnerFacts == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Owner facts are required for " + kind + ".");
         }
-        String name = providedName == null || providedName.isBlank() ? id.trim() : providedName.trim();
-        return new ResolvedObject(new ObjectTarget(domainId, kind, id.trim()), name, providedOwnerFacts, null);
+        String name = providedName == null || providedName.isBlank() ? trimmedId : providedName.trim();
+        return new ResolvedObject(new ObjectTarget(domainId, kind, trimmedId), name, providedOwnerFacts,
+                providedOwnerFacts.coauthorIds(), null, AuthorizationPolicies.builtinProduct(kind, trimmedId), null);
     }
 
     private ResolvedObject resolveJavaObject(String domainId, Kind kind, String id, GovernancePanelCopy copy, boolean requireExists) {
@@ -694,13 +796,15 @@ public class ObjectPermissionService {
                 if (action == null) {
                     if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Action not found.");
                     yield new ResolvedObject(new ObjectTarget(domainId, kind, id), id,
-                            new OwnerFacts(null, DefinitionState.PUBLISHED), null);
+                            new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
                 }
                 var target = action.getTarget();
                 var meta = target != null && target.className() != null && !target.className().isBlank()
                         ? new ActionTargetMeta(target.className(), target.keyParameter()) : null;
+                var facts = ActionAuthorization.ownership(action);
+                boolean readOnly = Action.ORIGIN_SYSTEM.equals(action.getOrigin());
                 yield new ResolvedObject(new ObjectTarget(domainId, kind, id),
-                        nonBlank(action.getName(), id), ActionAuthorization.ownership(action), meta);
+                        nonBlank(action.getName(), id), facts, facts.coauthorIds(), null, readOnly, meta);
             }
             case METRIC -> {
                 var row = metrics.queryById(id, domainId);
@@ -708,42 +812,49 @@ public class ObjectPermissionService {
                 if (metric == null) {
                     if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Metric not found.");
                     yield new ResolvedObject(new ObjectTarget(domainId, kind, id), id,
-                            new OwnerFacts(null, DefinitionState.PUBLISHED), null);
+                            new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
                 }
+                var facts = CapabilityDefinitions.access(metric, Verb.EDIT).ownerFacts();
+                boolean readOnly = MetricView.ORIGIN_SYSTEM.equals(metric.getOrigin());
                 yield new ResolvedObject(new ObjectTarget(domainId, kind, id),
-                        nonBlank(metric.getName(), id), CapabilityDefinitions.access(metric, Verb.EDIT).ownerFacts(), null);
+                        nonBlank(metric.getName(), id), facts, facts.coauthorIds(), null, readOnly, null);
             }
             case READ_FUNCTION, WRITE_FUNCTION -> {
                 var fn = functions.queryById(id);
                 if (fn == null || !domainId.equals(fn.getDomainId())) {
                     if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Function not found.");
                     yield new ResolvedObject(new ObjectTarget(domainId, kind, id), id,
-                            new OwnerFacts(null, DefinitionState.PUBLISHED), null);
+                            new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
                 }
                 var actualKind = CapabilityDefinitions.functionKind(fn.getOperation());
+                var facts = CapabilityDefinitions.access(fn, Verb.EDIT).ownerFacts();
+                boolean readOnly = Function.ORIGIN_SYSTEM.equals(fn.getOrigin())
+                        || Function.OPERATION_PRODUCT.equals(fn.getOperation())
+                        || fn.getSourceArtifact() != null;
                 yield new ResolvedObject(new ObjectTarget(domainId, actualKind, id),
-                        nonBlank(fn.getName(), id), CapabilityDefinitions.access(fn, Verb.EDIT).ownerFacts(), null);
+                        nonBlank(fn.getName(), id), facts, facts.coauthorIds(), null, readOnly, null);
             }
             case WORKFLOW -> {
                 var wf = workflows.queryById(id);
                 if (wf == null || !domainId.equals(wf.getDomainId())) {
                     if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found.");
                     yield new ResolvedObject(new ObjectTarget(domainId, kind, id), id,
-                            new OwnerFacts(null, DefinitionState.PUBLISHED), null);
+                            new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
                 }
+                var facts = CapabilityDefinitions.access(wf, Verb.EDIT).ownerFacts();
                 yield new ResolvedObject(new ObjectTarget(domainId, kind, id),
-                        nonBlank(wf.getName(), id), CapabilityDefinitions.access(wf, Verb.EDIT).ownerFacts(), null);
+                        nonBlank(wf.getName(), id), facts, facts.coauthorIds(), null, false, null);
             }
             case TRIGGER -> {
                 Trigger trigger = triggers.get(id, false);
                 if (trigger == null || !domainId.equals(trigger.domain())) {
                     if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Trigger not found.");
                     yield new ResolvedObject(new ObjectTarget(domainId, kind, id), id,
-                            new OwnerFacts(null, DefinitionState.PUBLISHED), null);
+                            new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
                 }
+                var facts = CapabilityDefinitions.access(trigger, Verb.EDIT).ownerFacts();
                 yield new ResolvedObject(new ObjectTarget(domainId, kind, id),
-                        nonBlank(trigger.definition().title(), id),
-                        CapabilityDefinitions.access(trigger, Verb.EDIT).ownerFacts(), null);
+                        nonBlank(trigger.definition().title(), id), facts, facts.coauthorIds(), null, false, null);
             }
             case APPLICATION -> {
                 var app = applications.all().stream()
@@ -753,13 +864,15 @@ public class ObjectPermissionService {
                 if (app == null) {
                     if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Application not found.");
                     yield new ResolvedObject(new ObjectTarget(domainId, kind, id), id,
-                            new OwnerFacts(null, DefinitionState.PUBLISHED), null);
+                            new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
                 }
                 String name = localizedAppName(app.getJSONObject("names"), id, copy);
                 var facts = ApplicationCatalog.ownerFacts(app);
-                yield new ResolvedObject(new ObjectTarget(domainId, kind, id), name,
-                        facts == null ? new OwnerFacts(null, DefinitionState.PUBLISHED) : facts,
-                        null);
+                OwnerFacts effectiveFacts = facts == null ? new OwnerFacts(null, DefinitionState.PUBLISHED) : facts;
+                boolean readOnly = app.getString("domainId") == null
+                        || (marketInstallations != null && marketInstallations.isManagedProduct(domainId, Kind.APPLICATION.name(), id));
+                yield new ResolvedObject(new ObjectTarget(domainId, kind, id), name, effectiveFacts,
+                        effectiveFacts.coauthorIds(), null, readOnly, null);
             }
             default -> throw new IllegalStateException("Not a Java-owned object kind: " + kind);
         };

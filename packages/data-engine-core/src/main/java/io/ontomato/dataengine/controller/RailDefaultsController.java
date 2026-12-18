@@ -138,7 +138,7 @@ public class RailDefaultsController {
             String reason;
             if (!"agents".equals(agent.definition().path("applicationId").textValue())) reason = "otherApplication";
             else if (!RailDefaults.enabledPlatformAgent(agent)) reason = "disabled";
-            else reason = chat && range.admits(agent.id(), agent.ownerId()) ? null : "forbidden";
+            else reason = chat && range.admits(agent.id(), agent.ownerId(), agent.effectiveCoauthorIds()) ? null : "forbidden";
             return new Fact(agent.name(), agent.definition().path("icon").textValue(), reason);
         }));
     }

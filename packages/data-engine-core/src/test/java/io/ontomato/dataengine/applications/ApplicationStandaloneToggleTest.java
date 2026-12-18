@@ -179,7 +179,7 @@ class ApplicationStandaloneToggleTest {
         // Verify the upsert SQL updates allow_standalone on conflict with false for an existing stored built-in row.
         verify(db).update(
             argThat((String sql) -> sql.contains("ON CONFLICT(id) DO UPDATE SET") && sql.contains("allow_standalone=excluded.allow_standalone")),
-            eq("settings"), isNull(), eq("data-engine"), isNull(), eq("native"),
+            eq("settings"), isNull(), eq("data-engine"), isNull(), eq("[]"), eq("native"),
             any(), any(), eq("settings"), eq("bottom"), eq("admin"), eq(20),
             any(), isNull(), isNull(), any(), eq("/settings"), any(), any(), eq(false), isNull());
     }

@@ -4097,8 +4097,8 @@ it("admits the builder create form and merges only batch-maintainable projects w
   const updatedAt = "2026-11-26T00:00:00Z";
   const workspaceId = "11111111-1111-4111-8111-111111111111";
   const projectMeta = { names: { en: "Match draft" }, descriptions: {}, icon: "box" };
-  const drafts = vi.spyOn(appBuilderProjectStore, "listDraftsByCreator").mockResolvedValue([{
-    domainId: viewer.domainId, appId: "app-draft", workspaceId, createdBy: viewer.userId, draftMeta: projectMeta,
+  const drafts = vi.spyOn(appBuilderProjectStore, "listDraftsForAuthor").mockResolvedValue([{
+    domainId: viewer.domainId, appId: "app-draft", workspaceId, createdBy: viewer.userId, coauthorIds: [], draftMeta: projectMeta,
     createdAt: updatedAt, updatedAt, lastSyncedFingerprint: null, lastSyncedCommit: null,
   }]);
   const projects = vi.spyOn(appBuilderProjectStore, "listByAppIds").mockResolvedValue(new Map());
@@ -4177,7 +4177,7 @@ it("keeps selected builder reads on their original draft or published authority 
   const time = "2026-11-26T00:00:00Z";
   const meta = { names: { en: "Published app" }, descriptions: { en: "Catalogue description" }, icon: "box" };
   const project = {
-    domainId: viewer.domainId, appId: "app-bound", workspaceId, createdBy: viewer.userId, draftMeta: null,
+    domainId: viewer.domainId, appId: "app-bound", workspaceId, createdBy: viewer.userId, coauthorIds: [], draftMeta: null,
     createdAt: time, updatedAt: time, lastSyncedFingerprint: null, lastSyncedCommit: null,
   };
   const draft = { ...project, appId: "app-draft", draftMeta: { ...meta, names: { en: "My draft" } } };
@@ -4217,7 +4217,19 @@ it("keeps selected builder reads on their original draft or published authority 
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
     const answers = await runPreparedDataReads(credentials, prepared);
     expect(answers).toMatchObject([
-      { status: "ready", value: { values: { name: "Edited draft" }, save: { path: "/api/app-builder/projects/app-draft/meta" } } },
+      {
+        status: "ready",
+        value: {
+          values: { name: "Edited draft" },
+          fields: expect.arrayContaining([
+            expect.objectContaining({
+              path: "/coauthorIds",
+              control: { kind: "reference", objectType: USER, multiple: true },
+            }),
+          ]),
+          save: { path: "/api/app-builder/projects/app-draft/meta" },
+        },
+      },
       { status: "error", error: expect.objectContaining({ code: "NOT_FOUND" }) },
       { status: "ready" },
       { status: "ready" },
@@ -4227,7 +4239,9 @@ it("keeps selected builder reads on their original draft or published authority 
     expect(answers[2]).toEqual({ status: "ready", value: { rows: [], hasMore: false }, sourceObjectTypes: [AGENT_SESSION] });
     expect(answers[3]).toEqual({ status: "ready", value: { rows: [], hasMore: false }, sourceObjectTypes: [AGENT_SESSION] });
     expect(mocks.read.mock.lastCall![1].map(({ call }: { call?: unknown }) => call)).toEqual([
-      undefined, undefined, ...cases.slice(2).map(({ primaryKey }) => ({
+      undefined,
+      undefined,
+      ...cases.slice(2).map(({ primaryKey }) => ({
         type: APPLICATION, name: "builderProjectMetadata", parameters: { primaryKey },
       })),
     ]);
@@ -6236,7 +6250,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
   const primaryKey = "app-bound";
   const draftId = "app-draft";
   const bound = {
-    domainId: viewer.domainId, appId: primaryKey, workspaceId, createdBy: viewer.userId, draftMeta: null,
+    domainId: viewer.domainId, appId: primaryKey, workspaceId, createdBy: viewer.userId, coauthorIds: [], draftMeta: null,
     createdAt: when, updatedAt: when, lastSyncedCommit: null,
     lastSyncedFingerprint: { kind: "panel" as const, applicationHash: "old", panels: {}, projections: {} },
   };
@@ -6244,9 +6258,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
   const draft = { ...bound, appId: draftId, draftMeta, lastSyncedFingerprint: null };
   const lookup = vi.spyOn(appBuilderProjectStore, "findByAppId").mockImplementation(async (_domain, appId) =>
     appId === primaryKey ? bound : appId === draftId ? draft : null);
-  const owners = vi.spyOn(appBuilderProjectStore, "findResourceOwners").mockResolvedValue(new Map());
   const releases = vi.spyOn(appBuilderProjectStore, "listReleases").mockResolvedValue([]);
-  const claim = vi.spyOn(appBuilderProjectStore, "claimUnclaimedResources").mockRejectedValue(new Error("Unexpected resource claim"));
   const create = vi.spyOn(appBuilderProjectStore, "insertProject").mockRejectedValue(new Error("Unexpected materialization"));
   const workspace = vi.spyOn(RuntimeClient.prototype, "request").mockImplementation(async path => {
     if (path.includes("/tree")) return { files: [] };
@@ -6321,10 +6333,92 @@ it("uses admitted builder project facts for detail, publish and operations witho
     ));
     expect(mocks.read).toHaveBeenCalledTimes(1);
     expect(java).not.toHaveBeenCalled();
-    expect(claim).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
   } finally {
-    for (const spy of [workspace, create, claim, releases, owners, lookup, java]) spy.mockRestore();
+    for (const spy of [workspace, create, releases, lookup, java]) spy.mockRestore();
+  }
+});
+
+it("gates draft builderPublishForm /initialOpenEntryIds on authorization.policies.change in the batch fact plan", async () => {
+  const { applicationBuilderPanelDataReadRegistrations } = await import("../../app-builder/application-panel-reads");
+  const { appBuilderProjectStore } = await import("../../app-builder/project-store");
+  const { RuntimeClient } = await import("../../../infrastructure/agent-runtime/client");
+  const workspaceId = "11111111-1111-4111-8111-111111111111";
+  const when = "2026-12-18T00:00:00Z";
+  const commitA = "a".repeat(40);
+  const commitB = "b".repeat(40);
+  const draftId = "app-draft-policy-gate";
+  const draft = {
+    domainId: viewer.domainId, appId: draftId, workspaceId, createdBy: viewer.userId, coauthorIds: [],
+    draftMeta: { names: { en: "Policy Draft" }, descriptions: {}, icon: "box" },
+    createdAt: when, updatedAt: when, lastSyncedCommit: null, lastSyncedFingerprint: null,
+  };
+  const appJson = JSON.stringify({
+    declaration: { names: { en: "Policy Draft" }, descriptions: {}, icon: "box", groups: [] },
+    entry: { path: `/applications/${draftId}`, renderer: "panels" },
+    initialOpenEntryIds: ["main"],
+    panelUses: [{ id: "main", pageKey: "main", path: `/applications/${draftId}/main`, panelId: "p-main", names: { en: "Main" } }],
+  });
+  const lookup = vi.spyOn(appBuilderProjectStore, "findByAppId").mockResolvedValue(draft);
+  const runtimeRequest = vi.spyOn(RuntimeClient.prototype, "request").mockImplementation(async (resource: string) => {
+    if (resource.includes("/tree")) return { files: [{ path: "application.json", size: appJson.length }] };
+    if (resource.includes("/commits")) {
+      return {
+        items: [
+          { id: commitB, parentIds: [commitA], message: "Build panel", createdAt: when },
+          { id: commitA, parentIds: [], message: "Init", createdAt: when },
+        ],
+      };
+    }
+    return { id: workspaceId, name: "Policy Draft", headCommit: commitB, activeRunCount: 0, createdAt: when, updatedAt: when };
+  });
+  const runtimeBytes = vi.spyOn(RuntimeClient.prototype, "bytes").mockResolvedValue(Buffer.from(appJson, "utf8"));
+  const registration = applicationBuilderPanelDataReadRegistrations.find(item => item.method === "builderPublishForm")!;
+  const context = {
+    owner: viewer,
+    credentials,
+    selection: { kind: "platform" as const, typeId: APPLICATION, method: "builderPublishForm" },
+    params: { appId: draftId },
+    inputs: {},
+    projection: {} as ProductProjection,
+    cache: { read: async <T>(_key: string, fn: () => Promise<T>) => fn() },
+  };
+  try {
+    const plan = await registration.plan(context);
+    expect(plan.reads).toEqual([
+      {},
+      {
+        call: {
+          type: "internal:ManagementOperation",
+          name: "availability",
+          parameters: { operationIds: ["authorization.policies.change"] },
+        },
+      },
+    ]);
+
+    const deniedForm = await plan.present(
+      [
+        { status: "ready" },
+        { status: "ready", payload: { "authorization.policies.change": { allowed: false, code: "FORBIDDEN", reason: "No policy permission" } } },
+      ],
+      context,
+    ) as { fields: Array<{ path: string }>; values: Record<string, unknown> };
+    expect(deniedForm.fields.some(f => f.path === "/initialOpenEntryIds")).toBe(false);
+    expect(deniedForm.values.initialOpenEntryIds).toEqual([]);
+
+    const allowedForm = await plan.present(
+      [
+        { status: "ready" },
+        { status: "ready", payload: { "authorization.policies.change": { allowed: true } } },
+      ],
+      context,
+    ) as { fields: Array<{ path: string }>; values: Record<string, unknown> };
+    expect(allowedForm.fields.some(f => f.path === "/initialOpenEntryIds")).toBe(true);
+    expect(allowedForm.values.initialOpenEntryIds).toEqual(["main"]);
+  } finally {
+    lookup.mockRestore();
+    runtimeRequest.mockRestore();
+    runtimeBytes.mockRestore();
   }
 });
 
@@ -6445,13 +6539,12 @@ it("reads builder source panes from admitted application facts and the original 
   const appId = "app-live";
   const draftId = "app-draft";
   const lookup = vi.spyOn(appBuilderProjectStore, "findByAppId").mockImplementation(async (_domain, id) => id === draftId ? {
-    domainId: viewer.domainId, appId: draftId, workspaceId, createdBy: viewer.userId, draftMeta: meta,
+    domainId: viewer.domainId, appId: draftId, workspaceId, createdBy: viewer.userId, coauthorIds: [], draftMeta: meta,
     createdAt: time, updatedAt: time, lastSyncedCommit: null, lastSyncedFingerprint: null,
   } : null);
   const release = vi.spyOn(appBuilderProjectStore, "listReleases").mockResolvedValue([{
     id: releaseId, domainId: viewer.domainId, appId, commitId: headCommit, publishedBy: viewer.userId, createdAt: time,
   }]);
-  const claim = vi.spyOn(appBuilderProjectStore, "claimUnclaimedResources").mockRejectedValue(new Error("Unexpected resource claim"));
   const materialize = vi.spyOn(appBuilderProjectStore, "insertProject").mockRejectedValue(new Error("Unexpected materialization"));
   const runtime = vi.spyOn(RuntimeClient.prototype, "request").mockImplementation(async path => {
     if (path.includes("/source-diff?")) {
@@ -6512,10 +6605,9 @@ it("reads builder source panes from admitted application facts and the original 
     expect(runtime).toHaveBeenCalledWith(`/v1/workspaces/${workspaceId}/commits?offset=7&limit=2`);
     expect(mocks.read).toHaveBeenCalledTimes(1);
     expect(java).not.toHaveBeenCalled();
-    expect(claim).not.toHaveBeenCalled();
     expect(materialize).not.toHaveBeenCalled();
   } finally {
-    for (const spy of [runtime, materialize, claim, release, lookup, java]) spy.mockRestore();
+    for (const spy of [runtime, materialize, release, lookup, java]) spy.mockRestore();
   }
 });
 
@@ -6534,6 +6626,7 @@ it("describes builder history row actions from the admitted workspace, drift and
   const draftMeta = { names: { en: "Project" }, descriptions: {}, icon: "box" };
   const lookup = vi.spyOn(appBuilderProjectStore, "findByAppId").mockImplementation(async (_domain, appId) => ({
     domainId: viewer.domainId, appId, workspaceId: appId === "app-busy" ? busyWorkspace : idleWorkspace, createdBy: viewer.userId,
+    coauthorIds: [],
     draftMeta: appId === "app-draft" || appId === "app-busy" ? draftMeta : null,
     createdAt: time, updatedAt: time, lastSyncedCommit: null,
     lastSyncedFingerprint: appId === "app-drift" ? { kind: "panel", applicationHash: "old", panels: {}, projections: {} } : null,

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.action.BusinessMeaning;
 import io.ontomato.dataengine.bean.function.Function;
@@ -142,7 +143,7 @@ class SameDomainExplanationReuseTest {
         .thenReturn(new FunctionCodeExplanationService.ExplainedFunction(
             null, segments(), meaning(), null, HASH, Function.EXPLANATION_VERSION));
 
-    var service = new ActionServiceImpl();
+    var service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
     ReflectionTestUtils.setField(service, "store", store);
     ReflectionTestUtils.setField(service, "authorization", mock(ActionAuthorization.class));
     ReflectionTestUtils.setField(service, "actionDao", actionDao);

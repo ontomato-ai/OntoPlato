@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
@@ -86,7 +87,7 @@ class ActionFileUploadGuardTest {
   @Test
   @SuppressWarnings("unchecked")
   void actionSaveRefusesAddingFileParameterWhenReferencedByTriggerOrWorkflow() throws Exception {
-    var service = new ActionServiceImpl();
+    var service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
     var actionDao = mock(ActionDao.class);
     var functionDao = mock(FunctionDao.class);
     var workflowDao = mock(WorkflowDao.class);

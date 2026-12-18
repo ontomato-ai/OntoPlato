@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
@@ -45,7 +46,7 @@ class CapabilityDeletionRetiresGrantsTest {
 
     @Test
     void actionDeleteRetiresActionAndUnreferencedWriteFunctionGrants() {
-        var service = new ActionServiceImpl();
+        var service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
         var actionDao = mock(ActionDao.class);
         var functionDao = mock(FunctionDao.class);
         var metricViewDao = mock(MetricViewDao.class);
@@ -96,7 +97,7 @@ class CapabilityDeletionRetiresGrantsTest {
 
     @Test
     void actionDeleteRetiresOnlyActionWhenWriteFunctionIsStillReferenced() {
-        var service = new ActionServiceImpl();
+        var service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
         var actionDao = mock(ActionDao.class);
         var functionDao = mock(FunctionDao.class);
         var store = mock(OntologyAgentStore.class);
@@ -141,7 +142,7 @@ class CapabilityDeletionRetiresGrantsTest {
 
     @Test
     void expiredUnpublishedActionCleanupRetiresGrants() {
-        var service = new ActionServiceImpl();
+        var service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
         var actionDao = mock(ActionDao.class);
         var functionDao = mock(FunctionDao.class);
         var store = mock(OntologyAgentStore.class);
@@ -275,7 +276,7 @@ class CapabilityDeletionRetiresGrantsTest {
                 workflowDao, actionDao, grants, mock(AdminService.class),
                 mock(WorkflowMetricGenerator.class), tx, definitions,
                 mock(MemberSubjectDirectory.class), mock(AgentExecutionIdentity.class),
-                mock(UserCredentials.class));
+                mock(UserCredentials.class), mock(DomainCoauthorValidator.class));
         ReflectionTestUtils.setField(service, "authorizationPolicies", policies);
 
         var wf = new Workflow();

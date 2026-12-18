@@ -900,6 +900,15 @@ public class WorkflowController {
             workflow.setSteps(param.getJSONArray("steps").stream()
                     .map(step -> JSONObject.from(step).to(WorkflowStep.class)).toList());
         }
+        if (param.containsKey("coauthorIds")) {
+            Object raw = param.get("coauthorIds");
+            if (raw != null && (!(raw instanceof List<?> authors)
+                    || authors.stream().anyMatch(item -> !(item instanceof String id) || id.isBlank()))) {
+                throw new IllegalArgumentException("coauthorIds must be a member ID array");
+            }
+            workflow.setCoauthorIds(raw == null ? List.of()
+                    : ((List<?>) raw).stream().map(String.class::cast).distinct().toList());
+        }
         return workflow;
     }
 
@@ -920,6 +929,7 @@ public class WorkflowController {
         // Reported so an operator who just activated learns whether the convenient queries were produced.
         result.put("activationNotes", workflow.getActivationNotes());
         result.put("createdBy", workflow.getCreatedBy());
+        result.put("coauthorIds", workflow.getCoauthorIds() == null ? List.of() : workflow.getCoauthorIds());
         result.put("reviewedBy", workflowReviewer(workflow));
         result.put("steps", workflow.getSteps() == null ? new JSONArray() : JSONArray.of(workflow.getSteps().toArray()));
         return result;

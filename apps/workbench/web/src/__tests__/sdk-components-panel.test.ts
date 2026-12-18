@@ -44,7 +44,10 @@ const objectTypes = Object.fromEntries(
     platformTypeTableEntrySchema.parse({
       ...entry,
       operations: type === "platform:PermissionPolicy"
-        ? [{ id: "permissionPolicies.changeObjectPermission", kind: "action", effect: "write", batch: false, inputSchema: {}, target: { source: "none" } }]
+        ? [
+            { id: "permissionPolicies.changeObjectPermission", kind: "action", effect: "write", batch: false, inputSchema: {}, target: { source: "none" } },
+            { id: "objectCoauthors.update", kind: "action", effect: "write", batch: false, inputSchema: {}, target: { source: "none" } },
+          ]
         : [],
     }),
   ]),
