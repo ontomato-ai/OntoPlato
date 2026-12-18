@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import type { PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
 import { panelManifestSchema } from "@ontomato/contracts/panel-manifest";
-import { stageMemberUploads, stageOperationUploads, validatePickedFiles, type UploadTranslator } from "../core/operation-uploads";
+import {
+  stageMemberUploads, stageOperationUploads, validatePickedFiles, validateTotalUploadSize, type UploadTranslator,
+} from "../core/operation-uploads";
 
 const t: UploadTranslator = (key, params) => `${key}:${JSON.stringify(params ?? {})}`;
 
@@ -119,4 +121,40 @@ it("stages a member's selection for its declared anchor and publishes only the r
   expect(await stageMemberUploads(instance, "upload", multiZipDeclaration, picked, t)).toEqual([receipt]);
   expect(uploadFile).toHaveBeenCalledWith("submit.apply", picked, { input: "/packages", target: null });
   expect(setMemberOutput).toHaveBeenCalledWith("upload", "receipts", [{ kind: "upload", uploadId: receipt.uploadId }]);
+});
+
+describe("cross-slot uploadMaxTotalBytes validation", () => {
+  const twoSlotDescriptor = (uploadMaxTotalBytes: number): PanelOwnerOperationDescriptor => ({
+    handlerRef: "action.execute",
+    label: "Run action",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    target: { source: "none" },
+    inputSchema: { type: "object" },
+    resultSchema: { type: "object" },
+    uploads: [
+      { input: "/files/a", accept: "any", maxBytes: 2 * 1024 * 1024 },
+      { input: "/files/b", accept: "any", maxBytes: 2 * 1024 * 1024 },
+    ],
+    uploadMaxTotalBytes,
+  });
+
+  it("rejects combined size across slots before calling uploadFile when total follows single limit", async () => {
+    const fileA = new File([new Uint8Array(1.5 * 1024 * 1024)], "a.bin");
+    const fileB = new File([new Uint8Array(1.5 * 1024 * 1024)], "b.bin");
+    expect(validateTotalUploadSize([fileA, fileB], 2 * 1024 * 1024, "en", t)).toContain("platform.uploadTotalTooLarge");
+    expect(validateTotalUploadSize([fileA, fileB], 3 * 1024 * 1024, "en", t)).toBeNull();
+
+    const uploadFile = vi.fn();
+    await expect(stageOperationUploads({
+      stager: { uploadFile },
+      operationId: "run.execute",
+      descriptor: twoSlotDescriptor(2 * 1024 * 1024),
+      input: { files: { a: fileA, b: fileB } },
+      target: null,
+      t,
+    })).rejects.toThrow(/platform\.uploadTotalTooLarge/);
+    expect(uploadFile).not.toHaveBeenCalled();
+  });
 });

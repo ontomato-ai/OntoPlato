@@ -600,6 +600,7 @@ export const fr = {
   "panels.upload.fileRequired": "Choisissez un fichier à téléverser.",
   "panels.upload.typeUnsupported": "Ce type de fichier n'est pas accepté. Types acceptés : {extensions}.",
   "panels.upload.tooLarge": "Le fichier dépasse {megabytes} Mo.",
+  "panels.upload.totalTooLarge": "La taille totale des fichiers téléversés dépasse {megabytes} Mo.",
   "panels.upload.fileInvalid": "Le nom du fichier n'est pas valide.",
   "panels.upload.fileEmpty": "Le fichier est vide.",
   "panels.action.explanation.details.class": "Classe",

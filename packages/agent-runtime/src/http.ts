@@ -9,7 +9,7 @@ import { runtimeHistoryQuerySchema } from "@ontomato/contracts/agent-runtime-his
 import { correlationId, withServiceLogContext, updateServiceLogContext, getServiceLogContext, LogQueryError } from "@ontomato/service-logging";
 import { serviceLogIdentitySchema } from "@ontomato/contracts/service-logging";
 import { runtimeLogger, runtimeDiagnostic } from "./logging";
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -19,6 +19,8 @@ import express, {
   type NextFunction,
 } from "express";
 import { z } from "zod";
+import { codeExecutionRequestSchema, codeExecutionUploadMaxBytes } from "@ontomato/contracts/agent-runtime-code";
+import { parseMultipartStream } from "./multipart";
 import {
   runtimeAdmissionHeadersSchema,
   runtimeServiceHeadersSchema,
@@ -190,24 +192,160 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     const file = await runtime.readInput(ctx.scope, sessionId, userAttachmentSchema.shape.path.parse(req.query.path));
     res.type(file.mediaType).send(file.bytes);
   }));
-  // Code execution may carry base64-encoded Action file inputs (up to 40MB raw total); keep 32mb global default for all other routes.
+  // Ordinary JSON code executions retain the existing 64 MiB limit; binary Action file inputs stream via multipart/form-data.
+  const CODE_EXECUTION_JSON_MAX_BYTES = 64 * 1024 * 1024;
   app.post(
     "/v1/code-executions",
     express.json({ limit: "64mb" }),
     route(async (req, res) => {
       const ctx = scope(req),
         headers = runtimeAdmissionHeadersSchema.parse(req.headers);
-      res
-        .status(202)
-        .json(
-          await runtime.code.start(
-            ctx.host,
-            ctx.scope,
-            headers["idempotency-key"],
-            ctx.correlationId,
-            req.body,
-          ),
+      const rawContentType = req.header("content-type") ?? "";
+      const mediaType = rawContentType.split(";")[0]?.trim().toLowerCase();
+      if (mediaType !== "multipart/form-data") {
+        res
+          .status(202)
+          .json(
+            await runtime.code.start(
+              ctx.host,
+              ctx.scope,
+              headers["idempotency-key"],
+              ctx.correlationId,
+              req.body,
+            ),
+          );
+        return;
+      }
+
+      const incomingDir = path.join(runtime.code.incomingRoot(), randomUUID());
+      await mkdir(incomingDir, { recursive: true, mode: 0o700 });
+      let transferred = false;
+      try {
+        let parsedRequest: z.infer<typeof codeExecutionRequestSchema> | null = null;
+        const expectedByPath = new Map<string, number>();
+        const receivedFiles: Array<{ path: string; size: number; sha256: string }> = [];
+        const seenPaths = new Set<string>();
+        let totalUploadedBytes = 0;
+
+        await parseMultipartStream(req, rawContentType, async (meta) => {
+          if (meta.name === "metadata") {
+            if (parsedRequest !== null) {
+              throw new RuntimeError(400, "INVALID_MULTIPART", "Duplicate metadata part");
+            }
+            const chunks: Buffer[] = [];
+            let metadataBytes = 0;
+            return {
+              write(chunk) {
+                metadataBytes += chunk.length;
+                if (metadataBytes > CODE_EXECUTION_JSON_MAX_BYTES) {
+                  throw new RuntimeError(413, "PAYLOAD_TOO_LARGE", "Code execution metadata exceeds size limit");
+                }
+                chunks.push(Buffer.from(chunk));
+              },
+              end() {
+                let rawJson: unknown;
+                try {
+                  rawJson = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+                } catch {
+                  throw new RuntimeError(400, "INVALID_MULTIPART", "Invalid JSON in metadata part");
+                }
+                parsedRequest = codeExecutionRequestSchema.parse(rawJson);
+                for (const item of parsedRequest.uploadedFiles ?? []) {
+                  expectedByPath.set(item.path, item.size);
+                }
+              },
+            };
+          }
+
+          if (meta.name !== "file") {
+            throw new RuntimeError(400, "INVALID_MULTIPART", `Unexpected multipart field: ${meta.name}`);
+          }
+          if (parsedRequest === null) {
+            throw new RuntimeError(400, "INVALID_MULTIPART", "metadata part must precede uploaded file parts");
+          }
+          const declaredPath = meta.filename;
+          if (!declaredPath || !expectedByPath.has(declaredPath)) {
+            throw new RuntimeError(400, "INVALID_CODE_FILE", `Undeclared upload file path: ${declaredPath ?? ""}`);
+          }
+          if (seenPaths.has(declaredPath)) {
+            throw new RuntimeError(400, "INVALID_CODE_FILE", `Duplicate uploaded file part: ${declaredPath}`);
+          }
+          seenPaths.add(declaredPath);
+          const expectedSize = expectedByPath.get(declaredPath)!;
+          const destination = path.resolve(incomingDir, declaredPath);
+          const resolvedRoot = path.resolve(incomingDir);
+          if (!destination.startsWith(resolvedRoot + path.sep)) {
+            throw new RuntimeError(400, "INVALID_CODE_FILE", `Unsafe upload path: ${declaredPath}`);
+          }
+          await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
+          const writer = createWriteStream(destination, { flags: "wx", mode: 0o600 });
+          let writeError: Error | null = null;
+          writer.on("error", (error) => { writeError = error; });
+          const hash = createHash("sha256");
+          let fileBytes = 0;
+
+          return {
+            async write(chunk) {
+              if (writeError) throw writeError;
+              fileBytes += chunk.length;
+              totalUploadedBytes += chunk.length;
+              if (fileBytes > expectedSize || fileBytes > codeExecutionUploadMaxBytes || totalUploadedBytes > codeExecutionUploadMaxBytes) {
+                writer.destroy();
+                throw new RuntimeError(413, "CODE_UPLOAD_TOO_LARGE", `Uploaded file '${declaredPath}' exceeds declared size limit`);
+              }
+              hash.update(chunk);
+              if (!writer.write(chunk)) {
+                await new Promise<void>((resolve, reject) => {
+                  const onDrain = () => { writer.off("error", onError); resolve(); };
+                  const onError = (error: Error) => { writer.off("drain", onDrain); reject(error); };
+                  writer.once("drain", onDrain);
+                  writer.once("error", onError);
+                });
+              }
+            },
+            async end() {
+              if (writeError) throw writeError;
+              await new Promise<void>((resolve, reject) => {
+                const onFinish = () => { writer.off("error", onError); resolve(); };
+                const onError = (error: Error) => { writer.off("finish", onFinish); reject(error); };
+                writer.once("finish", onFinish);
+                writer.once("error", onError);
+                writer.end();
+              });
+              if (fileBytes !== expectedSize) {
+                throw new RuntimeError(
+                  400,
+                  "INVALID_CODE_FILE",
+                  `Uploaded file '${declaredPath}' size mismatch: expected ${expectedSize}, got ${fileBytes}`,
+                );
+              }
+              receivedFiles.push({ path: declaredPath, size: fileBytes, sha256: hash.digest("hex") });
+            },
+          };
+        });
+
+        if (parsedRequest === null) {
+          throw new RuntimeError(400, "INVALID_MULTIPART", "Missing metadata part");
+        }
+        if (receivedFiles.length !== expectedByPath.size) {
+          throw new RuntimeError(400, "INVALID_CODE_FILE", "Missing one or more declared uploaded files");
+        }
+
+        const accepted = await runtime.code.start(
+          ctx.host,
+          ctx.scope,
+          headers["idempotency-key"],
+          ctx.correlationId,
+          parsedRequest,
+          { incomingDir, files: receivedFiles },
         );
+        if (!accepted.replayed) transferred = true;
+        res.status(202).json(accepted);
+      } finally {
+        if (!transferred) {
+          await rm(incomingDir, { recursive: true, force: true }).catch(() => undefined);
+        }
+      }
     }),
   );
   // Skill packages hold up to 20 MiB raw bytes encoded as Base64 (~26.7 MiB) plus JSON metadata.

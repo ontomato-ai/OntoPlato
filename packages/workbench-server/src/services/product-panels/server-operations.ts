@@ -130,6 +130,7 @@ export interface PanelOperationInputForm {
   readsForTarget?(target: PanelRecordTarget): readonly RegisteredDataReadItem[];
   schema(results: readonly JavaPanelReadResult[], reader: PanelOperationFactsContext): PanelOwnerOperationDescriptor["inputSchema"];
   uploads?(results: readonly JavaPanelReadResult[]): PanelOwnerOperationDescriptor["uploads"];
+  uploadMaxTotalBytes?(results: readonly JavaPanelReadResult[]): PanelOwnerOperationDescriptor["uploadMaxTotalBytes"];
 }
 interface OperationInputDescription {
   declared?: BoundOperation;
@@ -379,6 +380,7 @@ export async function describeServerOperation(handler: PanelServerOperation, loc
   inputSchema?: PanelOwnerOperationDescriptor["inputSchema"],
   uploads?: PanelOwnerOperationDescriptor["uploads"],
   context?: PanelOperationFactsContext,
+  uploadMaxTotalBytes?: PanelOwnerOperationDescriptor["uploadMaxTotalBytes"],
 ) {
   if (handler.inputForm && handler.inputForm.reads.length > 0 && inputSchema === undefined)
     throw new HttpError(422, `Operation '${handler.handlerRef}' needs owner input-schema facts`, "PANEL_OPERATION_READ_UNAVAILABLE");
@@ -386,6 +388,7 @@ export async function describeServerOperation(handler: PanelServerOperation, loc
     label: panelServerOperationLabel(handler, locale), slot, target,
     inputSchema: inputSchema ?? handler.describeLocalInputSchema?.(locale, context),
     ...(uploads !== undefined && { uploads }),
+    ...(uploadMaxTotalBytes !== undefined && { uploadMaxTotalBytes }),
     resultSchema: handler.declared?.resultSchema ?? runtimeJsonSchema(handler.resultSchema),
     ...(handler.effect === "read" && handler.describeResultSections && {
       resultSections: await handler.describeResultSections(locale),

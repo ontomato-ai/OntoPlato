@@ -1,13 +1,18 @@
 import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { hasActivePresentationForRun, isLivePresentationEligibleRun } from "../../services/agent-host/presentation";
 import { randomUUID } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { mkdir, unlink } from "node:fs/promises";
+import path from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import {
   cancelPanelOperationIntentRequestSchema, createPanelHumanOperationIntentRequestSchema, dispatchPanelHumanOperationIntentRequestSchema,
   inspectPanelOperationImpactRequestSchema, localPanelConfirmationRequestSchema, panelHumanOperationDispatchResponseSchema, panelHumanOperationIntentParamsSchema,
   panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelQuestionDispatchResponseSchema, panelUseRefSchema,
   panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, updatePanelOperationSettingsRequestSchema,
 } from "@ontomato/contracts/panel-agent";
-import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, PANEL_UPLOADS_PATH, panelUploadResponseSchema } from "@ontomato/contracts/panel-upload";
+import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, PANEL_UPLOADS_PATH, panelUploadAccepted, panelUploadExtensions, panelUploadResponseSchema, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
 import { panelDownloadFileSchema } from "@ontomato/contracts/panel-download";
 import { agentSessionRefSchema } from "@ontomato/contracts/agent-channel";
 import { PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN } from "@ontomato/contracts/execution-context";
@@ -20,9 +25,10 @@ import {
   projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, registerPendingLocalConfirmation, stagePanelUpload,
 } from "../../services/product-panels/operations";
 import { panelOperationStore } from "../../services/product-panels/operation-store";
-import { Router, type RequestHandler } from "express";
+import { Router, type Request as ExpressRequest } from "express";
 import multer from "multer";
-import { boundedMultipartSelection } from "../utils/bounded-multipart";
+import { declaredPanelUpload } from "../../services/product-panels/direct-operations";
+import { panelUploadsTempDir } from "../../services/product-panels/upload-store";
 import { z } from "zod";
 import {
   APPLICATION_OPEN_PATH, applicationEntryResolutionQuerySchema,
@@ -314,17 +320,16 @@ panelOperationsRouter.post("/panel-operations/read", wrap(async (req, res) => {
   }).send(body);
 }));
 
-const pickedFile = boundedMultipartSelection("file", PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, 3);
-const readPickedFile: RequestHandler = (req, res, next) => pickedFile(req, res, error => {
-  if (error instanceof multer.MulterError)
-    next(error.code === "LIMIT_FILE_SIZE"
-      ? new HttpError(413, tForLocale(context(req).credentials.locale, "panels.upload.tooLarge", { megabytes: PANEL_UPLOAD_MAX_BYTES / 1024 / 1024 }),
-        "UPLOAD_TOO_LARGE", { maxBytes: PANEL_UPLOAD_MAX_BYTES })
-      : new HttpError(400, error.message, "INVALID_REQUEST"));
-  else next(error);
-});
-panelOperationsRouter.post(PANEL_UPLOADS_PATH, readPickedFile, wrap(async (req, res) => {
-  const { owner, credentials } = context(req);
+interface ResolvedUploadMultipart {
+  readonly request: ReturnType<typeof panelUploadRequestSchema.parse>;
+  readonly declared: PanelUploadDeclaration;
+  fileCount: number;
+  totalBytes: number;
+}
+
+const uploadMultipartState = new WeakMap<ExpressRequest, Promise<ResolvedUploadMultipart>>();
+
+function parsePanelUploadMetadata(req: ExpressRequest) {
   let operation: unknown;
   try { operation = JSON.parse(String(req.body?.operation)); }
   catch { throw new HttpError(400, "The operation field must be JSON", "INVALID_REQUEST"); }
@@ -336,16 +341,137 @@ panelOperationsRouter.post(PANEL_UPLOADS_PATH, readPickedFile, wrap(async (req, 
   const input = req.body?.input !== undefined && String(req.body.input).length > 0
     ? String(req.body.input)
     : undefined;
-  const request = panelUploadRequestSchema.parse({
+  return panelUploadRequestSchema.parse({
     operation,
     ...(input !== undefined && { input }),
     ...(target !== undefined && { target }),
   });
-  const picked = (req.files as Express.Multer.File[]).map(file => ({ name: file.originalname, bytes: file.buffer }));
-  res.json(panelUploadResponseSchema.parse(await stagePanelUpload(owner, credentials, request.operation, picked, {
-    input: request.input,
-    target: request.target,
-  })));
+}
+
+function resolveUploadMultipartState(req: ExpressRequest): Promise<ResolvedUploadMultipart> {
+  let pending = uploadMultipartState.get(req);
+  if (!pending) {
+    pending = (async () => {
+      const { owner, credentials } = context(req);
+      if (credentials.executionKind === "preview") {
+        throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
+      }
+      const parsed = parsePanelUploadMetadata(req);
+      const declared = await declaredPanelUpload(owner, credentials, parsed.operation, parsed.input, parsed.target);
+      return { request: parsed, declared, fileCount: 0, totalBytes: 0 };
+    })();
+    uploadMultipartState.set(req, pending);
+  }
+  return pending;
+}
+
+const stagedDiskStorage: multer.StorageEngine = {
+  _handleFile(req, file, callback) {
+    file.stream.pause();
+    void (async () => {
+      const { credentials } = context(req);
+      const state = await resolveUploadMultipartState(req);
+      const { declared } = state;
+      state.fileCount += 1;
+      const maxFiles = declared.maxFiles ?? 1;
+      if (state.fileCount > maxFiles) {
+        file.stream.resume();
+        throw new HttpError(400, "Too many files for this operation", "UPLOAD_FILE_COUNT", { maxFiles });
+      }
+      if (!panelUploadAccepted(declared, file.originalname)) {
+        file.stream.resume();
+        const extensions = panelUploadExtensions(declared);
+        throw new HttpError(
+          400,
+          tForLocale(credentials.locale, "panels.upload.typeUnsupported", { extensions: extensions.join(", ") }),
+          "UPLOAD_TYPE_UNSUPPORTED",
+          { extensions },
+        );
+      }
+      const tmpDir = panelUploadsTempDir();
+      await mkdir(tmpDir, { recursive: true, mode: 0o700 });
+      const tempPath = path.join(tmpDir, `${randomUUID()}.part`);
+      let fileBytes = 0;
+      const counter = new Transform({
+        transform(chunk: Buffer, _encoding, next) {
+          fileBytes += chunk.length;
+          state.totalBytes += chunk.length;
+          if (state.totalBytes > declared.maxBytes) {
+            next(new HttpError(
+              413,
+              tForLocale(credentials.locale, "panels.upload.tooLarge", { megabytes: declared.maxBytes / 1024 / 1024 }),
+              "UPLOAD_TOO_LARGE",
+              { maxBytes: declared.maxBytes },
+            ));
+            return;
+          }
+          next(null, chunk);
+        },
+      });
+      const writer = createWriteStream(tempPath, { flags: "wx", mode: 0o600 });
+      try {
+        await pipeline(file.stream, counter, writer);
+      } catch (error) {
+        file.stream.resume();
+        await unlink(tempPath).catch(() => undefined);
+        throw error;
+      }
+      callback(null, { path: tempPath, size: fileBytes });
+    })().catch((error: unknown) => {
+      file.stream.resume();
+      callback(error as Error);
+    });
+  },
+  _removeFile(_req, file, callback) {
+    if (file.path) {
+      void unlink(file.path).catch(() => undefined).finally(() => callback(null));
+    } else {
+      callback(null);
+    }
+  },
+};
+
+const pickedFile = multer({
+  storage: stagedDiskStorage,
+  defParamCharset: "utf8",
+  limits: { fileSize: PANEL_UPLOAD_MAX_BYTES, files: PANEL_UPLOAD_MAX_FILES, fields: 3 },
+}).array("file", PANEL_UPLOAD_MAX_FILES);
+
+panelOperationsRouter.post(PANEL_UPLOADS_PATH, wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  if (credentials.executionKind === "preview") {
+    throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
+  }
+  await new Promise<void>((resolve, reject) => {
+    pickedFile(req, res, error => {
+      if (!error) return resolve();
+      if (error instanceof multer.MulterError) {
+        reject(error.code === "LIMIT_FILE_SIZE"
+          ? new HttpError(413, tForLocale(credentials.locale, "panels.upload.tooLarge", { megabytes: PANEL_UPLOAD_MAX_BYTES / 1024 / 1024 }),
+            "UPLOAD_TOO_LARGE", { maxBytes: PANEL_UPLOAD_MAX_BYTES })
+          : new HttpError(400, error.message, "INVALID_REQUEST"));
+        return;
+      }
+      reject(error);
+    });
+  });
+  const uploadedFiles = (req.files as Express.Multer.File[] | undefined) ?? [];
+  try {
+    const resolved = await resolveUploadMultipartState(req);
+    const picked = uploadedFiles.map(file => ({
+      name: file.originalname,
+      tempPath: file.path,
+      size: file.size,
+    }));
+    res.json(panelUploadResponseSchema.parse(await stagePanelUpload(owner, credentials, resolved.request.operation, picked, {
+      input: resolved.request.input,
+      target: resolved.request.target,
+      declared: resolved.declared,
+    })));
+  } catch (error) {
+    await Promise.all(uploadedFiles.map(file => file.path ? unlink(file.path).catch(() => undefined) : Promise.resolve()));
+    throw error;
+  }
 }));
 panelOperationsRouter.post("/panel-operations/inspect-impact", wrap(async (req, res) => {
   const { owner, credentials } = context(req);

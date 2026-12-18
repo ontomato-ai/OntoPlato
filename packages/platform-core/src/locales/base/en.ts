@@ -303,6 +303,7 @@ export default {
     "uploadCancel": "Cancel",
     "uploadInvalidType": "Only {accept} files are supported",
     "uploadTooLarge": "The file must be at most {size}",
+    "uploadTotalTooLarge": "Total uploaded files must be at most {size}",
     "uploadTooMany": "Select at most {count} files",
     "uploadFile": "{name} ({size})",
     "uploadUploading": "Uploading…",

@@ -34,11 +34,23 @@ export const codeLimitsSchema = z
       .default(16 * 1024 * 1024),
   })
   .strict();
+/** Implementation upper bound supported for a single streamed upload file (4096 MiB). */
+export const codeExecutionUploadMaxBytes = 4096 * 1024 * 1024;
+
 export const codeFileSchema = z
   .object({
     path: runtimeRelativePathSchema,
     content: z.string(),
-    encoding: z.enum(["utf8", "base64"]).optional(),
+  })
+  .strict();
+
+export const codeUploadedFileSchema = z
+  .object({
+    path: runtimeRelativePathSchema.refine(
+      (value) => value.startsWith("_uploads/"),
+      "Uploaded files must be under _uploads/",
+    ),
+    size: z.number().int().positive().max(codeExecutionUploadMaxBytes),
   })
   .strict();
 export const codeExecutionCallbacksSchema = z
@@ -62,6 +74,7 @@ export const codeExecutionRequestSchema = z
     language: z.literal("python"),
     locale: z.string().default("en"),
     files: z.array(codeFileSchema).min(1),
+    uploadedFiles: z.array(codeUploadedFileSchema).optional(),
     entry: runtimeRelativePathSchema,
     arguments: z.array(z.string()),
     outputPaths: z.array(runtimeRelativePathSchema),
@@ -79,12 +92,25 @@ export const codeExecutionRequestSchema = z
         code: z.ZodIssueCode.custom,
         message: "Unique files including the entry are required",
       });
-    const entryFile = value.files.find((f) => f.path === value.entry);
-    if (entryFile?.encoding === "base64")
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "The entry file must use utf8 text encoding",
-      });
+    if (value.uploadedFiles) {
+      let totalUploadedBytes = 0;
+      for (const uploaded of value.uploadedFiles) {
+        if (paths.has(uploaded.path)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `Duplicate file path: ${uploaded.path}`,
+          });
+        }
+        paths.add(uploaded.path);
+        totalUploadedBytes += uploaded.size;
+      }
+      if (totalUploadedBytes > codeExecutionUploadMaxBytes) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Total uploaded file size exceeds supported implementation ceiling",
+        });
+      }
+    }
     if (
       value.environment.secrets.ONTOMATO_CALLER_TK?.trim() &&
       value.environment.secrets.ONTOMATO_CALLER_APIKEY?.trim()
