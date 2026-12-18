@@ -716,6 +716,9 @@ public class RoleGovernancePanelSvc {
         long workflowStepCount = rolesById.isEmpty() ? 0L : workflowStepGrants(domainId, rolesById.keySet(), copy).size();
         long totalCount = entryCount + systemInterfaceCount + objectCount + businessDataCount + workflowStepCount;
 
+        List<AuthorizationWildcards.GrantSummary> wildcardObjectGrants = AuthorizationWildcards.summarize(
+                attribution.policies().stream().flatMap(policy -> policy.objectGrants().stream()).toList());
+        boolean allManagement = hasManagementWildcard(attribution);
         JSONObject outputs = JSONObject.of(
                 "entryCount", entryCount,
                 "systemInterfaceCount", systemInterfaceCount,
@@ -723,11 +726,14 @@ public class RoleGovernancePanelSvc {
                 "businessDataCount", businessDataCount,
                 "workflowStepCount", workflowStepCount,
                 "totalCount", totalCount,
-                "allManagementOperations", hasManagementWildcard(attribution),
-                "wildcardObjectGrants", AuthorizationWildcards.summarize(attribution.policies().stream()
-                        .flatMap(policy -> policy.objectGrants().stream()).toList()));
+                "allManagementOperations", allManagement,
+                "wildcardObjectGrantCount", (long) wildcardObjectGrants.size());
+        JSONObject fields = JSONObject.of(
+                "totalCount", totalCount,
+                "allManagementOperations", allManagement,
+                "wildcardObjectGrants", GovernancePanelFormHelper.jsonField(wildcardObjectGrants));
         JSONObject record = GovernancePanelFormHelper.record(
-                primaryKey, className, label, null, JSONObject.of("totalCount", totalCount), null, null, null);
+                primaryKey, className, label, null, fields, null, null, null);
         record.put("outputs", outputs);
         return record;
     }
@@ -874,9 +880,11 @@ public class RoleGovernancePanelSvc {
             }
         }
         fields.put("sources", sources);
-        fields.put("wildcardSources", row.sources().stream().filter(source -> source.wildcardKey() != null)
-                .map(source -> JSONObject.of("policyId", source.policyId(), "roleId", source.roleId(),
-                        "targetKey", source.wildcardKey(), "label", copy.get("policy.wildcard.source"))).toList());
+        fields.put("wildcardSources", GovernancePanelFormHelper.jsonField(
+                row.sources().stream().filter(source -> source.wildcardKey() != null)
+                        .map(source -> JSONObject.of("policyId", source.policyId(), "roleId", source.roleId(),
+                                "targetKey", source.wildcardKey(), "label", copy.get("policy.wildcard.source")))
+                        .toList()));
         return GovernancePanelFormHelper.record(row.key(), null, row.object(), null, fields, labels, null, null);
     }
 

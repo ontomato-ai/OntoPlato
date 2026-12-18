@@ -507,7 +507,7 @@ public class UserGovernancePanelSvc {
         fields.put("entryPermissionCount", entries.size());
         fields.put("managementOperationCount", grants.managementOperations().size());
         fields.put("allManagementOperations", grants.allManagementOperations());
-        fields.put("wildcardObjectGrants", AuthorizationWildcards.summarize(grants.objectGrants()));
+        fields.put("wildcardObjectGrants", jsonField(AuthorizationWildcards.summarize(grants.objectGrants())));
         fields.put("orgShareCount", view.organizationShares().size());
         fields.put("subjectDataFullAccess", view.subjectDataPermission().isFullData());
         fields.put("managedOrgDataFullAccess", view.managedOrganizationDataPermission().isFullData());

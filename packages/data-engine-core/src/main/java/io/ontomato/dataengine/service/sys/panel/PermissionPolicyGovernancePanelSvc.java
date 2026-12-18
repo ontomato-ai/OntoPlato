@@ -821,14 +821,20 @@ public class PermissionPolicyGovernancePanelSvc {
                 : counts.managementOperations().getOrDefault(post.getId(), 0L);
         long objCount = counts.objectGrants().getOrDefault(post.getId(), 0L);
         long dataRuleCount = fullData ? 0L : counts.dataRules().getOrDefault(post.getId(), 0L);
+        List<AuthorizationWildcards.GrantSummary> wildcards = counts.wildcards().getOrDefault(post.getId(), List.of());
         JSONObject summary = JSONObject.of(
                 "managementOperationCount", mgmtCount,
                 "objectGrantCount", objCount,
                 "dataRuleCount", dataRuleCount,
                 "fullData", fullData,
                 "allManagementOperations", allManagement,
-                "wildcardObjectGrants", counts.wildcards().getOrDefault(post.getId(), List.of()));
-        fields.putAll(summary);
+                "wildcardObjectGrants", wildcards);
+        fields.put("managementOperationCount", mgmtCount);
+        fields.put("objectGrantCount", objCount);
+        fields.put("dataRuleCount", dataRuleCount);
+        fields.put("fullData", fullData);
+        fields.put("allManagementOperations", allManagement);
+        fields.put("wildcardObjectGrants", jsonField(wildcards));
         fields.put("permissionSummary", jsonField(summary));
 
         Map<String, String> tones = new LinkedHashMap<>();
