@@ -107,17 +107,29 @@ async def _resolve_configured_model_max_input_tokens(db, conversation=None) -> O
 
     try:
         from services.llm_service import get_llm_service
+        from services.platform_model_runtime import (
+            build_domain_chat_config,
+            is_platform_model_mode,
+            resolve_verified_domain_id,
+        )
 
-        service = get_llm_service(db)
         llm_config = None
-        bound_id = getattr(conversation, "model_config_id", None)
-        if bound_id not in (None, ""):
-            try:
-                llm_config = await service.get_config_by_id(int(bound_id))
-            except Exception:
-                llm_config = None
-        if not llm_config:
-            llm_config = await service.get_config("default")
+        if is_platform_model_mode():
+            domain_id = await resolve_verified_domain_id(
+                db,
+                project_id=getattr(conversation, "project_id", None),
+            )
+            llm_config = await build_domain_chat_config(domain_id, scene="default")
+        else:
+            service = get_llm_service(db)
+            bound_id = getattr(conversation, "model_config_id", None)
+            if bound_id not in (None, ""):
+                try:
+                    llm_config = await service.get_config_by_id(int(bound_id))
+                except Exception:
+                    llm_config = None
+            if not llm_config:
+                llm_config = await service.get_config("default")
         config = (llm_config or {}).get("config") or {}
         raw = config.get("max_input_tokens")
         if raw is None:

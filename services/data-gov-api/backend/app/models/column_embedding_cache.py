@@ -77,6 +77,19 @@ def resolve_embedding_signature() -> str:
     就地改写（配置默认值 → 实际维度），导致同一模型前后两次算出不同签名、
     缓存永远不命中（实测 1536 → 1024）。维度只作为缓存行属性记录，不参与键。
     """
+    from services.platform_model_runtime import (
+        get_current_platform_domain_id,
+        get_current_platform_embedding_model,
+        is_platform_model_mode,
+    )
+
+    if is_platform_model_mode():
+        domain_id = get_current_platform_domain_id()
+        embedding_model = get_current_platform_embedding_model()
+        if not domain_id or not embedding_model:
+            return ""
+        return model_signature(f"platform:{domain_id}", embedding_model)
+
     provider = ""
     model = ""
     try:  # 已配置的 embedding 场景 provider/model 才是稳定事实源
@@ -109,7 +122,7 @@ async def load_cached_vectors(
     signature: str,
 ) -> dict[str, list[float]]:
     """按文本哈希批量读取缓存向量；缺失的键不出现在返回结果里。"""
-    if not text_hashes:
+    if not text_hashes or not str(signature or "").strip():
         return {}
     rows = (
         await db.execute(
@@ -136,6 +149,8 @@ async def store_vectors(
     vectors_by_hash: dict[str, list[float]],
 ) -> int:
     """幂等写入缓存向量；同键只刷新向量与维度，不重复插入。"""
+    if not str(signature or "").strip():
+        return 0
     payload = [
         {
             "text_hash": text_hash,
