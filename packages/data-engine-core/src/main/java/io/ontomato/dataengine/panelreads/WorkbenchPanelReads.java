@@ -165,8 +165,16 @@ final class WorkbenchPanelReads {
         return new AdmitEntryResult(viewer, Status.READY, null, null);
     }
 
-    private WorkbenchReadRegistration registeredHandler(Call call) {
-        return call == null ? null : handlers.get(new ReadKey(call.type(), call.name()));
+    private WorkbenchReadRegistration registeredHandler(Call call, SubjectContext subject) {
+        if (call == null) return null;
+        WorkbenchReadRegistration exact = handlers.get(new ReadKey(call.type(), call.name()));
+        if (exact != null) return exact;
+        for (WorkbenchReadRegistration registration : handlers.values()) {
+            if (!(registration instanceof DynamicWorkbenchRead dynamic)) continue;
+            WorkbenchReadRegistration resolved = dynamic.resolve(subject, call.type(), call.name());
+            if (resolved != null) return resolved;
+        }
+        return null;
     }
 
     ReadResult read(Read batch, SubjectContext subject, Viewer viewer, User user, ApplicationShareContext share,
@@ -207,7 +215,7 @@ final class WorkbenchPanelReads {
             FutureTask<CallerScope> callerScope, User user, ApplicationShareContext share) {
         if (item == null || item.timeoutMs() != null && (item.timeoutMs() <= 0 || item.timeoutMs() > DEFAULT_TIMEOUT_MS))
             return () -> failed(Status.ERROR, "PANEL_READ_INVALID", "Invalid read item or timeout");
-        var handler = registeredHandler(item.call());
+        var handler = registeredHandler(item.call(), subject);
         boolean scoped = callerScope != null;
         if (handler instanceof WorkbenchPanelRead.Query query
                 && query.execution() == WorkbenchPanelRead.QueryExecution.REQUEST_THREAD)
@@ -409,6 +417,7 @@ final class WorkbenchPanelReads {
             case WorkbenchPanelRead.Query query -> !query.acceptsCallerScope();
             case PreparedMetadataRead prepared -> !prepared.acceptsCallerScope();
             case WorkbenchPanelRead read -> read.requiresLiveData() && !(read.handler() instanceof WorkbenchPanelRead.CallerScopedHandler);
+            case DynamicWorkbenchRead ignored -> true;
         };
     }
 

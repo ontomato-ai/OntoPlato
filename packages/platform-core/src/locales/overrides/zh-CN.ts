@@ -467,6 +467,7 @@ export default {
       "objectType": "对象类型",
       "attribute": "属性",
       "relationship": "关系",
+      "interface": "接口",
       "metricView": "指标视图",
       "dashboard": "仪表盘",
       "dashboardCard": "看板卡片",

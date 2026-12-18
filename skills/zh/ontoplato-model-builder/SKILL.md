@@ -1,6 +1,6 @@
 ---
 name: ontoplato-model-builder
-description: "OntoPlato 本体建模与数据接入：连接数据源，建立和维护 ontomap 及数据映射，把业务数据写进业务库（PostgreSQL、MySQL）并按提案流程提交结构变更，管理测试数据包与向量资源规范。业务知识维护见 ontoplato-knowledge-governance / ontoplato-knowledge-submit，问数与查询核对见 ontoplato-analyst / ontoplato-query。"
+description: "OntoPlato 本体建模与数据接入：连接数据源，建立和维护 ontomap、Interface 契约与实现映射及数据映射，把业务数据写进业务库（PostgreSQL、MySQL）并按提案流程提交结构变更，管理测试数据包与向量资源规范。业务知识维护见 ontoplato-knowledge-governance / ontoplato-knowledge-submit，问数与查询核对见 ontoplato-analyst / ontoplato-query。"
 compatibility: Node.js 24+
 ---
 
@@ -17,6 +17,7 @@ compatibility: Node.js 24+
 | 了解现状 | 用 `list-datasources` 看适配器，`get-ontomap` 看定义。涉及业务取值或关系时用 `ontoplato-query` 查证。连接成功只证明服务可达。 |
 | 修改已有类、属性或关系 | 用下方 `update-model` 只改一个目标，核对服务返回的对象。 |
 | 新建或整体调整模型 | 先读[完整格式与样例](references/ontomap.md)。在当前定义上修改，保留未涉及的内容。用 `set-ontomap @ontomap.json` 整份替换，回读并核对关键关系。此操作不建表、不迁移记录或权限。 |
+| 新建或调整 Interface | 先读 [Interface 定义与映射](references/ontomap.md#interface-定义与映射)。Interface 与类保存在同一份 ontomap JSON 中，但页面分开维护；当前脚本的单对象编辑不替代 Interface 专属表单，批量修改用 `get-ontomap` 读取、修改后 `set-ontomap` 提交并回读。 |
 | 首次接入或更换数据源 | 见[连接与适配器](references/data-sources.md)。对齐表、关系和资源依赖后再切换。没有连接凭据时由用户在系统设置的数据适配器页配置，勿在对话索要密码。 |
 | 导入业务记录、部署文献建模交接包或新增表结构 | 见[业务数据与结构提案](references/import.md)。`propose-schema` 只产出提案，不能声称已建表。 |
 | 写向量资源或准备测试数据 | 见[向量资源与测试数据](references/vector-and-test-data.md)。`import-test-data` 会清空包内涉及的类及向量资源，仅在指定测试环境使用。 |
@@ -40,11 +41,14 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 | 概念 | 含义 |
 | --- | --- |
 | 类与对象 | 类描述业务对象的类型，例如教职工、学院；对象是其中一个实例，由主键值标识。 |
+| Interface | 一组具体类共享的业务契约。Interface 描述属性、同源关系和可选的动作契约，不是物理表、不能直接实例化，也不是 Definition；具体类通过 `interfaceImplementations` 声明实现并映射属性、关系和动作。 |
 | 属性 | 对象具有的业务信息，包含名称、类型和业务含义。显示名和描述解释字段，不能替代技术名称。 |
 | 关系 | 对象之间有方向的业务联系，例如教职工**属于**学院。关系的含义与数据库怎样存储、查询它是不同层次。 |
 | ontomap | 类、属性、关系、描述及数据映射的机器可读定义。它描述数据，不是对象记录本身。 |
 | 资源与向量属性 | `vector` 属性把文字或文件资源关联到对象，用于语义检索和展示；对象列中保存资源引用数组。 |
 | 基于本体的能力 | 查询和分析使用这套定义；MetricView 提供可复用查询，Action 提供明确的业务操作，应用调用这些能力。它们和业务知识与 ontomap JSON 分别管理。 |
+
+Interface 不定义读方法或写方法，也不支持 Interface 继承 Interface。同一 Interface 的全部实现类必须属于同一个数据源；Interface 关系及其映射的类关系不能跨数据源。MetricView 直接通过 Function/DSL 查询 Interface；Action 通过 Interface 的 `actionDefs` 与实现类的 `actions` 映射建立联系，不通过 Interface 方法绑定。
 
 类和属性必须映射到当前数据源的真实结构。关系型数据源通过字段 JOIN 或中间表实现关系，图数据源使用已存储的边。存储方式变化本身不意味着业务关系消失。依据事实核对映射、方向和基数，不能只凭列名相似认定关联成立；某些关系需要中间表或其他已准备好的映射。
 

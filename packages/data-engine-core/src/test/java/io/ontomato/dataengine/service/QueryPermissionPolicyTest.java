@@ -253,7 +253,7 @@ class QueryPermissionPolicyTest {
     var adapter = mock(io.ontomato.dataengine.dataAdapter.DataAdapter.class);
     when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
     when(adapter.executeDsl(anyString(), any(), any(), any())).thenReturn("[{\"answer\":[{\"e_id\":\"emp-1\"}]}]");
-    when(adapters.create(any(), eq(rule))).thenReturn(adapter);
+    when(adapters.create(any(), any())).thenReturn(adapter);
     var engine = new io.ontomato.dataengine.service.impl.DslServiceImpl();
     org.springframework.test.util.ReflectionTestUtils.setField(engine, "adminService", admin);
     org.springframework.test.util.ReflectionTestUtils.setField(engine, "businessConfigService", config);

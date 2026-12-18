@@ -12,7 +12,8 @@ import { annotatedCodeFileSchema, annotatedCodeOutputColumnSchema } from "./anno
 /** The kinds a code segment can have, as the data engine's explanation validator accepts them. */
 export const actionSegmentKindSchema = z.enum([
   "QUERY", "CREATE_OBJECT", "UPDATE_OBJECT", "DELETE_OBJECT", "CREATE_EDGE", "DELETE_EDGE", "APPEND_VECTOR",
-  "UPDATE_VECTOR", "DELETE_VECTOR", "COMPUTE", "EXTERNAL_CALL", "BRANCH", "LOOP", "TRY_CATCH", "ERROR_HANDLING", "CUSTOM",
+  "UPDATE_VECTOR", "DELETE_VECTOR", "CALL_INTERFACE", "COMPUTE", "EXTERNAL_CALL", "BRANCH", "LOOP", "TRY_CATCH",
+  "ERROR_HANDLING", "CUSTOM",
 ]);
 export type ActionSegmentKind = z.infer<typeof actionSegmentKindSchema>;
 
@@ -57,6 +58,8 @@ export const actionCodeSegmentSchema: z.ZodType<ActionCodeSegment> = z.lazy(() =
   objectIdFrom: text.optional(),
   fileIdFrom: text.optional(),
   textFrom: text.optional(),
+  interfaceKey: text.optional(),
+  actionKey: text.optional(),
   conditions: runtimeJsonValueSchema.optional(),
   filters: runtimeJsonObjectSchema.optional(),
   output: runtimeJsonObjectSchema.optional(),
@@ -91,7 +94,7 @@ export type ActionExplanation = z.infer<typeof actionExplanationSchema>;
 export const actionDerivedEffectSchema = z.object({
   kind: actionSegmentKindSchema.extract([
     "CREATE_OBJECT", "UPDATE_OBJECT", "DELETE_OBJECT", "CREATE_EDGE", "DELETE_EDGE", "APPEND_VECTOR", "UPDATE_VECTOR",
-    "DELETE_VECTOR", "EXTERNAL_CALL",
+    "DELETE_VECTOR", "CALL_INTERFACE", "EXTERNAL_CALL",
   ]),
   kindLabel,
   title: text.optional(),
@@ -107,6 +110,8 @@ export const actionDerivedEffectSchema = z.object({
   attrName: text.nullish(),
   fileIdFrom: text.optional(),
   textFrom: text.optional(),
+  interfaceKey: text.optional(),
+  actionKey: text.optional(),
   narrative: text.optional(),
 }).catchall(runtimeJsonValueSchema);
 

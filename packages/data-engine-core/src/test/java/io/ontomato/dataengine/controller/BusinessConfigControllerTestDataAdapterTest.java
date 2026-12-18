@@ -53,6 +53,7 @@ import io.ontomato.dataengine.util.SpringBeanUtil;
 class BusinessConfigControllerTestDataAdapterTest {
 
 	private final BusinessConfigService businessConfigService = mock(BusinessConfigService.class);
+	private final AdminService adminService = mock(AdminService.class);
 	private final BusinessConfig businessConfig = new BusinessConfig();
 	private final BusinessConfigController controller = new BusinessConfigController();
 	private final io.ontomato.dataengine.service.SandboxPermissionService permissions =
@@ -85,10 +86,13 @@ class BusinessConfigControllerTestDataAdapterTest {
 		businessConfig.setDataAdapter("postgresql");
 		businessConfig.getDataAdapterConnections().clear();
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);
+		when(adminService.getJSONRule("d1")).thenReturn(JSONObject.of(
+				"classDef", List.of(), "relationship_rule", Map.of()));
 		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(duckdb, postgresql, m3, requiredSecret), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", permissions);
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);
+		ReflectionTestUtils.setField(controller, "adminService", adminService);
 		ReflectionTestUtils.setField(controller, "connectionSecretCodec", new ConnectionSecretCodec(registry, mock(SecretCipher.class)));
 	}
 

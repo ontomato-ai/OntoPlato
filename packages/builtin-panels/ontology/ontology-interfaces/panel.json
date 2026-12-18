@@ -1,0 +1,1242 @@
+{
+  "manifest": {
+    "state": {
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Interface"
+        },
+        "deepLink": true
+      },
+      "search": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "creating": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "creatingAttribute": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "editingAttribute": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Interface"
+        }
+      },
+      "expandedAttributes": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        }
+      },
+      "creatingRelationship": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "editingRelationship": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Interface"
+        }
+      },
+      "expandedRelationships": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        }
+      },
+      "creatingAction": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "editingAction": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Interface"
+        }
+      },
+      "expandedActions": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        }
+      },
+      "creatingImplementation": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "editingImplementation": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Interface"
+        }
+      },
+      "expandedImplementations": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "members": {
+      "catalog": {
+        "component": "ObjectList",
+        "type": "platform:Interface",
+        "data": {
+          "rows": "list"
+        },
+        "state": {
+          "search": "search"
+        },
+        "config": {
+          "layout": "table",
+          "showChevron": true,
+          "showFooter": false,
+          "searchable": false,
+          "searchFields": [
+            "label",
+            "showName",
+            "name",
+            "desc"
+          ],
+          "emptyText": "if.empty",
+          "noMatchText": "if.empty",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "if.colInterface",
+              "minWidth": 200
+            },
+            {
+              "key": "desc",
+              "labelKey": "if.colDescription",
+              "emptyKey": "if.dash",
+              "minWidth": 200,
+              "minContainerWidth": 901
+            },
+            {
+              "key": "attributeCount",
+              "labelKey": "if.colAttributes",
+              "width": 92,
+              "align": "right"
+            },
+            {
+              "key": "relationshipCount",
+              "labelKey": "if.colRelationships",
+              "width": 92,
+              "align": "right",
+              "minContainerWidth": 901
+            },
+            {
+              "key": "actionCount",
+              "labelKey": "if.colActions",
+              "width": 92,
+              "align": "right",
+              "minContainerWidth": 901
+            },
+            {
+              "key": "implementationCount",
+              "labelKey": "if.colImplementations",
+              "width": 92,
+              "align": "right"
+            }
+          ]
+        },
+        "name": "接口目录",
+        "description": "全部接口、属性数、关系数和实现类数。",
+        "id": "builtin-product-if-catalog"
+      },
+      "detail": {
+        "component": "ObjectHeader",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "subtitle": ""
+        },
+        "name": "当前接口标题",
+        "description": "选中接口的显示名、说明和读取状态。",
+        "id": "builtin-product-if-detail"
+      },
+      "summary": {
+        "component": "MetricCard",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "variant": "compact",
+          "surface": "bare",
+          "columns": 4,
+          "items": [
+            {
+              "field": "attributeCount",
+              "labelKey": "if.attributeCount"
+            },
+            {
+              "field": "relationshipCount",
+              "labelKey": "if.relationshipCount"
+            },
+            {
+              "field": "actionCount",
+              "labelKey": "if.actionCount"
+            },
+            {
+              "field": "implementationCount",
+              "labelKey": "if.implementationCount"
+            }
+          ]
+        },
+        "name": "接口摘要",
+        "description": "接口的属性、关系和实现类数量。",
+        "id": "builtin-product-if-summary"
+      },
+      "interfaceForm": {
+        "component": "ObjectForm",
+        "target": "selected",
+        "data": {
+          "form": "form"
+        },
+        "operation": "platform:Interface.save",
+        "config": {
+          "actions": "footer",
+          "presentation": "cards",
+          "cardColumns": 2,
+          "groups": [
+            {
+              "key": "basic",
+              "titleKey": "if.basicInfo",
+              "column": "main",
+              "fields": [
+                "/name",
+                "/showName",
+                "/desc"
+              ]
+            }
+          ]
+        },
+        "name": "接口基本信息",
+        "description": "修改接口显示名和说明。",
+        "id": "builtin-product-if-form"
+      },
+      "interfaceCreateForm": {
+        "component": "ObjectForm",
+        "type": "platform:Interface",
+        "data": {
+          "createForm": "createForm"
+        },
+        "operation": "platform:Interface.save",
+        "config": {
+          "actions": "create-only",
+          "presentation": "cards",
+          "cardColumns": 2,
+          "groups": [
+            {
+              "key": "basic",
+              "titleKey": "if.basicInfo",
+              "column": "main",
+              "fields": [
+                "/name",
+                "/showName",
+                "/desc"
+              ]
+            },
+            {
+              "key": "firstAttribute",
+              "titleKey": "if.firstAttribute",
+              "column": "main",
+              "fields": [
+                "/attributeName",
+                "/attributeShowName",
+                "/attributeType",
+                "/attributeRequired"
+              ]
+            }
+          ]
+        },
+        "name": "新建接口",
+        "description": "创建接口及首个属性。",
+        "id": "builtin-product-if-create-form"
+      },
+      "deleteInterface": {
+        "component": "OperationButton",
+        "operation": "interfaces.delete",
+        "target": "selected",
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.delete"
+        },
+        "name": "删除接口",
+        "description": "删除选中接口及其实现映射。",
+        "id": "builtin-product-if-delete-interface"
+      },
+      "attributes": {
+        "component": "ObjectList",
+        "type": "platform:Interface",
+        "data": {
+          "rows": "attributes"
+        },
+        "inputs": {
+          "className": {
+            "output": {
+              "member": "detail",
+              "name": "className"
+            }
+          }
+        },
+        "state": {
+          "expandedKeys": "expandedAttributes"
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "if.noAttributes",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "if.colAttribute",
+              "minWidth": 160
+            },
+            {
+              "key": "type",
+              "labelKey": "if.colDataType",
+              "width": 100
+            },
+            {
+              "key": "required",
+              "labelKey": "if.colRequired",
+              "width": 90,
+              "valueMap": {
+                "true": {
+                  "labelKey": "if.yes"
+                },
+                "false": {
+                  "labelKey": "if.dash"
+                }
+              }
+            },
+            {
+              "key": "attrDesc",
+              "labelKey": "if.colDescription",
+              "emptyKey": "if.dash",
+              "minWidth": 150,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "name": "接口属性",
+        "description": "当前接口的属性契约。",
+        "id": "builtin-product-if-attributes"
+      },
+      "attributeRowForm": {
+        "component": "ObjectForm",
+        "target": "editingAttribute",
+        "data": {
+          "form": "attributeForm"
+        },
+        "operation": "interfaceAttributes.save",
+        "config": {
+          "actions": "footer"
+        },
+        "name": "编辑接口属性",
+        "description": "编辑属性显示名、必需性和说明。",
+        "id": "builtin-product-if-attribute-row-form"
+      },
+      "attributeDelete": {
+        "component": "OperationButton",
+        "operation": "interfaceAttributes.delete",
+        "target": "editingAttribute",
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.delete"
+        },
+        "name": "删除接口属性",
+        "description": "删除当前接口属性。",
+        "id": "builtin-product-if-attribute-delete"
+      },
+      "attributeCreateForm": {
+        "component": "ObjectForm",
+        "type": "platform:Interface",
+        "data": {
+          "createForm": "attributeCreateForm"
+        },
+        "operation": "interfaceAttributes.save",
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/interfaceName": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "name": "新建接口属性",
+        "description": "为当前接口新增属性。",
+        "id": "builtin-product-if-attribute-create"
+      },
+      "relationships": {
+        "component": "ObjectList",
+        "type": "platform:Interface",
+        "data": {
+          "rows": "relationships"
+        },
+        "inputs": {
+          "className": {
+            "output": {
+              "member": "detail",
+              "name": "className"
+            }
+          }
+        },
+        "state": {
+          "expandedKeys": "expandedRelationships"
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "if.noRelationships",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "if.colRelationship",
+              "minWidth": 150
+            },
+            {
+              "key": "target",
+              "labelKey": "if.colTarget",
+              "minWidth": 130
+            },
+            {
+              "key": "direction",
+              "labelKey": "if.colDirection",
+              "minWidth": 150,
+              "minContainerWidth": 901
+            },
+            {
+              "key": "cardinality",
+              "labelKey": "if.colCardinality",
+              "width": 90,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "name": "接口关系",
+        "description": "当前接口的关系契约。",
+        "id": "builtin-product-if-relationships"
+      },
+      "relationshipRowForm": {
+        "component": "ObjectForm",
+        "target": "editingRelationship",
+        "data": {
+          "form": "relationshipForm"
+        },
+        "operation": "interfaceRelationships.save",
+        "config": {
+          "actions": "footer"
+        },
+        "name": "编辑接口关系",
+        "description": "编辑关系的基数、必需性和说明。",
+        "id": "builtin-product-if-relationship-row-form"
+      },
+      "relationshipDelete": {
+        "component": "OperationButton",
+        "operation": "interfaceRelationships.delete",
+        "target": "editingRelationship",
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.delete"
+        },
+        "name": "删除接口关系",
+        "description": "删除当前接口关系。",
+        "id": "builtin-product-if-relationship-delete"
+      },
+      "relationshipCreateForm": {
+        "component": "ObjectForm",
+        "type": "platform:Interface",
+        "data": {
+          "createForm": "relationshipCreateForm"
+        },
+        "operation": "interfaceRelationships.save",
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/interfaceName": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "name": "新建接口关系",
+        "description": "为当前接口新增关系。",
+        "id": "builtin-product-if-relationship-create"
+      },
+      "actions": {
+        "component": "ObjectList",
+        "type": "platform:Interface",
+        "data": {
+          "rows": "actions"
+        },
+        "inputs": {
+          "className": {
+            "output": {
+              "member": "detail",
+              "name": "className"
+            }
+          }
+        },
+        "state": {
+          "expandedKeys": "expandedActions"
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "if.noActions",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "if.colAction",
+              "minWidth": 160
+            },
+            {
+              "key": "required",
+              "labelKey": "if.colRequired",
+              "width": 90,
+              "valueMap": {
+                "true": {
+                  "labelKey": "if.yes"
+                },
+                "false": {
+                  "labelKey": "if.dash"
+                }
+              }
+            },
+            {
+              "key": "description",
+              "labelKey": "if.colDescription",
+              "emptyKey": "if.dash",
+              "minWidth": 150,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "name": "接口动作",
+        "description": "当前接口的动作契约，入参从 objectKey 开始。",
+        "id": "builtin-product-if-actions"
+      },
+      "actionRowForm": {
+        "component": "ObjectForm",
+        "target": "editingAction",
+        "data": {
+          "form": "actionForm"
+        },
+        "operation": "interfaceActions.save",
+        "config": {
+          "actions": "footer"
+        },
+        "name": "编辑接口动作",
+        "description": "编辑动作显示名、必需性、参数与说明。",
+        "id": "builtin-product-if-action-row-form"
+      },
+      "actionDelete": {
+        "component": "OperationButton",
+        "operation": "interfaceActions.delete",
+        "target": "editingAction",
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.delete"
+        },
+        "name": "删除接口动作",
+        "description": "删除当前接口动作契约。",
+        "id": "builtin-product-if-action-delete"
+      },
+      "actionCreateForm": {
+        "component": "ObjectForm",
+        "type": "platform:Interface",
+        "data": {
+          "createForm": "actionCreateForm"
+        },
+        "operation": "interfaceActions.save",
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/interfaceName": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "name": "新建接口动作",
+        "description": "为当前接口新增动作契约。",
+        "id": "builtin-product-if-action-create"
+      },
+      "implementations": {
+        "component": "ObjectList",
+        "type": "platform:Interface",
+        "data": {
+          "rows": "implementations"
+        },
+        "inputs": {
+          "className": {
+            "output": {
+              "member": "detail",
+              "name": "className"
+            }
+          }
+        },
+        "state": {
+          "expandedKeys": "expandedImplementations"
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "if.noImplementations",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "className",
+              "labelKey": "if.colClass",
+              "minWidth": 180
+            },
+            {
+              "key": "attributeMappingCount",
+              "labelKey": "if.colAttributeMappings",
+              "width": 100,
+              "align": "right",
+              "minContainerWidth": 901
+            },
+            {
+              "key": "relationshipMappingCount",
+              "labelKey": "if.colRelationshipMappings",
+              "width": 100,
+              "align": "right",
+              "minContainerWidth": 901
+            },
+            {
+              "key": "actionMappingCount",
+              "labelKey": "if.colActionMappings",
+              "width": 100,
+              "align": "right",
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "name": "实现类与映射",
+        "description": "实现当前接口的具体类及属性、关系映射。",
+        "id": "builtin-product-if-implementations"
+      },
+      "implementationRowForm": {
+        "component": "ObjectForm",
+        "target": "editingImplementation",
+        "data": {
+          "form": "implementationForm"
+        },
+        "operation": "interfaceImplementations.save",
+        "config": {
+          "actions": "footer"
+        },
+        "name": "编辑接口实现",
+        "description": "编辑实现类的属性和关系映射。",
+        "id": "builtin-product-if-implementation-row-form"
+      },
+      "implementationDelete": {
+        "component": "OperationButton",
+        "operation": "interfaceImplementations.delete",
+        "target": "editingImplementation",
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.remove"
+        },
+        "name": "移除接口实现",
+        "description": "移除当前实现类及映射。",
+        "id": "builtin-product-if-implementation-delete"
+      },
+      "implementationCreateForm": {
+        "component": "ObjectForm",
+        "type": "platform:Interface",
+        "data": {
+          "createForm": "implementationCreateForm"
+        },
+        "operation": "interfaceImplementations.save",
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/interfaceName": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "name": "添加接口实现",
+        "description": "选择具体类并映射接口属性和关系。",
+        "id": "builtin-product-if-implementation-create"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "ar": {
+        "panel.name": "Interfaces",
+        "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+        "if.create": "New Interface",
+        "if.search": "Filter Interfaces",
+        "if.items": "{count} items",
+        "if.empty": "No Interfaces found",
+        "if.back": "Back to Interfaces",
+        "if.delete": "Delete",
+        "if.remove": "Remove",
+        "if.save": "Save",
+        "if.discard": "Discard",
+        "if.unsaved": "Unsaved changes ({count})",
+        "if.saved": "Interface saved",
+        "if.basicInfo": "Interface definition",
+        "if.firstAttribute": "First attribute",
+        "if.loading": "Loading Interface...",
+        "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+        "if.missing": "Interface not found or deleted",
+        "if.forbidden": "You do not have permission to view this Interface.",
+        "if.loadError": "Failed to load Interface data.",
+        "if.colInterface": "Interface",
+        "if.colDescription": "Description",
+        "if.colAttributes": "Attributes",
+        "if.colRelationships": "Relationships",
+        "if.colImplementations": "Implementations",
+        "if.colAttribute": "Attribute",
+        "if.colDataType": "Type",
+        "if.colRequired": "Required",
+        "if.colRelationship": "Relationship",
+        "if.colTarget": "Target",
+        "if.colDirection": "Direction",
+        "if.colCardinality": "Cardinality",
+        "if.colClass": "Class",
+        "if.colAttributeMappings": "Attribute mappings",
+        "if.colRelationshipMappings": "Relationship mappings",
+        "if.dash": "-",
+        "if.yes": "Yes",
+        "if.attributeCount": "Attributes",
+        "if.relationshipCount": "Relationships",
+        "if.implementationCount": "Implementations",
+        "if.attributes": "Attributes",
+        "if.relationships": "Relationships",
+        "if.implementations": "Implementations",
+        "if.createAttribute": "Add attribute",
+        "if.createRelationship": "Add relationship",
+        "if.createImplementation": "Add implementation",
+        "if.noAttributes": "This Interface has no attributes",
+        "if.noRelationships": "This Interface has no relationship contracts",
+        "if.noImplementations": "No class implements this Interface",
+        "if.createDialog": "New Interface",
+        "if.createAttributeDialog": "New Interface attribute",
+        "if.createRelationshipDialog": "New Interface relationship",
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
+      },
+      "de": {
+        "panel.name": "Interfaces",
+        "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+        "if.create": "New Interface",
+        "if.search": "Filter Interfaces",
+        "if.items": "{count} items",
+        "if.empty": "No Interfaces found",
+        "if.back": "Back to Interfaces",
+        "if.delete": "Delete",
+        "if.remove": "Remove",
+        "if.save": "Save",
+        "if.discard": "Discard",
+        "if.unsaved": "Unsaved changes ({count})",
+        "if.saved": "Interface saved",
+        "if.basicInfo": "Interface definition",
+        "if.firstAttribute": "First attribute",
+        "if.loading": "Loading Interface...",
+        "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+        "if.missing": "Interface not found or deleted",
+        "if.forbidden": "You do not have permission to view this Interface.",
+        "if.loadError": "Failed to load Interface data.",
+        "if.colInterface": "Interface",
+        "if.colDescription": "Description",
+        "if.colAttributes": "Attributes",
+        "if.colRelationships": "Relationships",
+        "if.colImplementations": "Implementations",
+        "if.colAttribute": "Attribute",
+        "if.colDataType": "Type",
+        "if.colRequired": "Required",
+        "if.colRelationship": "Relationship",
+        "if.colTarget": "Target",
+        "if.colDirection": "Direction",
+        "if.colCardinality": "Cardinality",
+        "if.colClass": "Class",
+        "if.colAttributeMappings": "Attribute mappings",
+        "if.colRelationshipMappings": "Relationship mappings",
+        "if.dash": "-",
+        "if.yes": "Yes",
+        "if.attributeCount": "Attributes",
+        "if.relationshipCount": "Relationships",
+        "if.implementationCount": "Implementations",
+        "if.attributes": "Attributes",
+        "if.relationships": "Relationships",
+        "if.implementations": "Implementations",
+        "if.createAttribute": "Add attribute",
+        "if.createRelationship": "Add relationship",
+        "if.createImplementation": "Add implementation",
+        "if.noAttributes": "This Interface has no attributes",
+        "if.noRelationships": "This Interface has no relationship contracts",
+        "if.noImplementations": "No class implements this Interface",
+        "if.createDialog": "New Interface",
+        "if.createAttributeDialog": "New Interface attribute",
+        "if.createRelationshipDialog": "New Interface relationship",
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
+      },
+      "en": {
+        "panel.name": "Interfaces",
+        "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+        "if.create": "New Interface",
+        "if.search": "Filter Interfaces",
+        "if.items": "{count} items",
+        "if.empty": "No Interfaces found",
+        "if.back": "Back to Interfaces",
+        "if.delete": "Delete",
+        "if.remove": "Remove",
+        "if.save": "Save",
+        "if.discard": "Discard",
+        "if.unsaved": "Unsaved changes ({count})",
+        "if.saved": "Interface saved",
+        "if.basicInfo": "Interface definition",
+        "if.firstAttribute": "First attribute",
+        "if.loading": "Loading Interface...",
+        "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+        "if.missing": "Interface not found or deleted",
+        "if.forbidden": "You do not have permission to view this Interface.",
+        "if.loadError": "Failed to load Interface data.",
+        "if.colInterface": "Interface",
+        "if.colDescription": "Description",
+        "if.colAttributes": "Attributes",
+        "if.colRelationships": "Relationships",
+        "if.colImplementations": "Implementations",
+        "if.colAttribute": "Attribute",
+        "if.colDataType": "Type",
+        "if.colRequired": "Required",
+        "if.colRelationship": "Relationship",
+        "if.colTarget": "Target",
+        "if.colDirection": "Direction",
+        "if.colCardinality": "Cardinality",
+        "if.colClass": "Class",
+        "if.colAttributeMappings": "Attribute mappings",
+        "if.colRelationshipMappings": "Relationship mappings",
+        "if.dash": "-",
+        "if.yes": "Yes",
+        "if.attributeCount": "Attributes",
+        "if.relationshipCount": "Relationships",
+        "if.implementationCount": "Implementations",
+        "if.attributes": "Attributes",
+        "if.relationships": "Relationships",
+        "if.implementations": "Implementations",
+        "if.createAttribute": "Add attribute",
+        "if.createRelationship": "Add relationship",
+        "if.createImplementation": "Add implementation",
+        "if.noAttributes": "This Interface has no attributes",
+        "if.noRelationships": "This Interface has no relationship contracts",
+        "if.noImplementations": "No class implements this Interface",
+        "if.createDialog": "New Interface",
+        "if.createAttributeDialog": "New Interface attribute",
+        "if.createRelationshipDialog": "New Interface relationship",
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
+      },
+      "fr": {
+        "panel.name": "Interfaces",
+        "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+        "if.create": "New Interface",
+        "if.search": "Filter Interfaces",
+        "if.items": "{count} items",
+        "if.empty": "No Interfaces found",
+        "if.back": "Back to Interfaces",
+        "if.delete": "Delete",
+        "if.remove": "Remove",
+        "if.save": "Save",
+        "if.discard": "Discard",
+        "if.unsaved": "Unsaved changes ({count})",
+        "if.saved": "Interface saved",
+        "if.basicInfo": "Interface definition",
+        "if.firstAttribute": "First attribute",
+        "if.loading": "Loading Interface...",
+        "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+        "if.missing": "Interface not found or deleted",
+        "if.forbidden": "You do not have permission to view this Interface.",
+        "if.loadError": "Failed to load Interface data.",
+        "if.colInterface": "Interface",
+        "if.colDescription": "Description",
+        "if.colAttributes": "Attributes",
+        "if.colRelationships": "Relationships",
+        "if.colImplementations": "Implementations",
+        "if.colAttribute": "Attribute",
+        "if.colDataType": "Type",
+        "if.colRequired": "Required",
+        "if.colRelationship": "Relationship",
+        "if.colTarget": "Target",
+        "if.colDirection": "Direction",
+        "if.colCardinality": "Cardinality",
+        "if.colClass": "Class",
+        "if.colAttributeMappings": "Attribute mappings",
+        "if.colRelationshipMappings": "Relationship mappings",
+        "if.dash": "-",
+        "if.yes": "Yes",
+        "if.attributeCount": "Attributes",
+        "if.relationshipCount": "Relationships",
+        "if.implementationCount": "Implementations",
+        "if.attributes": "Attributes",
+        "if.relationships": "Relationships",
+        "if.implementations": "Implementations",
+        "if.createAttribute": "Add attribute",
+        "if.createRelationship": "Add relationship",
+        "if.createImplementation": "Add implementation",
+        "if.noAttributes": "This Interface has no attributes",
+        "if.noRelationships": "This Interface has no relationship contracts",
+        "if.noImplementations": "No class implements this Interface",
+        "if.createDialog": "New Interface",
+        "if.createAttributeDialog": "New Interface attribute",
+        "if.createRelationshipDialog": "New Interface relationship",
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
+      },
+      "it": {
+        "panel.name": "Interfaces",
+        "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+        "if.create": "New Interface",
+        "if.search": "Filter Interfaces",
+        "if.items": "{count} items",
+        "if.empty": "No Interfaces found",
+        "if.back": "Back to Interfaces",
+        "if.delete": "Delete",
+        "if.remove": "Remove",
+        "if.save": "Save",
+        "if.discard": "Discard",
+        "if.unsaved": "Unsaved changes ({count})",
+        "if.saved": "Interface saved",
+        "if.basicInfo": "Interface definition",
+        "if.firstAttribute": "First attribute",
+        "if.loading": "Loading Interface...",
+        "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+        "if.missing": "Interface not found or deleted",
+        "if.forbidden": "You do not have permission to view this Interface.",
+        "if.loadError": "Failed to load Interface data.",
+        "if.colInterface": "Interface",
+        "if.colDescription": "Description",
+        "if.colAttributes": "Attributes",
+        "if.colRelationships": "Relationships",
+        "if.colImplementations": "Implementations",
+        "if.colAttribute": "Attribute",
+        "if.colDataType": "Type",
+        "if.colRequired": "Required",
+        "if.colRelationship": "Relationship",
+        "if.colTarget": "Target",
+        "if.colDirection": "Direction",
+        "if.colCardinality": "Cardinality",
+        "if.colClass": "Class",
+        "if.colAttributeMappings": "Attribute mappings",
+        "if.colRelationshipMappings": "Relationship mappings",
+        "if.dash": "-",
+        "if.yes": "Yes",
+        "if.attributeCount": "Attributes",
+        "if.relationshipCount": "Relationships",
+        "if.implementationCount": "Implementations",
+        "if.attributes": "Attributes",
+        "if.relationships": "Relationships",
+        "if.implementations": "Implementations",
+        "if.createAttribute": "Add attribute",
+        "if.createRelationship": "Add relationship",
+        "if.createImplementation": "Add implementation",
+        "if.noAttributes": "This Interface has no attributes",
+        "if.noRelationships": "This Interface has no relationship contracts",
+        "if.noImplementations": "No class implements this Interface",
+        "if.createDialog": "New Interface",
+        "if.createAttributeDialog": "New Interface attribute",
+        "if.createRelationshipDialog": "New Interface relationship",
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
+      },
+      "ja": {
+        "panel.name": "Interfaces",
+        "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+        "if.create": "New Interface",
+        "if.search": "Filter Interfaces",
+        "if.items": "{count} items",
+        "if.empty": "No Interfaces found",
+        "if.back": "Back to Interfaces",
+        "if.delete": "Delete",
+        "if.remove": "Remove",
+        "if.save": "Save",
+        "if.discard": "Discard",
+        "if.unsaved": "Unsaved changes ({count})",
+        "if.saved": "Interface saved",
+        "if.basicInfo": "Interface definition",
+        "if.firstAttribute": "First attribute",
+        "if.loading": "Loading Interface...",
+        "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+        "if.missing": "Interface not found or deleted",
+        "if.forbidden": "You do not have permission to view this Interface.",
+        "if.loadError": "Failed to load Interface data.",
+        "if.colInterface": "Interface",
+        "if.colDescription": "Description",
+        "if.colAttributes": "Attributes",
+        "if.colRelationships": "Relationships",
+        "if.colImplementations": "Implementations",
+        "if.colAttribute": "Attribute",
+        "if.colDataType": "Type",
+        "if.colRequired": "Required",
+        "if.colRelationship": "Relationship",
+        "if.colTarget": "Target",
+        "if.colDirection": "Direction",
+        "if.colCardinality": "Cardinality",
+        "if.colClass": "Class",
+        "if.colAttributeMappings": "Attribute mappings",
+        "if.colRelationshipMappings": "Relationship mappings",
+        "if.dash": "-",
+        "if.yes": "Yes",
+        "if.attributeCount": "Attributes",
+        "if.relationshipCount": "Relationships",
+        "if.implementationCount": "Implementations",
+        "if.attributes": "Attributes",
+        "if.relationships": "Relationships",
+        "if.implementations": "Implementations",
+        "if.createAttribute": "Add attribute",
+        "if.createRelationship": "Add relationship",
+        "if.createImplementation": "Add implementation",
+        "if.noAttributes": "This Interface has no attributes",
+        "if.noRelationships": "This Interface has no relationship contracts",
+        "if.noImplementations": "No class implements this Interface",
+        "if.createDialog": "New Interface",
+        "if.createAttributeDialog": "New Interface attribute",
+        "if.createRelationshipDialog": "New Interface relationship",
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
+      },
+      "zh-CN": {
+        "panel.name": "接口",
+        "panel.description": "维护接口契约、属性、关系及类实现映射",
+        "if.create": "新建接口",
+        "if.search": "筛选接口",
+        "if.items": "{count} 项",
+        "if.empty": "未找到接口",
+        "if.back": "返回接口",
+        "if.delete": "删除",
+        "if.remove": "移除",
+        "if.save": "保存",
+        "if.discard": "放弃",
+        "if.unsaved": "未保存修改（{count}）",
+        "if.saved": "接口已保存",
+        "if.basicInfo": "接口定义",
+        "if.firstAttribute": "首个属性",
+        "if.loading": "正在读取接口…",
+        "if.emptyDetail": "选择一个接口以维护其结构和实现类",
+        "if.missing": "接口不存在或已删除",
+        "if.forbidden": "当前账号无权读取该接口。",
+        "if.loadError": "读取接口数据失败。",
+        "if.colInterface": "接口",
+        "if.colDescription": "说明",
+        "if.colAttributes": "属性",
+        "if.colRelationships": "关系",
+        "if.colImplementations": "实现类",
+        "if.colAttribute": "属性",
+        "if.colDataType": "类型",
+        "if.colRequired": "必需",
+        "if.colRelationship": "关系",
+        "if.colTarget": "目标",
+        "if.colDirection": "方向",
+        "if.colCardinality": "基数",
+        "if.colClass": "实现类",
+        "if.colAttributeMappings": "属性映射",
+        "if.colRelationshipMappings": "关系映射",
+        "if.dash": "-",
+        "if.yes": "是",
+        "if.attributeCount": "属性",
+        "if.relationshipCount": "关系",
+        "if.implementationCount": "实现类",
+        "if.attributes": "属性",
+        "if.relationships": "关系契约",
+        "if.implementations": "实现类与映射",
+        "if.createAttribute": "添加属性",
+        "if.createRelationship": "添加关系",
+        "if.createImplementation": "添加实现类",
+        "if.noAttributes": "当前接口暂无属性",
+        "if.noRelationships": "当前接口暂无关系契约",
+        "if.noImplementations": "当前接口暂无实现类",
+        "if.createDialog": "新建接口",
+        "if.createAttributeDialog": "新建接口属性",
+        "if.createRelationshipDialog": "新建接口关系",
+        "if.createImplementationDialog": "添加接口实现类",
+        "if.actions": "动作",
+        "if.actionCount": "动作",
+        "if.colActions": "动作",
+        "if.colAction": "动作",
+        "if.colActionMappings": "动作映射",
+        "if.createAction": "新增动作",
+        "if.noActions": "该接口尚未声明动作契约",
+        "if.createActionDialog": "新建接口动作"
+      },
+      "zh-TW": {
+        "panel.name": "Interfaces",
+        "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+        "if.create": "New Interface",
+        "if.search": "Filter Interfaces",
+        "if.items": "{count} items",
+        "if.empty": "No Interfaces found",
+        "if.back": "Back to Interfaces",
+        "if.delete": "Delete",
+        "if.remove": "Remove",
+        "if.save": "Save",
+        "if.discard": "Discard",
+        "if.unsaved": "Unsaved changes ({count})",
+        "if.saved": "Interface saved",
+        "if.basicInfo": "Interface definition",
+        "if.firstAttribute": "First attribute",
+        "if.loading": "Loading Interface...",
+        "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+        "if.missing": "Interface not found or deleted",
+        "if.forbidden": "You do not have permission to view this Interface.",
+        "if.loadError": "Failed to load Interface data.",
+        "if.colInterface": "Interface",
+        "if.colDescription": "Description",
+        "if.colAttributes": "Attributes",
+        "if.colRelationships": "Relationships",
+        "if.colImplementations": "Implementations",
+        "if.colAttribute": "Attribute",
+        "if.colDataType": "Type",
+        "if.colRequired": "Required",
+        "if.colRelationship": "Relationship",
+        "if.colTarget": "Target",
+        "if.colDirection": "Direction",
+        "if.colCardinality": "Cardinality",
+        "if.colClass": "Class",
+        "if.colAttributeMappings": "Attribute mappings",
+        "if.colRelationshipMappings": "Relationship mappings",
+        "if.dash": "-",
+        "if.yes": "Yes",
+        "if.attributeCount": "Attributes",
+        "if.relationshipCount": "Relationships",
+        "if.implementationCount": "Implementations",
+        "if.attributes": "Attributes",
+        "if.relationships": "Relationships",
+        "if.implementations": "Implementations",
+        "if.createAttribute": "Add attribute",
+        "if.createRelationship": "Add relationship",
+        "if.createImplementation": "Add implementation",
+        "if.noAttributes": "This Interface has no attributes",
+        "if.noRelationships": "This Interface has no relationship contracts",
+        "if.noImplementations": "No class implements this Interface",
+        "if.createDialog": "New Interface",
+        "if.createAttributeDialog": "New Interface attribute",
+        "if.createRelationshipDialog": "New Interface relationship",
+        "if.createImplementationDialog": "Add Interface implementation",
+        "if.actions": "Actions",
+        "if.actionCount": "Actions",
+        "if.colActions": "Actions",
+        "if.colAction": "Action",
+        "if.colActionMappings": "Action mappings",
+        "if.createAction": "Add action",
+        "if.noActions": "This Interface has no action contracts",
+        "if.createActionDialog": "New Interface action"
+      }
+    }
+  }
+}

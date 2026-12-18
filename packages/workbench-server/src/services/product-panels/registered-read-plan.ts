@@ -40,7 +40,7 @@ const registeredByTypeAndMethod = new Map(registeredDataReads.flatMap(registrati
 const customerRegistration = registeredDataReads.find(registration => registration.kind === "customer");
 
 function registrationFor(selection: { kind: string; typeId: string; method: string }) {
-  return selection.kind === "customer"
+  return selection.kind === "customer" || selection.kind === "interface"
     ? customerRegistration
     : registeredByTypeAndMethod.get(registeredDataReadKey(selection.typeId, selection.method));
 }
@@ -373,7 +373,9 @@ export async function readPanelOwnerData(
   };
   const declaration = selection.kind === "platform"
     ? platformObjectTypes[selection.typeId]?.reads?.[selection.method]
-    : customerOntologyReads[selection.method];
+    : selection.kind === "interface"
+      ? selection.method === "query" ? customerOntologyReads.query : undefined
+      : customerOntologyReads[selection.method];
   const plan = await planOwnerDataRead(context, declaration, registrationFor(selection));
   const admittedPath = path ?? { source: { kind: "direct" as const } };
   const reads = plan.reads.map(item => ({ ...admittedPath, ...javaReadItem(item) }));

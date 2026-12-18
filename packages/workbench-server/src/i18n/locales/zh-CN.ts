@@ -161,6 +161,7 @@ export const zhCN = {
   "platformOntology.types.modelOption": "模型",
   "platformOntology.types.externalMcpService": "外部 MCP 服务",
   "platformOntology.types.objectType": "对象类型",
+  "platformOntology.types.interface": "接口",
   "platformOntology.types.attribute": "属性",
   "platformOntology.types.relationship": "关系",
   "platformOntology.types.metricView": "指标视图",

@@ -467,6 +467,7 @@ export default {
       "objectType": "物件類型",
       "attribute": "屬性",
       "relationship": "關係",
+      "interface": "介面",
       "metricView": "指標檢視",
       "dashboard": "儀表板",
       "dashboardCard": "儀表板卡片",

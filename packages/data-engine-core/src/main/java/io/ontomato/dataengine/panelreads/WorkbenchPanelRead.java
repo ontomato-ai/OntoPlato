@@ -176,9 +176,15 @@ public record WorkbenchPanelRead(String type, String name, Handler handler, bool
     }
 }
 
-sealed interface WorkbenchReadRegistration permits WorkbenchPanelRead, WorkbenchPanelRead.Query, PreparedMetadataRead {
+sealed interface WorkbenchReadRegistration permits WorkbenchPanelRead, WorkbenchPanelRead.Query, PreparedMetadataRead,
+    DynamicWorkbenchRead {
     String type();
     String name();
+}
+
+/** Resolves a type/name pair whose concrete owner reads are stored as data rather than Spring beans. */
+non-sealed interface DynamicWorkbenchRead extends WorkbenchReadRegistration {
+    WorkbenchReadRegistration resolve(SubjectContext subject, String type, String name);
 }
 
 /** Prepares on the admitted request thread; the returned work reads its facts on a worker. */

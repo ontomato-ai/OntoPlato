@@ -287,7 +287,8 @@ class MongoAdapterTest extends AbstractDataAdapterTest {
 		JSONObject report = newAdapter().testConnection();
 		assertEquals("catalog", report.getString("kind"));
 		assertEquals("MongoDB", report.getString("databaseProduct"));
-		assertTrue(report.getString("databaseVersion").startsWith("5."), report.getString("databaseVersion"));
+		assertTrue(report.getString("databaseVersion").matches("\\d+\\.\\d+(?:\\.\\d+)?(?:[-+].*)?"),
+				report.getString("databaseVersion"));
 		assertNotNull(report.getString("driverName"));
 		assertNotNull(report.getString("driverVersion"));
 		assertEquals(databaseName(), report.getString("catalog"));

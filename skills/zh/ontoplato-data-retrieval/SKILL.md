@@ -35,6 +35,8 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 - **纯 DSL（首选）**：`work/q.json` 是单个本体 DSL 对象（不是数组；DSL 语法与 `execute-dsl` 详见 `ontoplato-query` 技能）。单个纯 DSL 文件本身就是完整逻辑包。凡 DSL 能完整表达的计算一律使用纯 DSL——它在数据库内执行、血缘可追溯，质检与后续复用也能直接读取。
 - **Python + DSL**：仅当某一步无法用 DSL 表达时使用（例如对以文本存储的年龄求均值，或合并两次独立查询计算比值）。在 `work/` 下编写 `work/main.py` 与配套 Python 或 DSL JSON 文件，通过 `query_runtime.query(dsl)` 获取数据，并在 `deliver` 命令中列出全部源文件（例如 `node <this-skill>/scripts/dataset.mjs deliver work/main.py work/queries/staff.json --meta @work/delivery.json --active`）。业务参数通过 `--params @work/parameters.json`（JSON 对象）传入。具体结构见下方「Python 逻辑包」。
 
+Interface 查询同样使用纯 DSL 或 Python + DSL：对象节点 `class` 写 Interface 名，平台按同源实现类展开。需要区分不同实现类的对象或稳定排序分页时，按 `ontoplato-query` 的 Interface 规范投影 `__ontomato_interface`、`__ontomato_class`、`__ontomato_key`，并把这些输出键写入 `columnLabels`。MetricView 和交付查询都不需要也不能绑定 Interface 读方法。
+
 ## 交付元信息（`work/delivery.json`）
 
 `work/delivery.json` 面向读者描述该结果表，顶层字段固定为以下四项：

@@ -260,6 +260,29 @@ test("extractProjectionReferenceEdges tolerates damaged definitions without thro
   ]);
 });
 
+test("extractProjectionReferenceEdges keeps the Interface type reference", () => {
+  const projection = {
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: {},
+    outputs: {},
+    config: {},
+    data: {
+      facilities: {
+        source: { type: { kind: "Interface", id: "Facility" } },
+        read: "query",
+        params: {},
+      },
+    },
+  };
+
+  const edges = extractProjectionReferenceEdges(projection);
+  assert.ok(edges.some(edge =>
+    edge.targetKind === "INTERFACE"
+    && edge.targetId === "Facility"
+    && edge.usage === "projection.interface"));
+  assert.equal(edges.some(edge => edge.targetKind === "INTERFACE"), true);
+});
+
 test("extractObjectDetailReferenceEdges produces deterministic edges", () => {
   assert.deepEqual(extractObjectDetailReferenceEdges("Order", "panel-order-detail"), [
     { targetKind: "OBJECT_TYPE", targetId: "Order", usage: "object-detail.object-type" },

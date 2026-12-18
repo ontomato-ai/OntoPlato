@@ -394,6 +394,7 @@ export const productStorageProductGraphResponseSchema = z.object({
   applications: z.array(productStorageGraphApplicationSchema),
   authorization: productStorageGraphAuthorizationSchema.nullish(),
   objectTypes: z.record(z.string(), z.string()),
+  interfaces: z.record(z.string(), z.string()).optional(),
   actions: z.record(z.string(), z.string()),
   metrics: z.record(z.string(), z.string()),
 }).strict();

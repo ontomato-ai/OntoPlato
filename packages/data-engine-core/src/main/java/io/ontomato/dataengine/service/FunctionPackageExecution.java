@@ -94,8 +94,8 @@ public final class FunctionPackageExecution {
         QuerySubgraphContract.validate(
             JSON.parseObject(
                 JSON.toJSONString(function.getReturnDef().getSourceAnalysis(), Feature.WriteMapNullValue)));
-    List<Map<String, Object>> definitions =
-        (List<Map<String, Object>>) ontology.rule(access).get("classDef");
+    Map<String, Object> rule = ontology.rule(access);
+    List<Map<String, Object>> definitions = OntologyInterfaceRegistry.readTypes(rule);
     QueryPermissions.authorizeInputs(analysis, access.permission(), definitions);
 
     JSONArray rows;
@@ -127,7 +127,8 @@ public final class FunctionPackageExecution {
       }
       rows = PythonRows.parse(execution.getResult(), execution.getError());
     }
-    return new Result(maskReadOutputs(rows, analysis, access.permission(), executedQueries), analysis, values, execution);
+    return new Result(maskReadOutputs(rows, analysis, access.permission(), executedQueries, definitions),
+        analysis, values, execution);
   }
 
   /**
@@ -186,8 +187,7 @@ public final class FunctionPackageExecution {
     List<Parameter> syntheticParams = syntheticParameters(values);
     List<FunctionFile> files = FunctionPackage.accept(rawFiles, syntheticParams, lang);
     Map<String, Object> rule = ontology.rule(access);
-    List<Map<String, Object>> definitions =
-        (List<Map<String, Object>>) rule.get("classDef");
+    List<Map<String, Object>> definitions = OntologyInterfaceRegistry.readTypes(rule);
     Map<String, ?> relationships = QuerySourceAnalysis.relationships(rule);
 
     if (FunctionPackage.isPureDsl(files, syntheticParams)) {
@@ -206,7 +206,9 @@ public final class FunctionPackageExecution {
       PythonExecuteResult execution = new PythonExecuteResult();
       execution.setResult(JSON.toJSONString(JSONObject.of("answer", rows), Feature.WriteMapNullValue));
       execution.setPartialQuery(OntologyQueryService.partial(datum));
-      return new Result(QueryPermissions.mask(rows, analysis, access.permission()), analysis, values, execution);
+      return new Result(
+          QueryPermissions.mask(rows, analysis, access.permission(), false, definitions),
+          analysis, values, execution);
     }
 
     if (authority == null) authority = readAuthority(runId, access);
@@ -274,7 +276,8 @@ public final class FunctionPackageExecution {
               lang);
     }
     QueryPermissions.authorizeInputs(analysis, access.permission(), definitions);
-    return new Result(maskReadOutputs(rows, analysis, access.permission(), executedQueries), analysis, values, execution);
+    return new Result(maskReadOutputs(rows, analysis, access.permission(), executedQueries, definitions),
+        analysis, values, execution);
   }
 
   private static FunctionCodeExplanationService.OneShotExplanation awaitSpeculativeExplain(
@@ -302,19 +305,22 @@ public final class FunctionPackageExecution {
   private record Field(String className, String attrName) {}
 
   private static JSONArray maskReadOutputs(JSONArray rows, JSONObject analysis,
-      UserDataPermission permission, List<ExecutedQuery> executedQueries) {
+      UserDataPermission permission, List<ExecutedQuery> executedQueries,
+      List<Map<String, Object>> definitions) {
     Set<Field> restrictedRaw = new HashSet<>();
     for (var query : executedQueries) {
       for (var sources : QueryPermissions.sources(query.sourceAnalysis()).values()) {
         for (var source : sources) {
           if (source.use() == Use.DETAIL
-              && !QueryPermissions.allowed(permission, source.className(), source.attrName(), Use.DETAIL)) {
+              && !QueryPermissions.allowed(
+                  permission, source.className(), source.attrName(), Use.DETAIL, definitions)) {
             restrictedRaw.add(new Field(source.className(), source.attrName()));
           }
         }
       }
     }
-    JSONArray masked = QueryPermissions.mask(rows, analysis, permission, !restrictedRaw.isEmpty());
+    JSONArray masked = QueryPermissions.mask(
+        rows, analysis, permission, !restrictedRaw.isEmpty(), definitions);
     if (restrictedRaw.isEmpty()) return masked;
 
     var sourcesByKey = QueryPermissions.sources(analysis);

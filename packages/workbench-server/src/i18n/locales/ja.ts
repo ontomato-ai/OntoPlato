@@ -54,6 +54,7 @@ export const ja = {
   "platformOntology.types.modelOption": "モデル",
   "platformOntology.types.externalMcpService": "外部 MCP サービス",
   "platformOntology.types.objectType": "オブジェクトタイプ",
+  "platformOntology.types.interface": "インターフェース",
   "platformOntology.types.attribute": "属性",
   "platformOntology.types.relationship": "リレーション",
   "platformOntology.types.metricView": "指標ビュー",

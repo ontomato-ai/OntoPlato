@@ -28,6 +28,7 @@ import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.PraxisLedgerConnectionService;
@@ -253,6 +254,7 @@ public class BusinessConfigController {
         item.put("type", provider.type());
         item.put("label", provider.label());
 			item.put("requiresJoinFields", provider.requiresJoinFields());
+			item.put("supportsInterfaceReads", provider.supportsInterfaceReads());
         item.put("fields", provider.connectionFields());
         item.put("examples", provider.connectionExamples());
 			JSONArray fieldInfos = new JSONArray();
@@ -291,6 +293,15 @@ public class BusinessConfigController {
               throw new IllegalArgumentException("The multi data adapter is saved through /businessConfig/useMultiDataSource");
         }
         BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
+        Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
+        for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(jsonRule)) {
+            String interfaceName = Objects.toString(definition.get("name"), "");
+            if (!OntologyInterfaceRegistry.implementations(jsonRule, interfaceName).isEmpty()
+                    && !provider.supportsInterfaceReads()) {
+                throw new IllegalArgumentException("Data adapter [" + provider.type()
+                        + "] does not support Interface reads for " + interfaceName);
+            }
+        }
         DataAdapterConnection connection = connectionOf(provider, input);
         if (connectionSecretCodec != null) {
               connectionSecretCodec.keepMasked(provider.type(),

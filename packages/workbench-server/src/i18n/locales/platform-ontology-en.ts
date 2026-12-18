@@ -19,6 +19,7 @@ export const platformOntologyEn = {
   "platformOntology.types.scheduledTask": "Task trigger",
   "platformOntology.types.externalMcpService": "External MCP service",
   "platformOntology.types.objectType": "Object type",
+  "platformOntology.types.interface": "Interface",
   "platformOntology.types.attribute": "Attribute",
   "platformOntology.types.relationship": "Relationship",
   "platformOntology.types.metricView": "Metric view",

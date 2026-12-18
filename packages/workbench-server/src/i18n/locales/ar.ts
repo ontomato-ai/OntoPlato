@@ -54,6 +54,7 @@ export const ar = {
   "platformOntology.types.modelOption": "نموذج",
   "platformOntology.types.externalMcpService": "خدمة MCP خارجية",
   "platformOntology.types.objectType": "نوع كائن",
+  "platformOntology.types.interface": "واجهة",
   "platformOntology.types.attribute": "خاصية",
   "platformOntology.types.relationship": "علاقة",
   "platformOntology.types.metricView": "عرض مؤشر",

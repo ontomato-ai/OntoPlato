@@ -1,12 +1,12 @@
 ---
 name: ontoplato-capability-builder
-description: "OntoPlato 能力层函数包（Action 与 MetricView）唯一开发规范：编写 # ontomato-python:2 或纯 DSL 函数包、沙箱试跑、代码解释、查询质检、数据集结算复用判据，以及平台统一的 Action 三步闭环（save -> trial -> publish）。"
+description: "OntoPlato 能力层函数包（Action 与 MetricView）唯一开发规范：编写 # ontomato-python:2 或纯 DSL 函数包、查询 Interface、通过 callInterface 分派 Interface 动作契约，并完成沙箱试跑、代码解释、查询质检、数据集结算复用判据，以及平台统一的 Action 三步闭环（save -> trial -> publish）。"
 compatibility: Node.js 24+
 ---
 
 # 动作与指标开发
 
-先区分要回答的问题、要改变的业务状态和要完成的阶段。按业务粒度、对象范围、时间和计算口径找可复用指标。已有指标能回答就用 `ontoplato-query`。要写入业务数据时才设计动作，明确操作对象、办理条件、预期变更和不应受影响的记录。多步审批用 `ontoplato-workflow-admin`。
+先区分要回答的问题、要改变的业务状态和要完成的阶段。按业务粒度、对象范围、时间和计算口径找可复用指标。已有指标能回答就用 `ontoplato-query`。要写入业务数据时才设计动作，明确操作对象、办理条件、预期变更和不应受影响的记录。多步审批用 `ontoplato-workflow-admin`。Interface 不定义读/写方法：MetricView 直接在 Function/DSL 中查询 Interface；Action 通过 Interface `actionDefs` 与实现类 `actions` 映射关联。
 
 ## 按任务选择工具
 
@@ -34,6 +34,11 @@ compatibility: Node.js 24+
   - 读取本体数据统一调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；多期走势一次取完整个时间范围的数据，在函数内分桶计算，不按周期循环逐期查询。业务入参从 `query_runtime.parameters` 读取；常用写助手签名为 `insert(className, [rowDict, ...])`（第二参须为对象字典列表）、`update(className, setValues, where)` 与 `delete(className, where)`（仅 `update` 和 `delete` 接受 `where`，且 `where` 必须是条件对象 `{"field":"...","operator":"=","value":...}` 或嵌套 `{"operator":"logic","and":[...]}` / `"or"`，禁止传列表或无条件全表操作）。
   - 读函数向标准输出打印单张结果表 JSON：`{"answer": rows}`；结果列键名必须与 `columnLabels` 及输出血缘一致。每个输出列都写用户语言的列名，直接取自本体属性的列使用本体显示名；面板直接读取这里的列名，不再另配表头词条。
   - 仅 Action 写函数允许声明 `TYPE_FILE` 文件参数（读函数与 MetricView 禁止）；运行时文件暂存于 `_uploads/<paramName>/<sanitizedName>`。
+- **Interface 查询与调用**：
+  - MetricView 不绑定 Interface 方法。纯 DSL 或无参/带参 Python 函数直接把对象节点 `class` 写成 Interface 名；查询按同源实现类展开，需要区分具体对象时投影 `__ontomato_interface`、`__ontomato_class`、`__ontomato_key`。完整 DSL 规则见 `ontoplato-query`。
+  - Action 通过 `query_runtime.callInterface(interface_key, action_key, class_name, object_key=None, arguments=None)` 分派 Interface 动作，只能在 Action 执行上下文中调用。签名、参数、权限、递归上限与无共用事务语义见[函数包规范](references/function-package.md#interface-action-dispatch)；具体映射与命令见[动作命令](references/actions.md#作为-interface-动作契约的具体实现)。
+  - `callInterface` 会在宿主回调桥中保留本次交互登录令牌或后台 API Key，供内层 Action 的 Praxis 调用使用；不要从环境变量读取、打印或手工转发 `ONTOMATO_CALLER_TK` 或调用凭据请求头。
+  - 准备被 Interface 实现类映射的 Action 时，首参必须为 `objectKey` 且类型为 `TYPE_STRING`（可接受 `None`）；该 Action 必须是写 Action、自动执行审批、不能声明 `TYPE_FILE` 参数，其余参数名称、类型和顺序必须与 Interface `actionDefs` 完全一致。映射关系保存在 ontomap 的 `interfaceImplementations[].actions`，不写在 Action JSON 内。
 
 ## 专用生成会话
 
@@ -82,7 +87,7 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 
 | 任务类型 | `outputs/result.json` 必填字段 |
 | --- | --- |
-| `action` | `filePaths`、`parameters`（数组）、`name`、`logic`，可选 `target`（`{className, keyParameter}`）与 `submissionCriteria`（`operator`、`conditions`、`unrepresentable`）（写入范围由代码解读自动提取，无需手填 `classNames`） |
+| `action` | `filePaths`、`parameters`（数组）、`name`、`logic`，可选 `target`（`{className, keyParameter}`）与 `submissionCriteria`（`operator`、`conditions`、`unrepresentable`）（写入范围由代码解读自动提取，无需手填 `classNames`；`CALL_INTERFACE` 不把内层 Action 的写入类并入外层） |
 | `metricview` | `filePaths`、`parameters`、`columnLabels`、`name`、`logic` |
 | `explain` | `segs`、`operations`、`negativeEffect`，读函数的 `outputColumns`（有 Python 查询间关联时可选 `joins`） |
 | `describe` | `meaning`（完整程序逻辑）、`summary` |
@@ -101,4 +106,5 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 
 - 所有业务分组、聚合、透视与统计计算必须在 MetricView 函数包内完成（图表卡片只负责选列、排序与视觉格式）。
 - 禁止在函数内调用另一指标；禁止用行数替代零值、空值或非数值结果。
+- 不得在 MetricView 或读函数中调用 `callInterface`；跨 Action 没有共用事务，不能依赖调用失败自动回滚已提交写入。
 - 资产的持久化保存、采纳、发布、绑定、质检记录与权限校验完全归属后端服务；生成会话内切勿自行发布资产或伪造回执。

@@ -35,6 +35,8 @@ Choose the smallest set of files that produces one result table:
 - **Pure DSL (preferred)**: `work/q.json` is a single ontology DSL object (not an array; see the `ontoplato-query` skill for full DSL syntax and `execute-dsl`). A single plain DSL file is already a complete package. Use pure DSL whenever it can express the whole calculation—it runs in the database, preserves traceable lineage, and can be read directly by quality checks and reuse.
 - **Python with DSL**: Use only when one step cannot be expressed in DSL (for example, averaging an age stored as text or combining two independent queries into a ratio). Write `work/main.py` and supporting Python or DSL JSON files under `work/`, read data through `query_runtime.query(dsl)`, and pass every source file to `deliver` (for example, `node <this-skill>/scripts/dataset.mjs deliver work/main.py work/queries/staff.json --meta @work/delivery.json --active`). Supply business input values via `--params @work/parameters.json` (a JSON object). See "Python Packages" below for the exact layout.
 
+Interface queries use the same pure-DSL or Python-with-DSL paths: write an Interface name in an object node's `class`, and the platform expands it over same-source implementations. When distinguishing concrete objects or sorting and paginating stably, project `__ontomato_interface`, `__ontomato_class`, and `__ontomato_key` as specified by `ontoplato-query`, and include every selected output key in `columnLabels`. MetricViews and delivered queries neither need nor bind Interface read methods.
+
 ## Delivery Metadata (`work/delivery.json`)
 
 `work/delivery.json` describes the table for readers and has exactly these four top-level fields:

@@ -467,6 +467,7 @@ export default {
       "objectType": "Tipo di oggetto",
       "attribute": "Attributo",
       "relationship": "Relazione",
+      "interface": "Interfaccia",
       "metricView": "Vista metrica",
       "dashboard": "Dashboard",
       "dashboardCard": "Scheda dashboard",

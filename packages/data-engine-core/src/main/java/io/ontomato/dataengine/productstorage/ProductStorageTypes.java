@@ -19,8 +19,8 @@ public final class ProductStorageTypes {
     }
 
     public enum TargetKind {
-        PANEL, PROJECTION, COMPONENT, OBJECT_TYPE, ACTION, METRIC, READ_FUNCTION,
-        AGENT, SKILL, DASHBOARD_CARD
+        PANEL, PROJECTION, COMPONENT, OBJECT_TYPE, INTERFACE, ACTION, METRIC,
+        READ_FUNCTION, AGENT, SKILL, DASHBOARD_CARD
     }
 
     public record Reference(TargetKind targetKind, String targetId, String usage) {}

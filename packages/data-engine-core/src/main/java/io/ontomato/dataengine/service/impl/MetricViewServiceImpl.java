@@ -44,6 +44,7 @@ import io.ontomato.dataengine.bean.metricView.MetricViewBinding;
 import io.ontomato.dataengine.service.MetricViewBindings;
 import io.ontomato.dataengine.service.FunctionForm;
 import io.ontomato.dataengine.service.MetricViewForm;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.service.PanelFormFields;
@@ -166,7 +167,7 @@ public class MetricViewServiceImpl implements MetricViewService {
     definitions.require(subject, ObjectSave.request(Kind.METRIC));
     if (persistence) firstPublication.validateFirstPublication(subject, publication);
     Map<String, Object> jsonRule = generationService.authorizedRule(adminService.getJSONRule(domainId), domainId);
-    List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
+    List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
     String port =
         businessConfigService
                 .getRuntimeWholeConfig(domainId)
@@ -661,7 +662,7 @@ public class MetricViewServiceImpl implements MetricViewService {
 
   @SuppressWarnings("unchecked")
   private List<Map<String, Object>> domainClassDefs(Map<String, Object> rule) {
-    return rule == null ? List.of() : (List<Map<String, Object>>) rule.get("classDef");
+    return rule == null ? List.of() : OntologyInterfaceRegistry.readTypes(rule);
   }
 
   private List<Map<String, Object>> domainClassDefs(String domain) {

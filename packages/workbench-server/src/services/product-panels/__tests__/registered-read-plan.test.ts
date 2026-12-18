@@ -6734,6 +6734,43 @@ it("keeps append actions and opaque positions distinct in the Java reuse key", a
   ]);
 });
 
+it("routes an Interface list binding directly to the Interface owner", async () => {
+  const { prepareProjectionDataRead } = await vi.importActual<typeof import("../data-reads")>("../data-reads");
+  const member = { target: { projectionId: "facility-view" } };
+  const baseProjection = {
+    id: "facility-view", name: "Facilities", description: "", visibility: "domain",
+    componentId: "@ontomato/sdk:ObjectList", inputs: {}, outputs: {}, config: {},
+  };
+  const listProjection = {
+    ...baseProjection,
+    data: {
+      rows: { source: { type: { kind: "Interface", id: "Facility" } }, read: "query", params: {} },
+    },
+  };
+  const listPayload = {
+    rows: [{
+      className: "airport", interfaceName: "Facility", primaryKey: "PVG", label: "Pudong",
+      fields: { name: "Pudong" },
+    }],
+    hasMore: false,
+  };
+  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
+  mocks.resolve.mockResolvedValueOnce({ inputs: {}, member, projection: listProjection });
+  mocks.prepare.mockImplementationOnce(prepareProjectionDataRead);
+  mocks.read.mockResolvedValueOnce({
+    viewer,
+    results: [{ status: "ready", payload: listPayload }],
+  });
+
+  const prepared = await prepareRegisteredDataReads(credentials, [{ ...request, inputs: {} }]);
+  const answers = await runPreparedDataReads(credentials, prepared);
+
+  expect((mocks.read.mock.lastCall![1] as JavaPanelRead[]).map(({ call }) => call)).toEqual([
+    { type: "Facility", name: "query", parameters: {} },
+  ]);
+  expect(answers).toEqual([{ status: "ready", value: listPayload }]);
+});
+
 it("resolves each form reread's staged reference against its declared sibling operation", async () => {
   const { MARKET } = await import("@ontomato/contracts/market");
   const { prepareProjectionDataRead } = await vi.importActual<typeof import("../data-reads")>("../data-reads");

@@ -230,6 +230,7 @@ test("validates product-graph request/response contracts", () => {
       policyGrants: [{ policyId: "pol-1", targetKind: "PANEL", targetKey: "panel-1", verb: "USE", scope: null, levelLabel: "Use" }],
     },
     objectTypes: { Order: "Order" },
+    interfaces: { Facility: "Facility" },
     actions: { "order.approve": "Approve order" },
     metrics: { "metric-1": "Revenue" },
   };
