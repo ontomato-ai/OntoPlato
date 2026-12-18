@@ -59,6 +59,23 @@ describe("applicationPanelWrite special panel operations", () => {
     mocks.readInitialEntryCandidates.mockResolvedValue([]);
   });
 
+  it.each(["MANAGEMENT_FORBIDDEN", "ENTRY_LABEL_FORBIDDEN"])("preserves the owner problem on a denied entry label (%s)", async code => {
+    const params = { operation: "applications.changeEntries", operationLabel: "Change application entries" };
+    const raw = "<html>Internal owner diagnostic</html>";
+    mocks.request.mockResolvedValueOnce(Response.json({ code, params, message: raw }, {
+      status: 403, headers: { "x-correlation-id": "corr-entry-label" },
+    }));
+    const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-orders" };
+    if (addEntryOperation.kind !== "action" || !addEntryOperation.targetInput) throw new Error("Expected an entry action");
+    const refusal = await addEntryOperation.targetLabel(createHost(), target).catch(error => error);
+    expect(refusal).toMatchObject({
+      status: 403, code: code === "MANAGEMENT_FORBIDDEN" ? code : "APPLICATION_NOT_FOUND", source: "java", params,
+      problem: { code, params, correlationId: "corr-entry-label" },
+    });
+    expect(refusal.problem).not.toHaveProperty("detail");
+    expect(refusal.message).not.toContain(raw);
+  });
+
   it("completes an identity-only save directly from /prepare without local validation or /commit", async () => {
     expect(saveOperation.managementPermissions).toEqual(["applications.save"]);
     mocks.request.mockResolvedValueOnce(Response.json({

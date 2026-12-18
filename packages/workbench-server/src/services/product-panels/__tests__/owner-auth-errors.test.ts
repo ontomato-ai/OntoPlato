@@ -80,17 +80,18 @@ it("preserves the Java PlatformErrorBody management refusal on ownerReceipt and 
     throw new Error("Expected single write");
   }
   const refusal = { code: "MANAGEMENT_FORBIDDEN", message: "你没有执行此管理操作的权限。" };
-  const javaErrorBody = { ...refusal, correlationId: "corr-mgmt-403" };
-  await expect(action.execute(hostWith(async () => Response.json(javaErrorBody, { status: 403 })), null, {}, "intent"))
-    .resolves.toEqual({ kind: "refusal", ...refusal });
+  const params = { operation: "test.change", operationLabel: "Change test settings" };
+  const javaErrorBody = { ...refusal, params, detail: "<html>Internal gateway diagnostic</html>" };
+  const reply = () => Response.json(javaErrorBody, { status: 403, headers: { "x-correlation-id": "corr-mgmt-403" } });
+  const expected = { kind: "refusal", ...refusal, error: { ...refusal, params, correlationId: "corr-mgmt-403" } };
+  await expect(action.execute(hostWith(async () => reply()), null, {}, "intent"))
+    .resolves.toEqual(expected);
 
   const handler = registeredPanelOperation("users.addMember")!.handler;
   if (handler.kind !== "action" || handler.effect !== "write" || handler.batch || handler.targetInput !== undefined)
     throw new Error("Expected a targetless write");
-  const host = hostWith(async () => Response.json(javaErrorBody, { status: 403 }));
-  await expect(handler.execute(host, null, { userId: "member" }, "intent")).resolves.toEqual({
-    kind: "refusal", ...refusal,
-  });
+  const host = hostWith(async () => reply());
+  await expect(handler.execute(host, null, { userId: "member" }, "intent")).resolves.toEqual(expected);
 });
 
 it.each([

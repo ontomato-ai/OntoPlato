@@ -17,6 +17,7 @@ import { isApplicationPanelUse, type ProductPanelInput, type ProductProjectionIn
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { findCurrentProduct, findCurrentProducts, type CurrentProductRow } from "../../../infrastructure/product-current";
 import { BackendResponseError, backendDelete, backendGet, backendPost, backendPut } from "../../../utils/backend-client";
+import type { ObjectDecisionRequest } from "../../product-governance/authorization";
 import { HttpError } from "../../../utils/errors";
 import { assistantService } from "../../assistant/service";
 import { readOwnedSessionDirectoryRecord } from "../../assistant/session-directory";
@@ -949,6 +950,45 @@ it("publishes a source tree from the CLI as a new commit of the builder project 
   expect(backendPut).toHaveBeenCalledWith(
     "application-catalogue-publish-source", expect.stringContaining("/app-cli/source-publication"), expect.anything(), expect.anything(),
   );
+});
+
+it("keeps the panel use permission on App Builder publish without naming the denied panel", async () => {
+  const hiddenPanel = "unreadable-publish-panel";
+  const params = { objectKind: "PANEL", objectKindLabel: "Panel", verb: "USE", verbLabel: "Use" };
+  setResource("panel", hiddenPanel, originalPanel);
+  const draft = await createDraftProject(owner, credentials, { name: "Inventory" });
+  const manifest = application(draft.appId);
+  delete manifest.framePanelId;
+  manifest.panelUses = [{ ...manifest.panelUses.filter(isApplicationPanelUse)[0]!, panelId: hiddenPanel }];
+  manifest.delivery = { panels: [], projections: [], agents: [], skills: [], packages: [] };
+  const workspace = workspaces.get(draft.workspaceId)!;
+  workspace.commits.set(workspace.head, serializeApplicationSource({
+    kind: "panel", appId: draft.appId, application: manifest, panels: [], projections: [],
+  }));
+  const validate = (await vi.importActual<typeof import("../../product-panels/current")>("../../product-panels/current"))
+    .validateApplicationPanelReferences;
+  vi.mocked(validateApplicationPanelReferences).mockImplementationOnce(validate);
+  const defaultPost = vi.mocked(backendPost).getMockImplementation()!;
+  vi.mocked(backendPost).mockImplementation(async (op, url, body, options) => {
+    if (op !== "object-authorization-decide-batch") return defaultPost(op, url, body, options);
+    const { requests } = body as { requests: ObjectDecisionRequest[] };
+    return answer({ decisions: requests.map(item =>
+      !("save" in item) && item.verb === "USE" && item.target.kind === "PANEL" && item.target.id === hiddenPanel
+        ? { allowed: false, code: "OBJECT_FORBIDDEN", reason: `Panel ${hiddenPanel} is forbidden`, params }
+        : { allowed: true }) });
+  });
+
+  const publish = panelServerOperation(APPLICATION_PUBLISH_BUILDER_SOURCE);
+  if (publish.kind !== "form.save") throw new Error("Expected a publish form");
+  const actor = { owner, credentials: { ...credentials, locale: "zh-CN" } };
+  const receipt = await publish.execute({ initiator: actor, executor: actor, request: vi.fn(), requestWorkbench: vi.fn() },
+    { kind: "draft" }, { values: { appId: draft.appId, name: "Inventory", commit: workspace.head } }, "publish-intent");
+  expect(receipt).toMatchObject({
+    kind: "refusal", code: "OBJECT_FORBIDDEN", message: expect.stringContaining("无权"),
+    error: { code: "OBJECT_FORBIDDEN", params },
+  });
+  expect(JSON.stringify(receipt)).not.toContain(hiddenPanel);
+  expect(apps.has(draft.appId)).toBe(false);
 });
 
 it("passes the selected entries to the application owner and returns its first opening receipt", async () => {

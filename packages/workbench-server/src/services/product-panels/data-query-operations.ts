@@ -5,6 +5,7 @@ import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { HttpError } from "../../utils/errors";
 import { BackendResponseError } from "../../utils/backend-client";
 import { normalizeErrorBody } from "../../utils/error-normalizer";
+import { httpRefusal, safeRefusalProblem } from "./local-operations";
 import type { PanelOwnerReceipt } from "./owner-operation";
 import type {
   PanelOperationHost, PanelOperationTarget, SinglePanelOperationOutcome,
@@ -24,8 +25,12 @@ export type DataQueryOperationHost = Pick<PanelOperationHost, "request">;
 
 export type OwnerAuthErrorPolicy = "preserve" | "forbiddenHttpError";
 
-function responseCorrelationId(response: Response): string | undefined {
-  return response.headers.get("x-correlation-id") ?? response.headers.get("x-request-id") ?? undefined;
+function ownerResponseProblem(response: Response, payload: unknown) {
+  return safeRefusalProblem(normalizeErrorBody(payload, {
+    status: response.status,
+    source: "java",
+    correlationId: response.headers.get("x-correlation-id") ?? response.headers.get("x-request-id") ?? undefined,
+  }));
 }
 
 export async function requestOwnerPost(host: DataQueryOperationHost, path: string, body: unknown,
@@ -40,10 +45,10 @@ export async function requestOwnerPost(host: DataQueryOperationHost, path: strin
     throw new BackendResponseError(response.status, await response.text(), response.headers);
   if (options?.authErrors === "preserve" && (response.status === 401 || response.status === 403)) {
     const payload: unknown = await response.json();
-    const problem = normalizeErrorBody(payload, {
-      status: response.status, source: "java", correlationId: responseCorrelationId(response),
+    const problem = ownerResponseProblem(response, payload);
+    throw new HttpError(response.status, problem.message ?? `Owner request failed: ${path}`, problem.code, undefined, {
+      source: "java", problem, params: problem.params,
     });
-    throw new HttpError(response.status, problem.message ?? `Owner request failed: ${path}`, problem.code);
   }
   return response;
 }
@@ -67,11 +72,9 @@ export async function readOwnerReceipt(response: Response, path: string): Promis
           return parsed.data;
         }
         if (response.status === 403) {
-          const problem = normalizeErrorBody(body, {
-            status: response.status, source: "java", correlationId: responseCorrelationId(response),
-          });
-          if (problem.code === "MANAGEMENT_FORBIDDEN" && problem.message) {
-            return { kind: "refusal", code: problem.code, message: problem.message };
+          const problem = ownerResponseProblem(response, body);
+          if (problem.code === "MANAGEMENT_FORBIDDEN") {
+            return { kind: "refusal", code: problem.code, message: problem.message ?? `Owner request failed: ${path}`, error: problem };
           }
         }
       } catch (error) {
@@ -132,12 +135,12 @@ export async function ownerReadPost(host: DataQueryOperationHost, path: string, 
     return ownerReadSuccess.parse(payload).data;
   }
   if (!response.ok) {
-    const problem = normalizeErrorBody(payload, {
-      status: response.status, source: "java", correlationId: responseCorrelationId(response),
-    });
+    const problem = ownerResponseProblem(response, payload);
     const code = response.status === 403 && problem.code === "MANAGEMENT_FORBIDDEN" ? problem.code : failure.code;
-    const text = problem.message ?? (problem.detail && !problem.detail.startsWith("{") ? problem.detail : undefined);
-    throw new HttpError(response.status, text ?? failure.unavailable, code);
+    const detail = response.status === 403 || problem.detail?.startsWith("{") ? undefined : problem.detail;
+    throw new HttpError(response.status, problem.message ?? detail ?? failure.unavailable, code, undefined, {
+      source: "java", problem, params: problem.params,
+    });
   }
   const envelope = ownerEnvelopeSchema.parse(payload);
   if (!envelope.success) {
@@ -171,10 +174,12 @@ export const affected = (objectType: string, primaryKey: string, objectTypes: st
  */
 export function ownerWriteFailure(
   envelope: z.infer<typeof ownerEnvelopeSchema>, failureCode: string, fallbackMessage: string,
+  httpError?: BackendResponseError,
 ): Extract<SinglePanelOperationOutcome, { kind: "refusal" | "failure" }> {
   const code = ownerRefusalCodeSchema.parse(envelope.code);
-  const message = envelope.message ?? fallbackMessage;
+  const message = httpError ? httpError.problem?.message ?? fallbackMessage : envelope.message ?? fallbackMessage;
   if (code === undefined) return { kind: "failure", code: failureCode, message };
   const errors = ownerFieldErrorsSchema.parse(envelope.errors);
-  return { kind: "refusal", code, message, ...(errors && { errors }) };
+  const refusal = httpError ? httpRefusal(httpError, code) : { kind: "refusal" as const, code, message };
+  return { ...refusal, ...(errors && { errors }) };
 }

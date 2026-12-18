@@ -11,10 +11,10 @@ it("keeps an attached owner problem with the caller's refusal code", async () =>
     detail: "The owner revision advanced",
   };
   const result = await runWithHttpRefusal(async () => {
-    throw new HttpError(409, "Stale revision", undefined, undefined, { problem });
+    throw new HttpError(409, "Stale revision", undefined, undefined, { problem, params: { revision: 2 } });
   }, codeRefusal("SAVE_REFUSED"));
   expect(panelOwnerReceiptSchema.parse(result)).toMatchObject({
-    kind: "refusal", code: "SAVE_REFUSED", error: problem,
+    kind: "refusal", code: "SAVE_REFUSED", message: "Stale revision", error: problem,
   });
 });
 
@@ -22,17 +22,17 @@ it("preserves owner problem fields on MANAGEMENT_FORBIDDEN refusals", async () =
   const problem = {
     code: "MANAGEMENT_FORBIDDEN",
     message: "Missing permission",
-    params: { operation: "panels.save", operationLabel: "Save panel" },
     correlationId: "mgmt-refusal-fixture",
   };
+  const params = { operation: "panels.save", operationLabel: "Save panel" };
   const result = await runWithHttpRefusal(async () => {
-    throw new HttpError(403, problem.message, problem.code, undefined, { problem });
+    throw new HttpError(403, problem.message, problem.code, undefined, { problem, params });
   });
   expect(panelOwnerReceiptSchema.parse(result)).toEqual({
     kind: "refusal",
     code: "MANAGEMENT_FORBIDDEN",
     message: "Missing permission",
-    error: problem,
+    error: { ...problem, params },
   });
 });
 

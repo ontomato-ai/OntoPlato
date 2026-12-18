@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { isLikelyTechnicalPlatformErrorText, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema } from "@ontomato/contracts/panel-manifest";
-import { tForLocale } from "../../i18n";
+import { tApp, tForLocale } from "../../i18n";
 import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { HttpError } from "../../utils/errors";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
@@ -78,17 +79,26 @@ export async function runWithHttpRefusal(
   }
 }
 
-function httpProblem(error: HttpError) {
-  if (error.problem) return error.problem;
-  if (error.params || error.fieldErrors?.length || error.technicalDetail) {
-    return normalizeErrorBody(error, { status: error.status, source: error.source });
+export function safeRefusalProblem(problem: PlatformErrorBody): PlatformErrorBody {
+  const { detail, ...publicProblem } = problem;
+  return detail && isLikelyTechnicalPlatformErrorText(detail) ? publicProblem : problem;
+}
+
+export function refusalProblem(error: HttpError): PlatformErrorBody | undefined {
+  if (error.problem || error.params || error.fieldErrors?.length || error.technicalDetail
+    || (error.status === 403 && error.source === "java" && error.code)) {
+    return safeRefusalProblem(normalizeErrorBody(error, { status: error.status, source: error.source }));
   }
   return undefined;
 }
 
-function httpRefusal(error: HttpError, code: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
-  const problem = httpProblem(error);
-  return { kind: "refusal", code, message: error.message, ...(problem && { error: problem }) };
+export function httpRefusal(error: HttpError, code: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
+  const problem = refusalProblem(error);
+  const unsafeMessage = problem && (isLikelyTechnicalPlatformErrorText(error.message) || error.message === error.problem?.detail);
+  const message = problem?.message ?? (unsafeMessage
+    ? tApp("foundation.backend.httpError", { status: error.status, detail: "" })
+    : error.message);
+  return { kind: "refusal", code, message, ...(problem && { error: problem }) };
 }
 
 export function codeRefusal(fallbackCode: string) {
