@@ -2,7 +2,7 @@
 
 需要接入 OntoPlato 尚未内置的数据源，或在产品之外独立维护、分发自定义数据适配器时，读本页。
 
-OntoPlato 内置 PostgreSQL、MySQL、SQL Server、GaussDB、ClickHouse、DuckDB、MongoDB、ArangoDB、Neo4j、Elasticsearch、OpenSearch、M3 适配器。官方外部数据适配器——达梦（`ontoplato:data-adapter:dm`）、IBM DB2（`ontoplato:data-adapter:db2`）与 Oracle（`ontoplato:data-adapter:oracle`）——均已内置对应厂商 JDBC 驱动，由官方发布者 `ontoplato` 正式发布在公开插件市场；普通安装直接通过 **超管控制台 → 市场** 取件安装，无需自行编译。公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 保留为官方插件源码仓与自定义适配器开发、构建参考（JDBC 驱动在构建时下载，不随源码提交）。
+OntoPlato 内置 PostgreSQL、MySQL、SQL Server、GaussDB、ClickHouse、DuckDB、MongoDB、ArangoDB、Neo4j、Elasticsearch、OpenSearch、M3 与 TDengine 适配器。TDengine 通过官方 JDBC 驱动连接，推荐使用 `jdbc:TAOS-WS://host:6041/db`；当前内置版本为只读查询适配器，支持 Interface 的 `UNION ALL`、筛选、聚合与分页，Interface 关系查询使用的普通 `JOIN` 需要 TDengine 3.4.3 及以上版本，不提供对象写回或动作沙箱。官方外部数据适配器——达梦（`ontoplato:data-adapter:dm`）、IBM DB2（`ontoplato:data-adapter:db2`）与 Oracle（`ontoplato:data-adapter:oracle`）——均已内置对应厂商 JDBC 驱动，由官方发布者 `ontoplato` 正式发布在公开插件市场；普通安装直接通过 **超管控制台 → 市场** 取件安装，无需自行编译。公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 保留为官方插件源码仓与自定义适配器开发、构建参考（JDBC 驱动在构建时下载，不随源码提交）。
 
 ## 获取与安装
 

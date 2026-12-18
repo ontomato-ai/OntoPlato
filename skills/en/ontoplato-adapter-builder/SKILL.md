@@ -30,7 +30,7 @@ Use this skill to design, develop, or fix a data source adapter for OntoPlato so
 
 Built-in adapters and external plugins share the same standard Java SPI discovery mechanism:
 
-- **Built-in adapters** (`packages/data-adapters/`): `postgresql`, `mysql`, `sqlserver`, `gaussdb`, `duckdb`, `neo4j`, `elasticsearch` (serves both `elasticsearch` and `opensearch`), `mongodb`, `clickhouse`, `arangodb`, and `m3`.
+- **Built-in adapters** (`packages/data-adapters/`): `postgresql`, `mysql`, `sqlserver`, `gaussdb`, `duckdb`, `neo4j`, `elasticsearch` (serves both `elasticsearch` and `opensearch`), `mongodb`, `clickhouse`, `arangodb`, `m3`, and `tdengine`.
 - **External standalone plugins** (such as DM/Dameng, DB2, and Oracle in [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins), or customer-specific data sources): maintained as standalone Maven projects and dropped in as `<name>/` plugin subdirectories without modifying product code.
 
 External plugins should use their own vendor package (for example `com.example.adapter.<name>`), expose their provider via `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider`, and declare `OntoPlato-Adapter-Api-Version` in `META-INF/MANIFEST.MF` aligned with the target `DataAdapterPluginApi.VERSION`. `DataAdapterPluginLoader` checks the manifest version before loading bytecode, then creates an isolated `URLClassLoader` per plugin subdirectory and registers any co-located `java.sql.Driver`; version mismatches, load errors, or colliding `type()` values skip only that plugin without breaking startup.

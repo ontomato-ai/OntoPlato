@@ -57,7 +57,7 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 - 对象节点 `class` 既可写具体类名，也可写当前查询范围内可见的 Interface 名。Interface 不能实例化为物理对象；写 Interface 名表示查询其所有当前可见实现类的对象集合。
 - 平台按 Interface 定义和 `interfaceImplementations` 把 Interface 节点等价展开为各实现类在同源数据源上的 `UNION ALL`。过滤使用 Interface 声明属性（通过各实现类的属性映射落到具体字段）；分组、HAVING、排序、分页和图连接在同一数据源内对展开结果执行，不需要产品级统一物化层。数据源本身不启用 Interface 读时，保存或查询会明确拒绝。
 - Interface 关系边的 `type` 写 Interface 契约声明的 `relationships[].name`（如果边指向 Interface，则写该 Interface 上的契约名），由每个实现类的关系映射展开为具体类关系。契约的 `direction`（`outgoing` / `incoming`）只描述 Interface 在具体关系中的方向，不改变 DSL 写法：DSL 用 `from`/`to` 指定本次要连接的两端，平台按契约方向和具体关系的真实 `fromclass`/`toclass` 连接。Interface 与具体类可以出现在同一模式中：边连接 Interface 契约和具体类目标，或连接两个 Interface；具体关系名只用于具体类之间的边。
-- Interface 的实现类必须同源，Interface 关系及其映射的具体关系也不可跨源。当前内置适配器中支持 Interface 读的有 PostgreSQL、MySQL、SQL Server、ClickHouse、GaussDB、DuckDB、MongoDB、Neo4j、ArangoDB；M3、Elasticsearch、OpenSearch 不支持。
+- Interface 的实现类必须同源，Interface 关系及其映射的具体关系也不可跨源。当前内置适配器中支持 Interface 读的有 PostgreSQL、MySQL、SQL Server、ClickHouse、GaussDB、DuckDB、MongoDB、Neo4j、ArangoDB、TDengine；M3、Elasticsearch、OpenSearch 不支持。
 - 行级和列级权限按实现类分支分别应用，再把可见结果合并。某实现类不可见或被过滤时，不会因为它实现了同一个 Interface 而绕过权限。
 - Interface 查询结果中，`__ontomato_interface` 是 Interface 名，`__ontomato_class` 是实际实现类名，`__ontomato_key` 是该实现类的主键值。Interface 名不是对象主键；唯一对象身份始终是“具体类名 + 具体主键”。当结果需要区分具体对象或稳定排序、分页时，显式投影这三个身份字段，并优先把 `__ontomato_class`、`__ontomato_key` 加入排序键：
 
