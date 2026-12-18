@@ -136,7 +136,7 @@ class GovernedProductStorageServiceTest {
 
         assertEquals(new UpsertResult(stored, true), storage.upsert(input, null));
 
-        verify(store).insert(eq(key), eq("owner"), eq("Facility view"), eq("ACTIVE"), eq(1),
+        verify(store).insert(eq(key), eq("owner"), isNull(), eq("Facility view"), eq("ACTIVE"), eq(1),
                 any(String.class), isNull(), isNull(), eq(false));
         verify(store).replaceReferences(key, references);
     }
