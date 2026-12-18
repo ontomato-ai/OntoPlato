@@ -436,8 +436,16 @@ it("returns only forbidden for a viewer without use on the chart projection", as
   const projection = await registerChartPanel(2028);
   bobDeniedUse = projection.id;
 
-  expect(await readChartMember("template")).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
-  expect(await readChartMember("result")).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
+  expect(await readChartMember("template")).toEqual({
+    status: "forbidden",
+    reason: expect.stringMatching(/\S/u),
+    error: { code: "OBJECT_FORBIDDEN", message: "Object access denied" },
+  });
+  expect(await readChartMember("result")).toEqual({
+    status: "forbidden",
+    reason: expect.stringMatching(/\S/u),
+    error: { code: "OBJECT_FORBIDDEN", message: "Object access denied" },
+  });
   expect(metricCallers).not.toContain("bob");
   expect(metricExecutions).toEqual([]);
 });

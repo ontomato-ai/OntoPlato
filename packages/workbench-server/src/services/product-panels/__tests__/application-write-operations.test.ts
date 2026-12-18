@@ -59,6 +59,23 @@ describe("applicationPanelWrite special panel operations", () => {
     mocks.readInitialEntryCandidates.mockResolvedValue([]);
   });
 
+  it.each(["MANAGEMENT_FORBIDDEN", "ENTRY_LABEL_FORBIDDEN"])("preserves the owner problem on a denied entry label (%s)", async code => {
+    const params = { operation: "applications.changeEntries", operationLabel: "Change application entries" };
+    const raw = "<html>Internal owner diagnostic</html>";
+    mocks.request.mockResolvedValueOnce(Response.json({ code, params, message: raw }, {
+      status: 403, headers: { "x-correlation-id": "corr-entry-label" },
+    }));
+    const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-orders" };
+    if (addEntryOperation.kind !== "action" || !addEntryOperation.targetInput) throw new Error("Expected an entry action");
+    const refusal = await addEntryOperation.targetLabel(createHost(), target).catch(error => error);
+    expect(refusal).toMatchObject({
+      status: 403, code: code === "MANAGEMENT_FORBIDDEN" ? code : "APPLICATION_NOT_FOUND", source: "java", params,
+      problem: { code, params, correlationId: "corr-entry-label" },
+    });
+    expect(refusal.problem).not.toHaveProperty("detail");
+    expect(refusal.message).not.toContain(raw);
+  });
+
   it("completes an identity-only save directly from /prepare without local validation or /commit", async () => {
     expect(saveOperation.managementPermissions).toEqual(["applications.save"]);
     mocks.request.mockResolvedValueOnce(Response.json({
@@ -307,9 +324,13 @@ describe("applicationPanelWrite special panel operations", () => {
     const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-orders" };
     const refusal = {
       kind: "refusal" as const,
-      code: "APPLICATION_ENTRY_INVALID",
-      message: "Invalid entry",
-      errors: [{ field: "/panelUses/0/path", code: "invalid_format", message: "Invalid path" }],
+      code: "APPLICATION_FORBIDDEN",
+      message: "Edit denied",
+      error: {
+        code: "APPLICATION_FORBIDDEN", message: "Edit denied",
+        params: { objectKind: "APPLICATION", objectKindLabel: "Application", verb: "EDIT", verbLabel: "Edit" },
+        correlationId: "corr-edit",
+      },
     };
     mocks.request.mockResolvedValueOnce(Response.json({ kind: "completed", receipt: refusal }));
     expect(await saveOperation.execute(createHost(), target as never, { values: {} }, "intent-refusal")).toEqual(refusal);
@@ -323,6 +344,15 @@ describe("applicationPanelWrite special panel operations", () => {
         createOnly: false,
         registration,
         references,
+      }))
+      .mockResolvedValueOnce(Response.json(refusal));
+
+    await expect(saveOperation.execute(createHost(), target as never, { values: registration }, "intent-commit-refused"))
+      .resolves.toEqual(refusal);
+
+    mocks.request
+      .mockResolvedValueOnce(Response.json({
+        kind: "needsValidation", applicationId: "app-orders", createOnly: false, registration, references,
       }))
       .mockResolvedValueOnce(new Response("<html>Bad gateway</html>", { status: 409 }));
 

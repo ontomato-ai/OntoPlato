@@ -71,7 +71,7 @@ async function requireAdmittedApplicationEntry(
   );
   if (decision.status === "ready") return decision.viewer;
   if (decision.status === "forbidden") {
-    throw new HttpError(403, decision.reason ?? "Application entry access denied", decision.code ?? "FORBIDDEN");
+    throw new HttpError(403, decision.reason ?? "Application entry access denied", decision.code ?? "FORBIDDEN", undefined, { source: "java", params: decision.params });
   }
   if (decision.status === "empty") {
     throw new HttpError(404, decision.reason ?? "Application entry not found", decision.code ?? "NOT_FOUND");

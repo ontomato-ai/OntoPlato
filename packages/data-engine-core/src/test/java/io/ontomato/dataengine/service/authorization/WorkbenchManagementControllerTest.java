@@ -1,8 +1,10 @@
 package io.ontomato.dataengine.service.authorization;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,6 +17,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKin
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,6 +66,21 @@ class WorkbenchManagementControllerTest {
         mvc.perform(trusted("\"mcp.services.read\"", "domain-b")).andExpect(status().isForbidden());
         mvc.perform(trusted("\"mcp.services.read\"", "domain-a").requestAttr(QueryGrantService.ATTRIBUTE, true))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void managementRefusalUsesTheRequestedCatalogLanguage() throws Exception {
+        signIn();
+        for (var locale : List.of(Map.entry("en", "Edit external MCP services"), Map.entry("zh-CN", "编辑外接 MCP 服务"))) {
+            var response = mvc.perform(trusted("\"mcp.services.change\"", "domain-a").header("Accept-Language", locale.getKey()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MANAGEMENT_FORBIDDEN"))
+                .andExpect(jsonPath("$.message").value(
+                    GovernancePanelCopy.of(locale.getKey()).get("authorization.managementForbidden")))
+                .andReturn().getResponse();
+            assertEquals(Map.of("operation", "mcp.services.change", "operationLabel", locale.getValue()),
+                new ObjectMapper().readValue(response.getContentAsByteArray(), Map.class).get("params"));
+        }
     }
 
     @Test

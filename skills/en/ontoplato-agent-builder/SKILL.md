@@ -1,6 +1,6 @@
 ---
 name: ontoplato-agent-builder
-description: Create or update an OntoPlato agent for a business task, including prompts, conversation starters, execution engine, model, skills, data scope, external MCP services and automation identity.
+description: Use when the user wants an assistant dedicated to a kind of business work, or wants to change an existing assistant's wording, conversation starters, skills, model, execution engine, data scope, connected external tools (MCP), or automation identity; creates or updates OntoPlato agents from the business goal. Use ontoplato-engine-adapter-builder to develop a new execution engine adapter and ontoplato-permission for member and role permissions.
 compatibility: Requires Node.js 24+. Inside the platform the runtime injects service URLs and credentials; outside it, set ONTOMATO_URL with ONTOMATO_TK or ONTOMATO_API_KEY.
 ---
 
@@ -27,7 +27,8 @@ See [pages](references/pages.md) for read commands and page addresses, [forms](r
 - For an explicit request to create or change an agent, use the [direct write commands](references/forms.md#direct-writes) as the current caller. No page or additional request to save is needed. A request for advice alone leaves the definition unchanged.
 - For live edits, a draft to review or an existing unsaved change, use the [live form](references/forms.md#live-page-targets-and-operations-inside-the-platform) with `ontoplato-page-operator`. Initiate a requested save and let the platform handle confirmation. Never overwrite a draft or bypass pending confirmation with another request.
 - Consult the relevant catalog when choosing a model or skills. When the user specifies no model, follow the domain default on creation and keep the current selection on edits. Write names, descriptions, conversation starters and prompts in the user’s language.
-- Creation and editing require save permission. Editing also requires edit access to the target. See `ontoplato-permission`. Report refusals and incomplete work without escalating privileges.
+- Creation and editing require save permission. Editing also requires edit access to the target. On refusal, follow [When it cannot be done](#when-it-cannot-be-done) without escalating privileges.
+- When the data the agent needs is not modeled yet, hand off to `ontoplato-model-builder`; for missing metrics or actions, `ontoplato-capability-builder`; for an execution engine the platform does not support yet, `ontoplato-engine-adapter-builder`.
 
 ## Distinguish audience, data scope and tools
 
@@ -40,6 +41,13 @@ See [pages](references/pages.md) for read commands and page addresses, [forms](r
 - **Protected skills**: some skills (such as `selectionScope: "system-only"`) are hidden from callers who may not view them; the page, `get`, and catalogs show only skills visible to the current caller. If an agent holds an invisible skill, any update that includes `skills` is refused as a whole (other fields in that request are not written either, and the refusal does not name the skill). Omit `skills` unless the user explicitly asks to change skills; if an explicit skills change is refused, report that someone who can see the complete selection must make the change — never send back the subset returned by `get` as a workaround.
 - **Default automation identity (`executionUserId`)**: only a domain governance administrator may add, remove, or replace this field (check `canSetExecutionUser` from `execution-users`). Other editors who try to change it are rejected with 403, while omitting it or keeping the stored value succeeds; new forms default to `null`. If the configured user is later disabled, deleted, or removed from the domain, automated runs fail explicitly rather than falling back to the reader.
 
+- **System agents**: built-in system agents cannot be deleted or disabled, and their prompt and built-in skills are managed by the platform; you can only add skills or change other editable settings. Changing those items is refused with `SYSTEM_AGENT_FIELD_LOCKED`, a fixed platform rule rather than a permission gap or defect; explain it, then adjust the editable settings or create a custom agent for a different responsibility.
+
+## When it cannot be done
+
+- **Permission refused (403)**: State the steps already completed, name the missing permission from the structured 403, and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator. Do not guess, and do not relay the raw `detail`, HTML, or stack trace. Only a domain governance administrator can change the automation identity.
+- Correct parameter or field validation errors as indicated and save again; when a needed capability is confirmed missing from the platform, offer feedback through `ontoplato-feedback`.
+
 ## Identify the target and report the result
 
-Use the [page context or list](references/pages.md) to identify the target. Delete only on an explicit request with a known target. Report just the requested result and unfinished work, without internal IDs or field names unless requested. Distinguish a saved definition from verified agent behavior.
+Use the [page context or list](references/pages.md) to identify the target. Delete only on an explicit request with a known target. In business language, report which assistant was created or changed, who can use it, what it can do, where to open it, and what remains unfinished, omitting internal IDs and field names (such as `classNames`, `executionUserId`, or `selectionScope`) unless requested. Distinguish a saved definition from verified agent behavior.

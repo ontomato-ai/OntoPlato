@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // CLI for ontoplato-app-builder: application definition, entry registration, preview, workspace, and agent delegation.
+import { assertResponseOk, readJsonResponse, reportError } from "../shared/http-error.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,14 +59,7 @@ function send(api, method, backendPath, body) {
 }
 
 async function readJson(res) {
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${res.status}\n${text}`);
-  const json = JSON.parse(text);
-  if (json?.success === false || json?.error) {
-    const detail = json.message ?? json.error?.message ?? json.error;
-    throw new Error(json.code ? `${json.code}: ${detail}` : detail);
-  }
-  return json;
+  return readJsonResponse(res);
 }
 
 async function requestJson(api, method, backendPath, body) {
@@ -208,7 +202,7 @@ async function workspaceCommand(api, [command, ...args]) {
     if (!args[1]) die("workspace content requires a path");
     const params = new URLSearchParams({ path: args[1], ...(args[2] ? { commit: args[2] } : {}) });
     const response = await fetch(`${api.envUrl}/api${base}/files/content?${params}`, { headers: headers(api), redirect: "error" });
-    if (!response.ok) die(`${response.status}\n${await response.text()}`);
+    await assertResponseOk(response);
     process.stdout.write(Buffer.from(await response.arrayBuffer()));
     return;
   }
@@ -218,7 +212,7 @@ async function workspaceCommand(api, [command, ...args]) {
   }
   if (command === "delete") {
     const response = await fetch(`${api.envUrl}/api${base}`, { method: "DELETE", headers: headers(api), redirect: "error" });
-    if (!response.ok) die(`${response.status}\n${await response.text()}`);
+    await assertResponseOk(response);
     return;
   }
   if (command === "import") {
@@ -309,7 +303,4 @@ async function main() {
   if (cmd === "agent") return agentChannelCommand(api, argv.slice(1), () => ontologyHeaders(api));
 }
 
-main().catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+main().catch(reportError);

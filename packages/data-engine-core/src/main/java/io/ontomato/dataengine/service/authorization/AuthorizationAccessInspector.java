@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
@@ -93,7 +94,7 @@ public class AuthorizationAccessInspector {
 
     public InspectResult inspectAccess(SubjectContext caller, InspectRequest request, GovernancePanelCopy copy) {
         var read = authorization.decide(caller, new Management(AuthorizationPolicies.READ));
-        if (!read.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, read.reason());
+        if (!read.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, read.code(), read.reason(), read.params());
         if (blank(request.subjectId()) || blank(request.entryId()))
             throw badRequest(copy.get("panels.governance.policy.error.inspectSubjectAndEntryRequired"));
 

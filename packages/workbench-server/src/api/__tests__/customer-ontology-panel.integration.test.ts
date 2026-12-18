@@ -248,7 +248,11 @@ it("reads a customer class page and single objects with the owner's labels, tota
 
   expect(await read("detail", "record")).toMatchObject({ status: "ready", value: { primaryKey: "p1", label: "Alice / Ops" } });
   // The owner's code decides: no data permission is forbidden, a missing object keeps the owner's reason.
-  expect(await read("hidden", "record")).toEqual({ status: "forbidden", reason: "No data permission for p2" });
+  expect(await read("hidden", "record")).toEqual({
+    status: "forbidden",
+    reason: "No data permission for p2",
+    error: { code: "CUSTOMER_DATA_PERMISSION", message: "No data permission for p2" },
+  });
   expect(await read("missing", "record")).toEqual({
     status: "error", error: expect.objectContaining({ message: "Object person:p9 does not exist" }),
   });

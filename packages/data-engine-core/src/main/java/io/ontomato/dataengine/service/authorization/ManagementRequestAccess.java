@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
@@ -97,16 +98,9 @@ public final class ManagementRequestAccess {
         if (!decision.allowed()) throw new Denied(decision);
     }
 
-    public static final class Denied extends ResponseStatusException {
-        private final String code;
-
+    public static final class Denied extends PlatformRefusalException {
         public Denied(AuthorizationService.Decision decision) {
-            super(HttpStatus.FORBIDDEN, decision.reason());
-            this.code = decision.code();
-        }
-
-        public String code() {
-            return code;
+            super(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
         }
     }
 }

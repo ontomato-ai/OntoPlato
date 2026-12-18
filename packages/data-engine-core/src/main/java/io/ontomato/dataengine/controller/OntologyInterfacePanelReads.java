@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import com.alibaba.fastjson2.JSONArray;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.ExecutionTarget;
@@ -25,7 +26,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /** The Java owner reads for the Ontology manager's Interface maintenance page. */
 @Configuration(proxyBeanMethods = false)
@@ -183,7 +183,7 @@ public class OntologyInterfacePanelReads {
 
     private void requireRead(SubjectContext subject) {
         var decision = authorization.decide(subject, new Management(OntologyModelController.Operations.READ));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     private Map<String, Object> interfaceRecord(InterfaceView view, String lang) {

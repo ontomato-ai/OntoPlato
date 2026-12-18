@@ -78,10 +78,12 @@ public final class WorkbenchPanelReadsController {
     public record OpenResult(JSONObject entry, Map<Kind, Map<Verb, ObjectVisibilityRange>> visibility, Viewer viewer) {}
     public record LocateResult(Viewer viewer, List<LocatedEntry> entries) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record LocatedEntry(String kind, PanelReadRegistration entry, Integer status, String code, String error) {}
+    public record LocatedEntry(String kind, PanelReadRegistration entry, Integer status, String code, String error,
+                               Map<String, Object> params) {}
     public record ReadResult(Viewer viewer, List<ItemResult> results) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record AdmitEntryResult(Viewer viewer, Status status, String code, String reason) {}
+    public record AdmitEntryResult(Viewer viewer, Status status, String code, String reason,
+                                   Map<String, Object> params) {}
     public enum Status {
         @JsonProperty("ready") READY, @JsonProperty("empty") EMPTY,
         @JsonProperty("forbidden") FORBIDDEN, @JsonProperty("error") ERROR
@@ -90,7 +92,7 @@ public final class WorkbenchPanelReadsController {
     public record ItemResult(Status status, String code, String error, Object payload,
                              Map<Kind, Map<Verb, ObjectVisibilityRange>> visibility, Object rowOperations,
                              List<?> items, Object next, Object position, Boolean gap, Long readAfterMs,
-                             Integer rereadAfterMs, List<String> sourceObjectTypes) {
+                             Integer rereadAfterMs, List<String> sourceObjectTypes, Map<String, Object> params) {
         public ItemResult(Status status, String code, String error, Object payload,
                           Map<Kind, Map<Verb, ObjectVisibilityRange>> visibility) {
             this(status, code, error, payload, visibility, null);
@@ -98,7 +100,7 @@ public final class WorkbenchPanelReadsController {
 
         public ItemResult(Status status, String code, String error, Object payload,
                           Map<Kind, Map<Verb, ObjectVisibilityRange>> visibility, Object rowOperations) {
-            this(status, code, error, payload, visibility, rowOperations, null, null, null, null, null, null, null);
+            this(status, code, error, payload, visibility, rowOperations, null, null, null, null, null, null, null, null);
         }
     }
 

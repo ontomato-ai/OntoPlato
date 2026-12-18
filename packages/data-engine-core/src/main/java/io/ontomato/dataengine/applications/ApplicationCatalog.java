@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.applications;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
@@ -51,6 +52,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 @Service
 public class ApplicationCatalog {
@@ -61,13 +63,14 @@ public class ApplicationCatalog {
     static boolean validCategory(String category) {
         return category != null && CATEGORIES.contains(category);
     }
-    public record EntryOpenDecision(boolean allowed, boolean unavailable, String code, String reason) {
-        public static final EntryOpenDecision ALLOWED = new EntryOpenDecision(true, false, null, null);
+    public record EntryOpenDecision(boolean allowed, boolean unavailable, String code, String reason,
+                                    Map<String, Object> params) {
+        public static final EntryOpenDecision ALLOWED = new EntryOpenDecision(true, false, null, null, Map.of());
         public static EntryOpenDecision forbidden(String code, String reason) {
-            return new EntryOpenDecision(false, false, code, reason);
+            return new EntryOpenDecision(false, false, code, reason, Map.of());
         }
         public static EntryOpenDecision unavailable(String code, String reason) {
-            return new EntryOpenDecision(false, true, code, reason);
+            return new EntryOpenDecision(false, true, code, reason, Map.of());
         }
     }
     private enum PanelDecision { ALLOWED, FORBIDDEN, UNAVAILABLE }
@@ -749,7 +752,8 @@ public class ApplicationCatalog {
         var apps = all();
         var app = apps.stream().filter(a -> id.equals(a.getString("id"))).findFirst()
             .orElseThrow(() -> catalogueNotFound(locale, view));
-        boolean maintain = subject.canEdit(app);
+        var edit = subject.editableInDomain(app) ? subject.editDecision(app, null) : null;
+        boolean maintain = edit != null && edit.allowed();
         var pageKeys = new BuiltinPageKeys(apps);
         if (!canViewCatalogue(app, subject, pageKeys, maintain))
             throw catalogueNotFound(locale, view);
@@ -757,6 +761,8 @@ public class ApplicationCatalog {
         if (view == CatalogueView.BUILDER_METADATA || view == CatalogueView.BUILDER_HTTP_METADATA) {
             if (!canEditEntries(app, maintain)) {
                 var message = "Application cannot be edited in App Builder";
+                if (!maintain && edit != null && panelManaged(app))
+                    throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FORBIDDEN", message, edit.params());
                 if (view == CatalogueView.BUILDER_HTTP_METADATA)
                     throw new AgentHttpException(403, "FORBIDDEN", message);
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, message);
@@ -764,7 +770,12 @@ public class ApplicationCatalog {
             return builderMetadata(app);
         }
         if (view == CatalogueView.BUILDER_RECORD || view == CatalogueView.BUILDER_HTTP_RECORD) {
-            if (!maintain) throw new AgentHttpException(403, "PRODUCT_FORBIDDEN", "Application edit permission required");
+            if (!maintain) {
+                var message = "Application edit permission required";
+                if (edit != null)
+                    throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "PRODUCT_FORBIDDEN", message, edit.params());
+                throw new AgentHttpException(403, "PRODUCT_FORBIDDEN", message);
+            }
             if (!canEditEntries(app, maintain))
                 throw new AgentHttpException(403, "FORBIDDEN", "Application has no editable source");
         }
@@ -1193,26 +1204,34 @@ public class ApplicationCatalog {
         }
 
         private boolean canEdit(JSONObject app) {
-            if (app.getString("domainId") == null || !inDomainId(app, actor.domainId())) return false;
-            return authorization.decide(context(), new ObjectAccess(applicationTarget(app), Verb.EDIT, ownerFacts(app))).allowed();
+            return editableInDomain(app) && editDecision(app, null).allowed();
+        }
+
+        private boolean editableInDomain(JSONObject app) {
+            return app.getString("domainId") != null && inDomainId(app, actor.domainId());
+        }
+
+        private Decision editDecision(JSONObject app, UUID installationId) {
+            var target = applicationTarget(app);
+            var facts = ownerFacts(app);
+            return installationId == null
+                ? authorization.decide(context(), new ObjectAccess(target, Verb.EDIT, facts))
+                : authorization.decideEdit(context(), target, facts, installationId);
         }
 
         private void requireSave() {
             var save = authorization.decide(context(), ObjectSave.request(Kind.APPLICATION));
-            if (!save.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, save.reason());
+            if (!save.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, save.code(), save.reason(), save.params());
         }
 
         private void requireEdit(JSONObject app) {
-            if (!canEdit(app)) throw denied();
+            requireEdit(app, null);
         }
 
         private void requireEdit(JSONObject app, UUID installationId) {
-            if (installationId == null) {
-                requireEdit(app);
-            } else if (app.getString("domainId") == null || !inDomainId(app, actor.domainId())
-                    || !authorization.decideEdit(context(), applicationTarget(app), ownerFacts(app), installationId).allowed()) {
-                throw denied();
-            }
+            if (!editableInDomain(app)) throw denied();
+            var decision = editDecision(app, installationId);
+            if (!decision.allowed()) throw ApplicationRefusals.forbidden(decision.params());
         }
 
         private Decision decision(JSONObject app, ApplicationPanelUse entry) {
@@ -1223,7 +1242,7 @@ public class ApplicationCatalog {
 
         private void require(JSONObject app, ApplicationPanelUse entry) {
             var result = decision(app, entry);
-            if (!result.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, result.reason());
+            if (!result.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, result.code(), result.reason(), result.params());
         }
     }
 
@@ -1317,14 +1336,15 @@ public class ApplicationCatalog {
         }
         var enter = subject.decision(app, use);
         if (!enter.allowed()) {
-            return EntryOpenDecision.forbidden(enter.code(), enter.reason());
+            return new EntryOpenDecision(false, false, enter.code(), enter.reason(), enter.params());
         }
         for (var panelId : entryPanels(app, use, contentPanelOverride).ids()) {
             var decision = subject.panelDecision(panelId);
             if (decision != PanelDecision.ALLOWED) {
                 return decision == PanelDecision.UNAVAILABLE
                     ? EntryOpenDecision.unavailable("PRODUCT_UNAVAILABLE", "Current product definition not found")
-                    : EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used");
+                    : new EntryOpenDecision(false, false, "OBJECT_FORBIDDEN", "The panel cannot be used",
+                        ObjectPermissionVocabulary.permissionParams(Kind.PANEL, Verb.USE, LocaleContextHolder.getLocale()));
             }
         }
         return EntryOpenDecision.ALLOWED;
@@ -1646,7 +1666,7 @@ public class ApplicationCatalog {
             } else {
                 var subject = new ApplicationSubject(user);
                 var decision = authorization.decide(subject.context(), new Management(ApplicationController.CONNECT_APPLICATION));
-                if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+                if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
             }
             requireIconChange(old.orElse(null), declaration.icon());
             String owner = old.isEmpty() ? user.getId() : old.get().getString("ownerUserId");
@@ -1966,9 +1986,8 @@ public class ApplicationCatalog {
         subject.preloadPanels(List.of(app), pageKeys);
         var decision = openEntryDecision(app, use, subject);
         if (!decision.allowed()) {
-            throw new ResponseStatusException(
-                decision.unavailable() ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN,
-                decision.reason());
+            if (decision.unavailable()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, decision.reason());
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
         }
         return entryResolution(app, use, admittedEntries(app, subject, pageKeys), pageKeys, opening);
     }

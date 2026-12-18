@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller.sys;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
@@ -23,7 +24,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 @Configuration(proxyBeanMethods = false)
 class GovernancePanelReads {
@@ -460,7 +460,7 @@ class GovernancePanelReads {
 
     private <T> T governed(SubjectContext subject, String operation, Function<GovernancePanelCopy, T> read) {
         var decision = authorization.decide(subject, new Management(operation));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
         return read.apply(GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()));
     }
 

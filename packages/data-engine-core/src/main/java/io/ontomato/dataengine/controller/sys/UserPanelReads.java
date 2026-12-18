@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller.sys;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -172,7 +173,7 @@ class UserPanelReads {
 
     private void requireManagement(SubjectContext subject, String operation) {
         var decision = authorization.decide(subject, new Management(operation));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     private static GovernancePanelCopy copy() {

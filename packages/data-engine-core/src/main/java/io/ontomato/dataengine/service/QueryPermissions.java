@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.INVALID_GRAMMAR;
 import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT;
@@ -10,7 +11,6 @@ import io.ontomato.dataengine.util.DBSchemaUtil;
 import io.ontomato.dataengine.util.DslUtil;
 import java.util.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /** The single class/field decision used by query metadata, DSL and program output. */
 public final class QueryPermissions {
@@ -187,18 +187,18 @@ public final class QueryPermissions {
   }
 
   public static void requireClass(UserDataPermission permission, String name) {
-    if (!classAllowed(permission, name)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside the authorized scope");
+    if (!classAllowed(permission, name)) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CLASS_FORBIDDEN", "Class is outside the authorized scope");
   }
 
   public static void requireClass(
       UserDataPermission permission, String name, List<Map<String, Object>> definitions) {
     if (!classAllowed(permission, name, definitions)) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside the authorized scope");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CLASS_FORBIDDEN", "Class is outside the authorized scope");
     }
   }
 
   public static void requireField(UserDataPermission permission, String name, String field, Use use) {
-    if (!allowed(permission, name, field, use)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
+    if (!allowed(permission, name, field, use)) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FIELD_FORBIDDEN", "Field is outside the authorized scope");
   }
 
   public static void requireField(
@@ -208,7 +208,7 @@ public final class QueryPermissions {
       Use use,
       List<Map<String, Object>> definitions) {
     if (!allowed(permission, name, field, use, definitions)) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FIELD_FORBIDDEN", "Field is outside the authorized scope");
     }
   }
 
@@ -253,9 +253,9 @@ public final class QueryPermissions {
           List<String> names = relation.getList("type", String.class);
           if (names == null || names.isEmpty()) throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps.graph.patterns.relationship.type", "Relationship types are required");
           if (names.contains("*")) {
-            if (allowed.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No authorized relationships");
+            if (allowed.isEmpty()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "RELATIONSHIP_FORBIDDEN", "No authorized relationships");
             relation.put("type", new ArrayList<>(allowed));
-          } else if (!allowed.containsAll(names)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Relationship is outside the authorized scope");
+          } else if (!allowed.containsAll(names)) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "RELATIONSHIP_FORBIDDEN", "Relationship is outside the authorized scope");
         }
       }
   }
@@ -336,7 +336,7 @@ public final class QueryPermissions {
                     "Unknown source attribute: " + fieldName + " on class [" + className + "]");
               }
               if (!fieldAvailable(permission, className, fieldName, definitions)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
+                throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FIELD_FORBIDDEN", "Field is outside the authorized scope");
               }
               String type = attr.get("type") instanceof String t ? t : null;
               if (!"varchar".equals(type) && !"text".equals(type)) {
@@ -396,7 +396,7 @@ public final class QueryPermissions {
       if ("class".equals(node.getString("kind"))) {
         String name = node.getString("className");
         requireClass(permission, name, definitions);
-        if (!metadata.containsKey(name)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Source class is outside the task scope");
+        if (!metadata.containsKey(name)) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "QUERY_RUN_SCOPE", "Source class is outside the task scope");
       }
     }
     for (Object value : graph.getJSONArray("edges")) {
@@ -405,7 +405,7 @@ public final class QueryPermissions {
       String name = nodes.get(edge.getString("source")).getString("className");
       String attribute = nodes.get(edge.getString("target")).getString("attrName");
       if (!fieldAvailable(permission, name, attribute, definitions))
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
+        throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FIELD_FORBIDDEN", "Field is outside the authorized scope");
       if (DslUtil.resolveAttribute(metadata.get(name), attribute) == null)
         throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps.output.fields",
             "Unknown source attribute: " + attribute + " on class [" + name + "]");

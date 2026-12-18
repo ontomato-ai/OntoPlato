@@ -1475,14 +1475,30 @@ it("reads agent settings and reference options with the panel viewer", async () 
   });
 
   state.allowAgentCreation = false;
-  expect(await read("definition", "createForm")).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
-  expect(await read("draftSkills", "options")).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
+  expect(await read("definition", "createForm")).toEqual({
+    status: "forbidden",
+    reason: expect.stringMatching(/\S/u),
+    error: { code: "FORBIDDEN", message: "Agent access denied" },
+  });
+  expect(await read("draftSkills", "options")).toEqual({
+    status: "forbidden",
+    reason: expect.stringMatching(/\S/u),
+    error: { code: "FORBIDDEN", message: "Agent editor access denied" },
+  });
   expect(await ready("agents", "rows")).toContainEqual(expect.objectContaining({ primaryKey: agentId }));
   state.allowAgentEdits = false;
   const readOnlyForm = panelFormDescriptionSchema.parse(await ready("definition", "form", { agent }));
   expect(readOnlyForm.fields.find(field => field.path === "/name")?.readOnly).toBe(true);
-  expect(await read("skills", "options")).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
-  expect(await read("skills", "selected", { values: [missing] })).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
+  expect(await read("skills", "options")).toEqual({
+    status: "forbidden",
+    reason: expect.stringMatching(/\S/u),
+    error: { code: "FORBIDDEN", message: "Agent editor access denied" },
+  });
+  expect(await read("skills", "selected", { values: [missing] })).toEqual({
+    status: "forbidden",
+    reason: expect.stringMatching(/\S/u),
+    error: { code: "FORBIDDEN", message: "Agent editor access denied" },
+  });
   state.allowAgentEdits = true;
 });
 
@@ -1832,7 +1848,9 @@ it("gives a metric parameter the chosen object's key and keeps the owner's trunc
     });
     for (const [year, { status, message }] of Object.entries(metricRefusals))
       expect(await read({ customer, year: Number(year) }))
-        .toEqual(status === 403 ? { status: "forbidden", reason: message } : { status: "error", error: expect.objectContaining({ message }) });
+        .toEqual(status === 403
+          ? { status: "forbidden", reason: message, error: { code: "ONTOLOGY_QUERY_FAILED", message } }
+          : { status: "error", error: expect.objectContaining({ message }) });
   });
 });
 

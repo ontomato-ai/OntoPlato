@@ -22,7 +22,8 @@ export async function admitApplicationReader(req: Request, forbiddenCode: string
   const { use } = accessQuery.parse(req.query);
   const admission = await admitEntryViaJava({ applicationId: appId, useId: use }, credentials);
   if (admission.status !== "ready") throw new HttpError(admission.status === "empty" ? 404 : admission.status === "forbidden" ? 403 : 502,
-    "Application access is not available", admission.status === "forbidden" ? forbiddenCode : "APPLICATION_UNAVAILABLE");
+    "Application access is not available", admission.status === "forbidden" ? forbiddenCode : "APPLICATION_UNAVAILABLE",
+    undefined, { source: "java", params: admission.params });
   if (admission.viewer.userId !== owner.userId || admission.viewer.domainId !== owner.domainId)
     throw new HttpError(403, "Application identity does not match the reader", forbiddenCode);
   return { appId, userId: admission.viewer.userId, domainId: admission.viewer.domainId };

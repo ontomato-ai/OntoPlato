@@ -180,6 +180,10 @@ it("refuses a missing member, an off-workspace caller and a projection without u
   expect(await readCandidate("invented")).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
   expect(await readCandidate("result", "bob")).toMatchObject({ status: "error", error: { message: "Workspace not found" } });
   canUseProjection = false;
-  expect(await readCandidate()).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
+  expect(await readCandidate()).toEqual({
+    status: "forbidden",
+    reason: expect.stringMatching(/\S/u),
+    error: { code: "OBJECT_FORBIDDEN", message: "Object access denied" },
+  });
   expect(ownerReads).toBe(0);
 });

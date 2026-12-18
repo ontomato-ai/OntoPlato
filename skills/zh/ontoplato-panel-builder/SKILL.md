@@ -1,6 +1,6 @@
 ---
 name: ontoplato-panel-builder
-description: "编写并校验 OntoPlato 产品层的面板、投影与自定义域组件：选用 SDK 基础组件、定义投影与面板、生成脚手架并运行 panel check。"
+description: "搭建或调整业务页面与界面组件：列表、详情、新建/编辑表单、操作按钮、指标图表与看板卡片、关系图谱、对话入口等，优先复用现成组件，必要时写自定义组件或打包上架，并在交付前校验页面。整个应用的入口、谁能进、预览与发布用 ontoplato-app-builder，页面背后的数据模型、指标与动作分别用 ontoplato-model-builder、ontoplato-capability-builder。"
 compatibility: 需要 Node.js 24+。平台内自动使用宿主注入地址与凭据；平台外设置 ONTOMATO_URL 与 ONTOMATO_TK 或 ONTOMATO_API_KEY（或配置 application.yml）。
 ---
 
@@ -76,6 +76,17 @@ component read <id> | register <dir> [--revision <n>]                      # 读
 - **`provides`**：只写包内声明、希望对外提供的组件 ID；组件包不能声明输入。
 - **安装位置由安装的人选**：同一个包可装成平台共享包（超管在 **超管控制台 → 市场**）或本域组件包（**应用广场 → 市场**），面板里的组件 ID 前缀随之不同，引用时仍从 `component list` 原样复制。
 - **完成依据**：`market-cli stage` 退出码为 0 并列出该包；在测试实例用生成的包 **从文件安装** 后，`component list` 能查到包内组件。提交到来源的，交付拉取请求链接，并说明合入、发布之前市场目录里还看不到。
+
+## 对用户说明与卡点
+
+向用户讲页面上能看到什么、能做哪些操作、数据来自哪些业务对象或指标、改动保存在哪里，以及还要经应用构建预览和发布才能被别人使用。不提投影、`panelUses`、`componentId`、`panel.json`、`resultSchema`、`governed_product_object` 或内部编号，用户明确问技术细节时再给。
+
+办不成时先交代已完成的部分，再按命令输出、`panel check` 报错或接口返回的 HTTP 状态、`code`、`message`、`params` 分流，不猜，也不转贴 `detail`、HTML 或堆栈：
+
+- **类型目录里找不到需要的数据或操作**：不要手写绑定，先看类型表返回的提示。有 `customerTypesUnavailable`（输出 “Customer type catalogue is unavailable”）表示读取本域业务对象目录时未通过认证（401）或无权读取（403），不要说成缺业务模型：按返回的 `reason` 判断是登录凭据失效（请重新登录或检查凭据）还是权限不足（按下条权限被拒处理）；`reason` 未写明具体原因时，如实说明当前无法读取业务对象目录，不猜测。动作没有列出或 `panel check` 报 `not declared in the type table` 时，先查 `unavailableActions`（输出 “Action … is unavailable”）：列在其中表示动作的函数缺失或定义不合法，转 `ontoplato-capability-builder` 修正后重新发布。不在其中时，再用 `ontoplato-capability-builder` 核对动作已发布；已发布仍不列出，才是当前身份没有执行权（`panel type` 只列当前身份有执行权的动作），请本域管理员把执行权授给使用页面的角色（`ontoplato-permission`）。目录可读且无上述提示，却仍没有需要的业务对象或读法，属于模型或指标缺口，转 `ontoplato-model-builder` 或 `ontoplato-capability-builder`。
+- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
+- **现成组件做不到想要的效果**：依次尝试官方组件、已安装组件包、样式复写、`config` 与插槽，仍不行再登记自定义域组件；这些都是现有扩展方式，不算平台缺口。核对 SDK 组件目录与 `ontoplato-product-guide` 后确认需要平台改动，才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
+- 5xx、超时、凭据过期或参数错误只说明本次没成功，修正后重试，不说成平台不支持。
 
 ## 交付前检查
 

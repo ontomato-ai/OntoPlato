@@ -1,5 +1,6 @@
 // Unified platform connection and authentication module for all OntoPlato skill scripts.
 // Priority: 1. In-platform execution callback -> 2. External env vars -> 3. application.yml (incl. RSA SSO login).
+import { readJsonBody, readJsonResponse, responseError } from "./http-error.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -128,19 +129,9 @@ export async function fetchSsoPublicKey(
     headers: language ? { "Accept-Language": language } : {},
     redirect: "error",
   });
-  const keyText = await keyRes.text();
-  let keyJson = {};
-  if (keyText) {
-    try {
-      keyJson = JSON.parse(keyText);
-    } catch {
-      throw new Error(`/publicKey returned non-JSON (HTTP ${keyRes.status})`);
-    }
-  }
+  const keyJson = await readJsonResponse(keyRes);
   const rawKey = keyJson?.data?.publicKey;
-  if (!keyRes.ok || keyJson.success === false || !rawKey) {
-    throw new Error(keyJson?.message ?? `Failed to fetch login public key (HTTP ${keyRes.status})`);
-  }
+  if (!rawKey) throw responseError(keyRes, keyJson);
   return toPublicKeyPem(rawKey);
 }
 
@@ -174,28 +165,18 @@ export async function authenticateWithSso(
       body: JSON.stringify(body),
       redirect: "error",
     });
-    const loginText = await loginRes.text();
-    let loginJson = {};
-    if (loginText) {
-      try {
-        loginJson = JSON.parse(loginText);
-      } catch {
-        throw new Error(`/doLogin returned non-JSON (HTTP ${loginRes.status})`);
-      }
-    }
-    if (loginJson.success === false && loginJson.data === "AUTH_KEY_EXPIRED" && attempt === 0) {
+    const loginJson = await readJsonBody(loginRes);
+    if (loginJson?.success === false && loginJson.data === "AUTH_KEY_EXPIRED" && attempt === 0) {
       continue;
     }
-    if (!loginRes.ok || loginJson.success === false) {
-      throw new Error(loginJson?.message ?? `Login failed (HTTP ${loginRes.status})`);
-    }
-    if (loginJson.data?.requiresDomainSelection) {
+    if (!loginRes.ok || loginJson?.success === false) throw responseError(loginRes, loginJson);
+    if (loginJson?.data?.requiresDomainSelection) {
       if (allowDomainSelection) {
         return { requiresDomainSelection: true, domains: loginJson.data.domains };
       }
       throw new Error(`Set domainId in application.yml: ${JSON.stringify(loginJson.data.domains)}`);
     }
-    if (!loginJson.data?.tk) {
+    if (!loginJson?.data?.tk) {
       throw new Error("Login returned no token.");
     }
     return { tk: loginJson.data.tk };

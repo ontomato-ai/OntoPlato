@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createPlatformErrorBody as createCoreErrorBody } from "./error-body-core";
 import {
   createPlatformErrorBody,
   defaultPlatformErrorCodeForStatus,
@@ -47,6 +48,50 @@ test("platformErrorBodySchema validates minimal tier-3, tier-2, and typed fieldE
     fieldErrors: [{ field: "/values/title", code: "value_too_long", params: { max: 200 } }],
   });
   assert.equal(platformErrorBodySchema.safeParse({ code: "FIELD_VALIDATION_FAILED", fieldErrors: [] }).success, false);
+});
+
+test("the dependency-free parser accepts and copies the same error payloads as the Zod schema", () => {
+  const field = { field: "/name", code: "required", message: undefined };
+  const valid = { code: "VALIDATION_ERROR", detail: undefined, params: { limit: 0, enabled: false, missing: null }, fieldErrors: [field] };
+  const inputs = [
+    undefined, null, "ERROR", [], {}, new Date(0), new Map(), new Set(),
+    { code: undefined },
+    { code: "" },
+    { code: 403 },
+    { code: "CONFLICT", message: undefined, correlationId: undefined, detail: undefined, params: undefined, fieldErrors: undefined },
+    valid,
+    { code: " " },
+    { code: "CONFLICT", params: {} },
+    { code: "CONFLICT", params: JSON.parse('{"__proto__":"ignored","count":2}') },
+    { code: "CONFLICT", params: { limit: Infinity } },
+    { code: "CONFLICT", params: { limit: NaN } },
+    { code: "CONFLICT", params: { "": 1 } },
+    { code: "CONFLICT", params: { scope: { id: 1 } } },
+    { code: "CONFLICT", params: new Map() },
+    { code: "CONFLICT", params: [] },
+    { code: "CONFLICT", params: { limit: undefined } },
+    { code: "CONFLICT", message: "" },
+    { code: "CONFLICT", correlationId: null },
+    { code: "CONFLICT", detail: 42 },
+    { code: "CONFLICT", fieldErrors: [] },
+    { code: "CONFLICT", fieldErrors: Array(1) },
+    { code: "CONFLICT", fieldErrors: [null] },
+    { code: "CONFLICT", fieldErrors: [{ ...field, field: "" }] },
+    { code: "CONFLICT", fieldErrors: [{ ...field, code: "" }] },
+    { code: "CONFLICT", fieldErrors: [{ ...field, params: { value: [] } }] },
+    { code: "CONFLICT", fieldErrors: [{ ...field, extra: true }] },
+    { code: "CONFLICT", extra: true },
+  ];
+  for (const input of inputs) {
+    const schema = platformErrorBodySchema.safeParse(input);
+    assert.deepEqual(parsePlatformErrorBody(input), schema.success ? schema.data : null);
+  }
+  const parsed = parsePlatformErrorBody(valid);
+  assert.notStrictEqual(parsed?.params, valid.params);
+  assert.notStrictEqual(parsed?.fieldErrors?.[0], field);
+
+  assert.equal(createPlatformErrorBody, createCoreErrorBody);
+  assert.throws(() => createPlatformErrorBody({ code: "CONFLICT", params: { "": 1 } }), TypeError);
 });
 
 test("createPlatformErrorBody strips blank optional strings, empty params, and empty fieldErrors", () => {

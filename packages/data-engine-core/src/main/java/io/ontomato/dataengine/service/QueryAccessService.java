@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
@@ -36,7 +37,7 @@ public class QueryAccessService {
     Long userExpiry = access.expiresAt();
     if (userExpiry != null) expiresAt = Math.min(expiresAt, userExpiry);
     if (access.grant() != null)
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Exploration requires an authenticated caller");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "Exploration requires an authenticated caller");
     var scoped = new Access(access.user(), access.permission(), null, null, access.expiresAt(),
         QueryGrantService.intersectClasses(access.classNames(),
             classScope(access.permission(), body.getList("classNames", String.class))), access.target(),
@@ -77,7 +78,7 @@ public class QueryAccessService {
 
   public Access forRetrievalAdmission(HttpServletRequest request) {
     if (request.getAttribute(QueryGrantService.ATTRIBUTE) != null)
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A current user credential is required");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "A current user credential is required");
     return userAccess(request, false);
   }
 
@@ -110,7 +111,7 @@ public class QueryAccessService {
     if (permission.isFullData()) return java.util.List.copyOf(selected);
     var available = permission.getFieldPermissions().stream().filter(p -> !p.isEmpty())
         .map(p -> p.getClassName()).distinct().filter(name -> selected.isEmpty() || selected.contains(name)).toList();
-    if (available.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No authorized classes in the requested scope");
+    if (available.isEmpty()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CLASS_FORBIDDEN", "No authorized classes in the requested scope");
     return available;
   }
 

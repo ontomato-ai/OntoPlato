@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -211,7 +212,7 @@ public class AuthorizationPolicies {
         requireObjectDecision(target.kind(), target.id(), Verb.EDIT);
         var readVerb = target.kind() == Kind.PANEL ? Verb.VIEW : Verb.USE;
         var read = authorization.decide(ctx, new ObjectAccess(target, readVerb, facts));
-        if (!read.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, read.reason());
+        if (!read.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, read.code(), read.reason(), read.params());
         var edit = authorization.decide(ctx, new ObjectAccess(target, Verb.EDIT, facts));
         return new ProductRecordAccess(edit.allowed(), details && (edit.allowed() || canReadPolicies(ctx))
                 ? domainUseGranted(target, store.domainPolicy(target.domainId()).policyId()) : null);
@@ -305,7 +306,7 @@ public class AuthorizationPolicies {
     private void requireEdit(SubjectContext ctx, ObjectTarget target, OwnerFacts facts) {
         requireGrant(target.kind(), target.id(), Verb.EDIT, null, false);
         var decision = authorization.decide(ctx, new ObjectAccess(target, Verb.EDIT, facts));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     public static void requireObjectDecision(Kind kind, String id, Verb verb) {
@@ -434,11 +435,15 @@ public class AuthorizationPolicies {
                         var paths = new LinkedHashSet<>(operation.endpoints());
                         paths.addAll(endpoints.getOrDefault(operation.id(), Set.of()));
                         return new ManagementOperationItem(operation.id(),
-                                copy.getOrDefault("policy.op." + operation.id(), operation.name()), operation.access(),
+                                managementOperationLabel(operation, copy), operation.access(),
                                 copy.get(operation.access() == ManagementOperations.Access.READ
                                         ? "policy.access.read" : "policy.access.change"), paths.stream().sorted().toList());
                     }).toList());
         }).toList());
+    }
+
+    static String managementOperationLabel(ManagementOperations.Operation operation, GovernancePanelCopy copy) {
+        return copy.getOrDefault("policy.op." + operation.id(), operation.name());
     }
 
     public int managementOperationCount() {
@@ -725,7 +730,7 @@ public class AuthorizationPolicies {
 
     private void requireManagement(SubjectContext ctx, String operation) {
         var decision = authorization.decide(ctx, new Management(operation));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     private static void requireObjectGrantShape(ObjectGrant grant) {

@@ -1,6 +1,6 @@
 ---
 name: ontoplato-ops-diagnosis
-description: Diagnose an OntoPlato Q&A discrepancy or service fault using authorized read-only observation evidence (service logs, runtime sessions and artifacts, configuration, health, metadata, read-only DSL previews, and operations knowledge). Strictly read-only diagnosis and root-cause attribution; never mutates the environment or executes fixes.
+description: "Use when the user says \"this answer is wrong\" or \"the numbers don't match\", \"why did that run fail\", \"the page or API shows an error\", or \"is the service down\": find the root cause of an OntoPlato Q&A discrepancy or service fault from read-only evidence the current identity may see (service logs, run records and artifacts, configuration, health, data structure descriptions, read-only query previews, and operations knowledge) and recommend the next step. Diagnoses only and never fixes; actual changes go to the owning skill or operators."
 compatibility: Requires Node.js 24+ and credentials with read-only operations evidence access.
 ---
 
@@ -66,7 +66,7 @@ The `logs` endpoint enforces strict schema validation—passing undeclared keys 
 
 1. **Inspect each service independently**: query `workbench`, `ontology`, and `agent-runtime` separately, passing the previous page's `nextCursor` in the `cursor` input key while reusing the exact filters and time window.
 2. **Respect identity and retention semantics**: never guess identities from prefixes, overwrite a target's `correlationId`, or infer non-execution from empty logs. PostgreSQL log persistence is best-effort and subject to retention; runtime messages/artifacts and service logs belong to different owners and permission boundaries.
-3. **Report evidence gaps honestly**: an unavailable ontology source or inaccessible evidence stream is an evidence gap; never switch identities or probe privileged endpoints.
+3. **Gather evidence item by item as the current identity**: the platform authorizes each evidence type separately against the current user and its owner, so an ordinary workbench member may receive only part of it. Record a refused (403) or inaccessible item as an evidence gap; never switch identities, ask a higher-privileged account to fetch it, or probe privileged endpoints, and never relay restricted evidence (other people's sessions, service logs, configuration details) to a member who may not see it. When deeper evidence is needed, suggest that the domain administrator or an operator take over.
 4. **Cross-check multiple sources**: compare the user-visible outcome, runtime tool/artifact facts, relevant service errors, and current authorized data to locate the earliest point of deviation.
 
 ## Diagnosis report and prohibitions
@@ -77,5 +77,9 @@ When diagnosing a fault or answer discrepancy, every final reply must state:
 - Cited run IDs, artifact IDs, event/correlation IDs, and query time windows;
 - Evidence coverage gaps (such as retention cutoffs, permission boundaries, or abbreviated output);
 - Recommended next action (**a suggested fix is not an executed fix**).
+
+For business users, explain the root cause and its effect in business language first (for example, "this answer counted by order date rather than shipping date, so it is lower than the report"); give run IDs, logs, and technical details only when asked or when the reader is an administrator or operator.
+
+Name the next owner by root cause: missing data or a wrong business model goes to `ontoplato-model-builder`; a wrong metric or action definition to `ontoplato-capability-builder`; assistant configuration to `ontoplato-agent-builder`; a permission refusal follows "Read a refusal and point to the right person" in `ontoplato-permission` to decide between the object's author and the domain administrator; check `ontoplato-product-guide` when unsure whether the product supports something. Offer feedback through `ontoplato-feedback` only when evidence shows a reproducible platform defect or a verified missing capability; a single 5xx, timeout, gateway error page, expired credential, or sandbox egress limit does not qualify.
 
 For simple health, config, or metadata lookups, answer directly without forcing a long report template. For longer diagnosis reports, you may write under `outputs/` using normal workspace tools and reference it in Markdown. **Never** bulk-dump logs, reconstruct prompts from logs, run host commands, scan host files, or start tests/queries to reproduce an incident without an explicit user-operated product action.
