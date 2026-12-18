@@ -10,8 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.core.utils.AuthCrypto;
 import io.ontomato.dataengine.service.sys.SSOSvc;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
+import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
 import io.ontomato.dataengine.util.SaTokenSession;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -85,12 +88,14 @@ class CredentialDeliveryTest {
     }
 
     @Test
-    void verifyTokenReportsWhetherTheSessionIsInteractive() throws Exception {
+    void verifyTokenReportsMembershipAndWhetherTheSessionIsInteractive() throws Exception {
         SSOSvc sso = mock(SSOSvc.class);
-        var detail = new io.ontomato.dataengine.service.sys.bean.UserDetail();
+        var detail = new UserDetail();
         detail.setId("u1");
         detail.setDomainId("d1");
         detail.setUserName("Alice");
+        detail.setMembershipId("membership-1");
+        detail.setMembershipSeq(41L);
         when(sso.verifyToken("interactive-tk")).thenReturn(detail);
         when(sso.verifyToken("key-session-tk")).thenReturn(detail);
         var mvc = MockMvcBuilders.standaloneSetup(new SSOController(null, sso, null, null))
@@ -101,10 +106,49 @@ class CredentialDeliveryTest {
             session.when(() -> SaTokenSession.isInteractiveToken("key-session-tk")).thenReturn(false);
             mvc.perform(post("/sso/verify").contentType(MediaType.APPLICATION_JSON).content("{\"tk\":\"interactive-tk\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(content().json("{\"data\":{\"id\":\"u1\",\"domainId\":\"d1\",\"interactiveLogin\":true}}"));
+                    .andExpect(content().json("""
+                            {"data":{"id":"u1","domainId":"d1","membershipId":"membership-1","membershipSeq":41,
+                            "interactiveLogin":true}}
+                            """));
             mvc.perform(post("/sso/verify").contentType(MediaType.APPLICATION_JSON).content("{\"tk\":\"key-session-tk\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(content().json("{\"data\":{\"id\":\"u1\",\"domainId\":\"d1\",\"interactiveLogin\":false}}"));
+                    .andExpect(content().json("""
+                            {"data":{"id":"u1","domainId":"d1","membershipId":"membership-1","membershipSeq":41,
+                            "interactiveLogin":false}}
+                            """));
+            detail.setMembershipId(" ");
+            mvc.perform(post("/sso/verify").header("tk", "interactive-tk"))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void verifyApiKeyReportsMembershipAndNonInteractiveLoginAlongsideUserFields() throws Exception {
+        var crypto = AuthCrypto.createEphemeral("fixture-salt");
+        var users = mock(UserSvc.class);
+        var permissions = mock(UserPermissionSvc.class);
+        var detail = new UserDetail();
+        detail.setId("u1");
+        detail.setDomainId("d1");
+        detail.setUserName("Alice");
+        detail.setMembershipId("membership-1");
+        detail.setMembershipSeq(41L);
+        when(users.getUserByApiKeyHash(crypto.hashApiKey("fixture-api-key"))).thenReturn(detail);
+        when(permissions.populateRoles(detail)).thenReturn(detail);
+        var mvc = MockMvcBuilders.standaloneSetup(new SSOController(null, null, users, permissions))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+
+        try (var activeCrypto = Mockito.mockStatic(AuthCrypto.class)) {
+            activeCrypto.when(AuthCrypto::current).thenReturn(crypto);
+            mvc.perform(post("/sso/verifyByApiKey").header("x-api-key", "fixture-api-key"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().json("""
+                            {"data":{"id":"u1","domainId":"d1","userName":"Alice","membershipId":"membership-1",
+                            "membershipSeq":41,"interactiveLogin":false}}
+                            """));
+            detail.setMembershipSeq(null);
+            mvc.perform(post("/sso/verifyByApiKey").header("x-api-key", "fixture-api-key"))
+                    .andExpect(status().isUnauthorized());
         }
     }
 }

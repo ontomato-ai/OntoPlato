@@ -50,7 +50,7 @@ Inline JSON also works. The payload contains only the fields below; the title is
 
 ```json
 {
-  "situation": "Refreshing the dashboard clears the date filter",
+  "situation": "Refreshing the board clears the date filter",
   "want": "Keep the selected date",
   "why": "I have to reselect it on every refresh",
   "reporterName": null,

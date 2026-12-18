@@ -1,3 +1,4 @@
+import { getPersonalProducts, personalProjection } from "../personal-board/records";
 import { parseComponentReference } from "@ontomato/contracts/component-reference";
 import { getStoredProducts } from "../../infrastructure/product-storage-client";
 import { storedRecordToCurrentProductRow } from "../../infrastructure/product-current";
@@ -18,12 +19,20 @@ interface OpeningProjectionAccess {
 export async function readBundledPanelProjections(
   owner: ProductOwner, credentials: AssistantCredentials, ids: readonly string[],
   opening?: OpeningProjectionAccess,
+  scope: "domain" | "personal" = "domain",
 ): Promise<NonNullable<ProductPanelResponse["projections"]>> {
   if (!ids.length) return {};
   // The opening's records cover both roots; only return this panel's declared projections.
-  const loaded = opening ? ids.map(id => [id, opening.records.get(id)!] as const)
-    : await readCurrentProjectionRecords(owner, credentials, ids);
-  const records = [...loaded];
+  const personal = scope === "personal"
+    ? (await getPersonalProducts(owner, credentials, ids.map(id => ({ id, kind: "PROJECTION" })))).items : [];
+  const byId = new Map(personal.map(record => [record.id, personalProjection(record)]));
+  const publicIds = ids.filter(id => !byId.has(id));
+  const loaded = opening ? new Map(publicIds.map(id => [id, opening.records.get(id)!]))
+    : await readCurrentProjectionRecords(owner, credentials, publicIds);
+  const records = ids.map(id => {
+    const projection = byId.get(id);
+    return [id, projection ? { ok: true as const, projection } : loaded.get(id)!] as const;
+  });
   const memberIds = new Set<string>();
   for (const [, item] of records) {
     if (item.ok && parseComponentReference(item.projection.componentId).source === "domain-package")

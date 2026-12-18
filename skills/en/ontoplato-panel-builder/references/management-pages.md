@@ -44,7 +44,7 @@ Ports below are the inputs and outputs a component page (`sdk read docs/componen
 | Pagination | Use a paginated read (`panelRecordQuery`) for `ObjectList.data.rows`; set `config.pageSize` and `config.pagination` (`"pages"` or `"cursor"`) if needed. |
 | Server field filters & sort on customer classes | See the customer-class list filters and sorting in [bind read parameters and events](panel-authoring/recipes/bind-read-parameters-and-events.md). |
 | Tab strip, dynamic columns, or CSV export | On `ObjectList`, use `config.layout: "tabs"` (with `#tabs-extra`) for a horizontal tab strip; set `dynamicColumns: true` to derive columns from owner `fieldLabels`/`fields`, `showColumnToggle: true` for column visibility, and `exportable: true` for current-page CSV export. |
-| Grouped draggable grid (e.g. dashboard cards) | Use `GroupedGrid` with `data.rows` (and optional parent `data.record` + `groupsField`), `#item` slot, explicit `{ type, operation, target: "row" }` for row actions, and `<projection ref>.refresh()` to refresh a single child member in place. |
+| Grouped draggable grid (e.g. a personal board's grouped cards) | Use `GroupedGrid` with `data.rows` (and optional parent `data.record` + `groupsField`), `#item` slot, explicit `{ type, operation, target: "row" }` for row actions, and `<projection ref>.refresh()` to refresh a single child member in place. |
 | Inline conversation entry page | Set `config.presentation: "inline"` on a `ConversationEntry` projection and set `"pageComposer": "none"` on that entry in `panelUses` to hide the bottom floating composer. |
 | Pick items to add in a modal dialog | Use `PickerDialog` with `data.options` or `data.rows` and wire its `open` and `selected` ports to two public states (neither in the address). On confirm, invoke a registered panel operation or write into the form field; put extra controls in `#extra`. See [controls and guardrails](panel-authoring/recipes/controls-and-guardrails.md#pick-items-to-add-with-pickerdialog). |
 | Customer class forms & Actions | See [customer ObjectType forms & Actions](panel-authoring/recipes/customer-object-forms-and-actions.md) (field wiring, targetless Actions, clearing semantics). |
@@ -77,3 +77,12 @@ For a form inside a dialog, follow `panel.html` and `panel.mjs` of the
 Never hardcode sibling entry paths in a panel: declare `detailPath` on the catalog and `catalogPath` on the detail as
 `external: true` string states (`"default": ""`), and wire each application's paths via `panelUse.inputs` (the host
 strips wired inputs from the URL). See the [two-entry catalog and detail template](templates/two-entry-catalog-detail/README.md).
+
+## Changing a user's personal board
+
+When the user chose **Edit with an agent** on a personal board tab (`/home?board=<panelId>`) and asks to change that
+board, do not register it like a management page or save it with `panels.save`: only the user's own confirmation saves a
+personal board. Read the `inputs/personal-board-<panelId>-r<revision>.source.json` the host attached to that message (an
+ordinary message never carries one), edit it, run `panel check`, and
+write `outputs/boards/<name>.board.json` (the `personalBoards.savePanel` input) for the user to **Review and save board**
+on that result. Full steps and examples: [Edit a personal board](panel-authoring/recipes/personal-board-editing.md).

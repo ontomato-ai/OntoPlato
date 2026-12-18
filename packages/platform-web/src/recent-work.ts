@@ -14,11 +14,13 @@ export function recentDestination(
   if (!app) return null;
   // A panel application's bare `/applications/<id>` root redirects immediately to its first entry; skip that transient hop.
   if (options.panelApplication && route.path === app.prefix) return null;
-  if (!["/agents/chat", "/dashboards", "/browser/data", "/browser/views", "/app-builder", "/apps"].some(
+  if (!["/home", "/agents/chat", "/browser/data", "/browser/views", "/app-builder", "/apps"].some(
     prefix => route.path === prefix || route.path.startsWith(`${prefix}/`),
   ) && !app.prefix.startsWith("/applications/")) return null;
   const query = new URLSearchParams();
-  for (const key of ["dashboardId", "sessionId", "primaryKey", "key", "selected"]) {
+  // `/home` is a destination only with a personal board tab open; its overview is the starting page, not recent work.
+  if (route.path === "/home" && typeof route.query.board !== "string") return null;
+  for (const key of ["board", "sessionId", "primaryKey", "key", "selected"]) {
     const value = route.query[key];
     if (typeof value === "string") query.set(key, value);
   }

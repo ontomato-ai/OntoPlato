@@ -1,9 +1,18 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
+import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
+import { USER_ATTACHMENT_MAX_COUNT } from "@ontomato/contracts/user-attachments";
+import { JAVA_PERSONAL_PRODUCT_STORAGE_PATHS } from "@ontomato/contracts/java-product-storage";
+import type { AssistantCredentials } from "../../../utils/assistant-credentials";
 import { HttpError } from "../../../utils/errors";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(), agent: vi.fn(), requireAgent: vi.fn(), project: vi.fn(), authorizeProject: vi.fn(),
-  clients: [] as { workspaceOwnerId: string }[], request: vi.fn(), file: vi.fn(), run: vi.fn(),
+  readBoard: vi.fn(), clients: [] as { workspaceOwnerId: string }[], request: vi.fn(), file: vi.fn(), run: vi.fn(),
+}));
+vi.mock("../../../infrastructure/product-storage-client", async original => ({
+  ...await original<typeof import("../../../infrastructure/product-storage-client")>(),
+  postStorage: mocks.readBoard,
 }));
 vi.mock("../store", () => ({ assistantStore: { session: mocks.session, agent: mocks.agent } }));
 vi.mock("../authorization", () => ({ requireAgent: mocks.requireAgent }));
@@ -85,4 +94,92 @@ it("sends the message's attachments in the channel input", async () => {
   const [path, , request] = mocks.request.mock.calls[1];
   expect(path).toBe(`/v1/channel/sessions/${sessionId}/runs`);
   expect(request.input).toEqual({ role: "user", content: "Count rows", attachments: [attachment], timestamp: expect.any(Number) });
+});
+
+const boardEditTarget = { panelId: "my-board", expectedRevision: 7 };
+const name = "personal-board-my-board-r7.source.json";
+const boardAttachment = { path: `inputs/${name}`, name, size: 500, mediaType: "application/json" };
+const interactive = { ...credentials, interactiveLogin: true };
+const boardRequest = { message: "Edit this board", boardEditTarget };
+const boardDefinition = {
+  name: "Board", visibility: "private", description: "",
+  content: { html: "<main>Server source</main>" }, manifest: { state: {}, members: {} },
+};
+const record = {
+  kind: "PANEL", scope: "personal", id: boardEditTarget.panelId, ownerId: owner.userId, domainId: owner.domainId,
+  name: "Board", status: "ACTIVE", revision: 7, storageVersion: "v1", createdAt: "2026-12-18", updatedAt: "2026-12-18",
+  definition: boardDefinition, personalDependencies: [],
+};
+
+function mockChannelSend() {
+  mocks.request.mockImplementation(async (path, _method, body) => {
+    if (path.endsWith("/inputs")) return boardAttachment;
+    if (path.endsWith("/bind")) return;
+    return {
+      delivery: { messageId: runId, sessionRef: { providerId: "workbench", sessionId }, runId, delivery: "run", status: "starting" },
+      input: { id: runId, runId, messageSeq: 1, contextSeq: null, message: body.input },
+      pendingQuestions: [], replayed: false,
+    };
+  });
+}
+
+it("verifies the personal board through storage and appends its server-read source to the send", async () => {
+  mocks.readBoard.mockResolvedValue({ items: [record] });
+  mockChannelSend();
+  const result = await assistantService.send(sessionId, runId, { ...boardRequest, attachments: [attachment] }, owner, interactive, "human");
+  expect(mocks.readBoard).toHaveBeenCalledWith("personal-get", JAVA_PERSONAL_PRODUCT_STORAGE_PATHS.get, {
+    domainId: owner.domainId, keys: [{ kind: "PANEL", id: boardEditTarget.panelId }], includeDependencies: true,
+  }, interactive);
+  const uploaded = mocks.request.mock.calls.find(([path]) => path.endsWith("/inputs"))?.[2];
+  expect(uploaded?.name).toBe(name);
+  expect(JSON.parse(Buffer.from(uploaded.bytes, "base64").toString())).toMatchObject({
+    kind: "ontoplato.personal-board-source", panelId: boardEditTarget.panelId, revision: 7,
+    content: boardDefinition.content, projections: [],
+  });
+  expect(result.input.message).toMatchObject({ boardEditTarget, attachments: [attachment, boardAttachment] });
+});
+
+it("rejects a changed revision before uploading or sending", async () => {
+  mocks.readBoard.mockResolvedValue({ items: [{ ...record, revision: 8 }] });
+  await expect(assistantService.send(sessionId, runId, boardRequest, owner, interactive, "human"))
+    .rejects.toMatchObject({ status: 409, code: "REVISION_CONFLICT" });
+  expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it.each<AssistantCredentials>([
+  credentials,
+  { ...interactive, apiKey: "fixture-key" },
+  { ...interactive, executionKind: "preview" as const },
+  { ...interactive, headers: { [APPLICATION_SHARE_HEADER]: "fixture-share" } },
+  { ...interactive, headers: { [AGENT_EXECUTION_HEADER]: "fixture-run" } },
+])("rejects a board edit without interactive Personal Board access", async caller => {
+  await expect(assistantService.send(sessionId, runId, boardRequest, owner, caller, "human"))
+    .rejects.toMatchObject({ status: 403, code: "PERSONAL_BOARD_INTERACTIVE_REQUIRED" });
+  expect(mocks.readBoard).not.toHaveBeenCalled();
+  expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it("rejects a board the caller does not own", async () => {
+  mocks.readBoard.mockResolvedValue({ items: [] });
+  await expect(assistantService.send(sessionId, runId, boardRequest, owner, interactive, "human"))
+    .rejects.toMatchObject({ status: 404 });
+  expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it("rejects a board edit when all attachment slots are in use", async () => {
+  const attachments = Array.from({ length: USER_ATTACHMENT_MAX_COUNT }, () => attachment);
+  await expect(assistantService.send(sessionId, runId, { ...boardRequest, attachments }, owner, interactive, "human"))
+    .rejects.toMatchObject({ status: 400 });
+  expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it("does not grant a board edit target to a user-uploaded file with a board source name", async () => {
+  mockChannelSend();
+  const uploaded = await assistantService.upload(sessionId, name, Buffer.from(JSON.stringify({
+    kind: "ontoplato.personal-board-source", panelId: boardEditTarget.panelId, revision: boardEditTarget.expectedRevision,
+  })), owner, interactive);
+  const sent = await assistantService.send(sessionId, runId, { message: "Read this file", attachments: [uploaded] }, owner, interactive, "human");
+  expect(sent.input.message).toMatchObject({ attachments: [uploaded] });
+  expect(sent.input.message).not.toHaveProperty("boardEditTarget");
+  expect(mocks.readBoard).not.toHaveBeenCalled();
 });

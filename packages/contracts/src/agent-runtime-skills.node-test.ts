@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentHostSendRequestSchema } from "./agent-host";
+import { agentHostSendRequestSchema, boardEditTargetSchema } from "./agent-host";
 import {
   ARTIFACT_CHART_SKILLS,
   ARTIFACT_MARKDOWN_PROMPT,
@@ -25,6 +25,21 @@ test("agent host replies reject the referencedSkills field even when it is empty
   const reply = { message: "Approved", replyTo: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
   assert.equal(agentHostSendRequestSchema.safeParse(reply).success, true);
   assert.equal(agentHostSendRequestSchema.safeParse({ ...reply, referencedSkills: [] }).success, false);
+});
+
+test("board edit targets require a domain panel and a positive revision, and cannot answer a question", () => {
+  const boardEditTarget = { panelId: "my-board", expectedRevision: 7 };
+  const request = { message: "Edit the board", boardEditTarget };
+  assert.deepEqual(agentHostSendRequestSchema.parse(request).boardEditTarget, boardEditTarget);
+  for (const target of [
+    { ...boardEditTarget, panelId: "" },
+    { ...boardEditTarget, expectedRevision: 0 },
+    { ...boardEditTarget, expectedRevision: 1.5 },
+    { ...boardEditTarget, extra: true },
+  ]) assert.equal(boardEditTargetSchema.safeParse(target).success, false);
+  assert.equal(agentHostSendRequestSchema.safeParse({
+    ...request, replyTo: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  }).success, false);
 });
 
 test("platformSkillRef uses the unified platform provider namespace", () => {

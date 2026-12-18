@@ -89,7 +89,7 @@ const DECLARED_DATA = {
     neighbors: ["platform:OntologyGraph/Neighbors", "platform:Relationship/Neighbors"],
   },
   ObjectRelations: { neighbors: ["platform:OntologyGraph/Neighbors", "platform:Relationship/Neighbors"] },
-  MetricChart: { template: ["platform:DashboardCard/ChartTemplate"], result: ["platform:MetricView/Output"] },
+  MetricChart: { result: ["platform:MetricView/Output"] },
   SegmentedControl: { counts: ["panelGroupCounts"] },
   // Readable as a member it reads nothing; an empty table says so, and Node registers it on that declaration.
   ConversationEntry: {},
@@ -598,7 +598,8 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     }
     assert.equal(declared.get("PanelData").config, undefined, "a component with no configuration declares none");
     const metricChartConfigNames = (declared.get("MetricChart").config ?? []).map((prop) => prop.name);
-    assert.ok(metricChartConfigNames.includes("fileOverride"), "MetricChart exposes fileOverride for live draft preview");
+    assert.ok(metricChartConfigNames.includes("chartFile"), "MetricChart takes its stored chart file, or a draft preview's, as chartFile");
+    assert.ok(!metricChartConfigNames.includes("fileOverride"), "MetricChart has one chart file prop");
     assert.ok(metricChartConfigNames.includes("minHeight"), "MetricChart exposes minHeight for grid cell sizing");
     const groupedGrid = declared.get("GroupedGrid");
     assert.ok(groupedGrid, "GroupedGrid is published in the SDK component catalogue");

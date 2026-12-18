@@ -15,7 +15,7 @@ import type { ObjectDecisionRequest } from "../../product-governance/authorizati
 const panelEditParams = { objectKind: "PANEL", objectKindLabel: "Panel", verb: "EDIT", verbLabel: "Edit" };
 const panelUseParams = { objectKind: "PANEL", objectKindLabel: "Panel", verb: "USE", verbLabel: "Use" };
 const mocks = vi.hoisted(() => ({
-  query: vi.fn(), backendGet: vi.fn(), storageGet: vi.fn(), decide: vi.fn(), publish: vi.fn(), notify: vi.fn(), edits: [] as string[],
+  query: vi.fn(), backendGet: vi.fn(), locate: vi.fn(), storageGet: vi.fn(), decide: vi.fn(), publish: vi.fn(), notify: vi.fn(), edits: [] as string[],
 }));
 vi.mock("../../../infrastructure/postgres", () => ({ getPostgresPool: () => ({ query: mocks.query }), qualifiedTable: (name: string) => name }));
 vi.mock("../../../infrastructure/postgres-transaction", () => ({ transaction: (action: (client: { query: typeof mocks.query }) => unknown) => action({ query: mocks.query }) }));
@@ -42,6 +42,7 @@ vi.mock("../../../utils/backend-client", async original => {
     ...actual,
     backendGet: mocks.backendGet,
     backendPost: async (endpoint: string, _url: string, body: Record<string, unknown>) => {
+      if (endpoint === "workbench-panel-reads") return mocks.locate(body);
       if (endpoint === "object-authorization-decide-batch") {
         const request = body as { requests: ObjectDecisionRequest[] };
         const { decisions } = objectDecisions(request, mocks.decide);
@@ -503,9 +504,9 @@ it.each(["registered", "frame"] as const)("bundles fixed projections for a %s ne
       missing: { target: { projectionId: "missing" } },
     } } },
   });
-  mocks.backendGet.mockResolvedValue({ text: JSON.stringify({ success: true, data: {
+  mocks.locate.mockResolvedValue({ text: JSON.stringify({ viewer: owner, entries: [{ kind: "ready", entry: {
     applicationId: "app", framePanelId: "root", use: { id: "use", names: { en: "use" }, pageKey: "use", panelId: "root", path: "/app/use" },
-  } }) });
+  } }] }) });
   const deniedIds = new Set(["denied"]);
   mocks.decide.mockImplementation((request: ObjectDecisionRequest) =>
     "target" in request && request.verb === "USE" && !deniedIds.has(request.target.id));

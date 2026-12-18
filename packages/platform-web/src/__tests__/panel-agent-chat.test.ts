@@ -1727,8 +1727,7 @@ describe("registered conversation consumers", () => {
         target: { kind: "object" as const, objectType: "crm:Contact", primaryKey: "alice" } }];
       const pageState = { tab: "contact" };
       const meta = { panelInstanceId: "contacts", memberInstances: { detail: "contact-details" },
-        entryInstances: { "contact.save": "contact-save" }, checkedKeys: { checked: ["crm:Contact:alice"] },
-        dashboardId: "board-a", cardId: "card-1" };
+        entryInstances: { "contact.save": "contact-save" }, checkedKeys: { checked: ["crm:Contact:alice"] } };
       const display = useConversationDisplay({
         features: () => [],
         ...(shown === "page" ? { initial: { page, view: "side" as const } } : {}),

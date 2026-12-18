@@ -152,6 +152,7 @@ public class FunctionServiceImpl implements FunctionService {
 
   @Override
     public Function save(Function function, String explanationRef, String lang, Selection publication) {
+        function.setScope(Function.SCOPE_DOMAIN);
         requireEditableOperation(function);
         FunctionForm.requireValidLengths(function, "", lang, langService);
         // Normal saves never trust explanation or lineage fields submitted in the request body.

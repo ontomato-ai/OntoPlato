@@ -275,7 +275,6 @@ export interface RawProductProjection {
   name: string;
   description: string;
   componentId: string;
-  metricId?: string;
   definition: ProductProjectionInput | BuiltinProductProjectionInput;
 }
 
@@ -351,7 +350,6 @@ function matchesProjectionBindingTarget(definition: Record<string, unknown>, tar
         const op = asRecord(asRecord(raw)?.operation);
         return op?.kind === "Action" && op.id === primaryKey;
       });
-    case METRIC_VIEW: return definition.metricId === primaryKey;
     default: return false;
   }
 }
@@ -1214,7 +1212,6 @@ export class PlatformOntologyOwnerReaders {
       name: def.name || row.id,
       description: def.description,
       componentId: def.componentId,
-      metricId: "metricId" in def ? def.metricId : undefined,
       definition: def,
     };
   }

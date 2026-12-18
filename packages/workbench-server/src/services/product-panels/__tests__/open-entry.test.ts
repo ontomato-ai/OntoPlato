@@ -8,11 +8,9 @@ const mocks = vi.hoisted(() => ({
   admit: vi.fn(),
   find: vi.fn(),
   findOne: vi.fn(),
-  homePanelId: vi.fn(),
   listManifest: vi.fn(),
 }));
 vi.mock("../java-panel-reads", () => ({ openViaJava: mocks.open, admitEntryViaJava: mocks.admit }));
-vi.mock("../../platform-home/store", () => ({ platformHomeStore: { homePanelId: mocks.homePanelId } }));
 vi.mock("../../application-assets/store", () => ({ applicationAssetsStore: { listManifest: mocks.listManifest } }));
 vi.mock("../../../infrastructure/product-current", async original => ({
   ...await original<typeof import("../../../infrastructure/product-current")>(),
@@ -45,7 +43,6 @@ const visibility = { PROJECTION: range(["shared"]), COMPONENT: range([]) };
 beforeEach(() => {
   vi.resetAllMocks();
   for (const rows of Object.values(records)) rows.clear();
-  mocks.homePanelId.mockResolvedValue(null);
   mocks.listManifest.mockResolvedValue({});
   mocks.open.mockResolvedValue({ viewer: owner, entry, visibility });
   mocks.admit.mockResolvedValue({ viewer: owner, status: "ready" });
@@ -98,77 +95,6 @@ it("selects a registered literal for a dynamic placement and keeps the admitted 
   expect(result.content?.projectionIds).toEqual(["shared", "secret"]);
   expect(result.projections.get("secret")).toMatchObject({ ok: false, error: { status: 403 } });
   expect(result.entry.pageSkillContext).toMatchObject({ applicationId: entry.applicationId, useId: use.id, panelId: placed.panelId, memberPath: [] });
-});
-
-it("falls back to the admitted default home panel when Java rejects a personal home override", async () => {
-  const homeUse = { id: "home", names: { en: "Home" }, pageKey: "home", path: "/home", panelId: "default-home" };
-  add("panel", "default-home", panel({}));
-  add("panel", "revoked-home", panel({}));
-  mocks.homePanelId.mockResolvedValue("revoked-home");
-  mocks.admit.mockResolvedValueOnce({ viewer: owner, status: "forbidden", code: "OBJECT_FORBIDDEN", reason: "The panel cannot be used" });
-  mocks.open.mockResolvedValue({
-    viewer: owner,
-    entry: {
-      applicationId: "home", use: homeUse, framePanelId: "frame", allowStandalone: false,
-      menu: { groups: [], panelUses: [homeUse], singleEntry: true },
-    },
-    visibility,
-  });
-
-  const result = await openApplicationDefinitions({ path: "/home" }, credentials);
-  expect(mocks.admit).toHaveBeenCalledWith({ applicationId: "home", useId: "home", panelId: "revoked-home" }, credentials);
-  expect(result.content?.panel.id).toBe("default-home");
-  expect(result.entry.pageSkillContext).toMatchObject({ applicationId: "home", useId: "home", panelId: "default-home" });
-});
-
-it("uses a personal home override when Java admits it through admit-entry", async () => {
-  const homeUse = { id: "home", names: { en: "Home" }, pageKey: "home", path: "/home", panelId: "default-home" };
-  add("panel", "default-home", panel({}));
-  add("panel", "custom-home", panel({}));
-  mocks.homePanelId.mockResolvedValue("custom-home");
-  mocks.admit.mockResolvedValueOnce({ viewer: owner, status: "ready" });
-  mocks.open.mockResolvedValue({
-    viewer: owner,
-    entry: {
-      applicationId: "home", use: homeUse, framePanelId: "frame", allowStandalone: false,
-      menu: { groups: [], panelUses: [homeUse], singleEntry: true },
-    },
-    visibility,
-  });
-
-  const result = await openApplicationDefinitions({ path: "/home" }, credentials);
-  expect(mocks.admit).toHaveBeenCalledWith({ applicationId: "home", useId: "home", panelId: "custom-home" }, credentials);
-  expect(result.content?.panel.id).toBe("custom-home");
-  expect(result.entry.pageSkillContext).toMatchObject({ applicationId: "home", useId: "home", panelId: "custom-home" });
-});
-
-it("resolves app-asset manifest from a custom home panel's owning application rather than 'home'", async () => {
-  const homeUse = { id: "home", names: { en: "Home" }, pageKey: "home", path: "/home", panelId: "default-home" };
-  const digest = "a".repeat(64);
-  const ownerManifest = { "assets/4a/1-1-1.png": { digest, mime: "image/png" as const, size: 128 } };
-  add("panel", "default-home", panel({}));
-  add("panel", "app-media-panel", {
-    content: { html: '<div id="app"><img src="app-asset:assets/4a/1-1-1.png" /></div>' },
-    manifest: { state: {}, members: {} },
-  }, "app-owner");
-  mocks.homePanelId.mockResolvedValue("app-media-panel");
-  mocks.admit.mockResolvedValueOnce({ viewer: owner, status: "ready" });
-  mocks.listManifest.mockImplementation(async (_domainId: string, appId: string) =>
-    appId === "app-owner" ? ownerManifest : {});
-  mocks.open.mockResolvedValue({
-    viewer: owner,
-    entry: {
-      applicationId: "home", use: homeUse, framePanelId: "frame", allowStandalone: false,
-      menu: { groups: [], panelUses: [homeUse], singleEntry: true },
-    },
-    visibility,
-  });
-
-  const result = await openApplicationDefinitions({ path: "/home" }, credentials);
-  expect(result.content?.panel.id).toBe("app-media-panel");
-  expect(result.content?.assetApplicationId).toBe("app-owner");
-  expect(result.content?.applicationAssets).toEqual(ownerManifest);
-  expect(result.frame?.assetApplicationId).toBeUndefined();
 });
 
 it("keeps the consuming application's own assets when another application reuses an owned panel", async () => {

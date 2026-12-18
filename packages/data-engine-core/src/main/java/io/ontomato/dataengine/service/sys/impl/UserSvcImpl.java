@@ -14,11 +14,13 @@ import java.util.stream.Collectors;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.ontomato.dataengine.core.bean.Page;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.dao.sys.*;
+import io.ontomato.dataengine.service.PlatformEvents.MembershipInstance;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
@@ -378,12 +380,16 @@ public class UserSvcImpl implements UserSvc {
         try {
             if (SystemUtils.isEmpty(userIds)) return;
             transactions.executeWithoutResult(status -> {
+                platformEvents.lockStream();
                 DomainMembershipSvc.lockMembers(jdbcTemplate, userIds, domainId);
+                Map<String, MembershipInstance> membershipsByUser = new LinkedHashMap<>();
                 for (String id : userIds) {
                     SysDomainMembership member = memberships.require(id, domainId);
                     if (Objects.equals(1, member.getIsAdmin())) throw GovernanceRefusals.userBuiltinAdminProtected();
+                    membershipsByUser.put(id, new MembershipInstance(member.getId(), member.getMembershipSeq()));
                 }
                 removeFromDomain(userIds, domainId);
+                platformEvents.appendMemberRemoved(domainId, membershipsByUser);
             });
         } finally {
             SaTokenSession.invalidateAuthorizationCache();
@@ -391,12 +397,27 @@ public class UserSvcImpl implements UserSvc {
     }
 
     private void removeFromDomain(Set<String> userIds, String domainId) {
+        removeMemberships(userIds, domainId);
+        deletePersonalAssets(userIds, domainId);
+    }
+
+    private void removeMemberships(Set<String> userIds, String domainId) {
         // Revoke admission first so that subsequent requests cannot keep accessing during cleanup.
         membershipDao.deleteByCdt(CSysDomainMembership.builder().domainIdEqual(domainId).userIds(userIds).build());
         // A member who rejoins later starts without Keys, as a new membership always has.
         apiKeyDao.deleteByCdt(CSysApiKey.builder().domainIdEqual(domainId).userIds(userIds).build());
         organizationSvc.deleteUserRelations(userIds, domainId);
         roleSvc.deleteUserRoleByUserIds(userIds, domainId);
+    }
+
+    private void deletePersonalAssets(Set<String> userIds, String domainId) {
+        var sql = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbcTemplate);
+        var parameters = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource("users", userIds)
+                .addValue("domain", domainId);
+        String domain = domainId == null ? "" : " AND domain_id = :domain";
+        sql.update("DELETE FROM governed_product_object WHERE scope = 'personal' AND owner_id IN (:users)" + domain, parameters);
+        sql.update("DELETE FROM metric_view WHERE scope = 'personal' AND created_by IN (:users)" + domain, parameters);
+        sql.update("DELETE FROM function WHERE scope = 'personal' AND created_by IN (:users)" + domain, parameters);
     }
 
     private boolean builtIn(String userId) {
@@ -462,8 +483,9 @@ public class UserSvcImpl implements UserSvc {
                     DomainMembershipSvc.lockMembers(jdbcTemplate, entry.getValue(), entry.getKey());
                 }
                 for (Map.Entry<String, Set<String>> entry : usersByDomain.entrySet()) {
-                    removeFromDomain(entry.getValue(), entry.getKey());
+                    removeMemberships(entry.getValue(), entry.getKey());
                 }
+                deletePersonalAssets(userIds, null);
                 userDao.deleteByIds(userIds);
                 userIds.forEach(scheduledTasks::deleteUser);
                 platformEvents.appendAccountDeleted(userIds);
@@ -496,16 +518,37 @@ public class UserSvcImpl implements UserSvc {
     @Override
     public UserDetail getUserByApiKeyHash(String hash) {
         if (SystemUtils.isEmpty(hash)) return null;
+        var manager = transactions == null ? null : transactions.getTransactionManager();
+        ApiKeyIdentity resolved;
+        if (manager == null) {
+            resolved = readApiKeyIdentity(hash);
+        } else {
+            var snapshot = new TransactionTemplate(manager);
+            snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+            snapshot.setReadOnly(true);
+            resolved = snapshot.execute(status -> readApiKeyIdentity(hash));
+        }
+        if (resolved == null) return null;
+        if (resolved.externalKey() != null) recordUse(resolved.externalKey());
+        return resolved.user();
+    }
+
+    private record ApiKeyIdentity(UserDetail user, SysApiKey externalKey) {}
+
+    private ApiKeyIdentity readApiKeyIdentity(String hash) {
         // External and internal Keys authenticate alike; a hash must name exactly one of them.
         List<SysApiKey> external = apiKeyDao.queryList(1, 2, CSysApiKey.builder().keyHashEqual(hash).build());
         List<SysDomainMembership> internal = membershipDao.queryList(1, 2,
                 CSysDomainMembership.builder().internalApiKeyHashEqual(hash).build());
         if (external.size() + internal.size() != 1) return null;
-        if (internal.size() == 1) return memberships.identity(internal.getFirst().getUserId(), internal.getFirst().getDomainId());
+        if (internal.size() == 1) {
+            UserDetail member = memberships.identityForMembership(internal.getFirst());
+            return member == null ? null : new ApiKeyIdentity(member, null);
+        }
         SysApiKey key = external.getFirst();
         UserDetail member = memberships.identity(key.getUserId(), key.getDomainId());
-        if (member != null) recordUse(key);
-        return member;
+        return member == null ? null : new ApiKeyIdentity(member, key);
     }
 
     @Override

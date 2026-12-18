@@ -85,7 +85,7 @@ async function readSharedPanel(access: ExternalAccess, target: ApplicationShared
   if (target.memberPath) {
     const ref = { applicationId: source.applicationId, useId: source.useId };
     const { entry, viewer } = await openViaJava(ref, [], access.credentials);
-    const batch = new PanelReadBatchCache(viewer, access.credentials, async () => withPanelReadRegistration(entry), placementPolicy);
+    const batch = new PanelReadBatchCache(viewer, access.credentials, async () => withPanelReadRegistration(entry), placementPolicy, true);
     const result = await readNestedPanel(viewer, access.credentials, { source, memberPath: target.memberPath }, true, batch);
     return { domainId: viewer.domainId, definition: { ...result, applicationAssets: referencedAssets(result) } };
   }

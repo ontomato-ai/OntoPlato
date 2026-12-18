@@ -36,7 +36,7 @@ import {
   type ProductUseRanges,
 } from "./access";
 import { requireAllowed } from "../product-governance/authorization";
-import { insertCurrentProduct, loadCurrentProduct, readPanelManagementAccess, requireCurrentProduct, requireOrdinaryProjection } from "./current";
+import { insertCurrentProduct, loadCurrentProduct, readPanelManagementAccess, requireCurrentProduct } from "./current";
 import { panelDefinitionProblem } from "./definition-diagnostics";
 import { closeDeletedDefinitionStreams, notifyProductDefinitionChanged } from "./definition-stream";
 import { findPersonalPlacementPanelUsers, panelReferenceDefinitionSchema, standaloneProjectionFilter } from "./references";
@@ -572,7 +572,6 @@ export async function copyCurrentProduct(owner: ProductOwner, credentials: Assis
       ...(kind === "panel" && copy.template !== undefined ? { template: copy.template } : {}),
     };
     const input = kind === "projection" ? productProjectionInputSchema.parse(definition) : productPanelInputSchema.parse(definition);
-    if ("componentId" in input) requireOrdinaryProjection(input);
     if (await findCurrentProduct(owner.domainId, kind, copy.id))
       throw new HttpError(409, "Product identity already exists", "PRODUCT_ID_CONFLICT");
     return insertCurrentProduct(client, owner, credentials, kind, copy.id, input);

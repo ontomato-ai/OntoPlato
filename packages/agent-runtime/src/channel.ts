@@ -699,7 +699,8 @@ export class AgentChannel {
           if(original.sessionId!==target.sessionId || message.role!==input.role || message.content!==input.content || (message.role==="notification" ? message.replyTo : undefined)!==(input.role==="notification" ? input.replyTo : undefined) || (message.role==="notification" ? message.selectedOption : undefined)!==(input.role==="notification" ? input.selectedOption : undefined)) throw new RuntimeError(409,"IDEMPOTENCY_CONFLICT","Input changed");
           if (message.role === "user" && input.role === "user") {
             const references = (value: typeof message) => (value.referencedSkills ?? []).map(({ skill }) => runtimeSkillKey(skill));
-            if (!isDeepStrictEqual(references(message), references(input)))
+            if (!isDeepStrictEqual(references(message), references(input))
+              || !isDeepStrictEqual(message.boardEditTarget, input.boardEditTarget))
               throw new RuntimeError(409, "IDEMPOTENCY_CONFLICT", "Input changed");
           }
           const intent=await this.facts.intent(scope,original.runId ?? original.intentId!);
@@ -765,7 +766,7 @@ export class AgentChannel {
         return true;
       };
       let existingRun: string | null = null;
-      const startsNewTurn = input.role === "user" && !!input.referencedSkills?.length;
+      const startsNewTurn = input.role === "user" && (!!input.referencedSkills?.length || input.boardEditTarget !== undefined);
       for (const candidate of startsNewTurn ? [] : [openRun, waiting]) {
         if (!candidate) continue;
         if (candidate === waiting || web || external) {
@@ -773,7 +774,7 @@ export class AgentChannel {
           if (!sameSource(intent)) continue;
           if (candidate === waiting) {
             const { message } = (await this.facts.receipt(scope, intent.inputId))!;
-            if (message.role === "user" && message.referencedSkills?.length) continue;
+            if (message.role === "user" && (message.referencedSkills?.length || message.boardEditTarget !== undefined)) continue;
           }
         }
         existingRun = candidate;

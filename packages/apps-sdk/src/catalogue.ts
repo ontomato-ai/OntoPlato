@@ -188,8 +188,8 @@ const components: readonly ComponentMetadata[] = [
     role: "presentation",
     group: "conversation",
     meaning:
-      "Displays one run artifact resolved through the platform chat host, with nested artifact trail navigation, download, and customizable preview slots; bind `artifact` to `AgentChat` or any panel state.\n\n- Accepts a serializable `{ sessionId, runId, path, title? }` target and resolves the artifact metadata and content through the signed-in user's chat host client.\n- Supports both inline layout containers and resizable side-panel presentation (`inline`), optional header bar (`showHeader`), and `#artifact`, `#artifact-actions`, and `#artifact-link` slots.\n- Optionally bind `sessionTarget` (`platform:AgentSession`) and declare `downloadReportPdf` and `createReportDashboard` operations against it to show Download PDF and Create dashboard buttons in the header bar when previewing a report (`outputs/reports/.../report.md`). Pass `createPpt(message)` through `:values` only when the active agent carries the report skill to also show Create PPT in the report preview header bar.\n- Following a nested artifact link or stepping back updates the bound `artifact` target; closing emits `null`.",
-    effects: "Reads the bound artifact metadata and file content through the agent platform as the signed-in user, and writes only the panel's optional `artifact` state unless report operations are declared.",
+      "Displays one run artifact resolved through the platform chat host, with nested artifact trail navigation, download, and customizable preview slots; bind `artifact` to `AgentChat` or any panel state.\n\n- Accepts a serializable `{ sessionId, runId, path, title? }` target and resolves the artifact metadata and content through the signed-in user's chat host client.\n- Supports both inline layout containers and resizable side-panel presentation (`inline`), optional header bar (`showHeader`), and `#artifact`, `#artifact-actions`, and `#artifact-link` slots.\n- Optionally bind `sessionTarget` (`platform:AgentSession`) and declare a `downloadReportPdf` operation against it to show Download PDF in the header bar when previewing a report (`outputs/reports/.../report.md`). Declare a targetless `pinToBoard` operation (`personalBoards.pin`) to show Pin to board when previewing a report, a `.chart.json` or a `.dataset.json`: it sends only the artifact reference and opens the personal board it landed on. Pass `createPpt(message)` through `:values` only when the active agent carries the report skill to also show Create PPT in the report preview header bar.\n- Following a nested artifact link or stepping back updates the bound `artifact` target; closing emits `null`.",
+    effects: "Reads the bound artifact metadata and file content through the agent platform as the signed-in user, and writes only the panel's optional `artifact` state unless its PDF or pin operations are declared.",
     data: {},
     inputs: {
       artifact: { kind: "json" },
@@ -625,16 +625,14 @@ const components: readonly ComponentMetadata[] = [
     role: "presentation",
     group: "chart",
     meaning:
-      "Draws one dashboard chart from a source card's chart file filled with a MetricView's output; use for a chart the card already defines, where `EChart` is an option you write yourself.\n\n- The card's saved parameters are what it draws with, and a value the panel binds over one of them wins.\n- It fills the box its member is placed in, falling back to its own 320px default height where that box has none.\n- The projection keeps no drawing, query or data of its own: the platform reads the template and the output, both as the reader.",
-    effects: "Sends no request of its own: the platform reads the source card's template and the MetricView's output, both as the reader.",
+      "Draws one chart: the projection's stored chart file (`config.chartFile`) filled with a MetricView's output (`result`); use for a chart over a MetricView, where `EChart` is an option you write yourself.\n\n- Bind `result` like `MetricTable`: `{ \"source\": { \"object\": { \"literal\": { \"className\": \"platform:MetricView\", \"primaryKey\": \"<metricId>\" } } }, \"read\": \"result\", \"params\": { … } }`, or take the MetricView from an object input.\n- `config.chartFile` is required when the projection is saved: a stored chart file with empty dataset sources and no `ontomato.metric` or `ontomato.dataset`. A preview or draft passes another file through the same `chartFile` value.\n- It fills the box its member is placed in, falling back to its own 320px default height where that box has none.",
+    effects: "Sends no request of its own: the platform reads the MetricView's output as the reader.",
     bindsElement: ["MetricView:*"],
-    // The chart file and the output it is filled with: drawn once both are read.
     data: {
-      template: { results: ["platform:DashboardCard/ChartTemplate"], required: true },
       result: { results: ["platform:MetricView/Output"], required: true },
     },
     configProps: [
-      "title", "fileOverride", "metricOverride", "viewMode", "allowViewToggle", "allowZoom", "zoomed",
+      "title", "chartFile", "viewMode", "allowViewToggle", "allowZoom", "zoomed",
       "tableMaxRows", "truncationDisplay", "minHeight",
     ],
   }),
@@ -645,14 +643,14 @@ const components: readonly ComponentMetadata[] = [
     role: "presentation",
     group: "chart",
     meaning:
-      "Renders a MetricView's tabular output directly in the shared TablePreview component with paging, column sorting/filtering, truncation notices, and an optional fullscreen zoom modal; use for dashboard table cards backed by a MetricView.",
+      "Renders a MetricView's tabular output directly in the shared TablePreview component with paging, column sorting/filtering, truncation notices, and an optional fullscreen zoom modal; use for a table backed by a MetricView.",
     effects: "Reads the bound MetricView `result` datum as the reader; writes nothing.",
     bindsElement: ["Interface:*", "MetricView:*"],
     data: {
       result: { results: ["platform:MetricView/Output"], required: true },
     },
     configProps: [
-      "title", "metricOverride", "formats", "sort", "allowArrange", "allowZoom", "zoomed", "tableMaxRows", "pageSize",
+      "title", "formats", "sort", "allowArrange", "allowZoom", "zoomed", "tableMaxRows", "pageSize",
       "truncationDisplay", "minHeight",
     ],
   }),

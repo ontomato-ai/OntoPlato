@@ -115,7 +115,7 @@ class OntologyQueryOpenApiTest {
     when(metrics.recall(eq("Which stores?"), eq(user.getDomainId()), anyDouble(), anyInt()))
         .thenReturn(List.of(new MetricRecall(metric.getId(), null, 0.6)));
     when(metrics.queryById(metric.getId(), user.getDomainId())).thenReturn(metric);
-    when(metrics.requireExecutable(metric.getId(), queryUser)).thenReturn(metric);
+    when(metrics.requireExecutableForAccess(eq(metric.getId()), any())).thenReturn(metric);
 
     var ontology = new OntologyQueryService(admin, dsl, metrics, knowledge);
     ReflectionTestUtils.setField(ontology, "metricDefinitions",

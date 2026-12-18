@@ -52,8 +52,6 @@ export interface WorkbenchFixedText {
   };
   /** Original separator between error explanations and timeout text on the system and model configuration pages. */
   businessConfigSeparator: string;
-  /** Dashboard creation failure (dashboard/api.ts). */
-  createDashboardFailed: string;
   /** Display of an empty error message (query-view/utils/display-error.ts). */
   unknownError: string;
   /**

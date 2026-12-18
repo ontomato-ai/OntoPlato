@@ -53,7 +53,6 @@ class DomainDefaultObjectGrantsTest {
                 "agents/agents",
                 "agents/agents-agent-settings",
                 "agents/agents-agent-detail",
-                "dashboards/dashboards-main",
                 "schedules/schedules-tasks")));
         assertTrue(DomainDefaultObjectGrants.userEntries().stream()
                 .noneMatch(DomainDefaultObjectGrants.memberEntries()::contains));

@@ -83,8 +83,8 @@ const chatHost = usePanelChatHost();
 const defaultLabels = useShellLabels();
 const hostArtifactActions = computed(() => chatHost?.artifactActions ?? null);
 const pdfOperation = computed(() => Boolean(member?.projection.operations?.downloadReportPdf));
-const dashboardOperation = computed(() => Boolean(member?.projection.operations?.createReportDashboard));
-const hasReportActions = computed(() => pdfOperation.value || dashboardOperation.value || Boolean(props.createPpt));
+const pinOperation = computed(() => Boolean(member?.projection.operations?.pinToBoard));
+const hasReportActions = computed(() => pdfOperation.value || pinOperation.value || Boolean(props.createPpt));
 
 const currentArtifact = shallowRef<AgentArtifactTarget | null>(props.artifact ?? null);
 watch(
@@ -130,7 +130,7 @@ function handleArtifactUpdate(next: AgentArtifactTarget | null) {
             :artifact="scope.artifact"
             :title="scope.title"
             :pdf-operation="pdfOperation"
-            :dashboard-operation="dashboardOperation"
+            :pin-operation="pinOperation"
             :create-ppt="createPpt"
           />
           <component v-if="hostArtifactActions" :is="hostArtifactActions" v-bind="scope" />

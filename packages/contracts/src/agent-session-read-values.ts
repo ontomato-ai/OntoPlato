@@ -16,6 +16,7 @@ import {
   runtimeStopReasonSchema,
   runtimeTimestampSchema,
   sessionOriginSchema,
+  boardEditTargetSchema,
 } from "./agent-runtime-values";
 import { userAttachmentsSchema } from "./user-attachments";
 
@@ -78,6 +79,7 @@ export const agentSessionMessageSchema = z.discriminatedUnion("role", [
     content: z.union([z.string(), z.array(z.union([visibleTextSchema, visibleImageSchema]))]),
     attachments: userAttachmentsSchema.optional(),
     referencedSkills: agentReferencedSkillsSchema.optional(),
+    boardEditTarget: boardEditTargetSchema.optional(),
     timestamp: timestampMsSchema,
   }).strict(),
   agentSessionAssistantMessageSchema,

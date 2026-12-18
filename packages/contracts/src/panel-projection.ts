@@ -21,6 +21,7 @@ import {
   type RuntimeJsonValue,
 } from "./agent-runtime-values";
 import { formValuesSchema } from "./form-fields";
+import { storedChartFileSchema } from "./chart-data";
 import { bindingKey } from "./panel-client-requests";
 import {
   directPanelPortTypeSchema, objectUnionTypes, panelMessageKeySchema, panelObjectRefSchema,
@@ -312,8 +313,10 @@ export const directProjectionPortsSchema = z.object({
 }).strict();
 export type DirectProjectionPorts = z.infer<typeof directProjectionPortsSchema>;
 
-/** Only a source-card registration adds a metric identity to the projection record. */
-type ProjectionReadFacts = DirectProjectionPorts & { metricId?: string };
+type ProjectionReadFacts = DirectProjectionPorts;
+
+/** The official chart component. Its saved projection draws `config.chartFile` with its `data.result` MetricView output. */
+export const METRIC_CHART_COMPONENT = "@ontomato/sdk:MetricChart";
 const recordFilterSchema = z.object({
   field: z.string().min(1),
   operator: z.enum(["eq", "ne", "contains", "gt", "lt", "gte", "lte", "null", "notnull"]),
@@ -348,7 +351,7 @@ export const panelReadParameterSchemas = {
   applicationSort: applicationCatalogueSortSchema,
   applicationShareScope: z.enum(["mine", "domain"]),
   applicationGalleryCategory: z.enum(["all", "business", "agents", "build", "admin"]),
-  favoriteTargetGroup: z.enum(["all", "apps", "applications", "agents", "dashboards", "dashboardCards", "sessions", "objects"]),
+  favoriteTargetGroup: z.enum(["all", "apps", "applications", "agents", "sessions", "objects"]),
   favoritesOnly: z.boolean(),
   applicationFormSection: applicationFormSectionSchema.exclude(["create"]),
   applicationEntryId: z.string().min(1),
@@ -532,10 +535,6 @@ export function projectionReadReferences(projection: ProjectionReadFacts): reado
   }
   for (const binding of Object.values(projection.operations ?? {})) {
     if ("operation" in binding) references.set(bindingKey(binding.operation), binding.operation);
-  }
-  if (projection.metricId !== undefined) {
-    const metric = { kind: "MetricView", id: projection.metricId } as const;
-    references.set(bindingKey(metric), metric);
   }
   return [...references.values()];
 }
@@ -736,6 +735,19 @@ export function missingRequiredReadParameters(
 /** Match a declared read to its owner and check its authored parameter bindings. */
 export function validateDirectProjection(projection: DirectProjectionPorts, ctx: z.RefinementCtx): void {
   const issue = (path: string[], message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+  if (projection.componentId === METRIC_CHART_COMPONENT) {
+    const result = projection.data?.result;
+    if (result?.read !== "result" || !("object" in result.source)
+      || directObjectSourceType(projection, result.source.object) !== "platform:MetricView") {
+      issue(["data", "result"], "MetricChart requires a result read from a MetricView object");
+    }
+    // The one persisted chart form: a stored chart file without rows or embedded metric references.
+    const chartFile = storedChartFileSchema.safeParse(projection.config.chartFile);
+    if (!chartFile.success) {
+      for (const problem of chartFile.error.issues)
+        issue(["config", "chartFile", ...problem.path.map(String)], problem.message);
+    }
+  }
   for (const [name, data] of Object.entries(projection.data ?? {})) {
     const { source, params } = data;
     const path = ["data", name];

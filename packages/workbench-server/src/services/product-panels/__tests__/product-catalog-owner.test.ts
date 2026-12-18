@@ -1,5 +1,5 @@
 import { METRIC_CHART_COMPONENT } from "@ontomato/contracts/product-panels";
-import { PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
+import { METRIC_VIEW, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import { beforeEach, expect, it, vi } from "vitest";
 import { checkBackendResponse } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
@@ -105,29 +105,22 @@ it("uses the stored definition and revision for a partial panel save", async () 
   );
 });
 
-it("edits only the metadata of a registered chart projection", async () => {
+it("edits an ordinary MetricChart projection through its full definition", async () => {
   const operation = panelServerOperation(`${PRODUCT_PROJECTION}.save`);
   if (operation.kind !== "form.save") throw new Error("Expected a form save");
   const target = { kind: "object", objectType: PRODUCT_PROJECTION, primaryKey: "orders-chart" } as const;
-  mocks.requireProduct.mockResolvedValue({
-    definition: {
-      ...common, componentId: METRIC_CHART_COMPONENT, metricId: "stored-metric",
-      data: { template: { source: "stored-card" } },
-    },
-    revision: 7,
-  });
-  const input = {
-    values: { name: "Renamed chart", metricId: "submitted-metric" },
-    submittedFields: ["/name"], revision: 7,
+  const values = {
+    ...common, componentId: METRIC_CHART_COMPONENT, inputs: {}, outputs: {},
+    config: { chartFile: { ontomato: {},
+      dataset: [{ id: "metric", dimensions: ["key", "value"], source: [] }],
+      series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "key", y: "value" } }],
+    } },
+    data: { result: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "metric" } } }, read: "result", params: {} } },
   };
-  const outcome = await operation.execute(host(executionUser), target, input, "edit-chart");
-  expect(mocks.saveProjection).toHaveBeenCalledWith(executionUser.owner, executionUser.credentials, "orders-chart", {
-    ...common, name: "Renamed chart", componentId: METRIC_CHART_COMPONENT, revision: 7,
-  });
-  expect(outcome).toMatchObject({
-    kind: "success", data: { id: "orders-chart" },
-    affected: { objects: [{ objectType: PRODUCT_PROJECTION, primaryKey: "orders-chart" }] },
-  });
+  const outcome = await operation.execute(host(executionUser), target, { values, revision: 7 }, "edit-chart");
+  expect(mocks.saveProjection).toHaveBeenCalledWith(executionUser.owner, executionUser.credentials,
+    "orders-chart", { ...values, revision: 7 });
+  expect(outcome).toMatchObject({ kind: "success", data: { id: "orders-chart" } });
 });
 
 it.each(definitions)("does not admit draft targets for $collection saves", ({ type }) => {

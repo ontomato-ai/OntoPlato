@@ -163,13 +163,16 @@
             "input": "sessionTarget"
           }
         },
-        "createReportDashboard": {
+        "pinToBoard": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "agentSessions.createReportDashboard"
-          },
-          "target": {
-            "input": "sessionTarget"
+            "id": "personalBoards.pin"
+          }
+        },
+        "saveBoardPanel": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "personalBoards.savePanel"
           }
         }
       },

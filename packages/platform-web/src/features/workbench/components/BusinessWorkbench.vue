@@ -30,7 +30,8 @@ import { readRememberedAgent, readRememberedSession, rememberAgent, rememberSess
 import { decodeHandoffSkills } from "../handoff-skills";
 import { conversationAgentKey } from "../../../conversation-agent";
 import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
-import { agentArtifactTargetSchema, type AgentArtifactTarget } from "@ontomato/contracts/agent-host";
+import { LayoutTemplate, X } from "lucide-vue-next";
+import { agentArtifactTargetSchema, agentHostRunSnapshotSchema, type AgentArtifactTarget } from "@ontomato/contracts/agent-host";
 import { panelOperationConfirmationResultSchema } from "@ontomato/contracts/panel-agent";
 import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
@@ -38,6 +39,20 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import ReportArtifactActions from "@ontomato/apps-sdk/report-actions";
+import { isReportArtifactPath } from "@ontomato/contracts/agent-artifact-markdown";
+import {
+  personalBoardPath,
+  personalBoardPinResultSchema,
+  personalBoardSavePanelResultSchema,
+  type PersonalBoardPinInput,
+  type PersonalBoardSavePanelInput,
+} from "@ontomato/contracts/platform-home";
+import {
+  BOARD_EDIT_PREFILL_QUERY, BOARD_EDIT_QUERY, BoardCandidateActions, boardEditTargetOf, createBoardEditTargets,
+  readPersonalBoardSource, readPersonalBoards, runBoardEditTarget, type BoardEditTarget,
+} from "../../personal-board";
+import { USER_ATTACHMENT_MAX_COUNT } from "@ontomato/contracts/user-attachments";
+import { ApiRequestError, nodeApiGet } from "@ontomato/platform-core";
 import DatasetActions from "./DatasetActions.vue";
 import ChartFileActions from "./ChartFileActions.vue";
 import WorkbenchAppearanceDialog from "./WorkbenchAppearanceDialog.vue";
@@ -68,7 +83,10 @@ const WorkbenchArtifactActions = defineComponent({
         && conversationId.value === props.artifact.sessionId;
       const operations = sameSession ? conversationPanelHost.value?.operations ?? [] : [];
       const hasPdf = operations.some((operation) => operation.id === "chat.downloadReportPdf");
-      const hasDashboard = operations.some((operation) => operation.id === "chat.createReportDashboard");
+      const hasPin = operations.some((operation) => operation.id === "chat.pinToBoard");
+      const hasBoardSave = operations.some((operation) => operation.id === "chat.saveBoardPanel");
+      // A report pins in one step to the selected board; a chart or dataset opens the pin dialog to choose the board.
+      const quickPin = hasPin && isReportArtifactPath(props.artifact.path);
       const hasSend = operations.some((operation) => operation.id === "chat.send");
       const canCreatePpt = sameSession && hasSend && conversationPanelState.value.reportSkill === true;
       return [
@@ -76,12 +94,21 @@ const WorkbenchArtifactActions = defineComponent({
           artifact: props.artifact,
           title: props.title,
           downloadPdf: hasPdf ? downloadReportPdf : undefined,
-          createDashboard: hasDashboard ? createReportDashboard : undefined,
+          pinToBoard: quickPin ? pinToBoard : undefined,
           createPpt: canCreatePpt ? continueInConversation : undefined,
-          onOpenDashboard: openDashboardPage,
+          onOpenBoard: openBoardPage,
         }),
-        h(DatasetActions, { artifact: props.artifact, title: props.title, onOpenDashboard: openDashboardPage }),
-        h(ChartFileActions, { artifact: props.artifact, title: props.title, caption: props.caption, onOpenDashboard: openDashboardPage }),
+        h(DatasetActions, { artifact: props.artifact, title: props.title, pinToBoard: hasPin ? pinToBoard : undefined, onOpenBoard: openBoardPage }),
+        h(ChartFileActions, {
+          artifact: props.artifact, title: props.title, caption: props.caption, pinToBoard: hasPin ? pinToBoard : undefined, onOpenBoard: openBoardPage,
+        }),
+        ...(hasBoardSave ? [h(BoardCandidateActions, {
+          artifact: props.artifact,
+          readArtifact: (artifact: RuntimeArtifact) => client.readArtifact(artifact),
+          resolveTarget: (artifact: RuntimeArtifact, candidate: PersonalBoardSavePanelInput) => boardEditTargets.resolve(artifact, candidate),
+          save: saveBoardPanel,
+          onOpenBoard: openBoardPage,
+        })] : []),
       ];
     };
   },
@@ -286,6 +313,7 @@ const inAgentSettings = computed(() => {
   return path === routes.agents.path || path === `${routes.agents.path}/detail`;
 });
 const inPanelApplication = computed(() => display.page.value?.featureId === PANEL_APPLICATION_PAGE_ID);
+const pageFull = computed(() => display.feature.value?.withConversation === true && display.view.value === "full");
 
 /** The open conversation. The address carries it while a page beside it is shown. */
 const conversationId = ref<string | null>(null);
@@ -407,8 +435,15 @@ const conversationServices: Pick<
       if (sendErrorOwner === owner) sendErrorOwner = null;
     };
   },
-  interceptSend(text, attachments, referencedSkills) {
-    return shell.value?.retryPreviewSend(text, attachments, referencedSkills) ?? Promise.resolve("pass");
+  async interceptSend(text, attachments, referencedSkills) {
+    const preview = await (shell.value?.retryPreviewSend(text, attachments, referencedSkills) ?? Promise.resolve("pass" as const));
+    if (preview === "handled" || !pendingBoardEdit.value) return preview;
+    // The reader's message after an explicit "Edit with an agent" carries the bound board's source, so the host sends
+    // it; a failure is shown through the conversation's send error and the text stays in the composer.
+    if (await sendInConversation(text, false, attachments, false, referencedSkills) && conversationDraft.value === text) {
+      conversationDraft.value = "";
+    }
+    return "handled";
   },
 };
 
@@ -451,7 +486,7 @@ watch([agentId, conversationId, conversationPanelMounted], ([agent, session, rea
 }, { flush: "sync" });
 
 async function invokeChatOperation(
-  operation: "createSession" | "send" | "cancel" | "createReportDashboard",
+  operation: "createSession" | "send" | "cancel" | "pinToBoard" | "saveBoardPanel",
   input?: Record<string, unknown>,
   preserveDraft = false,
 ) {
@@ -488,17 +523,102 @@ async function downloadReportPdf(artifactId: string) {
   await port.invoke("chat.downloadReportPdf", { artifactId });
 }
 
-async function createReportDashboard(artifactId: string, name: string) {
-  const data = await invokeChatOperation("createReportDashboard", { artifactId, name });
-  if (!data || typeof data !== "object" || !("id" in data) || typeof data.id !== "string") return null;
-  const skippedCharts = "skippedCharts" in data && typeof data.skippedCharts === "number" ? data.skippedCharts : undefined;
-  return { id: data.id, ...(skippedCharts ? { skippedCharts } : {}) };
+/** Pins a conversation result through the conversation's registered `personalBoards.pin`; null when the reader cancelled. */
+async function pinToBoard(input: PersonalBoardPinInput) {
+  const data = await invokeChatOperation("pinToBoard", input);
+  return data === null ? null : personalBoardPinResultSchema.parse(data);
+}
+
+/** Saves a reviewed board candidate through the conversation's registered `personalBoards.savePanel`, as the reader. */
+async function saveBoardPanel(input: PersonalBoardSavePanelInput) {
+  const data = await invokeChatOperation("saveBoardPanel", input);
+  return data === null ? null : personalBoardSavePanelResultSchema.parse(data);
+}
+
+/**
+ * The board each run was explicitly given to edit: a candidate is reviewed strictly against the target its own run
+ * holds, bound when that run's edit message was sent here or, after a reload, read from the single server-verified
+ * `boardEditTarget` recorded on that run's user message.
+ */
+const boardEditTargets = createBoardEditTargets(async (origin) => {
+  try {
+    const snapshot = agentHostRunSnapshotSchema.parse(
+      await nodeApiGet(`/assistant/sessions/${encodeURIComponent(origin.sessionId)}/runs/${encodeURIComponent(origin.runId)}`),
+    );
+    return runBoardEditTarget(origin.runId, snapshot.messages);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
+  }
+});
+/**
+ * The board the reader explicitly asked an agent to edit ("Edit with an agent" on one of their own board tabs), waiting
+ * for the reader's next message: only that message carries `boardEditTarget`. An ordinary message never carries one.
+ */
+const pendingBoardEdit = ref<BoardEditTarget | null>(null);
+let boardEditIntentEpoch = 0;
+let adoptingCreatedSession = false;
+function clearPendingBoardEdit() {
+  boardEditIntentEpoch++;
+  pendingBoardEdit.value = null;
+}
+watch(conversationId, (next, previous) => {
+  // Moving to another conversation (anything except adopting the session created by this send) drops any pending or in-flight edit.
+  if (next !== previous && !adoptingCreatedSession) clearPendingBoardEdit();
+}, { flush: "sync" });
+watch(agentId, (next, previous) => {
+  // Switching away from an already-selected agent drops any pending or in-flight edit; initial agent resolution keeps it.
+  if (previous !== null && next !== previous) clearPendingBoardEdit();
+}, { flush: "sync" });
+
+/** Why the bound board could not go with the message, as the send's own visible failure. */
+function boardSourceFailure(error: unknown) {
+  const reason = error instanceof Error && error.message ? error.message : String(error);
+  return new Error(t("personalBoard.edit.sourceFailed", { reason }));
+}
+
+/**
+ * "Edit with an agent" on a personal board tab opens the conversation at `?editBoard=<panelId>`: the board is checked
+ * against the reader's own boards, shown beside the conversation, and bound to the reader's next message; the request's
+ * opening sentence goes into the composer for the reader to review. Nothing is read from or uploaded for the board yet.
+ */
+async function beginBoardEdit(panelId: string, prefill: string | null) {
+  const epoch = ++boardEditIntentEpoch;
+  pendingBoardEdit.value = null;
+  const startAgent = agentId.value;
+  const startSession = conversationId.value;
+  const stillCurrent = () =>
+    !unmounted.value
+    && epoch === boardEditIntentEpoch
+    && (startAgent === null || agentId.value === startAgent)
+    && conversationId.value === startSession;
+  const { [BOARD_EDIT_QUERY]: _board, [BOARD_EDIT_PREFILL_QUERY]: _prefill, ...query } = route.query;
+  await router.replace({ query, hash: route.hash });
+  if (!stillCurrent()) return;
+  let checked: ReturnType<typeof boardEditTargetOf>;
+  try {
+    checked = boardEditTargetOf((await readPersonalBoards()).boards, panelId);
+  } catch (error) {
+    if (stillCurrent()) ElMessage.error(boardSourceFailure(error).message);
+    return;
+  }
+  if (!stillCurrent()) return;
+  if (!checked.ok) {
+    ElMessage.error(t(checked.reason === "not-editable" ? "personalBoard.edit.notEditable" : "personalBoard.edit.notYourBoard"));
+    return;
+  }
+  await display.navigate(personalBoardPath(panelId), { view: "side", history: "replace" });
+  if (!stillCurrent()) return;
+  pendingBoardEdit.value = checked.target;
+  if (prefill) writeConversationDraft(mergeUnsentDraft(conversationDraft.value, prefill));
+  ElMessage.info(t("personalBoard.edit.started", { name: checked.target.name }));
 }
 
 let paneSubmission = 0;
 function resetPaneSubmission() {
   paneSubmission++;
   sendingFromPane.value = false;
+  clearPendingBoardEdit();
 }
 
 async function sendInConversation(
@@ -512,6 +632,8 @@ async function sendInConversation(
   const agent = agentId.value;
   if (!agent || !conversationReady.value || sendingFromPane.value) return false;
   const request = ++paneSubmission;
+  // Only the reader's own message after an explicit "Edit with an agent" carries the board; a programmatic send never does.
+  const boardEdit = programmaticUnsent ? null : pendingBoardEdit.value;
   let session = conversationId.value;
   if (continuation && !session) return false;
   const preserveComposerDraft = programmaticUnsent && !mirroredDraft;
@@ -552,7 +674,12 @@ async function sendInConversation(
       if (!created || request !== paneSubmission || agentId.value !== agent || conversationId.value || unmounted.value) return false;
       const id = queryText(created.sessionId);
       if (!id) throw new Error(t("assistant.loadFailed"));
-      conversationId.value = id;
+      adoptingCreatedSession = true;
+      try {
+        conversationId.value = id;
+      } finally {
+        adoptingCreatedSession = false;
+      }
       session = id;
       void nav.loadSessions();
     }
@@ -576,9 +703,36 @@ async function sendInConversation(
       return false;
     }
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
+    let boardTarget: BoardEditTarget | null = null;
+    if (boardEdit) {
+      try {
+        if ((files?.length ?? 0) >= USER_ATTACHMENT_MAX_COUNT) throw new Error(t("personalBoard.edit.sourceNoRoom"));
+        const source = await readPersonalBoardSource(boardEdit.panelId);
+        if (source.panelId !== boardEdit.panelId) {
+          throw new Error(`The board source answered for '${source.panelId}', not '${boardEdit.panelId}'`);
+        }
+        boardTarget = { panelId: source.panelId, name: source.name, expectedRevision: source.revision };
+      } catch (error) {
+        // The message was meant to carry this board: it is not sent without it, and the reader sees why.
+        if (!unmounted.value && request === paneSubmission && agentId.value === agent && conversationId.value === session) {
+          const failure = boardSourceFailure(error);
+          if (sendErrorOwner) {
+            sendErrorOwner.settleSend?.();
+            sendErrorOwner.fail(failure);
+          } else {
+            ElMessage.error(failure.message);
+          }
+        }
+        restoreReferencedSkills();
+        restoreSubmittedText();
+        return false;
+      }
+    }
+    if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
     const sendInput: Record<string, unknown> = {
       message: line ? `${text}\n\n${line}` : text,
       ...(files ? { attachments: files } : {}),
+      ...(boardTarget ? { boardEditTarget: { panelId: boardTarget.panelId, expectedRevision: boardTarget.expectedRevision } } : {}),
       ...(pageSkillContext ? { pageSkillContext } : {}),
       ...(binding ? { presentationBinding: { ...binding, ...(initialPage ? { initialPage } : {}) } } : {}),
       ...(wireSkills ? { referencedSkills: [...wireSkills] } : {}),
@@ -596,6 +750,13 @@ async function sendInConversation(
     }
     if (receipt !== null && submittedIds) {
       attachments!.clear(submittedIds);
+    }
+    if (receipt !== null && boardTarget) {
+      // The edit message went with its board: bind strictly to the run that accepted it, and clear the one-shot intent.
+      const delivery = receipt && typeof receipt === "object" && "delivery" in receipt ? receipt.delivery : null;
+      const receiptRunId = delivery && typeof delivery === "object" && "runId" in delivery ? queryText(delivery.runId) : null;
+      if (receiptRunId) boardEditTargets.bind(sessionId, receiptRunId, boardTarget);
+      if (pendingBoardEdit.value === boardEdit) clearPendingBoardEdit();
     }
     if (receipt !== null && conversationId.value === session && display.view.value === "full") {
       await display.setView("side");
@@ -1094,9 +1255,18 @@ watch(
   },
 );
 
-/** Open a board from the workbench's dashboard actions. */
-function openDashboardPage(dashboardId: string) {
-  void router.push({ path: routes.dashboards.path, query: { dashboardId } });
+watch(
+  () => queryText(route.query[BOARD_EDIT_QUERY]),
+  (panelId) => {
+    if (!panelId || (props.conversationPath && route.path !== props.conversationPath)) return;
+    void beginBoardEdit(panelId, queryText(route.query[BOARD_EDIT_PREFILL_QUERY]));
+  },
+  { immediate: true },
+);
+
+/** Opens the personal board a pin landed on or a reviewed candidate was saved to. */
+function openBoardPage(panelId: string) {
+  void router.push(personalBoardPath(panelId));
 }
 
 function reportPanelContext(context: PageContext) {
@@ -1168,16 +1338,63 @@ function appearanceSaved(value: WorkbenchAppearance) {
       <div v-show="!display.pageSkill.value" data-agent-picker-placement><ConversationAgentPicker /></div>
     </template>
     <template v-if="conversationPanel" #conversation>
-      <component
-        :is="conversationPanel"
-        ref="conversationPanelHost"
-        :display="display"
-        :feed="feed"
-        :chat="conversationServices"
-        v-bind="props.conversationPanelProps"
-        @ready="conversationPanelMounted = $event"
-        @state="reportConversationState"
-      />
+      <div class="conversation-host">
+        <component
+          :is="conversationPanel"
+          ref="conversationPanelHost"
+          :display="display"
+          :feed="feed"
+          :chat="conversationServices"
+          v-bind="props.conversationPanelProps"
+          @ready="conversationPanelMounted = $event"
+          @state="reportConversationState"
+        />
+        <div
+          v-if="pendingBoardEdit && !pageFull"
+          class="pending-board-edit"
+          role="status"
+          data-testid="pending-board-edit"
+        >
+          <LayoutTemplate :size="14" class="pending-board-edit-icon" aria-hidden="true" />
+          <span class="pending-board-edit-label">
+            {{ t("personalBoard.edit.pendingBanner", { name: pendingBoardEdit.name }) }}
+          </span>
+          <button
+            type="button"
+            class="pending-board-edit-cancel"
+            :disabled="sendingFromPane"
+            :aria-label="t('personalBoard.edit.cancelPending')"
+            data-testid="cancel-pending-board-edit"
+            @click="clearPendingBoardEdit"
+          >
+            <X :size="14" aria-hidden="true" />
+            <span>{{ t("personalBoard.edit.cancelPending") }}</span>
+          </button>
+        </div>
+      </div>
+    </template>
+    <template v-if="pendingBoardEdit && pageFull" #composer-context>
+      <div
+        class="pending-board-edit inline"
+        role="status"
+        data-testid="pending-board-edit"
+      >
+        <LayoutTemplate :size="14" class="pending-board-edit-icon" aria-hidden="true" />
+        <span class="pending-board-edit-label">
+          {{ t("personalBoard.edit.pendingBanner", { name: pendingBoardEdit.name }) }}
+        </span>
+        <button
+          type="button"
+          class="pending-board-edit-cancel"
+          :disabled="sendingFromPane"
+          :aria-label="t('personalBoard.edit.cancelPending')"
+          data-testid="cancel-pending-board-edit"
+          @click="clearPendingBoardEdit"
+        >
+          <X :size="14" aria-hidden="true" />
+          <span>{{ t("personalBoard.edit.cancelPending") }}</span>
+        </button>
+      </div>
     </template>
     <template #feature="{ featureId: page }">
       <component
@@ -1212,6 +1429,71 @@ function appearanceSaved(value: WorkbenchAppearance) {
 </template>
 
 <style scoped>
+.conversation-host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.pending-board-edit {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm, 8px);
+  width: min(100% - 48px, var(--shell-content-max, 760px));
+  margin: 0 auto var(--spacing-sm, 8px);
+  padding: 6px 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--el-color-primary-light-7, var(--el-border-color));
+  border-radius: var(--radius-md, 8px);
+  background: var(--el-color-primary-light-9, var(--el-fill-color-lighter));
+  color: var(--el-text-color-primary);
+  font-size: var(--text-xs, 12px);
+  line-height: 1.4;
+}
+.pending-board-edit.inline {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 8px;
+}
+.pending-board-edit-icon {
+  flex: none;
+  color: var(--el-color-primary);
+}
+.pending-board-edit-label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pending-board-edit-cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.pending-board-edit-cancel:hover:not(:disabled) {
+  background: var(--el-fill-color);
+  color: var(--el-text-color-primary);
+}
+.pending-board-edit-cancel:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.pending-board-edit-cancel:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .brand {
   display: flex;
   align-items: center;

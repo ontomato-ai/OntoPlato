@@ -46,8 +46,7 @@ function workspaceResponse(request: Sent) {
   }
   if (request.path === "/api/data-query/platform/applications") return Response.json({ success: true, data: catalog });
   if (request.path === "/api/data-query/platform/applications/home") return Response.json({ success: true, data: home });
-  if (request.path === "/api/platform/home") return Response.json({ favorites: [], dashboardIds: [], railDefaults: [], recentApplications: [], recentConversations: [] });
-  if (request.path === "/api/platform/home/panel") return Response.json({ panel: null });
+  if (request.path === "/api/platform/home") return Response.json({ favorites: [], railDefaults: [], recentApplications: [], recentConversations: [] });
   if (request.path === `/api/product-panels/${panel.id}`) return panelAnswer(panel, request);
   if (request.path === `/api/product-panels/${panel.id}/snapshot`) return panelSnapshot(panel, {}, request);
   if (request.path === personalStatePath) return Response.json({ values: { layout: "saved layout" } });
@@ -157,63 +156,6 @@ it("shows an entry read failure in the shell, retries the same address and lets 
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(platformRoutes.home.path));
     expect(element.querySelector("nav.platform-rail")).toBe(rail);
     await vi.waitFor(() => expect(body.querySelector("[data-layout]")?.textContent).toBe("saved layout"));
-  } finally {
-    app.unmount();
-  }
-});
-
-it("shows localized 1202 error display and restore-default button when a custom home panel fails to mount, then restores default workspace", async () => {
-  const brokenPanel = {
-    ...panelRecord("custom-home-missing-asset", "Broken media home", definePanel({ state: {}, members: {} })),
-    content: {
-      html: `<div id="app"><img src="app-asset:assets/missing.png" /></div>`,
-    },
-  };
-  let customHomeActive = true;
-  const { app, element, sent } = await open(use.path, (request) => {
-    if (request.path === APPLICATION_ENTRY_PATH && new URLSearchParams(request.search).get("path") === use.path) {
-      const effectiveUse = customHomeActive ? { ...use, panelId: brokenPanel.id } : use;
-      return Response.json({
-        applicationId: home.id, use: effectiveUse, allowStandalone: false, frame: null, content: null,
-        menu: { singleEntry: true, groups: [], panelUses: [effectiveUse] },
-      });
-    }
-    if (request.path === "/api/platform/home/panel" && request.method === "GET") {
-      return Response.json({ panel: customHomeActive ? brokenPanel : null });
-    }
-    if (request.path === "/api/platform/home/panel" && request.method === "PUT") {
-      customHomeActive = false;
-      return Response.json({ homePanelId: null });
-    }
-    if (request.path === `/api/product-panels/${brokenPanel.id}`) return panelAnswer(brokenPanel, request);
-    if (request.path === `/api/product-panels/${brokenPanel.id}/snapshot`) return panelSnapshot(brokenPanel, {}, request);
-    if (request.path === "/api/application-assets/home") {
-      return Response.json({ applicationId: "home", assets: {} });
-    }
-    return workspaceResponse(request);
-  });
-  try {
-    const body = element.querySelector(".platform-page-body")!;
-    await vi.waitFor(() => {
-      expect(body.querySelector("[data-testid='custom-home-mount-failed']")).not.toBeNull();
-      expect(body.querySelector("[data-error-display]")).not.toBeNull();
-    });
-    expect(body.querySelector("[data-testid='custom-home-mount-failed']")?.textContent)
-      .toContain(publicEn.home.customHomeMountFailed);
-    expect(body.querySelector("[data-error-display] .fui-error-display-headline")?.textContent)
-      .toBe(publicEn.platform.panelScriptRejected);
-    // Raw technical detail stays collapsed by default.
-    expect(body.querySelector("[data-error-detail-body]")).toBeNull();
-    body.querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
-    await vi.waitFor(() => {
-      expect(body.querySelector("[data-error-detail-body]")?.textContent)
-        .toContain("does not provide asset 'assets/missing.png'");
-    });
-
-    body.querySelector<HTMLButtonElement>("[data-testid='restore-default-home-btn']")!.click();
-    await vi.waitFor(() => expect(body.querySelector("[data-layout]")?.textContent).toBe("saved layout"));
-    expect(body.querySelector("[data-testid='custom-home-mount-failed']")).toBeNull();
-    expect(sent.some((request) => request.path === "/api/platform/home/panel" && request.method === "PUT")).toBe(true);
   } finally {
     app.unmount();
   }

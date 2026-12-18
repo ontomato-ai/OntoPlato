@@ -6,7 +6,6 @@ import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import { type DefinitionKind, definitionKinds, definitionVisibleInRange } from "./access";
 import { resolvePanelAssetContext } from "../application-assets/panel-assets";
-import { personalEntry } from "./application-use";
 import type { CurrentProjectionBatchItem } from "./current";
 import { openViaJava, type PanelReadRanges, type PanelReadVisibility } from "./java-panel-reads";
 import { bundledPanelProjectionIds, panelDefinition, projectionDefinition } from "./render-definitions";
@@ -20,14 +19,13 @@ function definitionUsable(kind: Exclude<DefinitionKind, "panel">, row: CurrentPr
 }
 
 export async function openApplicationDefinitions(query: ApplicationEntryResolutionQuery, credentials: AssistantCredentials) {
-  const { entry: admitted, viewer: owner, visibility } = await openViaJava(query, openVisibility, credentials);
+  const { entry, viewer: owner, visibility } = await openViaJava(query, openVisibility, credentials);
   const { domainId } = owner;
   // Entry openability (ENTER, frame/content panel existence, PANEL:USE) and menu filtering are owned solely by Java
-  // ApplicationCatalog. A personal home-panel preference override asks the same admit-entry decision in `personalEntry`.
-  const entry = await personalEntry(admitted, owner, credentials);
+  // ApplicationCatalog.
   const use = isApplicationPanelUse(entry.use) ? entry.use : null;
 
-  const { framePanelId } = admitted;
+  const { framePanelId } = entry;
   const ids = [framePanelId, use?.panelId].filter((id): id is string => id !== undefined);
   const panels = await findCurrentProducts(domainId, "panel", ids);
 

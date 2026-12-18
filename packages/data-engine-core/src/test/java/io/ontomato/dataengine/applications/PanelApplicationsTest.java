@@ -108,6 +108,9 @@ class PanelApplicationsTest {
         doReturn(app(id, "panels", List.of(use("main", null)))).when(catalog).require(id);
         mvc.perform(put(path).header(WorkbenchServiceAuthentication.HEADER, "test-service")
             .contentType(MediaType.APPLICATION_JSON).content(payload.toJSONString())).andExpect(status().isOk());
+        var writes = inOrder(db);
+        writes.verify(db).execute(startsWith("SELECT pg_advisory_xact_lock("));
+        writes.verify(db).update(contains("INSERT INTO sys_application"), any(Object[].class));
         verify(access).initialOpenEntries(any(), eq(Set.of("app-panel-a/use-main")), eq(List.of()));
     }
     @Test void sourcePublicationRejectsARestrictedCredentialBeforeReadingApplications() throws Exception {

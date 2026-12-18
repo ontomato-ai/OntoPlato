@@ -1,5 +1,7 @@
 import { appWorkspaceSlot, appBuilderProjectStore } from "../app-builder/project-store";
 import { authorizeBuilderProject, ensureMaterializedWorkspace } from "../app-builder/project-service";
+import { requirePersonalBoardLogin } from "../../infrastructure/personal-identity";
+import { readPersonalBoardSource } from "../personal-board/service";
 import { requireAgent } from "./authorization";
 import { bindReferencedSkills } from "./skills";
 import { closeGovernanceWindow } from "./governance";
@@ -27,7 +29,7 @@ import {
   type AssistantFeedbackWrite,
 } from "@ontomato/contracts/assistant-chat";
 import { agentHostSessionSchema } from "@ontomato/contracts/agent-host";
-import { userAttachmentSchema } from "@ontomato/contracts/user-attachments";
+import { USER_ATTACHMENT_MAX_COUNT, userAttachmentSchema } from "@ontomato/contracts/user-attachments";
 import { listAssistantAgents } from "./agents";
 import {
   runtimeArtifactSchema,
@@ -89,6 +91,11 @@ function requiredBuilderAppId(context: AgentHostCreateSession["context"]) {
     throw new HttpError(400, "App Builder requires context.appId", "CONTEXT_REQUIRED");
   return parsed.data;
 }
+async function writeSessionInput(client: RuntimeClient, sessionId: string, name: string, bytes: Buffer) {
+  return userAttachmentSchema.parse(await client.request(
+    `/v1/sessions/${sessionId}/inputs`, "POST", { name, bytes: bytes.toString("base64") }));
+}
+
 export const assistantService = {
   presentationHost: "workbench" as const,
   agents: listAssistantAgents,
@@ -366,8 +373,7 @@ export const assistantService = {
   /** Writes a file the user attaches to this conversation into its workspace's `inputs/`. */
   async upload(sessionId: string, name: string, bytes: Buffer, owner: AssistantOwner, credentials: AssistantCredentials) {
     const { client } = await this.usableSession(sessionId, owner, credentials);
-    return userAttachmentSchema.parse(await client.request(
-      `/v1/sessions/${sessionId}/inputs`, "POST", { name, bytes: bytes.toString("base64") }));
+    return writeSessionInput(client, sessionId, name, bytes);
   },
   /** An attached file of this conversation, readable by whoever may read the conversation. */
   async input(sessionId: string, path: string, owner: AssistantOwner) {
@@ -376,10 +382,29 @@ export const assistantService = {
       `/v1/sessions/${sessionId}/inputs/content?${new URLSearchParams({ path })}`);
   },
   async send(sessionId: string, id: string, input: AgentHostSendRequest, owner: AssistantOwner, credentials: AssistantCredentials, entry: "human" | "background" | "external") {
+    if (input.boardEditTarget) {
+      requirePersonalBoardLogin(credentials);
+      if (input.replyTo !== undefined)
+        throw new HttpError(400, "An answer to a question carries no board edit target", "INVALID_REQUEST");
+      if ((input.attachments?.length ?? 0) >= USER_ATTACHMENT_MAX_COUNT)
+        throw new HttpError(400, "A board edit requires an available attachment slot", "INVALID_REQUEST");
+    }
     const { session, agent: a, appId, client } = await this.usableSession(sessionId, owner, credentials);
     const referencedSkills = input.referencedSkills?.length
       ? await bindReferencedSkills(owner.domainId, a, credentials, owner.userId, input.referencedSkills)
       : undefined;
+    let attachments = input.attachments;
+    let boardEditTarget;
+    if (input.boardEditTarget) {
+      const source = await readPersonalBoardSource({ owner, credentials }, input.boardEditTarget.panelId);
+      if (source.revision !== input.boardEditTarget.expectedRevision)
+        throw new HttpError(409, "Personal board revision changed", "REVISION_CONFLICT");
+      const name = `personal-board-${source.panelId.replace(/[^A-Za-z0-9_-]/g, "_")}-r${source.revision}.source.json`;
+      const bytes = Buffer.from(JSON.stringify({ kind: "ontoplato.personal-board-source", ...source }, null, 2));
+      const attachment = await writeSessionInput(client, sessionId, name, bytes);
+      attachments = [...(attachments ?? []), attachment];
+      boardEditTarget = { panelId: source.panelId, expectedRevision: source.revision };
+    }
     const actor = await openAgentCaller(owner, credentials), agent = { providerId: "workbench", agentId: session.agent_id };
     await client.request(`/v1/channel/sessions/${sessionId}/bind`, "POST", { agent, actor });
     // The host reports only whether this request itself came from a preview; the runtime owns the conversation identity.
@@ -407,7 +432,8 @@ export const assistantService = {
       accepted = agentHostSendResultSchema.omit({snapshot:true}).parse(await client.request(
         `/v1/channel/sessions/${sessionId}/runs`, "POST", {
           channel, credential: { token: credentials.token ?? null, apiKey: credentials.apiKey ?? null },
-          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, ...(input.attachments && { attachments: input.attachments }), ...(referencedSkills && { referencedSkills }), timestamp: Date.now() },
+          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, ...(attachments && { attachments }), ...(referencedSkills && { referencedSkills }),
+            ...(boardEditTarget && { boardEditTarget }), timestamp: Date.now() },
           replyTo: input.replyTo, selectedOption: input.selectedOption,
           ...(Object.keys(context).length ? { context } : {}),
           presentationBinding: entry === "human" ? input.presentationBinding : undefined,
@@ -672,7 +698,7 @@ export const assistantService = {
         }
       }
     }
-    throw new HttpError(404, t("dashboard.datasetSourceUnavailable"), "DATASET_SOURCE_UNAVAILABLE");
+    throw new HttpError(404, t("personalBoard.datasetSourceUnavailable"), "DATASET_SOURCE_UNAVAILABLE");
   },
   async dataset(sessionId: string, id: string, owner: AssistantOwner) {
     const source = await this.datasetSource(sessionId, id, owner);

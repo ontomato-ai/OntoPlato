@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { domainProductIdSchema } from "./product-record-id";
 import { fieldIssue } from "./zod-field-rules";
 
 /** JSON-only values cross the process boundary; undefined and non-finite numbers do not. */
@@ -25,6 +26,12 @@ export const runtimeJsonValueSchema: z.ZodType<RuntimeJsonValue> = z.lazy(() => 
 });
 export const runtimeJsonObjectSchema = z.record(runtimeJsonValueSchema);
 export type RuntimeJsonObject = Record<string, RuntimeJsonValue>;
+export const boardEditTargetSchema = z.object({
+  panelId: domainProductIdSchema,
+  expectedRevision: z.number().int().positive(),
+}).strict();
+export type BoardEditTargetRef = z.infer<typeof boardEditTargetSchema>;
+
 export const runtimeIdSchema = z.string().uuid();
 export const runtimeKeySchema = z.string().min(1);
 export const runtimeSequenceSchema = z.number().int().nonnegative().safe();

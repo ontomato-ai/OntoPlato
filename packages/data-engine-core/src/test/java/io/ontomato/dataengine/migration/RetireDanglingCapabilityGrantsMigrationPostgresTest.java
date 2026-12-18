@@ -24,8 +24,8 @@ class RetireDanglingCapabilityGrantsMigrationPostgresTest extends PostgresTestDa
                     scope jsonb NOT NULL
                 );
                 CREATE TABLE action (id varchar(64) PRIMARY KEY, domain_id varchar(64) NOT NULL);
-                CREATE TABLE metric_view (id varchar(64) PRIMARY KEY, domain_id varchar(64) NOT NULL);
-                CREATE TABLE function (id varchar(64) PRIMARY KEY, domain_id varchar(64) NOT NULL, operation varchar(32) NOT NULL);
+                CREATE TABLE metric_view (id varchar(64) PRIMARY KEY, domain_id varchar(64) NOT NULL, scope text DEFAULT 'domain');
+                CREATE TABLE function (id varchar(64) PRIMARY KEY, domain_id varchar(64) NOT NULL, operation varchar(32) NOT NULL, scope text DEFAULT 'domain');
                 CREATE TABLE workflow (id varchar(64) PRIMARY KEY, domain_id varchar(64) NOT NULL);
                 CREATE TABLE trigger_def (id text PRIMARY KEY, domain_id text NOT NULL);
                 """);

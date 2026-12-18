@@ -191,9 +191,7 @@ export const observedPageTargetSchema = pageContextSchema.extend({
   /** Current checked row keys (`<className>:<primaryKey>`) per list-of-object state field. */
   checkedKeys: z.record(runtimeKeySchema, z.array(runtimeKeySchema)).optional(),
   /** Current dashboard board ID on dashboard pages. */
-  dashboardId: runtimeKeySchema.optional(),
   /** Current selected or parameter-dialog card ID on dashboard pages. */
-  cardId: runtimeKeySchema.optional(),
 });
 export type ObservedPageTarget = z.infer<typeof observedPageTargetSchema>;
 
@@ -212,9 +210,7 @@ export const compactObservedPageTargetSchema = pageContextSchema.omit({ forms: t
   /** Current checked row keys (`<className>:<primaryKey>`) per list-of-object state field. */
   checkedKeys: z.record(runtimeKeySchema, z.array(runtimeKeySchema)).optional(),
   /** Current dashboard board ID on dashboard pages. */
-  dashboardId: runtimeKeySchema.optional(),
   /** Current selected or parameter-dialog card ID on dashboard pages. */
-  cardId: runtimeKeySchema.optional(),
   /** Compact form summaries carrying only step-level deltas rather than full form values or save payloads. */
   forms: z.array(compactFormSnapshotSchema).max(20).readonly().optional(),
 }).strict();
@@ -324,8 +320,6 @@ export interface FormFillRequestInput {
   readonly expectedFormInstanceId?: string;
   readonly expectedTarget?: ExpectedPageTarget;
   readonly expectedFormRevisions?: Readonly<Record<string, string>>;
-  readonly expectedDashboardId?: string;
-  readonly expectedCardId?: string;
 }
 
 /** In-browser outcome returned by a mounted panel or form adapter for a `fill_form` request. */
@@ -402,8 +396,6 @@ export interface PageActionRequestInput {
   readonly expectedTarget?: ExpectedPageTarget;
   readonly expectedFormRevisions?: Readonly<Record<string, string>>;
   readonly expectedCheckedKeys?: readonly string[];
-  readonly expectedDashboardId?: string;
-  readonly expectedCardId?: string;
   readonly agentRun: {
     readonly sessionId: string;
     readonly runId: string;
@@ -629,8 +621,6 @@ export const presentationFrameSchema = z.object({
       expectedFormInstanceId: runtimeKeySchema.optional(),
       expectedTarget: expectedPageTargetSchema.optional(),
       expectedFormRevisions: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
-      expectedDashboardId: runtimeKeySchema.optional(),
-      expectedCardId: runtimeKeySchema.optional(),
     }).strict(),
     z.object({
       kind: z.literal("page_action"),
@@ -645,8 +635,6 @@ export const presentationFrameSchema = z.object({
       expectedTarget: expectedPageTargetSchema.optional(),
       expectedFormRevisions: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
       expectedCheckedKeys: z.array(runtimeKeySchema).optional(),
-      expectedDashboardId: runtimeKeySchema.optional(),
-      expectedCardId: runtimeKeySchema.optional(),
     }).strict(),
   ]),
 }).strict();

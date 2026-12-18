@@ -1,6 +1,5 @@
 import type { AppExecutionContext } from "@ontomato/contracts/execution-context";
 import type { DataAdaptersData } from "@ontomato/contracts/data-adapters";
-import type { DashboardDetail, DashboardListItem } from "@ontomato/contracts/dashboard";
 import {
   createActionsClient,
   createManagerRequest,
@@ -347,20 +346,6 @@ export function createManagerClient(
       : [];
   }
 
-  /**
-   * The author's own dashboards and one dashboard's cards: the charts a view or a product chart can be brought in from.
-   * Reading uses the author's own credentials, so no chart grant is involved.
-   */
-  async function loadDashboards() {
-    const response = await send("/dashboards", { method: "GET" }, "");
-    return (response.data ?? []) as DashboardListItem[];
-  }
-
-  async function loadDashboard(id: string) {
-    const response = await send(`/dashboards/${encodeURIComponent(id)}`, { method: "GET" }, "");
-    return response.data as DashboardDetail;
-  }
-
   async function loadViewLinks(className: string, primaryKey: string, relationship: string, direction: "incoming" | "outgoing", offset: number) {
     const ontology = await loadOntology();
     const relation = ontology.relations.find(item => item.relationship === relationship);
@@ -438,8 +423,6 @@ export function createManagerClient(
     /** Action execution: the same client apps get from the SDK. */
     actions: createActionsClient(transport),
     loadViewLinks,
-    loadDashboards,
-    loadDashboard,
     loadSkills,
     request,
     dispose: transport.dispose,

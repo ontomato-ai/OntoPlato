@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({
   requirePanelEntry: vi.fn(),
   generatePanelPageDescription: vi.fn(),
   readCurrentPanelRecord: vi.fn(),
-  homePanelId: vi.fn(),
 }));
 
 vi.mock("../../../utils/backend-client", () => ({
@@ -15,7 +14,6 @@ vi.mock("../../../utils/backend-client", () => ({
 vi.mock("../application-use", () => ({ requirePanelEntry: mocks.requirePanelEntry }));
 vi.mock("../skill-package", () => ({ generatePanelPageDescription: mocks.generatePanelPageDescription }));
 vi.mock("../current", () => ({ readCurrentPanelRecord: mocks.readCurrentPanelRecord }));
-vi.mock("../../platform-home/store", () => ({ platformHomeStore: { homePanelId: mocks.homePanelId } }));
 
 import { HttpError } from "../../../utils/errors";
 import { readPageCatalog, readPageDescription, searchPages } from "../page-discovery";
@@ -34,7 +32,6 @@ const use = (id: string, extra: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.homePanelId.mockResolvedValue(null);
 });
 
 describe("readPageCatalog", () => {

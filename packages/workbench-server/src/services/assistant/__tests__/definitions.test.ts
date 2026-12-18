@@ -91,7 +91,7 @@ function agentRecord(id: string, name: string, overrides: Partial<StoredProductR
     name,
     status: "ACTIVE",
     revision: 1,
-    storageVersion: "1",
+    scope: "domain" as const, storageVersion: "1",
     createdAt: NOW,
     updatedAt: NOW,
     definition: {
@@ -161,7 +161,7 @@ describe("agent definitions via thin product-storage-client stubs", () => {
         name: req.name,
         status: req.status ?? "ACTIVE",
         revision: prev ? prev.revision + 1 : 1,
-        storageVersion: String(prev ? prev.revision + 1 : 1),
+        scope: "domain" as const, storageVersion: String(prev ? prev.revision + 1 : 1),
         createdAt: prev?.createdAt ?? NOW,
         updatedAt: NOW,
         definition: structuredClone(req.definition),
