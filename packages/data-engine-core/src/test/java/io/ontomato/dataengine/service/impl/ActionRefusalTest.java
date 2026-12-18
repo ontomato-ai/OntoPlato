@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
@@ -48,7 +49,7 @@ class ActionRefusalTest {
   private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
   private static final String CODE = "# ontomato-python:2\nprint('ok')";
 
-  private final ActionServiceImpl service = new ActionServiceImpl();
+  private final ActionServiceImpl service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
   private final ActionDao actionDao = mock(ActionDao.class);
   private final FunctionDao functionDao = mock(FunctionDao.class);
   private final MetricViewDao metricViewDao = mock(MetricViewDao.class);

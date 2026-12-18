@@ -310,6 +310,7 @@ POST /internal/product-storage/market-installations/update	login-or-service-toke
 POST /internal/product-storage/market-installations/upgrade-inventory	login-or-service-token	service-token-and-user:super-admin-all-or-domain-market.read+no-preview+no-agent+credential-scope-only
 POST /internal/product-storage/market-installations/{instanceId}/delete	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/{instanceId}/get	login-or-service-token	handler-owned
+POST /internal/product-storage/migrate-owner-apps	login-or-service-token	service-token
 POST /internal/product-storage/platform-component-packages/delete	login-or-service-token	service-token
 POST /internal/product-storage/platform-component-packages/get	login-or-service-token	service-token
 POST /internal/product-storage/platform-component-packages/list	login-or-service-token	service-token
@@ -503,6 +504,7 @@ POST /platform/governance/role-policies	login-or-service-token	domain-operation:
 POST /platform/identity-plugins/{pluginId}/directory/preview	login-or-service-token	super-admin
 POST /platform/identity-plugins/{pluginId}/directory/sync	login-or-service-token	super-admin
 POST /platform/identity/principals	login-or-service-token	handler-owned
+POST /platform/object-coauthors	login-or-service-token	handler-owned
 POST /platform/rail-defaults/operations/{operation:add|remove|move}	login-or-service-token	handler-owned
 POST /platform/share-links	login-or-service-token	login
 POST /platform/site-appearance/save	login-or-service-token	handler-owned

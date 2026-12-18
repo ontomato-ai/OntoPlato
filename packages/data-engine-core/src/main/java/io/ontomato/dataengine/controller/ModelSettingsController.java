@@ -420,7 +420,17 @@ public class ModelSettingsController {
     var ownerId = parameters.get("ownerId");
     if (!parameters.containsKey("ownerId") || ownerId != null && !(ownerId instanceof String))
       throw AgentHttpException.invalid("The agent definition owner is required");
-    return new AgentDefinitionFacts(target, new OwnerFacts((String) ownerId, DefinitionState.PUBLISHED));
+    List<String> coauthorIds = List.of();
+    if (parameters.containsKey("coauthorIds") && parameters.get("coauthorIds") != null) {
+      if (!(parameters.get("coauthorIds") instanceof List<?> raw))
+        throw AgentHttpException.invalid("Invalid agent definition coauthors");
+      coauthorIds = raw.stream().map(item -> {
+        if (!(item instanceof String text) || text.isBlank())
+          throw AgentHttpException.invalid("Invalid agent definition coauthor ID");
+        return text;
+      }).toList();
+    }
+    return new AgentDefinitionFacts(target, new OwnerFacts((String) ownerId, DefinitionState.PUBLISHED, coauthorIds));
   }
 
   @ManagementEndpoint(value = AGENTS_READ, enforced = false)

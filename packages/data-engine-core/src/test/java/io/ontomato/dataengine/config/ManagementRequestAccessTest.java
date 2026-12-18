@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.controller.AuditLogController;
 import io.ontomato.dataengine.controller.BusinessConfigController;
@@ -244,7 +245,7 @@ class ManagementRequestAccessTest {
                 new CapabilityDefinitions(authorization, identity),
                 mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory.class),
                 mock(io.ontomato.dataengine.service.identity.AgentExecutionIdentity.class),
-                mock(io.ontomato.dataengine.service.identity.UserCredentials.class));
+                mock(io.ontomato.dataengine.service.identity.UserCredentials.class), mock(DomainCoauthorValidator.class));
         var workflowController = new WorkflowController();
         ReflectionTestUtils.setField(workflowController, "platformAccess", platformAccess);
         ReflectionTestUtils.setField(workflowController, "workflowService", workflowService);
@@ -253,7 +254,7 @@ class ManagementRequestAccessTest {
         ReflectionTestUtils.setField(workflowController, "authorizationStore", policies);
         ReflectionTestUtils.setField(workflowController, "management", management);
         var policyConfiguration = new PolicyConfigurationController(
-                new AuthorizationPolicies(policies, operations, authorization, mock(ActionDao.class), mock(AdminService.class), null, null, null),
+                new AuthorizationPolicies(policies, operations, authorization, mock(ActionDao.class), mock(AdminService.class)),
                 authorization, identity, new PostPermissionSvcImpl(policyRows, dataRules, mock(ParameterizedRowPermissionSvc.class)),
                 objectForm);
         var directoryController = new PrincipalDirectoryController(identity, principalDirectory);

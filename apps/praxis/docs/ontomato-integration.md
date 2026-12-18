@@ -392,6 +392,9 @@ Praxis 没有 OpenAPI，下面是 `src/server.ts` 的实际路由与 zod 校验�
 - `inputs` 的 key 是**模板步骤 id**（`s1`、`s2`……），不是业务参数名。
 - `assignments` 的 key 也是模板步骤 id；值必须是 principal（loginCode 或 id），不能写 `role:`。
 - `auto: false` 只创建不推进；默认创建后立即 `tick`。
+- 普通启动带主 `actsOn` 时，按“域 + 工作流 + 业务对象”使用 PostgreSQL advisory lock 串行准入：
+  重试只找到一条 Run 就返回该 Run（200）；已有多条绑定同一目标则返回 409，不继续创建或猜测绑定。
+  Trigger 派发仍按显式 `runId` 与 `triggerKey` 幂等。
 - 预览身份下不能调用，见下方“预览身份”。
 - 201 返回完整 `RunRecord`（含 steps/events）。
 
@@ -438,6 +441,13 @@ Praxis 没有 OpenAPI，下面是 `src/server.ts` 的实际路由与 zod 校验�
 ### 6.4 `POST /runs/:id/tick`
 
 手动推进。返回完整 `RunRecord`。通常只在调试或 `auto:false` 后使用。
+
+### 6.4.1 `POST /runs/:id/case/submit|fill`
+
+写入 Case 后，若 Praxis 已配置 `ONTOPRAXIS_SECRET_KEY` 和后台 Worker，服务端会在 Run 锁内把
+后续推进写入持久化后台队列，并立即返回 Case；Worker 使用加密保存的当前调用人凭据调用引擎。
+该队列不依赖进程内内存，运行被取消或进入终态后不再入队，已入队的任务也会被取消流程清理。
+客户端不必在 Case 提交后同步调用 `/tick` 等待后续节点执行；显式 `/tick` 仍保留用于调试和人工恢复。
 
 ### 6.5 `GET /runs?status=&targetClass=&targetId=&limit=`
 

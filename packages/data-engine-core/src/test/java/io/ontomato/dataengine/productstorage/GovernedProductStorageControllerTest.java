@@ -43,6 +43,22 @@ class GovernedProductStorageControllerTest {
     }
 
     @Test
+    void ownerAppMigrationUsesTheContractFieldNamesOverHttp() throws Exception {
+        var item = new OwnerAppMigrationItem(Kind.PANEL, "panel", "app-requested");
+        when(storage.migrateOwnerApps(new MigrateOwnerAppsInput("d", List.of(item))))
+                .thenReturn(new MigrateOwnerAppsResult(List.of(new OwnerAppMigrationOutcome(
+                        Kind.PANEL, "panel", "app-requested", OwnerAppMigrationStatus.CONFLICT, "app-existing"))));
+        http.perform(body("migrate-owner-apps", """
+                {"domainId":"d","items":[{"kind":"PANEL","id":"panel","appId":"app-requested"}]}
+                """).header(HEADER, SERVICE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcomes[0].id").value("panel"))
+                .andExpect(jsonPath("$.outcomes[0].existingOwnerAppId").value("app-existing"))
+                .andExpect(jsonPath("$.outcomes[0].resourceId").doesNotExist())
+                .andExpect(jsonPath("$.outcomes[0].currentOwnerAppId").doesNotExist());
+    }
+
+    @Test
     void jacksonBindsNestedDefinitionAndReferencesForAuthorizedBatch() throws Exception {
         var user = mock(User.class);
         when(user.getId()).thenReturn("editor");

@@ -10,7 +10,7 @@ import ElementPlus from "element-plus";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
-import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
+import { AGENT_DEFINITION, AGENT_SESSION, USER } from "@ontomato/contracts/platform-object-identifiers";
 import {
   APPLICATION_ASSET_MAX_FILE_BYTES,
   APPLICATION_ASSET_UPLOAD_ACCEPT,
@@ -97,6 +97,7 @@ const expandedBuilderMembers = Object.fromEntries(
           [APPLICATION]: applicationTypeEntry,
           [AGENT_SESSION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_SESSION], operations: [] }),
           [AGENT_DEFINITION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_DEFINITION], operations: [] }),
+          [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
         },
       },
       components: catalogue,

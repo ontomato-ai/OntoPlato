@@ -70,7 +70,9 @@ POST /agent-mailbox/items
 
 `POST /runs` 支持 `variables`、`items`、`outcomes`、`actsOn` 和 Trigger 引用。普通在线请求要求
 调用方凭据与 requester 一致；Trigger 启动时保留配置的业务 requester，并使用 Trigger executor
-凭据完成准入。
+凭据完成准入。普通启动带主 `actsOn` 时，以“域 + 工作流 + 业务对象”做 PostgreSQL 启动锁与
+重试复用，已有单条 Run 返回原 Run，多条冲突返回 409。Case 提交或补充会在 Run 锁内持久化入后台
+队列，由 Worker 异步推进；不再依赖调用方同步等待 `/tick`。
 
 ## 环境变量
 

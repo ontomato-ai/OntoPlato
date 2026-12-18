@@ -271,7 +271,10 @@ public final class ObjectPermissionVocabulary {
                 "domainOpened", "domainClosed", "yes", "no", "none", "readOnlyNotice",
                 "scopeClassPlaceholder", "scopeFieldPlaceholder", "missingObject",
                 "myPermissionCol", "domainWideCol", "actionExecuteLabel", "actionEditLabel",
-                "actionScopeLabel", "noPermission")) {
+                "actionScopeLabel", "noPermission",
+                "creator", "coauthors", "noCoauthors", "manageCoauthors", "manageCoauthorsTitle",
+                "selectCoauthors", "creatorImmutableHint", "coauthorsSaved", "inheritedFromApp",
+                "readOnlyPoliciesNotice")) {
             labels.put(key, copy.get("objectPerm." + key));
         }
 

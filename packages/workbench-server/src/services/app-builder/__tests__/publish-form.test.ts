@@ -434,7 +434,7 @@ describe("app-builder publish create form", () => {
       initialOpenEntryIds: ["main"],
     };
 
-    const form = adapter.presentBuilderPublishForm(detail, commits, undefined, entryChoices);
+    const form = adapter.presentBuilderPublishForm(detail, commits, undefined, entryChoices, null, true);
     expect(form.fields.map(field => [field.path, field.control.kind])).toEqual([
       ["/appId", "hidden"],
       ["/name", "text"],
@@ -462,7 +462,7 @@ describe("app-builder publish create form", () => {
       kind: "entries",
       commit: commitB,
       entries: [],
-    });
+    }, null, true);
     expect(zeroEntryForm.fields.some(f => f.path === "/initialOpenEntryIds")).toBe(false);
     expect(zeroEntryForm.values.commit).toBe(commitB);
     expect(zeroEntryForm.values.initialOpenEntryIds).toEqual([]);
@@ -483,8 +483,20 @@ describe("app-builder publish create form", () => {
       { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB, initialOpenEntryIds: ["main", "detail"] },
       entryChoices,
       "/commit",
+      true,
     );
     expect(afterCommitSwitch.values.initialOpenEntryIds).toEqual(["main"]);
+
+    const restrictedForm = adapter.presentBuilderPublishForm(
+      detail,
+      commits,
+      { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB, initialOpenEntryIds: ["main", "detail"] },
+      entryChoices,
+      null,
+      false,
+    );
+    expect(restrictedForm.fields.some(f => f.path === "/initialOpenEntryIds")).toBe(false);
+    expect(restrictedForm.values.initialOpenEntryIds).toEqual([]);
 
     const releaseId = "77777777-7777-4777-8777-777777777777";
     mocks.publishApplicationBuilderSource.mockResolvedValueOnce({

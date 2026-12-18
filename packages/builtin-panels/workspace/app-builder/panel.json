@@ -274,6 +274,18 @@
         "operation": "applications.updateBuilderMeta",
         "config": { "actions": "footer" }
       },
+      "coauthorsPicker": {
+        "id": "builtin-product-app-builder-coauthors-picker",
+        "component": "ReferencePicker",
+        "type": "platform:User",
+        "data": {
+          "options": "memberOptions",
+          "selected": "memberResolve"
+        },
+        "config": {
+          "refreshable": true
+        }
+      },
       "publishForm": {
         "id": "builtin-product-app-builder-publish-form",
         "component": "ObjectForm",

@@ -9,17 +9,21 @@ import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import { ElTag } from "element-plus/es/components/tag/index";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type {
+  ObjectCoauthorUpdateInput,
   ObjectPermissionChangeInput,
   ObjectPermissionDetail,
   ObjectPermissionGrantScope,
 } from "@ontomato/contracts/object-policy-access";
+import type { PanelOptionList } from "@ontomato/contracts/panel-projection";
 
 type ObjectPermissionPolicyGrantRow = ObjectPermissionDetail["policies"][number];
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { panelAddress } from "@ontomato/contracts/panel-host";
 import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
-import { panelMemberKey, useMemberData, useMemberOutput, useMemberRefresh } from "@ontomato/panel-runtime/core/member";
+import {
+  panelMemberKey, useMemberData, useMemberOutput, useMemberRead, useMemberRefresh,
+} from "@ontomato/panel-runtime/core/member";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { useOperationRunner, type OperationOutcome } from "@ontomato/panel-runtime/core/operation-dispatch";
 
@@ -40,17 +44,25 @@ const props = withDefaults(
     policyDetailPath?: string;
     /** Local operation name bound to `permissionPolicies.changeObjectPermission` (default `"change"`). */
     changeOperation?: string;
+    /** Local operation name bound to `objectCoauthors.update` (default `"coauthors"`). */
+    coauthorsOperation?: string;
+    /** Direct active member choices for standalone/test hosts outside `data.members`. */
+    memberOptions?: ReadonlyArray<{ id: string; name: string }>;
   }>(),
   {
     detail: undefined,
     policyDetailPath: DEFAULT_POLICY_DETAIL_PATH,
     changeOperation: "change",
+    coauthorsOperation: "coauthors",
+    memberOptions: undefined,
   },
 );
 
 const emit = defineEmits<{
   /** Emitted when the user submits a permission change (primarily for standalone/test hosts). */
   change: [payload: ObjectPermissionChangeInput];
+  /** Emitted when the user saves object coauthors (primarily for standalone/test hosts). */
+  updateCoauthors: [payload: ObjectCoauthorUpdateInput];
   /** Emitted when a change operation settles. */
   done: [outcome: OperationOutcome];
   /** Emitted when a policy link is activated. */
@@ -72,6 +84,7 @@ const detailDatum = props.detail === undefined && member.value?.projection.data?
   ? useMemberData("detail")
   : null;
 const refreshDetail = detailDatum ? useMemberRefresh("detail") : null;
+const readMembers = member.value?.projection.data?.members ? useMemberRead("members") : null;
 
 const detailState = computed<DataStateResult<ObjectPermissionDetail>>(() => {
   if (props.detail !== undefined) {
@@ -98,6 +111,12 @@ const changeDescriptor = computed<PanelOwnerOperationDescriptor | null>(() => {
   return ops.value[props.changeOperation] ?? null;
 });
 
+const coauthorsDescriptor = computed<PanelOwnerOperationDescriptor | null>(() => {
+  const ops = member.value?.operations.value;
+  if (!ops || ops.status !== "ready") return null;
+  return ops.value[props.coauthorsOperation] ?? null;
+});
+
 const pendingSuccessKey = ref<string | null>(null);
 
 const { running, run } = useOperationRunner({
@@ -107,9 +126,12 @@ const { running, run } = useOperationRunner({
   t,
   locale: () => locale.value,
   notifySuccess: () => false,
-  onDone: (_name, answered) => {
+  onDone: (name, answered) => {
     emit("done", answered);
     if (answered.kind === "success") {
+      if (name === props.coauthorsOperation) {
+        coauthorsDialogOpen.value = false;
+      }
       refreshDetail?.();
       if (pendingSuccessKey.value && panel) {
         const message = label(pendingSuccessKey.value);
@@ -126,6 +148,8 @@ const refreshingDetail = computed(() =>
 const busy = computed(() => running.value || refreshingDetail.value);
 const labels = computed<Record<string, string>>(() => resolvedDetail.value?.labels ?? {});
 const canManage = computed(() => Boolean(resolvedDetail.value?.canManage));
+const canEditCoauthors = computed(() => Boolean(resolvedDetail.value?.authorRow?.canEditCoauthors));
+const showActionsColumn = computed(() => canManage.value || canEditCoauthors.value);
 const isAction = computed(() => Boolean(resolvedDetail.value?.kindDescriptor.action));
 const ladderLevels = computed(() => resolvedDetail.value?.kindDescriptor.levels ?? []);
 
@@ -443,13 +467,89 @@ async function confirmAddToPolicy() {
   }
   addDialogOpen.value = false;
 }
+
+// ---- Manage-coauthors dialog ----
+const coauthorsDialogOpen = ref(false);
+const selectedCoauthorIds = ref<string[]>([]);
+const loadedMemberOptions = ref<Array<{ id: string; name: string }>>([]);
+const loadingMembers = ref(false);
+let memberSearchGeneration = 0;
+
+const coauthorCandidateOptions = computed(() => {
+  const creatorId = resolvedDetail.value?.authorRow?.owner?.id ?? null;
+  const byId = new Map<string, string>();
+  for (const coauthor of resolvedDetail.value?.authorRow?.coauthors ?? []) {
+    if (coauthor.id && coauthor.id !== creatorId) byId.set(coauthor.id, coauthor.name);
+  }
+  const source = props.memberOptions ?? loadedMemberOptions.value;
+  for (const option of source) {
+    if (option.id && option.id !== creatorId) byId.set(option.id, option.name);
+  }
+  return [...byId.entries()].map(([id, name]) => ({ id, name }));
+});
+
+function searchMembers(keyword = "") {
+  if (!readMembers) return;
+  const generation = ++memberSearchGeneration;
+  const trimmed = keyword.trim();
+  loadingMembers.value = true;
+  void readMembers(trimmed ? { keyword: trimmed } : {}).then((result) => {
+    if (generation !== memberSearchGeneration) return;
+    loadingMembers.value = false;
+    if (result.status !== "ready") return;
+    const list = result.value as unknown as PanelOptionList;
+    loadedMemberOptions.value = list.options
+      .filter((opt) => typeof opt.value === "string" && opt.value.length > 0)
+      .map((opt) => ({
+        id: String(opt.value),
+        name: typeof opt.label === "string" ? opt.label : String(opt.value),
+      }));
+  });
+}
+
+function openCoauthorsDialog() {
+  const current = resolvedDetail.value;
+  if (!current || !canEditCoauthors.value) return;
+  selectedCoauthorIds.value = (current.authorRow?.coauthors ?? []).map((item) => item.id);
+  coauthorsDialogOpen.value = true;
+  if (props.memberOptions === undefined) {
+    searchMembers("");
+  }
+}
+
+async function confirmCoauthors() {
+  const current = resolvedDetail.value;
+  if (!current || !canEditCoauthors.value || busy.value) return;
+  const creatorId = current.authorRow?.owner?.id ?? null;
+  const cleaned = [...new Set(selectedCoauthorIds.value.filter((id) => id && id !== creatorId))];
+  const payload: ObjectCoauthorUpdateInput = {
+    kind: current.kind,
+    id: current.id,
+    coauthorIds: cleaned,
+  };
+  emit("updateCoauthors", payload);
+  const descriptor = coauthorsDescriptor.value;
+  if (descriptor && panel && slot) {
+    pendingSuccessKey.value = "coauthorsSaved";
+    await run(
+      props.coauthorsOperation,
+      descriptor,
+      payload as unknown as Readonly<Record<string, RuntimeJsonValue>>,
+    );
+    return;
+  }
+  coauthorsDialogOpen.value = false;
+}
 </script>
 
 <template>
   <DataState :result="detailState" :labels="dataStateLabels">
     <div v-if="resolvedDetail" class="sdk-obj-perm">
       <p v-if="label('intro')" class="sdk-obj-perm-intro">{{ label("intro") }}</p>
-      <p v-if="!canManage && label('readOnlyNotice')" class="sdk-obj-perm-readonly">
+      <p v-if="!canManage && canEditCoauthors && label('readOnlyPoliciesNotice')" class="sdk-obj-perm-readonly">
+        {{ label("readOnlyPoliciesNotice") }}
+      </p>
+      <p v-else-if="!canManage && !canEditCoauthors && label('readOnlyNotice')" class="sdk-obj-perm-readonly">
         {{ label("readOnlyNotice") }}
       </p>
 
@@ -460,7 +560,7 @@ async function confirmAddToPolicy() {
               <th>{{ label("colAudience") }}</th>
               <th>{{ label("colPermission") }}</th>
               <th>{{ label("colImpact") }}</th>
-              <th v-if="canManage" class="sdk-obj-perm-col-actions">{{ label("colActions") }}</th>
+              <th v-if="showActionsColumn" class="sdk-obj-perm-col-actions">{{ label("colActions") }}</th>
             </tr>
           </thead>
           <tbody>
@@ -548,14 +648,38 @@ async function confirmAddToPolicy() {
                 </template>
                 <span v-else class="sdk-obj-perm-muted">—</span>
               </td>
-              <td v-if="canManage"></td>
+              <td v-if="showActionsColumn"></td>
             </tr>
 
             <!-- Row 2: Authors -->
             <tr v-if="resolvedDetail.authorRow" class="sdk-obj-perm-fixed-row">
               <td>
                 <strong class="sdk-obj-perm-audience-title">{{ label("author") }}</strong>
-                <span class="sdk-obj-perm-audience-sub">
+                <div v-if="resolvedDetail.authorRow.owner || resolvedDetail.authorRow.coauthors !== undefined" class="sdk-obj-perm-author-lines">
+                  <div v-if="resolvedDetail.authorRow.owner" class="sdk-obj-perm-author-line">
+                    <span class="sdk-obj-perm-muted sdk-obj-perm-author-label">{{ label("creator") }}</span>
+                    <span>{{ resolvedDetail.authorRow.owner.name }}</span>
+                  </div>
+                  <div class="sdk-obj-perm-author-line">
+                    <span class="sdk-obj-perm-muted sdk-obj-perm-author-label">{{ label("coauthors") }}</span>
+                    <span v-if="resolvedDetail.authorRow.coauthors?.length">
+                      {{ resolvedDetail.authorRow.coauthors.map((a) => a.name).join(", ") }}
+                    </span>
+                    <span v-else class="sdk-obj-perm-muted">{{ label("noCoauthors") }}</span>
+                  </div>
+                  <div
+                    v-if="resolvedDetail.authorRow.inheritedFromApplication && resolvedDetail.authorRow.inheritedAuthors?.length"
+                    class="sdk-obj-perm-muted sdk-obj-perm-author-line"
+                  >
+                    {{
+                      format("inheritedFromApp", {
+                        app: resolvedDetail.authorRow.inheritedFromApplication.name,
+                        authors: resolvedDetail.authorRow.inheritedAuthors.map((a) => a.name).join(", "),
+                      })
+                    }}
+                  </div>
+                </div>
+                <span v-else class="sdk-obj-perm-audience-sub">
                   {{ resolvedDetail.authorRow.authors.map((a) => a.name).join("、") }}
                 </span>
               </td>
@@ -566,7 +690,17 @@ async function confirmAddToPolicy() {
               <td class="sdk-obj-perm-impact">
                 {{ format("peopleCount", { count: resolvedDetail.authorRow.userCount }) }}
               </td>
-              <td v-if="canManage"></td>
+              <td v-if="showActionsColumn" class="sdk-obj-perm-col-actions">
+                <ElButton
+                  v-if="canEditCoauthors"
+                  text
+                  size="small"
+                  :disabled="busy"
+                  @click="openCoauthorsDialog"
+                >
+                  {{ label("manageCoauthors") }}
+                </ElButton>
+              </td>
             </tr>
 
             <!-- Dynamic rows: Ordinary permission policies -->
@@ -666,8 +800,8 @@ async function confirmAddToPolicy() {
                   {{ format("usedByEntries", { entries: row.entries.map((e) => e.label).join("、") }) }}
                 </div>
               </td>
-              <td v-if="canManage" class="sdk-obj-perm-col-actions">
-                <ElButton text size="small" :disabled="busy" @click="removePolicy(row)">
+              <td v-if="showActionsColumn" class="sdk-obj-perm-col-actions">
+                <ElButton v-if="canManage" text size="small" :disabled="busy" @click="removePolicy(row)">
                   {{ label("remove") }}
                 </ElButton>
               </td>
@@ -756,6 +890,50 @@ async function confirmAddToPolicy() {
           </ElButton>
         </template>
       </ElDialog>
+
+      <ElDialog
+        v-model="coauthorsDialogOpen"
+        :title="format('manageCoauthorsTitle', { name: resolvedDetail.name })"
+        width="480px"
+        append-to-body
+        destroy-on-close
+      >
+        <div class="sdk-obj-perm-dialog-body">
+          <div v-if="resolvedDetail.authorRow?.owner" class="sdk-obj-perm-field">
+            <label class="sdk-obj-perm-field-label">{{ label("creator") }}</label>
+            <div>{{ resolvedDetail.authorRow.owner.name }}</div>
+            <p v-if="label('creatorImmutableHint')" class="sdk-obj-perm-muted sdk-obj-perm-hint">
+              {{ label("creatorImmutableHint") }}
+            </p>
+          </div>
+          <div class="sdk-obj-perm-field">
+            <label class="sdk-obj-perm-field-label">{{ label("selectCoauthors") }}</label>
+            <ElSelect
+              v-model="selectedCoauthorIds"
+              multiple
+              filterable
+              remote
+              reserve-keyword
+              :remote-method="searchMembers"
+              :loading="loadingMembers"
+              class="sdk-obj-perm-full"
+            >
+              <ElOption
+                v-for="memberOpt in coauthorCandidateOptions"
+                :key="memberOpt.id"
+                :value="memberOpt.id"
+                :label="memberOpt.name"
+              />
+            </ElSelect>
+          </div>
+        </div>
+        <template #footer>
+          <ElButton @click="coauthorsDialogOpen = false">{{ label("cancel") }}</ElButton>
+          <ElButton type="primary" :disabled="busy" @click="confirmCoauthors">
+            {{ label("confirm") }}
+          </ElButton>
+        </template>
+      </ElDialog>
     </div>
   </DataState>
 </template>
@@ -819,6 +997,28 @@ async function confirmAddToPolicy() {
 .sdk-obj-perm-audience-sub {
   margin-inline-start: 6px;
   color: var(--sdk-text-color-regular, #374151);
+}
+
+.sdk-obj-perm-author-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.sdk-obj-perm-author-line {
+  font-size: 12px;
+  color: var(--sdk-text-color-regular, #374151);
+  line-height: 1.4;
+}
+
+.sdk-obj-perm-author-label {
+  display: inline-block;
+  margin-inline-end: 6px;
+}
+
+.sdk-obj-perm-hint {
+  margin: 0;
 }
 
 .sdk-obj-perm-kind-chip {

@@ -12,6 +12,7 @@ import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,9 +34,14 @@ public final class AuthorizationService {
 
         /** Single owner rule for whether an object or built-in product falls inside this visibility range. */
         public boolean admits(String objectId, String ownerId) {
+            return admits(objectId, ownerId, null);
+        }
+
+        public boolean admits(String objectId, String ownerId, Collection<String> coauthorIds) {
             return all
                     || (objectId != null && objectIds != null && objectIds.contains(objectId))
-                    || (authorId != null && authorId.equals(ownerId));
+                    || (authorId != null && (authorId.equals(ownerId)
+                            || (coauthorIds != null && coauthorIds.contains(authorId))));
         }
     }
     public record Management(String operationId) implements Request {}

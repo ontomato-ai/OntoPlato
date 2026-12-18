@@ -45,6 +45,8 @@ export const governanceDataReadRegistrations: RegisteredDataReadRegistration[] =
   defaultReadRegistration(ORG_UNIT, "members"),
   defaultReadRegistration(ORG_UNIT, "positions"),
   defaultReadRegistration(USER, "query"),
+  defaultReadRegistration(USER, "memberOptions"),
+  defaultReadRegistration(USER, "memberResolve"),
   customJavaRead(USER, "effectiveAccess", effectiveAccessCall),
   customJavaRead(USER, "effectiveAccessCounts", async ({ selection, owner, credentials, cache }) => ({
     type: USER, name: "effectiveAccessCounts",

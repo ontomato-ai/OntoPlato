@@ -195,6 +195,13 @@ public class WorkflowDao {
 		return queryById(workflow.getId());
 	}
 
+	public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
+		jdbcTemplate.update(
+				"UPDATE " + TABLE + " SET coauthor_ids = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds),
+				System.currentTimeMillis(), id, domainId);
+	}
+
 	public void updateLifecycle(Workflow workflow) {
 		jdbcTemplate.update("UPDATE " + TABLE + " SET status = ?, version = ? WHERE id = ?",
 				workflow.getStatus(), workflow.getVersion(), workflow.getId());

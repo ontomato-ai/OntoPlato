@@ -21,13 +21,33 @@ public class MemberPrincipalDirectory {
     }
 
     public Map<String, String> principalNames(String domainId, Collection<String> principalIds) {
+        return principalNames(domainId, principalIds, false);
+    }
+
+    public Map<String, String> activePrincipalNames(String domainId, Collection<String> principalIds) {
+        return principalNames(domainId, principalIds, true);
+    }
+
+    public java.util.Set<String> activePrincipalIds(String domainId, Collection<String> principalIds) {
+        List<String> ids = principalIds.stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
+        if (ids.isEmpty()) return java.util.Set.of();
+        String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+        Object[] parameters = Stream.concat(Stream.of(domainId), ids.stream()).toArray();
+        return java.util.Set.copyOf(db.queryForList(
+            "SELECT u.id FROM sys_user u JOIN sys_domain_membership m ON m.user_id=u.id "
+                + "WHERE m.domain_id=? AND u.active=1 AND u.enable=1 AND u.id IN (" + placeholders + ")",
+            String.class, parameters));
+    }
+
+    private Map<String, String> principalNames(String domainId, Collection<String> principalIds, boolean activeOnly) {
         List<String> ids = principalIds.stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
         if (ids.isEmpty()) return Map.of();
         String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
         Object[] parameters = Stream.concat(Stream.of(domainId), ids.stream()).toArray();
+        String activeClause = activeOnly ? " AND u.active=1 AND u.enable=1" : "";
         var rows = db.queryForList(
             "SELECT u.id, u.user_name, u.login_code FROM sys_user u JOIN sys_domain_membership m ON m.user_id=u.id "
-                + "WHERE m.domain_id=? AND u.id IN (" + placeholders + ")",
+                + "WHERE m.domain_id=?" + activeClause + " AND u.id IN (" + placeholders + ")",
             parameters);
         var result = new LinkedHashMap<String, String>();
         for (var row : rows) {

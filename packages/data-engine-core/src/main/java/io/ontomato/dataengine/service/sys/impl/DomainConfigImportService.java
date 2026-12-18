@@ -986,12 +986,13 @@ public class DomainConfigImportService {
             Map<String, Object> rule = row.payload("content");
             row.save(() -> { admin.writeJSONRule(rule, domain); return null; });
         });
+        boolean remapCoauthors = !bundle.backup() && !bundle.sourceDomain().equals(domain);
         Map<String, Function> savedFunctions = new HashMap<>();
-        saveRows(FUNCTION, rows, counts, row -> savedFunctions.put(row.text("id"), saveFunction(row, lang, locale)));
+        saveRows(FUNCTION, rows, counts, row -> savedFunctions.put(row.text("id"), saveFunction(row, remapCoauthors ? memberIds : null, lang, locale)));
         saveRows(ACTION, rows, counts, row -> {
             Action action = action(row, savedFunctions);
-            if (!bundle.backup() && !bundle.sourceDomain().equals(domain) && action.getCoauthorIds() != null)
-                action.setCoauthorIds(action.getCoauthorIds().stream().map(id -> id == null ? null : memberIds.getOrDefault(id, id)).toList());
+            if (remapCoauthors && action.getCoauthorIds() != null)
+                action.setCoauthorIds(remapMemberIds(action.getCoauthorIds(), memberIds));
             row.save(() -> actions.insertDomainConfig(action, row.text("brief"), row.text("brief_vector"), lang));
         });
         var bindings = rows.get(METRIC_VIEW_BINDING).stream()
@@ -999,7 +1000,7 @@ public class DomainConfigImportService {
         counts.put(METRIC_VIEW_BINDING.key(), 0);
         saveRows(METRIC_VIEW, rows, counts, row -> {
             var presets = bindings.getOrDefault(row.text("id"), List.of());
-            saveMetric(row, presets, savedFunctions, lang, locale);
+            saveMetric(row, presets, savedFunctions, remapCoauthors ? memberIds : null, lang, locale);
             counts.merge(METRIC_VIEW_BINDING.key(), presets.size(), Integer::sum);
         });
         saveRows(KNOWLEDGEINDEX, rows, counts, row -> {
@@ -1122,7 +1123,12 @@ public class DomainConfigImportService {
         return skipped;
     }
 
-    private Function saveFunction(Row row, String lang, Locale locale) {
+    static List<String> remapMemberIds(List<String> ids, Map<String, String> memberIds) {
+        if (ids == null || memberIds == null) return ids;
+        return ids.stream().filter(Objects::nonNull).map(memberIds::get).filter(Objects::nonNull).distinct().toList();
+    }
+
+    private Function saveFunction(Row row, Map<String, String> memberIds, String lang, Locale locale) {
         var input = JSONObject.of("name", row.text("name"), "operation", row.text("operation"),
                 "files", row.payload("files"), "logic", row.text("logic"),
                 "parameters", row.payload("parameters"),
@@ -1130,6 +1136,7 @@ public class DomainConfigImportService {
                 "sourceArtifact", row.payload("source_artifact"));
         List<Object> segments = row.payload("code_segments");
         BusinessMeaning meaning = row.payload("business_meaning");
+        List<String> coauthors = remapMemberIds(row.payload("coauthor_ids"), memberIds);
         return row.save(() -> {
             try {
                 Function function = Function.fromInput(input);
@@ -1138,6 +1145,7 @@ public class DomainConfigImportService {
                 function.setDescription(row.text("description"));
                 function.setOrigin(row.text("origin"));
                 function.setCreatedBy(row.text("created_by"));
+                function.setCoauthorIds(coauthors);
                 function.setPublished(row.flag("published"));
                 function.setCreateTimestamp(row.longValue("create_timestamp"));
                 if (segments != null) function.setCodeSegments(new com.alibaba.fastjson2.JSONArray(segments));
@@ -1184,9 +1192,10 @@ public class DomainConfigImportService {
         return action;
     }
 
-    private void saveMetric(Row row, List<Row> presets, Map<String, Function> functions, String lang, Locale locale) {
+    private void saveMetric(Row row, List<Row> presets, Map<String, Function> functions,
+            Map<String, String> memberIds, String lang, Locale locale) {
         var entries = presets.stream().map(DomainConfigImportService::binding).toList();
-        MetricView metric = metric(row, functions);
+        MetricView metric = metric(row, functions, memberIds);
         row.save(() -> {
             try {
                 return metrics.insertDomainConfig(metric, row.text("brief"), row.text("brief_vector"), entries, lang);
@@ -1208,7 +1217,7 @@ public class DomainConfigImportService {
         });
     }
 
-    private static MetricView metric(Row row, Map<String, Function> functions) {
+    private static MetricView metric(Row row, Map<String, Function> functions, Map<String, String> memberIds) {
         var metric = new MetricView();
         metric.setId(row.text("id"));
         metric.setDomainId(row.text("domain_id"));
@@ -1217,6 +1226,7 @@ public class DomainConfigImportService {
         metric.setOrigin(row.text("origin"));
         metric.setStatus(row.text("status"));
         metric.setCreatedBy(row.text("created_by"));
+        metric.setCoauthorIds(remapMemberIds(row.payload("coauthor_ids"), memberIds));
         metric.setReviewedBy(row.text("reviewed_by"));
         metric.setPreviouslyPublished(row.flag("previously_published"));
         metric.setAdopted(row.flag("adopted"));

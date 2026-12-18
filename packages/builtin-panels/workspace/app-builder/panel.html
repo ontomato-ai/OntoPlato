@@ -1356,7 +1356,11 @@
       slot="metaForm"
       @saved="onMetaSaved"
       @cancel="editDialogOpen = false"
-    />
+    >
+      <template #field-coauthorIds>
+        <Projection slot="coauthorsPicker" />
+      </template>
+    </Projection>
   </sdk-dialog>
 
   <!-- Publish Drawer -->

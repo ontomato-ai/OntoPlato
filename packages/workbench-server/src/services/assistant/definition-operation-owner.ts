@@ -106,7 +106,15 @@ const deleteAvailability: PanelOperationAvailability<undefined, AgentDeletionFac
     const checkable = agents.filter(agent => !isSystemAgentKind(agent.kind));
     return {
       reads: checkable.map(agent => ({
-        call: { type: AGENT_DEFINITION, name: "deleteAvailability", parameters: { primaryKey: agent.id, ownerId: agent.owner_id } },
+        call: {
+          type: AGENT_DEFINITION,
+          name: "deleteAvailability",
+          parameters: {
+            primaryKey: agent.id,
+            ownerId: agent.owner_id,
+            ...(agent.coauthor_ids?.length ? { coauthorIds: agent.coauthor_ids } : {}),
+          },
+        },
       })),
       facts: results => Promise.all(agents.map(async (agent): Promise<AgentDeletionFacts> => {
         if (isSystemAgentKind(agent.kind)) return { system: true };

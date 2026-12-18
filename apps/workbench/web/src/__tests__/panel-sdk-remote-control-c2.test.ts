@@ -510,7 +510,7 @@ describe("C2-1: mounted custom panel operation entries (usePanelOperation) & sch
             inputSchema: {},
             target: form
               ? { source: "draft" }
-              : id === "permissionPolicies.changeObjectPermission"
+              : id === "permissionPolicies.changeObjectPermission" || id === "objectCoauthors.update"
                 ? { source: "none" }
                 : { source: "input", input: type === "platform:Application" ? "application" : "task" },
           };

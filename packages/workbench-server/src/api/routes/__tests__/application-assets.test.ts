@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   admitEntryViaJava: vi.fn(),
   listManifest: vi.fn(),
   findByDigestAndPath: vi.fn(),
-  findResourceOwners: vi.fn(),
   findCurrentProduct: vi.fn(),
   homePanelId: vi.fn(),
   readApplicationPreviewAsset: vi.fn(),
@@ -25,11 +24,6 @@ vi.mock("../../../services/application-assets/store", () => ({
   applicationAssetsStore: {
     listManifest: mocks.listManifest,
     findByDigestAndPath: mocks.findByDigestAndPath,
-  },
-}));
-vi.mock("../../../services/app-builder/project-store", () => ({
-  appBuilderProjectStore: {
-    findResourceOwners: mocks.findResourceOwners,
   },
 }));
 vi.mock("../../../services/platform-home/store", () => ({
@@ -81,7 +75,6 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.authenticated = true;
-  mocks.findResourceOwners.mockResolvedValue(new Map());
   mocks.findCurrentProduct.mockResolvedValue(undefined);
   mocks.homePanelId.mockResolvedValue(null);
 });
@@ -194,11 +187,11 @@ describe("application-assets routes", () => {
       status: "ready",
     });
     mocks.homePanelId.mockResolvedValue("panel-media");
-    mocks.findResourceOwners.mockResolvedValue(new Map([["panel-media", "app-owner"]]));
     mocks.findCurrentProduct.mockResolvedValue({
       id: "panel-media",
       domainId: "domain-a",
       ownerId: "alice",
+      ownerAppId: "app-owner",
       definition: {
         name: "Media panel",
         description: "",

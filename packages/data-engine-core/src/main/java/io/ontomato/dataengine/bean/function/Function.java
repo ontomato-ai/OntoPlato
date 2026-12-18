@@ -76,6 +76,7 @@ public class Function {
         Function function = input.to(Function.class);
         if (parsedFiles != null) function.setFiles(parsedFiles);
         function.setCreatedBy(null);
+        function.setCoauthorIds(null);
         function.setExplanationError(null);
         function.setFrozenWriteClasses(null);
         function.setPublished(true);
@@ -87,6 +88,7 @@ public class Function {
 	private Long modifyTimestamp;
 	private String domainId;
 	private String createdBy;
+	private List<String> coauthorIds;
 	private boolean published = true;
 	
 }

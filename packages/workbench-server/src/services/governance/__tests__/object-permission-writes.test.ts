@@ -137,3 +137,55 @@ describe("governanceCompositeWriteOperations permissionPolicies.changeObjectPerm
     );
   });
 });
+
+describe("governanceCompositeWriteOperations objectCoauthors.update", () => {
+  const operation = governanceCompositeWriteOperations.find(op => op.handlerRef === "objectCoauthors.update")!;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("does not require authorization.policies.change and posts to /platform/object-coauthors", async () => {
+    expect(operation).toBeDefined();
+    expect(operation.managementPermissions).toBeUndefined();
+    vi.mocked(backendPost).mockResolvedValueOnce({
+      text: JSON.stringify({
+        kind: "APPLICATION",
+        id: "app-orders",
+        coauthorIds: ["u-2"],
+        authorRow: {
+          authors: [{ id: "u-1", name: "Alice" }, { id: "u-2", name: "Bob" }],
+          owner: { id: "u-1", name: "Alice" },
+          coauthors: [{ id: "u-2", name: "Bob" }],
+          canEditCoauthors: true,
+          levelLabel: "Edit",
+          userCount: 2,
+        },
+      }),
+    } as never);
+
+    const result = await operation.execute(host, null as never, {
+      kind: "APPLICATION",
+      id: "app-orders",
+      coauthorIds: ["u-2"],
+    }, "intent-co-1");
+
+    expect(result).toMatchObject({
+      kind: "success",
+      data: {
+        kind: "APPLICATION",
+        id: "app-orders",
+        coauthorIds: ["u-2"],
+      },
+      affected: {
+        objects: [{ objectType: "platform:Application", primaryKey: "app-orders" }],
+      },
+    });
+    expect(backendPost).toHaveBeenCalledWith(
+      "objectCoauthors.update",
+      expect.stringContaining("/platform/object-coauthors"),
+      { kind: "APPLICATION", id: "app-orders", coauthorIds: ["u-2"] },
+      expect.any(Object),
+    );
+  });
+});

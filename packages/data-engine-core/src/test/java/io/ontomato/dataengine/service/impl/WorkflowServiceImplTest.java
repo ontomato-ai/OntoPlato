@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -75,7 +76,7 @@ class WorkflowServiceImplTest {
     when(subjects.subjectsInDomain(anyString())).thenReturn(List.of());
     service = new WorkflowServiceImpl(workflows, actions, grants, admin, metricGenerator,
         org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
-        mock(CapabilityDefinitions.class), subjects, executionIdentity, userCredentials);
+        mock(CapabilityDefinitions.class), subjects, executionIdentity, userCredentials, mock(DomainCoauthorValidator.class));
     Action local = new Action();
     local.setDomainId(DOMAIN);
     local.setStatus(Action.STATUS_PUBLISHED);

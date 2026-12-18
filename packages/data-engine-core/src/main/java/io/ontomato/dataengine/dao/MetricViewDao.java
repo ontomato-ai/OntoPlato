@@ -53,7 +53,7 @@ public class MetricViewDao extends BaseDao {
 	@Autowired
 	private VectorRetrievalGate retrievalGate;
 
-	private static final String COLUMNS = "id, name, origin, type, function_id, description, status, match_questions, class_names, domain_id, create_timestamp, modify_timestamp, origin_check_result, origin_question, created_by, reviewed_by, adopted, workflow_source, previously_published";
+	private static final String COLUMNS = "id, name, origin, type, function_id, description, status, match_questions, class_names, domain_id, create_timestamp, modify_timestamp, origin_check_result, origin_question, created_by, coauthor_ids, reviewed_by, adopted, workflow_source, previously_published";
 
 	public MetricView save(MetricView metricView) {
 		if (metricView.getId() == null) {
@@ -95,13 +95,14 @@ public class MetricViewDao extends BaseDao {
 		Function function = metricView.getFunction();
 		String classNamesStr = buildClassNamesStr(function);
 		int changed = jdbcTemplate.update(
-				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ", brief, brief_vector) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?::vector) "
+				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ", brief, brief_vector) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?::vector) "
 						+ "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, origin = EXCLUDED.origin, type = EXCLUDED.type, "
 						+ "function_id = EXCLUDED.function_id, description = EXCLUDED.description, status = EXCLUDED.status, "
 						+ "match_questions = EXCLUDED.match_questions, class_names = EXCLUDED.class_names, "
 						+ "domain_id = EXCLUDED.domain_id, create_timestamp = EXCLUDED.create_timestamp, "
 						// created_by is deliberately absent: it records the first save and must survive later ones.
 						// reviewed_by keeps the stored value when this save carries no subject (background work).
+						+ "coauthor_ids = COALESCE(EXCLUDED.coauthor_ids, metric_view.coauthor_ids), "
 						+ "reviewed_by = COALESCE(EXCLUDED.reviewed_by, metric_view.reviewed_by), adopted = EXCLUDED.adopted, previously_published = metric_view.previously_published OR EXCLUDED.previously_published, "
 						+ "modify_timestamp = EXCLUDED.modify_timestamp, origin_check_result = EXCLUDED.origin_check_result, "
 						+ "workflow_source = EXCLUDED.workflow_source, origin_question = EXCLUDED.origin_question, brief = EXCLUDED.brief, brief_vector = EXCLUDED.brief_vector WHERE metric_view.domain_id = EXCLUDED.domain_id",
@@ -110,7 +111,9 @@ public class MetricViewDao extends BaseDao {
 				JSON.toJSONString(metricView.getMatchQuestions(), Feature.WriteMapNullValue),
 				classNamesStr, metricView.getDomainId(), metricView.getCreateTimestamp(), metricView.getModifyTimestamp(),
 				metricView.getOriginCheckResult() == null ? null : JSON.toJSONString(metricView.getOriginCheckResult(), Feature.WriteMapNullValue),
-				metricView.getOriginQuestion(), metricView.getCreatedBy(), metricView.getReviewedBy(), metricView.isAdopted(), metricView.getWorkflowSource() == null ? null : JSON.toJSONString(metricView.getWorkflowSource()),
+				metricView.getOriginQuestion(), metricView.getCreatedBy(),
+				metricView.getCoauthorIds() == null ? null : JSON.toJSONString(metricView.getCoauthorIds()),
+				metricView.getReviewedBy(), metricView.isAdopted(), metricView.getWorkflowSource() == null ? null : JSON.toJSONString(metricView.getWorkflowSource()),
 				metricView.isPreviouslyPublished() || MetricView.STATUS_PUBLISHED.equals(metricView.getStatus()), brief, vector);
 		if (changed != 1) throw new IllegalArgumentException("MetricView not found");
 	}
@@ -150,6 +153,12 @@ public class MetricViewDao extends BaseDao {
 			}
 		}
 		return brief.toString();
+	}
+
+	public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
+		jdbcTemplate.update(
+				"UPDATE " + TABLE_NAME + " SET coauthor_ids = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ? AND type = 'GENERAL'",
+				JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds), System.currentTimeMillis(), id, domainId);
 	}
 
 	public void delete(String id, String domainId) {
@@ -260,7 +269,7 @@ public class MetricViewDao extends BaseDao {
 
 	public List<MetricView> provenanceCandidates(String domainId, Set<String> memberIds) {
 		var ids = memberIds.toArray();
-		return jdbcTemplate.query("SELECT id, name, status, created_by, reviewed_by FROM " + TABLE_NAME
+		return jdbcTemplate.query("SELECT id, name, status, created_by, coauthor_ids, reviewed_by FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND type = 'GENERAL' AND (BTRIM(created_by, ?) = ANY (?) OR BTRIM(reviewed_by, ?) = ANY (?))"
 				+ " ORDER BY modify_timestamp DESC", (row, index) -> {
 					var definition = definitionFacts(row, domainId);
@@ -272,7 +281,7 @@ public class MetricViewDao extends BaseDao {
 	public List<FunctionDependency<MetricView>> functionDependencies(String domainId, String centerId, boolean sourceCenter) {
 		String center = sourceCenter ? "id" : "function_id";
 		return jdbcTemplate.query(
-				"SELECT id, name, status, created_by, function_id FROM " + TABLE_NAME
+				"SELECT id, name, status, created_by, coauthor_ids, function_id FROM " + TABLE_NAME
 						+ " WHERE domain_id = ? AND type = 'GENERAL' AND " + center + " = ? ORDER BY modify_timestamp DESC",
 				(row, index) -> new FunctionDependency<>(definitionFacts(row, domainId), row.getString("function_id")),
 				domainId, centerId);
@@ -285,12 +294,13 @@ public class MetricViewDao extends BaseDao {
 		metric.setStatus(row.getString("status"));
 		metric.setDomainId(domainId);
 		metric.setCreatedBy(row.getString("created_by"));
+		metric.setCoauthorIds(JSON.parseArray(row.getString("coauthor_ids"), String.class));
 		return metric;
 	}
 
 	public List<MetricView> definitionDirectoryEntries(String domainId, Set<String> ids) {
 		if (ids.isEmpty()) return List.of();
-		return jdbcTemplate.query("SELECT id, name, status, created_by FROM " + TABLE_NAME
+		return jdbcTemplate.query("SELECT id, name, status, created_by, coauthor_ids FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND type = 'GENERAL' AND id = ANY (?)",
 				(row, index) -> definitionFacts(row, domainId), domainId, new SqlArrayValue("varchar", ids.toArray()));
 	}
@@ -305,11 +315,12 @@ public class MetricViewDao extends BaseDao {
 			params.add(origin.trim());
 		}
 		return jdbcTemplate.query(
-                "SELECT id, status, created_by FROM " + TABLE_NAME + " WHERE " + sql, (rs, row) -> {
+                "SELECT id, status, created_by, coauthor_ids FROM " + TABLE_NAME + " WHERE " + sql, (rs, row) -> {
                     MetricView metric = new MetricView();
                     metric.setId(rs.getString("id"));
                     metric.setStatus(rs.getString("status"));
                     metric.setCreatedBy(rs.getString("created_by"));
+                    metric.setCoauthorIds(JSON.parseArray(rs.getString("coauthor_ids"), String.class));
                     metric.setDomainId(domainId);
                     return metric;
                 }, params.toArray());
@@ -564,6 +575,7 @@ public class MetricViewDao extends BaseDao {
 		metricView.setModifyTimestamp(rs.getObject("modify_timestamp") == null ? null : rs.getLong("modify_timestamp"));
 		metricView.setDomainId(rs.getString("domain_id"));
 		metricView.setCreatedBy(rs.getString("created_by"));
+		metricView.setCoauthorIds(JSON.parseArray(rs.getString("coauthor_ids"), String.class));
 		metricView.setReviewedBy(rs.getString("reviewed_by"));
 		metricView.setPreviouslyPublished(rs.getBoolean("previously_published"));
 		metricView.setAdopted(rs.getBoolean("adopted"));

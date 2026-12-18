@@ -19,6 +19,8 @@ import {
   PERMISSION_POLICY,
   TEST_EXECUTE_METRIC_VIEW,
   TEST_METRIC_VIEW,
+  UPDATE_OBJECT_COAUTHORS,
+  USER,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
@@ -128,6 +130,14 @@ const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
       inputSchema: { type: "object" },
       target: { source: "none" },
     },
+    {
+      id: UPDATE_OBJECT_COAUTHORS,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
   ],
 });
 
@@ -156,7 +166,14 @@ function buildPanel(
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${memberName}`);
       const { projection, placement } = expandPanelAuthoringMember(memberName, definition, {
         state: manifest.state,
-        typeTable: { objectTypes: { [METRIC_VIEW]: metricViewTypeEntry, [FUNCTION]: functionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
+        typeTable: {
+          objectTypes: {
+            [METRIC_VIEW]: metricViewTypeEntry,
+            [FUNCTION]: functionTypeEntry,
+            [PERMISSION_POLICY]: permissionPolicyTypeEntry,
+            [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
+          },
+        },
         components: catalogue,
       });
       projections.set(definition.id!, productProjectionSchema.parse({

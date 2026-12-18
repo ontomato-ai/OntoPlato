@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
@@ -38,5 +39,23 @@ class PrincipalDirectoryControllerTest {
         verify(directory).searchPrincipals("domain", "Ada", 100);
         verifyNoMoreInteractions(directory);
         verifyNoInteractions(identity);
+    }
+
+    @Test
+    void resolvesHistoricalMembersAndKeepsMissingIdsAsUnavailableOptions() {
+        var directory = mock(MemberPrincipalDirectory.class);
+        var lang = mock(LangService.class);
+        var subject = new SubjectContext(new VerifiedIdentity("domain", "reader", CredentialLimit.UNRESTRICTED),
+                new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false), Map.of(), Set.of(), Set.of());
+        var ids = List.of("disabled", "departed");
+        when(directory.principalNames("domain", ids)).thenReturn(Map.of("disabled", "Ada"));
+        when(lang.get(anyString(), eq("platformSchedules.form.memberUnavailable"))).thenReturn("Unavailable");
+        var read = new PrincipalDirectoryController(mock(SaTokenIdentityService.class), directory).domainMemberResolvePanelRead(lang);
+
+        assertEquals(Map.of("options", List.of(
+                Map.of("primaryKey", "disabled", "value", "disabled", "label", "Ada"),
+                Map.of("primaryKey", "departed", "value", "departed", "label", "departed",
+                        "unavailable", Map.of("reason", "Unavailable")))),
+                read.handler().read(subject, Map.of("values", ids)));
     }
 }

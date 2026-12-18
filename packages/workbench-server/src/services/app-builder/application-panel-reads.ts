@@ -14,6 +14,7 @@ import {
   APPLICATION_CREATE_DRAFT,
   APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
+  USER,
 } from "@ontomato/contracts/platform-object-types";
 import { applicationCatalogSchema, applicationDeclarationSchema } from "@ontomato/contracts/platform-identity";
 import { workspaceNameSchema, workspacePageSchema, type WorkspaceCommit } from "@ontomato/contracts/workspaces";
@@ -22,7 +23,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { cachedZodToRuntimeJsonSchema as jsonSchema } from "../../utils/zod-json-schema";
 import type { AssistantOwner } from "../assistant/store";
 import { APPLICATION_NAVIGATION_READ } from "../product-panels/application-catalogue";
-import { formParams, localReadRegistration, ownerFactsRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
+import { formParams, localReadRegistration, ownerFactsRegistration, ownerReadRegistration, readyPayload, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { withReadDirective } from "../product-panels/read-directive";
 import { requireAppBuilderNavigation } from "./access";
 import {
@@ -51,11 +52,16 @@ import {
 import { tForLocale as builderOperationText } from "../../i18n";
 
 const shortCommit = (commit: string) => commit.slice(0, 7);
+const POLICY_CHANGE_PERMISSION = "authorization.policies.change";
+const policyChangeAvailabilitySchema = z.object({
+  [POLICY_CHANGE_PERMISSION]: z.object({ allowed: z.boolean() }),
+});
 
 export const builderDraftFieldsSchema = z.object({
   name: workspaceNameSchema.shape.name,
   description: z.string().max(1000).optional(),
   icon: applicationDeclarationSchema.shape.icon.optional(),
+  coauthorIds: z.array(z.string().min(1)).optional(),
 }).strict();
 
 export const builderPublishFieldsSchema = z.object({
@@ -357,10 +363,15 @@ export class ApplicationBuilderReadAdapter {
     );
   }
 
-  presentBuilderMetaForm(appId: string, detail: Awaited<ReturnType<typeof readBuilderProjectStatus>>, values?: PanelFormValues) {
+  presentBuilderMetaForm(
+    appId: string,
+    detail: Awaited<ReturnType<typeof readBuilderProjectStatus>>,
+    values?: PanelFormValues,
+  ) {
     const description = detail.descriptions[this.credentials.locale ?? "en"]
       ?? Object.values(detail.descriptions)[0]
       ?? "";
+    const draftCoauthors = !detail.published ? (detail.coauthorIds ?? []) : undefined;
     const fields: PanelFormField[] = [
       {
         path: "/name",
@@ -386,10 +397,30 @@ export class ApplicationBuilderReadAdapter {
         valueSchema: { type: "string" },
         control: { kind: "application-icon" },
       },
+      ...(!detail.published
+        ? [{
+            path: "/coauthorIds",
+            label: this.text("coauthors"),
+            required: false,
+            readOnly: false,
+            valueSchema: jsonSchema(z.array(z.string().min(1))),
+            control: {
+              kind: "reference" as const,
+              objectType: USER,
+              multiple: true,
+            },
+          }]
+        : []),
     ];
     return formDescription(
       fields,
-      { name: detail.name, description, icon: detail.icon, ...values },
+      {
+        name: detail.name,
+        description,
+        icon: detail.icon,
+        ...(draftCoauthors !== undefined && { coauthorIds: draftCoauthors }),
+        ...values,
+      },
       APPLICATION_UPDATE_BUILDER_META,
       `/api/app-builder/projects/${encodeURIComponent(appId)}/meta`,
       jsonSchema(builderDraftFieldsSchema),
@@ -402,6 +433,7 @@ export class ApplicationBuilderReadAdapter {
     values?: PanelFormValues,
     entryChoices?: BuilderPublishEntryChoices | null,
     changedField?: string | null,
+    canChangePolicies = false,
   ): PanelFormDescription {
     const options = commits.map(commit => {
       const disabledReason = !commit.parentIds.length ? this.text("initialCommit") : null;
@@ -419,7 +451,7 @@ export class ApplicationBuilderReadAdapter {
       : block && builderOperationText(this.credentials.locale, `panels.appBuilder.${block}`);
 
     const parsedEntryChoices = !detail.published && entryChoices?.kind === "entries" ? entryChoices : null;
-    const openEntryOptions = parsedEntryChoices && parsedEntryChoices.entries.length > 0
+    const openEntryOptions = canChangePolicies && parsedEntryChoices && parsedEntryChoices.entries.length > 0
       ? parsedEntryChoices.entries.map(entry => ({
           value: entry.id,
           label: entry.label,
@@ -614,8 +646,18 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
     const project = await prepareBuilderProjectFacts(owner, appId, { live: true });
     const { values, changedField } = formParams(params);
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    const facts = [...project.facts];
+    const policyChangeIndex = project.catalogueIndex === undefined
+      ? facts.push({
+          call: {
+            type: "internal:ManagementOperation",
+            name: "availability",
+            parameters: { operationIds: [POLICY_CHANGE_PERMISSION] },
+          },
+        }) - 1
+      : undefined;
     return {
-      facts: project.facts,
+      facts,
       async present(_viewer, results) {
         const context = await project.context(results);
         const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
@@ -624,10 +666,12 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
           && items.some(item => item.id === values.commit && item.parentIds.length > 0)
           ? values.commit
           : detail.headCommit;
+        const canChangePolicies = policyChangeIndex !== undefined
+          && policyChangeAvailabilitySchema.parse(readyPayload(results[policyChangeIndex]!).payload)[POLICY_CHANGE_PERMISSION].allowed;
         const entryChoices = !detail.published && detail.materialized
           ? await readBuilderCommitEntryChoices(context, selectedCommit, credentials.locale)
           : null;
-        return adapter.presentBuilderPublishForm(detail, items, values, entryChoices, changedField);
+        return adapter.presentBuilderPublishForm(detail, items, values, entryChoices, changedField, canChangePolicies);
       },
     };
   }),

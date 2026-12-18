@@ -20,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
@@ -158,7 +159,7 @@ class OwnerListQueryBudgetTest {
       action.setReviewedBy("reviewer-" + i);
       return new Object[] {action, "function-" + i};
     }).toList());
-    var service = new ActionServiceImpl();
+    var service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
     setField(service, "actionDao", dao);
     setField(service, "authorization", new ActionAuthorization(authorization, null));
     setField(service, "functionDao", functions);

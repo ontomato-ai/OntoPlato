@@ -58,7 +58,7 @@ const objectTypes = Object.fromEntries(
       ...entry,
       operations: entry.operations?.map((id) => {
         const form = id.endsWith(".save") || id.endsWith(".create") || id === "applications.publishBuilderSource";
-        const untargeted = id === "permissionPolicies.changeObjectPermission";
+        const untargeted = id === "permissionPolicies.changeObjectPermission" || id === "objectCoauthors.update";
         return {
           id,
           kind: form ? "form.save" : "action",

@@ -47,6 +47,9 @@ public class MetricView {
 	/** The subject who created this metric view; taken from the request, never from a body. */
 	private String createdBy;
 
+	/** Domain members granted coauthor edit access alongside the creator. */
+	private List<String> coauthorIds;
+
 	/** The subject who last published it; publication is the review moment. */
 	private String reviewedBy;
 	private boolean previouslyPublished;
