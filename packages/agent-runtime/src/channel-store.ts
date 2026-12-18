@@ -29,7 +29,7 @@ export class ChannelStore {
   async recordNotice(scope: Scope, sessionId: string, message: AgentNotification, id: string): Promise<MessageRow & { message: AgentNotification }> {
     return this.store.transaction(async c => {
       const row = (await c.query(
-        `UPDATE ${this.store.table("sessions")} SET message_seq=message_seq+1,context_seq=context_seq+1,engine_ref=NULL,updated_at=now() WHERE host_id=$1 AND domain_id=$2 AND id=$3 RETURNING message_seq,context_seq`,
+        `UPDATE ${this.store.table("sessions")} SET message_seq=message_seq+1,context_seq=context_seq+1,engine_ref=NULL,engine_context_digest=NULL,updated_at=now() WHERE host_id=$1 AND domain_id=$2 AND id=$3 RETURNING message_seq,context_seq`,
         [...this.key(scope), sessionId],
       )).rows[0];
       const record = { id, runId: null, messageSeq: Number(row.message_seq), contextSeq: Number(row.context_seq), message };

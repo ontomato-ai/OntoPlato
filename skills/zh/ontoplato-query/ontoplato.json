@@ -2,5 +2,6 @@
   "callbacks": [
     "retrieval"
   ],
-  "selectionScope": "all"
+  "selectionScope": "all",
+  "surface": "internal"
 }

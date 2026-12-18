@@ -1297,6 +1297,7 @@ export const ar = {
   "assistant.skills.analyst.title": "محلّل الأنطولوجيا",
   "assistant.skills.report.description": "اكتب تقريرًا مستندًا إلى الأدلة أو حوّله إلى عرض PowerPoint إذا طلب المستخدم ذلك.",
   "assistant.skills.report.title": "تقرير التحليل",
+  "assistant.skills.invalidReference": "اختر فقط المهارات المتاحة لهذا الوكيل.",
   "assistant.skills.systemRestricted.reason": "هذه المهارة مخصّصة لوكيل نظام ولا يمكن اختيارها لوكيل آخر.",
   "assistant.skills.systemBuiltIn.reason": "مهارة مدمجة في المنصة؛ تُحدَّث مع إصدارات المنتج ولا يمكن إزالتها.",
   "assistant.skills.unsupportedCallback.reason": "لا يدعم هذا الوكيل قدرات المنصة التي تتطلبها هذه المهارة.",

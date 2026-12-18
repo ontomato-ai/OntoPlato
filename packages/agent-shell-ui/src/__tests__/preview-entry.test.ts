@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, ref, type App } from "vue";
 import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
+import type { AgentReferencedSkills } from "@ontomato/contracts/agent-runtime-skills";
 import { createAttachmentTray } from "../composer-attachments";
 import { createAgentHostClient } from "../host";
 import AgentShell from "../components/AgentShell.vue";
@@ -214,4 +215,78 @@ it("marks the request that opens a preview's conversation, and only that one", a
   await client.createSession(agentId);
   const markers = request.mock.calls.map(([, init]) => new Headers(init.headers).get(EXECUTION_CONTEXT_HEADER));
   expect(markers).toEqual([previewExecutionContextHeader, null]);
+});
+
+it("does not write a failed preview retry over a draft the reader began while it was on its way", async () => {
+  let rejectRetry!: (reason: unknown) => void;
+  const ask = vi.fn(async () => {});
+  const agent = { id: agentId, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
+  const request = vi.fn(async (path: string) => {
+    if (path === "/agents") return Response.json({ agents: [agent] });
+    if (path.startsWith("/sessions?")) return Response.json({ sessions: [], nextCursor: null });
+    throw new Error(`Unexpected preview shell request: ${path}`);
+  });
+  const client = createAgentHostClient({ request });
+  const sessionId = ref<string | null>(openSessionId);
+  const shownAgent = ref<string | null>(agentId);
+  const draft = ref("");
+  const skill = { skill: { namespace: { kind: "provider" as const, provider: "platform" }, name: "report-writer" }, title: "Report writer" };
+  const newer = { skill: { namespace: { kind: "provider" as const, provider: "platform" }, name: "data-retrieval" }, title: "Data retrieval" };
+  const referencedSkills = ref<AgentReferencedSkills>([]);
+  const shellRef = ref<InstanceType<typeof AgentShell> | null>(null);
+  const served: PageComposerExpand[] = [];
+  const display = testDisplay(workbench, {});
+  const Host = defineComponent({
+    setup() {
+      const nav = useAgentNav({
+        client: () => client, agentId: () => shownAgent.value, setAgentId: (id) => (shownAgent.value = id),
+        sessionId: () => sessionId.value, setSessionId: (id) => (sessionId.value = id),
+      });
+      void nav.loadAgents();
+      return () => h(AgentShell, {
+        ref: shellRef,
+        workbench, client, labels, nav, agentId: shownAgent.value, display,
+        "onUpdate:agentId": (id: string | null) => (shownAgent.value = id),
+        sessionId: sessionId.value, "onUpdate:sessionId": (id: string | null) => (sessionId.value = id),
+        draft: draft.value, "onUpdate:draft": (value: string | undefined) => (draft.value = value ?? ""),
+        referencedSkills: referencedSkills.value,
+        "onUpdate:referencedSkills": (value: AgentReferencedSkills | undefined) => (referencedSkills.value = value ?? []),
+      });
+    },
+  });
+  const root = document.createElement("div");
+  document.body.appendChild(root);
+  app = createApp(Host);
+  app.provide(pageCounterKey, {
+    ask, agents: async () => [agent], pageAgents: async () => ({ agents: [agent] }),
+    preferredAgentId: shownAgent,
+  });
+  app.provide(servePageComposerKey, (expand: PageComposerExpand) => {
+    served.push(expand);
+    return () => void served.splice(served.indexOf(expand), 1);
+  });
+  app.mount(root);
+  await settle();
+
+  ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await served.at(-1)!({ target: { kind: "id", id: agentId }, prefill: "Which orders are late?", submit: true, preview: true });
+  await settle();
+  expect(draft.value).toBe("Which orders are late?");
+
+  // The reader retries with a chip; the composer clears its chips as the message leaves.
+  referencedSkills.value = [skill];
+  ask.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectRetry = reject; }));
+  const retry = shellRef.value!.retryPreviewSend("Which orders are late?", undefined, [skill.skill]);
+  referencedSkills.value = [];
+  await settle();
+  // While it is on its way the reader starts another message.
+  draft.value = "A different question";
+  referencedSkills.value = [newer];
+  await settle();
+  rejectRetry(new TypeError("Failed to fetch"));
+  await expect(retry).resolves.toBe("handled");
+  await settle();
+
+  expect(draft.value).toBe("A different question");
+  expect(referencedSkills.value).toEqual([newer]);
 });

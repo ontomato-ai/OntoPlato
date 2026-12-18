@@ -1382,6 +1382,7 @@ export const it = {
   "assistant.skills.analyst.title": "Analista dell’ontologia",
   "assistant.skills.report.description": "Redigere un rapporto basato su evidenze o convertirlo in una presentazione PowerPoint su richiesta dell’utente.",
   "assistant.skills.report.title": "Rapporto di analisi",
+  "assistant.skills.invalidReference": "Seleziona solo le competenze disponibili per questo agente.",
   "assistant.skills.systemRestricted.reason": "Questa competenza è riservata a un agente di sistema e non può essere selezionata per un altro agente.",
   "assistant.skills.systemBuiltIn.reason": "Competenza integrata della piattaforma; si aggiorna con le versioni del prodotto e non può essere rimossa.",
   "assistant.skills.unsupportedCallback.reason": "Questo agente non supporta le funzionalità della piattaforma richieste da questa competenza.",

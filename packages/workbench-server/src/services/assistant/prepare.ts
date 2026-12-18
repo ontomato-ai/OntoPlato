@@ -44,7 +44,8 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
     });
     lastStage = now;
   }
-  const prepared = await prepareAssistantSkills(owner.domainId, a, credentials, pageSkillContext, owner.userId);
+  const prepared = await prepareAssistantSkills(owner.domainId, a, credentials, pageSkillContext, owner.userId,
+    input.role === "user" ? input.referencedSkills : undefined);
   mark("skills");
   const { skills, currentPage, callbacks, pageControl } = prepared;
   const retrieval = callbacks.has("retrieval");

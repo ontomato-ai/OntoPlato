@@ -1084,6 +1084,7 @@ export const en = {
   "assistant.skills.pageOperator.description": "Discover applications and pages, read page data, fill forms, and invoke declared page operations.",
   "assistant.skills.unavailable.name": "Unavailable skill",
   "assistant.skills.unavailable.reason": "This skill is not available to you.",
+  "assistant.skills.invalidReference": "Select only skills available to this agent.",
   "assistant.skills.systemRestricted.reason": "This skill is reserved for a system agent and cannot be selected for another agent.",
   "assistant.skills.systemBuiltIn.reason": "Platform built-in skill; updated with product releases and cannot be removed.",
   "assistant.skills.unsupportedCallback.reason": "This agent does not support the platform capabilities required by this skill.",

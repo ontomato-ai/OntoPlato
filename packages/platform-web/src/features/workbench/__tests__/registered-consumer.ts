@@ -6,6 +6,7 @@ import { afterEach, expect, vi } from "vitest";
 import { defineComponent, h, onMounted, onUnmounted, type Component } from "vue";
 import { createMemoryHistory, createRouter, RouterView, type LocationQueryRaw } from "vue-router";
 import type { AgentHostAgent, AgentHostSession } from "@ontomato/contracts/agent-host";
+import type { AgentAvailableSkill } from "@ontomato/contracts/agent-runtime-skills";
 import type { AgentSessionHistoryValue } from "@ontomato/contracts/agent-session-read-values";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-identifiers";
 import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-agent";
@@ -79,9 +80,11 @@ type Options = {
   directory?: () => ProductPanelReadResponse | Promise<ProductPanelReadResponse>;
   listWait?: Promise<void>;
   operationsWait?: Promise<void>;
+  createWait?: Promise<void>;
   /** When set, chat.send dispatches wait for it and answer with this failure outcome, once unless `times` says more. */
   sendFailure?: { wait?: Promise<void>; outcome?: Record<string, unknown>; times?: number };
   fromDashboard?: boolean;
+  availableSkills?: AgentAvailableSkill[];
 };
 
 export async function mountRegisteredConsumer(options: Options = {}) {
@@ -126,6 +129,9 @@ export async function mountRegisteredConsumer(options: Options = {}) {
       const ids = result.status === "ready" && Array.isArray(result.value)
         ? new Set(result.value.map(item => (item as { primaryKey: string }).primaryKey)) : new Set();
       return Response.json({ agents: [sales, retired, analyst].filter(agent => ids.has(agent.id)) });
+    }
+    if (/^\/api\/assistant\/agents\/[^/]+\/available-skills$/.test(request.path)) {
+      return Response.json({ skills: options.availableSkills ?? [] });
     }
     if (request.path === "/api/assistant/sessions") {
       await options.listWait;
@@ -181,6 +187,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
       const intentId = request.path.split("/").at(-2)!;
       const { operationId, call } = intentMap.get(intentId)!;
       if (operationId === "chat.createSession") {
+        await options.createWait;
         const row = sessionRow(call.target.primaryKey, "");
         sessions.set(row.id, row);
         recent.push(row);
@@ -250,7 +257,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
   const reads = (name: string) => panelReads.filter(read => read.dataName === name || name === "candidates" && read.dataName === "rows");
   const directoryReads = () => reads("candidates").length + sent.filter(req => req.path === "/api/assistant/agents").length;
   const publicState = () => app.getComponent(NativeConversationPanel)
-    .emitted<{ agentTarget?: { primaryKey: string }; status?: string; draft?: string; sessionId?: string; sendError?: unknown }[]>("state")?.at(-1)?.[0];
+    .emitted<{ agentTarget?: { primaryKey: string }; status?: string; draft?: string; referencedSkills?: unknown; sessionId?: string; sendError?: unknown }[]>("state")?.at(-1)?.[0];
   const selectedAgent = () => publicState()?.agentTarget?.primaryKey;
   function trace() {
     return JSON.stringify({ state: publicState(), query: router.currentRoute.value.query,

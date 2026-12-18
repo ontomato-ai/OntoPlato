@@ -15,20 +15,18 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../assistant/skills", () => ({
-  prepareSystemAgentSkills: async (
+  prepareAssistantSkills: async (
     _domainId: string,
-    builtInSkills: unknown[],
-    _extraSkills: unknown[],
+    _agent: unknown,
     _credentials: unknown,
     pageSkillContext: unknown,
   ) => {
-    const published = await mocks.publishPlatformSkillsForLocale(builtInSkills);
+    const { OPS_DIAGNOSIS } = await import("../definition");
+    const published = await mocks.publishPlatformSkillsForLocale(OPS_DIAGNOSIS.skills);
     const pageControl = published.callbacks.has("page-control");
     const currentPage = pageControl && pageSkillContext ? await mocks.validateCurrentPageContext(pageSkillContext) : null;
     return { ...published, pageControl, currentPage };
   },
-  publishPlatformSkillsForLocale: mocks.publishPlatformSkillsForLocale,
-  validateCurrentPageContext: mocks.validateCurrentPageContext,
 }));
 vi.mock("../../../config/environment", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../config/environment")>();

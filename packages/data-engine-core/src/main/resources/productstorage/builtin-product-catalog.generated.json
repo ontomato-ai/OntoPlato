@@ -1884,6 +1884,14 @@
               "personal": false,
               "deepLink": false,
               "external": false
+            },
+            "referencedSkills": {
+              "type": {
+                "kind": "json"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
             }
           },
           "members": {
@@ -1939,6 +1947,9 @@
                 },
                 "draft": {
                   "state": "draft"
+                },
+                "referencedSkills": {
+                  "state": "referencedSkills"
                 }
               },
               "outputs": {
@@ -1956,6 +1967,9 @@
                 },
                 "draft": {
                   "state": "draft"
+                },
+                "referencedSkills": {
+                  "state": "referencedSkills"
                 }
               }
             }
@@ -58654,6 +58668,9 @@
           "draft": {
             "kind": "scalar",
             "type": "string"
+          },
+          "referencedSkills": {
+            "kind": "json"
           }
         },
         "outputs": {
@@ -58679,6 +58696,9 @@
           "draft": {
             "kind": "scalar",
             "type": "string"
+          },
+          "referencedSkills": {
+            "kind": "json"
           }
         },
         "data": {

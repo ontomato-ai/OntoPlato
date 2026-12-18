@@ -2,5 +2,6 @@
   "callbacks": [
     "knowledge-submit"
   ],
-  "selectionScope": "all"
+  "selectionScope": "all",
+  "surface": "internal"
 }
