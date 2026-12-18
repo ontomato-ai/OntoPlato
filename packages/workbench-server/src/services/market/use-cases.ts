@@ -26,7 +26,7 @@ import { marketText } from "./text";
 import { describeMarketPrepare, marketDraftRequest, selectedMarketRoot } from "./panel-forms";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { PANEL_UPLOAD_MAX_FILES, type PanelFileInput } from "@ontomato/contracts/panel-upload";
-import type { PanelUploadedFile } from "../product-panels/upload-store";
+import { readPanelUploadedBytes, type PanelUploadedFile } from "../product-panels/upload-store";
 import {
   inspectMarketUploadArchive, MARKET_PACKAGE_BYTE_LIMIT, marketKindOf, MarketPackageError, MarketPlatformVersionError,
   readMarketPackageAsync, type MarketKind, type MarketPackage,
@@ -371,7 +371,8 @@ export async function prepareMarketForm(caller: MarketCaller, selection: {
 }, instanceId: string | undefined, incoming: RuntimeJsonObject) {
   const actor = await installerActor(caller);
   const { locale } = actor.credentials;
-  const packages = await marketArchives(selection.files.map(file => file.bytes), locale);
+  const fileBuffers = await Promise.all(selection.files.map(file => readPanelUploadedBytes(file, locale)));
+  const packages = await marketArchives(fileBuffers, locale);
   let previousInputs: Readonly<Record<string, unknown>> | undefined;
   let autoRoot: MarketPackage | undefined;
   let candidates: readonly MarketPackage[];

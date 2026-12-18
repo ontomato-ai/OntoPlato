@@ -17,6 +17,7 @@
 发起写入前，先确认目标域和要操作的具体对象。外部 Agent 可以按本仓 `skills/zh/ontoplato-workflow-operator/SKILL.md` 技能查出当前身份有权执行的动作和提交入口，始终用调用者自己的身份提交，不要借用他人凭据绕过授权。
 
 - **读写授权边界**：动作代码包（统一多文件结构，入口 `main.py`，支持 `TYPE_FILE` 文件参数）在发布时由代码解读锁定写入范围；执行时读操作遵循执行人自身的数据权限，写操作按已发布的写入范围与动作执行权限裁决。
+- **文件参数（`TYPE_FILE`）**：写动作默认支持单个最大 500 MiB（按文件原始字节计）的上传输入，部署侧可在 `.env` 中通过 `ACTION_FILE_MAX_MIB` 与可选的 `ACTION_FILES_TOTAL_MAX_MIB` 统一调整并重建 `data-engine` 生效（见[配置 OntoPlato](../deployment/configuration.md)）。运行时通过流式传输落盘到工作区相对路径 `_uploads/<paramName>/<sanitizedName>`，执行结束后自动清理；处理大文件时建议在 Python 动作中按块流式读取，避免整份读入内存触及沙箱内存上限。
 - **读取已挂接的原件**。Python 动作或读函数用 `query_runtime.readVectorFile(className, attrName, objectId, fileId)` 返回原始字节。四项均必填。先从对象的向量属性中选中附件，取其 `path` 最后一段作为 `fileId`，保留存储后缀。执行者需能读取该行和该属性明细，文件须仍挂在本次执行所在域或试跑沙箱的该对象上。读取走平台内部通道，无需出网放行。原件大小受执行内存限制。
 - **对外与内网访问边界**：动作在网络隔离的沙箱内运行，访问外部或企业内网 HTTP/HTTPS 服务须遵守运行时注入的环境代理（`HTTP_PROXY` / `HTTPS_PROXY`），并在 **系统设置 → 连接 → 沙箱出网** 放行对应域名、IP 或网段（访问普通私网 IP 须在部署级开启 `allowPrivateNetworks`；部署自身容器网段、回环、链路本地、云元数据地址与单标签内部主机名始终永久禁止）。动作代码中不得显式关闭代理（例如 `urllib.request.ProxyHandler({})`、`requests` 的 `trust_env = False` 或 `proxies={}`），平台不为绕过代理的直连写法做透明拦截；未限定 HTTP 方法的规则会通过 `CONNECT` 原样转发 HTTPS，动作代码自带的私有 CA 证书校验照常生效。
 - **验证写入结果**：提交成功后，打开 **对象浏览器** 找到目标对象，核对字段或状态是否确实已更新。

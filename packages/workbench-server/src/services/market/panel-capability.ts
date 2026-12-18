@@ -14,7 +14,7 @@ import {
   type SinglePanelOperationOutcome,
 } from "@ontomato/contracts/panel-agent";
 import {
-  PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, type PanelFileInput, type PanelUploadDeclaration,
+  PANEL_UPLOAD_MAX_FILES, type PanelFileInput, type PanelUploadDeclaration,
 } from "@ontomato/contracts/panel-upload";
 import { installedApplicationId } from "../app-builder/market-owner";
 import { exportMarketApplication, previewMarketApplicationExport } from "../app-builder/market-export";
@@ -22,17 +22,17 @@ import { selectedTargetSchema } from "../product-panels/local-operations";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import { localReadRegistration, formParams, RegisteredDataReadFailure } from "../product-panels/registered-data-read";
 import type { PanelOperationActor, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelServerOperation } from "../product-panels/server-operations";
-import type { PanelUploadedFile } from "../product-panels/upload-store";
+import { readPanelUploadedBytes, type PanelUploadedFile } from "../product-panels/upload-store";
 import { javaMarketInstallations, readMarketAccess } from "./installation-store";
 import { resolveLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import {
-  applyMarketFromSource, browseMarketCatalog, downloadMarketBundle, prepareMarketCatalogPlanForm,
-  prepareMarketSourceForm, prepareMarketUpgradeForm, readMarketCatalogEntry, readMarketCatalogVersions,
-  scopeUnsupportedReason,
+  applyMarketFromSource, browseMarketCatalog, downloadMarketBundle, MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES,
+  prepareMarketCatalogPlanForm, prepareMarketSourceForm, prepareMarketUpgradeForm, readMarketCatalogEntry,
+  readMarketCatalogVersions, scopeUnsupportedReason,
 } from "./catalog";
-import { MARKET_PACKAGE_BYTE_LIMIT, marketKindOf, type MarketSource } from "./manifest";
+import { marketKindOf, type MarketSource } from "./manifest";
 import {
   describeMarketExport, marketApplyDraftSchema, marketApplySourceDraftSchema, marketCatalogPlanRequestFromDraft,
   marketDraftRequest, marketExportRequest, marketSourceDraftRequest,
@@ -51,7 +51,7 @@ import {
 const packages: PanelUploadDeclaration = {
   input: "/packages",
   accept: [{ mime: "application/zip", extension: ".zip" }],
-  maxBytes: Math.min(MARKET_PACKAGE_BYTE_LIMIT, PANEL_UPLOAD_MAX_BYTES),
+  maxBytes: MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES,
   maxFiles: PANEL_UPLOAD_MAX_FILES,
   group: "market-packages",
 };
@@ -226,8 +226,11 @@ export const marketPanelOperations: readonly PanelServerOperation[] = [
   { ...operation("apply"), effect: "write", uploads: [packages], inputSchema: marketApplyDraftSchema,
     availability: change, resultSchema: panelOwnerReceiptSchema,
     execute: ({ executor }: PanelOperationHost, _target: null, { packages, root, instanceId, ...values }: Record<string, unknown>) => write(
-      () => applyMarket(caller(executor), marketDraftRequest(values as RuntimeJsonObject, root as { id: string; version: string },
-        instanceId as string | undefined), (packages as PanelUploadedFile[]).map(file => file.bytes)),
+      async () => applyMarket(
+        caller(executor),
+        marketDraftRequest(values as RuntimeJsonObject, root as { id: string; version: string }, instanceId as string | undefined),
+        await Promise.all((packages as PanelUploadedFile[]).map(file => readPanelUploadedBytes(file, executor.credentials.locale))),
+      ),
       marketMutationMeta,
     ) },
   { ...operation("applySource"), effect: "write", inputSchema: marketApplySourceDraftSchema,

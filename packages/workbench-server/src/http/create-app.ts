@@ -321,8 +321,11 @@ export async function startWorkbench(
   getWorkbenchLogStore();
   const { startWorkbenchPlatformEvents } = await import("../services/admin/platform-event-consumer");
   const stopPlatformEvents = startWorkbenchPlatformEvents();
+  const { startPanelUploadCleanup } = await import("../services/product-panels/upload-store");
+  const stopPanelUploadCleanup = startPanelUploadCleanup();
   const shutdown = async () => {
     try {
+      stopPanelUploadCleanup();
       await stopPlatformEvents();
     } finally { await closeWorkbenchLogging(); }
   };

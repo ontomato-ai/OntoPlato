@@ -76,14 +76,18 @@ public class PythonExecuteServiceImpl implements PythonExecuteService {
     String token = authority.purpose() == null ? null : grants.issueExecution(authority, id, started + timeout);
     List<Map<String, String>> files = new ArrayList<>();
     for (var file : bundle) files.add(Map.of("path", file.getPath(), "content", file.getContent()));
+    List<ActionExecutionFiles.UploadedFile> validUploads = new ArrayList<>();
+    List<Map<String, Object>> uploadedMeta = new ArrayList<>();
     if (uploadedFiles != null) {
       for (var uploaded : uploadedFiles) {
         if (uploaded == null || uploaded.path() == null
             || !uploaded.path().startsWith(FunctionPackage.UPLOADS_PREFIX)
-            || uploaded.base64Content() == null) {
+            || uploaded.size() <= 0L
+            || uploaded.content() == null) {
           throw new IllegalArgumentException("Uploaded runtime files must be staged under " + FunctionPackage.UPLOADS_PREFIX);
         }
-        files.add(Map.of("path", uploaded.path(), "content", uploaded.base64Content(), "encoding", "base64"));
+        validUploads.add(uploaded);
+        uploadedMeta.add(Map.of("path", uploaded.path(), "size", uploaded.size()));
       }
     }
     files.add(Map.of("path", "query_runtime.py", "content", runtime.pythonHelper()));
@@ -141,6 +145,7 @@ public class PythonExecuteServiceImpl implements PythonExecuteService {
     request.put("language", "python");
     request.put("locale", lang == null ? "en" : lang);
     request.put("files", files);
+    if (!uploadedMeta.isEmpty()) request.put("uploadedFiles", uploadedMeta);
     request.put("entry", FunctionPackage.ENTRY_PATH);
     request.put("arguments", List.of());
     request.put("outputPaths", token == null ? List.of() : List.of("query-status.json"));
@@ -153,7 +158,11 @@ public class PythonExecuteServiceImpl implements PythonExecuteService {
     try {
       if (Thread.currentThread().isInterrupted() || BackendSessionEntrance.isCancelled(sessionId))
         throw new SessionCancelledException(sessionId);
-      runtime.request(authority.domainId(), sessionId, "/v1/code-executions", "POST", request, id);
+      if (validUploads.isEmpty()) {
+        runtime.request(authority.domainId(), sessionId, "/v1/code-executions", "POST", request, id);
+      } else {
+        runtime.requestMultipart(authority.domainId(), sessionId, request, validUploads, id, timeout);
+      }
       JSONObject snapshot;
       while (true) {
         if (Thread.currentThread().isInterrupted() || BackendSessionEntrance.isCancelled(sessionId))

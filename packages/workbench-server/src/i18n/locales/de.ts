@@ -600,6 +600,7 @@ export const de = {
   "panels.upload.fileRequired": "Wählen Sie eine Datei zum Hochladen aus.",
   "panels.upload.typeUnsupported": "Dieser Dateityp wird nicht unterstützt. Unterstützte Typen: {extensions}.",
   "panels.upload.tooLarge": "Die Datei ist größer als {megabytes} MB.",
+  "panels.upload.totalTooLarge": "Die Gesamtgröße der hochgeladenen Dateien überschreitet {megabytes} MB.",
   "panels.upload.fileInvalid": "Der Dateiname ist ungültig.",
   "panels.upload.fileEmpty": "Die Datei ist leer.",
   "panels.action.explanation.details.class": "Klasse",

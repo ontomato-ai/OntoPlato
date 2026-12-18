@@ -94,6 +94,24 @@ type MigrationRegistration = {
 export const POSTGRES_MIGRATION_REGISTRY: MigrationRegistration[] = [
   { directory: "20261118-panel-operations", ensureSchema: ensurePanelOperationsSchema },
   { directory: "20261122-panel-operation-uploads", ensureSchema: ensurePanelOperationUploadsSchema },
+  {
+    directory: "20261218-panel-operation-uploads-disk",
+    ensureSchema: () => Promise.resolve(),
+    migration: {
+      version: "20261218_panel_operation_uploads_disk_v1",
+      name: "move panel operation uploads payload from bytea to disk and widen size to bigint",
+      run: async (client, migration) => {
+        if (await isMigrationApplied(client, migration.version)) return;
+        await inMigrationTransaction(client, async () => {
+          const table = qualifiedTable("panel_operation_uploads");
+          await client.query(`ALTER TABLE ${table} ALTER COLUMN size TYPE bigint`);
+          await client.query(`ALTER TABLE ${table} ALTER COLUMN bytes DROP NOT NULL`);
+          await client.query(`DELETE FROM ${table} WHERE bytes IS NOT NULL`);
+          await recordMigration(client, migration.version, migration.name);
+        });
+      },
+    },
+  },
   { directory: "20261119-business-definitions", ensureSchema: ensureBusinessDefinitionsSchema },
   {
     directory: "20261125-retired-product-subscriptions",

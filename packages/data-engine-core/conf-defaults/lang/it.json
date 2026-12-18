@@ -1130,6 +1130,14 @@
     "value": "Azione inesistente"
   },
   {
+    "key": "Action.fileTooLarge",
+    "value": "Il file caricato supera il limite di {0} MB"
+  },
+  {
+    "key": "Action.filesTotalTooLarge",
+    "value": "La dimensione totale dei file caricati supera il limite di {0} MB"
+  },
+  {
     "key": "Action.cannotModifySystem",
     "value": "L'azione di sistema non può essere modificata"
   },
