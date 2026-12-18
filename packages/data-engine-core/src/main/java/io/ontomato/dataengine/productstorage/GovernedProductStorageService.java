@@ -78,6 +78,24 @@ public class GovernedProductStorageService {
         this.marketInstallations = marketInstallations;
     }
 
+    public Map<String, AuthorizationTypes.OwnerFacts> publishedAuthorizationFacts(String domain, Kind kind) {
+        var published = AuthorizationTypes.DefinitionState.PUBLISHED;
+        var result = new LinkedHashMap<String, AuthorizationTypes.OwnerFacts>();
+        for (var row : store.list(new ListInput(domain, false, kind, null, null, null, false, false, null)).items()) {
+            var state = "DRAFT".equalsIgnoreCase(row.status()) ? AuthorizationTypes.DefinitionState.DRAFT : published;
+            result.put(row.id(), new AuthorizationTypes.OwnerFacts(row.ownerId(), state, row.effectiveCoauthorIds()));
+        }
+        for (var item : builtins.list(kind)) {
+            result.put(item.id(), new AuthorizationTypes.OwnerFacts(null, published));
+        }
+        if (kind == Kind.COMPONENT) {
+            for (var item : componentPolicyCatalog(domain, null, true)) {
+                result.putIfAbsent(item.id(), new AuthorizationTypes.OwnerFacts(null, published));
+            }
+        }
+        return result;
+    }
+
     public boolean registered(String domain, Kind kind, String id) {
         return builtins.exists(kind, id)
                 || (kind == Kind.COMPONENT && platformPackages.existsComponent(id))
@@ -779,7 +797,8 @@ public class GovernedProductStorageService {
     private AuthorizationService.Decision edit(SubjectContext subject, StoredRecord row) {
         return authorization.decide(subject, new AuthorizationService.ObjectAccess(authorizationTarget(row.key()),
                 AuthorizationTypes.Verb.EDIT,
-                new AuthorizationTypes.OwnerFacts(row.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED,
+                new AuthorizationTypes.OwnerFacts(row.ownerId(), "DRAFT".equalsIgnoreCase(row.status())
+                        ? AuthorizationTypes.DefinitionState.DRAFT : AuthorizationTypes.DefinitionState.PUBLISHED,
                         row.effectiveCoauthorIds())));
     }
 

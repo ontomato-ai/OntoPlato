@@ -23,6 +23,9 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Subject
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
@@ -73,6 +76,44 @@ class ApplicationCatalogEntryOpenabilityTest {
         var refused = withoutFrame.admitOpenableEntry("operations", "ops-diagnosis", subjectOf(READER));
         assertFalse(refused.allowed());
         assertEquals("OBJECT_FORBIDDEN", refused.code());
+    }
+
+    @Test
+    void entryWildcardsAdmitNewPagesInTheirScopeOnlyWhenPanelsCanBeUsed() {
+        var one = domainApp("app-one", "frame-ok",
+                List.of(panelUse("new", "panel-ok", "/applications/app-one/new", null),
+                        panelUse("blocked", "panel-private", "/applications/app-one/blocked", null)), List.of());
+        var two = domainApp("app-two", "frame-ok",
+                List.of(panelUse("new", "panel-ok", "/applications/app-two/new", null)), List.of());
+        var panelFacts = Map.of("frame-ok", new PanelFacts("frame-ok", DOMAIN, "author"),
+                "panel-ok", new PanelFacts("panel-ok", DOMAIN, "author"),
+                "panel-private", new PanelFacts("panel-private", DOMAIN, "author"));
+        var store = mock(JdbcAuthorizationStore.class);
+        var auth = spy(new AuthorizationService(mock(AuthorizationSubjects.class), store, new ManagementOperations(List.of()),
+                mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class)));
+        var catalog = catalogWithAuthorization(List.of(one, two), panelFacts,
+                new ObjectVisibilityRange(READER, Set.of("frame-ok", "panel-ok"), false), auth);
+        var subject = new SubjectContext(new VerifiedIdentity(DOMAIN, READER, AuthorizationService.CredentialLimit.UNRESTRICTED),
+                new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false), Map.of(), Set.of("p"), Set.of());
+        when(store.registeredTarget(any())).thenAnswer(call -> {
+            ObjectTarget target = call.getArgument(0);
+            return catalog.registeredEntryIds(DOMAIN, Set.of(target.id())).contains(target.id());
+        });
+        var key = new java.util.concurrent.atomic.AtomicReference<>("app-one/*");
+        when(store.objectGrants(any(), eq(Verb.ENTER), eq(Set.of("p")))).thenAnswer(call -> {
+            ObjectTarget target = call.getArgument(0);
+            var grant = new ObjectGrant("p", new ObjectTarget(DOMAIN, Kind.ENTRY, key.get()), Verb.ENTER, null);
+            return AuthorizationWildcards.matches(target, grant) ? List.of(grant) : List.of();
+        });
+
+        assertEquals(Set.of("app-one/new"), catalog.openableEntryIds(subject));
+        assertEquals("OBJECT_FORBIDDEN", catalog.admitOpenableEntry("app-one", "blocked", subject).code());
+        assertFalse(catalog.admitOpenableEntry("app-two", "new", subject).allowed());
+
+        key.set("*");
+        assertEquals(Set.of("app-one/new", "app-two/new"), catalog.openableEntryIds(subject));
+        assertEquals("OBJECT_FORBIDDEN", catalog.admitOpenableEntry("app-one", "blocked", subject).code());
+        assertTrue(catalog.admitOpenableEntry("app-two", "new", subject).allowed());
     }
 
     @Test
@@ -389,8 +430,8 @@ class ApplicationCatalogEntryOpenabilityTest {
             Map<String, PanelFacts> existingPanels,
             ObjectVisibilityRange panelUseRange,
             AuthorizationService authorization) {
-        when(authorization.readObjectRanges(any(), eq(Kind.PANEL), any()))
-            .thenReturn(Map.of(Verb.USE, panelUseRange));
+        doReturn(Map.of(Verb.USE, panelUseRange))
+                .when(authorization).readObjectRanges(any(), eq(Kind.PANEL), any());
         PanelLookup lookup = (domainId, ids) -> {
             var found = new HashMap<String, PanelFacts>();
             for (var id : ids) {

@@ -186,6 +186,7 @@ class ObjectAuthorizationControllerTest {
         when(store.activeDomainMemberCount("domain")).thenReturn(5);
         when(principals.principalNames(eq("domain"), anyList())).thenReturn(Map.of("user", "Alice"));
 
+        when(store.registeredTarget(AGENT)).thenReturn(true);
         var set = """
                 {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW","ownerFacts":%s}
                 """.formatted(AUTHOR);
@@ -279,6 +280,7 @@ class ObjectAuthorizationControllerTest {
                 .setControllerAdvice(new BaseControllerAdvice()).build();
         when(store.domainPolicy("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
         var target = new ObjectTarget("domain", Kind.ACTION, "act-approve");
+        when(store.registeredTarget(target)).thenReturn(true);
 
         // Changing edit alone calls ONLY replaceActionEdit without touching execute scopes.
         mvc.perform(rpc(CHANGE, """

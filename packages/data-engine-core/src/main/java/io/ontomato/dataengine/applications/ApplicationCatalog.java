@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import io.ontomato.dataengine.service.QueryGrantService;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
@@ -309,6 +310,22 @@ public class ApplicationCatalog {
             return entries.stream().filter(entry -> maintain || subject.decision(app, entry.id()).allowed())
                     .map(entry -> visibleEntry(appId, entry));
         }).toList();
+    }
+
+    public Set<String> openableEntryIds(SubjectContext context) {
+        var subject = catalogueSubject(context);
+        var apps = applicationsInDomain(subject.actor.domainId());
+        var pageKeys = new BuiltinPageKeys(apps);
+        subject.preloadPanels(apps, pageKeys);
+        var keys = new LinkedHashSet<String>();
+        for (var app : apps) {
+            for (var entry : actualEntries(app, pageKeys)) {
+                if (openEntryDecision(app, entry, subject).allowed()) {
+                    keys.add(ApplicationEntryEvents.entryId(app.getString("id"), entry.id()));
+                }
+            }
+        }
+        return keys;
     }
 
     private static VisibleEntry visibleEntry(String appId, ApplicationPanelUse entry) {
@@ -846,7 +863,8 @@ public class ApplicationCatalog {
         int openCount = 0;
         var visibleEntries = new ArrayList<JSONObject>();
         for (var entry : all) {
-            boolean open = domainOpenEntries.contains(ApplicationEntryEvents.entryId(appId, entry.id()));
+            var target = entryTarget(subject.actor.domainId(), appId, entry.id());
+            boolean open = AuthorizationWildcards.matchingKeys(target).stream().anyMatch(domainOpenEntries::contains);
             if (open) openCount++;
             if (maintain || subject.decision(app, entry.id()).allowed()) {
                 String label = localizedText(entry.names(), locale);
@@ -1302,6 +1320,20 @@ public class ApplicationCatalog {
             }
         }
         return EntryOpenDecision.ALLOWED;
+    }
+
+    public EntryOpenDecision admitRegisteredEntry(String entryId, SubjectContext context) {
+        var subject = catalogueSubject(context);
+        var apps = applicationsInDomain(subject.actor.domainId());
+        var pageKeys = new BuiltinPageKeys(apps);
+        for (var app : apps) {
+            for (var use : actualEntries(app, pageKeys)) {
+                if (ApplicationEntryEvents.entryId(app.getString("id"), use.id()).equals(entryId)) {
+                    return openEntryDecision(app, use, subject);
+                }
+            }
+        }
+        return EntryOpenDecision.unavailable("ENTRY_NOT_FOUND", "Application entry not found");
     }
 
     /** Admits a registered panel entry with the same openability rule used by navigation, menus, and entry opening. */
@@ -1793,12 +1825,7 @@ public class ApplicationCatalog {
             requireDomainMaintainer(app, user);
             access.requireProductWrite(app, writingInstallationId);
             access.retire(app);
-            var entries = app.getList("panelUses", ApplicationPanelUse.class);
-            var entryKey = app.getJSONObject("entry").getString("entryKey");
-            var keys = entryTargets(id, entries.stream().map(ApplicationPanelUse::id).toList());
-            if (!hasPanelUseRegistration(app) && entryKey != null)
-                keys = Set.of(ApplicationEntryEvents.entryId(id, entryKey));
-            if (!keys.isEmpty()) access.retireEntries(user.getDomainId(), keys);
+            access.retireApplicationEntries(user.getDomainId(), id);
             ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(), ApplicationEntryEvents.roots(app), Map.of());
             db.update("UPDATE governed_product_object SET owner_app_id = NULL, updated_at = now() WHERE domain_id = ? AND owner_app_id = ?",
                 user.getDomainId(), id);

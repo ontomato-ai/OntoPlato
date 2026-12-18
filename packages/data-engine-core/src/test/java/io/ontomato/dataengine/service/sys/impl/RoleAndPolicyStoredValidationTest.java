@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -280,6 +281,29 @@ class RoleAndPolicyStoredValidationTest {
 
         assertEquals("/rows/0", rowField(policyRefusal));
         assertEquals("/rows/0", rowField(memberRefusal));
+    }
+
+    @Test
+    void savingFullDataClearsStoredDetailsAndTurningItOffCannotReviveLegacyRows() {
+        var details = mock(io.ontomato.dataengine.service.sys.PostPermissionSvc.class);
+        var owner = new PostSvcImpl(postDao, details, null, mock(DomainMemberPolicy.class));
+        var current = namedPolicy("p-data", ROOT, PolicyTypes.BUSINESS_DATA, "Data");
+        current.setFullData(0);
+        existingPolicies(Map.of(current.getId(), current));
+
+        var enable = namedPolicy(current.getId(), ROOT, PolicyTypes.BUSINESS_DATA, "Data");
+        enable.setFullData(1);
+        when(postDao.saveOrUpdate(enable)).thenReturn(current.getId());
+        assertEquals(current.getId(), owner.saveOrUpdate(enable));
+        verify(details).deleteDataPermissionByPost(current.getId(), DOMAIN);
+
+        current.setFullData(1);
+        var disable = namedPolicy(current.getId(), ROOT, PolicyTypes.BUSINESS_DATA, "Data");
+        disable.setFullData(0);
+        when(postDao.saveOrUpdate(disable)).thenReturn(current.getId());
+        assertEquals(current.getId(), owner.saveOrUpdate(disable));
+        verify(details, times(2)).deleteDataPermissionByPost(current.getId(), DOMAIN);
+        verify(details, never()).saveOrUpdateDataPermission(any(), anyString());
     }
 
     @Test

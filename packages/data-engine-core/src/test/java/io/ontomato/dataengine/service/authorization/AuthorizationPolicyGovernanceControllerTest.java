@@ -333,6 +333,7 @@ class AuthorizationPolicyGovernanceControllerTest {
         when(actions.queryById("approve-all")).thenReturn(new Object[]{action("approve-all", Action.STATUS_PUBLISHED), null});
         when(admin.getJSONRule("domain")).thenReturn(Map.of("classDef",
                 List.of(Map.of("className", "Order", "attrs", List.of(Map.of("name", "assignee"))))));
+        when(store.registeredTarget(new ObjectTarget("domain", Kind.ENTRY, "app/main"))).thenReturn(true);
         var body = """
                 {"policyId":"selected","entryIds":["app/main","app/main"],"acceptedObjects":[
                   {"kind":"ACTION","id":"approve","verb":"EXECUTE",

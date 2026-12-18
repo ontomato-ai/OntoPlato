@@ -144,12 +144,13 @@ public final class AuthorizationService {
 
     public Decision decide(SubjectContext ctx, Request request) {
         if (request instanceof Action action) return decideAction(ctx, action).decision();
+        if (request instanceof Management management) return decideManagement(ctx, management.operationId());
         if (!ctx.identity().limit().permits(request)) return limited();
         return switch (request) {
             case Entry entry -> decideEntry(ctx, entry);
             case ObjectAccess access -> decideObject(ctx, access);
             case PublishedObjectRead ignored -> Decision.ALLOWED;
-            case Management(var operationId) -> decideManagement(ctx, operationId);
+            case Management ignored -> throw new AssertionError();
             case Data ignored -> Decision.ALLOWED;
             case Action ignored -> throw new AssertionError();
         };
@@ -176,13 +177,30 @@ public final class AuthorizationService {
         }
         if (!queryVerbs.isEmpty()) {
             var keysByVerb = policies.objectKeysByVerb(ctx.identity().domainId(), kind, queryVerbs, ctx.objectPolicyIds());
+            var domain = ctx.identity().domainId();
+            boolean hasWildcard = keysByVerb.values().stream().anyMatch(keys -> keys.contains(AuthorizationWildcards.ALL));
+            var published = hasWildcard ? policies.publishedObjectFacts(domain, kind) : Map.<String, OwnerFacts>of();
             for (var verb : allowedVerbs) {
                 var ids = new LinkedHashSet<String>();
                 for (var stored : ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, verb)) {
                     ids.addAll(keysByVerb.getOrDefault(stored, Set.of()));
                 }
                 var range = ranges.get(verb);
-                ranges.put(verb, new ObjectVisibilityRange(range.authorId(), Set.copyOf(ids), range.all()));
+                if (ids.remove(AuthorizationWildcards.ALL)) {
+                    ids.clear();
+                    published.forEach((id, facts) -> {
+                        var request = new ObjectAccess(new ObjectTarget(domain, kind, id), verb, facts);
+                        if (ctx.identity().limit().permits(request)
+                                && OwnershipAdmission.decide(ctx.identity().userId(), kind, verb, facts, false)
+                                        != OwnershipAdmission.Result.PRIVATE_DRAFT
+                                && !(verb == Verb.EDIT && AuthorizationPolicies.builtinProduct(kind, id))) {
+                            ids.add(id);
+                        }
+                    });
+                    ranges.put(verb, new ObjectVisibilityRange(null, Set.copyOf(ids), false));
+                } else {
+                    ranges.put(verb, new ObjectVisibilityRange(range.authorId(), Set.copyOf(ids), false));
+                }
             }
         }
         return ranges;
@@ -191,66 +209,63 @@ public final class AuthorizationService {
     private Decision decideEntry(SubjectContext ctx, Entry entry) {
         var target = entry.target();
         if (!sameDomain(ctx, target)) return differentDomain();
-        if (entry.ownerFacts() != null
-                && OwnershipAdmission.decide(ctx.identity().userId(), Kind.ENTRY, Verb.ENTER, entry.ownerFacts(), false)
-                        == OwnershipAdmission.Result.ALLOWED) {
-            return Decision.ALLOWED;
+        if (AuthorizationWildcards.isWildcardKey(target.kind(), target.id()))
+            return Decision.denied("ENTRY_FORBIDDEN", "A real application entry is required.");
+        if (entry.ownerFacts() != null) {
+            var ownership = OwnershipAdmission.decide(ctx.identity().userId(), Kind.ENTRY, Verb.ENTER,
+                    entry.ownerFacts(), false);
+            if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
+            if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
         }
         return has(ctx, target, Verb.ENTER) ? Decision.ALLOWED
                 : Decision.denied("ENTRY_FORBIDDEN", "You are not allowed to enter this application entry.");
     }
 
     private Decision decideObject(SubjectContext ctx, ObjectAccess access) {
+        return decideObject(ctx, access, verbs -> verbs.size() == 1
+                ? policies.objectGrants(access.target(), verbs.iterator().next(), ctx.objectPolicyIds())
+                : policies.objectGrantsForVerbs(access.target(), verbs, ctx.objectPolicyIds()));
+    }
+
+    /** Evaluates a directory item with the same rules as point admission, using preloaded grants. */
+    Decision decideObjectWithGrants(SubjectContext ctx, ObjectAccess access, List<ObjectGrant> preloadedGrants) {
+        if (!ctx.identity().limit().permits(access)) return limited();
+        return decideObject(ctx, access, ignored -> preloadedGrants);
+    }
+
+    private Decision decideObject(SubjectContext ctx, ObjectAccess access,
+            java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
         var target = access.target();
         if (!sameDomain(ctx, target)) return differentDomain();
-        if (target.kind() == Kind.SKILL)
-            return Decision.denied("OBJECT_FORBIDDEN", "Skill packages are managed through the skill library.");
+        if (target.kind() == Kind.SKILL || AuthorizationWildcards.isWildcardKey(target.kind(), target.id())
+                || (access.verb() == Verb.EDIT && (AuthorizationPolicies.builtinProduct(target.kind(), target.id())
+                    || target.kind() == Kind.APPLICATION && policies.isPlatformApplication(target.id()))))
+            return Decision.denied("OBJECT_FORBIDDEN", "This object does not support the requested permission.");
         var ownership = access.ownerFacts() == null ? OwnershipAdmission.Result.PASS_TO_POLICY
                 : OwnershipAdmission.decide(ctx.identity().userId(), target.kind(), access.verb(),
                         access.ownerFacts(), false);
-        if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT)
-            return Decision.denied("PRIVATE_DRAFT", "Only the authors may access this draft.");
+        if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
         if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
+
         if (target.kind() == Kind.ACTION && access.verb() == Verb.VIEW) {
-            if (has(ctx, target, Verb.EDIT) || standaloneAdmission(ctx, target).admitted()) return Decision.ALLOWED;
-            return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
+            if (hasApplicableGrant(ctx, target, Set.of(Verb.EDIT), loadGrants.apply(Set.of(Verb.EDIT)))
+                    || standaloneAdmissionFromGrants(ctx, target, loadGrants.apply(Set.of(Verb.EXECUTE))).admitted()) {
+                return Decision.ALLOWED;
+            }
+        } else {
+            var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(target.kind(), access.verb());
+            if (!satisfying.isEmpty() && hasApplicableGrant(ctx, target, satisfying, loadGrants.apply(satisfying))) {
+                return Decision.ALLOWED;
+            }
         }
-        if (hasSatisfying(ctx, target, access.verb())) return Decision.ALLOWED;
         if (target.kind() == Kind.PANEL && isDerivedReadVerb(target.kind(), access.verb()))
             return Decision.denied("PRODUCT_FORBIDDEN", "Product use Grant required");
         return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
     }
 
-    /**
-     * Evaluates an object access decision against pre-fetched grants for the same target so batch
-     * directory summaries run the exact same formal decision rules without per-object queries.
-     */
-    Decision decideObjectWithGrants(SubjectContext ctx, ObjectAccess access, List<ObjectGrant> preloadedGrants) {
-        if (!ctx.identity().limit().permits(access)) return limited();
-        var target = access.target();
-        if (!sameDomain(ctx, target)) return differentDomain();
-        if (target.kind() == Kind.SKILL)
-            return Decision.denied("OBJECT_FORBIDDEN", "Skill packages are managed through the skill library.");
-        var ownership = access.ownerFacts() == null ? OwnershipAdmission.Result.PASS_TO_POLICY
-                : OwnershipAdmission.decide(ctx.identity().userId(), target.kind(), access.verb(),
-                        access.ownerFacts(), false);
-        if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT)
-            return Decision.denied("PRIVATE_DRAFT", "Only the authors may access this draft.");
-        if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
-        var myPolicyIds = ctx.objectPolicyIds();
-        if (target.kind() == Kind.ACTION && access.verb() == Verb.VIEW) {
-            boolean hasEdit = preloadedGrants.stream()
-                    .anyMatch(g -> g.verb() == Verb.EDIT && myPolicyIds.contains(g.policyId()));
-            if (hasEdit || standaloneAdmissionFromGrants(ctx, target, preloadedGrants).admitted()) return Decision.ALLOWED;
-            return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
-        }
-        var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(target.kind(), access.verb());
-        boolean allowed = !satisfying.isEmpty() && preloadedGrants.stream()
-                .anyMatch(g -> satisfying.contains(g.verb()) && myPolicyIds.contains(g.policyId()));
-        if (allowed) return Decision.ALLOWED;
-        if (target.kind() == Kind.PANEL && isDerivedReadVerb(target.kind(), access.verb()))
-            return Decision.denied("PRODUCT_FORBIDDEN", "Product use Grant required");
-        return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
+    private boolean hasApplicableGrant(SubjectContext ctx, ObjectTarget target, Set<Verb> verbs, List<ObjectGrant> grants) {
+        return grants.stream().anyMatch(grant -> verbs.contains(grant.verb())
+                && ctx.objectPolicyIds().contains(grant.policyId()) && matchesRegistered(target, grant));
     }
 
     /**
@@ -260,7 +275,8 @@ public final class AuthorizationService {
     List<GrantScope> applicableActionScopes(SubjectContext ctx, ObjectTarget target, List<ObjectGrant> preloadedGrants,
             OwnerFacts ownerFacts) {
         var actionReq = new Action(target, new Standalone(), ExecutionTarget.LIVE, ownerFacts);
-        if (!ctx.identity().limit().permits(actionReq) || !sameDomain(ctx, target)) return List.of();
+        if (!ctx.identity().limit().permits(actionReq) || !sameDomain(ctx, target)
+                || ownerFacts != null && ownerFacts.state() == DefinitionState.DRAFT) return List.of();
         var owner = ownerFacts == null ? OwnershipAdmission.Result.PASS_TO_POLICY
                 : OwnershipAdmission.decide(ctx.identity().userId(), Kind.ACTION, Verb.EXECUTE, ownerFacts, false);
         if (owner == OwnershipAdmission.Result.PRIVATE_DRAFT) return List.of();
@@ -268,7 +284,8 @@ public final class AuthorizationService {
         var myPolicyIds = ctx.objectPolicyIds();
         var scopes = new LinkedHashSet<GrantScope>();
         for (var grant : preloadedGrants) {
-            if (grant.verb() != Verb.EXECUTE || grant.scope() == null || !myPolicyIds.contains(grant.policyId())) continue;
+            if (grant.verb() != Verb.EXECUTE || grant.scope() == null || !myPolicyIds.contains(grant.policyId())
+                    || !matchesRegistered(target, grant)) continue;
             var scope = grant.scope();
             if (scope.kind() == GrantScope.Kind.all) {
                 return List.of(GrantScope.ALL);
@@ -297,13 +314,19 @@ public final class AuthorizationService {
 
     public Map<String, Decision> decideManagement(SubjectContext ctx, List<String> operationIds) {
         var required = operationIds.stream().distinct().map(operations::require).toList();
-        boolean administrator = ctx.roles().administrator();
-        var granted = administrator || required.isEmpty() ? Set.<String>of()
-                : policies.managementOperations(ctx.identity().domainId(), ctx.managementPolicyIds());
+        var permitted = new LinkedHashSet<String>();
+        for (var operation : required) {
+            if (ctx.identity().limit().permits(new Management(operation.id()))) permitted.add(operation.id());
+        }
+        String domain = ctx.identity().domainId();
+        boolean inDomain = domain != null && !domain.isBlank();
+        boolean administrator = inDomain && ctx.roles().administrator();
+        var granted = administrator || !inDomain || permitted.isEmpty() ? Set.<String>of()
+                : policies.managementOperations(domain, ctx.managementPolicyIds());
         var decisions = new LinkedHashMap<String, Decision>();
         for (var operation : required) {
-            var decision = !ctx.identity().limit().permits(new Management(operation.id())) ? limited()
-                    : administrator || granted.contains(operation.id())
+            var decision = !permitted.contains(operation.id()) ? limited()
+                    : administrator || AuthorizationWildcards.includesManagement(granted, operation.id())
                             ? Decision.ALLOWED : managementForbidden();
             decisions.put(operation.id(), decision);
         }
@@ -322,7 +345,10 @@ public final class AuthorizationService {
         var owner = OwnershipAdmission.decide(identity.userId(), Kind.ACTION, Verb.EXECUTE, action.ownerFacts(),
                 action.execution().testing());
         if (owner == OwnershipAdmission.Result.PRIVATE_DRAFT)
-            return new ActionDecision(Decision.denied("PRIVATE_DRAFT", "Only the authors may access this draft."), Admission.DENIED);
+            return new ActionDecision(privateDraft(), Admission.DENIED);
+        if (!action.execution().testing() && action.ownerFacts().state() == DefinitionState.DRAFT)
+            return new ActionDecision(Decision.denied("ACTION_NOT_GRANTED", "Publish this action before running it on live data."),
+                    Admission.DENIED);
 
         Admission admission = switch (action.path()) {
             case WorkflowStep step -> workflow.stepAdmissions(identity.userId(), identity.domainId(),
@@ -342,7 +368,8 @@ public final class AuthorizationService {
         var myPolicyIds = ctx.objectPolicyIds();
         var matches = new ArrayList<Match>();
         for (var grant : grants) {
-            if (grant.verb() != Verb.EXECUTE || grant.scope() == null || !myPolicyIds.contains(grant.policyId())) continue;
+            if (grant.verb() != Verb.EXECUTE || grant.scope() == null || !myPolicyIds.contains(grant.policyId())
+                    || !matchesRegistered(target, grant)) continue;
             var scope = grant.scope();
             if (scope.kind() == GrantScope.Kind.all) return Admission.ALL;
             for (var edge : ctx.policyRefsByRole().entrySet()) {
@@ -374,14 +401,17 @@ public final class AuthorizationService {
     }
 
     private boolean has(SubjectContext ctx, ObjectTarget target, Verb verb) {
-        return !policies.objectGrants(target, verb, ctx.objectPolicyIds()).isEmpty();
+        return policies.objectGrants(target, verb, ctx.objectPolicyIds()).stream().anyMatch(g -> matchesRegistered(target, g));
     }
 
-    private boolean hasSatisfying(SubjectContext ctx, ObjectTarget target, Verb verb) {
-        var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(target.kind(), verb);
-        if (satisfying.isEmpty()) return false;
-        if (satisfying.size() == 1) return has(ctx, target, satisfying.iterator().next());
-        return !policies.objectGrantsForVerbs(target, satisfying, ctx.objectPolicyIds()).isEmpty();
+    private boolean matchesRegistered(ObjectTarget target, ObjectGrant grant) {
+        return AuthorizationWildcards.matches(target, grant)
+                && (!AuthorizationWildcards.isWildcardKey(grant.target().kind(), grant.target().id())
+                    || policies.registeredTarget(target));
+    }
+
+    private static Decision privateDraft() {
+        return Decision.denied("PRIVATE_DRAFT", "Only the authors may access this draft.");
     }
 
     private static boolean sameDomain(SubjectContext ctx, ObjectTarget target) {

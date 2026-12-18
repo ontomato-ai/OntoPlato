@@ -52,6 +52,7 @@ class AuthorizationAccessInspectorTest {
                 new PolicyRef("viewer", "shared", PolicyKind.MANAGEMENT)));
         when(store.domainObjectPolicyNames("domain")).thenReturn(Map.of("shared", "Shared Policy"));
         when(store.domainRoleNames("domain")).thenReturn(Map.of("approver", "Approver", "reviewer", "Reviewer"));
+        when(applications.admitRegisteredEntry(eq("app/use"), any())).thenReturn(ApplicationCatalog.EntryOpenDecision.ALLOWED);
     }
 
     @Test
@@ -85,7 +86,7 @@ class AuthorizationAccessInspectorTest {
                 new InspectItem(Kind.METRIC, "metric", Verb.USE, null),
                 new InspectItem(Kind.PROJECTION, "missing-grant", Verb.USE, null)), null), GovernancePanelCopy.of("en"));
 
-        var policy = Source.policy("shared", List.of("approver", "reviewer"), null, "Approver, Reviewer → Shared Policy");
+        var policy = Source.policy("shared", List.of("approver", "reviewer"), null, "Approver, Reviewer → Shared Policy", null);
         assertTrue(result.entry().allowed());
         assertEquals(List.of(policy), result.entry().sources());
         assertEquals("Panel", result.items().get(0).kindLabel());
@@ -138,6 +139,20 @@ class AuthorizationAccessInspectorTest {
     }
 
     @Test
+    void accessCheckShowsWildcardSourceWhenEntryStillLacksPanelUse() {
+        var wildcard = new ObjectTarget("domain", Kind.ENTRY, "app/*");
+        when(store.objectGrants(ENTRY, Verb.ENTER, Set.of("shared"))).thenReturn(List.of(grant(wildcard, Verb.ENTER, null)));
+        when(store.registeredTarget(ENTRY)).thenReturn(true);
+        when(applications.admitRegisteredEntry(eq("app/use"), any())).thenReturn(
+                ApplicationCatalog.EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used"));
+
+        var entry = inspector.inspectAccess(caller(true), request(List.of(), null), GovernancePanelCopy.of("en")).entry();
+        assertFalse(entry.allowed());
+        assertEquals("OBJECT_FORBIDDEN", entry.code());
+        assertEquals("app/*", entry.sources().getFirst().wildcardKey());
+    }
+
+    @Test
     void builtinPanelsNeedTheSameUseGrantAsOtherPanels() {
         var id = "builtin-product-dashboard";
         var target = new ObjectTarget("domain", Kind.PANEL, id);
@@ -171,7 +186,7 @@ class AuthorizationAccessInspectorTest {
                 Set.copyOf(summary.effectiveScopes()));
         assertEquals(List.of(
                 Source.policy("shared", List.of("approver", "reviewer"), self,
-                        "Approver, Reviewer → Shared Policy · Assigned to self (Order.assignee)"),
+                        "Approver, Reviewer → Shared Policy · Assigned to self (Order.assignee)", null),
                 Source.workflowStep(new WorkflowStepAction("approve", "live", "Review", 3, 2, "Approval"),
                         "Workflow step · Review v3 step 2")),
                 summary.sources());

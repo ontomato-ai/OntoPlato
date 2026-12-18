@@ -32,6 +32,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ManagementOperationCatalog;
 import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGrantVocabulary.Tab;
@@ -139,6 +140,12 @@ public class PermissionPolicyObjectForm {
 
     public void describeManagementOperations(ManagementOperationCatalog catalog, Set<String> saved,
             JSONObject draft, GovernancePanelCopy copy, JSONArray fields, JSONObject values) {
+        boolean all = draft != null && draft.get("allManagementOperations") instanceof Boolean value
+                ? value : saved.contains(AuthorizationWildcards.ALL);
+        fields.add(field("/allManagementOperations", copy.get("policy.wildcard.management"),
+                JSONObject.of("kind", "switch"), PanelFormFields.schema("boolean"),
+                false, false, null, null, null, null, null, false));
+        values.put("allManagementOperations", all);
         JSONArray options = new JSONArray();
         for (var group : catalog.groups()) {
             for (var operation : group.operations()) {
@@ -148,8 +155,10 @@ public class PermissionPolicyObjectForm {
         fields.add(field("/" + MANAGEMENT_OPERATIONS_FIELD, copy.get("policy.field.managementOperations"),
                 selectControl(options, true), STRING_ARRAY_SCHEMA, false, false,
                 null, null, null, null, null, false));
-        values.put(MANAGEMENT_OPERATIONS_FIELD, draft != null && draft.containsKey(MANAGEMENT_OPERATIONS_FIELD)
-                ? draft.get(MANAGEMENT_OPERATIONS_FIELD) : saved.stream().sorted().toList());
+        values.put(MANAGEMENT_OPERATIONS_FIELD, all ? List.of()
+                : draft != null && draft.containsKey(MANAGEMENT_OPERATIONS_FIELD)
+                ? draft.get(MANAGEMENT_OPERATIONS_FIELD) : saved.stream()
+                        .filter(id -> !AuthorizationWildcards.isGlobalWildcard(id)).sorted().toList());
         values.put(MANAGEMENT_OPERATION_CATALOG, catalog);
     }
 
@@ -208,9 +217,13 @@ public class PermissionPolicyObjectForm {
         // Tab 1: entries — directly checked and saved in the same transaction as companion objects.
         describeEntries(domainId, savedEntries, draft, copy, fields, values);
 
+        values.put("wildcardObjectGrants", AuthorizationWildcards.summarize(savedGrants));
         Map<Kind, List<CatalogItem>> byKind = new LinkedHashMap<>();
         for (var spec : ObjectPermissionVocabulary.objectSpecs()) {
-            byKind.put(spec.kind(), catalogForKind(subject, spec.kind(), workbenchCatalog, copy));
+            var catalog = new ArrayList<CatalogItem>();
+            catalog.add(new CatalogItem(AuthorizationWildcards.ALL, copy.get("policy.wildcard.objects"), null));
+            catalog.addAll(catalogForKind(subject, spec.kind(), workbenchCatalog, copy));
+            byKind.put(spec.kind(), catalog);
         }
         // Tab 2: all objects unified under one tab in ObjectPermissionVocabulary order.
         describeTwoTierMatrix(PANELS_FIELD, Kind.PANEL, copy.get("policy.field.panelGrants"), Tab.OBJECT,
@@ -447,17 +460,7 @@ public class PermissionPolicyObjectForm {
             List<ObjectGrant> currentGrants,
             Map<Verb, String> restrictions,
             JSONObject patch,
-            List<ObjectNode> errors,
-            GovernancePanelCopy copy) {
-        return diffObjectGrantChanges(domainId, policyId, currentGrants, restrictions, patch, null, errors, copy);
-    }
-
-    public ObjectGrantChanges diffObjectGrantChanges(
-            String domainId,
-            String policyId,
-            List<ObjectGrant> currentGrants,
-            Map<Verb, String> restrictions,
-            JSONObject patch,
+            Set<String> partialMatrices,
             Object rawCompanionChanges,
             List<ObjectNode> errors,
             GovernancePanelCopy copy) {
@@ -470,46 +473,40 @@ public class PermissionPolicyObjectForm {
             Set<ObjectGrant> existing = currentGrants.stream()
                     .filter(g -> g.target().kind() == Kind.ENTRY && g.verb() == Verb.ENTER)
                     .collect(Collectors.toCollection(LinkedHashSet::new));
-            Set<String> existingIds = existing.stream().map(g -> g.target().id()).collect(Collectors.toSet());
-            Set<String> knownIds = applicationCatalog == null
-                    ? null
-                    : entryCatalog(domainId, copy).stream()
-                            .map(EntryItem::id)
-                            .collect(Collectors.toSet());
-            parseEntries(domainId, policyId, patch.get(ENTRIES_FIELD), knownIds, existingIds, parsed, errors, copy);
+            parseEntries(domainId, policyId, patch.get(ENTRIES_FIELD), parsed, errors, copy);
             Set<ObjectGrant> desired = new LinkedHashSet<>(parsed);
             existing.stream().filter(g -> !desired.contains(g)).forEach(toRemove::add);
             desired.stream().filter(g -> !existing.contains(g)).forEach(toAdd::add);
         }
 
-        diffLadderField(domainId, policyId, Kind.PANEL, PANELS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.PANEL, PANELS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.PANEL, PANELS_FIELD, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
-        diffLadderField(domainId, policyId, Kind.PROJECTION, PROJECTIONS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.PROJECTION, PROJECTIONS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.PROJECTION, PROJECTIONS_FIELD, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
-        diffLadderField(domainId, policyId, Kind.COMPONENT, COMPONENTS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.COMPONENT, COMPONENTS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.COMPONENT, COMPONENTS_FIELD, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
-        diffLadderField(domainId, policyId, Kind.APPLICATION, APPLICATIONS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.APPLICATION, APPLICATIONS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseEditMatrix(domainId, policyId, Kind.APPLICATION, APPLICATIONS_FIELD, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
-        diffLadderField(domainId, policyId, Kind.METRIC, METRICS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.METRIC, METRICS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.METRIC, METRICS_FIELD, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
-        diffLadderField(domainId, policyId, Kind.READ_FUNCTION, READ_FUNCTIONS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.READ_FUNCTION, READ_FUNCTIONS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.READ_FUNCTION, READ_FUNCTIONS_FIELD, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
-        diffLadderField(domainId, policyId, Kind.AGENT, AGENTS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.AGENT, AGENTS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseAgentMatrix(domainId, policyId, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
-        diffLadderField(domainId, policyId, Kind.WORKFLOW, WORKFLOWS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.WORKFLOW, WORKFLOWS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseEditMatrix(domainId, policyId, Kind.WORKFLOW, WORKFLOWS_FIELD, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
-        diffLadderField(domainId, policyId, Kind.WRITE_FUNCTION, WRITE_FUNCTIONS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.WRITE_FUNCTION, WRITE_FUNCTIONS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseEditMatrix(domainId, policyId, Kind.WRITE_FUNCTION, WRITE_FUNCTIONS_FIELD, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
-        diffLadderField(domainId, policyId, Kind.TRIGGER, TRIGGERS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+        diffLadderField(domainId, policyId, Kind.TRIGGER, TRIGGERS_FIELD, currentGrants, patch, partialMatrices,
                 (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.TRIGGER, TRIGGERS_FIELD, raw, activeRestrictions, out, errors, copy),
                 toRemove, toAdd);
 
@@ -520,7 +517,8 @@ public class PermissionPolicyObjectForm {
                     .filter(g -> g.target().kind() == Kind.ACTION && g.verb() == Verb.EDIT)
                     .collect(Collectors.toCollection(LinkedHashSet::new));
             Set<ObjectGrant> desired = new LinkedHashSet<>(parsed);
-            existing.stream().filter(g -> !desired.contains(g)).forEach(toRemove::add);
+            existing.stream().filter(g -> !desired.contains(g)
+                    && editsTarget(patch, partialMatrices, ACTION_EDITS_FIELD, g.target().id())).forEach(toRemove::add);
             desired.stream().filter(g -> !existing.contains(g)).forEach(toAdd::add);
         }
 
@@ -681,9 +679,7 @@ public class PermissionPolicyObjectForm {
             String fieldName,
             List<ObjectGrant> currentGrants,
             JSONObject patch,
-            Map<Verb, String> restrictions,
-            List<ObjectNode> errors,
-            GovernancePanelCopy copy,
+            Set<String> partialMatrices,
             MatrixParser parser,
             Set<ObjectGrant> toRemove,
             List<ObjectGrant> toAdd) {
@@ -705,6 +701,7 @@ public class PermissionPolicyObjectForm {
         Set<String> allKeys = new LinkedHashSet<>(existingByKey.keySet());
         allKeys.addAll(desiredByKey.keySet());
         for (String key : allKeys) {
+            if (!editsTarget(patch, partialMatrices, fieldName, key)) continue;
             List<ObjectGrant> existingRows = existingByKey.getOrDefault(key, List.of());
             Verb existingHighest = ObjectPermissionVocabulary.highestLevel(kind,
                     existingRows.stream().map(ObjectGrant::verb).toList());
@@ -717,6 +714,10 @@ public class PermissionPolicyObjectForm {
                 toRemove.addAll(existingRows);
             }
         }
+    }
+
+    private static boolean editsTarget(JSONObject patch, Set<String> partialMatrices, String field, String id) {
+        return !partialMatrices.contains(field) || patch.get(field) instanceof Map<?, ?> targets && targets.containsKey(id);
     }
 
     public List<ObjectGrant> mergeObjectGrantChanges(
@@ -851,6 +852,17 @@ public class PermissionPolicyObjectForm {
             JSONObject values) {
         JSONArray options = new JSONArray();
         Set<String> seen = new LinkedHashSet<>();
+        seen.add(AuthorizationWildcards.ALL);
+        options.add(option(AuthorizationWildcards.ALL, copy.get("policy.wildcard.entries")));
+        for (var app : applicationCatalog.all()) {
+            if (app.getString("domainId") != null && !domainId.equals(app.getString("domainId"))) continue;
+            String appId = app.getString("id");
+            String key = AuthorizationWildcards.appEntryWildcard(appId);
+            seen.add(key);
+            var wildcard = option(key, copy.get("policy.wildcard.appEntries"));
+            wildcard.put("groupPath", List.of(localizedName(app.getJSONObject("names"), appId, copy)));
+            options.add(wildcard);
+        }
 
         for (EntryItem entry : entryCatalog(domainId, copy)) {
             if (!seen.add(entry.id())) continue;
@@ -893,8 +905,6 @@ public class PermissionPolicyObjectForm {
             String domainId,
             String policyId,
             Object raw,
-            Set<String> knownIds,
-            Set<String> existingIds,
             List<ObjectGrant> out,
             List<ObjectNode> errors,
             GovernancePanelCopy copy) {
@@ -911,11 +921,6 @@ public class PermissionPolicyObjectForm {
                 continue;
             }
             String entryId = value.trim();
-            if (knownIds != null && !knownIds.contains(entryId) && !existingIds.contains(entryId)) {
-                errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_option",
-                        copy.format("policy.error.unknownChoice", Map.of("value", entryId))));
-                continue;
-            }
             if (seen.add(entryId)) {
                 out.add(new ObjectGrant(policyId, new ObjectTarget(domainId, Kind.ENTRY, entryId), Verb.ENTER, null));
             }
@@ -1310,11 +1315,6 @@ public class PermissionPolicyObjectForm {
                 errors.add(fieldError(rowPrefix + "/actionId", "required", copy.get("policy.error.actionRequired")));
                 continue;
             }
-            Object[] actionRow = actionDao.queryById(actionId);
-            if (actionRow == null || !(actionRow[0] instanceof Action action) || !Objects.equals(domainId, action.getDomainId())) {
-                errors.add(fieldError(rowPrefix + "/actionId", "target_unavailable", copy.get("policy.error.actionNotFound")));
-                continue;
-            }
             GrantScope.Kind scopeKind;
             try {
                 scopeKind = scopeKindRaw == null ? null : GrantScope.Kind.valueOf(scopeKindRaw);
@@ -1329,8 +1329,21 @@ public class PermissionPolicyObjectForm {
             GrantScope scope;
             if (scopeKind == GrantScope.Kind.all) {
                 scope = GrantScope.ALL;
+            } else if (AuthorizationWildcards.isGlobalWildcard(actionId)) {
+                errors.add(fieldError(rowPrefix + "/scopeKind", "invalid_option", copy.get("policy.error.actionNoTargetOnlyAll")));
+                continue;
             } else {
-                ActionTarget target = action.getTarget();
+                Object[] actionRow = actionDao.queryById(actionId);
+                if (actionRow == null || !domainId.equals(((Action) actionRow[0]).getDomainId())) {
+                    if (className != null && fieldName != null) {
+                        out.add(new ObjectGrant(policyId, new ObjectTarget(domainId, Kind.ACTION, actionId), Verb.EXECUTE,
+                                new GrantScope(scopeKind, className, fieldName)));
+                    } else {
+                        errors.add(fieldError(rowPrefix + "/actionId", "target_unavailable", copy.get("policy.error.actionNotFound")));
+                    }
+                    continue;
+                }
+                ActionTarget target = ((Action) actionRow[0]).getTarget();
                 if (target == null || nonBlank(target.className()) == null) {
                     errors.add(fieldError(rowPrefix + "/scopeKind", "invalid_option", copy.get("policy.error.actionNoTargetOnlyAll")));
                     continue;
@@ -1368,6 +1381,7 @@ public class PermissionPolicyObjectForm {
      * object's own name where this module holds it. An empty id is a class-level right (create), which names no object.
      */
     public String objectName(SubjectContext viewer, Kind kind, String id, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
+        if (AuthorizationWildcards.isGlobalWildcard(id)) return copy.get("policy.wildcard.objects");
         if (id == null || id.isEmpty()) return "";
         String domainId = viewer.identity().domainId();
         List<CatalogItem> catalog = switch (kind) {

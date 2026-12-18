@@ -42,6 +42,80 @@ class AuthorizationServiceTest {
     }
 
     @Test
+    void managementWildcardRequiresARegisteredOperationAndADomainCredential() {
+        var role = new RoleResolution(Set.of("operator"), Set.of("operator"), List.of(), Set.of(), Map.of(), false);
+        var ordinary = new SubjectContext(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED),
+                role, Map.of(), Set.of(), Set.of("wildcard"));
+        var limited = new SubjectContext(new VerifiedIdentity("domain", "user", request -> false),
+                role, Map.of(), Set.of(), Set.of("wildcard"));
+        var domainless = new SubjectContext(new VerifiedIdentity(null, "user", CredentialLimit.UNRESTRICTED),
+                role, Map.of(), Set.of(), Set.of("wildcard"));
+        when(store.managementOperations("domain", Set.of("wildcard"))).thenReturn(Set.of("*"));
+
+        var registered = new Management("records.audit.read");
+        assertTrue(authorization.decide(ordinary, registered).allowed());
+        assertFalse(ordinary.roles().administrator());
+        assertEquals("CREDENTIAL_SCOPE", authorization.decide(limited, registered).code());
+        assertFalse(authorization.decide(domainless, registered).allowed());
+        assertThrows(IllegalArgumentException.class, () -> authorization.decide(ordinary, new Management("*")));
+        assertThrows(IllegalArgumentException.class, () -> authorization.decide(ordinary, new Management("unregistered")));
+        var other = new ObjectTarget("other", Kind.PANEL, "same-id");
+        assertEquals("DOMAIN_MISMATCH", authorization.decide(ordinary, new ObjectAccess(other, Verb.EDIT, published)).code());
+    }
+
+    @Test
+    void wildcardRangeAndPointDecisionsShareDraftBuiltinAndCredentialGuards() {
+        var draft = new OwnerFacts("another-author", DefinitionState.DRAFT);
+        var targets = Map.of("panel", published, "draft", draft, "credential-blocked", published,
+                "builtin-product-frame", new OwnerFacts(null, DefinitionState.PUBLISHED));
+        var actor = new VerifiedIdentity("domain", "user", request ->
+                !(request instanceof ObjectAccess access) || !"credential-blocked".equals(access.target().id()));
+        var ctx = authorization.resolveSubject(actor);
+        var wildcard = new ObjectGrant("policy", new ObjectTarget("domain", Kind.PANEL, "*"), Verb.EDIT, null);
+        when(store.objectKeysByVerb("domain", Kind.PANEL, Set.of(Verb.EDIT), Set.of("policy")))
+                .thenReturn(Map.of(Verb.EDIT, Set.of("*")));
+        when(store.publishedObjectFacts("domain", Kind.PANEL)).thenReturn(targets);
+        var requests = targets.entrySet().stream().map(entry -> new ObjectAccess(
+                new ObjectTarget("domain", Kind.PANEL, entry.getKey()), Verb.EDIT, entry.getValue())).toList();
+        for (var request : requests) {
+            when(store.objectGrants(request.target(), Verb.EDIT, Set.of("policy"))).thenReturn(List.of(wildcard));
+            when(store.registeredTarget(request.target())).thenReturn(true);
+        }
+
+        var range = authorization.readObjectRanges(ctx, Kind.PANEL, Set.of(Verb.EDIT)).get(Verb.EDIT);
+        assertFalse(range.all());
+        assertEquals(Set.of("panel"), range.objectIds());
+        var decisions = authorization.decideBatch(ctx, requests);
+        for (int i = 0; i < requests.size(); i++) {
+            var request = requests.get(i);
+            boolean inList = range.admits(request.target().id(), request.ownerFacts().ownerId());
+            assertEquals(inList, decisions.get(i).allowed());
+            assertEquals(inList, authorization.decideObjectWithGrants(ctx, request, List.of(wildcard)).allowed());
+        }
+        var absent = new ObjectTarget("domain", Kind.PANEL, "absent");
+        when(store.objectGrants(absent, Verb.EDIT, Set.of("policy"))).thenReturn(List.of(wildcard));
+        assertFalse(authorization.decide(ctx, new ObjectAccess(absent, Verb.EDIT, published)).allowed());
+    }
+
+    @Test
+    void actionEditAndAllDataExecuteWildcardsAreIndependent() {
+        var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
+        var wildcard = new ObjectTarget("domain", Kind.ACTION, "*");
+        when(store.registeredTarget(action)).thenReturn(true);
+        when(store.objectGrants(action, Verb.EDIT, Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", wildcard, Verb.EDIT, null)));
+        var execute = new Action(action, new Standalone(), ExecutionTarget.LIVE, published);
+        assertTrue(authorization.decide(ctx, new ObjectAccess(action, Verb.EDIT, published)).allowed());
+        assertFalse(authorization.decideAction(ctx, execute).decision().allowed());
+
+        when(store.objectGrants(action, Verb.EDIT, Set.of("policy"))).thenReturn(List.of());
+        when(store.objectGrants(action, Verb.EXECUTE, Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", wildcard, Verb.EXECUTE, GrantScope.ALL)));
+        assertTrue(authorization.decideAction(ctx, execute).admission().unrestricted());
+        assertFalse(authorization.decide(ctx, new ObjectAccess(action, Verb.EDIT, published)).allowed());
+    }
+
+    @Test
     void authorsCanEditAndTestButNeedAnExplicitLiveGrant() {
         var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
         var author = new OwnerFacts("original-author", DefinitionState.PUBLISHED, List.of("user"));

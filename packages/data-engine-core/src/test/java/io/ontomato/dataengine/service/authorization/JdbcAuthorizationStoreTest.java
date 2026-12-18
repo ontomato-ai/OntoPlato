@@ -17,13 +17,14 @@ import org.springframework.web.server.ResponseStatusException;
 class JdbcAuthorizationStoreTest {
     private final ObjectTarget agent = new ObjectTarget("domain", Kind.AGENT, "agent");
     private JdbcAuthorizationStore store;
+    private JdbcTemplate jdbc;
     private TransactionTemplate transactions;
 
     @BeforeEach
     void setUp() {
         var dataSource = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID()
                 + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", "");
-        var jdbc = new JdbcTemplate(dataSource);
+        jdbc = new JdbcTemplate(dataSource);
         transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         jdbc.execute("CREATE TABLE sys_post (id text PRIMARY KEY, domain_id text, post_type int, post_name text)");
         jdbc.execute("CREATE TABLE sys_role (id text PRIMARY KEY, domain_id text, role_type int)");
@@ -132,6 +133,53 @@ class JdbcAuthorizationStoreTest {
                 store.namedObjectGrants(agent));
         store.revokeObject(use);
         assertTrue(store.namedObjectGrants(agent).isEmpty());
+    }
+
+    @Test
+    void aSharedCanonicalPolicyAndAnExclusiveCustomPolicyAreNotDefaultMigrationTargets() {
+        String name = DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME;
+        jdbc.update("INSERT INTO sys_role VALUES ('admin', 'domain', 1)");
+        jdbc.update("INSERT INTO sys_post VALUES ('canonical', 'domain', ?, ?), ('custom', 'domain', ?, 'Customized')",
+                PolicyTypes.OBJECT, name, PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_role_post_rlt VALUES ('admin', 'canonical', ?), ('reviewers', 'canonical', ?), ('admin', 'custom', ?)",
+                PolicyTypes.OBJECT, PolicyTypes.OBJECT, PolicyTypes.OBJECT);
+        assertNull(DomainDefaultPolicies.findExclusiveDefault(jdbc, "domain", "admin", name, PolicyTypes.OBJECT));
+
+        jdbc.update("DELETE FROM sys_role_post_rlt WHERE role_id = 'reviewers' AND post_id = 'canonical'");
+        assertEquals("canonical", DomainDefaultPolicies.findExclusiveDefault(jdbc, "domain", "admin", name, PolicyTypes.OBJECT));
+    }
+
+    @Test
+    void effectiveFunctionGrantsExcludeMissingTargetsAndDirectionMismatchesWhileRawRowsRemainEditable() {
+        jdbc.execute("CREATE TABLE function (id text, domain_id text, operation text)");
+        jdbc.update("INSERT INTO function VALUES ('reader', 'domain', ?), ('writer', 'domain', ?)",
+                AuthorizationPolicies.functionOperation(Kind.READ_FUNCTION), AuthorizationPolicies.functionOperation(Kind.WRITE_FUNCTION));
+        var read = new ObjectGrant("editors", new ObjectTarget("domain", Kind.READ_FUNCTION, "reader"), Verb.USE, null);
+        var wrongKind = new ObjectGrant("editors", new ObjectTarget("domain", Kind.WRITE_FUNCTION, "reader"), Verb.EDIT, null);
+        var missing = new ObjectGrant("editors", new ObjectTarget("domain", Kind.WRITE_FUNCTION, "absent"), Verb.EDIT, null);
+        for (var grant : List.of(read, wrongKind, missing)) store.grantObject(grant);
+
+        assertEquals(Set.of(read, wrongKind, missing), Set.copyOf(store.policyObjectGrants("domain", "editors")));
+        assertEquals(List.of(read), store.effectivePolicyObjectGrants("domain", "editors"));
+    }
+
+    @Test
+    void preciseRetirementAndApplicationRetirementKeepUnrelatedWildcardRows() {
+        var all = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ENTRY, "*"), Verb.ENTER, null);
+        var app = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ENTRY, "app/*"), Verb.ENTER, null);
+        var another = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ENTRY, "app-other/*"), Verb.ENTER, null);
+        var entry = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ENTRY, "app/page"), Verb.ENTER, null);
+        var kind = new ObjectGrant("editors", new ObjectTarget("domain", Kind.AGENT, "*"), Verb.USE, null);
+        for (var grant : List.of(all, app, another, entry, kind)) store.grantObject(grant);
+
+        store.retireEntries("domain", Set.of(entry.target().id()));
+        store.retireObject(agent);
+        assertEquals(Set.of(all, app, another, kind), Set.copyOf(store.policyObjectGrants("domain", "editors")));
+        assertEquals(Set.of(all, app), Set.copyOf(store.objectGrants(
+                new ObjectTarget("domain", Kind.ENTRY, "app/future"), Verb.ENTER, Set.of("editors"))));
+
+        store.retireApplicationEntries("domain", "app");
+        assertEquals(Set.of(all, another, kind), Set.copyOf(store.policyObjectGrants("domain", "editors")));
     }
 
     @Test

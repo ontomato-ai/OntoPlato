@@ -616,7 +616,7 @@ class RoleAndUserGovernancePanelTest {
                 AuthorizationTypes.Verb.USE, null);
         when(authorizationStore.policies(DOMAIN, Set.of("r-analyst"))).thenReturn(List.of(
                 new AuthorizationTypes.PolicyRef("r-analyst", "p-trigger", AuthorizationTypes.PolicyKind.OBJECT)));
-        when(authorizationStore.policyObjectGrants(DOMAIN, "p-trigger")).thenReturn(List.of(grant));
+        when(authorizationStore.effectivePolicyObjectGrants(DOMAIN, "p-trigger")).thenReturn(List.of(grant));
         when(postDao.getByIds(any())).thenReturn(List.of(policy("p-trigger", "Trigger policy", 3)));
 
         var member = "u-alice";
@@ -687,9 +687,9 @@ class RoleAndUserGovernancePanelTest {
                 new AuthorizationTypes.PolicyRef("r-member", "p-member-default", AuthorizationTypes.PolicyKind.OBJECT)));
         when(authorizationStore.managementOperations(DOMAIN, Set.of("p-mgmt")))
                 .thenReturn(Set.of(AuthorizationPolicies.READ));
-        when(authorizationStore.policyObjectGrants(DOMAIN, "p-obj"))
+        when(authorizationStore.effectivePolicyObjectGrants(DOMAIN, "p-obj"))
                 .thenReturn(List.of(entryGrant, panelGrant, actionGrant));
-        when(authorizationStore.policyObjectGrants(DOMAIN, "p-member-default"))
+        when(authorizationStore.effectivePolicyObjectGrants(DOMAIN, "p-member-default"))
                 .thenReturn(List.of(memberEntryGrant));
 
         doReturn(List.of(
@@ -870,7 +870,7 @@ class RoleAndUserGovernancePanelTest {
         //    with Author source, while never leaking into role-level summaries.
         when(objectPermissionService.authoredJavaEntries(DOMAIN, "u-alice")).thenReturn(List.of("app-mine/main"));
         when(authorizationPolicies.subjectPolicyGrants(DOMAIN, "u-alice")).thenReturn(
-                new AuthorizationPolicies.SubjectPolicyGrants(List.of(), List.of(entryGrant, memberEntryGrant)));
+                new AuthorizationPolicies.SubjectPolicyGrants(List.of(), List.of(entryGrant, memberEntryGrant), false));
         JSONObject authoredCounts = userPanelSvc.effectiveAccessCounts(DOMAIN, "u-alice", COPY);
         assertEquals(3L, authoredCounts.getJSONObject("outputs").getLongValue("entryCount"));
         JSONArray authoredEntries = userPanelSvc.effectiveAccess(VIEWER, "u-alice", "entry", null, COPY);

@@ -149,6 +149,8 @@ class AuthorizationPoliciesTest {
         var scopedAction = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ACTION, "approve"), Verb.EXECUTE,
                 new GrantScope(GrantScope.Kind.assigned_to_self, "Ticket", "assignee"));
 
+        when(store.registeredTarget(newEntry.target())).thenReturn(true);
+        when(store.registeredTarget(agentView.target())).thenReturn(true);
         policies.replaceObjectGrants(adminCtx, POLICY, List.of(keptAgentUse, newEntry, agentView, scopedAction));
 
         // Ladder normalization keeps only the highest explicit tier (VIEW) for agent-1, revoking the lower USE.
@@ -185,10 +187,34 @@ class AuthorizationPoliciesTest {
         var entry = new ObjectTarget(DOMAIN, Kind.ENTRY, "app-a/approval");
         var panelGrant = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null);
 
+        when(store.registeredTarget(entry)).thenReturn(true);
+        when(store.registeredTarget(panelGrant.target())).thenReturn(true);
         policies.grantEntries(adminCtx, POLICY, List.of(entry), List.of(panelGrant), GovernancePanelCopy.of("en"));
 
         verify(store).grantObject(new ObjectGrant(POLICY, entry, Verb.ENTER, null));
         verify(store).grantObject(panelGrant);
+    }
+
+    @Test
+    void directWritesCannotPromoteStaleTargetsOrGrantScopedActionWildcards() {
+        var stale = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.WRITE_FUNCTION, "missing"), Verb.EDIT, null);
+        var wrongDirection = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.WRITE_FUNCTION, "reader"), Verb.EDIT, null);
+        when(store.policyObjectGrants(DOMAIN, POLICY)).thenReturn(List.of(stale));
+        policies.replaceObjectGrants(adminCtx, POLICY, List.of(stale));
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class, () -> policies.grantObject(adminCtx, wrongDirection));
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class,
+                () -> policies.applyObjectGrantChanges(adminCtx, POLICY, Set.of(stale), List.of(wrongDirection)));
+
+        var scoped = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ACTION, "*"), Verb.EXECUTE,
+                new GrantScope(GrantScope.Kind.assigned_to_self, "Ticket", "assignee"));
+        var glob = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-*"), Verb.USE, null);
+        assertThrows(ResponseStatusException.class, () -> policies.grantObject(adminCtx, scoped));
+        assertThrows(ResponseStatusException.class, () -> policies.grantObject(adminCtx, glob));
+        verify(store, never()).grantObject(any());
+        verify(store, never()).replaceObjectLevel(any(), any(), any());
+
+        policies.replaceObjectGrants(adminCtx, POLICY, List.of());
+        verify(store).revokeObject(stale);
     }
 
     @Test

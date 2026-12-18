@@ -60,6 +60,7 @@ public class PermissionPolicyFormSnapshotSvc {
         if (objectPolicy[0]) {
             return Map.of(
                     "form", form,
+                    "wildcardObjectGrants", form.getJSONObject("values").get("wildcardObjectGrants"),
                     "entryRoots", entryRoots.read(subject, policyId, Set.of(), locale),
                     "entryDependencies", entryDependencies.readRegistered(domainId, Set.of()));
         }

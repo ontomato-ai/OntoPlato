@@ -52,22 +52,22 @@ public class AuthorizationAccessInspector {
     public record Source(String type, String ownerId, String rule, String policyId,
                          @JsonProperty("roleIds") List<String> hitRoleIds, GrantScope scope,
                          String workflowId, String workflowName, Integer version, Integer stepNo,
-                         String label) {
+                         String label, String wildcardKey) {
         static Source ownership(String ownerId, String label) {
-            return new Source("ownership", ownerId, null, null, null, null, null, null, null, null, label);
+            return new Source("ownership", ownerId, null, null, null, null, null, null, null, null, label, null);
         }
 
         static Source distribution(String entitlement, String label) {
-            return new Source("distribution", null, entitlement, null, null, null, null, null, null, null, label);
+            return new Source("distribution", null, entitlement, null, null, null, null, null, null, null, label, null);
         }
 
-        static Source policy(String policyId, List<String> hitRoleIds, GrantScope scope, String label) {
-            return new Source("policy", null, null, policyId, hitRoleIds, scope, null, null, null, null, label);
+        static Source policy(String policyId, List<String> hitRoleIds, GrantScope scope, String label, String wildcardKey) {
+            return new Source("policy", null, null, policyId, hitRoleIds, scope, null, null, null, null, label, wildcardKey);
         }
 
         static Source workflowStep(WorkflowStepAction step, String label) {
             return new Source("workflow_step", null, null, null, null, null,
-                    step.workflowId(), step.workflowName(), step.version(), step.stepNo(), label);
+                    step.workflowId(), step.workflowName(), step.version(), step.stepNo(), label, null);
         }
     }
 
@@ -167,6 +167,10 @@ public class AuthorizationAccessInspector {
         if (decision.allowed()) {
             addOwnership(sources, subject, target, Verb.ENTER, owner, labels);
             sources.addAll(policySources(subject, target, Verb.ENTER, labels));
+            if (target.id().indexOf('/') > 0) {
+                var open = applications.admitRegisteredEntry(target.id(), subject);
+                if (!open.allowed()) decision = Decision.denied(open.code(), open.reason());
+            }
         }
         return itemResult(new InspectItem(Kind.ENTRY, target.id(), Verb.ENTER, owner), decision, sources, null, null, labels.copy());
     }
@@ -295,7 +299,10 @@ public class AuthorizationAccessInspector {
                 if (grant.scope() != null) {
                     sourceLabel = sourceLabel + " · " + ObjectPermissionVocabulary.scopeLabel(grant.scope(), labels.copy());
                 }
-                sources.add(Source.policy(grant.policyId(), roles, grant.scope(), sourceLabel));
+                String key = grant.target().id();
+                boolean wildcard = AuthorizationWildcards.isWildcardKey(target.kind(), key);
+                if (wildcard) sourceLabel += " · " + labels.copy().get("policy.wildcard.source");
+                sources.add(Source.policy(grant.policyId(), roles, grant.scope(), sourceLabel, wildcard ? key : null));
             }
         }
         return sources;

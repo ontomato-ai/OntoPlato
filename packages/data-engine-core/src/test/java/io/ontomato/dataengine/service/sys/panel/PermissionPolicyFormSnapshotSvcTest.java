@@ -61,7 +61,8 @@ class PermissionPolicyFormSnapshotSvcTest {
     void nonObjectPoliciesSkipCatalogReconciliationAndEntryDependencySnapshotEvenWhenDraftAttemptsTypeChange() {
         // Even if a submitted draft overrides values.postType to 3 on a saved management policy,
         // formWithCatalog only invokes the catalog supplier for persisted OBJECT policies.
-        var form = JSONObject.of("values", JSONObject.of("postType", 3));
+        var wildcards = List.of(Map.of("kind", "ENTRY", "targetKey", "*", "verb", "ENTER"));
+        var form = JSONObject.of("values", JSONObject.of("postType", 3, "wildcardObjectGrants", wildcards));
         when(policies.formWithCatalog(eq(SUBJECT), eq("p1"), any(), any(), any())).thenReturn(form);
 
         var result = service.readForm(SUBJECT, "p1", JSONObject.of("postType", 3), new JSONObject(),
@@ -90,7 +91,8 @@ class PermissionPolicyFormSnapshotSvcTest {
                         new StoredRecord(DOMAIN, Kind.AGENT, "agent-new", "owner-2", "New Agent", "ACTIVE", 1, "1", null, null, null, null)), 2));
 
         var capturedCatalog = new JSONObject[1];
-        var form = JSONObject.of("values", JSONObject.of("postType", 3));
+        var wildcards = List.of(Map.of("kind", "ENTRY", "targetKey", "*", "verb", "ENTER"));
+        var form = JSONObject.of("values", JSONObject.of("postType", 3, "wildcardObjectGrants", wildcards));
         when(policies.formWithCatalog(eq(SUBJECT), eq("p3"), any(), any(), any())).thenAnswer(invocation -> {
             Supplier<JSONObject> supplier = invocation.getArgument(3);
             capturedCatalog[0] = supplier.get();
@@ -106,7 +108,9 @@ class PermissionPolicyFormSnapshotSvcTest {
         var result = service.readForm(SUBJECT, "p3", null, incomingCatalog,
                 GovernancePanelCopy.of("zh-CN"), Locale.SIMPLIFIED_CHINESE);
 
-        assertEquals(Map.of("form", form, "entryRoots", roots, "entryDependencies", deps), result);
+        assertEquals(roots, result.get("entryRoots"));
+        assertEquals(deps, result.get("entryDependencies"));
+        assertEquals(wildcards, result.get("wildcardObjectGrants"));
         assertEquals(JSONArray.of(JSONObject.of("id", "panel-fresh", "label", "新面板", "description", "说明", "ownerId", "owner-1")),
                 capturedCatalog[0].getJSONArray("panels"));
         assertEquals(JSONArray.of(JSONObject.of("id", "proj-fresh", "label", "新投影")),

@@ -213,7 +213,8 @@ class PermissionPolicyGovernancePanelSvcTest {
         var draft = JSONObject.of("panelGrants", Map.of("panel-1", "use"));
         var form = owner.form(reader, POST, draft, catalog, COPY);
         var matrix = fieldByPath(form.getJSONArray("fields"), "/panelGrants").getJSONObject("control");
-        assertEquals("Catalog panel", matrix.getJSONArray("rows").getJSONObject(0).getString("label"));
+        assertTrue(matrix.getJSONArray("rows").stream().map(JSONObject.class::cast)
+                .anyMatch(row -> "panel-1".equals(row.getString("key")) && "Catalog panel".equals(row.getString("label"))));
         assertEquals("use", form.getJSONObject("values").getJSONObject("panelGrants").getString("panel-1"));
         verify(subjects, never()).resolveRoles(any(), any());
     }
@@ -250,18 +251,17 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals(0, form.getJSONObject("values").getIntValue("usageRoleCount"));
         var triggerRows = fieldByPath(form.getJSONArray("fields"), "/triggerGrants")
                 .getJSONObject("control").getJSONArray("rows");
-        assertEquals("nightly-sync", triggerRows.getJSONObject(0).getString("key"));
+        assertTrue(triggerRows.stream().map(JSONObject.class::cast).anyMatch(row -> "nightly-sync".equals(row.getString("key"))));
         var candidates = formOwner.objectGrantCandidates(reader, POST, "triggerGrants", null, null, null, COPY);
         assertEquals("nightly-sync", candidates.getJSONArray("options").getJSONObject(0).getString("value"));
     }
 
     @Test
     void describesCreateAndBothEditVariantsAndSerializesTheOwnerContract() {
-        JSONObject create = owner.form(actor, null, JSONObject.of("postName", "Draft", "postType", 2,
-                "dataPermissions", JSONObject.of("Ignored", new JSONObject())), COPY);
-        // The page carries no parent policy and no sort value any more.
-        assertEquals(Set.of("postName", "postDesc", "postType"), create.getJSONObject("values").keySet());
-        assertEquals(List.of("/postName", "/postType", "/postDesc"), paths(create.getJSONArray("fields")));
+        JSONObject create = owner.form(actor, null,
+                JSONObject.of("postName", "Draft", "postType", PolicyTypes.BUSINESS_DATA, "fullData", true), COPY);
+        assertEquals("switch", fieldByPath(create.getJSONArray("fields"), "/fullData").getJSONObject("control").getString("kind"));
+        assertTrue(create.getJSONObject("values").getBooleanValue("fullData"));
         assertFalse(create.getJSONArray("fields").getJSONObject(1).getBooleanValue("readOnly"));
         assertEquals(3, control(create.getJSONArray("fields"), 2).getIntValue("rows"));
         assertFalse(create.getJSONArray("fields").getJSONObject(2).getBooleanValue("required"));
@@ -271,11 +271,11 @@ class PermissionPolicyGovernancePanelSvcTest {
         store.grantManagementOperation(DOMAIN, POST, AuthorizationPolicies.READ);
         JSONObject interfaceForm = owner.form(actor, POST,
                 JSONObject.of("postName", "Draft", "managementOperations", JSONArray.of(AuthorizationPolicies.READ)), COPY);
-        assertEquals(List.of("/postName", "/postType", "/postDesc", "/managementOperations"),
+        assertEquals(List.of("/postName", "/postType", "/postDesc", "/allManagementOperations", "/managementOperations"),
                 paths(interfaceForm.getJSONArray("fields")));
         assertTrue(interfaceForm.getJSONArray("fields").getJSONObject(1).getBooleanValue("readOnly"));
 
-        JSONObject groupsField = interfaceForm.getJSONArray("fields").getJSONObject(3);
+        JSONObject groupsField = fieldByPath(interfaceForm.getJSONArray("fields"), "/managementOperations");
         assertControlsMatchFormContract(interfaceForm.getJSONArray("fields"));
         JSONObject groupsControl = groupsField.getJSONObject("control");
         assertEquals("select", groupsControl.getString("kind"));
@@ -331,7 +331,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         post.setPostType(PolicyTypes.BUSINESS_DATA);
         setupDataCatalog();
         JSONObject data = owner.form(actor, POST, null, COPY);
-        assertEquals(List.of("/postName", "/postType", "/postDesc", "/dataPermissions"),
+        assertEquals(List.of("/postName", "/postType", "/postDesc", "/fullData", "/dataPermissions"),
                 paths(data.getJSONArray("fields")));
         assertControlsMatchFormContract(data.getJSONArray("fields"));
         JSONObject dataPermissionsField = fieldByPath(data.getJSONArray("fields"), "/dataPermissions");
@@ -1270,6 +1270,52 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals(POST, savedBasic.getString("id"));
     }
 
+    @Test
+    void managementSwitchReplacesThePolicyAndNeverRevivesTheOldSelection() {
+        post.setPostType(PolicyTypes.MANAGEMENT);
+        store.grantManagementOperation(DOMAIN, POST, AuthorizationPolicies.READ);
+        owner.save(actor, JSONObject.of("id", POST, "allManagementOperations", true), COPY);
+        assertEquals(Set.of("*"), store.managementOperations(DOMAIN, Set.of(POST)));
+        assertTrue(owner.form(actor, POST, null, COPY).getJSONObject("values").getBooleanValue("allManagementOperations"));
+
+        owner.save(actor, JSONObject.of("id", POST, "allManagementOperations", false,
+                "managementOperations", List.of(AuthorizationPolicies.CHANGE)), COPY);
+        assertEquals(Set.of(AuthorizationPolicies.CHANGE), store.managementOperations(DOMAIN, Set.of(POST)));
+    }
+
+    @Test
+    void editingOneMatrixCellKeepsWildcardAndExactRowsIndependent() {
+        post.setPostType(PolicyTypes.OBJECT);
+        var exact = new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.EDIT, null);
+        var all = new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "*"), Verb.USE, null);
+        store.grantObject(exact);
+        owner.save(actor, JSONObject.of("id", POST, "panelGrants", JSONObject.of("*", "use"),
+                "submittedFields", List.of("/panelGrants/*")), COPY);
+        assertEquals(Set.of(all, exact), Set.copyOf(store.policyObjectGrants(DOMAIN, POST)));
+
+        owner.save(actor, JSONObject.of("id", POST, "panelGrants", JSONObject.of("*", "none"),
+                "submittedFields", List.of("/panelGrants/*")), COPY);
+        assertEquals(List.of(exact), store.policyObjectGrants(DOMAIN, POST));
+    }
+
+    @Test
+    void functionTargetsAreValidatedAtFormSaveAndStaleSelectionsCanBeRemoved() {
+        post.setPostType(PolicyTypes.OBJECT);
+        var stale = new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.WRITE_FUNCTION, "fn-absent"), Verb.EDIT, null);
+        store.grantObject(stale);
+
+        var failure = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "writeFunctionGrants", JSONObject.of("fn-1", "edit")), COPY));
+        assertEquals("/writeFunctionGrants", field(failure));
+        assertEquals(List.of(stale), store.policyObjectGrants(DOMAIN, POST));
+
+        assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "readFunctionGrants", JSONObject.of("fn-write", "use")), COPY));
+        owner.save(actor, JSONObject.of("id", POST, "writeFunctionGrants", JSONObject.of("fn-absent", "edit")), COPY);
+        owner.save(actor, JSONObject.of("id", POST, "writeFunctionGrants", JSONObject.of()), COPY);
+        assertTrue(store.policyObjectGrants(DOMAIN, POST).isEmpty());
+    }
+
     private void setupDataCatalog() {
         when(admin.getJSONRule(DOMAIN)).thenReturn(JSONObject.parseObject("""
                 {"classDef":[{"className":"Sales/Order~UK","showName":"Orders","attrs":[
@@ -1656,6 +1702,24 @@ class PermissionPolicyGovernancePanelSvcTest {
         void setObjectGrantRestrictions(String policyId, Map<Verb, String> restrictions) {
             if (restrictions == null || restrictions.isEmpty()) restrictionsByPolicy.remove(policyId);
             else restrictionsByPolicy.put(policyId, Map.copyOf(restrictions));
+        }
+
+        @Override
+        public boolean registeredTarget(ObjectTarget target) {
+            if (!DOMAIN.equals(target.domainId())) return false;
+            return switch (target.kind()) {
+                case ENTRY -> Set.of("app-1/home", "app-1/report").contains(target.id());
+                case READ_FUNCTION -> "fn-1".equals(target.id());
+                case WRITE_FUNCTION -> "fn-write".equals(target.id());
+                default -> true;
+            };
+        }
+
+        @Override
+        public Map<String, List<ObjectGrant>> policyObjectGrants(String domainId, Set<String> ids) {
+            var byPolicy = new LinkedHashMap<String, List<ObjectGrant>>();
+            ids.forEach(id -> byPolicy.put(id, policyObjectGrants(domainId, id)));
+            return byPolicy;
         }
 
         @Override

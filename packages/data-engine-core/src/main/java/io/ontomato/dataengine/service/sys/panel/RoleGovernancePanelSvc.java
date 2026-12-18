@@ -54,6 +54,7 @@ import io.ontomato.dataengine.dao.sys.WorkflowStepGrantDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.PanelFormFields;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.ObjectPermissionService;
 import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
@@ -485,7 +486,9 @@ public class RoleGovernancePanelSvc {
             long dataRuleCount,
             GovernancePanelCopy copy) {
         if (type == io.ontomato.dataengine.service.authorization.PolicyTypes.MANAGEMENT) {
-            return copy.format("role.policySummary.management", Map.of("count", managementOperationCount));
+            return authorizationStore.managementOperations(domainId, Set.of(policy.getId())).contains(AuthorizationWildcards.ALL)
+                    ? copy.get("policy.wildcard.management")
+                    : copy.format("role.policySummary.management", Map.of("count", managementOperationCount));
         }
         if (type == io.ontomato.dataengine.service.authorization.PolicyTypes.BUSINESS_DATA) {
             if (PolicyTypes.isFullData(type, policy.getFullData())) {
@@ -497,7 +500,8 @@ public class RoleGovernancePanelSvc {
         long entries = grants.stream()
                 .filter(grant -> grant.target().kind() == AuthorizationTypes.Kind.ENTRY).count();
         long objects = grants.size() - entries;
-        return copy.format("role.policySummary.object", Map.of("entries", entries, "objects", objects));
+        var summary = copy.format("role.policySummary.object", Map.of("entries", entries, "objects", objects));
+        return AuthorizationWildcards.summarize(grants).isEmpty() ? summary : summary + " · " + copy.get("policy.wildcard.source");
     }
 
     /**
@@ -615,13 +619,18 @@ public class RoleGovernancePanelSvc {
     record AccessRow(String key, String category, String object, String permission, String permissionDetail,
                      String scope, String scopeDetail, List<AccessSource> sources) {}
 
-    record AccessSource(String roleId, String roleName, String policyId, String policyName, String plainLabel) {
+    record AccessSource(String roleId, String roleName, String policyId, String policyName, String plainLabel,
+                        String wildcardKey) {
         AccessSource(String roleId, String roleName, String policyId, String policyName) {
-            this(roleId, roleName, policyId, policyName, null);
+            this(roleId, roleName, policyId, policyName, null, null);
+        }
+
+        AccessSource wildcard(String key) {
+            return new AccessSource(roleId, roleName, policyId, policyName, plainLabel, key);
         }
 
         static AccessSource plain(String label) {
-            return new AccessSource(null, null, null, null, label);
+            return new AccessSource(null, null, null, null, label, null);
         }
     }
 
@@ -713,7 +722,10 @@ public class RoleGovernancePanelSvc {
                 "objectCount", objectCount,
                 "businessDataCount", businessDataCount,
                 "workflowStepCount", workflowStepCount,
-                "totalCount", totalCount);
+                "totalCount", totalCount,
+                "allManagementOperations", hasManagementWildcard(attribution),
+                "wildcardObjectGrants", AuthorizationWildcards.summarize(attribution.policies().stream()
+                        .flatMap(policy -> policy.objectGrants().stream()).toList()));
         JSONObject record = GovernancePanelFormHelper.record(
                 primaryKey, className, label, null, JSONObject.of("totalCount", totalCount), null, null, null);
         record.put("outputs", outputs);
@@ -737,7 +749,7 @@ public class RoleGovernancePanelSvc {
         }
         for (String policyId : objectPolicies.stream().sorted().toList()) {
             policies.add(new PolicyAttribution(policyId, List.copyOf(roleIdsByPolicy.get(policyId)),
-                    Set.of(), authorizationStore.policyObjectGrants(domainId, policyId)));
+                    Set.of(), authorizationStore.effectivePolicyObjectGrants(domainId, policyId)));
         }
         return new SubjectAttribution(Objects.equals(1, role.getRoleType()), policies);
     }
@@ -821,7 +833,7 @@ public class RoleGovernancePanelSvc {
             String key = source.plainLabel() != null
                     ? "plain|" + source.plainLabel()
                     : source.roleId() + "|" + source.policyId();
-            byKey.putIfAbsent(key, source);
+            byKey.putIfAbsent(key + ":" + Objects.toString(source.wildcardKey(), ""), source);
         }
         return byKey.values().stream()
                 .sorted(Comparator
@@ -862,16 +874,29 @@ public class RoleGovernancePanelSvc {
             }
         }
         fields.put("sources", sources);
+        fields.put("wildcardSources", row.sources().stream().filter(source -> source.wildcardKey() != null)
+                .map(source -> JSONObject.of("policyId", source.policyId(), "roleId", source.roleId(),
+                        "targetKey", source.wildcardKey(), "label", copy.get("policy.wildcard.source"))).toList());
         return GovernancePanelFormHelper.record(row.key(), null, row.object(), null, fields, labels, null, null);
     }
 
     List<String> effectiveEntryIds(String domainId, String memberUserId, Collection<AuthorizationTypes.ObjectGrant> grants) {
+        var entryGrants = grants.stream().filter(grant -> grant.target().kind() == Kind.ENTRY).toList();
         Set<String> entryIds = new LinkedHashSet<>();
-        for (var grant : grants) {
-            if (grant.target().kind() == Kind.ENTRY) entryIds.add(grant.target().id());
-        }
-        if (memberUserId != null && objectPermissionService != null) {
-            entryIds.addAll(objectPermissionService.authoredJavaEntries(domainId, memberUserId));
+        if (entryGrants.stream().anyMatch(grant -> AuthorizationWildcards.isWildcardKey(Kind.ENTRY, grant.target().id()))) {
+            if (memberUserId != null && objectPermissionService != null) {
+                entryIds.addAll(objectPermissionService.openableMemberEntries(domainId, memberUserId));
+            } else {
+                for (var item : objectForm.entryCatalog(domainId, GovernancePanelCopy.of("en"))) {
+                    var target = new AuthorizationTypes.ObjectTarget(domainId, Kind.ENTRY, item.id());
+                    if (entryGrants.stream().anyMatch(grant -> AuthorizationWildcards.matches(target, grant))) entryIds.add(item.id());
+                }
+            }
+        } else {
+            for (var grant : entryGrants) entryIds.add(grant.target().id());
+            if (memberUserId != null && objectPermissionService != null) {
+                entryIds.addAll(objectPermissionService.authoredJavaEntries(domainId, memberUserId));
+            }
         }
         return entryIds.stream().sorted().toList();
     }
@@ -884,8 +909,13 @@ public class RoleGovernancePanelSvc {
     }
 
     private long countSystemInterfaces(SubjectAttribution attribution) {
-        if (attribution.administrator()) return authorizationPolicies.managementOperationCount();
+        if (attribution.administrator() || hasManagementWildcard(attribution)) return authorizationPolicies.managementOperationCount();
         return attribution.policies().stream().flatMap(policy -> policy.managementOperations().stream()).distinct().count();
+    }
+
+    private static boolean hasManagementWildcard(SubjectAttribution attribution) {
+        return attribution.policies().stream().anyMatch(policy ->
+                policy.managementOperations().contains(AuthorizationWildcards.ALL));
     }
 
     private long countObjectTargets(String domainId, SubjectAttribution attribution,
@@ -931,15 +961,18 @@ public class RoleGovernancePanelSvc {
                 sourcesByOperation.computeIfAbsent(id, key -> new ArrayList<>()).addAll(sources);
             }
         }
+        var wildcardSources = sourcesByOperation.getOrDefault(AuthorizationWildcards.ALL, List.of()).stream()
+                .map(source -> source.wildcard(AuthorizationWildcards.ALL)).toList();
         return authorizationPolicies.managementOperationCatalog(copy).groups().stream()
-                .flatMap(group -> group.operations().stream()
-                        .filter(operation -> attribution.administrator() || sourcesByOperation.containsKey(operation.id()))
-                        .map(operation -> new AccessRow(
-                                CATEGORY_SYSTEM_INTERFACE + ":" + operation.id(), CATEGORY_SYSTEM_INTERFACE,
-                                operation.label(), operation.accessLabel(), group.label(), "", "",
-                                attribution.administrator() ? administrator
-                                        : distinctSources(sourcesByOperation.get(operation.id())))))
-                .toList();
+                .flatMap(group -> group.operations().stream().flatMap(operation -> {
+                    var sources = new ArrayList<>(administrator);
+                    sources.addAll(wildcardSources);
+                    sources.addAll(sourcesByOperation.getOrDefault(operation.id(), List.of()));
+                    if (sources.isEmpty()) return java.util.stream.Stream.empty();
+                    return java.util.stream.Stream.of(new AccessRow(
+                            CATEGORY_SYSTEM_INTERFACE + ":" + operation.id(), CATEGORY_SYSTEM_INTERFACE,
+                            operation.label(), operation.accessLabel(), group.label(), "", "", distinctSources(sources)));
+                })).toList();
     }
 
     private static AccessSource administratorSource(Map<String, SysRole> rolesById) {
@@ -952,22 +985,29 @@ public class RoleGovernancePanelSvc {
             Map<String, SysPost> policiesById, Set<String> reservedPolicyIds, String domainId, String memberUserId,
             GovernancePanelCopy copy) {
         Map<String, List<AccessSource>> sourcesByEntry = new LinkedHashMap<>();
-        for (PolicyAttribution policy : attribution.policies()) {
-            List<AccessSource> sources = sourcesOf(policy, rolesById, policiesById, reservedPolicyIds, copy);
-            for (var grant : policy.objectGrants()) {
-                if (grant.target().kind() != Kind.ENTRY) continue;
-                sourcesByEntry.computeIfAbsent(grant.target().id(), key -> new ArrayList<>()).addAll(sources);
+        Map<String, PermissionPolicyObjectForm.EntryItem> catalog = new LinkedHashMap<>();
+        objectForm.entryCatalog(domainId, copy).forEach(item -> catalog.put(item.id(), item));
+        var effective = effectiveEntryIds(domainId, memberUserId, attribution.policies().stream()
+                .flatMap(policy -> policy.objectGrants().stream()).toList());
+        for (String id : effective) {
+            var target = new AuthorizationTypes.ObjectTarget(domainId, Kind.ENTRY, id);
+            for (var policy : attribution.policies()) {
+                for (var grant : policy.objectGrants()) {
+                    if (!AuthorizationWildcards.matches(target, grant)) continue;
+                    var sources = sourcesOf(policy, rolesById, policiesById, reservedPolicyIds, copy);
+                    if (AuthorizationWildcards.isWildcardKey(Kind.ENTRY, grant.target().id())) {
+                        sources = sources.stream().map(source -> source.wildcard(grant.target().id())).toList();
+                    }
+                    sourcesByEntry.computeIfAbsent(id, key -> new ArrayList<>()).addAll(sources);
+                }
             }
         }
         if (memberUserId != null && objectPermissionService != null) {
-            for (String entryId : objectPermissionService.authoredJavaEntries(domainId, memberUserId)) {
-                sourcesByEntry.computeIfAbsent(entryId, key -> new ArrayList<>())
+            for (String id : objectPermissionService.authoredJavaEntries(domainId, memberUserId)) {
+                if (effective.contains(id)) sourcesByEntry.computeIfAbsent(id, key -> new ArrayList<>())
                         .add(AccessSource.plain(copy.get("objectPerm.author")));
             }
         }
-        if (sourcesByEntry.isEmpty()) return List.of();
-        Map<String, PermissionPolicyObjectForm.EntryItem> catalog = new LinkedHashMap<>();
-        objectForm.entryCatalog(domainId, copy).forEach(item -> catalog.put(item.id(), item));
         return sourcesByEntry.entrySet().stream()
                 .map(entry -> {
                     PermissionPolicyObjectForm.EntryItem listed = catalog.get(entry.getKey());
@@ -1044,7 +1084,10 @@ public class RoleGovernancePanelSvc {
                     scopesByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>())
                             .add(ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy));
                 }
-                sourcesByTarget.computeIfAbsent(targetKey, key -> new ArrayList<>()).addAll(policySources);
+                var sources = AuthorizationWildcards.isGlobalWildcard(grant.target().id())
+                        ? policySources.stream().map(source -> source.wildcard(grant.target().id())).toList()
+                        : policySources;
+                sourcesByTarget.computeIfAbsent(targetKey, key -> new ArrayList<>()).addAll(sources);
             }
         }
 

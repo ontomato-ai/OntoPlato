@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service.authorization;
 
+import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
+
+import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
@@ -15,6 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * ({@code admin} and {@code user}) across domain creation, 4.1.9 upgrade, and startup reconciliation.
  */
 final class DomainDefaultPolicies {
+    static final String ADMIN_DATA_POLICY_NAME = "All Data Permissions";
+    static final String ADMIN_MANAGEMENT_POLICY_NAME = "All Management Operations (Administrator)";
     static final String ADMIN_OBJECT_POLICY_NAME = "Application entries (Administrator)";
     static final String USER_OBJECT_POLICY_NAME = "Application entries (User)";
     static final String USER_READ_MANAGEMENT_POLICY_NAME = "Application read operations (User)";
@@ -34,17 +39,38 @@ final class DomainDefaultPolicies {
         return createPolicy(domainId, roleId, policyName, PolicyTypes.MANAGEMENT, policies, rolePolicies);
     }
 
-    private static String createPolicy(String domainId, String roleId, String policyName, int postType,
+    static String createPolicy(String domainId, String roleId, String policyName, int postType,
             PostSvc policies, SysRolePostRltDao rolePolicies) {
         var policy = new SysPost();
         policy.setDomainId(domainId);
         policy.setPostName(policyName);
         policy.setPostType(postType);
-        policy.setFullData(0);
+        policy.setFullData(postType == PolicyTypes.BUSINESS_DATA ? 1 : 0);
         policy.setParentId(SystemUtils.ROOT_PARENT_ID);
         String policyId = policies.createPresetPolicy(policy);
         rolePolicies.insert(SysRolePostRlt.builder().roleId(roleId).postId(policyId).postType(postType).build());
         return policyId;
+    }
+
+    static String findExclusiveDefault(JdbcTemplate jdbc, String domain, String roleId, String name, int type) {
+        return jdbc.queryForList("""
+                SELECT p.id FROM sys_post p
+                JOIN sys_role_post_rlt link ON link.post_id = p.id AND link.post_type = p.post_type
+                WHERE p.domain_id = ? AND link.role_id = ? AND p.post_name = ? AND p.post_type = ?
+                  AND NOT EXISTS (SELECT 1 FROM sys_role_post_rlt shared
+                                  WHERE shared.post_id = p.id AND shared.role_id IS DISTINCT FROM link.role_id)
+                ORDER BY p.id LIMIT 1
+                """, String.class, domain, roleId, name, type).stream().findFirst().orElse(null);
+    }
+
+    static void grantAdministratorObjects(JdbcAuthorizationStore store, String domain, String policy) {
+        store.grantObject(new ObjectGrant(policy, new ObjectTarget(domain, Kind.ENTRY, AuthorizationWildcards.ALL),
+                Verb.ENTER, null));
+        for (var spec : ObjectPermissionVocabulary.objectSpecs()) {
+            var target = new ObjectTarget(domain, spec.kind(), AuthorizationWildcards.ALL);
+            store.grantObject(new ObjectGrant(policy, target, spec.highestAuthorVerb(), null));
+            if (spec.action()) store.grantObject(new ObjectGrant(policy, target, Verb.EXECUTE, GrantScope.ALL));
+        }
     }
 
     /**
