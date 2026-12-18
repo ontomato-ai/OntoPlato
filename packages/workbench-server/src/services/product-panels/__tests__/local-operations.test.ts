@@ -46,3 +46,31 @@ it("returns a custom onRefusal verbatim without appending a duplicate error body
     message: "Localized refusal",
   });
 });
+
+it("omits a redundant error body for plain local HttpErrors while preserving structured params", async () => {
+  const plain = await runWithHttpRefusal(async () => {
+    throw new HttpError(409, "Local conflict", "UNCOMMITTED_CHANGED");
+  }, codeRefusal("SAVE_REFUSED"));
+  expect(panelOwnerReceiptSchema.parse(plain)).toEqual({
+    kind: "refusal",
+    code: "UNCOMMITTED_CHANGED",
+    message: "Local conflict",
+  });
+
+  const parameterized = await runWithHttpRefusal(async () => {
+    throw new HttpError(403, "You do not have permission to edit this panel", "OBJECT_FORBIDDEN", undefined, {
+      source: "java",
+      params: { objectKind: "PANEL", objectKindLabel: "Panel", verb: "EDIT", verbLabel: "Edit" },
+    });
+  }, codeRefusal("SAVE_REFUSED"));
+  expect(panelOwnerReceiptSchema.parse(parameterized)).toEqual({
+    kind: "refusal",
+    code: "OBJECT_FORBIDDEN",
+    message: "You do not have permission to edit this panel",
+    error: {
+      code: "OBJECT_FORBIDDEN",
+      message: "You do not have permission to edit this panel",
+      params: { objectKind: "PANEL", objectKindLabel: "Panel", verb: "EDIT", verbLabel: "Edit" },
+    },
+  });
+});

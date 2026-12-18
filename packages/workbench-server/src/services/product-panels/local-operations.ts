@@ -79,11 +79,16 @@ export async function runWithHttpRefusal(
 }
 
 function httpProblem(error: HttpError) {
-  return error.problem ?? normalizeErrorBody(error, { status: error.status });
+  if (error.problem) return error.problem;
+  if (error.params || error.fieldErrors?.length || error.technicalDetail) {
+    return normalizeErrorBody(error, { status: error.status, source: error.source });
+  }
+  return undefined;
 }
 
 function httpRefusal(error: HttpError, code: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
-  return { kind: "refusal", code, message: error.message, error: httpProblem(error) };
+  const problem = httpProblem(error);
+  return { kind: "refusal", code, message: error.message, ...(problem && { error: problem }) };
 }
 
 export function codeRefusal(fallbackCode: string) {
