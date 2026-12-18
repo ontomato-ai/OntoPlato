@@ -421,29 +421,29 @@ describe("readBuiltinProducts", () => {
 
       const personalWorkspace = panels.get("builtin-product-personal-workspace");
       expect(personalWorkspace).toBeDefined();
-      expect(personalWorkspace!.manifest.state.layout?.personal).toBe(true);
-      expect(personalWorkspace!.manifest.state.layout?.type).toMatchObject({
+      expect(personalWorkspace!.manifest.state.overviewLayout?.personal).toBe(true);
+      expect(personalWorkspace!.manifest.state.overviewLayout?.type).toMatchObject({
         kind: "grid-layout",
         columns: 12,
         maxRowSpan: 12,
         groupIds: ["workspace"],
-        itemIds: ["apps", "tasks", "conversations", "objects", "recent"],
+        itemIds: ["tasks", "objects"],
       });
       expect(personalWorkspace!.manifest.state.openModeObjects?.personal).toBe(true);
       expect(personalWorkspace!.manifest.state.openModeTasks?.personal).toBe(true);
       expect(personalWorkspace!.manifest.state.selectedObject?.type).toEqual({ kind: "object", objectType: "@any" });
       expect(personalWorkspace!.manifest.members).not.toHaveProperty("homeStatus");
       expect(personalWorkspace!.manifest.members).not.toHaveProperty("homeActions");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("askInline");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("askInline");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("favoriteApps");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("recentConversations");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("recentVisits");
       expect(personalWorkspace!.manifest.members).toHaveProperty("customizeWorkspace");
       expect(personalWorkspace!.manifest.members).toHaveProperty("workspaceGrid");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("favoriteApps");
       expect(personalWorkspace!.manifest.members.activeBoard?.target).toMatchObject({ fromState: "selectedBoard" });
       expect(personalWorkspace!.manifest.members).toHaveProperty("scheduledTasks");
       expect(personalWorkspace!.manifest.members).toHaveProperty("taskSummary");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("recentConversations");
       expect(personalWorkspace!.manifest.members).toHaveProperty("pinnedObjects");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("recentVisits");
       expect(personalWorkspace!.manifest.members).toHaveProperty("objectDetail");
       const pwMemberProjection = (slot: string) => {
         const member = personalWorkspace!.manifest.members[slot];
@@ -455,10 +455,6 @@ describe("readBuiltinProducts", () => {
         rowSizing: "auto",
         itemHeaderDivider: "none",
         controlsVisibility: "hover",
-      });
-      expect(pwMemberProjection("favoriteApps")?.config).toMatchObject({
-        layout: "cards",
-        leadingIconField: "icon",
       });
       expect(pwMemberProjection("pinnedObjects")?.config).toMatchObject({
         rowActions: {

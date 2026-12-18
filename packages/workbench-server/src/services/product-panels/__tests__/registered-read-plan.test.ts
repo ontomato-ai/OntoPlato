@@ -361,7 +361,7 @@ it("returns the owner's structured refusal for a denied registration lookup", as
   }] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     { status: "forbidden", reason: problem.message, error: problem },
   ]);
   expect(mocks.resolve).not.toHaveBeenCalled();
