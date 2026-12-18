@@ -21,7 +21,8 @@ import {
 } from "@ontomato/contracts/agent-host";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type { PresentationReceipt } from "@ontomato/contracts/agent-presentation";
-import { assistantAgentListSchema } from "@ontomato/contracts/assistant-chat";
+import { agentAvailableSkillsResponseSchema, assistantAgentListSchema } from "@ontomato/contracts/assistant-chat";
+import type { AgentAvailableSkill } from "@ontomato/contracts/agent-runtime-skills";
 import { userAttachmentSchema, type UserAttachment } from "@ontomato/contracts/user-attachments";
 import { isUserAttachmentPath, userAttachmentArtifact } from "./artifacts";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
@@ -81,6 +82,8 @@ export interface AgentHostClient {
    * candidates without sending a request.
    */
   listPageAgents(page: PageSkillContext): Promise<PageAgents>;
+  /** The skills this agent currently offers the reader, localized by the request. */
+  listAvailableSkills(agentId: string): Promise<AgentAvailableSkill[]>;
   /** The agent's conversations, or those of the client's workspace when it has one. */
   listSessions(agentId: string, cursor: string | null): Promise<AgentHostSessionPage>;
   /**
@@ -198,6 +201,9 @@ export function createAgentHostClient(options: AgentHostClientOptions): AgentHos
       const params = { applicationId: page.applicationId, entryKey: page.entryKey, pageKey: page.pageKey };
       return assistantAgentListSchema.parse(await json(`/agents?${query(params)}`));
     },
+    async listAvailableSkills(agentId) {
+      return agentAvailableSkillsResponseSchema.parse(await json(`/agents/${enc(agentId)}/available-skills`)).skills;
+    },
     async listSessions(agentId, cursor) {
       if (options.workspace) return options.workspace.listSessions(cursor);
       const page = await json<AgentHostSessionPage>(`/sessions?${query({ agentId, ...(cursor ? { cursor } : {}) })}`);
@@ -220,7 +226,19 @@ export function createAgentHostClient(options: AgentHostClientOptions): AgentHos
       await call(session(sessionId), send("PATCH", { title }));
     },
     async send(sessionId, input) {
-      return agentHostSendResultSchema.parse(await json(`${session(sessionId)}/runs`, send("POST", input, true)));
+      // The wire carries runtime identities alone, even when a host handed this client objects with display metadata.
+      const wireInput = input.referencedSkills
+        ? {
+          ...input,
+          referencedSkills: input.referencedSkills.map((skill) => ({
+            namespace: skill.namespace.kind === "provider"
+              ? { kind: "provider" as const, provider: skill.namespace.provider }
+              : { kind: "domain" as const, domainId: skill.namespace.domainId },
+            name: skill.name,
+          })),
+        }
+        : input;
+      return agentHostSendResultSchema.parse(await json(`${session(sessionId)}/runs`, send("POST", wireInput, true)));
     },
     async resolveArtifact(sessionId, runId, path) {
       const params = new URLSearchParams({ path });

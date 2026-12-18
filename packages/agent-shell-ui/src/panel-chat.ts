@@ -3,11 +3,19 @@ import type { ShellContext } from "./context";
 import type { ConversationDisplay } from "./conversation-display";
 import { inject, type Component, type InjectionKey } from "vue";
 import type { DefaultAgent } from "@ontomato/contracts/default-agent";
+import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { ArtifactActionsSlotScope, ArtifactRendererOverride, ConversationArtifacts, ShellFeedbackPort, ShellPanelOperationsPort } from "./types";
 
 export interface PanelChatSendErrorOwner {
   clear(): void;
   fail(reason: unknown, fallbackCode?: string): void;
+  /** Retires the optimistic input when a host-side send failed before its operation could observe the outcome. */
+  settleSend?(): void;
+  /**
+   * Marks a synchronous host-initiated send (such as a page-foot handoff or continuation) as independent of the
+   * composer's own draft and skill chips, even when its text or skills match what the reader wrote there.
+   */
+  preserveDraftOnNextSend?(): () => void;
 }
 
 /** Authenticated artifact access and page services for mounted conversation components. */
@@ -42,7 +50,7 @@ export interface PanelChatHost {
    * Optional host hook that intercepts a composer submission when the draft still carries a failed preview entry,
    * ensuring the retry goes through the preview counter instead of sending into the live session.
    */
-  interceptSend?: (text: string, attachments?: AttachmentTray) => Promise<"handled" | "pass">;
+  interceptSend?: (text: string, attachments?: AttachmentTray, referencedSkills?: RuntimeSkillRef[]) => Promise<"handled" | "pass">;
 }
 
 export const panelChatHostKey: InjectionKey<PanelChatHost> = Symbol("panel-chat-host");

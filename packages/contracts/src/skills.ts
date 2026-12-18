@@ -4,6 +4,7 @@ import {
   runtimeSkillFileSchema,
   runtimeSkillRefSchema,
   skillFileBase64ByteLength,
+  type AgentAvailableSkill,
   type RuntimeSkillRef,
 } from "./agent-runtime-skills";
 import { runtimeKeySchema } from "./agent-runtime-values";
@@ -91,6 +92,7 @@ export interface SkillInfo {
   skill: RuntimeSkillRef;
   title: string;
   description: string;
+  surface?: AgentAvailableSkill["surface"];
   /** Whether the content comes from the public packages; providers have their own restriction. */
   isPublic: boolean;
   /** The package's source directory for file sources; providers have no path. */

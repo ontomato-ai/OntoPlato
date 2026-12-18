@@ -1,6 +1,7 @@
 import { appWorkspaceSlot, appBuilderProjectStore } from "../app-builder/project-store";
 import { authorizeBuilderProject, ensureMaterializedWorkspace } from "../app-builder/project-service";
 import { requireAgent } from "./authorization";
+import { bindReferencedSkills } from "./skills";
 import { closeGovernanceWindow } from "./governance";
 import { closeAuthoringRun } from "./authoring";
 import { pageSkillContextSchema } from "@ontomato/contracts/page-context";
@@ -376,6 +377,9 @@ export const assistantService = {
   },
   async send(sessionId: string, id: string, input: AgentHostSendRequest, owner: AssistantOwner, credentials: AssistantCredentials, entry: "human" | "background" | "external") {
     const { session, agent: a, appId, client } = await this.usableSession(sessionId, owner, credentials);
+    const referencedSkills = input.referencedSkills?.length
+      ? await bindReferencedSkills(owner.domainId, a, credentials, owner.userId, input.referencedSkills)
+      : undefined;
     const actor = await openAgentCaller(owner, credentials), agent = { providerId: "workbench", agentId: session.agent_id };
     await client.request(`/v1/channel/sessions/${sessionId}/bind`, "POST", { agent, actor });
     // The host reports only whether this request itself came from a preview; the runtime owns the conversation identity.
@@ -403,7 +407,7 @@ export const assistantService = {
       accepted = agentHostSendResultSchema.omit({snapshot:true}).parse(await client.request(
         `/v1/channel/sessions/${sessionId}/runs`, "POST", {
           channel, credential: { token: credentials.token ?? null, apiKey: credentials.apiKey ?? null },
-          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, ...(input.attachments && { attachments: input.attachments }), timestamp: Date.now() },
+          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, ...(input.attachments && { attachments: input.attachments }), ...(referencedSkills && { referencedSkills }), timestamp: Date.now() },
           replyTo: input.replyTo, selectedOption: input.selectedOption,
           ...(Object.keys(context).length ? { context } : {}),
           presentationBinding: entry === "human" ? input.presentationBinding : undefined,

@@ -2,6 +2,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { ArrowDown, CircleAlert, Clock } from "lucide-vue-next";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
+import type { AgentAvailableSkill, AgentReferencedSkills, RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
 import { confirmDanger } from "@ontomato/foundation-ui/overlay";
@@ -19,6 +20,8 @@ import ShellQuestions from "./ShellQuestions.vue";
 import ShellResponse from "./ShellResponse.vue";
 import AgentAvatar from "./AgentAvatar.vue";
 import QuestionAnswer from "./QuestionAnswer.vue";
+import SkillChips from "./SkillChips.vue";
+import { availableReferencedSkills, referencedSkillKey, sameReferencedSkills, type AvailableSkillsState } from "../referenced-skills";
 
 const props = defineProps<{
   items: ConversationItem[];
@@ -33,6 +36,7 @@ const props = defineProps<{
   sendError: PlatformErrorBody | null;
   pendingInput: string | null;
   pendingInputAnswer?: boolean;
+  pendingInputSkills?: AgentReferencedSkills;
   revealLatestInput?: number;
   customInput?: (text: string) => boolean;
   busy: boolean;
@@ -47,12 +51,15 @@ const props = defineProps<{
   collapsed?: boolean;
   /** Only full-page empty conversations display the agent's configured starter prompts. */
   showStarterPrompts?: boolean;
+  /** The current agent's available skills; undefined while the host has not answered yet, null when its read failed. */
+  availableSkills?: AvailableSkillsState;
   greeting?: string;
   description?: string;
   questionDock?: HTMLElement | null;
 }>();
-const emit = defineEmits<{ send: [text: string, attachments: AttachmentTray]; stop: []; retry: []; loadOlder: []; expand: [] }>();
+const emit = defineEmits<{ send: [text: string, attachments: AttachmentTray, referencedSkills?: RuntimeSkillRef[]]; stop: []; retry: []; loadOlder: []; expand: [] }>();
 const draft = defineModel<string>("draft");
+const referencedSkills = defineModel<AgentReferencedSkills>("referencedSkills", { default: () => [] });
 const composerKey = computed(() => `${props.agent?.id ?? ""}:${props.sessionId ?? ""}`);
 /**
  * The files the message being written carries. They outlive the composer, which is drawn again when the first message
@@ -98,14 +105,32 @@ const empty = computed(
 );
 const emptyComposer = ref<InstanceType<typeof ShellComposer> | null>(null);
 const composer = ref<InstanceType<typeof ShellComposer> | null>(null);
+const fullPageEmptyPrompts = computed(() => Boolean(props.showStarterPrompts && !props.collapsed && !props.sending));
 const starterPrompts = computed(() =>
-  props.showStarterPrompts && !props.collapsed && !props.sending
+  fullPageEmptyPrompts.value
     ? (props.agent?.starterPrompts ?? [])
+    : [],
+);
+/**
+ * The empty conversation's gentle skill hint: only user-facing intent skills that are not already preloaded. The shell
+ * never names skills itself; every capsule is one row of the host's current available list.
+ */
+const skillHints = computed(() =>
+  fullPageEmptyPrompts.value && labels.value.availableSkills
+    ? (props.availableSkills ?? []).filter((skill) => skill.surface === "intent" && !skill.preload).slice(0, 6)
     : [],
 );
 function pickStarterPrompt(prompt: string) {
   if (!props.agent?.enabled || props.sending) return;
   draft.value = prompt;
+  void nextTick(() => emptyComposer.value?.focus());
+}
+function pickSkillHint(skill: AgentAvailableSkill) {
+  if (!props.agent?.enabled || props.sending) return;
+  const key = referencedSkillKey(skill.skill);
+  if (!referencedSkills.value.some((item) => referencedSkillKey(item.skill) === key)) {
+    referencedSkills.value = [...referencedSkills.value, { skill: skill.skill, title: skill.title }];
+  }
   void nextTick(() => emptyComposer.value?.focus());
 }
 
@@ -119,9 +144,16 @@ function cancelOverwriteConfirmations() {
   }
 }
 
-async function refillPrompt(text: string) {
+async function refillPrompt(text: string, skills?: AgentReferencedSkills) {
   const current = composer.value?.currentText() ?? draft.value ?? "";
-  if (current.trim() !== "" && current !== text) {
+  const currentSkills = referencedSkills.value;
+  // Until the host answers the current agent's list there is no newer authority to filter by; once it answers, the
+  // composer itself removes what that agent no longer offers.
+  const restoreSkills = skills?.length
+    ? (props.availableSkills ? availableReferencedSkills(skills, props.availableSkills) : skills)
+    : [];
+  if ((current.trim() !== "" || currentSkills.length > 0)
+    && (current !== text || !sameReferencedSkills(currentSkills, restoreSkills))) {
     const confirmedScope = props.draftScope;
     const confirmation = confirmDanger(labels.value.overwriteDraftMessage, labels.value.overwriteDraftTitle, {
       confirmButtonText: labels.value.overwriteDraftConfirm,
@@ -132,8 +164,10 @@ async function refillPrompt(text: string) {
     const confirmed = await confirmation.finally(() => overwriteConfirmations.delete(confirmation));
     if (!confirmed || cancelledOverwriteConfirmations.has(confirmation)) return;
     const now = composer.value?.currentText() ?? draft.value ?? "";
-    if (now !== current || props.draftScope !== confirmedScope) return;
+    if (now !== current || props.draftScope !== confirmedScope
+      || !sameReferencedSkills(referencedSkills.value, currentSkills)) return;
   }
+  referencedSkills.value = restoreSkills;
   if (composer.value) composer.value.replaceText(text);
   else draft.value = text;
 }
@@ -276,14 +310,15 @@ function expandFromComposer(event: MouseEvent) {
   if (props.collapsed && event.target instanceof HTMLElement && !event.target.closest("button")) emit("expand");
 }
 
-async function send(text: string) {
+async function send(text: string, skills?: RuntimeSkillRef[]) {
   if (props.collapsed) emit("expand");
   const starts = !props.busy;
   if (starts) {
     pinned.value = true;
     pendingTurn.value = true;
   }
-  emit("send", text, tray);
+  if (skills?.length) emit("send", text, tray, skills);
+  else emit("send", text, tray);
   if (!starts) return;
   await nextTick();
   pin();
@@ -309,7 +344,22 @@ async function send(text: string) {
         </slot>
         <div ref="questionHome" style="display: contents" />
         <div v-if="$slots['composer-context']" class="composer-context"><slot name="composer-context" /></div>
-        <ShellComposer ref="emptyComposer" :key="composerKey" v-model:draft="draft" :busy="busy" :sending="sending" :disabled="!agent?.enabled" autofocus :labels="labels" :tray="tray" :entry="entry" @send="send" @stop="emit('stop')" />
+        <ShellComposer ref="emptyComposer" :key="composerKey" v-model:draft="draft" v-model:referenced-skills="referencedSkills" :available-skills="availableSkills" :busy="busy" :sending="sending" :disabled="!agent?.enabled" autofocus :labels="labels" :tray="tray" :entry="entry" @send="send" @stop="emit('stop')" />
+        <div v-if="skillHints.length" class="skill-hints" :aria-label="labels.availableSkills">
+          <span class="skill-hints-label">{{ labels.availableSkills }}</span>
+          <button
+            v-for="skill in skillHints"
+            :key="referencedSkillKey(skill.skill)"
+            type="button"
+            class="skill-hint-pill"
+            :title="skill.description"
+            :aria-label="`${skill.title}: ${skill.description}`"
+            :disabled="!agent?.enabled || sending"
+            @click="pickSkillHint(skill)"
+          >
+            <span aria-hidden="true">/</span>{{ skill.title }}
+          </button>
+        </div>
         <ErrorDisplay v-if="sendError" class="send-error" :error="sendError" :labels="sendErrorLabels" />
         <div v-if="starterPrompts.length" class="starter-prompts">
           <button
@@ -354,9 +404,14 @@ async function send(text: string) {
               <div v-if="item.answer" class="user-bubble">
                 <QuestionAnswer :text="item.text" :question="item.question" />
               </div>
-              <slot v-else-if="customInput?.(written(item.text))" name="input" :input-id="item.key" :text="written(item.text)" :queued="Boolean(item.queued)" />
-              <div v-else class="user-bubble">{{ written(item.text) }}</div>
-              <UserPromptActions v-if="!item.answer" :text="written(item.text)" @refill="refillPrompt" />
+              <template v-else-if="customInput?.(written(item.text))">
+                <SkillChips v-if="item.referencedSkills?.length" class="user-skill-chips" compact :items="item.referencedSkills" />
+                <slot name="input" :input-id="item.key" :text="written(item.text)" :queued="Boolean(item.queued)" />
+              </template>
+              <div v-else class="user-bubble">
+                <SkillChips v-if="item.referencedSkills?.length" class="user-skill-chips" compact :items="item.referencedSkills" />{{ written(item.text) }}
+              </div>
+              <UserPromptActions v-if="!item.answer" :text="written(item.text)" :referenced-skills="item.referencedSkills" @refill="refillPrompt" />
               <div v-if="item.queued" class="user-queued" role="status" aria-live="polite">
                 <Clock :size="12" aria-hidden="true" />
                 <span>{{ labels.queuedWaiting }}</span>
@@ -366,9 +421,14 @@ async function send(text: string) {
             <ShellResponse v-else :item="item" :session-id="sessionId" :feedback="feedback" />
           </template>
           <div v-if="pendingInput !== null" class="user-turn" :data-pin="pinTarget === PENDING || undefined">
-            <slot v-if="customInput?.(pendingDisplayText)" name="input" :input-id="null" :text="pendingDisplayText" :queued="false" />
-            <div v-else class="user-bubble pending">{{ pendingDisplayText }}</div>
-            <UserPromptActions v-if="!pendingInputAnswer" :text="pendingDisplayText" @refill="refillPrompt" />
+            <template v-if="customInput?.(pendingDisplayText)">
+              <SkillChips v-if="pendingInputSkills?.length" class="user-skill-chips" compact :items="pendingInputSkills" />
+              <slot name="input" :input-id="null" :text="pendingDisplayText" :queued="false" />
+            </template>
+            <div v-else class="user-bubble pending">
+              <SkillChips v-if="pendingInputSkills?.length" class="user-skill-chips" compact :items="pendingInputSkills" />{{ pendingDisplayText }}
+            </div>
+            <UserPromptActions v-if="!pendingInputAnswer" :text="pendingDisplayText" :referenced-skills="pendingInputSkills" @refill="refillPrompt" />
           </div>
           <div v-if="waiting" class="waiting" aria-live="polite" :aria-label="labels.working">
             <span class="dot" /><span class="dot" /><span class="dot" />
@@ -389,7 +449,7 @@ async function send(text: string) {
         <div ref="questionHome" style="display: contents" />
         <div v-if="$slots['composer-context']" class="composer-context"><slot name="composer-context" /></div>
         <div @click="expandFromComposer">
-          <ShellComposer ref="composer" :key="composerKey" v-model:draft="draft" :busy="busy" :sending="sending" :disabled="!agent?.enabled" :floating="collapsed" :min-lines="collapsed ? 1 : undefined" :labels="labels" :tray="tray" :entry="entry" @send="send" @stop="emit('stop')" />
+          <ShellComposer ref="composer" :key="composerKey" v-model:draft="draft" v-model:referenced-skills="referencedSkills" :available-skills="availableSkills" :busy="busy" :sending="sending" :disabled="!agent?.enabled" :floating="collapsed" :min-lines="collapsed ? 1 : undefined" :labels="labels" :tray="tray" :entry="entry" @send="send" @stop="emit('stop')" />
         </div>
         <ErrorDisplay v-if="sendError" class="send-error" :error="sendError" :labels="sendErrorLabels" />
       </div>
@@ -551,6 +611,57 @@ async function send(text: string) {
 }
 .user-bubble.pending {
   opacity: 0.7;
+}
+.user-skill-chips {
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.user-turn > .user-skill-chips {
+  margin-bottom: 0;
+}
+.skill-hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-sm);
+}
+.skill-hints-label {
+  flex: none;
+}
+.skill-hint-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 28px;
+  padding: 3px 11px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 999px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.skill-hint-pill span {
+  color: var(--el-color-primary);
+  font-weight: var(--font-semibold);
+}
+.skill-hint-pill:hover {
+  border-color: color-mix(in srgb, var(--el-color-primary) 36%, var(--el-border-color));
+  color: var(--el-color-primary);
+}
+.skill-hint-pill:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.skill-hint-pill:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 .waiting {
   display: flex;

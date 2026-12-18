@@ -261,6 +261,7 @@ class SkillManager {
       writeRestriction: skillWriteRestriction(skill),
       title: skill.displayTitle ?? skill.skill.name,
       description: skill.manifest.description,
+      surface: skill.config.surface,
     };
   }
   describeSkills(entries: readonly SkillEntry[], _locale?: string): SkillInfo[] {

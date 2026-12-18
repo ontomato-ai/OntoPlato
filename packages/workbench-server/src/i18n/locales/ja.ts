@@ -1296,6 +1296,7 @@ export const ja = {
   "assistant.skills.analyst.title": "オントロジーアナリスト",
   "assistant.skills.report.description": "根拠に基づくレポートを作成し、ユーザーの要望に応じて PowerPoint プレゼンテーションに変換する。",
   "assistant.skills.report.title": "分析レポート",
+  "assistant.skills.invalidReference": "このエージェントで利用できるスキルのみを選択してください。",
   "assistant.skills.systemRestricted.reason": "このスキルはシステムエージェント専用のため、ほかのエージェントには選択できません。",
   "assistant.skills.systemBuiltIn.reason": "プラットフォーム内蔵スキルのため、製品リリースに合わせて更新され削除できません。",
   "assistant.skills.unsupportedCallback.reason": "このエージェントは、このスキルが必要とするプラットフォーム機能をサポートしていません。",

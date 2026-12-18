@@ -17,6 +17,7 @@ import {
   type ComposerEntry,
   type PageComposerExpand,
   type PageComposerRequest,
+  type RuntimeSkillRef,
 } from "@ontomato/agent-shell-ui";
 import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
@@ -212,7 +213,7 @@ const expandInline: PageComposerExpand = async (request) => {
   sender.bindEntry(request, named);
   const text = request.prefill?.trim();
   if (request.submit && text) {
-    await sendInline(text, true);
+    await sendInline(text, undefined, true);
     return;
   }
   inlineEntry.value = { text: request.prefill ?? (request.newSession ? "" : null), seq: (inlineEntry.value?.seq ?? 0) + 1 };
@@ -271,8 +272,8 @@ watch(
 );
 onBeforeUnmount(() => withdrawComposer?.());
 
-async function sendInline(text: string, entryAutoSubmit = false) {
-  const sent = await sender.submit(text, { entryAutoSubmit });
+async function sendInline(text: string, skills?: RuntimeSkillRef[], entryAutoSubmit = false) {
+  const sent = await sender.submit(text, { entryAutoSubmit, referencedSkills: skills });
   if (sent) emit("sent", text);
 }
 </script>

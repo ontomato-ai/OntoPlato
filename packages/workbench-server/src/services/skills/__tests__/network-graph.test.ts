@@ -94,11 +94,11 @@ it("lists platform skills under provider platform and domain skills from storage
     const enChart = enRegistry.getSkillByRef(platformSkillRef("ontoplato-chart"));
     expect(enChart?.source.kind).toBe("public");
     expect(enChart?.displayTitle).toBe("Chart Builder");
-    expect(enChart?.config).toEqual({ callbacks: [], selectionScope: "all" });
+    expect(enChart?.config).toEqual({ callbacks: [], selectionScope: "all", surface: "intent" });
     expect(enChart?.selectionRestricted).toBeUndefined();
 
     const enOps = enRegistry.getSkillById("ontoplato-ops-diagnosis");
-    expect(enOps?.config).toEqual({ callbacks: ["diagnosis-evidence"], selectionScope: "system-only" });
+    expect(enOps?.config).toEqual({ callbacks: ["diagnosis-evidence"], selectionScope: "system-only", surface: "intent" });
     expect(enOps?.selectionRestricted).toBe(true);
 
     const custom = enRegistry.getSkillById("custom-domain-skill");

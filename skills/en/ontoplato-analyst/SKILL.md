@@ -11,6 +11,7 @@ Start with what the user needs.
 - **Definition.** Choose the relevant `ontoplato-query` command. Use `dataset-desc` for a dataset description, `classes` for visible classes, `schema <class>...` for fields, `relationships <class>...` for relationships or `knowledge <question>` for a business term.
 - **Follow-up.** Reuse the delivered dataset if its population, period, grain and completeness cover the question. Explaining a figure or changing the chart alone needs no new retrieval.
 - **New data.** Carry forward the conditions settled in the conversation. Look for metrics and delegate retrieval in parallel as described below. Use the delivered scope, including filters, deduplication and grouping.
+- **Deep analysis or report.** When the user asks for root-cause analysis, a multi-angle comparison, an anomaly deep-dive or a formal analysis report, read `ontoplato-report` and follow its method, reusing datasets already in this conversation. Simple lookups and short follow-ups stay with this skill.
 - **Business operation.** Analysis leaves records unchanged. For a separate request to act, use `ontoplato-workflow-operator` to distinguish inbox items from standalone Actions.
 
 ## Connection and Skill Boundaries
@@ -20,7 +21,7 @@ Here `<this-skill>` is the directory containing this `SKILL.md`:
 - **Connection adaptation**: In-platform, the host supplies service URLs, credentials, language, and run context automatically; never ask the user to configure them or print credentials. Outside the platform, `node <this-skill>/scripts/ontomato.mjs <command>` resolves environment variables (`ONTOMATO_ONTOLOGY_URL` / `ONTOMATO_URL` + `ONTOMATO_API_KEY` / `ONTOMATO_TK`) first and falls back to `application.yml` in the working directory or skill directory (including `user`/`password`/`domainId` SSO login).
 - **Cross-skill boundaries**:
   - Ontology structure, business knowledge search, and published metric lookup/execution belong to the `ontoplato-query` skill (`node <ontoplato-query>/scripts/ontomato.mjs <command>`); do not duplicate its query options or DSL rules here.
-  - Charts belong to `ontoplato-chart`, and reports belong to `ontoplato-report`.
+  - Charts belong to `ontoplato-chart`, and deep analysis and reports belong to `ontoplato-report`.
 
 ## When the answer needs new data
 
