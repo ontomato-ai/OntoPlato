@@ -30,7 +30,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 
 内置适配器与外部插件共用同一套标准 Java SPI 发现机制：
 
-- **公开仓内置适配器**（`packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb` 与 `m3`。
+- **公开仓内置适配器**（`packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb`、`m3` 与 `tdengine`。
 - **独立外部插件**（如官方公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 中的达梦 DM、DB2、Oracle，或客户自定义数据源）：建为独立 Maven 工程，交付插件子目录即可热插拔接入，不侵入产品仓。
 
 外部插件工程使用供应商自有包名（如 `com.example.adapter.<name>`），通过 `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` 暴露提供者，并在 `META-INF/MANIFEST.MF` 写入与目标版本 `DataAdapterPluginApi.VERSION` 对齐的 `OntoPlato-Adapter-Api-Version` 头。`DataAdapterPluginLoader` 先验版本再为每个插件子目录创建独立 `URLClassLoader` 并注册同目录 `java.sql.Driver`；版本不匹配、加载失败或 `type()` 重名时仅跳过该插件，不影响后端启动。

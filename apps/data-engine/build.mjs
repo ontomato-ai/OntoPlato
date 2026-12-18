@@ -18,6 +18,7 @@ const ADAPTER_MODULES = [
   "mongodb",
   "clickhouse",
   "arangodb",
+  "tdengine",
   "gaussdb",
   "m3",
 ];

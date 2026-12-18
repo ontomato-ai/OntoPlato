@@ -48,7 +48,7 @@
 - `interfaceImplementations[].actions` maps each Interface `actionDef` name to a concrete Action ID, not inline code. The mapped Action must be in the same domain, be a write Action, use automatic approval mode, declare no `TYPE_FILE` parameter, and match the contract's parameter names, types, and order exactly. Every required Action must be mapped for each implementation.
 - `contractHash` is a read-only contract digest computed by the service and returned on readback; do not maintain it as a hand-authored business field.
 
-Among the built-in adapters, Interface reads are enabled for PostgreSQL, MySQL, SQL Server, ClickHouse, GaussDB, DuckDB, MongoDB, Neo4j, and ArangoDB. M3, Elasticsearch, and OpenSearch are not supported and reject implementation mappings or data-source switches that depend on Interface reads. Other adapters follow their data-source capability flag.
+Among the built-in adapters, Interface reads are enabled for PostgreSQL, MySQL, SQL Server, ClickHouse, GaussDB, DuckDB, MongoDB, Neo4j, ArangoDB, and TDengine. M3, Elasticsearch, and OpenSearch are not supported and reject implementation mappings or data-source switches that depend on Interface reads. Other adapters follow their data-source capability flag.
 
 Interface definition and implementation example (append to the same ontomap; replace `<actionId>` with a saved concrete Action ID in the current domain):
 

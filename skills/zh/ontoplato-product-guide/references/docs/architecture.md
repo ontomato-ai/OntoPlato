@@ -75,10 +75,10 @@ OntoPlato 是面向企业的本体（语义层）与智能体平台。它将业�
 
 每个对象类型绑定唯一启用的文本主键，类、属性与关系映射到物理表、集合或图结构；本体编辑只改元数据，不改底层表结构。查询受工作集与输出行数上限保护，截断时明确返回标记；业务知识、指标与动作均支持按域和维度隔离的向量检索（切换向量模型或维度需重建本域向量）。
 
-平台内置 12 种适配器（PostgreSQL、MySQL、SQL Server、GaussDB、ClickHouse、DuckDB、MongoDB、Elasticsearch、OpenSearch、Neo4j、ArangoDB、M3）并支持外部插件，**接得上、查得了、能写回各有条件**：
+平台内置 13 种适配器（PostgreSQL、MySQL、SQL Server、GaussDB、ClickHouse、DuckDB、MongoDB、Elasticsearch、OpenSearch、Neo4j、ArangoDB、M3、TDengine）并支持外部插件，**接得上、查得了、能写回各有条件**：
 
 - **多源路由**：单域可配多源按对象类路由，但同一步不能隐式跨源，且 **M3 不能作为多源配置中的一员**；各源需单独测试连通性。
-- **写回与动作沙箱**：多数内置适配器支持业务写回与动作沙箱，但并非全部——例如内置 **GaussDB** 当前仅支持查询、不支持写回与动作沙箱；多源中标为只读的数据源同样不提供写沙箱。
+- **写回与动作沙箱**：多数内置适配器支持业务写回与动作沙箱，但并非全部——内置 **GaussDB** 和 **TDengine** 当前仅支持查询、不支持写回与动作沙箱；多源中标为只读的数据源同样不提供写沙箱。
 - **全文与时序条件**：全文检索仅 Elasticsearch、OpenSearch、MongoDB、Neo4j、ArangoDB 原生支持，关系型数据库改写为已授权文本列的子串匹配；时序条件仅 **M3** 支持；不支持的条件明确报错。
 
 ### 多域隔离、权限边界与运行安全
