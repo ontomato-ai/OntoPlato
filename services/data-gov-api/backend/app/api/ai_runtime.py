@@ -852,7 +852,32 @@ async def get_conversation_model(
     db: AsyncSession = Depends(get_db),
 ):
     """读取会话当前使用的模型与可切换候选（供 AI 对话框底部的模型入口）。"""
+    from services.platform_model_runtime import (
+        PlatformModelError,
+        build_platform_model_payload,
+        is_platform_model_mode,
+        resolve_verified_domain_id,
+        user_can_manage_platform_models,
+    )
+
     conversation = await _get_conversation_or_404(db, conversation_id, current_user)
+    if is_platform_model_mode():
+        try:
+            domain_id = await resolve_verified_domain_id(
+                db,
+                project_id=conversation.project_id,
+                user=current_user,
+            )
+        except PlatformModelError:
+            domain_id = None
+        return BaseResponse.ok(
+            message="会话模型已返回",
+            data=await build_platform_model_payload(
+                domain_id,
+                can_manage_models=user_can_manage_platform_models(current_user),
+                conversation_id=conversation.conversation_id,
+            ),
+        )
     return BaseResponse.ok(
         message="会话模型已返回",
         data=await _conversation_model_payload(db, conversation, current_user=current_user),
@@ -872,6 +897,12 @@ async def update_conversation_model(
     复用现有事件类型，见文件末尾 `_record_conversation_model_switch` 的说明。
     """
     from app.models import LLMConfig
+    from services.platform_model_runtime import is_platform_model_mode
+
+    if is_platform_model_mode():
+        raise ForbiddenException(
+            "融合部署模式下模型由平台按域统一管理，请在平台「系统设置 → 模型配置」中维护"
+        )
 
     conversation = await _get_conversation_or_404(db, conversation_id, current_user)
     is_owner = (
@@ -7403,7 +7434,7 @@ async def _stream_via_harness_contract(
         llm_model = await _build_langchain_llm_for_module(
             db,
             entry.module or conversation.module or "general_ai",
-            project_id=entry.project_id or 0,
+            project_id=entry.project_id or conversation.project_id or 0,
             # 生效模型解析链：会话绑定 → 用户默认 → 平台默认（下一轮生效）。
             # 这里先解析成具体档案 id 再交给工厂（工厂对不可用档案自己回退场景默认）。
             model_config_id=await _resolve_effective_model_config_id(db, conversation),
@@ -8380,20 +8411,35 @@ async def _execute_harness_background_task(
                 )
             )
         try:
-            async for _ignored in _stream_via_harness_contract(
-                db=task_db,
-                conversation=conversation,
-                entry=entry,
-                agent_run_id=agent_run_id or None,
-                worker_id=worker_id,
-                attempt=attempt,
-                run_timeout_marker=run_timeout_marker,
-                run_lease_seconds=lease_seconds,
-            ):
-                # Live clients subscribe to persisted timeline events. The direct
-                # generator output is intentionally ignored so a browser refresh
-                # cannot cancel the Harness run.
-                pass
+            from services.platform_model_runtime import (
+                is_platform_model_mode,
+                platform_domain_scope,
+                resolve_project_domain_id,
+            )
+
+            domain_id = (
+                await resolve_project_domain_id(
+                    task_db,
+                    entry.project_id or conversation.project_id,
+                )
+                if is_platform_model_mode()
+                else None
+            )
+            with platform_domain_scope(domain_id):
+                async for _ignored in _stream_via_harness_contract(
+                    db=task_db,
+                    conversation=conversation,
+                    entry=entry,
+                    agent_run_id=agent_run_id or None,
+                    worker_id=worker_id,
+                    attempt=attempt,
+                    run_timeout_marker=run_timeout_marker,
+                    run_lease_seconds=lease_seconds,
+                ):
+                    # Live clients subscribe to persisted timeline events. The direct
+                    # generator output is intentionally ignored so a browser refresh
+                    # cannot cancel the Harness run.
+                    pass
         finally:
             heartbeat_stop.set()
             if heartbeat_task is not None:
@@ -9825,10 +9871,36 @@ model_preference_router = APIRouter(prefix="/ai", tags=["AI Runtime"])
 
 @model_preference_router.get("/model-preference")
 async def get_model_preference(
+    project_id: Optional[int] = Query(None, description="当前项目 ID（融合模式下用于核验域归属）"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """读取当前登录用户自己的默认模型（未设置 = 跟随平台默认）。"""
+    from services.platform_model_runtime import (
+        PlatformModelError,
+        build_platform_model_payload,
+        is_platform_model_mode,
+        resolve_verified_domain_id,
+        user_can_manage_platform_models,
+    )
+
+    if is_platform_model_mode():
+        try:
+            domain_id = await resolve_verified_domain_id(
+                db,
+                project_id=project_id,
+                user=current_user,
+            )
+        except PlatformModelError:
+            domain_id = None
+        return BaseResponse.ok(
+            message="用户默认模型已返回",
+            data=await build_platform_model_payload(
+                domain_id,
+                can_manage_models=user_can_manage_platform_models(current_user),
+            ),
+        )
+
     preference_id = await _user_default_model_config_id(db, current_user.id)
     config = await _user_default_model_config(db, current_user.id)
     return BaseResponse.ok(
@@ -9849,6 +9921,12 @@ async def update_model_preference(
     **不要求** `system.user.manage`（那是改全局默认/运行策略才需要的）。
     """
     from app.models import LLMConfig
+    from services.platform_model_runtime import is_platform_model_mode
+
+    if is_platform_model_mode():
+        raise ForbiddenException(
+            "融合部署模式下模型由平台按域统一管理，请在平台「系统设置 → 模型配置」中维护"
+        )
 
     config = None
     if payload.model_config_id is not None:

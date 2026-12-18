@@ -332,9 +332,22 @@ def joint_source_specs(table, datasource_id, plan, step, joint):
 async def joint_input_limits(db, step):
     from services.ai_runtime.context_budget import ContextBudgetLimits
     from services.llm_service import get_llm_service
+    from services.platform_model_runtime import (
+        PlatformModelError,
+        build_domain_chat_config,
+        is_platform_model_mode,
+        resolve_verified_domain_id,
+    )
 
-    service = get_llm_service(db)
-    profile = await service.get_config('lightweight') or await service.get_config('default') or {}
+    if is_platform_model_mode():
+        try:
+            domain_id = await resolve_verified_domain_id(db)
+            profile = await build_domain_chat_config(domain_id, scene="lightweight")
+        except PlatformModelError:
+            profile = {}
+    else:
+        service = get_llm_service(db)
+        profile = await service.get_config('lightweight') or await service.get_config('default') or {}
     token_limit = ContextBudgetLimits.from_config(profile.get('config') or {}).hard_input_tokens
     rule_chars = int((step.get('extraction_policy') or {}).get('max_input_chars') or 0)
     return token_limit, min(rule_chars, token_limit * 8) if rule_chars > 0 else token_limit * 8

@@ -83,7 +83,11 @@ class ModelGateway:
         if response_format:
             metadata_payload["response_format"] = dict(response_format)
         try:
-            result = await RuntimeCompletionService(self._db).complete(
+            project_id = metadata_payload.get("project_id")
+            result = await RuntimeCompletionService(
+                self._db,
+                project_id=project_id,
+            ).complete(
                 scene=model_scene,
                 messages=[
                     {"role": "system", "content": system_prompt},

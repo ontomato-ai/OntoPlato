@@ -271,6 +271,21 @@ def _sanitize_action_query(value: Any) -> dict[str, str]:
 
 
 async def _has_default_llm_config(db: AsyncSession) -> bool:
+    from services.platform_model_runtime import (
+        PlatformModelError,
+        fetch_domain_model_status,
+        is_platform_model_mode,
+        resolve_verified_domain_id,
+    )
+
+    if is_platform_model_mode():
+        try:
+            domain_id = await resolve_verified_domain_id(db)
+            status = await fetch_domain_model_status(domain_id)
+            return status.get("status_reason") == "configured"
+        except PlatformModelError:
+            return False
+
     query = select(LLMConfig.id).where(
         LLMConfig.scene == "default",
         LLMConfig.is_active == True,
