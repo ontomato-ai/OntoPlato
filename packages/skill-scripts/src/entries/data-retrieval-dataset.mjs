@@ -1,4 +1,4 @@
-import { assertResponseOk, readJsonResponse, reportError } from "../shared/http-error.mjs";
+import { assertResponseOk, payloadError, readJsonResponse, reportError } from "../shared/http-error.mjs";
 import { writeFile, mkdir, rename, rm } from "node:fs/promises";
 import { randomUUID, createHash } from "node:crypto";
 import path from "node:path";
@@ -130,6 +130,7 @@ async function main() {
     result = await call(`/${state.id}/runs/${state.runId}/outputs/${key}`, undefined, extra);
     if (result.running) await new Promise((resolve) => setTimeout(resolve, 250));
   } while (result.running);
+  if (result.error) throw payloadError(result.error);
   if (command === "preview") { console.log(JSON.stringify(result.dataset, null, 2)); process.exit(0); }
   await mkdir(path.dirname(output), { recursive: true });
   const temporary = path.resolve("work", `.dataset-${key}.tmp`);

@@ -941,6 +941,7 @@ async function main() {
     result = await call(`/${state.id}/runs/${state.runId}/outputs/${key}`, void 0, extra);
     if (result.running) await new Promise((resolve) => setTimeout(resolve, 250));
   } while (result.running);
+  if (result.error) throw payloadError(result.error);
   if (command === "preview") {
     console.log(JSON.stringify(result.dataset, null, 2));
     process.exit(0);

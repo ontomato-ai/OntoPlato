@@ -111,6 +111,11 @@ async function fixture(t, script, options = {}) {
     url: "https://platform.example.com", loginCode: "fixture-user", passwordEnv: "SKILL_FIXTURE_PASSWORD",
   }));
   if (options.application) await writeFile(join(cwd, "application.yml"), options.application);
+  for (const [relativePath, content] of Object.entries(options.files ?? {})) {
+    const target = join(cwd, relativePath);
+    await mkdir(join(target, ".."), { recursive: true });
+    await writeFile(target, content);
+  }
   const env = {
     PATH: process.env.PATH,
     SKILL_FIXTURE_PASSWORD: "fixture-password",
@@ -280,6 +285,59 @@ test("Praxis 200 failed run records stay on stdout instead of tripping error env
   const result = await run("run-status", "run-failed-1");
   assert.equal(result.stderr, "");
   assert.deepEqual(JSON.parse(result.stdout), failedRun);
+});
+
+test("retrieval terminal failures emit the structured error without reading output content", async t => {
+  const jobError = { code: "QUERY_JOB_FAILED", message: "Class Order is outside authorized scope" };
+  const statusPayload = { id: "out-1", running: false, dataset: null, error: jobError };
+
+  const runMetric = await fixture(t, "ontoplato-query/scripts/ontomato.mjs", {
+    response: `
+      if (pathname.endsWith("/skill-runs"))
+        return Response.json({ id: "ret-1", runId: "run-1" });
+      if (pathname.endsWith("/submit-metric"))
+        return Response.json({ id: "out-1" });
+      if (pathname.endsWith("/content"))
+        throw new Error("Must not request /content after terminal retrieval failure");
+      if (pathname.includes("/outputs/"))
+        return Response.json(${JSON.stringify(statusPayload)});
+      throw new Error("Unexpected fetch: " + url);
+    `,
+  });
+  await assert.rejects(
+    runMetric("run-metric", "metric-1", "--revision", "1", "--question", "Check total"),
+    error => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, "");
+      assert.deepEqual(JSON.parse(error.stderr), jobError);
+      return true;
+    },
+  );
+
+  for (const command of ["preview", "deliver"]) {
+    const runDataset = await fixture(t, "ontoplato-data-retrieval/scripts/dataset.mjs", {
+      files: {
+        "work/.retrieval-run.json": JSON.stringify({ id: "ret-1", runId: "run-1", sessionId: "sess-1" }),
+        "work/query.json": JSON.stringify({ answer: { steps: [] } }),
+        "delivery.json": JSON.stringify({ title: "Total" }),
+      },
+      response: `
+        if (pathname.endsWith("/outputs"))
+          return Response.json({ id: "out-1" });
+        if (pathname.endsWith("/content"))
+          throw new Error("Must not request /content after terminal retrieval failure");
+        if (pathname.includes("/outputs/"))
+          return Response.json(${JSON.stringify(statusPayload)});
+        throw new Error("Unexpected fetch: " + url);
+      `,
+    });
+    await assert.rejects(runDataset(command, "work/query.json", "--meta", "@delivery.json"), error => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, "");
+      assert.deepEqual(JSON.parse(error.stderr), jobError);
+      return true;
+    });
+  }
 });
 
 test("Praxis multisource check reports a domain readiness failure on stdout with exit 2", async t => {

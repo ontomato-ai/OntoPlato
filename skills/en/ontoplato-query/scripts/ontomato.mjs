@@ -926,6 +926,7 @@ async function runMetric(selector, question) {
     );
     if (state.running) await new Promise((resolve) => setTimeout(resolve, 250));
   } while (state.running);
+  if (state.error) throw payloadError(state.error);
   const bytes = isCallback ? JSON.stringify(await request(conn.baseUrl, conn.headers, named("content", { key }))) : await originalBytes(`${route}/content`, conn.headers, runHeaders);
   await request(
     isCallback ? conn.baseUrl : `${conn.baseUrl}/${retrieval}/skill-runs/${retrievalRun}/close`,
