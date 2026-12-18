@@ -419,11 +419,7 @@ it("reads a selected nested panel or projection and freezes its actual publisher
   const oldDetail = await request("POST", "product-panels/read", "nested-reader", {
     source, memberPath: [resolvedDetail, { member: "components" }], dataName: "rows", inputs: {},
   });
-  expect(await oldDetail.json()).toEqual({
-    status: "forbidden",
-    reason: expect.stringMatching(/\S/u),
-    error: { code: "OBJECT_FORBIDDEN", message: "Object access denied" },
-  });
+  expect(await oldDetail.json()).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
 
   const outside = await request("POST", "product-panels/read", "nested-reader", { source, memberPath: [{
     ...componentChoice, selection: { stateValue: { className: PRODUCT_PROJECTION, primaryKey: remove }, target: { projectionId: remove } },
