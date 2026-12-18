@@ -3,6 +3,7 @@ import type { DomainComponentRuntime } from "@ontomato/contracts/domain-componen
 import type { PanelTemplateComponents } from "@ontomato/contracts/domain-component-runtime";
 import { effectScope, h, onScopeDispose, ref, watch, type Component, type Ref, type VNode, type Slots } from "vue";
 import { createApplicationFilesClient } from "./application-files";
+import { createAgentSessionStateClient } from "./agent-session-state";
 import type { PanelManifest, PanelMemberPath } from "@ontomato/contracts/panel-manifest";
 import type { ProductPanelNestedReadRequest } from "@ontomato/contracts/panel-host";
 import type { DirectPanelMount as HostDirectPanelMount, DirectPanelRun } from "./direct-host";
@@ -95,12 +96,16 @@ export function mountDirectPanel(options: DirectPanelMountOptions): DirectPanelM
   return scope.run(() => {
     const address = ref(run.url());
     const { requests } = options;
-    const applicationFiles = !options.readOnly && options.use && !options.operationSource ? createApplicationFilesClient(options.use, requests) : undefined;
+    // Only a registered placement reaches the reader's own data; shared read-only hosts and operation previews do not.
+    const personalUse = !options.readOnly && !options.operationSource ? options.use : undefined;
+    const applicationFiles = personalUse ? createApplicationFilesClient(personalUse, requests) : undefined;
     if (applicationFiles) onScopeDispose(() => applicationFiles.dispose());
+    const agentSessionState = personalUse ? createAgentSessionStateClient(personalUse, requests) : undefined;
     const domainSources = new WeakMap<object, DomainComponentRuntime>();
     const instance = createDirectPanelInstance(options.manifest, {
       ...(options.readOnly ? { readOnly: true } : {}),
       applicationFiles,
+      agentSessionState,
       boundOutputs: run.boundOutputs,
       overlayRoot: run.overlayRoot,
       windowOverlayRoot: run.windowOverlayRoot,

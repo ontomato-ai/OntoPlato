@@ -21,6 +21,7 @@ import { stateChildObject, stateObject, stateObjects, type PanelFieldValue, type
 import type { PanelText } from "./text";
 import type { PanelContext } from "./context";
 import type { ApplicationFilesClient } from "@ontomato/contracts/application-files";
+import type { AgentSessionStateClient } from "@ontomato/contracts/agent-session-state";
 import type { PanelLocalDraftStore } from "./local-drafts";
 import { admittedOperations, watchMemberOperations, type MemberOperationsState } from "./member-operations";
 import type { PanelMemberContext } from "./member";
@@ -81,6 +82,7 @@ export interface DirectPanelInstanceOptions extends Omit<PanelInstanceOptions, "
   /** Read-only host mode (shared application links): omits write controls, conversation entries, and operation admission reads. */
   readOnly?: boolean;
   applicationFiles?: ApplicationFilesClient;
+  agentSessionState?: AgentSessionStateClient;
   overlayRoot?: DirectPanelRun["overlayRoot"];
   windowOverlayRoot?: DirectPanelRun["windowOverlayRoot"];
   shown?: DirectPanelRun["shown"];
@@ -240,6 +242,7 @@ export interface DirectPanelInstance extends PanelInstance {
   /** True when mounted under a read-only host (shared links). */
   readonly readOnly: boolean;
   readonly applicationFiles?: ApplicationFilesClient;
+  readonly agentSessionState?: AgentSessionStateClient;
   readonly overlayRoot?: PanelContext["overlayRoot"];
   readonly windowOverlayRoot?: PanelContext["windowOverlayRoot"];
   readonly overlayShown?: PanelContext["overlayShown"];
@@ -734,6 +737,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
   const notifyOperationCompleted = instance.operationCompleted;
   const directInstance: DirectPanelInstance = Object.assign(instance, {
     applicationFiles: options.applicationFiles,
+    agentSessionState: options.agentSessionState,
     overlayRoot: options.overlayRoot,
     windowOverlayRoot: options.windowOverlayRoot,
     overlayShown: computed(() => options.shown?.() ?? true),
@@ -1401,6 +1405,7 @@ export function directPanelContext(instance: DirectPanelInstance): PanelContext 
   const frameOnly = (what: string) => () => { throw new Error(`${what} is unavailable in a directly rendered panel`); };
   return {
     applicationFiles: instance.applicationFiles,
+    agentSessionState: instance.agentSessionState,
     overlayRoot: instance.overlayRoot,
     windowOverlayRoot: instance.windowOverlayRoot,
     overlayShown: instance.overlayShown,

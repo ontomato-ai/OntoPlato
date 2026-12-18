@@ -21,6 +21,7 @@ export type { PanelComponent, PanelMount } from "@ontomato/panel-runtime/core/pa
 export { mountPanel, Projection } from "@ontomato/panel-runtime/core/panel-api";
 export { useProjectionSlot, useProjectionForm } from "@ontomato/panel-runtime/core/context";
 export { useApplicationFiles } from "@ontomato/panel-runtime/core/application-files";
+export { useAgentSessionState } from "@ontomato/panel-runtime/core/agent-session-state";
 export { registerHandler, handlerFor, registeredHandlers, type RegisteredHandler } from "@ontomato/panel-runtime/core/handlers";
 export {
   provideEntryTargets,
