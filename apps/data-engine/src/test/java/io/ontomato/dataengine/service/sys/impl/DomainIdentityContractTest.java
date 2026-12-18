@@ -305,10 +305,7 @@ public class DomainIdentityContractTest {
         assertNull(f.userSvc.findAccount("user"));
         f.userSvc.addMember("alice", Set.of(roles.getFirst().getId()), created.getId());
         var permission = f.permissions.getDataPermission("alice", created.getId());
-        assertTrue(permission.isFullData());
-        assertNull(permission.getRowPermissionMQLByClassName("/new/class"));
-        assertEquals(1L, f.posts.records().stream().filter(p -> created.getId().equals(p.getDomainId())
-                && Integer.valueOf(1).equals(p.getFullData())).count());
+        assertFalse(permission.isFullData());
         assertFalse(f.permissions.getDataPermission("alice", "A").isFullData());
         JSONObject graph = FunctionPackage.toSourceAnalysis(
                 JSONArray.of(JSONObject.of(
@@ -322,7 +319,7 @@ public class DomainIdentityContractTest {
                 List.of(Map.of("className", "/new/class", "attrs", List.of(Map.of("name", "salary")))));
         JSONArray visible = QueryPermissions.mask(
                 JSONArray.of(JSONObject.of("salary", 123)), graph, permission);
-        assertEquals(123, visible.getJSONObject(0).getIntValue("salary"));
+        assertEquals("****", visible.getJSONObject(0).getString("salary"));
         String aToken = f.login("alice", "A");
         String bToken = f.login("alice", "B");
         f.login("superAdmin", null);

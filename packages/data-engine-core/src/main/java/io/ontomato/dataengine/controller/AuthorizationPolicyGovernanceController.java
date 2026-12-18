@@ -379,14 +379,8 @@ public class AuthorizationPolicyGovernanceController {
             }
             var domain = subject.identity().domainId();
             var policy = store.domainPolicy(domain).policyId();
-            if (parameters.containsKey("ids")) {
-                var requestedIds = ontologyEndpointIds(parameters.get("ids"));
-                return store.policyUseKeys(domain, policy, kind, requestedIds);
-            }
-            var verb = kind == Kind.ACTION ? Verb.EXECUTE : Verb.USE;
-            var storedVerbs = ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, verb);
-            return store.objectKeysByVerb(domain, kind, storedVerbs, Set.of(policy)).values().stream()
-                    .flatMap(Set::stream).collect(Collectors.toSet());
+            var requestedIds = parameters.containsKey("ids") ? ontologyEndpointIds(parameters.get("ids")) : null;
+            return store.policyUseKeys(domain, policy, kind, requestedIds);
         });
     }
 

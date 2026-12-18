@@ -229,7 +229,7 @@ describe("governance members built-in panels", () => {
       expect(effectiveAccessListProjection?.data?.rows?.read).toBe("effectiveAccess");
       expect(
         (effectiveAccessListProjection?.config?.columns as Array<{ key: string }>).map((c) => c.key),
-      ).toEqual(["category", "object", "permission", "scope", "sources"]);
+      ).toEqual(["category", "object", "permission", "scope", "sources", "wildcardSources"]);
 
       const effectiveAccessCountsMember = detailPanel!.manifest.members.effectiveAccessCounts;
       const effectiveAccessCountsProjection = effectiveAccessCountsMember && "target" in effectiveAccessCountsMember && "projectionId" in effectiveAccessCountsMember.target

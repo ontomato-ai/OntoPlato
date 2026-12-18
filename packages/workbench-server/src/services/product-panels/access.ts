@@ -22,7 +22,7 @@ import {
 
 export type DefinitionKind = CurrentProductKind | "component";
 export const definitionKinds = { panel: "PANEL", projection: "PROJECTION", component: "COMPONENT" } as const;
-type DefinitionFacts = Pick<CurrentProductRow, "id" | "domainId" | "ownerId" | "coauthorIds" | "effectiveCoauthorIds">;
+type DefinitionFacts = Pick<CurrentProductRow, "id" | "domainId" | "ownerId" | "coauthorIds" | "effectiveCoauthorIds" | "status">;
 
 export type DefinitionVisibilityRange = ObjectVisibilityRange;
 export type ProductUseRanges = { USE: DefinitionVisibilityRange; EDIT?: DefinitionVisibilityRange };
@@ -214,13 +214,17 @@ export function definitionVisibleInRange(row: DefinitionFacts, range: Definition
   );
 }
 
+export function definitionState(status?: string | null): "DRAFT" | "PUBLISHED" {
+  return status?.toUpperCase() === "DRAFT" ? "DRAFT" : "PUBLISHED";
+}
+
 export function currentDefinition(kind: DefinitionKind, row: DefinitionFacts, domainId: string): ObjectDefinition {
   const coauthors = row.effectiveCoauthorIds ?? row.coauthorIds;
   return {
     target: { kind: definitionKinds[kind], id: row.id, domainId: row.domainId ?? domainId },
     ownerFacts: {
       ownerId: row.ownerId,
-      state: "PUBLISHED",
+      state: definitionState(row.status),
       ...(coauthors?.length ? { coauthorIds: coauthors } : {}),
     },
   };

@@ -121,6 +121,7 @@ class DomainComponentPackagePostgresTest {
         productStorage = new GovernedProductStorageService(
                 productStore, transactions, builtins, new PlatformComponentPackageStore(jdbc, json),
                 authorization, policies, apps, auditLogDao, marketInstallations);
+        AuthorizationStoreTestWiring.connect(authStore, apps, productStorage, marketInstallations);
         packageStore = new DomainComponentPackageStore(jdbc, json);
         packageService = new DomainComponentPackageService(
                 packageStore, productStore, productStorage, transactions, authorization, policies,

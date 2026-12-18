@@ -895,7 +895,7 @@ public class MetricViewServiceImpl implements MetricViewService {
     var domainId = subject.identity().domainId();
     Objects.requireNonNull(domainId, "Current domain is required");
     return metricViewDao.countCandidates(status, functionId, className, origin, domainId).stream()
-        .filter(metric -> definitions.canRead(subject, access(metric, Verb.USE))).count();
+        .filter(metric -> definitions.canReadStored(subject, metric)).count();
   }
 
   @Override
@@ -1018,7 +1018,7 @@ public class MetricViewServiceImpl implements MetricViewService {
   public byte[] exportMetricViews(String domainId, String lang) throws Exception {
     var subject = definitions.current();
     var readable = queryList(null, null, null, domainId).stream()
-        .filter(metric -> definitions.canRead(subject, access(metric, Verb.USE))).toList();
+        .filter(metric -> definitions.canReadStored(subject, metric)).toList();
     return ZipBundleUtil.zip("metricViews.json", JSON.toJSONString(readable, Feature.WriteMapNullValue).getBytes(StandardCharsets.UTF_8));
   }
 

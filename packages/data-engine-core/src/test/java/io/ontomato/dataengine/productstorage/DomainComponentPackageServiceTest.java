@@ -83,11 +83,13 @@ class DomainComponentPackageServiceTest {
         var m2 = new MemberRecord(DOMAIN, "charts", "domain-package:charts:Bar", "charts:Bar", "owner2", 1, List.of("dist/bar.js"));
         when(packages.findPackage(DOMAIN, "charts")).thenReturn(existing);
         when(packages.findMembersByPackage(DOMAIN, "charts")).thenReturn(List.of(m1, m2));
-        when(authorization.decide(eq(subject), argThat(req -> req instanceof ObjectAccess oa
-                && oa.target().id().equals("domain-package:charts:Pie") && oa.verb() == AuthorizationTypes.Verb.EDIT)))
+        when(authorization.decidePackageMemberEdit(eq(subject),
+                eq(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.COMPONENT, "domain-package:charts:Pie")),
+                any(), isNull()))
                 .thenReturn(new Decision(true, null, null));
-        when(authorization.decide(eq(subject), argThat(req -> req instanceof ObjectAccess oa
-                && oa.target().id().equals("domain-package:charts:Bar") && oa.verb() == AuthorizationTypes.Verb.EDIT)))
+        when(authorization.decidePackageMemberEdit(eq(subject),
+                eq(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.COMPONENT, "domain-package:charts:Bar")),
+                any(), isNull()))
                 .thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "No edit on Bar"));
 
         var partialInstall = assertThrows(Failure.class,
@@ -259,7 +261,8 @@ class DomainComponentPackageServiceTest {
         var pie = new MemberRecord(DOMAIN, "charts", "domain-package:charts:Pie", "charts:Pie", "editor", 1, List.of("dist/pie.js"));
         when(packages.findPackage(DOMAIN, "charts")).thenReturn(existing);
         when(packages.findMembersByPackage(DOMAIN, "charts")).thenReturn(List.of(pie));
-        when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
+        when(authorization.decidePackageMemberEdit(eq(subject), any(), any(), isNull()))
+                .thenReturn(new Decision(true, null, null));
         service.delete(new DomainComponentPackageService.DeleteInput(DOMAIN, "charts", DIGEST_1), subject);
         verify(installations).deleteByProduct(DOMAIN, DomainComponentPackageService.PRODUCT_KIND, "domain-package:charts");
     }
