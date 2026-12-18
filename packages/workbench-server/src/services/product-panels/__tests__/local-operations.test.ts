@@ -18,14 +18,31 @@ it("keeps an attached owner problem with the caller's refusal code", async () =>
   });
 });
 
-it("normalizes an HttpError alongside a custom form refusal", async () => {
-  const params = { field: "name" };
+it("preserves owner problem fields on MANAGEMENT_FORBIDDEN refusals", async () => {
+  const problem = {
+    code: "MANAGEMENT_FORBIDDEN",
+    message: "Missing permission",
+    params: { operation: "panels.save", operationLabel: "Save panel" },
+    correlationId: "mgmt-refusal-fixture",
+  };
   const result = await runWithHttpRefusal(async () => {
-    throw new HttpError(422, "Invalid field", "INVALID_NAME", undefined, { params, technicalDetail: "A reserved name was used" });
-  }, () => ({ kind: "refusal", code: "INVALID_FORM", message: "Check the form" }));
-  expect(panelOwnerReceiptSchema.parse(result)).toMatchObject({
+    throw new HttpError(403, problem.message, problem.code, undefined, { problem });
+  });
+  expect(panelOwnerReceiptSchema.parse(result)).toEqual({
     kind: "refusal",
-    code: "INVALID_FORM",
-    error: { code: "INVALID_NAME", params, detail: "A reserved name was used" },
+    code: "MANAGEMENT_FORBIDDEN",
+    message: "Missing permission",
+    error: problem,
+  });
+});
+
+it("returns a custom onRefusal verbatim without appending a duplicate error body", async () => {
+  const result = await runWithHttpRefusal(async () => {
+    throw new HttpError(409, "Raw English upstream message", "PROJECT_DRIFT");
+  }, () => ({ kind: "refusal", code: "PROJECT_DRIFT", message: "Localized refusal" }));
+  expect(panelOwnerReceiptSchema.parse(result)).toEqual({
+    kind: "refusal",
+    code: "PROJECT_DRIFT",
+    message: "Localized refusal",
   });
 });

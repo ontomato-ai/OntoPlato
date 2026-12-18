@@ -73,17 +73,22 @@ function isRecord(value) {
   const record = value;
   return !(typeof record.then === "function" && typeof record.catch === "function");
 }
+var PLATFORM_FIELD_ERROR_SPEC = {
+  field: "nonEmptyString",
+  code: "nonEmptyString",
+  message: "optionalNonEmptyString",
+  params: "optionalParams"
+};
+var PLATFORM_ERROR_BODY_SPEC = {
+  code: "nonEmptyString",
+  message: "optionalNonEmptyString",
+  params: "optionalParams",
+  correlationId: "optionalNonEmptyString",
+  detail: "optionalNonEmptyString",
+  fieldErrors: "optionalFieldErrors"
+};
 function isNonEmptyString(value) {
   return typeof value === "string" && value.length > 0;
-}
-function isOptionalString(value) {
-  return value === void 0 || isNonEmptyString(value);
-}
-function hasOnlyKeys(record, keys) {
-  for (const key in record) {
-    if (!keys.includes(key)) return false;
-  }
-  return true;
 }
 function parseParams(value) {
   if (!isRecord(value)) return null;
@@ -95,18 +100,47 @@ function parseParams(value) {
   }
   return params;
 }
+function parseBySpec(value, spec) {
+  if (!isRecord(value)) return null;
+  for (const key in value) {
+    if (!Object.prototype.hasOwnProperty.call(spec, key)) return null;
+  }
+  const out = {};
+  for (const key of Object.keys(spec)) {
+    const kind = spec[key];
+    const raw = value[key];
+    if (kind === "nonEmptyString") {
+      if (!isNonEmptyString(raw)) return null;
+      out[key] = raw;
+      continue;
+    }
+    if (!(key in value)) continue;
+    if (raw === void 0) {
+      out[key] = void 0;
+      continue;
+    }
+    if (kind === "optionalNonEmptyString") {
+      if (!isNonEmptyString(raw)) return null;
+      out[key] = raw;
+    } else if (kind === "optionalParams") {
+      const parsed = parseParams(raw);
+      if (parsed === null) return null;
+      out[key] = parsed;
+    } else if (kind === "optionalFieldErrors") {
+      if (!Array.isArray(raw) || raw.length === 0) return null;
+      const fields = [];
+      for (const entry of raw) {
+        const field = parseFieldError(entry);
+        if (!field) return null;
+        fields.push(field);
+      }
+      out[key] = fields;
+    }
+  }
+  return out;
+}
 function parseFieldError(value) {
-  if (!isRecord(value) || !hasOnlyKeys(value, ["field", "code", "message", "params"])) return null;
-  const { field, code, message, params } = value;
-  if (!isNonEmptyString(field) || !isNonEmptyString(code) || !isOptionalString(message)) return null;
-  const parsedParams = params === void 0 ? void 0 : parseParams(params);
-  if (parsedParams === null) return null;
-  return {
-    field,
-    code,
-    ..."message" in value ? { message } : {},
-    ..."params" in value ? { params: parsedParams } : {}
-  };
+  return parseBySpec(value, PLATFORM_FIELD_ERROR_SPEC);
 }
 function validParams(value) {
   const parsed = parseParams(value);
@@ -209,31 +243,7 @@ function normalizePlatformErrorBodyInput(input2) {
   };
 }
 function parsePlatformErrorBody(value) {
-  if (!isRecord(value) || !hasOnlyKeys(value, ["code", "message", "params", "correlationId", "detail", "fieldErrors"])) {
-    return null;
-  }
-  const { code, message, params, correlationId, detail, fieldErrors } = value;
-  if (!isNonEmptyString(code) || !isOptionalString(message) || !isOptionalString(correlationId) || !isOptionalString(detail)) return null;
-  const parsedParams = params === void 0 ? void 0 : parseParams(params);
-  if (parsedParams === null) return null;
-  let parsedFields;
-  if (fieldErrors !== void 0) {
-    if (!Array.isArray(fieldErrors) || fieldErrors.length === 0) return null;
-    parsedFields = [];
-    for (const entry of fieldErrors) {
-      const field = parseFieldError(entry);
-      if (!field) return null;
-      parsedFields.push(field);
-    }
-  }
-  return {
-    code,
-    ..."message" in value ? { message } : {},
-    ..."params" in value ? { params: parsedParams } : {},
-    ..."correlationId" in value ? { correlationId } : {},
-    ..."detail" in value ? { detail } : {},
-    ..."fieldErrors" in value ? { fieldErrors: parsedFields } : {}
-  };
+  return parseBySpec(value, PLATFORM_ERROR_BODY_SPEC);
 }
 function combineErrorDetails(primary, secondary) {
   const parts = [primary, secondary].map((part) => typeof part === "string" ? part.trim() : "").filter(Boolean);
@@ -291,9 +301,29 @@ async function readJsonBody(response, { allowText = false, allowEmpty = allowTex
     );
   }
 }
+var ERROR_ENVELOPE_KEYS = /* @__PURE__ */ new Set([
+  "error",
+  "code",
+  "message",
+  "msg",
+  "reason",
+  "detail",
+  "params",
+  "fieldErrors",
+  "correlationId"
+]);
+function isErrorEnvelope(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  if (body.success === false) return true;
+  if (!body.error) return false;
+  for (const key of Object.keys(body)) {
+    if (!ERROR_ENVELOPE_KEYS.has(key)) return false;
+  }
+  return true;
+}
 async function readJsonResponse(response, options) {
   const body = await readJsonBody(response, options);
-  if (!response.ok || body?.success === false || Boolean(body?.error)) throw responseError(response, body);
+  if (!response.ok || isErrorEnvelope(body)) throw responseError(response, body);
   return body;
 }
 function errorBody(error) {

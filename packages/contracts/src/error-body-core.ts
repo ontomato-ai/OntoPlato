@@ -108,19 +108,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !(typeof record.then === "function" && typeof record.catch === "function");
 }
 
+export const PLATFORM_FIELD_ERROR_SPEC = {
+  field: "nonEmptyString",
+  code: "nonEmptyString",
+  message: "optionalNonEmptyString",
+  params: "optionalParams",
+} as const;
+
+export const PLATFORM_ERROR_BODY_SPEC = {
+  code: "nonEmptyString",
+  message: "optionalNonEmptyString",
+  params: "optionalParams",
+  correlationId: "optionalNonEmptyString",
+  detail: "optionalNonEmptyString",
+  fieldErrors: "optionalFieldErrors",
+} as const;
+
+export type PlatformErrorFieldKind =
+  | (typeof PLATFORM_FIELD_ERROR_SPEC)[keyof typeof PLATFORM_FIELD_ERROR_SPEC]
+  | (typeof PLATFORM_ERROR_BODY_SPEC)[keyof typeof PLATFORM_ERROR_BODY_SPEC];
+
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
-}
-
-function isOptionalString(value: unknown): value is string | undefined {
-  return value === undefined || isNonEmptyString(value);
-}
-
-function hasOnlyKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
-  for (const key in record) {
-    if (!keys.includes(key)) return false;
-  }
-  return true;
 }
 
 function parseParams(value: unknown): ErrorBodyParams | null {
@@ -135,17 +144,51 @@ function parseParams(value: unknown): ErrorBodyParams | null {
   return params;
 }
 
+function parseBySpec(
+  value: unknown,
+  spec: Record<string, PlatformErrorFieldKind>,
+): Record<string, unknown> | null {
+  if (!isRecord(value)) return null;
+  for (const key in value) {
+    if (!Object.prototype.hasOwnProperty.call(spec, key)) return null;
+  }
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(spec)) {
+    const kind = spec[key]!;
+    const raw = value[key];
+    if (kind === "nonEmptyString") {
+      if (!isNonEmptyString(raw)) return null;
+      out[key] = raw;
+      continue;
+    }
+    if (!(key in value)) continue;
+    if (raw === undefined) {
+      out[key] = undefined;
+      continue;
+    }
+    if (kind === "optionalNonEmptyString") {
+      if (!isNonEmptyString(raw)) return null;
+      out[key] = raw;
+    } else if (kind === "optionalParams") {
+      const parsed = parseParams(raw);
+      if (parsed === null) return null;
+      out[key] = parsed;
+    } else if (kind === "optionalFieldErrors") {
+      if (!Array.isArray(raw) || raw.length === 0) return null;
+      const fields: PlatformFieldError[] = [];
+      for (const entry of raw) {
+        const field = parseFieldError(entry);
+        if (!field) return null;
+        fields.push(field);
+      }
+      out[key] = fields;
+    }
+  }
+  return out;
+}
+
 function parseFieldError(value: unknown): PlatformFieldError | null {
-  if (!isRecord(value) || !hasOnlyKeys(value, ["field", "code", "message", "params"])) return null;
-  const { field, code, message, params } = value;
-  if (!isNonEmptyString(field) || !isNonEmptyString(code) || !isOptionalString(message)) return null;
-  const parsedParams = params === undefined ? undefined : parseParams(params);
-  if (parsedParams === null) return null;
-  return {
-    field, code,
-    ...("message" in value ? { message } : {}),
-    ...("params" in value ? { params: parsedParams } : {}),
-  };
+  return parseBySpec(value, PLATFORM_FIELD_ERROR_SPEC) as PlatformFieldError | null;
 }
 
 function validParams(value: unknown): ErrorBodyParams | undefined {
@@ -286,34 +329,7 @@ function normalizePlatformErrorBodyInput(input: CreatePlatformErrorBodyInput): P
 
 /** Parses an unknown payload as a unified error body, returning null when it does not conform. */
 export function parsePlatformErrorBody(value: unknown): PlatformErrorBody | null {
-  if (!isRecord(value) || !hasOnlyKeys(value, ["code", "message", "params", "correlationId", "detail", "fieldErrors"])) {
-    return null;
-  }
-  const { code, message, params, correlationId, detail, fieldErrors } = value;
-  if (!isNonEmptyString(code) || !isOptionalString(message) || !isOptionalString(correlationId)
-    || !isOptionalString(detail)) return null;
-  const parsedParams = params === undefined ? undefined : parseParams(params);
-  if (parsedParams === null) return null;
-
-  let parsedFields: PlatformFieldError[] | undefined;
-  if (fieldErrors !== undefined) {
-    if (!Array.isArray(fieldErrors) || fieldErrors.length === 0) return null;
-    parsedFields = [];
-    for (const entry of fieldErrors) {
-      const field = parseFieldError(entry);
-      if (!field) return null;
-      parsedFields.push(field);
-    }
-  }
-
-  return {
-    code,
-    ...("message" in value ? { message } : {}),
-    ...("params" in value ? { params: parsedParams } : {}),
-    ...("correlationId" in value ? { correlationId } : {}),
-    ...("detail" in value ? { detail } : {}),
-    ...("fieldErrors" in value ? { fieldErrors: parsedFields } : {}),
-  };
+  return parseBySpec(value, PLATFORM_ERROR_BODY_SPEC) as PlatformErrorBody | null;
 }
 
 function combineErrorDetails(primary: string | undefined, secondary: string | undefined): string | undefined {

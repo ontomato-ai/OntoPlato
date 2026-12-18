@@ -73,10 +73,7 @@ export async function runWithHttpRefusal(
     if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN") {
       return httpRefusal(error, error.code);
     }
-    if (onRefusal) {
-      const refusal = onRefusal(error);
-      return { ...refusal, error: refusal.error ?? httpProblem(error) };
-    }
+    if (onRefusal) return onRefusal(error);
     throw error;
   }
 }

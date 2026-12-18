@@ -52,9 +52,31 @@ export async function readJsonBody(response, { allowText = false, allowEmpty = a
   }
 }
 
+const ERROR_ENVELOPE_KEYS = new Set([
+  "error",
+  "code",
+  "message",
+  "msg",
+  "reason",
+  "detail",
+  "params",
+  "fieldErrors",
+  "correlationId",
+]);
+
+function isErrorEnvelope(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  if (body.success === false) return true;
+  if (!body.error) return false;
+  for (const key of Object.keys(body)) {
+    if (!ERROR_ENVELOPE_KEYS.has(key)) return false;
+  }
+  return true;
+}
+
 export async function readJsonResponse(response, options) {
   const body = await readJsonBody(response, options);
-  if (!response.ok || body?.success === false || Boolean(body?.error)) throw responseError(response, body);
+  if (!response.ok || isErrorEnvelope(body)) throw responseError(response, body);
   return body;
 }
 

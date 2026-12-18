@@ -260,6 +260,28 @@ test("workflow run keeps its refusal receipt on stdout and the complete platform
   });
 });
 
+test("Praxis 200 failed run records stay on stdout instead of tripping error envelopes", async t => {
+  const failedRun = {
+    id: "run-failed-1",
+    workflowId: "wf-1",
+    status: "failed",
+    error: "Approver rejected the request",
+    steps: [{ id: "step-1", status: "failed" }],
+  };
+  const run = await fixture(t, "ontoplato-workflow-operator/scripts/client.mjs", {
+    response: `
+      if (pathname.endsWith("/user/getCur"))
+        return Response.json({ success: true, data: { id: "u1", domainId: "d1" } });
+      if (pathname.endsWith("/runs/run-failed-1"))
+        return Response.json(${JSON.stringify(failedRun)});
+      throw new Error("Unexpected fetch: " + url);
+    `,
+  });
+  const result = await run("run-status", "run-failed-1");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(JSON.parse(result.stdout), failedRun);
+});
+
 test("Praxis multisource check reports a domain readiness failure on stdout with exit 2", async t => {
   const run = await fixture(t, "ontoplato-workflow-admin/scripts/client.mjs", {
     response: `return Response.json({ success: true, data: {} });`,
