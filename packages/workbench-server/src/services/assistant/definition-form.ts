@@ -240,7 +240,7 @@ export function prepareAgentDefinitionFormFromFacts(
     catalog?: RuntimeEngineCatalog,
   ) => {
     const [resolvedSkillView, engineCatalog] = await Promise.all([
-      skillView ?? (agentKind && isPresetAgentKind(agentKind)
+      skillView ?? (agentKind === "regular"
         ? readAssistantSkillView(owner.domainId, credentials, undefined, agentKind)
         : undefined),
       catalog ?? readEngineCatalog(owner.domainId),

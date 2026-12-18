@@ -338,6 +338,19 @@ describe("agent definition form defaultValue rules", () => {
       platformSkillRef("ontoplato-capability-builder"),
       platformSkillRef("ontoplato-chart"),
     ]);
+
+    vi.mocked(readAssistantSkillView).mockClear();
+    const analysisRefresh = await prepareAgentDefinitionFormFromFacts(
+      {
+        target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id },
+        values: { ...opened.values, modelSelection: { modelId: "deepseek-chat" } },
+        changedField: "/modelSelection",
+      },
+      definition, owner, credentials, "analysis",
+    ).present(facts);
+    expect(readAssistantSkillView).not.toHaveBeenCalled();
+    expect(analysisRefresh.fields.find((field) => field.path === "/skills")?.defaultValue)
+      .toEqual(presetAgentDefinitions.analysis.skills);
   });
 
   it.each(["regular", "analysis", "knowledge-governance"] as const)(
