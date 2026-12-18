@@ -242,10 +242,21 @@ public final class AuthorizationService {
         if (invalidObjectTarget(target)) return new ObjectDecision(unsupportedObjectPermission(), null);
         var facts = ownerFacts(target, access.ownerFacts());
         var current = new ObjectAccess(target, access.verb(), facts);
-        var decision = decideObject(ctx, current, installationId, verbs -> verbs.size() == 1
-                ? policies.objectGrants(target, verbs.iterator().next(), ctx.objectPolicyIds())
-                : policies.objectGrantsForVerbs(target, verbs, ctx.objectPolicyIds()));
+        var decision = decideObject(ctx, current, installationId, false, verbs -> objectGrants(ctx, target, verbs));
         return new ObjectDecision(decision, facts);
+    }
+
+    /** Reads a capability definition already selected by its Java persistence owner. */
+    Decision decideStoredDefinitionRead(SubjectContext ctx, ObjectAccess definition) {
+        var target = definition.target();
+        if (!sameDomain(ctx, target)) return differentDomain();
+        return decideObject(ctx, new ObjectAccess(target, Verb.VIEW, definition.ownerFacts()), null, true,
+                verbs -> objectGrants(ctx, target, verbs));
+    }
+
+    private List<ObjectGrant> objectGrants(SubjectContext ctx, ObjectTarget target, Set<Verb> verbs) {
+        return verbs.size() == 1 ? policies.objectGrants(target, verbs.iterator().next(), ctx.objectPolicyIds())
+                : policies.objectGrantsForVerbs(target, verbs, ctx.objectPolicyIds());
     }
 
     OwnerFacts ownerFacts(ObjectTarget target, OwnerFacts beforeCreation) {
@@ -259,28 +270,28 @@ public final class AuthorizationService {
         if (!sameDomain(ctx, target)) return differentDomain();
         if (invalidObjectTarget(target)) return unsupportedObjectPermission();
         var current = new ObjectAccess(target, access.verb(), ownerFacts(target, access.ownerFacts()));
-        return decideObject(ctx, current, null, ignored -> preloadedGrants);
+        return decideObject(ctx, current, null, false, ignored -> preloadedGrants);
     }
 
     private Decision decideObject(SubjectContext ctx, ObjectAccess access, java.util.UUID installationId,
-            java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
+            boolean registered, java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
         var target = access.target();
         if (!ctx.identity().limit().permits(access)) return limited();
-        if (installationId == null ? deniesObjectVerb(target, access.verb())
-                : policies.deniesInstallationEdit(target, installationId)) return unsupportedObjectPermission();
+        if (access.verb() == Verb.EDIT && (installationId == null ? policies.deniesRequestedVerb(target, Verb.EDIT)
+                : policies.deniesInstallationEdit(target, installationId))) return unsupportedObjectPermission();
         var ownership = ownership(ctx, target, access.verb(), access.ownerFacts());
         if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
         if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
 
         if (target.kind() == Kind.ACTION && access.verb() == Verb.VIEW) {
-            if (hasApplicableGrant(ctx, target, Set.of(Verb.EDIT), loadGrants.apply(Set.of(Verb.EDIT)))
+            if (hasApplicableGrant(ctx, target, Set.of(Verb.EDIT), loadGrants.apply(Set.of(Verb.EDIT)), registered)
                     || policies.isPublishedAction(target)
                         && standaloneAdmissionFromGrants(ctx, target, loadGrants.apply(Set.of(Verb.EXECUTE))).admitted()) {
                 return Decision.ALLOWED;
             }
         } else {
             var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(target.kind(), access.verb());
-            if (!satisfying.isEmpty() && hasApplicableGrant(ctx, target, satisfying, loadGrants.apply(satisfying))) {
+            if (!satisfying.isEmpty() && hasApplicableGrant(ctx, target, satisfying, loadGrants.apply(satisfying), registered)) {
                 return Decision.ALLOWED;
             }
         }
@@ -289,9 +300,11 @@ public final class AuthorizationService {
         return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
     }
 
-    private boolean hasApplicableGrant(SubjectContext ctx, ObjectTarget target, Set<Verb> verbs, List<ObjectGrant> grants) {
+    private boolean hasApplicableGrant(SubjectContext ctx, ObjectTarget target, Set<Verb> verbs, List<ObjectGrant> grants,
+            boolean registered) {
         return grants.stream().anyMatch(grant -> verbs.contains(grant.verb())
-                && ctx.objectPolicyIds().contains(grant.policyId()) && matchesRegistered(target, grant));
+                && ctx.objectPolicyIds().contains(grant.policyId())
+                && AuthorizationWildcards.matches(target, grant) && (registered || policies.registeredTarget(target)));
     }
 
     /**

@@ -264,6 +264,39 @@ class JdbcAuthorizationStoreTest {
     }
 
     @Test
+    void storedFunctionAndMetricFactsFollowThePersistedDirectionDomainAndStatus() {
+        jdbc.execute("""
+                CREATE TABLE function (id text, domain_id text, operation text,
+                    published boolean, created_by text, coauthor_ids text)
+                """);
+        jdbc.update("""
+                INSERT INTO function VALUES ('reader', 'domain', 'OPERATION_READ', true, 'author', '["collaborator"]')
+                """);
+        jdbc.update("INSERT INTO function VALUES ('writer', 'domain', 'OPERATION_WRITE', false, 'author', '[]')");
+        var read = new ObjectTarget("domain", Kind.READ_FUNCTION, "reader");
+        var write = new ObjectTarget("domain", Kind.WRITE_FUNCTION, "writer");
+        assertTrue(store.registeredTarget(read));
+        assertTrue(store.registeredTarget(write));
+        assertEquals(new OwnerFacts("author", DefinitionState.PUBLISHED, List.of("collaborator")), store.storedOwnerFacts(read));
+        assertEquals(new OwnerFacts("author", DefinitionState.DRAFT), store.storedOwnerFacts(write));
+        for (var mismatched : List.of(new ObjectTarget("domain", Kind.WRITE_FUNCTION, "reader"),
+                new ObjectTarget("domain", Kind.READ_FUNCTION, "writer"),
+                new ObjectTarget("another-domain", Kind.READ_FUNCTION, "reader"))) {
+            assertFalse(store.registeredTarget(mismatched));
+            assertNull(store.storedOwnerFacts(mismatched));
+        }
+
+        jdbc.execute("CREATE TABLE metric_view (id text, domain_id text, status text, created_by text, coauthor_ids text)");
+        jdbc.update("INSERT INTO metric_view VALUES ('generated', 'domain', 'PUBLISHED', 'workflow-author', '[]')");
+        jdbc.update("INSERT INTO metric_view VALUES ('pending', 'domain', 'PENDING_REVIEW', 'author', '[]')");
+        var generated = new ObjectTarget("domain", Kind.METRIC, "generated");
+        assertTrue(store.registeredTarget(generated));
+        assertEquals(new OwnerFacts("workflow-author", DefinitionState.PUBLISHED), store.storedOwnerFacts(generated));
+        assertEquals(DefinitionState.DRAFT, store.storedOwnerFacts(new ObjectTarget("domain", Kind.METRIC, "pending")).state());
+        assertFalse(store.registeredTarget(new ObjectTarget("another-domain", Kind.METRIC, "generated")));
+    }
+
+    @Test
     void effectiveFunctionGrantsExcludeMissingTargetsAndDirectionMismatchesWhileRawRowsRemainEditable() {
         jdbc.execute("CREATE TABLE function (id text, domain_id text, operation text)");
         jdbc.update("INSERT INTO function VALUES ('reader', 'domain', ?), ('writer', 'domain', ?)",

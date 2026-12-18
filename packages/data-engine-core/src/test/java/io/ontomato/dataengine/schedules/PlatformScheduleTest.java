@@ -819,14 +819,21 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     bobPermission.setFullData(true);
     when(permissions.getDataPermission("bob", "sales")).thenReturn(bobPermission);
     when(identity.dataPermission("sales", "bob")).thenReturn(bobPermission);
-    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of("trigger.lifecycle.change", io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER));
+    var scheduleOperations = Set.of("trigger.lifecycle.change", io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER);
     var target = new ObjectTarget("sales", Kind.ACTION, "a");
+    jdbc.execute("CREATE TABLE action (id text PRIMARY KEY, domain_id text, status text, created_by text, coauthor_ids text)");
+    jdbc.update("INSERT INTO action VALUES (?, ?, ?, 'author', '[]')", target.id(), target.domainId(), Action.STATUS_PUBLISHED);
+    var scheduledPolicy = spy(new JdbcAuthorizationStore(jdbc, null));
+    doReturn(List.of(new PolicyRef("schedule-role", "schedule-management", PolicyKind.MANAGEMENT)))
+        .when(scheduledPolicy).policies("sales", Set.of("schedule-role"));
+    doReturn(scheduleOperations).when(scheduledPolicy).managementOperations("sales", Set.of("schedule-management"));
     when(subjects.resolveRoles("sales", "bob")).thenReturn(
         new RoleResolution(Set.of("poster"), Set.of("poster"), List.of(), Set.of(), Map.of(), false));
-    when(policy.policies("sales", Set.of("poster"))).thenReturn(List.of(new PolicyRef("poster", "posting", PolicyKind.OBJECT)));
-    when(policy.objectGrants(target, Verb.EXECUTE, Set.of("posting")))
-        .thenReturn(List.of(new ObjectGrant("posting", target, Verb.EXECUTE, GrantScope.ALL)));
-    var authorization = new AuthorizationService(subjects, policy,
+    doReturn(List.of(new PolicyRef("poster", "posting", PolicyKind.OBJECT)))
+        .when(scheduledPolicy).policies("sales", Set.of("poster"));
+    doReturn(List.of(new ObjectGrant("posting", target, Verb.EXECUTE, GrantScope.ALL)))
+        .when(scheduledPolicy).objectGrants(target, Verb.EXECUTE, Set.of("posting"));
+    var authorization = new AuthorizationService(subjects, scheduledPolicy,
         new ManagementOperations(List.of(new PlatformTasks.Operations(), new io.ontomato.dataengine.service.authorization.ObjectSave())), null, null);
     var definitions = new CapabilityDefinitions(authorization, identities);
     var actionAccess = new ActionAuthorization(authorization, mock(AdminService.class));
