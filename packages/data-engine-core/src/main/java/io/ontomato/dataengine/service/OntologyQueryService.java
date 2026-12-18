@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 
 import io.ontomato.dataengine.bean.action.ActionTarget;
@@ -72,10 +73,10 @@ public class OntologyQueryService {
     if (access.target().restricted()) access.target().requireClasses(List.of(normalized));
     if (!access.verifiedIdentity().limit().permits(
         new io.ontomato.dataengine.service.authorization.AuthorizationService.Data(List.of(normalized))))
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this grant's scope");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "Class is outside this grant's scope");
     List<String> scope = access.classNames();
     if (scope != null && !scope.isEmpty() && !scope.contains(normalized))
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this run's scope");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "QUERY_RUN_SCOPE", "Class is outside this run's scope");
     if (classes(access).stream().noneMatch(c -> normalized.equals(c.get("className"))))
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ontology class not found in the current query scope: " + name);
     return normalized;

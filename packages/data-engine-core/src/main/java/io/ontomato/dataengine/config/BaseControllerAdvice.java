@@ -88,17 +88,7 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
     }
 
     public static Map<String, Object> managementDeniedBody(Denied exception) {
-        var body = new LinkedHashMap<String, Object>();
-        body.put("code", exception.code());
-        String message = exception.getReason();
-        if (message != null && !message.isBlank()) {
-            body.put("message", message);
-        }
-        String correlationId = ServiceLogContext.capture().get("correlationId");
-        if (correlationId != null && !correlationId.isBlank()) {
-            body.put("correlationId", correlationId);
-        }
-        return body;
+        return platformRefusalBody(exception);
     }
 
     @ExceptionHandler(PlatformRefusalException.class)

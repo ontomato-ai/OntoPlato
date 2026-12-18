@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import com.alibaba.fastjson2.JSONObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -61,7 +62,7 @@ public record ExecutionTarget(String contextId, String sandboxId, List<String> c
         throw new SandboxException(HttpStatus.FORBIDDEN,
             "SANDBOX_FORBIDDEN: empty or out-of-context class declaration", missingClasses(names));
       }
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Execution exceeds the caller class scope");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "QUERY_RUN_SCOPE", "Execution exceeds the caller class scope");
     }
   }
 }

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.applications;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
@@ -61,13 +62,14 @@ public class ApplicationCatalog {
     static boolean validCategory(String category) {
         return category != null && CATEGORIES.contains(category);
     }
-    public record EntryOpenDecision(boolean allowed, boolean unavailable, String code, String reason) {
-        public static final EntryOpenDecision ALLOWED = new EntryOpenDecision(true, false, null, null);
+    public record EntryOpenDecision(boolean allowed, boolean unavailable, String code, String reason,
+                                    Map<String, Object> params) {
+        public static final EntryOpenDecision ALLOWED = new EntryOpenDecision(true, false, null, null, Map.of());
         public static EntryOpenDecision forbidden(String code, String reason) {
-            return new EntryOpenDecision(false, false, code, reason);
+            return new EntryOpenDecision(false, false, code, reason, Map.of());
         }
         public static EntryOpenDecision unavailable(String code, String reason) {
-            return new EntryOpenDecision(false, true, code, reason);
+            return new EntryOpenDecision(false, true, code, reason, Map.of());
         }
     }
     private enum PanelDecision { ALLOWED, FORBIDDEN, UNAVAILABLE }
@@ -1199,7 +1201,7 @@ public class ApplicationCatalog {
 
         private void requireSave() {
             var save = authorization.decide(context(), ObjectSave.request(Kind.APPLICATION));
-            if (!save.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, save.reason());
+            if (!save.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, save.code(), save.reason(), save.params());
         }
 
         private void requireEdit(JSONObject app) {
@@ -1223,7 +1225,7 @@ public class ApplicationCatalog {
 
         private void require(JSONObject app, ApplicationPanelUse entry) {
             var result = decision(app, entry);
-            if (!result.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, result.reason());
+            if (!result.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, result.code(), result.reason(), result.params());
         }
     }
 
@@ -1317,7 +1319,7 @@ public class ApplicationCatalog {
         }
         var enter = subject.decision(app, use);
         if (!enter.allowed()) {
-            return EntryOpenDecision.forbidden(enter.code(), enter.reason());
+            return new EntryOpenDecision(false, false, enter.code(), enter.reason(), enter.params());
         }
         for (var panelId : entryPanels(app, use, contentPanelOverride).ids()) {
             var decision = subject.panelDecision(panelId);
@@ -1646,7 +1648,7 @@ public class ApplicationCatalog {
             } else {
                 var subject = new ApplicationSubject(user);
                 var decision = authorization.decide(subject.context(), new Management(ApplicationController.CONNECT_APPLICATION));
-                if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+                if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
             }
             requireIconChange(old.orElse(null), declaration.icon());
             String owner = old.isEmpty() ? user.getId() : old.get().getString("ownerUserId");
@@ -1966,9 +1968,8 @@ public class ApplicationCatalog {
         subject.preloadPanels(List.of(app), pageKeys);
         var decision = openEntryDecision(app, use, subject);
         if (!decision.allowed()) {
-            throw new ResponseStatusException(
-                decision.unavailable() ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN,
-                decision.reason());
+            if (decision.unavailable()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, decision.reason());
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
         }
         return entryResolution(app, use, admittedEntries(app, subject, pageKeys), pageKeys, opening);
     }

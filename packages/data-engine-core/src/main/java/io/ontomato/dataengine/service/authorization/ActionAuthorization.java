@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import java.util.Map;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import io.ontomato.dataengine.bean.action.Action;
@@ -100,12 +101,23 @@ public class ActionAuthorization {
     }
 
     private static void require(Decision decision) {
-        if (!decision.allowed()) throw new Denied(decision.code(), decision.reason());
+        if (!decision.allowed()) throw new Denied(decision.code(), decision.reason(), decision.params());
     }
 
     public static final class Denied extends OwnerRefusal {
+        private final Map<String, Object> params;
+
         public Denied(String code, String message) {
+            this(code, message, Map.of());
+        }
+
+        private Denied(String code, String message, Map<String, Object> params) {
             super(code, message);
+            this.params = params;
+        }
+
+        public Map<String, Object> params() {
+            return params;
         }
     }
 }

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
@@ -353,7 +354,7 @@ public class ObjectPermissionService {
         }
         var manage = authorization.decide(ctx, new Management(AuthorizationPolicies.CHANGE));
         if (!manage.allowed()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, manage.reason());
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, manage.code(), manage.reason(), manage.params());
         }
         String domainId = ctx.identity().domainId();
         var target = new ObjectTarget(domainId, input.kind(), input.id().trim());

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import io.ontomato.dataengine.bean.function.Function;
@@ -12,7 +13,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The capability definitions' authorization entry: functions, metrics, triggers and workflows record Java users as
@@ -123,15 +123,9 @@ public class CapabilityDefinitions {
         return stored == null || stored.isBlank() ? null : stored;
     }
 
-    public static final class Denied extends ResponseStatusException {
-        private final String code;
-
+    public static final class Denied extends PlatformRefusalException {
         public Denied(Decision decision) {
-            super(HttpStatus.FORBIDDEN, decision.reason());
-            this.code = decision.code();
-            getBody().setProperty("code", code);
+            super(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
         }
-
-        public String code() { return code; }
     }
 }

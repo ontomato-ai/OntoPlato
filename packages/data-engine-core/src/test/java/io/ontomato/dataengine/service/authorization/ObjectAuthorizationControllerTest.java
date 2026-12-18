@@ -193,7 +193,10 @@ class ObjectAuthorizationControllerTest {
         var set = """
                 {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW","ownerFacts":%s}
                 """.formatted(AUTHOR);
-        http.perform(rpc(CHANGE, set)).andExpect(status().isForbidden());
+        http.perform(rpc(CHANGE, set)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MANAGEMENT_FORBIDDEN"))
+                .andExpect(jsonPath("$.params.operation").value(AuthorizationPolicies.CHANGE))
+                .andExpect(jsonPath("$.params.objectKind").doesNotExist());
         roles(true);
         // Workbench-owned kinds require owner facts and built-in panels cannot be granted EDIT.
         http.perform(rpc(CHANGE, """

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.OntologyNeighborFacts.ID_PADDING;
 
 import com.alibaba.fastjson2.JSON;
@@ -852,7 +853,7 @@ public class OntologyModelPanelReads {
 
     private void requireRead(SubjectContext subject) {
         var decision = mayRead(subject);
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     private AuthorizationService.Decision mayRead(SubjectContext subject) {

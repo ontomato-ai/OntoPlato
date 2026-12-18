@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import com.alibaba.fastjson2.JSONArray;
@@ -192,8 +193,8 @@ public class OntologyQueryController {
   public Object output(@RequestBody JSONObject body, HttpServletRequest request) {
     var access = access(request);
     if (access.grant() != null)
-      throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "Final output requires the end user credential");
+      throw new PlatformRefusalException(
+          HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "Final output requires the end user credential");
     String id = body.getString("submissionId"), lang = language(request);
     String kind = body.getJSONObject("recipe").getString("kind");
     if (!java.util.Set.of("files", "metric").contains(kind))

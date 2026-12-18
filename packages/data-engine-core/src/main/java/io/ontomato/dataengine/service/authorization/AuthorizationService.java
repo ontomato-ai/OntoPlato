@@ -3,6 +3,7 @@ package io.ontomato.dataengine.service.authorization;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import io.ontomato.dataengine.bean.workflow.GrantScope;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -106,7 +108,10 @@ public final class AuthorizationService {
         }
     }
 
-    public record Decision(boolean allowed, String code, String reason) {
+    public record Decision(boolean allowed, String code, String reason, Map<String, Object> params) {
+        public Decision(boolean allowed, String code, String reason) {
+            this(allowed, code, reason, Map.of());
+        }
         static final Decision ALLOWED = new Decision(true, null, null);
         static Decision denied(String code, String reason) { return new Decision(false, code, reason); }
     }
@@ -210,18 +215,18 @@ public final class AuthorizationService {
         var target = entry.target();
         if (!sameDomain(ctx, target)) return differentDomain();
         if (AuthorizationWildcards.isWildcardKey(target.kind(), target.id()))
-            return Decision.denied("ENTRY_FORBIDDEN", "A real application entry is required.");
+            return objectForbidden("ENTRY_FORBIDDEN", "A real application entry is required.", Kind.ENTRY, Verb.ENTER);
         var facts = registered ? entry.ownerFacts() : ownerFacts(target, entry.ownerFacts());
         if (facts != null) {
             var ownership = OwnershipAdmission.decide(ctx.identity().userId(), Kind.ENTRY, Verb.ENTER, facts, false);
-            if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
+            if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft(Kind.ENTRY, Verb.ENTER);
             if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
         }
         boolean granted = policies.objectGrants(target, Verb.ENTER, ctx.objectPolicyIds()).stream()
                 .anyMatch(grant -> AuthorizationWildcards.matches(target, grant)
                         && (registered || policies.registeredTarget(target)));
         return granted ? Decision.ALLOWED
-                : Decision.denied("ENTRY_FORBIDDEN", "You are not allowed to enter this application entry.");
+                : objectForbidden("ENTRY_FORBIDDEN", "You are not allowed to enter this application entry.", Kind.ENTRY, Verb.ENTER);
     }
 
     record ObjectDecision(Decision decision, OwnerFacts ownerFacts) {}
@@ -247,7 +252,7 @@ public final class AuthorizationService {
             java.util.function.Predicate<ObjectTarget> editDenied) {
         var target = access.target();
         if (!sameDomain(ctx, target)) return new ObjectDecision(differentDomain(), null);
-        if (invalidObjectTarget(target)) return new ObjectDecision(unsupportedObjectPermission(), null);
+        if (invalidObjectTarget(target)) return new ObjectDecision(unsupportedObjectPermission(target.kind(), access.verb()), null);
         var facts = ownerFacts(target, access.ownerFacts());
         var current = new ObjectAccess(target, access.verb(), facts);
         var decision = decideObject(ctx, current, editDenied, false, verbs -> objectGrants(ctx, target, verbs));
@@ -276,7 +281,7 @@ public final class AuthorizationService {
     Decision decideObjectWithGrants(SubjectContext ctx, ObjectAccess access, List<ObjectGrant> preloadedGrants) {
         var target = access.target();
         if (!sameDomain(ctx, target)) return differentDomain();
-        if (invalidObjectTarget(target)) return unsupportedObjectPermission();
+        if (invalidObjectTarget(target)) return unsupportedObjectPermission(target.kind(), access.verb());
         var current = new ObjectAccess(target, access.verb(), ownerFacts(target, access.ownerFacts()));
         return decideObject(ctx, current, object -> policies.deniesRequestedVerb(object, Verb.EDIT), false, ignored -> preloadedGrants);
     }
@@ -285,9 +290,9 @@ public final class AuthorizationService {
             java.util.function.Predicate<ObjectTarget> editDenied, boolean registered, java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
         var target = access.target();
         if (!ctx.identity().limit().permits(access)) return limited();
-        if (access.verb() == Verb.EDIT && editDenied.test(target)) return unsupportedObjectPermission();
+        if (access.verb() == Verb.EDIT && editDenied.test(target)) return unsupportedObjectPermission(target.kind(), access.verb());
         var ownership = ownership(ctx, target, access.verb(), access.ownerFacts());
-        if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
+        if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft(target.kind(), access.verb());
         if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
 
         if (target.kind() == Kind.ACTION && access.verb() == Verb.VIEW) {
@@ -303,8 +308,9 @@ public final class AuthorizationService {
             }
         }
         if (target.kind() == Kind.PANEL && isDerivedReadVerb(target.kind(), access.verb()))
-            return Decision.denied("PRODUCT_FORBIDDEN", "Product use Grant required");
-        return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
+            return objectForbidden("PRODUCT_FORBIDDEN", "Product use Grant required", target.kind(), access.verb());
+        return objectForbidden("OBJECT_FORBIDDEN", "You do not have the required permission for this object.",
+                target.kind(), access.verb());
     }
 
     private boolean hasApplicableGrant(SubjectContext ctx, ObjectTarget target, Set<Verb> verbs, List<ObjectGrant> grants,
@@ -374,15 +380,17 @@ public final class AuthorizationService {
         for (var operation : required) {
             var decision = !permitted.contains(operation.id()) ? limited()
                     : administrator || AuthorizationWildcards.includesManagement(granted, operation.id())
-                            ? Decision.ALLOWED : managementForbidden();
+                            ? Decision.ALLOWED : managementForbidden(operation);
             decisions.put(operation.id(), decision);
         }
         return decisions;
     }
 
-    private static Decision managementForbidden() {
+    private static Decision managementForbidden(ManagementOperations.Operation operation) {
         var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
-        return Decision.denied("MANAGEMENT_FORBIDDEN", copy.get("authorization.managementForbidden"));
+        return new Decision(false, "MANAGEMENT_FORBIDDEN", copy.get("authorization.managementForbidden"),
+                Map.of("operation", operation.id(),
+                        "operationLabel", copy.getOrDefault("policy.op." + operation.id(), operation.name())));
     }
 
     public ActionDecision decideAction(SubjectContext ctx, Action action) {
@@ -393,7 +401,7 @@ public final class AuthorizationService {
         var owner = OwnershipAdmission.decide(identity.userId(), Kind.ACTION, Verb.EXECUTE, facts,
                 action.execution().testing());
         if (owner == OwnershipAdmission.Result.PRIVATE_DRAFT)
-            return new ActionDecision(privateDraft(), Admission.DENIED);
+            return new ActionDecision(privateDraft(Kind.ACTION, Verb.EXECUTE), Admission.DENIED);
         if (!action.execution().testing() && !policies.isPublishedAction(action.target()))
             return new ActionDecision(Decision.denied("ACTION_NOT_EXECUTABLE", "Publish this action before running it on live data."),
                     Admission.DENIED);
@@ -405,7 +413,7 @@ public final class AuthorizationService {
                     ? Admission.ALL : standaloneAdmission(ctx, action.target());
         };
         return new ActionDecision(admission.admitted() ? Decision.ALLOWED
-                : Decision.denied("ACTION_NOT_GRANTED", "You are not allowed to execute this action."), admission);
+                : objectForbidden("ACTION_NOT_GRANTED", "You are not allowed to execute this action.", Kind.ACTION, Verb.EXECUTE), admission);
     }
 
     private Admission standaloneAdmission(SubjectContext ctx, ObjectTarget target) {
@@ -443,8 +451,7 @@ public final class AuthorizationService {
 
     public UserDataPermission resolveData(SubjectContext ctx, Data request) {
         var decision = decide(ctx, request);
-        if (!decision.allowed()) throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
         return data.getDataPermission(ctx.identity().userId(), ctx.identity().domainId());
     }
 
@@ -474,8 +481,15 @@ public final class AuthorizationService {
         return target.kind() == Kind.SKILL || AuthorizationWildcards.isWildcardKey(target.kind(), target.id());
     }
 
-    private static Decision unsupportedObjectPermission() {
-        return Decision.denied("OBJECT_FORBIDDEN", "This object does not support the requested permission.");
+    private static Decision unsupportedObjectPermission(Kind kind, Verb verb) {
+        return objectForbidden("OBJECT_FORBIDDEN", "This object does not support the requested permission.", kind, verb);
+    }
+
+    private static Decision objectForbidden(String code, String reason, Kind kind, Verb verb) {
+        var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+        return new Decision(false, code, reason,
+                Map.of("objectKind", kind.name(), "objectKindLabel", ObjectPermissionVocabulary.kindLabel(kind, copy),
+                        "verb", verb.name(), "verbLabel", ObjectPermissionVocabulary.verbLabel(verb, copy)));
     }
 
     private static OwnershipAdmission.Result ownership(SubjectContext ctx, ObjectTarget target, Verb verb, OwnerFacts facts) {
@@ -483,8 +497,8 @@ public final class AuthorizationService {
                 : OwnershipAdmission.decide(ctx.identity().userId(), target.kind(), verb, facts, false);
     }
 
-    private static Decision privateDraft() {
-        return Decision.denied("PRIVATE_DRAFT", "Only the authors may access this draft.");
+    private static Decision privateDraft(Kind kind, Verb verb) {
+        return objectForbidden("PRIVATE_DRAFT", "Only the authors may access this draft.", kind, verb);
     }
 
     private static boolean sameDomain(SubjectContext ctx, ObjectTarget target) {

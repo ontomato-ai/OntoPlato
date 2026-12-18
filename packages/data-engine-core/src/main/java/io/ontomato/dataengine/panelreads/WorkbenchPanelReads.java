@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.panelreads;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.panelreads.WorkbenchPanelReadsController.*;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -31,7 +32,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.schedules.ScheduleException;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import java.sql.SQLException;
@@ -495,8 +495,8 @@ final class WorkbenchPanelReads {
             return failed(Status.ERROR, "PANEL_READ_TIMEOUT", "The panel read deadline expired");
         if (cause instanceof ActionAuthorization.Denied denied)
             return failed(Status.FORBIDDEN, denied.code(), denied.getMessage());
-        if (cause instanceof CapabilityDefinitions.Denied denied)
-            return failed(Status.FORBIDDEN, denied.code(), denied.getReason());
+        if (cause instanceof PlatformRefusalException failure)
+            return rejected(failure.getStatusCode().value(), failure.code(), failure.getReason());
         if (cause instanceof OwnerRefusal refusal)
             return failed(Status.ERROR, refusal.code(), refusal.getMessage());
         if (cause instanceof DataAdapterUpstreamAuthException failure) {
