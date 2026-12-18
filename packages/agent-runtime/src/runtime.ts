@@ -147,6 +147,8 @@ export interface RuntimeOptions {
   root: string;
   hosts: RuntimeHost[];
   modelRuntimeToken?: string;
+  /** Dedicated inference-only bearer token for internal services (cannot manage settings, sessions, or skills). */
+  modelInferenceToken?: string;
   modelSeed?: { baseUrl?: string; apiKey?: string; modelName?: string };
   eventBufferSize?: number;
   agentProviders?: AgentProvider[];
@@ -173,6 +175,7 @@ export class AgentRuntime {
   readonly files: ArtifactFiles;
   readonly mcp: RuntimeMcpServices;
   readonly models: RuntimeModelSettings;
+  readonly modelInferenceToken: string | null;
   readonly gateway: ModelGatewayClient;
   readonly egressCa: EgressCertificateAuthority;
   readonly egress: RuntimeEgressStore;
@@ -193,6 +196,8 @@ export class AgentRuntime {
     this.logs = new ServiceLogStore("agent-runtime", this.store.connectionString, this.store.schema, runtimeLogging.warn);
     this.mcp = new RuntimeMcpServices(this.store);
     this.models = new RuntimeModelSettings(this.store, options.modelRuntimeToken, options.modelSeed);
+    const inferenceToken = options.modelInferenceToken?.trim();
+    this.modelInferenceToken = inferenceToken ? inferenceToken : null;
     this.gateway = options.gateway;
     const deploymentEgress = options.egressPolicy ?? DEFAULT_DEPLOYMENT_EGRESS_POLICY;
     this.egressCa = new EgressCertificateAuthority();

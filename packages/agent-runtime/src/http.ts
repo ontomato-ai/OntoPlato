@@ -1,6 +1,7 @@
 import { agentSessionNoticeRequestSchema, agentUserQuestionRequestSchema } from "@ontomato/contracts/agent-user-questions";
 import { presentationBindingSchema } from "@ontomato/contracts/agent-presentation";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { agentInputSchema, agentRunContextSchema, agentRefSchema, agentActorRefSchema,agentChannelCommandSchema,agentAuthoritySchema,agentCredentialSchema } from "@ontomato/contracts/agent-channel";
 import { workspaceRouter, workspaceOwner } from "./workspace-http";
 import { runtimeCreateSessionRequestSchema } from "@ontomato/contracts/agent-runtime";
@@ -521,6 +522,145 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
   }));
   app.put("/v1/models/settings", route(async (req, res) => {
     res.json(await runtime.models.save(scope(req).scope.domainId, req.body));
+  }));
+  const inferenceScope = (req: Request) => {
+    const expectedToken = runtime.modelInferenceToken;
+    if (!expectedToken) {
+      throw new RuntimeError(
+        503,
+        "MODEL_INFERENCE_UNCONFIGURED",
+        "Domain model inference endpoint is not configured",
+      );
+    }
+    if (
+      typeof req.headers.authorization !== "string" ||
+      !/^Bearer \S+$/.test(req.headers.authorization)
+    ) {
+      throw new RuntimeError(
+        401,
+        "UNAUTHENTICATED",
+        "Model inference credential is required",
+      );
+    }
+    const supplied = Buffer.from(req.headers.authorization.slice(7));
+    const expected = Buffer.from(expectedToken);
+    if (supplied.length !== expected.length || !timingSafeEqual(expected, supplied)) {
+      throw new RuntimeError(
+        401,
+        "UNAUTHENTICATED",
+        "Invalid model inference credential",
+      );
+    }
+    const domainId = domainIdParamSchema.parse(req.params.domainId);
+    runtime.assertDomainNotDeleting?.(domainId);
+    const reqCorrelationId = correlationId(req.header("X-Correlation-Id"));
+    updateServiceLogContext({ domainId, correlationId: reqCorrelationId });
+    return { domainId, correlationId: reqCorrelationId };
+  };
+  const forwardGatewayInference = async (
+    req: Request,
+    res: Response,
+    path: "/v1/chat/completions" | "/v1/embeddings",
+    model: import("./model").ResolvedModel,
+    payload: Record<string, unknown>,
+    reqCorrelationId: string,
+  ) => {
+    const controller = new AbortController();
+    res.on("close", () => {
+      if (!res.writableFinished) controller.abort();
+    });
+    const lease = await runtime.gateway.lease({ [model.name]: litellmEntry(model) });
+    try {
+      let upstream: globalThis.Response;
+      try {
+        upstream = await runtime.gateway.rawCall(
+          lease,
+          path,
+          { ...payload, model: model.name },
+          reqCorrelationId,
+          controller.signal,
+        );
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        throw error;
+      }
+      const status = upstream.status === 401 || upstream.status === 403 ? 502 : upstream.status;
+      const contentType = upstream.headers.get("content-type") || "application/json";
+      if (!upstream.ok) {
+        let text: string;
+        try {
+          text = await upstream.text();
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          throw error;
+        }
+        if (!controller.signal.aborted && !res.headersSent) {
+          res.status(status).type(contentType).send(text);
+        }
+        return;
+      }
+      if (contentType.toLowerCase().includes("text/event-stream") && upstream.body) {
+        res.status(status);
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("X-Accel-Buffering", "no");
+        res.flushHeaders();
+        try {
+          await pipeline(
+            Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream),
+            res,
+          );
+        } catch (error) {
+          if (!controller.signal.aborted) throw error;
+        }
+        return;
+      }
+      let text: string;
+      try {
+        text = await upstream.text();
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        throw error;
+      }
+      if (!controller.signal.aborted && !res.headersSent) {
+        res.status(status).type(contentType).send(text);
+      }
+    } finally {
+      await runtime.gateway.release(lease).catch((error) => {
+        runtimeLogger.warn("Failed to release inference model lease", runtimeDiagnostic(error));
+      });
+    }
+  };
+  app.get("/v1/model-inference/domains/:domainId/status", route(async (req, res) => {
+    const { domainId } = inferenceScope(req);
+    res.json(await runtime.models.inferenceStatus(domainId));
+  }));
+  app.post("/v1/model-inference/domains/:domainId/v1/chat/completions", route(async (req, res) => {
+    const { domainId, correlationId: reqCorrelationId } = inferenceScope(req);
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      throw new RuntimeError(400, "INVALID_REQUEST", "Request body must be a JSON object");
+    }
+    const body = req.body as Record<string, unknown>;
+    if (!Array.isArray(body.messages) || body.messages.length === 0) {
+      throw new RuntimeError(400, "INVALID_REQUEST", "messages must be a non-empty array");
+    }
+    const config = await runtime.models.resolveChat(domainId, null, null);
+    await forwardGatewayInference(req, res, "/v1/chat/completions", config, body, reqCorrelationId);
+  }));
+  app.post("/v1/model-inference/domains/:domainId/v1/embeddings", route(async (req, res) => {
+    const { domainId, correlationId: reqCorrelationId } = inferenceScope(req);
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      throw new RuntimeError(400, "INVALID_REQUEST", "Request body must be a JSON object");
+    }
+    const body = req.body as Record<string, unknown>;
+    const input = body.input;
+    const validInput = (typeof input === "string" && input.length > 0)
+      || (Array.isArray(input) && input.length > 0 && input.every(item => typeof item === "string"));
+    if (!validInput) {
+      throw new RuntimeError(400, "INVALID_REQUEST", "input must be a non-empty string or array of strings");
+    }
+    const config = await runtime.models.resolve(domainId, null, "embedding");
+    await forwardGatewayInference(req, res, "/v1/embeddings", config, { input }, reqCorrelationId);
   }));
   app.get("/v1/egress/policy", route(async (req, res) => {
     res.json(await runtime.egress.getSnapshot(scope(req).scope.domainId));

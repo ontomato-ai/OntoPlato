@@ -113,6 +113,17 @@ export class ModelGatewayClient {
     }), "MODEL_DISCOVERY_FAILED") as RuntimeModelDiscoveryResponse;
   }
 
+  /** Forward an OpenAI-compatible chat/embeddings request to the leased gateway data plane as-is (streaming or JSON). */
+  rawCall(
+    lease: ModelLease,
+    path: "/v1/chat/completions" | "/v1/embeddings",
+    body: unknown,
+    correlationId: string,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    return this.call(lease, path, body, correlationId, signal);
+  }
+
   private call(lease: ModelLease, path: string, body: unknown, correlationId: string, signal: AbortSignal) {
     return fetch(`${lease.url}${path}`, {
       method: "POST",
