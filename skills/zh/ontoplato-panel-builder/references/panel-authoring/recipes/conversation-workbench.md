@@ -306,6 +306,7 @@ await mountPanel({
 - 在 `AgentChat` 上，`customInput(text) => boolean` 选出哪些用户消息使用 `#input`，该插槽接收 `{ inputId, text, queued, run, preparationFailed }`。应用已在行内渲染某个产物时，`inlineArtifactAlreadyShown(runId, path)` 可把对应 Markdown 产物链接缩成只显示标签。
 - 两个组件都接受 `artifactRenderers`，按路径模式或扩展名覆盖正文渲染器。这些覆盖与对话判定函数都经放置处的运行期 `:values` 传入。`AgentArtifactPreview` 还可经 `:values` 接收可选回调 `continueConversation(message): Promise<void>`，供请求继续对话的渲染器使用；该回调由应用已声明的会话操作支撑。
 - `#header-actions` 暴露当前会话 ID、助手 ID、标题、来源、是否有初始指令以及初始指令读取函数。
+- 页面要为某个会话记住状态（如这段对话在编辑哪张草稿）时，用 `useAgentSessionState()`，平台随会话一起删除；不要按会话 ID 存进应用个人文件，那里的文件不随会话删除。能从会话产物重新画出来的预览图只放浏览器缓存。见 [RUNTIME.md](../RUNTIME.md#agent-session-state)。
 
 ## 从运行产物中选报告
 

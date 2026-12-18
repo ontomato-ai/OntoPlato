@@ -26,6 +26,11 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
     deleteSql: (t) =>
       `DELETE FROM ${t("assistant_feedback")} WHERE session_id IN (SELECT id FROM ${t("assistant_sessions")} WHERE domain_id=$1)`,
   },
+  {
+    table: "assistant_session_states",
+    deleteSql: (t) =>
+      `DELETE FROM ${t("assistant_session_states")} WHERE session_id IN (SELECT id FROM ${t("assistant_sessions")} WHERE domain_id=$1)`,
+  },
   { table: "assistant_sessions", deleteSql: (t) => `DELETE FROM ${t("assistant_sessions")} WHERE domain_id=$1` },
   {
     table: "assistant_auxiliary_sessions",
