@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.productstorage;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -9,7 +10,15 @@ import java.util.Set;
  */
 @FunctionalInterface
 public interface PanelLookup {
-    record PanelFacts(String id, String domainId, String ownerId) {
+    record PanelFacts(String id, String domainId, String ownerId, List<String> effectiveCoauthorIds) {
+        public PanelFacts {
+            effectiveCoauthorIds = effectiveCoauthorIds == null ? List.of() : List.copyOf(effectiveCoauthorIds);
+        }
+
+        public PanelFacts(String id, String domainId, String ownerId) {
+            this(id, domainId, ownerId, List.of());
+        }
+
         public boolean builtin() {
             return domainId == null;
         }

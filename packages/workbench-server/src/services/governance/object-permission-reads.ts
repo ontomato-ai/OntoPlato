@@ -2,6 +2,8 @@ import { z } from "zod";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { entryDependencySchema } from "@ontomato/contracts/entry-dependencies";
 import {
+  objectCoauthorUpdateInputSchema,
+  objectCoauthorUpdateResultSchema,
   objectPermissionChangeInputSchema,
   objectPermissionChangeResultSchema,
   objectPermissionDetailSchema,
@@ -12,7 +14,7 @@ import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import {
   ACTION, AGENT_DEFINITION, APPLICATION, CHANGE_OBJECT_PERMISSION, FILL_POLICY_ENTRY_GAPS, FUNCTION,
   GRANT_MEMBER_ACCESS, METRIC_VIEW, PERMISSION_POLICY, PRODUCT_PANEL, PRODUCT_PROJECTION, ROLE,
-  SDK_COMPONENT, TRIGGER, USER, WORKFLOW,
+  SDK_COMPONENT, TRIGGER, UPDATE_OBJECT_COAUTHORS, USER, WORKFLOW,
 } from "@ontomato/contracts/platform-object-types";
 import { isDomainOwnedComponent } from "@ontomato/contracts/component-reference";
 import { config } from "../../config/application";
@@ -38,7 +40,7 @@ interface ObjectPermissionTarget {
   kind: ObjectPermissionKind;
   id: string;
   name?: string;
-  ownerFacts?: { ownerId: string | null; state: "DRAFT" | "PUBLISHED" };
+  ownerFacts?: { ownerId: string | null; state: "DRAFT" | "PUBLISHED"; coauthorIds?: string[] };
 }
 
 function localizedProductName(definition: Record<string, unknown>, id: string, locale?: string): string {
@@ -62,11 +64,16 @@ async function resolveWorkbenchTargetForDomain(
   if (kind === "PANEL" || kind === "PROJECTION") {
     const row = await loadCurrentProduct(owner.domainId, kind === "PANEL" ? "panel" : "projection", primaryKey);
     const def = row.definition && typeof row.definition === "object" ? row.definition as Record<string, unknown> : {};
+    const coauthorIds = row.effectiveCoauthorIds ?? row.coauthorIds;
     return {
       kind,
       id: primaryKey,
       name: localizedProductName(def, primaryKey, locale),
-      ownerFacts: { ownerId: row.ownerId, state: "PUBLISHED" },
+      ownerFacts: {
+        ownerId: row.ownerId,
+        state: "PUBLISHED",
+        ...(coauthorIds?.length ? { coauthorIds } : {}),
+      },
     };
   }
   if (kind === "COMPONENT") {
@@ -80,11 +87,16 @@ async function resolveWorkbenchTargetForDomain(
     }
     const row = await findDomainComponent(owner.domainId, primaryKey);
     if (!row) throw new HttpError(404, "Component not found", "NOT_FOUND");
+    const coauthorIds = row.effectiveCoauthorIds ?? row.coauthorIds;
     return {
       kind,
       id: primaryKey,
       name: localizedProductName(row.definition ?? {}, primaryKey, locale),
-      ownerFacts: { ownerId: row.ownerId, state: "PUBLISHED" },
+      ownerFacts: {
+        ownerId: row.ownerId,
+        state: "PUBLISHED",
+        ...(coauthorIds?.length ? { coauthorIds } : {}),
+      },
     };
   }
   validateAgentDefinitionId(primaryKey);
@@ -93,7 +105,11 @@ async function resolveWorkbenchTargetForDomain(
     kind: "AGENT",
     id: primaryKey,
     name: assistantName(agent, locale) || primaryKey,
-    ownerFacts: { ownerId: agent.owner_id, state: "PUBLISHED" },
+    ownerFacts: {
+      ownerId: agent.owner_id,
+      state: "PUBLISHED",
+      ...(agent.coauthor_ids?.length ? { coauthorIds: agent.coauthor_ids } : {}),
+    },
   };
 }
 
@@ -105,6 +121,22 @@ async function resolveWorkbenchTarget(
 }
 
 const WORKBENCH_OWNED_KINDS = new Set<ObjectPermissionKind>(["PANEL", "PROJECTION", "COMPONENT", "AGENT"]);
+
+function targetObjectTypeForPermissionKind(kind: ObjectPermissionKind): string {
+  switch (kind) {
+    case "PANEL": return PRODUCT_PANEL;
+    case "PROJECTION": return PRODUCT_PROJECTION;
+    case "COMPONENT": return SDK_COMPONENT;
+    case "AGENT": return AGENT_DEFINITION;
+    case "METRIC": return METRIC_VIEW;
+    case "READ_FUNCTION":
+    case "WRITE_FUNCTION": return FUNCTION;
+    case "ACTION": return ACTION;
+    case "WORKFLOW": return WORKFLOW;
+    case "TRIGGER": return TRIGGER;
+    case "APPLICATION": return APPLICATION;
+  }
+}
 const POLICY_DEPENDENTS = [PERMISSION_POLICY, ROLE, USER];
 const OBJECT_PERMISSION_DEPENDENTS = [
   PERMISSION_POLICY, ROLE, USER, PRODUCT_PANEL, PRODUCT_PROJECTION, SDK_COMPONENT,
@@ -325,6 +357,38 @@ export const governanceCompositeWriteOperations: readonly PanelWriteServerOperat
           },
         };
       }, codeRefusal("OBJECT_PERMISSION_CHANGE_REFUSED"));
+    },
+  },
+  {
+    handlerRef: UPDATE_OBJECT_COAUTHORS,
+    binding: { kind: "PlatformOperation", id: UPDATE_OBJECT_COAUTHORS },
+    labelKey: "panels.governance.policy.operations.updateObjectCoauthors",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: PERMISSION_POLICY,
+    targetSchema: z.null(),
+    inputSchema: objectCoauthorUpdateInputSchema,
+    resultSchema: objectCoauthorUpdateResultSchema,
+    execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
+      return runWithHttpRefusal(async () => {
+        const parsed = objectCoauthorUpdateInputSchema.parse(input);
+        const response = await backendPost(
+          UPDATE_OBJECT_COAUTHORS,
+          `${config.dataQuery.baseUrl}/platform/object-coauthors`,
+          parsed,
+          { headers: productDefinitionOwnerHeaders(host.executor.credentials), retries: 1 },
+        );
+        const data = objectCoauthorUpdateResultSchema.parse(JSON.parse(response.text));
+        return {
+          kind: "success",
+          data,
+          affected: {
+            objects: [{ objectType: targetObjectTypeForPermissionKind(data.kind), primaryKey: data.id }],
+            objectTypes: OBJECT_PERMISSION_DEPENDENTS,
+          },
+        };
+      }, codeRefusal("OBJECT_COAUTHORS_UPDATE_REFUSED"));
     },
   },
   {

@@ -91,6 +91,7 @@ export interface StoredAgentDefinition {
 
 export interface AgentRow {
   owner_id: string | null;
+  coauthor_ids?: string[];
   execution_user_id: string | null;
   id: string;
   domain_id: string;
@@ -119,6 +120,9 @@ export function agentRowFromStoredRecord(record: StoredProductRecord): AgentRow 
     id: record.id,
     domain_id: record.domainId,
     owner_id: record.ownerId,
+    ...((record.effectiveCoauthorIds ?? record.coauthorIds) !== undefined && {
+      coauthor_ids: record.effectiveCoauthorIds ?? record.coauthorIds,
+    }),
     revision: record.revision,
     kind: def.kind!,
     name: def.name ?? record.name,
@@ -174,11 +178,14 @@ function compareAgentOrder(
   return 0;
 }
 
-function visibilityMatcher(range: ObjectVisibilityRange): (agent: Pick<AgentRow, "owner_id" | "id">) => boolean {
+function visibilityMatcher(range: ObjectVisibilityRange): (agent: Pick<AgentRow, "owner_id" | "coauthor_ids" | "id">) => boolean {
   if (range.all) return () => true;
   const ids = new Set(range.objectIds);
   return (agent) =>
-    (range.authorId !== null && agent.owner_id !== null && agent.owner_id === range.authorId)
+    (range.authorId !== null && (
+      agent.owner_id === range.authorId
+      || (agent.coauthor_ids?.includes(range.authorId) ?? false)
+    ))
     || ids.has(agent.id);
 }
 

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -65,7 +66,7 @@ class TriggerRunCancelTest {
 
     var tasks = new PlatformTasks(
         store, identities, mock(ScheduleIdentity.class), mock(UserCredentials.class),
-        mock(ScheduleApplications.class), capabilities, definitions, new TransactionTemplate(txManager));
+        mock(ScheduleApplications.class), capabilities, definitions, new TransactionTemplate(txManager), mock(DomainCoauthorValidator.class));
     ReflectionTestUtils.setField(tasks, "configuredZone", "Asia/Shanghai");
 
     var user = new UserDetail();

@@ -3,12 +3,16 @@ import { decideObject, decideObjects, requireObject, type ObjectDefinition, type
 import { definitionVisibleInRange } from "../product-panels/access";
 import type { AgentRow } from "./store";
 
-export type AgentAccessFacts = Pick<AgentRow, "domain_id" | "id" | "owner_id">;
+export type AgentAccessFacts = Pick<AgentRow, "domain_id" | "id" | "owner_id" | "coauthor_ids">;
 
 export function agentObject(agent: AgentAccessFacts): ObjectDefinition {
   return {
     target: { domainId: agent.domain_id, kind: "AGENT", id: agent.id },
-    ownerFacts: { ownerId: agent.owner_id, state: "PUBLISHED" },
+    ownerFacts: {
+      ownerId: agent.owner_id,
+      state: "PUBLISHED",
+      ...(agent.coauthor_ids?.length ? { coauthorIds: agent.coauthor_ids } : {}),
+    },
   };
 }
 
@@ -26,7 +30,11 @@ export async function allowedAgents<T extends AgentAccessFacts>(agents: readonly
 }
 
 export function agentInVisibilityRange(agent: AgentAccessFacts, range: ObjectVisibilityRange, domainId: string) {
-  return definitionVisibleInRange({ id: agent.id, domainId: agent.domain_id, ownerId: agent.owner_id }, range, domainId);
+  return definitionVisibleInRange(
+    { id: agent.id, domainId: agent.domain_id, ownerId: agent.owner_id, coauthorIds: agent.coauthor_ids },
+    range,
+    domainId,
+  );
 }
 
 export function requireAgentCreation(credentials: AssistantCredentials) {

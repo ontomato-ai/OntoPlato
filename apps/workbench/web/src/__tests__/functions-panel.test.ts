@@ -11,7 +11,7 @@ import {
   panelAddressState,
   type ProductPanelReadRequest,
 } from "@ontomato/contracts/panel-host";
-import { CHANGE_OBJECT_PERMISSION, DELETE_FUNCTION, EXPLAIN_FUNCTION_DRAFT, FUNCTION, PERMISSION_POLICY, RE_EXPLAIN_FUNCTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { CHANGE_OBJECT_PERMISSION, DELETE_FUNCTION, EXPLAIN_FUNCTION_DRAFT, FUNCTION, PERMISSION_POLICY, RE_EXPLAIN_FUNCTION, UPDATE_OBJECT_COAUTHORS, USER, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { provideUnsavedChanges } from "@ontomato/platform-shell";
@@ -105,6 +105,14 @@ const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
       inputSchema: { type: "object" },
       target: { source: "none" },
     },
+    {
+      id: UPDATE_OBJECT_COAUTHORS,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
   ],
 });
 
@@ -132,7 +140,13 @@ function buildBuiltinPanel(
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${memberName}`);
       const { projection, placement } = expandPanelAuthoringMember(memberName, definition, {
         state: manifest.state,
-        typeTable: { objectTypes: { [FUNCTION]: functionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
+        typeTable: {
+          objectTypes: {
+            [FUNCTION]: functionTypeEntry,
+            [PERMISSION_POLICY]: permissionPolicyTypeEntry,
+            [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
+          },
+        },
         components: catalogue,
       });
       projections.set(definition.id!, productProjectionSchema.parse({

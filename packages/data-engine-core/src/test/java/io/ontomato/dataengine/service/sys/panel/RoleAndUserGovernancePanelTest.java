@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
@@ -115,7 +116,7 @@ class RoleAndUserGovernancePanelTest {
     private final TaskStore taskStore = mock(TaskStore.class);
     private final CapabilityDefinitions definitions = mock(CapabilityDefinitions.class);
     private final PlatformTasks tasks = new PlatformTasks(taskStore, new SaTokenIdentityService(null, null),
-            null, null, null, null, definitions, null);
+            null, null, null, null, definitions, null, mock(DomainCoauthorValidator.class));
     private final PermissionPolicyObjectForm objectForm = spy(new PermissionPolicyObjectForm(
             mock(ApplicationCatalog.class), mock(ActionDao.class), mock(MetricViewDao.class), mock(FunctionDao.class),
             workflowDao, tasks, adminService));

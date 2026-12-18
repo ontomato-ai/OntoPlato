@@ -460,6 +460,8 @@ public class MetricViewServiceImpl implements MetricViewService {
     metric.setAdopted(kind == WriteKind.ADOPTION || previous != null && previous.isAdopted());
     String subject = actor == null ? null : actor.identity().userId();
     metric.setCreatedBy(previous == null ? actor == null ? metric.getCreatedBy() : subject : previous.getCreatedBy());
+    metric.setCoauthorIds(null);
+    function.setCoauthorIds(null);
     metric.setReviewedBy(published && subject != null ? subject : previous == null ? null : previous.getReviewedBy());
     if (kind == WriteKind.STATUS) {
       metricViewStatusWriter.save(metric);

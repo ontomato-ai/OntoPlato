@@ -30,6 +30,7 @@ import {
   CANCEL_AGENT_SESSION,
   CREATE_AGENT_SESSION,
   SEND_AGENT_SESSION,
+  USER,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
@@ -127,6 +128,7 @@ const members = Object.fromEntries(
           [APPLICATION]: applicationTypeEntry,
           [AGENT_SESSION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_SESSION], operations: [] }),
           [AGENT_DEFINITION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_DEFINITION], operations: [] }),
+          [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
         },
       },
       components: catalogue,

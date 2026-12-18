@@ -42,7 +42,7 @@ class ApplicationPanelOperationsTest {
     void setup() {
         var identities = mock(SaTokenIdentityService.class);
         when(identities.getCurrentUser()).thenReturn(user);
-        mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identities, new WorkbenchServiceAuthentication("test-service")))
+        mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identities, new WorkbenchServiceAuthentication("test-service"), null, null))
             .setControllerAdvice(new ApplicationErrors()).build();
         when(catalog.preparePanelSource(anyString(), any(), same(user), anyBoolean()))
             .thenReturn(of("references", of("domainId", "domain")));

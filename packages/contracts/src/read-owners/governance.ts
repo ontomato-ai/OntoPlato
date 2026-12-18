@@ -7,7 +7,7 @@ import {
   ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT, PERMISSION_POLICY,
   READ_MEMBER_ACCESS_CONTEXT, REMOVE_ORG_MEMBERSHIP,
   REMOVE_ROLE_MEMBERS, REMOVE_ROLE_POLICIES, REMOVE_USER, RESET_USER_PASSWORD,
-  REVOKE_USER_API_KEY, ROLE, SET_ORG_MEMBERSHIP_LOCKED, USER, WORKFLOW,
+  REVOKE_USER_API_KEY, ROLE, SET_ORG_MEMBERSHIP_LOCKED, UPDATE_OBJECT_COAUTHORS, USER, WORKFLOW,
 } from "../platform-object-identifiers";
 import {
   countRead, definitionFormParams, describeType, metadataList, modelReads, referenceReads,
@@ -44,6 +44,8 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
       count: countRead,
       ...referenceReads,
       options: { source: "type", parameterMode: "fixed", params: { keyword: "keyword", page: "page" }, result: sdkResults.panelOptionList },
+      memberOptions: { source: "type", parameterMode: "fixed", params: { keyword: "keyword" }, result: sdkResults.panelOptionList },
+      memberResolve: { source: "type", parameterMode: "fixed", params: { values: "optionValues" }, requiredParams: ["values"], result: sdkResults.panelOptionList },
       ...governancePageQuery,
       ...modelReads,
       effectivePermissions: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord },
@@ -111,7 +113,7 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
     },
     operations: [
       `${PERMISSION_POLICY}.save`, DELETE_PERMISSION_POLICY,
-      FILL_POLICY_ENTRY_GAPS, CHANGE_OBJECT_PERMISSION, INSPECT_POLICY_ACCESS,
+      FILL_POLICY_ENTRY_GAPS, CHANGE_OBJECT_PERMISSION, UPDATE_OBJECT_COAUTHORS, INSPECT_POLICY_ACCESS,
     ],
   },
   [ORG_UNIT]: {

@@ -22,7 +22,7 @@ import {
 
 export type DefinitionKind = CurrentProductKind | "component";
 export const definitionKinds = { panel: "PANEL", projection: "PROJECTION", component: "COMPONENT" } as const;
-type DefinitionFacts = Pick<CurrentProductRow, "id" | "domainId" | "ownerId">;
+type DefinitionFacts = Pick<CurrentProductRow, "id" | "domainId" | "ownerId" | "coauthorIds" | "effectiveCoauthorIds">;
 
 export type DefinitionVisibilityRange = ObjectVisibilityRange;
 export type ProductUseRanges = { USE: DefinitionVisibilityRange; EDIT?: DefinitionVisibilityRange };
@@ -206,15 +206,23 @@ export async function listVisibleCurrentProducts(
 
 /** Apply the current Java range to one owner record, not to an ID supplied by a panel. */
 export function definitionVisibleInRange(row: DefinitionFacts, range: DefinitionVisibilityRange, domainId: string): boolean {
+  const coauthors = row.effectiveCoauthorIds ?? row.coauthorIds;
   return (row.domainId === null || row.domainId === domainId) && (
-    range.all || range.objectIds.includes(row.id) || (range.authorId !== null && row.ownerId === range.authorId)
+    range.all
+    || range.objectIds.includes(row.id)
+    || (range.authorId !== null && (row.ownerId === range.authorId || Boolean(coauthors?.includes(range.authorId))))
   );
 }
 
 export function currentDefinition(kind: DefinitionKind, row: DefinitionFacts, domainId: string): ObjectDefinition {
+  const coauthors = row.effectiveCoauthorIds ?? row.coauthorIds;
   return {
     target: { kind: definitionKinds[kind], id: row.id, domainId: row.domainId ?? domainId },
-    ownerFacts: { ownerId: row.ownerId, state: "PUBLISHED" },
+    ownerFacts: {
+      ownerId: row.ownerId,
+      state: "PUBLISHED",
+      ...(coauthors?.length ? { coauthorIds: coauthors } : {}),
+    },
   };
 }
 

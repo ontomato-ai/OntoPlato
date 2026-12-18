@@ -60,10 +60,6 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
   },
   { table: "panel_operation_uploads", deleteSql: (t) => `DELETE FROM ${t("panel_operation_uploads")} WHERE domain_id=$1` },
   { table: "app_builder_releases", deleteSql: (t) => `DELETE FROM ${t("app_builder_releases")} WHERE domain_id=$1` },
-  {
-    table: "app_builder_owned_resources",
-    deleteSql: (t) => `DELETE FROM ${t("app_builder_owned_resources")} WHERE domain_id=$1`,
-  },
   { table: "app_builder_projects", deleteSql: (t) => `DELETE FROM ${t("app_builder_projects")} WHERE domain_id=$1` },
   { table: "application_assets", deleteSql: (t) => `DELETE FROM ${t("application_assets")} WHERE domain_id=$1` },
   { table: "application_file_access", deleteSql: (t) => `DELETE FROM ${t("application_file_access")} WHERE domain_id=$1` },
@@ -133,6 +129,13 @@ export async function deleteWorkbenchDomainDatabase(domainId: string): Promise<v
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`assistant-presets:${id}`]);
     for (const spec of WORKBENCH_DOMAIN_TABLES) {
       await client.query(spec.deleteSql(qualifiedTable), [id]);
+    }
+    const legacyOwned = await client.query<{ exists: string | null }>(
+      `SELECT to_regclass($1) AS exists`,
+      [qualifiedTable("app_builder_owned_resources")],
+    );
+    if (legacyOwned.rows[0]?.exists) {
+      await client.query(`DELETE FROM ${qualifiedTable("app_builder_owned_resources")} WHERE domain_id=$1`, [id]);
     }
   });
 }

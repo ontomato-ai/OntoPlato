@@ -165,6 +165,12 @@ public class ActionDao extends BaseDao {
 		return action;
 	}
 
+	public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
+		jdbcTemplate.update(
+				"UPDATE " + TABLE_NAME + " SET coauthor_ids = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds), System.currentTimeMillis(), id, domainId);
+	}
+
 	private int insert(Action action, String brief, Object vector, String onConflict) {
 		Function function = action.getFunction();
 		String classNamesStr = buildClassNamesStr(action);

@@ -73,7 +73,7 @@ public class CapabilityDefinitions {
 
     public static ObjectAccess access(MetricView metric, Verb verb) {
         return access(metric.getDomainId(), Kind.METRIC, metric.getId(), metric.getCreatedBy(),
-                metric.getStatus(), MetricView.STATUS_PENDING_REVIEW, verb);
+                metric.getCoauthorIds(), metric.getStatus(), MetricView.STATUS_PENDING_REVIEW, verb);
     }
 
     public static Kind functionKind(String operation) {
@@ -82,7 +82,9 @@ public class CapabilityDefinitions {
 
     public static ObjectAccess access(Function function, Verb verb) {
         return new ObjectAccess(new ObjectTarget(function.getDomainId(), functionKind(function.getOperation()), function.getId()),
-                verb, new OwnerFacts(author(function.getCreatedBy()), function.isPublished() ? DefinitionState.PUBLISHED : DefinitionState.DRAFT));
+                verb, new OwnerFacts(author(function.getCreatedBy()),
+                        function.isPublished() ? DefinitionState.PUBLISHED : DefinitionState.DRAFT,
+                        function.getCoauthorIds()));
     }
 
     public static ObjectAccess access(Trigger trigger, Verb verb) {
@@ -101,10 +103,10 @@ public class CapabilityDefinitions {
                 new OwnerFacts(author(workflow.getCreatedBy()), state, workflow.getCoauthorIds()));
     }
 
-    private static ObjectAccess access(String domainId, Kind kind, String id, String owner, String status,
-                                       String draftStatus, Verb verb) {
+    private static ObjectAccess access(String domainId, Kind kind, String id, String owner, List<String> coauthors,
+                                       String status, String draftStatus, Verb verb) {
         return new ObjectAccess(new ObjectTarget(domainId, kind, id), verb,
-                new OwnerFacts(author(owner), status == null || draftStatus.equals(status) ? DefinitionState.DRAFT : DefinitionState.PUBLISHED));
+                new OwnerFacts(author(owner), status == null || draftStatus.equals(status) ? DefinitionState.DRAFT : DefinitionState.PUBLISHED, coauthors));
     }
 
     private static String author(String stored) {

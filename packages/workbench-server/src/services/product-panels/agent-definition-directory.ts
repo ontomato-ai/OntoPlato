@@ -123,6 +123,7 @@ async function prepareAgentDefinitionRecord(
   return {
     call: { type: AGENT_DEFINITION, name: "record", parameters: {
       primaryKey, ownerId: agent.owner_id,
+      ...(agent.coauthor_ids?.length ? { coauthorIds: agent.coauthor_ids } : {}),
       ...(agent.application_id !== null && { applicationId: agent.application_id }),
     } },
     present: (payload: unknown) => directory.localRecordFromBatch(agent, payload),

@@ -16,6 +16,7 @@ import {
   SET_TRIGGER_ENABLED,
   SET_TRIGGER_STATUS,
   TRIGGER,
+  UPDATE_OBJECT_COAUTHORS,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
@@ -67,7 +68,7 @@ const objectTypes = Object.fromEntries(
           inputSchema: {},
           target: form
             ? { source: "draft" }
-            : id === CHANGE_OBJECT_PERMISSION
+            : id === CHANGE_OBJECT_PERMISSION || id === UPDATE_OBJECT_COAUTHORS
               ? { source: "none" }
               : { source: "input", input: type === "platform:Application" ? "application" : "task" },
         };

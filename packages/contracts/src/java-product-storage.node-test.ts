@@ -62,6 +62,7 @@ test("java-product-storage exposes the canonical internal endpoint paths", () =>
     usedBy: "/internal/product-storage/references/used-by",
     policyCatalog: "/internal/product-storage/policy-catalog",
     productGraph: "/internal/product-storage/product-graph",
+    migrateOwnerApps: "/internal/product-storage/migrate-owner-apps",
   });
 });
 

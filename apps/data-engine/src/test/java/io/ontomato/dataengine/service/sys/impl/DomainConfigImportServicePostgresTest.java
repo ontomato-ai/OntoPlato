@@ -136,7 +136,8 @@ class DomainConfigImportServicePostgresTest {
         actionDao.initIndex();
         var langService = mock(LangService.class);
         when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
-        var actions = new ActionServiceImpl();
+        var actions = new ActionServiceImpl(new io.ontomato.dataengine.service.authorization.DomainCoauthorValidator(
+                new MemberPrincipalDirectory(jdbc)));
         ReflectionTestUtils.setField(actions, "actionDao", actionDao);
         ReflectionTestUtils.setField(actions, "functionDao", functionDao);
         ReflectionTestUtils.setField(actions, "langService", langService);
@@ -186,7 +187,7 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("INSERT INTO sys_post(id, domain_id, post_name, post_type) VALUES (?, ?, 'Saved policy', ?)", POLICY, DOMAIN, PolicyTypes.OBJECT);
         var managementOps = new ManagementOperations(List.of(new ObjectSave(), new BusinessConfigController.Operations()));
         var authorization = new AuthorizationPolicies(new JdbcAuthorizationStore(jdbc, domainPolicy),
-                managementOps, null, actionDao, admin, functionDao, metricViewDao, null);
+                managementOps, null, actionDao, admin);
         var vectors = mock(VectorRebuildService.class);
         var ready = new VectorRebuildStatus();
         ready.setState(VectorRebuildStatus.State.READY);
