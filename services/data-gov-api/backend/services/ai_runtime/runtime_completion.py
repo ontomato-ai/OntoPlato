@@ -135,7 +135,21 @@ def _completion_error_code(error: Exception) -> str:
     return "model_request_failed"
 
 
-async def _default_config_loader(db: Any, scene: str) -> dict[str, Any] | None:
+async def _default_config_loader(
+    db: Any,
+    scene: str,
+    project_id: int | None = None,
+) -> dict[str, Any] | None:
+    from services.platform_model_runtime import (
+        build_domain_chat_config,
+        is_platform_model_mode,
+        resolve_verified_domain_id,
+    )
+
+    if is_platform_model_mode():
+        domain_id = await resolve_verified_domain_id(db, project_id=project_id)
+        return await build_domain_chat_config(domain_id, scene=scene)
+
     from services.llm_service import get_llm_service
 
     return await get_llm_service(db).get_config(scene=scene)
@@ -149,22 +163,38 @@ class RuntimeCompletionService:
         db: Any = None,
         *,
         config_loader: ConfigLoader | None = None,
+        project_id: int | None = None,
     ) -> None:
         self._db = db
         self._config_loader = config_loader or _default_config_loader
+        self._project_id = project_id
+
+    async def _call_loader(self, db: Any, scene: str) -> dict[str, Any] | None:
+        if self._config_loader is _default_config_loader:
+            return await _default_config_loader(db, scene, project_id=self._project_id)
+        return await self._config_loader(db, scene)
 
     async def _load_config(self, scene: str) -> dict[str, Any] | None:
         if self._db is not None:
-            return await self._config_loader(self._db, scene)
+            return await self._call_loader(self._db, scene)
 
         from app.database import AsyncSessionLocal
 
         async with AsyncSessionLocal() as db:
-            return await self._config_loader(db, scene)
+            return await self._call_loader(db, scene)
 
     async def resolve_config(self, *, scene: str) -> RuntimeResolvedConfig:
+        from services.platform_model_runtime import PlatformModelError
+
         requested_scene = normalize_llm_config_scene(scene)
-        source = await self._load_config(requested_scene)
+        try:
+            source = await self._load_config(requested_scene)
+        except PlatformModelError as exc:
+            raise RuntimeCompletionError(
+                str(exc),
+                code=exc.code,
+                requested_scene=requested_scene,
+            ) from exc
         resolved_scene = requested_scene
         if source is None and requested_scene == "lightweight":
             source = await self._load_config("default")

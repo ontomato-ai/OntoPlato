@@ -66,6 +66,23 @@ class RemoteConfiguredEmbedder(Embedder):
         if not texts:
             return []
 
+        from services.platform_model_runtime import (
+            PlatformModelError,
+            embed_texts_for_domain,
+            is_platform_model_mode,
+            resolve_verified_domain_id,
+        )
+
+        if is_platform_model_mode():
+            try:
+                domain_id = await resolve_verified_domain_id()
+                embeddings = await embed_texts_for_domain(domain_id, texts)
+                if embeddings and embeddings[0]:
+                    self.dimensions = len(embeddings[0])
+                return embeddings
+            except PlatformModelError as exc:
+                raise EmbeddingUnavailableError(str(exc)) from exc
+
         failures: List[str] = []
 
         try:
