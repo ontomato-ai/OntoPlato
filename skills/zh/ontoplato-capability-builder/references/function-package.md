@@ -10,8 +10,10 @@ colons or control characters. The platform reserves `query_runtime.py`,
 as the `_uploads/` directory prefix used for runtime-staged Action file inputs.
 The bundle can contain up to 64 files and 1 MiB of UTF-8 content in total.
 Action write functions may declare `TYPE_FILE` parameters (disallowed on read
-Functions and MetricViews); uploaded files are placed under
-`_uploads/<paramName>/<sanitizedName>` for that execution only.
+Functions and MetricViews); uploaded files default to 500 MiB per file
+(configurable via `ACTION_FILE_MAX_MIB` / `ACTION_FILES_TOTAL_MAX_MIB`) and are
+streamed to `_uploads/<paramName>/<sanitizedName>` for that execution only
+(prefer chunked reads for large files to stay within sandbox memory limits).
 Functions and Actions run inside a network-isolated sandbox: any external or
 private-network HTTP/HTTPS call must honor the injected `HTTP_PROXY` /
 `HTTPS_PROXY` environment variables (never disable proxies via

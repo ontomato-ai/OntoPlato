@@ -704,6 +704,7 @@ export const zhTW = {
   "panels.upload.fileRequired": "請選擇要上傳的檔案。",
   "panels.upload.typeUnsupported": "不支援這種檔案類型。支援的類型：{extensions}。",
   "panels.upload.tooLarge": "檔案超過 {megabytes} MB。",
+  "panels.upload.totalTooLarge": "上傳檔案總大小超過 {megabytes} MB。",
   "panels.upload.fileInvalid": "檔案名稱無效。",
   "panels.upload.fileEmpty": "檔案為空。",
   "panels.action.explanation.details.class": "物件類型",

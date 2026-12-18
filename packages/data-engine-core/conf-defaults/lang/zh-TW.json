@@ -1130,6 +1130,14 @@
     "value": "action不存在"
   },
   {
+    "key": "Action.fileTooLarge",
+    "value": "上傳檔案超過 {0} MB 上限"
+  },
+  {
+    "key": "Action.filesTotalTooLarge",
+    "value": "上傳檔案總大小超過 {0} MB 上限"
+  },
+  {
     "key": "Action.cannotModifySystem",
     "value": "不允許修改系統action"
   },

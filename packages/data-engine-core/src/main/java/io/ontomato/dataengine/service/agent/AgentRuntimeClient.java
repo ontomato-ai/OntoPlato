@@ -6,13 +6,22 @@ import org.apache.logging.log4j.ThreadContext;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
+import io.ontomato.dataengine.service.ActionExecutionFiles;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -134,6 +143,90 @@ public class AgentRuntimeClient {
     if (response.statusCode() < 200 || response.statusCode() >= 300)
       throw failure(response.statusCode(), response.body());
     return response.body();
+  }
+
+  /**
+   * Streams a {@code multipart/form-data} code execution admission containing a JSON {@code metadata}
+   * part followed by raw binary {@code file} parts directly from their disk/stream sources.
+   */
+  public String postCodeExecutionMultipart(
+      String domain,
+      String correlation,
+      String key,
+      Object metadata,
+      List<ActionExecutionFiles.UploadedFile> uploadedFiles,
+      long timeoutMs) throws Exception {
+    if (token.isBlank())
+      throw new AgentHttpException(
+          503, "DEPENDENCY_UNAVAILABLE", "Runtime host credential is not configured");
+    String boundary = "----OntoPlatoCodeExec" + UUID.randomUUID().toString().replace("-", "");
+    byte[] metadataBytes = JSON.toJSONString(metadata, JSONWriter.Feature.WriteMapNullValue)
+        .getBytes(StandardCharsets.UTF_8);
+
+    Supplier<InputStream> bodySupplier = () -> buildMultipartStream(boundary, metadataBytes, uploadedFiles);
+    var builder = HttpRequest.newBuilder(URI.create(url + "/v1/code-executions"))
+        .header("Authorization", "Bearer " + token)
+        .header("X-Correlation-Id", ServiceLogContext.correlation(ThreadContext.get("correlationId")))
+        .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+        .timeout(Duration.ofMillis(Math.max(120_000L, timeoutMs)));
+    ServiceLogContext.outbound(builder);
+    String userId = ThreadContext.get("userId");
+    if (userId != null)
+      builder.setHeader(ServiceLogContext.header("hostVerifiedUserId"), userId);
+    if (domain != null) builder.header("X-Domain-Id", domain);
+    if (key != null) builder.header("Idempotency-Key", key);
+
+    var request = builder.POST(HttpRequest.BodyPublishers.ofInputStream(bodySupplier)).build();
+    HttpResponse<String> response;
+    try {
+      response = send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    } catch (java.io.IOException failure) {
+      if (key == null) throw failure;
+      response = send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+    if (response.statusCode() < 200 || response.statusCode() >= 300)
+      throw failure(response.statusCode(), response.body());
+    return response.body();
+  }
+
+  private static InputStream buildMultipartStream(
+      String boundary,
+      byte[] metadataBytes,
+      List<ActionExecutionFiles.UploadedFile> uploadedFiles) {
+    List<Supplier<InputStream>> segments = new java.util.ArrayList<>(uploadedFiles.size() * 3 + 3);
+    byte[] metaHeader = ("--" + boundary
+        + "\r\nContent-Disposition: form-data; name=\"metadata\""
+        + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n")
+        .getBytes(StandardCharsets.UTF_8);
+    segments.add(() -> new ByteArrayInputStream(metaHeader));
+    segments.add(() -> new ByteArrayInputStream(metadataBytes));
+    for (ActionExecutionFiles.UploadedFile file : uploadedFiles) {
+      String encodedPath = URLEncoder.encode(file.path(), StandardCharsets.UTF_8).replace("+", "%20");
+      byte[] partHeader = ("\r\n--" + boundary
+          + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
+          + file.path().replace("\\", "\\\\").replace("\"", "\\\"")
+          + "\"; filename*=UTF-8''" + encodedPath
+          + "\r\nContent-Type: application/octet-stream\r\n\r\n")
+          .getBytes(StandardCharsets.UTF_8);
+      segments.add(() -> new ByteArrayInputStream(partHeader));
+      segments.add(file::openStream);
+    }
+    byte[] closing = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+    segments.add(() -> new ByteArrayInputStream(closing));
+
+    Iterator<Supplier<InputStream>> iterator = segments.iterator();
+    Enumeration<InputStream> enumeration = new Enumeration<>() {
+      @Override
+      public boolean hasMoreElements() {
+        return iterator.hasNext();
+      }
+
+      @Override
+      public InputStream nextElement() {
+        return iterator.next().get();
+      }
+    };
+    return new SequenceInputStream(enumeration);
   }
 
   public JSONObject json(

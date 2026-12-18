@@ -600,6 +600,7 @@ export const ja = {
   "panels.upload.fileRequired": "アップロードするファイルを選んでください。",
   "panels.upload.typeUnsupported": "このファイル形式は使用できません。使用できる形式：{extensions}。",
   "panels.upload.tooLarge": "ファイルが {megabytes} MB を超えています。",
+  "panels.upload.totalTooLarge": "アップロードファイルの合計が {megabytes} MB を超えています。",
   "panels.upload.fileInvalid": "ファイル名が無効です。",
   "panels.upload.fileEmpty": "ファイルが空です。",
   "panels.action.explanation.details.class": "オブジェクトタイプ",

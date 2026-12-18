@@ -1134,6 +1134,14 @@
     "value": "action不存在"
   },
   {
+    "key": "Action.fileTooLarge",
+    "value": "上传文件超过 {0} MB 上限"
+  },
+  {
+    "key": "Action.filesTotalTooLarge",
+    "value": "上传文件总大小超过 {0} MB 上限"
+  },
+  {
     "key": "Action.cannotModifySystem",
     "value": "不允许修改系统action"
   },

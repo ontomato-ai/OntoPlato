@@ -3,6 +3,7 @@ import { qualifiedTable } from "../../infrastructure/postgres";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { createLogger } from "../../logging/logger";
 import { toErrorMessage } from "../../utils/errors";
+import { panelUploadStore } from "../product-panels/upload-store";
 
 const logger = createLogger("workbench-domain-cleanup");
 
@@ -131,9 +132,10 @@ export async function deleteWorkbenchDomainDatabase(domainId: string): Promise<v
   });
 }
 
-/** Domain skills are stored in Java `governed_product_object` and cascade-deleted with `sys_domain`. */
+/** Domain skills are stored in Java `governed_product_object`; clean up any disk-staged panel uploads for this domain. */
 export async function deleteWorkbenchDomainFiles(domainId: string): Promise<void> {
-  assertValidDomainId(domainId);
+  const id = assertValidDomainId(domainId);
+  await panelUploadStore.cleanupDomain(id);
 }
 
 export interface DomainCleanupDependencies {
