@@ -369,6 +369,40 @@ Only the host's registered application placement can open a personal file space.
 function useApplicationFiles(): ApplicationFilesClient
 ```
 
+## Agent session state
+
+Choose storage by how long the data lives. State that belongs to one conversation, such as which draft the
+conversation is editing, goes in agent session state: the platform deletes it with the conversation, whichever way
+the conversation is deleted. Files the reader keeps independently of any conversation go in personal application
+files. A cache that can be rebuilt from the conversation's artifacts, such as a preview image, stays in the browser.
+
+Each conversation keeps one JSON value per application, up to 256 KiB, shared by all entries of that application.
+Write with the revision you read; `null` creates the first value. A 412 `SESSION_STATE_CONFLICT` means another
+write came first: read again, reapply the change, and write again. Writing `null` clears the value.
+
+```js
+const sessionState = useAgentSessionState();
+async function bindDraft(sessionId, draftId) {
+  for (;;) {
+    const { value, revision } = await sessionState.read(sessionId);
+    try {
+      return await sessionState.write(sessionId, { ...value, draftId }, { revision });
+    } catch (error) {
+      if (error.code !== "SESSION_STATE_CONFLICT") throw error;
+    }
+  }
+}
+```
+
+### useAgentSessionState
+
+State this application keeps for one of the reader's conversations. It is deleted with the conversation.
+Only the host's registered application placement has it; previews and shared links do not.
+
+```ts
+function useAgentSessionState(): AgentSessionStateClient
+```
+
 ## Projection outputs and operations
 
 A mounted `ObjectList` or `ObjectHeader` exposes its datum status as `ready`, `empty`, `error`, `forbidden`, `loading`. Before the member

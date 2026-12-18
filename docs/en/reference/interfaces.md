@@ -2,7 +2,7 @@
 
 Read this page to choose a call entry point for an in-platform agent, an external Agent, or a third-party application, and to locate the corresponding interface contract.
 
-For persistent panel files, attachment handover and authorized relative resources, see [Application personal file space](application-files.md).
+For persistent panel files, attachment handover and authorized relative resources, see [Application personal file space](application-files.md); for page state that is deleted with its conversation, see [Agent session state](agent-session-state.md).
 
 ## Choose an entry point by scenario
 
