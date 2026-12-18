@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { normalizePlatformErrorBodyInput, type CreatePlatformErrorBodyInput } from "./error-body-core";
 
 /**
  * Scalar template parameter values carried alongside a stable machine-readable error code
@@ -55,12 +54,8 @@ export const platformErrorBodySchema = z
 
 export type PlatformErrorBody = z.infer<typeof platformErrorBodySchema>;
 
-/** Builds a validated unified error body, omitting blank optional fields. */
-export function createPlatformErrorBody(input: CreatePlatformErrorBodyInput): PlatformErrorBody {
-  return platformErrorBodySchema.parse(normalizePlatformErrorBodyInput(input));
-}
-
 export {
+  createPlatformErrorBody,
   defaultPlatformErrorCodeForStatus,
   isLikelyTechnicalPlatformErrorText,
   normalizeGatewayTimeoutErrorBody,

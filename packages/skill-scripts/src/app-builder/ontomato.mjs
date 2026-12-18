@@ -7,7 +7,7 @@ import {
   inferDefaultLanguage,
   resolveConnection,
 } from "./client.mjs";
-import { readJsonResponse, reportError, responseError } from "./identity.mjs";
+import { readJsonResponse, reportError } from "./identity.mjs";
 import { domainApplicationIconChoices, panelRegistrationClient } from "./panel-registration.mjs";
 import { currentSdkClient, installedPanelSdk, readLocalComponentPackages } from "./current-sdk.mjs";
 import { checkBuiltinPanelSource, checkPanelWorkspace, describePanelType } from "./panel-check.mjs";
@@ -41,9 +41,7 @@ function headers(api) {
 }
 
 async function readJson(res) {
-  const body = await readJsonResponse(res);
-  if (body?.error) throw responseError(res, body);
-  return body;
+  return readJsonResponse(res);
 }
 
 async function workbench(api, method, endpoint, body, decode = readJson) {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -63,6 +64,21 @@ test("preserves gateway HTML and plain text diagnostics without throwing SyntaxE
   }
 });
 
+test("decodes legacy 5xx message text as detail and normalizes structured HTTP 504 errors", async () => {
+  const message = "The upstream job did not report completion";
+  for (const [status, payload, expected] of [
+    [502, { error: { code: "JOB_STATUS_UNKNOWN", message } }, { code: "JOB_STATUS_UNKNOWN", detail: message }],
+    [504, { success: false, error: { ...problem, message } }, {
+      code: "GATEWAY_TIMEOUT", params: problem.params, fieldErrors: problem.fieldErrors, detail: `${message}\n${problem.detail}`,
+    }],
+  ]) {
+    await assert.rejects(readJsonResponse(Response.json(payload, { status, headers })), error => {
+      assert.deepEqual(errorBody(error), { status, ...expected, correlationId: denial.correlationId });
+      return true;
+    });
+  }
+});
+
 test("returns 204 without reading a body and leaves successful file and event streams untouched", async () => {
   const empty = new Response(null, { status: 204 });
   empty.text = () => assert.fail("204 has no body");
@@ -94,6 +110,7 @@ async function fixture(t, script, options = {}) {
   await writeFile(join(cwd, "domain.json"), JSON.stringify({
     url: "https://platform.example.com", loginCode: "fixture-user", passwordEnv: "SKILL_FIXTURE_PASSWORD",
   }));
+  if (options.application) await writeFile(join(cwd, "application.yml"), options.application);
   const env = {
     PATH: process.env.PATH,
     SKILL_FIXTURE_PASSWORD: "fixture-password",
@@ -105,6 +122,7 @@ async function fixture(t, script, options = {}) {
     ONTOMATO_KNOWLEDGE_SUBMIT_URL: "https://platform.example.com/submit",
     ONTOMATO_GENERATION_URL: "https://platform.example.com/generation",
     ONTOMATO_FEEDBACK_ENDPOINT: "https://platform.example.com/events",
+    ...options.env,
   };
   const preload = join(cwd, "fetch.mjs");
   await writeFile(preload, `
@@ -158,16 +176,62 @@ for (const [script, ...args] of cases) {
 test("JSON commands with owner error envelopes reject 2xx responses carrying only an error", async t => {
   const response = `return Response.json({ error: ${JSON.stringify(problem)} }, { headers: ${JSON.stringify(headers)} });`;
   for (const [script, ...args] of [
+    ["ontoplato-agent-builder/scripts/page.mjs", "delete", "fixture-agent"],
     ["ontoplato-analyst/scripts/ontomato.mjs", "actions"],
     ["ontoplato-capability-builder/scripts/generation.mjs", "helpers"],
     ["ontoplato-query/scripts/ontomato.mjs", "recall-metrics", "Example question"],
     ["ontoplato-knowledge-submit/scripts/submit.mjs", "submit", "{}"],
+    ["ontoplato-workflow-admin/scripts/client.mjs", "wf-delete", "fixture-workflow"],
   ]) {
     const run = await fixture(t, script, { response });
     await assert.rejects(run(...args), error => {
       assert.equal(error.code, 1);
       assert.equal(error.stdout, "");
       assert.deepEqual(JSON.parse(error.stderr), { ...denial, status: 200 });
+      return true;
+    });
+  }
+});
+
+test("feedback does not issue a claim link for a 202 failure envelope", async t => {
+  for (const payload of [{ error: problem }, { success: false, code: 403, message: problem.message }]) {
+    const run = await fixture(t, "ontoplato-feedback/scripts/submit.mjs", {
+      response: `return Response.json(${JSON.stringify(payload)}, { status: 202 });`,
+    });
+    await assert.rejects(run("submit", JSON.stringify({
+      situation: "A", want: "B", why: "C", productVersion: "fixture", reporterName: null,
+    })), error => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, "");
+      const received = JSON.parse(error.stderr);
+      assert.equal(received.status, 202);
+      assert.equal(received.code, payload.error?.code ?? "HTTP_403");
+      return true;
+    });
+  }
+});
+
+test("the bundled panel CLI preserves application.yml SSO refusals across bundles", async t => {
+  const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const pem = publicKey.export({ type: "spki", format: "pem" });
+  for (const [status, code] of [[401, "SSO_CREDENTIALS_REJECTED"], [403, "SSO_DOMAIN_FORBIDDEN"]]) {
+    const loginProblem = { ...problem, code, correlationId: `sso-${status}` };
+    const run = await fixture(t, "ontoplato-panel-builder/scripts/ontomato.mjs", {
+      application: "envUrl: https://platform.example.com\nuser: fixture-user\npassword: fixture-password\n",
+      env: { ONTOMATO_URL: "", ONTOMATO_TK: "", ONTOMATO_EXECUTION_CALLBACK: "" },
+      response: `
+        if (pathname.endsWith("/sso/publicKey"))
+          return Response.json({ success: true, data: { publicKey: ${JSON.stringify(pem)} } });
+        if (pathname.endsWith("/sso/doLogin"))
+          return Response.json({ success: false, error: ${JSON.stringify(loginProblem)} },
+            { status: ${status}, headers: ${JSON.stringify(headers)} });
+        throw new Error("Unexpected fetch: " + url);
+      `,
+    });
+    await assert.rejects(run("sdk", "current"), error => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, "");
+      assert.deepEqual(JSON.parse(error.stderr), { status, ...loginProblem });
       return true;
     });
   }

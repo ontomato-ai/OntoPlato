@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Standalone CLI for ontoplato-capability-builder: Action, MetricView, and Function maintenance.
-import { payloadError, readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
+import { payloadError, readJsonResponse, reportError } from "../shared/http-error.mjs";
 import { executeStandaloneAction } from "../shared/action-execution.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -59,9 +59,7 @@ function send(api, method, backendPath, body) {
 }
 
 async function readJson(res) {
-  const body = await readJsonResponse(res);
-  if (body?.error) throw responseError(res, body);
-  return body;
+  return readJsonResponse(res);
 }
 
 async function requestJson(api, method, backendPath, body) {

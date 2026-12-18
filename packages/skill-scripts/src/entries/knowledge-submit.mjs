@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
+import { readJsonResponse, reportError } from "../shared/http-error.mjs";
 import { readJson } from "../shared/client.mjs";
 import { resolveConnection } from "../shared/connection.mjs";
 
@@ -19,7 +19,6 @@ async function main() {
     redirect: "error",
   });
   const result = await readJsonResponse(response);
-  if (result?.error) throw responseError(response, result);
   console.log(JSON.stringify(result, null, 2));
 }
 

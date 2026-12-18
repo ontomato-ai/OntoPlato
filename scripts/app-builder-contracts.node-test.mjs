@@ -343,6 +343,8 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
   const inlineRecords = new Map();
   const projectionReuseGuards = [];
   let projectionUsage = { panels: [{ id: "inline-panel", name: "Inline" }], hiddenCount: 0 };
+  let projectionUsageError;
+  const revisionConflict = { code: "REVISION_CONFLICT", params: { revision: 1 }, correlationId: "panel-write-fixture" };
   let rejectInlinePanel = false;
   let panelInUse = true;
   const deletedPanel = {
@@ -391,6 +393,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
         results: body.reads.map(({ memberPath, dataName }) => {
           const member = memberPath[0]?.member;
           if (member === "summary" && dataName === "record") {
+            if (projectionUsageError) return { status: "error", error: projectionUsageError };
             return { status: "ready", value: { outputs: { hiddenUsedByCount: projectionUsage.hiddenCount } } };
           }
           if (member === "usedByList" && dataName === "rows") {
@@ -407,7 +410,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
               })),
             };
           }
-          return { status: "error", message: `Unexpected projection usage read ${member}.${dataName}` };
+          return { status: "error", error: { code: "UNEXPECTED_READ", detail: `${member}.${dataName}` } };
         }),
       }));
     } else if (request.url === inlinePanelPath || request.url.startsWith("/api/product-projections/")) {
@@ -420,7 +423,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       } else if (request.method === "GET" && existing) response.end(JSON.stringify({ [kind]: existing }));
       else {
         response.statusCode = request.method === "GET" ? 404 : 409;
-        response.end(JSON.stringify({ error: { message: "Record missing or changed" } }));
+        response.end(JSON.stringify({ success: false, error: request.method === "GET" ? { code: "NOT_FOUND" } : revisionConflict }));
       }
     } else if (request.url === candidatePath) response.end(JSON.stringify(source));
     else if (request.url === panelPath && body?.revision === 6) {
@@ -885,7 +888,10 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     await writeFile(descriptor, JSON.stringify({ manifest }));
 
     rejectInlinePanel = true;
-    await assert.rejects(run("panel", "register", directory), error => cliError(error).status === 409);
+    await assert.rejects(run("panel", "register", directory), error => {
+      assert.deepEqual(cliError(error), { status: 409, ...revisionConflict });
+      return true;
+    });
     const savedSource = JSON.parse(await readFile(descriptor, "utf8"));
     const savedMember = savedSource.manifest.members.tasks;
     assert.match(savedMember.id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u);
@@ -938,6 +944,15 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
 
     member.description = "Updated list";
     await forgetId();
+    projectionUsageError = {
+      code: "PROJECTION_USAGE_UNAVAILABLE", params: { projectionId: inlineProjectionId },
+      correlationId: "projection-read-fixture", detail: "Usage read could not complete",
+    };
+    await assert.rejects(run("panel", "register", directory), error => {
+      assert.deepEqual(cliError(error), projectionUsageError);
+      return true;
+    });
+    projectionUsageError = undefined;
     const edited = await run("panel", "register", directory);
     assert.ok(edited.stdout.includes(`Updated projection ${inlineProjectionId}`));
     assert.equal(JSON.parse(await readFile(descriptor, "utf8")).manifest.members.renamedTasks.id, inlineProjectionId);

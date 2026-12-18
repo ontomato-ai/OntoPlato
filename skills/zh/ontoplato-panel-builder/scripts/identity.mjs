@@ -240,9 +240,19 @@ function combineErrorDetails(primary, secondary) {
   if (parts.length === 2 && parts[0] === parts[1]) return parts[0];
   return parts.join("\n");
 }
+function normalizeGatewayTimeoutErrorBody(problem) {
+  return createPlatformErrorBody({
+    ...problem,
+    code: "GATEWAY_TIMEOUT",
+    message: void 0,
+    detail: combineErrorDetails(problem.message, problem.detail)
+  });
+}
 
 // packages/skill-scripts/src/shared/http-error.mjs
+var responseErrorTag = /* @__PURE__ */ Symbol.for("ontomato.skill.responseError");
 var ResponseError = class extends Error {
+  [responseErrorTag] = true;
   constructor(problem, status) {
     const code = status === void 0 ? problem.code : `HTTP ${status} ${problem.code}`;
     super(problem.message ? `${code}: ${problem.message}` : code);
@@ -257,9 +267,8 @@ function responseError(response, payload) {
   return payloadError(payload, { status, correlationId });
 }
 function payloadError(payload, { status, correlationId } = {}) {
-  const body = parsePlatformErrorBody(payload) ?? parsePlatformErrorBody(payload?.error);
-  const problem = body ? { ...body, correlationId: body.correlationId ?? payload.correlationId ?? correlationId } : platformErrorBodyFromPayload(payload ?? "", { status, correlationId });
-  return new ResponseError(problem, status);
+  const problem = platformErrorBodyFromPayload(payload ?? "", { status, correlationId });
+  return new ResponseError(status === 504 ? normalizeGatewayTimeoutErrorBody(problem) : problem, status);
 }
 async function readJsonBody(response, { allowText = false, allowEmpty = allowText } = {}) {
   if (response.status === 204) return null;
@@ -283,7 +292,7 @@ async function readJsonBody(response, { allowText = false, allowEmpty = allowTex
 }
 async function readJsonResponse(response, options) {
   const body = await readJsonBody(response, options);
-  if (!response.ok || body?.success === false) throw responseError(response, body);
+  if (!response.ok || body?.success === false || Boolean(body?.error)) throw responseError(response, body);
   return body;
 }
 async function assertResponseOk(response) {
@@ -292,7 +301,7 @@ async function assertResponseOk(response) {
 }
 function errorBody(error) {
   for (let cause = error; cause; cause = cause.cause) {
-    if (cause instanceof ResponseError) return { status: cause.status, ...cause.problem };
+    if (cause[responseErrorTag]) return { status: cause.status, ...cause.problem };
   }
   return {
     code: error.code ?? error.cause?.code ?? "INTERNAL_ERROR",
@@ -393,7 +402,7 @@ async function authenticate(cfg, lang = "en") {
 export {
   assertResponseOk,
   authenticate,
+  payloadError,
   readJsonResponse,
-  reportError,
-  responseError
+  reportError
 };

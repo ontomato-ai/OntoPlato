@@ -1,4 +1,4 @@
-import { assertResponseOk, readJsonResponse, responseError } from "./identity.mjs";
+import { assertResponseOk, payloadError, readJsonResponse } from "./identity.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { currentSdkClient } from "./current-sdk.mjs";
 
@@ -23,7 +23,7 @@ function readValue(result, label) {
   if (result?.status === "ready") return result.value;
   if (result?.status === "empty") throw new Error(`Projection usage read '${label}' is empty`);
   if (result?.status === "forbidden") throw new Error(`Projection usage read '${label}' is forbidden${result.reason ? `: ${result.reason}` : ""}`);
-  if (result?.status === "error") throw new Error(`Projection usage read '${label}' failed${result.message ? `: ${result.message}` : ""}`);
+  if (result?.status === "error") throw payloadError(result.error);
   throw new Error(`Projection usage read '${label}' returned no result`);
 }
 
@@ -31,9 +31,7 @@ async function readAnswer(response) {
   const isJson = response.headers.get("content-type")?.includes("json");
   await assertResponseOk(response);
   if (!isJson) return undefined;
-  const answer = await readJsonResponse(response, { allowEmpty: true });
-  if (answer?.error) throw responseError(response, answer);
-  return answer;
+  return readJsonResponse(response, { allowEmpty: true });
 }
 
 export function requireApplicationId(id) {

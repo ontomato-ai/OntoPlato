@@ -248,8 +248,7 @@ export function createPlatformErrorBody(input: CreatePlatformErrorBodyInput): Pl
   return body;
 }
 
-/** Shared construction step for the dependency-free parser and the Zod facade. */
-export function normalizePlatformErrorBodyInput(input: CreatePlatformErrorBodyInput): PlatformErrorBody {
+function normalizePlatformErrorBodyInput(input: CreatePlatformErrorBodyInput): PlatformErrorBody {
   const code = input.code.trim() || "INTERNAL_ERROR";
   const message = typeof input.message === "string" && input.message.trim() ? input.message.trim() : undefined;
   const correlationId =

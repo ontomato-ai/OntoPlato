@@ -1,4 +1,4 @@
-import { assertResponseOk, readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
+import { assertResponseOk, readJsonResponse, reportError } from "../shared/http-error.mjs";
 import { writeFile, mkdir, rename, rm } from "node:fs/promises";
 import { randomUUID, createHash } from "node:crypto";
 import path from "node:path";
@@ -74,9 +74,7 @@ async function main() {
       await assertResponseOk(response);
       return response.status === 204 ? null : Buffer.from(await response.arrayBuffer());
     }
-    const result = await readJsonResponse(response);
-    if (result?.error) throw responseError(response, result);
-    return result;
+    return readJsonResponse(response);
   }
   await mkdir("work", { recursive: true }).catch((error) => {
     if (!["EACCES", "EROFS", "EPERM"].includes(error.code)) throw error;

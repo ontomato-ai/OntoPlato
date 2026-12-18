@@ -5,4 +5,4 @@ export async function authenticate(cfg, lang = "en") {
   return authenticateWithSso(cfg, { language: lang });
 }
 
-export { assertResponseOk, readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
+export { assertResponseOk, payloadError, readJsonResponse, reportError } from "../shared/http-error.mjs";

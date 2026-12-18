@@ -339,7 +339,7 @@ beforeAll(async () => {
     if (req.header("X-Ontomato-Query-Service-Token") !== "fixture-service" ||
         req.header("tk") !== "m7-reader" || req.body.domainId !== domainId ||
         !managementOperations.has(req.body.operationId)) {
-      res.status(403).json({ message: "Management operation forbidden" });
+      res.status(403).json({ success: false, error: { code: "MANAGEMENT_FORBIDDEN", message: "Management operation forbidden" } });
       return;
     }
     res.status(204).end();
@@ -347,8 +347,11 @@ beforeAll(async () => {
   mountEntryDependencyOwner(app, { token: "fixture-service", entries: domain => domain === domainId
     ? [{ entryId: "app-m7/owners", roots: { panelIds: [panelId], agentIds: [] } }] : [] });
   mountCurrentProductDecisions(app, {
-    token: "fixture-service", domain: domainId, kinds: ["PANEL", "PROJECTION"],
-    allow: ({ ownerFacts }, caller) => Boolean(caller && (ownerFacts.ownerId === "owner-1" || ownerFacts.ownerId === null)),
+    token: "fixture-service", domain: domainId, kinds: ["PANEL", "PROJECTION", "COMPONENT"],
+    allow: ({ target, verb, ownerFacts }, caller) => caller === "m7-reader" &&
+      (target.kind === "COMPONENT"
+        ? verb === "USE" && Object.values(projections).some(({ componentId }) => componentId === target.id)
+        : ownerFacts.ownerId === "owner-1" || ownerFacts.ownerId === null),
   });
   app.post("/product-governance/register", (req, res) => {
     resourceIds.add(req.body.id);
@@ -363,6 +366,10 @@ beforeAll(async () => {
   });
   app.post("/product-governance/resources", (req, res) => {
     res.json({ ids: req.header("tk") === "m7-reader" ? [...resourceIds] : [] });
+  });
+  const member = { id: "owner-1", name: "Owner One", kind: "member" };
+  app.post("/platform/identity/principals", (req, res) => {
+    res.json({ options: req.body.ids?.includes(member.id) ? [member] : [] });
   });
   mockApplicationEntry(app, "/platform/applications", (_req, res) => {
     res.json({
@@ -405,6 +412,9 @@ beforeAll(async () => {
   };
   app.post("/v1/runs/messages", (req, res) => {
     res.json({ runs: (req.body.runIds as string[]).map(runId => ({ runId, messages: fixtureRunMessages(runId) })) });
+  });
+  app.post("/v1/runs/messages/search", (_req, res) => {
+    res.json({ firstUserMessageRunIds: [], messageIds: [] });
   });
   app.get("/v1/runs/:runId", (req, res) => {
     const runId = req.params.runId;
@@ -488,7 +498,7 @@ beforeAll(async () => {
       if (name === "deleteAccess")
         return managementOperations.has(workbenchManagement.skillLibraryChange.id)
           ? { allowed: true }
-          : { allowed: false, code: "PERMISSION_DENIED", reason: "Management operation forbidden" };
+          : { allowed: false, code: "MANAGEMENT_FORBIDDEN", reason: "Management operation forbidden" };
     }
   };
   app.post("/authorization/objects/read-ranges", (req, res) => {
@@ -630,7 +640,7 @@ it("serves feedback, governance, and skill library reads plus skills.delete over
     const denied = await request("POST", "panel-operations/read", csvCall);
     expect(denied.status).toBe(403);
     expect(denied.headers.get("content-disposition")).toBeNull();
-    expect(await denied.json()).toMatchObject({ success: false });
+    expect(await denied.json()).toMatchObject({ error: { code: "MANAGEMENT_FORBIDDEN" } });
   } finally {
     managementOperations.add(workbenchManagement.feedbackExport.id);
   }
@@ -741,7 +751,7 @@ it("serves feedback, governance, and skill library reads plus skills.delete over
   try {
     expect(await (await request("POST", `panel-operations/intents/${revokedIntent.intentId}/dispatch`, {})).json()).toMatchObject({
       kind: "dispatched",
-      outcome: { kind: "refusal", code: "PERMISSION_DENIED" },
+      outcome: { kind: "refusal", code: "MANAGEMENT_FORBIDDEN" },
     });
   } finally {
     managementOperations.add(workbenchManagement.skillLibraryChange.id);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // CLI for ontoplato-app-builder: application definition, entry registration, preview, workspace, and agent delegation.
-import { assertResponseOk, readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
+import { assertResponseOk, readJsonResponse, reportError } from "../shared/http-error.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,9 +59,7 @@ function send(api, method, backendPath, body) {
 }
 
 async function readJson(res) {
-  const body = await readJsonResponse(res);
-  if (body?.error) throw responseError(res, body);
-  return body;
+  return readJsonResponse(res);
 }
 
 async function requestJson(api, method, backendPath, body) {

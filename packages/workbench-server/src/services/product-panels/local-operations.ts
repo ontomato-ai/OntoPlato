@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema } from "@ontomato/contracts/panel-manifest";
 import { tForLocale } from "../../i18n";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { HttpError } from "../../utils/errors";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
@@ -70,19 +71,26 @@ export async function runWithHttpRefusal(
   } catch (error) {
     if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
     if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN") {
-      return { kind: "refusal", code: error.code, message: error.message };
+      return httpRefusal(error, error.code);
     }
-    if (onRefusal) return onRefusal(error);
+    if (onRefusal) {
+      const refusal = onRefusal(error);
+      return { ...refusal, error: refusal.error ?? httpProblem(error) };
+    }
     throw error;
   }
 }
 
+function httpProblem(error: HttpError) {
+  return error.problem ?? normalizeErrorBody(error, { status: error.status });
+}
+
+function httpRefusal(error: HttpError, code: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
+  return { kind: "refusal", code, message: error.message, error: httpProblem(error) };
+}
+
 export function codeRefusal(fallbackCode: string) {
-  return (error: HttpError): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> => ({
-    kind: "refusal",
-    code: error.code ?? fallbackCode,
-    message: error.message,
-  });
+  return (error: HttpError) => httpRefusal(error, error.code ?? fallbackCode);
 }
 
 export function parseLocalInput<T>(

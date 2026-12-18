@@ -54,6 +54,11 @@ test("the dependency-free parser accepts and copies the same error payloads as t
   const field = { field: "/name", code: "required", message: undefined };
   const valid = { code: "VALIDATION_ERROR", detail: undefined, params: { limit: 0, enabled: false, missing: null }, fieldErrors: [field] };
   const inputs = [
+    undefined, null, "ERROR", [], {}, new Date(0), new Map(), new Set(),
+    { code: undefined },
+    { code: "" },
+    { code: 403 },
+    { code: "CONFLICT", message: undefined, correlationId: undefined, detail: undefined, params: undefined, fieldErrors: undefined },
     valid,
     { code: " " },
     { code: "CONFLICT", params: {} },
@@ -63,11 +68,17 @@ test("the dependency-free parser accepts and copies the same error payloads as t
     { code: "CONFLICT", params: { "": 1 } },
     { code: "CONFLICT", params: { scope: { id: 1 } } },
     { code: "CONFLICT", params: new Map() },
+    { code: "CONFLICT", params: [] },
+    { code: "CONFLICT", params: { limit: undefined } },
     { code: "CONFLICT", message: "" },
     { code: "CONFLICT", correlationId: null },
+    { code: "CONFLICT", detail: 42 },
     { code: "CONFLICT", fieldErrors: [] },
     { code: "CONFLICT", fieldErrors: Array(1) },
+    { code: "CONFLICT", fieldErrors: [null] },
+    { code: "CONFLICT", fieldErrors: [{ ...field, field: "" }] },
     { code: "CONFLICT", fieldErrors: [{ ...field, code: "" }] },
+    { code: "CONFLICT", fieldErrors: [{ ...field, params: { value: [] } }] },
     { code: "CONFLICT", fieldErrors: [{ ...field, extra: true }] },
     { code: "CONFLICT", extra: true },
   ];
@@ -79,9 +90,8 @@ test("the dependency-free parser accepts and copies the same error payloads as t
   assert.notStrictEqual(parsed?.params, valid.params);
   assert.notStrictEqual(parsed?.fieldErrors?.[0], field);
 
-  const input = { ...valid, message: "   ", fieldErrors: [{ ...field, code: " required " }] };
-  assert.deepEqual(createCoreErrorBody(input), createPlatformErrorBody(input));
-  assert.throws(() => createPlatformErrorBody({ code: "CONFLICT", params: { "": 1 } }), { name: "ZodError" });
+  assert.equal(createPlatformErrorBody, createCoreErrorBody);
+  assert.throws(() => createPlatformErrorBody({ code: "CONFLICT", params: { "": 1 } }), TypeError);
 });
 
 test("createPlatformErrorBody strips blank optional strings, empty params, and empty fieldErrors", () => {

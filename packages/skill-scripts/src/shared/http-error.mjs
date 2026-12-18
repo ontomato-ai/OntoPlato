@@ -1,10 +1,14 @@
 import {
-  parsePlatformErrorBody,
+  normalizeGatewayTimeoutErrorBody,
   platformErrorBodyFromPayload,
   platformErrorBodyFromText,
 } from "@ontomato/contracts/error-body-core";
 
+const responseErrorTag = Symbol.for("ontomato.skill.responseError");
+
 class ResponseError extends Error {
+  [responseErrorTag] = true;
+
   constructor(problem, status) {
     const code = status === undefined ? problem.code : `HTTP ${status} ${problem.code}`;
     super(problem.message ? `${code}: ${problem.message}` : code);
@@ -21,12 +25,8 @@ export function responseError(response, payload) {
 }
 
 export function payloadError(payload, { status, correlationId } = {}) {
-  const body = parsePlatformErrorBody(payload)
-    ?? parsePlatformErrorBody(payload?.error);
-  const problem = body
-    ? { ...body, correlationId: body.correlationId ?? payload.correlationId ?? correlationId }
-    : platformErrorBodyFromPayload(payload ?? "", { status, correlationId });
-  return new ResponseError(problem, status);
+  const problem = platformErrorBodyFromPayload(payload ?? "", { status, correlationId });
+  return new ResponseError(status === 504 ? normalizeGatewayTimeoutErrorBody(problem) : problem, status);
 }
 
 // Parse the response once. Owners that inspect a refusal before acting (for example SSO key
@@ -54,7 +54,7 @@ export async function readJsonBody(response, { allowText = false, allowEmpty = a
 
 export async function readJsonResponse(response, options) {
   const body = await readJsonBody(response, options);
-  if (!response.ok || body?.success === false) throw responseError(response, body);
+  if (!response.ok || body?.success === false || Boolean(body?.error)) throw responseError(response, body);
   return body;
 }
 
@@ -66,7 +66,7 @@ export async function assertResponseOk(response) {
 
 export function errorBody(error) {
   for (let cause = error; cause; cause = cause.cause) {
-    if (cause instanceof ResponseError) return { status: cause.status, ...cause.problem };
+    if (cause[responseErrorTag]) return { status: cause.status, ...cause.problem };
   }
   return {
     code: error.code ?? error.cause?.code ?? "INTERNAL_ERROR",

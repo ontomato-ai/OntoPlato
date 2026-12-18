@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readJsonBody, readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
+import { readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
 import crypto from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
@@ -143,8 +143,8 @@ export async function submitFeedback(input, { env = process.env, fetchImpl = fet
     throw new Error(`Failed to reach feedback endpoint (${endpointUrl.origin}): ${detail}`, { cause: error });
   }
 
-  const parsed = await readJsonBody(response, { allowText: true });
-  if (response.status !== 202 || parsed?.success === false) throw responseError(response, parsed);
+  const parsed = await readJsonResponse(response, { allowText: true });
+  if (response.status !== 202) throw responseError(response, parsed);
 
   const receiptId = typeof parsed?.id === "string" && parsed.id.trim() ? parsed.id.trim() : feedbackId;
   const receiptStatus = typeof parsed?.status === "string" && parsed.status.trim() ? parsed.status.trim() : "queued";

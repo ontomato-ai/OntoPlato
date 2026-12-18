@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { assertResponseOk, readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
+import { assertResponseOk, readJsonResponse, reportError } from "../shared/http-error.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,9 +17,7 @@ async function request(url, headers, body, extra = {}, signal) {
     redirect: "error",
     signal,
   });
-  const result = await readJsonResponse(response);
-  if (result?.error) throw responseError(response, result);
-  return result;
+  return readJsonResponse(response);
 }
 async function originalBytes(url, headers, extra = {}) {
   const response = await fetch(url, { headers: { ...headers, ...extra }, redirect: "error" });

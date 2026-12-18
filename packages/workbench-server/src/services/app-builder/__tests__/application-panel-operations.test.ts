@@ -19,13 +19,15 @@ it("refuses invalid draft fields with the reader's localized limits instead of r
   } as unknown as Parameters<typeof create.execute>[0];
   const outcome = await create.execute(host, { kind: "draft" }, { values: { name: " ", description: "x".repeat(1001) } }, "intent");
   expect(mocks.createDraftProject).not.toHaveBeenCalled();
+  const errors = [
+    { field: "/name", code: "required", message: "此项必填。" },
+    { field: "/description", code: "value_too_long", message: "最多 1000 个字符。" },
+  ];
   expect(outcome).toEqual({
     kind: "refusal",
     code: "INVALID_REQUEST",
     message: "此项必填。",
-    errors: [
-      { field: "/name", code: "required", message: "此项必填。" },
-      { field: "/description", code: "value_too_long", message: "最多 1000 个字符。" },
-    ],
+    errors,
+    error: { code: "INVALID_REQUEST", message: "此项必填。", fieldErrors: errors },
   });
 });

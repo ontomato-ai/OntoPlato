@@ -67,9 +67,7 @@ async function json(url, headers, body, signal) {
     redirect: "error",
     signal,
   });
-  const result = await readJsonResponse(response);
-  if (result?.error) throw responseError(response, result);
-  return result;
+  return readJsonResponse(response);
 }
 function take(args, key) {
   const i = args.indexOf(key);
@@ -259,9 +257,7 @@ export async function sendAgentCommand(command, { cfg = {}, headers = {}, signal
       redirect: "error",
       signal,
     });
-    const result = await readJsonResponse(response);
-    if (result?.error) throw responseError(response, result);
-    return result;
+    return readJsonResponse(response);
   }
   if (process.env.ONTOMATO_SKILL_SCENARIO === "platform") {
     throw new Error("Platform agent commands require ONTOMATO_AGENT_COMMAND_URL and ONTOMATO_AGENT_CALLBACK");
