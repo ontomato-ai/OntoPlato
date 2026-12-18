@@ -1606,6 +1606,14 @@
     "value": "Action does not exist"
   },
   {
+    "key": "Action.fileTooLarge",
+    "value": "Uploaded file exceeds the {0} MB limit"
+  },
+  {
+    "key": "Action.filesTotalTooLarge",
+    "value": "Total uploaded file size exceeds the {0} MB limit"
+  },
+  {
     "key": "Action.cannotModifySystem",
     "value": "System action cannot be modified"
   },

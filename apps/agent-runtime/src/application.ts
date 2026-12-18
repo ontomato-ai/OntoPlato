@@ -78,6 +78,7 @@ export async function startAgentRuntime(
       openEngineSandbox: sandboxFactory(store, root),
       egressPolicy,
       modelRuntimeToken: process.env.ONTOMATO_MODEL_RUNTIME_TOKEN,
+      modelInferenceToken: process.env.AGENT_RUNTIME_MODEL_INFERENCE_TOKEN,
       modelSeed: { baseUrl: process.env.LLM_BASE_URL, apiKey: process.env.LLM_API_KEY, modelName: process.env.LLM_MODEL },
       agentProviders: z.array(z.object({ id: z.string().min(1), hostId: z.string().min(1), url: z.string().url(), token: z.string().min(1) }).strict()).parse(jsonSetting("AGENT_CHANNEL_PROVIDERS")),
       eventBufferSize: process.env.AGENT_RUNTIME_EVENT_BUFFER_SIZE

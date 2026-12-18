@@ -601,6 +601,7 @@ export const it = {
   "panels.upload.fileRequired": "Scegli un file da caricare.",
   "panels.upload.typeUnsupported": "Questo tipo di file non è accettato. Tipi accettati: {extensions}.",
   "panels.upload.tooLarge": "Il file supera {megabytes} MB.",
+  "panels.upload.totalTooLarge": "La dimensione totale dei file caricati supera {megabytes} MB.",
   "panels.upload.fileInvalid": "Il nome del file non è valido.",
   "panels.upload.fileEmpty": "Il file è vuoto.",
   "panels.action.explanation.details.class": "Classe",

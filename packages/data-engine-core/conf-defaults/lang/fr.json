@@ -1130,6 +1130,14 @@
     "value": "Action inexistante"
   },
   {
+    "key": "Action.fileTooLarge",
+    "value": "Le fichier téléversé dépasse la limite de {0} Mo"
+  },
+  {
+    "key": "Action.filesTotalTooLarge",
+    "value": "La taille totale des fichiers téléversés dépasse la limite de {0} Mo"
+  },
+  {
     "key": "Action.cannotModifySystem",
     "value": "L'action système ne peut pas être modifiée"
   },

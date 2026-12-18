@@ -323,14 +323,22 @@ async def _call_llm_generate_questions(
     progress_callback: Optional[Any] = None,
 ) -> List[Dict[str, Any]]:
     """调用 LLM 生成结构化候选问题。"""
+    from services.platform_model_runtime import (
+        is_platform_model_mode,
+        platform_domain_scope,
+        resolve_verified_domain_id,
+    )
     from utils.llm.manager import LLMManager, LLMRequest
 
     llm_manager = LLMManager()
-    await llm_manager.initialize()
-
-    if not llm_manager._clients:
-        logger.warning("没有可用的大模型，跳过 LLM 生成问题")
-        return []
+    platform_domain_id = None
+    if is_platform_model_mode():
+        platform_domain_id = await resolve_verified_domain_id(db, project_id=request.project_id)
+    else:
+        await llm_manager.initialize()
+        if not llm_manager._clients:
+            logger.warning("没有可用的大模型，跳过 LLM 生成问题")
+            return []
 
     variables = {
         "limit": request.limit,
@@ -358,18 +366,22 @@ async def _call_llm_generate_questions(
         from services.ai_runtime.streaming_llm import streaming_llm_chat
         from utils.llm.manager import LLMRequest
 
-        llm_result = await streaming_llm_chat(
-            llm_manager=llm_manager,
-            request=LLMRequest(
-                prompt=user_prompt,
-                system_prompt=system_prompt,
-                temperature=0.3,
-                max_tokens=8000,
-                metadata={"prompt_key": resolution.prompt_key},
-            ),
-            tool_key="generate_business_questions",
-            progress_callback=progress_callback,
-        )
+        with platform_domain_scope(platform_domain_id):
+            llm_result = await streaming_llm_chat(
+                llm_manager=llm_manager,
+                request=LLMRequest(
+                    prompt=user_prompt,
+                    system_prompt=system_prompt,
+                    temperature=0.3,
+                    max_tokens=8000,
+                    metadata={
+                        "prompt_key": resolution.prompt_key,
+                        "project_id": request.project_id,
+                    },
+                ),
+                tool_key="generate_business_questions",
+                progress_callback=progress_callback,
+            )
         accumulated_content = getattr(llm_result, "content", "") or ""
 
         # 提取 JSON

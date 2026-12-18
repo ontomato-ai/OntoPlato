@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { readFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createServer, type Server } from "node:http";
 import express from "express";
 import { v5 as uuidv5 } from "uuid";
@@ -86,6 +90,7 @@ const runtimeSendBodySchema = agentHostSendRequestSchema.innerType().pick({ repl
   .extend({ input: agentInputSchema }).strip();
 let server: Server;
 let origin: string;
+let tempRuntimeRoot: string;
 let confirmBeforeExecute: boolean;
 let runtimeRequest: MockInstance<Parameters<RuntimeClient["request"]>, ReturnType<RuntimeClient["request"]>>;
 
@@ -110,6 +115,8 @@ function runningSnapshot(sessionKey: string): RuntimeRunSnapshot {
 }
 
 beforeAll(async () => {
+  tempRuntimeRoot = mkdtempSync(path.join(tmpdir(), "ontoplato-agent-session-ops-"));
+  overrideContentPaths({ runtimeRoot: tempRuntimeRoot });
   const authenticate: express.RequestHandler = (req, res, next) => {
     if (req.header("tk") !== token) return void res.sendStatus(401);
     Object.assign(req, {
@@ -133,6 +140,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (server?.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  overrideContentPaths(null);
+  if (tempRuntimeRoot) rmSync(tempRuntimeRoot, { recursive: true, force: true });
 });
 
 beforeEach(() => {
@@ -395,7 +404,12 @@ it("stages arbitrary files only in an owned session and leaves the path to the r
   const bytes = Buffer.from("tabular data");
   const file = { name: "README", size: bytes.length, mime: "application/octet-stream" };
   vi.spyOn(panelUploadStore, "stage").mockImplementation(async (_owner, _operation, staged) => {
-    expect(staged).toEqual({ ...file, bytes });
+    expect("tempPath" in staged).toBe(true);
+    if ("tempPath" in staged) {
+      expect(await readFile(staged.tempPath)).toEqual(bytes);
+      await unlink(staged.tempPath).catch(() => undefined);
+    }
+    expect({ name: staged.name, size: staged.size, mime: staged.mime }).toEqual(file);
     return { uploadId, ...file };
   });
   vi.spyOn(panelUploadStore, "check").mockResolvedValue(undefined);

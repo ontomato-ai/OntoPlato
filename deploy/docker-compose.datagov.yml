@@ -8,6 +8,7 @@
 #   DATAGOV_SECRET_KEY          Application secret for datagov-backend and sync-engine.
 #   DATAGOV_ENCRYPTION_KEY      Encryption key for datasource secrets and AI worker runtime.
 #   DATAGOV_SYNC_INTERNAL_TOKEN Shared internal API token between datagov-backend and sync-engine.
+#   DATAGOV_MODEL_INFERENCE_TOKEN Shared inference-only bearer token between agent-runtime and datagov-backend/worker.
 #
 # Databases: datagov-backend and sync-engine reuse the Compose PostgreSQL service
 # with separate databases (DATAGOV_DB, default "datagov"; DATAGOV_SYNC_DB, default "datasync").
@@ -34,6 +35,8 @@ x-datagov-backend-environment: &datagov-backend-environment
   LICENSE_DEV_MODE: "true"
   PLATFORM_ASSERTION_SECRET: ${DATAGOV_ASSERTION_SECRET:?DATAGOV_ASSERTION_SECRET is not set}
   PLATFORM_MEMBERS_URL: http://workbench:3000/api/domain-members
+  PLATFORM_MODEL_RUNTIME_URL: http://agent-runtime:3001
+  PLATFORM_MODEL_RUNTIME_TOKEN: ${DATAGOV_MODEL_INFERENCE_TOKEN:?DATAGOV_MODEL_INFERENCE_TOKEN is not set}
   DATA_SYNC_INTERNAL_TOKEN: ${DATAGOV_SYNC_INTERNAL_TOKEN:?DATAGOV_SYNC_INTERNAL_TOKEN is not set}
   DATA_SYNC_SERVICE_AUTO_ENABLE: "true"
   DATA_SYNC_SERVICE_PUBLIC_BASE_URL: http://datagov-sync-api:19081
@@ -68,6 +71,10 @@ services:
       DATAGOV_API_URL: http://datagov-backend:8080
       DATAGOV_ASSERTION_SECRET: ${DATAGOV_ASSERTION_SECRET:?DATAGOV_ASSERTION_SECRET is not set}
       DATA_ENGINE_DATABASE_URL: postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/${DATA_ENGINE_DB:-ontoplato_engine}
+
+  agent-runtime:
+    environment:
+      AGENT_RUNTIME_MODEL_INFERENCE_TOKEN: ${DATAGOV_MODEL_INFERENCE_TOKEN:?DATAGOV_MODEL_INFERENCE_TOKEN is not set}
 
   datagov-redis:
     image: ${DATAGOV_REDIS_IMAGE:-redis:7.2.4}

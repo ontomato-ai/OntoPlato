@@ -129,6 +129,37 @@ async def get_current_identity(
             raise UnauthorizedException("会话空闲超时，请重新登录")
         await touch_session(user_id, token_version, idle_minutes)
 
+    from services.platform_model_runtime import (
+        PlatformModelError,
+        is_platform_model_mode,
+        resolve_user_primary_domain_id,
+        resolve_verified_domain_id,
+        set_current_platform_domain_id,
+    )
+
+    if is_platform_model_mode():
+        # Always reset request context first so no stale domain can leak across requests.
+        set_current_platform_domain_id(None)
+        raw_project_id = None
+        if request is not None:
+            raw_project_id = (
+                request.path_params.get("project_id")
+                or request.query_params.get("project_id")
+            )
+        if raw_project_id not in (None, "", "0", 0):
+            try:
+                domain_id = await resolve_verified_domain_id(
+                    db,
+                    project_id=int(raw_project_id),
+                    user=user,
+                )
+                set_current_platform_domain_id(domain_id)
+            except (PlatformModelError, ValueError):
+                set_current_platform_domain_id(None)
+        else:
+            primary_domain = await resolve_user_primary_domain_id(db, user)
+            set_current_platform_domain_id(primary_domain)
+
     return user
 
 

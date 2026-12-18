@@ -2436,7 +2436,9 @@ test("an upload declaration names JSON Pointer file inputs whose values are stag
     locale: "en",
     files: [
       { path: "main.py", content: "# ontomato-python:2\nprint('ok')" },
-      { path: "_uploads/doc/sample.pdf", content: Buffer.from("%PDF-1.4").toString("base64"), encoding: "base64" as const },
+    ],
+    uploadedFiles: [
+      { path: "_uploads/doc/sample.pdf", size: 8 },
     ],
     entry: "main.py",
     arguments: [],
@@ -2448,7 +2450,19 @@ test("an upload declaration names JSON Pointer file inputs whose values are stag
   assert.equal(codeExecutionRequestSchema.safeParse(baseCodeExec).success, true);
   assert.equal(codeExecutionRequestSchema.safeParse({
     ...baseCodeExec,
-    files: [{ path: "main.py", content: Buffer.from("print(1)").toString("base64"), encoding: "base64" }],
+    files: [{ path: "_uploads/doc/sample.pdf", content: Buffer.from("%PDF-1.4").toString("base64"), encoding: "base64" }],
+    uploadedFiles: undefined,
+  }).success, false);
+  assert.equal(codeExecutionRequestSchema.safeParse({
+    ...baseCodeExec,
+    uploadedFiles: [{ path: "main.py", size: 8 }],
+  }).success, false);
+  assert.equal(codeExecutionRequestSchema.safeParse({
+    ...baseCodeExec,
+    files: [
+      { path: "main.py", content: "# ontomato-python:2\nprint('ok')" },
+      { path: "_uploads/doc/sample.pdf", content: "duplicate" },
+    ],
   }).success, false);
   for (const bad of ["_uploads", "_uploads/doc/file.pdf", "query_runtime.py"]) {
     assert.equal(functionFilePathSchema.safeParse(bad).success, false);

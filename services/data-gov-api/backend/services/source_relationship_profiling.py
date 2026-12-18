@@ -153,6 +153,36 @@ async def _semantic_candidate_pass(
     # 统一用 importlib 取真实模块，避免取到实例。
     import importlib
 
+    from services.platform_model_runtime import (
+        is_platform_model_mode,
+        platform_domain_scope,
+        resolve_domain_embedding_model_name,
+        resolve_verified_domain_id,
+    )
+
+    platform_domain_id = None
+    platform_embedding_model = None
+    if is_platform_model_mode():
+        platform_domain_id = await resolve_verified_domain_id(db, project_id=int(project_id))
+        platform_embedding_model = await resolve_domain_embedding_model_name(platform_domain_id)
+
+    with platform_domain_scope(
+        platform_domain_id,
+        embedding_model=platform_embedding_model,
+    ):
+        return await _warm_column_embeddings_scoped(
+            db,
+            project_id=project_id,
+            datasource_ids=datasource_ids,
+        )
+
+
+async def _warm_column_embeddings_scoped(
+    db: AsyncSession,
+    *,
+    project_id: int,
+    datasource_ids: list[int] | None = None,
+) -> dict[str, Any]:
     from app.models.column_embedding_cache import (
         load_cached_vectors,
         resolve_embedding_signature,
@@ -191,6 +221,20 @@ async def _semantic_candidate_pass(
             "max_columns": MAX_SEMANTIC_COLUMNS,
         }
 
+    from services.platform_model_runtime import (
+        get_current_platform_domain_id,
+        get_current_platform_embedding_model,
+        is_platform_model_mode,
+        resolve_domain_embedding_model_name,
+        set_current_platform_embedding_model,
+    )
+
+    if is_platform_model_mode() and not get_current_platform_embedding_model():
+        active_domain = get_current_platform_domain_id()
+        if active_domain:
+            set_current_platform_embedding_model(
+                await resolve_domain_embedding_model_name(active_domain)
+            )
     signature = resolve_embedding_signature()
     for item in items:
         item["text_hash"] = semantic_text_hash(item["text"])
@@ -428,6 +472,36 @@ async def warm_column_embeddings(
     只对缓存缺失的列语义文本做嵌入并回写；命中缓存的列不重复调用嵌入模型。
     结构识别/文件接入完成后由后台任务调用，使随后的画像首次调用即可命中缓存。
     """
+    from services.platform_model_runtime import (
+        is_platform_model_mode,
+        platform_domain_scope,
+        resolve_domain_embedding_model_name,
+        resolve_verified_domain_id,
+    )
+
+    platform_domain_id = None
+    platform_embedding_model = None
+    if is_platform_model_mode():
+        platform_domain_id = await resolve_verified_domain_id(db, project_id=int(project_id))
+        platform_embedding_model = await resolve_domain_embedding_model_name(platform_domain_id)
+
+    with platform_domain_scope(
+        platform_domain_id,
+        embedding_model=platform_embedding_model,
+    ):
+        return await _warm_column_embeddings_scoped(
+            db,
+            project_id=project_id,
+            datasource_ids=datasource_ids,
+        )
+
+
+async def _warm_column_embeddings_scoped(
+    db: AsyncSession,
+    *,
+    project_id: int,
+    datasource_ids: list[int] | None = None,
+) -> dict[str, Any]:
     from app.models.column_embedding_cache import (
         load_cached_vectors,
         resolve_embedding_signature,
@@ -498,6 +572,20 @@ async def warm_column_embeddings(
     default_embedder = embedder_module.default_embedder
     EmbeddingUnavailableError = embedder_module.EmbeddingUnavailableError
 
+    from services.platform_model_runtime import (
+        get_current_platform_domain_id,
+        get_current_platform_embedding_model,
+        is_platform_model_mode,
+        resolve_domain_embedding_model_name,
+        set_current_platform_embedding_model,
+    )
+
+    if is_platform_model_mode() and not get_current_platform_embedding_model():
+        active_domain = get_current_platform_domain_id()
+        if active_domain:
+            set_current_platform_embedding_model(
+                await resolve_domain_embedding_model_name(active_domain)
+            )
     signature = resolve_embedding_signature()
     for item in items:
         item["text_hash"] = semantic_text_hash(item["text"])

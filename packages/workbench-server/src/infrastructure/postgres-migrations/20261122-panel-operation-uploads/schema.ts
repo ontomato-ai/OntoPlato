@@ -5,7 +5,7 @@ import type { QueryableClient } from "../helpers";
 export async function ensurePanelOperationUploadsSchema(client: QueryableClient) {
   await client.query(`CREATE TABLE IF NOT EXISTS ${t("panel_operation_uploads")} (
     domain_id text NOT NULL,id uuid NOT NULL,owner_id text NOT NULL,operation jsonb NOT NULL,
-    name text NOT NULL,mime text NOT NULL,size integer NOT NULL,bytes bytea NOT NULL,expires_at timestamptz NOT NULL,
+    name text NOT NULL,mime text NOT NULL,size bigint NOT NULL,bytes bytea,expires_at timestamptz NOT NULL,
     PRIMARY KEY(domain_id,id))`);
   await client.query(`CREATE INDEX IF NOT EXISTS panel_operation_uploads_expires_at ON ${t("panel_operation_uploads")} (expires_at)`);
 }

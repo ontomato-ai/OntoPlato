@@ -719,6 +719,7 @@ export const zhCN = {
   "panels.upload.fileRequired": "请选择要上传的文件。",
   "panels.upload.typeUnsupported": "不支持这种文件类型。支持的类型：{extensions}。",
   "panels.upload.tooLarge": "文件超过 {megabytes} MB。",
+  "panels.upload.totalTooLarge": "上传文件总大小超过 {megabytes} MB。",
   "panels.upload.fileInvalid": "文件名无效。",
   "panels.upload.fileEmpty": "文件为空。",
   "panels.action.explanation.details.class": "对象类型",

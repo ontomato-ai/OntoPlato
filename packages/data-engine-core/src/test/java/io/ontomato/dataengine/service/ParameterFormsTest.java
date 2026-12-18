@@ -202,12 +202,30 @@ class ParameterFormsTest {
         "en");
     assertEquals(List.of("invalid_object"), forgedLegacy.errors().findValuesAsText("code"));
 
-    var oversized = ParameterForms.interactive(
-        parameters,
-        object("attachment", "{\"name\":\"big.pdf\",\"size\":" + (ActionExecutionFiles.MAX_FILE_BYTES + 1) + "}"),
-        Map.of(),
-        List.of(),
-        "en");
-    assertEquals(List.of("invalid_object"), oversized.errors().findValuesAsText("code"));
+    ActionFileLimits previous = ActionFileLimits.setCurrentForTest(new ActionFileLimits(2, 3));
+    try {
+      var oversized = ParameterForms.interactive(
+          parameters,
+          object("attachment", "{\"name\":\"big.pdf\",\"size\":" + (2L * 1024L * 1024L + 1L) + "}"),
+          Map.of(),
+          List.of(),
+          "en");
+      assertEquals(List.of("file_too_large"), oversized.errors().findValuesAsText("code"));
+
+      var twoFileParams = List.of(
+          parameter("f1", Parameter.TYPE_FILE),
+          parameter("f2", Parameter.TYPE_FILE));
+      var totalExceeded = ParameterForms.interactive(
+          twoFileParams,
+          object(
+              "f1", "{\"name\":\"a.bin\",\"size\":" + (2L * 1024L * 1024L) + "}",
+              "f2", "{\"name\":\"b.bin\",\"size\":" + (2L * 1024L * 1024L) + "}"),
+          Map.of(),
+          List.of(),
+          "en");
+      assertEquals(List.of("files_total_too_large"), totalExceeded.errors().findValuesAsText("code"));
+    } finally {
+      ActionFileLimits.setCurrentForTest(previous);
+    }
   }
 }

@@ -71,6 +71,16 @@ public class RuntimeCodeClient {
     return runtime.text(domain, correlation, path, method, body, key);
   }
 
+  public String requestMultipart(
+      String domain,
+      String correlation,
+      Object metadata,
+      List<ActionExecutionFiles.UploadedFile> uploadedFiles,
+      String key,
+      long timeoutMs) throws Exception {
+    return runtime.postCodeExecutionMultipart(domain, correlation, key, metadata, uploadedFiles, timeoutMs);
+  }
+
   private String classpathResource(String path) throws java.io.IOException {
     try (var in = getClass().getResourceAsStream("/" + path)) {
       if (in == null) throw new IllegalStateException("Classpath resource is missing: " + path);

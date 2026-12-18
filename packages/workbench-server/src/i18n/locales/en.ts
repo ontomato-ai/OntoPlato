@@ -654,6 +654,7 @@ export const en = {
   "panels.upload.fileRequired": "Choose a file to upload.",
   "panels.upload.typeUnsupported": "This file type is not accepted. Accepted types: {extensions}.",
   "panels.upload.tooLarge": "The file is larger than {megabytes} MB.",
+  "panels.upload.totalTooLarge": "Total uploaded files exceed {megabytes} MB.",
   "panels.upload.fileInvalid": "The file name is not valid.",
   "panels.upload.fileEmpty": "The file is empty.",
   "panels.action.explanation.details.class": "Class",

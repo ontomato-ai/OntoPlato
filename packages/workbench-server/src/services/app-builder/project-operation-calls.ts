@@ -26,7 +26,7 @@ import {
   readBuilderSourceReleases, restoreApplicationSourceCommit, rollbackApplicationBuilderRelease, syncApplicationBuilderSource,
   updateBuilderProjectMeta, uploadBuilderAsset, type AuthorizedProjectContext,
 } from "./project-service";
-import type { PanelUploadedFile } from "../product-panels/upload-store";
+import { readPanelUploadedBytes, type PanelUploadedFile } from "../product-panels/upload-store";
 
 export const releaseInput = z.object({ releaseId: workspaceIdSchema }).strict();
 const appRef = (primaryKey: string) => ({ objectType: APPLICATION, primaryKey });
@@ -293,8 +293,14 @@ export const builderWrites = {
     deleteApplicationBuilderDraft(executor.owner, executor.credentials, target.primaryKey),
   rollback: ({ executor }: PanelOperationHost, target: PanelRecordTarget, input: z.infer<typeof releaseInput>) =>
     rollbackApplicationBuilderRelease(executor.owner, executor.credentials, target.primaryKey, input.releaseId),
-  uploadAsset: ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, file: PanelUploadedFile) =>
-    uploadBuilderAsset(executor.owner, executor.credentials, target.primaryKey, file, locale),
+  uploadAsset: async ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, file: PanelUploadedFile) =>
+    uploadBuilderAsset(
+      executor.owner,
+      executor.credentials,
+      target.primaryKey,
+      { name: file.name, mime: file.mime, bytes: await readPanelUploadedBytes(file, locale) },
+      locale,
+    ),
 };
 
 export async function builderApplicationLabel({ initiator }: PanelOperationHost, target: PanelRecordTarget) {

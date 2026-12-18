@@ -1130,6 +1130,14 @@
     "value": "actionが存在しません"
   },
   {
+    "key": "Action.fileTooLarge",
+    "value": "アップロードファイルが上限（{0} MB）を超えています"
+  },
+  {
+    "key": "Action.filesTotalTooLarge",
+    "value": "アップロードファイルの合計サイズが上限（{0} MB）を超えています"
+  },
+  {
     "key": "Action.cannotModifySystem",
     "value": "システムactionは変更できません"
   },

@@ -6,6 +6,8 @@ import {
   mkdir,
   readFile,
   readdir,
+  rename,
+  rm,
   writeFile,
   lstat,
 } from "node:fs/promises";
@@ -238,17 +240,10 @@ async function handleCodeCallback(
   }
 }
 
-/** Decodes one execution input file into its exact disk payload, rejecting malformed base64. */
-export function decodeCodeFileContent(
-  file: CodeExecutionRequest["files"][number],
-): string | Buffer {
-  if (file.encoding !== "base64") return file.content;
-  if (file.content.length % 4 !== 0)
-    throw new RuntimeError(400, "INVALID_CODE_FILE", `File '${file.path}' does not contain canonical base64`);
-  const bytes = Buffer.from(file.content, "base64");
-  if (bytes.toString("base64") !== file.content)
-    throw new RuntimeError(400, "INVALID_CODE_FILE", `File '${file.path}' does not contain canonical base64`);
-  return bytes;
+/** Pre-staged binary files streamed into a per-request incoming directory before admission. */
+export interface StagedCodeUploads {
+  readonly incomingDir: string;
+  readonly files: readonly { readonly path: string; readonly size: number; readonly sha256: string }[];
 }
 
 export async function workspaceFiles(
@@ -318,18 +313,38 @@ export class CodeExecutor {
       "utf8",
     );
   }
+  incomingRoot(): string {
+    return path.join(this.root, ".incoming");
+  }
   async start(
     host: RuntimeHost,
     scope: Scope,
     id: string,
     correlationId: string,
     body: unknown,
+    stagedUploads?: StagedCodeUploads,
   ) {
     const request = codeExecutionRequestSchema.parse(body);
-    for (const file of request.files) decodeCodeFileContent(file);
+    const declaredUploads = request.uploadedFiles ?? [];
+    if (declaredUploads.length > 0 && !stagedUploads) {
+      throw new RuntimeError(
+        400,
+        "INVALID_CODE_FILE",
+        "Uploaded files must be streamed via multipart/form-data",
+      );
+    }
+    if (declaredUploads.length === 0 && stagedUploads && stagedUploads.files.length > 0) {
+      throw new RuntimeError(400, "INVALID_CODE_FILE", "Unexpected uploaded files for request without uploadedFiles");
+    }
     const logContext = { ...getServiceLogContext(), correlationId, runId: id, domainId: scope.domainId };
+    const uploadDigestEntries = stagedUploads
+      ? [...stagedUploads.files]
+          .sort((left, right) => left.path.localeCompare(right.path))
+          .map(({ path: filePath, size, sha256 }) => ({ path: filePath, size, sha256 }))
+      : undefined;
     const fingerprint = digest({
       ...request,
+      ...(uploadDigestEntries && { uploadedFiles: uploadDigestEntries }),
       environment: {
         values: request.environment.values,
         secretNames: Object.keys(request.environment.secrets).sort(),
@@ -386,6 +401,7 @@ export class CodeExecutor {
         request,
         correlationId,
         controller.signal,
+        stagedUploads,
       )).finally(() => this.active.delete(scopeKey(scope, id)));
       void active.done.catch(() =>
         withServiceLogContext(logContext, () => runtimeLogger.error("Code execution persistence failed")),
@@ -400,8 +416,12 @@ export class CodeExecutor {
     request: CodeExecutionRequest,
     correlationId: string,
     signal: AbortSignal,
+    stagedUploads?: StagedCodeUploads,
   ) {
-    if ((await this.get(scope, execution.id)).status !== "running") return;
+    if ((await this.get(scope, execution.id)).status !== "running") {
+      if (stagedUploads) await rm(stagedUploads.incomingDir, { recursive: true, force: true }).catch(() => undefined);
+      return;
+    }
     const parent = path.join(this.root, digest(scope));
     const executionAssets = path.join(
       this.root,
@@ -436,14 +456,20 @@ export class CodeExecutor {
       },
     });
 
+    let incomingToCleanup = stagedUploads?.incomingDir;
     try {
       await mkdir(parent, { recursive: true, mode: 0o711 });
       await mkdir(directory, { mode: 0o700 });
+      if (stagedUploads && stagedUploads.files.length > 0) {
+        await rename(path.join(stagedUploads.incomingDir, "_uploads"), path.join(directory, "_uploads"));
+        await rm(stagedUploads.incomingDir, { recursive: true, force: true }).catch(() => undefined);
+        incomingToCleanup = undefined;
+      }
       for (const file of request.files) {
         await mkdir(path.dirname(path.join(directory, file.path)), {
           recursive: true,
         });
-        await writeFile(path.join(directory, file.path), decodeCodeFileContent(file), {
+        await writeFile(path.join(directory, file.path), file.content, {
           mode: 0o600,
         });
       }
@@ -670,7 +696,10 @@ export class CodeExecutor {
         removeWorkerFiles(executionAssets),
       ]);
       cleanup.push(
-        ...(await Promise.allSettled([removeWorkerFiles(directory)])),
+        ...(await Promise.allSettled([
+          removeWorkerFiles(directory),
+          ...(incomingToCleanup ? [removeWorkerFiles(incomingToCleanup)] : []),
+        ])),
       );
       if (cleanup.some((result) => result.status === "rejected")) {
         execution.errorMessage = "Execution workspace cleanup failed";

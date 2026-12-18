@@ -37,6 +37,7 @@ from app.models import ExternalIdentity, Project, ProjectMember, User
 from app.models.roles import Department, Role, UserRole
 from app.time_utils import utc_now
 from core.security import create_access_token, get_password_hash
+from services.platform_model_runtime import PLATFORM_MODEL_MANAGE_SETTING_KEY
 
 router = APIRouter()
 
@@ -293,11 +294,35 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
             # membership only records that, it grants nothing beyond the role.
             db.add(ProjectMember(project_id=resolved_project.id, user_id=user.id, default_identity=None))
     role = await _role_for(db, claims)
-    # The platform administrator is the backend administrator: role permissions
-    # alone are incomplete for accounts created here, so the flag that the
-    # product's own admin uses is applied as well.
-    if claims.get("platformAdmin") is True and not user.is_superuser:
-        user.is_superuser = True
+    # Reconcile platform administrator status on every exchange so revoking
+    # platform admin rights also revokes backend superuser access.
+    is_platform_admin = claims.get("platformAdmin") is True
+    if bool(user.is_superuser) != is_platform_admin:
+        user.is_superuser = is_platform_admin
+
+    # Persist authoritative model-config management capability from the platform
+    # assertion instead of deriving it from local role names.
+    can_manage_models = claims.get("canManageModels") is True
+    next_settings = dict(user.settings or {}) if isinstance(user.settings, dict) else {}
+    if next_settings.get(PLATFORM_MODEL_MANAGE_SETTING_KEY) is not can_manage_models:
+        next_settings[PLATFORM_MODEL_MANAGE_SETTING_KEY] = can_manage_models
+        user.settings = next_settings
+
+    # Reconcile system role binding when platformAdmin status changes.
+    opposite_code = DEFAULT_ROLE if role.code == ADMIN_ROLE else ADMIN_ROLE
+    opposite_role = (await db.execute(select(Role).where(Role.code == opposite_code))).scalar_one_or_none()
+    if opposite_role is not None:
+        stale_binding = (await db.execute(
+            select(UserRole).where(
+                UserRole.user_id == user.id,
+                UserRole.role_id == opposite_role.id,
+                UserRole.scope_type == "system",
+                UserRole.scope_id.is_(None),
+            )
+        )).scalar_one_or_none()
+        if stale_binding is not None:
+            await db.delete(stale_binding)
+
     binding = (await db.execute(
         select(UserRole).where(
             UserRole.user_id == user.id,
