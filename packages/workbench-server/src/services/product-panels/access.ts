@@ -300,9 +300,10 @@ export function requireCurrentUseAllowed(
   locale: AssistantCredentials["locale"],
 ) {
   if (kind === "panel" && !decision.allowed && decision.code === "OBJECT_FORBIDDEN") {
-    throw panelUseForbidden(locale);
+    requireAllowed(decision, { message: tForLocale(locale, "panels.objectDetail.forbidden") });
+  } else {
+    requireAllowed(decision);
   }
-  requireAllowed(decision);
 }
 
 export async function usableCurrentIds(

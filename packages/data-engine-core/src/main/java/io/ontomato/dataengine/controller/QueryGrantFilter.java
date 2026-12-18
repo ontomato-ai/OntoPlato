@@ -15,6 +15,7 @@ import io.ontomato.dataengine.service.QueryGrantOperation;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.agent.AgentExecutionAccess;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
+import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.agent.KnowledgeGovernanceService;
 import org.springframework.http.HttpStatus;
 import jakarta.servlet.FilterChain;
@@ -59,6 +60,13 @@ public class QueryGrantFilter extends OncePerRequestFilter {
     response.getWriter().write(JSON.toJSONString(Map.of("error", Map.of("code", code, "message", reason))));
   }
 
+  private static void reject(HttpServletResponse response, PlatformRefusalException exception) throws IOException {
+    response.setStatus(exception.getStatusCode().value());
+    response.setContentType("application/json");
+    response.setCharacterEncoding("UTF-8");
+    response.getWriter().write(JSON.toJSONString(Map.of("error", BaseControllerAdvice.platformRefusalBody(exception))));
+  }
+
   private static void rejectUpstreamAuth(HttpServletResponse response, DataAdapterUpstreamAuthException exception)
       throws IOException {
     response.setStatus(BaseControllerAdvice.upstreamAuthStatus(exception).value());
@@ -96,6 +104,9 @@ public class QueryGrantFilter extends OncePerRequestFilter {
       } catch (DataAdapterUpstreamAuthException e) {
         rejectUpstreamAuth(response, e);
         return;
+      } catch (ActionAuthorization.Denied e) {
+        reject(response, new PlatformRefusalException(HttpStatus.FORBIDDEN, e.code(), e.getMessage(), e.params()));
+        return;
       } catch (OwnerRefusal e) {
         reject(response, HttpStatus.FORBIDDEN.value(), e.code(), e.getMessage());
         return;
@@ -103,10 +114,7 @@ public class QueryGrantFilter extends OncePerRequestFilter {
         reject(response, e.status(), e.code(), e.getMessage());
         return;
       } catch (PlatformRefusalException e) {
-        response.setStatus(e.getStatusCode().value());
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        response.getWriter().write(JSON.toJSONString(Map.of("error", BaseControllerAdvice.platformRefusalBody(e))));
+        reject(response, e);
         return;
       } catch (ResponseStatusException e) {
         reject(response, e.getStatusCode().value(), "QUERY_GRANT_REJECTED", e.getReason());

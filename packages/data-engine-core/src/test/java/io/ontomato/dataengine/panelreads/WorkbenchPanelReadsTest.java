@@ -35,6 +35,7 @@ import io.ontomato.dataengine.controller.ObserveLogController;
 import io.ontomato.dataengine.dao.SessionRegistryDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
 import io.ontomato.dataengine.config.PlatformRefusalException;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.logging.ServiceLogFilter;
 import io.ontomato.dataengine.logging.ServiceLogFormat;
@@ -1098,6 +1099,21 @@ class WorkbenchPanelReadsTest {
             .andExpect(jsonPath("$.results[0].status").value("forbidden"))
             .andExpect(jsonPath("$.results[0].code").value("OBJECT_FORBIDDEN"))
             .andExpect(jsonPath("$.results[0].params", is(PANEL_USE_PARAMS)))
+            .andExpect(jsonPath("$.results[0].payload").doesNotExist());
+    }
+
+    @Test
+    void readItemKeepsAnUpstreamAccessDenialWithoutParams() throws Exception {
+        authenticated();
+        registration();
+        when(authorization.decide(same(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
+        when(handler.read(same(subject), any())).thenThrow(DataAdapterUpstreamAuthException.accessDenied("internal-target"));
+
+        http.perform(request(batch(read("registered", "panel", "frame", "registered"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("forbidden"))
+            .andExpect(jsonPath("$.results[0].code").value("UPSTREAM_ACCESS_DENIED"))
+            .andExpect(jsonPath("$.results[0].params").doesNotExist())
             .andExpect(jsonPath("$.results[0].payload").doesNotExist());
     }
 

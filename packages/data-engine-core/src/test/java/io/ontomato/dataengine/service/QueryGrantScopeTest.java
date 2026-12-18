@@ -8,7 +8,12 @@ import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.controller.QueryGrantFilter;
+import io.ontomato.dataengine.service.authorization.ActionAuthorization;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.Decision;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.agent.AgentExecutionAccess;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
@@ -16,10 +21,12 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -183,6 +190,45 @@ class QueryGrantScopeTest {
     var override = request(token);
     override.addHeader(PreviewExecution.HEADER, "preview");
     assertAdmitted(filter, override);
+  }
+
+  @Test void filterPreservesActionOwnerRefusalParams() throws Exception {
+    var executions = mock(AgentExecutionAccess.class);
+    var actor = new QueryAccessService.GrantUser("user", "domain");
+    when(executions.requireMember("domain", "user")).thenReturn(actor);
+    var scopedGrants = mock(QueryGrantService.class);
+    when(scopedGrants.verifyRequest(eq("oq.test"), eq("run"), any(QueryGrantOperation.Call.class)))
+        .thenReturn(JSONObject.of("purpose", "action-execution", "domainId", "domain", "userId", "user"));
+    var filter = new QueryGrantFilter(scopedGrants, executions, mock(SaTokenIdentityService.class));
+
+    var params = Map.<String, Object>of("objectKind", "ACTION", "objectKindLabel", "Action", "verb", "EDIT", "verbLabel", "Edit");
+    var authorization = mock(AuthorizationService.class);
+    var subject = mock(SubjectContext.class);
+    when(subject.asJavaUser()).thenReturn(subject);
+    when(authorization.decide(eq(subject), any(ObjectAccess.class)))
+        .thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Edit permission required", params));
+    var actions = new ActionAuthorization(authorization, mock(AdminService.class));
+    var action = new Action();
+    action.setId("approve");
+    action.setDomainId("domain");
+    var beans = new DefaultListableBeanFactory();
+    var owner = mock(ActionRuntimeGrant.Owner.class);
+    beans.registerSingleton("actionOwner", owner);
+    ReflectionTestUtils.setField(filter, "actionOwners", beans.getBeanProvider(ActionRuntimeGrant.Owner.class));
+    doAnswer(call -> {
+      actions.requireEdit(subject, action);
+      return null;
+    }).when(scopedGrants).requireActionOwner(any(), same(actor), same(owner));
+
+    var response = new MockHttpServletResponse();
+    var chain = mock(jakarta.servlet.FilterChain.class);
+    filter.doFilter(request("oq.test"), response, chain);
+
+    assertEquals(403, response.getStatus());
+    var error = JSON.parseObject(response.getContentAsByteArray()).getJSONObject("error");
+    assertEquals("OBJECT_FORBIDDEN", error.getString("code"));
+    assertEquals(params, error.getJSONObject("params"));
+    verifyNoInteractions(chain);
   }
 
   private static MockHttpServletRequest request(String token) {

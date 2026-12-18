@@ -1868,16 +1868,17 @@ it("uses the P1 skill editor decision for a draft and the stored agent before re
         params: { agentTarget, values: [unavailable, selected], ownerFacts: { ownerId: "browser" } },
       });
     }
+    const editParams = { objectKind: "AGENT", objectKindLabel: "Agent", verb: "EDIT", verbLabel: "Edit" };
     mocks.read.mockResolvedValueOnce({ viewer, results: [
-      { status: "ready", payload: { allowed: true } },
-      { status: "ready", payload: { allowed: false, code: "OBJECT_FORBIDDEN", reason: "Agent edit denied" } },
-      { status: "ready", payload: { allowed: true } },
+      { status: "ready", payload: { allowed: true, params: {} } },
+      { status: "ready", payload: { allowed: false, code: "OBJECT_FORBIDDEN", reason: "Agent edit denied", params: editParams } },
+      { status: "ready", payload: { allowed: true, params: {} } },
     ] });
     const plan = await prepareRegisteredDataReads(credentials, [request, request, request]);
     expect(catalog).not.toHaveBeenCalled();
     expect(await runPreparedDataReads(credentials, plan)).toMatchObject([
       { status: "ready", value: { options: [{ value: selected }] } },
-      { status: "forbidden", reason: "Agent edit denied" },
+      { status: "forbidden", reason: "Agent edit denied", error: { code: "OBJECT_FORBIDDEN", params: editParams } },
       { status: "ready", value: { options: [{ value: unavailable, unavailable: expect.anything() }, { value: selected }] } },
     ]);
     const stored = {

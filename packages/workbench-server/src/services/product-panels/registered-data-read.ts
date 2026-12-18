@@ -87,7 +87,9 @@ export function forbiddenReadResponse(error: HttpError, reason = error.message):
   return {
     status: "forbidden",
     reason,
-    ...(error.params && { error: normalizeErrorBody(error, { status: 403, source: error.source }) }),
+    ...((error.problem || error.params || (error.source === "java" && Boolean(error.code))) && {
+      error: error.problem ?? normalizeErrorBody(error, { status: 403, source: error.source }),
+    }),
   };
 }
 

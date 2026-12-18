@@ -49,7 +49,10 @@ public class ActionAuthorization {
     }
 
     public void requireDefinition(SubjectContext subject, Action action) {
-        require(decide(subject, object(action, Verb.VIEW)));
+        var decision = decide(subject, object(action, Verb.VIEW));
+        if (!decision.allowed() && !"CREDENTIAL_SCOPE".equals(decision.code()))
+            throw new Denied("OBJECT_FORBIDDEN", "You do not have permission to read this action definition.", decision.params());
+        require(decision);
     }
 
     public Admission standalone(SubjectContext subject, Action action, ExecutionTarget target) {

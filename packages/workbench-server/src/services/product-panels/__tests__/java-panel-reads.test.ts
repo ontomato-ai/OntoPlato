@@ -98,6 +98,22 @@ it("preserves safe refusal params through Java schemas and the strict browser re
   expect(productPanelReadResponseSchema.parse(refusal)).toEqual(refusal);
 });
 
+it.each(["CREDENTIAL_SCOPE", "UPSTREAM_ACCESS_DENIED"])("preserves Java %s without params in one-shot and continuous responses", async code => {
+  const { readViaJava } = await import("../java-panel-reads");
+  const { continuousErrorResponse, readyPayload } = await import("../registered-data-read");
+  const message = "Owner refused the read";
+  mocks.post.mockResolvedValueOnce({ text: JSON.stringify({
+    viewer, results: [{ status: "forbidden", code, error: message }],
+  }) });
+
+  const { results } = await readViaJava(viewer, [read], { token: "token" });
+  const response = { status: "forbidden", reason: message, error: { code, message } };
+  expect(() => readyPayload(results[0])).toThrow(expect.objectContaining({ response }));
+  const { HttpError } = await import("../../../utils/errors");
+  expect(continuousErrorResponse(new HttpError(403, message, code, undefined, { source: "java" }))).toEqual(response);
+  expect(continuousErrorResponse(new HttpError(403, message, "LOCAL_DENIAL"))).toEqual({ status: "forbidden", reason: message });
+});
+
 it("forwards caller-scope and agent-execution narrowing headers on admitEntryViaJava just like readViaJava", async () => {
   const { admitEntryViaJava, readViaJava } = await import("../java-panel-reads");
   const credentials = {

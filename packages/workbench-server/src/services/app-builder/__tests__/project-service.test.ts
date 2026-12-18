@@ -103,6 +103,7 @@ const owner = { domainId: "school", userId: "alice" };
 const other = { ...owner, userId: "bob" };
 const credentials = { locale: "en", token: "alice" };
 const partner = { ...credentials, token: "bob" };
+const applicationEditParams = { objectKind: "APPLICATION", objectKindLabel: "Application", verb: "EDIT", verbLabel: "Edit" };
 const outsider = { ...credentials, token: "visitor" };
 const date = new Date("2026-11-25T00:00:00Z");
 const panelId = "shared-panel";
@@ -399,10 +400,16 @@ beforeEach(() => {
     const app = apps.get(id);
     if (!app) throw new HttpError(404, "No application", "NOT_FOUND");
     if (searchParams.get("purpose") === "builder-snapshot" && options?.headers?.tk === "visitor") {
-      throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
+      throw new BackendResponseError(403, JSON.stringify({
+        code: "PRODUCT_FORBIDDEN", message: "Application edit permission required", params: applicationEditParams,
+      }));
     }
     if (searchParams.get("purpose") === "builder-edit") {
-      if (options?.headers?.tk === "visitor" || app.entry.renderer !== "panels")
+      if (options?.headers?.tk === "visitor")
+        throw new BackendResponseError(403, JSON.stringify({
+          code: "FORBIDDEN", message: "Application cannot be edited in App Builder", params: applicationEditParams,
+        }));
+      if (app.entry.renderer !== "panels")
         throw new HttpError(403, "Application cannot be edited in App Builder", "FORBIDDEN");
       const { names, descriptions, icon } = app.declaration;
       return answer({ success: true, data: { names, descriptions, icon } });
@@ -1190,7 +1197,12 @@ it("keeps drafts private and shares published source only with maintainers, excl
   published("app-maintained");
   const source = await ensureMaterializedWorkspace(owner, credentials, "app-maintained");
   await expect(ensureMaterializedWorkspace(other, partner, "app-maintained")).resolves.toMatchObject({ workspaceId: source.workspaceId });
-  await expect(ensureMaterializedWorkspace(other, outsider, "app-maintained")).rejects.toHaveProperty("status", 403);
+  await expect(authorizeBuilderProject(other, outsider, "app-maintained")).rejects.toMatchObject({
+    status: 403, code: "PRODUCT_FORBIDDEN", params: applicationEditParams,
+  });
+  await expect(ensureMaterializedWorkspace(other, outsider, "app-maintained")).rejects.toMatchObject({
+    status: 403, code: "FORBIDDEN", params: applicationEditParams,
+  });
   await expect(syncApplicationBuilderSource(other, partner, "app-maintained", [])).resolves.toMatchObject({ hasConflicts: false });
   expect((await readProjectList(other, partner, ["app-maintained"])).map(item => item.primaryKey)).toEqual(["app-maintained"]);
 });

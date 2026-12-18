@@ -109,13 +109,30 @@ class DraftAuthorIdentityTest {
     }
 
     @Test
-    void readingAnotherAuthorsActionDefinitionCarriesTheViewPermission() {
-        var denied = assertThrows(ActionAuthorization.Denied.class,
-            () -> actions.requireDefinition(rest, action("someone-else")));
-        assertEquals("PRIVATE_DRAFT", denied.code());
+    void deniesOtherAuthorsDraftAndPublishedDefinitionsWithTheSameViewRefusal() {
+        var draft = action("someone-else");
+        var published = action("someone-else");
+        published.setStatus(Action.STATUS_PUBLISHED);
+        var denied = assertThrows(ActionAuthorization.Denied.class, () -> actions.requireDefinition(rest, draft));
+        var publishedDenial = assertThrows(ActionAuthorization.Denied.class, () -> actions.requireDefinition(rest, published));
+
+        assertEquals("OBJECT_FORBIDDEN", denied.code());
+        assertEquals(denied.code(), publishedDenial.code());
+        assertEquals("You do not have permission to read this action definition.", denied.getMessage());
+        assertEquals(denied.getMessage(), publishedDenial.getMessage());
         assertEquals(Set.of("objectKind", "objectKindLabel", "verb", "verbLabel"), denied.params().keySet());
         assertEquals("ACTION", denied.params().get("objectKind"));
         assertEquals("VIEW", denied.params().get("verb"));
+        assertEquals(denied.params(), publishedDenial.params());
+    }
+
+    @Test
+    void definitionReadKeepsTheCredentialScopeRefusal() {
+        var limited = authorization.resolveSubject(new VerifiedIdentity("1", "admin", request -> false));
+        var denied = assertThrows(ActionAuthorization.Denied.class,
+            () -> actions.requireDefinition(limited, action("admin")));
+        assertEquals("CREDENTIAL_SCOPE", denied.code());
+        assertTrue(denied.params().isEmpty());
     }
 
     @Test

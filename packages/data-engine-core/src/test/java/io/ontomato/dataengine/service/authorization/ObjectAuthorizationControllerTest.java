@@ -123,7 +123,10 @@ class ObjectAuthorizationControllerTest {
                 """.formatted(TARGET, OTHER, TARGET, AUTHOR)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.decisions[0].code").value("OBJECT_FORBIDDEN"))
+                .andExpect(jsonPath("$.decisions[0].params.objectKind").value("AGENT"))
+                .andExpect(jsonPath("$.decisions[0].params.verb").value("VIEW"))
                 .andExpect(jsonPath("$.decisions[1].allowed").value(true))
+                .andExpect(jsonPath("$.decisions[1].params").isEmpty())
                 .andExpect(jsonPath("$.decisions[2].allowed").value(true));
         verify(subjects).resolveRoles("domain", "user");
     }

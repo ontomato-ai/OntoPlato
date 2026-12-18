@@ -70,6 +70,17 @@ describe("product-storage-client revision & storageVersion read cache", () => {
     });
   });
 
+  it("keeps the default storage code for a legacy numeric 403 envelope", async () => {
+    const message = "Edit access denied";
+    const params = { objectKind: "PANEL", verb: "EDIT" };
+    mocks.backendPost.mockRejectedValueOnce(new BackendResponseError(403, JSON.stringify({ code: 403, message, params })));
+
+    await expect(postStorage("save", "/internal/product-storage/test", {})).rejects.toMatchObject({
+      status: 403, code: "OBJECT_FORBIDDEN", message, source: "java", params,
+      problem: { code: "OBJECT_FORBIDDEN", message, params },
+    });
+  });
+
   it("keeps the default storage code for a refusal without a structured problem", async () => {
     mocks.backendPost.mockRejectedValueOnce(new BackendResponseError(403, "Forbidden"));
     await expect(postStorage("save", "/internal/product-storage/test", {})).rejects.toMatchObject({

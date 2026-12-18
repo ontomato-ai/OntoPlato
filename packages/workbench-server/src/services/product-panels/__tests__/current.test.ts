@@ -16,6 +16,7 @@ import { objectDecisions } from "../../../__tests__/fixtures/agent-object-decisi
 import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
 import { BackendResponseError } from "../../../utils/backend-client";
 import type { ObjectDecisionRequest } from "../../product-governance/authorization";
+const panelUseParams = { objectKind: "PANEL", objectKindLabel: "Panel", verb: "USE", verbLabel: "Use" };
 const mocks = vi.hoisted(() => ({
   query: vi.fn(), backendGet: vi.fn(), storageGet: vi.fn(), decide: vi.fn(), publish: vi.fn(), notify: vi.fn(), edits: [] as string[],
 }));
@@ -44,8 +45,16 @@ vi.mock("../../../utils/backend-client", async original => {
     ...actual,
     backendGet: mocks.backendGet,
     backendPost: async (endpoint: string, _url: string, body: Record<string, unknown>) => {
-      if (endpoint === "object-authorization-decide-batch")
-        return { text: JSON.stringify(objectDecisions(body as { requests: ObjectDecisionRequest[] }, mocks.decide)) };
+      if (endpoint === "object-authorization-decide-batch") {
+        const request = body as { requests: ObjectDecisionRequest[] };
+        const { decisions } = objectDecisions(request, mocks.decide);
+        return { text: JSON.stringify({ decisions: decisions.map((decision, index) => {
+          const operation = request.requests[index];
+          return !decision.allowed && "verb" in operation && operation.verb === "USE" && operation.target.kind === "PANEL"
+            ? { ...decision, params: panelUseParams }
+            : decision;
+        }) }) };
+      }
       if (endpoint === "product-storage-get") {
         mocks.storageGet(body);
         const domainId = String(body.domainId);
@@ -340,7 +349,7 @@ it("batches USE for the unique declared roots and frame before checking their st
   for (const denied of ["root", "frame"]) {
     mocks.decide.mockImplementation((item: ObjectDecisionRequest) => "save" in item || item.target.id !== denied);
     await expect(validateApplicationPanelReferences(request)).rejects.toMatchObject({
-      status: 403, details: { panelId: denied },
+      status: 403, code: "OBJECT_FORBIDDEN", params: panelUseParams,
     });
   }
   mocks.decide.mockReturnValue(true);
@@ -734,11 +743,11 @@ it("localizes application panel reference and projection agent validation refusa
   expect(zhForbidden).toMatchObject({
     status: 403,
     code: "OBJECT_FORBIDDEN",
-    details: { panelId: "panel-priv" },
-    params: { panelId: "panel-priv" },
+    params: panelUseParams,
   });
-  expect(zhForbidden.message).toContain("面板「panel-priv」");
-  expect(zhForbidden.message).not.toMatch(/^Panel '/);
+  expect(zhForbidden.message).toContain("无权");
+  expect(zhForbidden.message).not.toContain("panel-priv");
+  expect(zhForbidden.details).toBeUndefined();
 
   // Unreachable delivery panel is localized in zh-CN with INVALID_PANEL_DELIVERY + params.
   const zhDelivery = await validateApplicationPanelReferences({

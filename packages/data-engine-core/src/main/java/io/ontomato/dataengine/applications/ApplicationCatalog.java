@@ -752,7 +752,8 @@ public class ApplicationCatalog {
         var apps = all();
         var app = apps.stream().filter(a -> id.equals(a.getString("id"))).findFirst()
             .orElseThrow(() -> catalogueNotFound(locale, view));
-        boolean maintain = subject.canEdit(app);
+        var edit = subject.editableInDomain(app) ? subject.editDecision(app, null) : null;
+        boolean maintain = edit != null && edit.allowed();
         var pageKeys = new BuiltinPageKeys(apps);
         if (!canViewCatalogue(app, subject, pageKeys, maintain))
             throw catalogueNotFound(locale, view);
@@ -760,6 +761,8 @@ public class ApplicationCatalog {
         if (view == CatalogueView.BUILDER_METADATA || view == CatalogueView.BUILDER_HTTP_METADATA) {
             if (!canEditEntries(app, maintain)) {
                 var message = "Application cannot be edited in App Builder";
+                if (!maintain && edit != null && panelManaged(app))
+                    throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FORBIDDEN", message, edit.params());
                 if (view == CatalogueView.BUILDER_HTTP_METADATA)
                     throw new AgentHttpException(403, "FORBIDDEN", message);
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, message);
@@ -767,7 +770,12 @@ public class ApplicationCatalog {
             return builderMetadata(app);
         }
         if (view == CatalogueView.BUILDER_RECORD || view == CatalogueView.BUILDER_HTTP_RECORD) {
-            if (!maintain) throw new AgentHttpException(403, "PRODUCT_FORBIDDEN", "Application edit permission required");
+            if (!maintain) {
+                var message = "Application edit permission required";
+                if (edit != null)
+                    throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "PRODUCT_FORBIDDEN", message, edit.params());
+                throw new AgentHttpException(403, "PRODUCT_FORBIDDEN", message);
+            }
             if (!canEditEntries(app, maintain))
                 throw new AgentHttpException(403, "FORBIDDEN", "Application has no editable source");
         }

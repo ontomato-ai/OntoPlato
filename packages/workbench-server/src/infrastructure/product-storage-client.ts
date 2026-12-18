@@ -124,8 +124,9 @@ export async function postStorage(
   } catch (error) {
     if (error instanceof BackendResponseError && error.status === 403) {
       const { problem, source } = error;
-      throw new HttpError(403, error.message, problem?.code ?? "OBJECT_FORBIDDEN", undefined, {
-        problem, params: problem?.params, source,
+      const code = error.explicitCode ?? "OBJECT_FORBIDDEN";
+      throw new HttpError(403, error.message, code, undefined, {
+        problem: problem && { ...problem, code }, params: problem?.params, source,
       });
     }
     throw error;
