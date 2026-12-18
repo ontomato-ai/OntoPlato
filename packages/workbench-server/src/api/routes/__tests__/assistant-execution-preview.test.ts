@@ -22,7 +22,7 @@ vi.mock("../../../services/assistant/execution", () => ({
   ownedRun: async () => ({ turn: null, run: { status: "running", channel: { authority: { classNames: [], executionKind: state.kind } } } }),
 }));
 vi.mock("../../../services/assistant/store", () => ({ assistantStore: {} }));
-vi.mock("../../../services/assistant/authoring", () => ({ executeAuthoring: vi.fn(), adoptAppBuilderDefinition: vi.fn() }));
+vi.mock("../../../services/assistant/authoring", () => ({ executeAuthoring: vi.fn(), adoptAuthoringCallbackDefinition: vi.fn() }));
 vi.mock("../../../services/skills/registry-manager", () => ({ skillRegistryManager: {} }));
 vi.mock("../../../config/environment", () => ({ environment: {
   agentRuntime: () => ({ token: "test-callback-secret", callbackUrl: state.workbench, queryServiceToken: "host-service" }),

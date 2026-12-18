@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.controller;
 
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
@@ -65,13 +66,15 @@ public class OntologyAgentErrors {
     String code =
         error instanceof AgentHttpException e
             ? e.code()
-            : status == 400
-                ? "INVALID_REQUEST"
-                : status == 401
-                    ? "UNAUTHENTICATED"
-                    : status == 403
-                        ? "FORBIDDEN"
-                        : status == 404 ? "NOT_FOUND" : "INTERNAL_ERROR";
+            : error instanceof PlatformRefusalException e
+                ? e.code()
+                : status == 400
+                    ? "INVALID_REQUEST"
+                    : status == 401
+                        ? "UNAUTHENTICATED"
+                        : status == 403
+                            ? "FORBIDDEN"
+                            : status == 404 ? "NOT_FOUND" : "INTERNAL_ERROR";
     String message =
         error instanceof AgentHttpException e
             ? e.message(messages, request.getHeader(ControllerConst.LANG_HEADER_KEY))
@@ -80,15 +83,25 @@ public class OntologyAgentErrors {
                 : correctable
                     ? error.getMessage()
                     : malformed ? "Invalid request" : "Internal error";
+    Map<String, Object> params =
+        error instanceof AgentHttpException e
+            ? e.params()
+            : error instanceof PlatformRefusalException e
+                ? e.params()
+                : Map.of();
     String correlation = request.getHeader("X-Correlation-Id");
     if (correlation == null || correlation.isBlank()) correlation = UUID.randomUUID().toString();
     if (status == 500)
       LOG.error("Ontology agent request failed: {} correlationId={}", request.getRequestURI(), correlation, error);
+    var errorBody = new LinkedHashMap<String, Object>();
+    errorBody.put("code", code);
+    errorBody.put("message", message == null ? code : message);
+    if (!params.isEmpty()) errorBody.put("params", params);
     return ResponseEntity.status(status)
         .body(
             Map.of(
                 "error",
-                Map.of("code", code, "message", message == null ? code : message),
+                errorBody,
                 "correlationId",
                 correlation));
   }

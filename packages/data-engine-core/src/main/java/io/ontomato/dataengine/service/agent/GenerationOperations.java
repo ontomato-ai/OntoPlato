@@ -64,7 +64,7 @@ public class GenerationOperations {
     try {
       actionAuthorization.requireSave(actionAuthorization.subject(owner.domainId(), owner.userId()));
     } catch (io.ontomato.dataengine.service.authorization.ActionAuthorization.Denied denied) {
-      throw new AgentHttpException(403, denied.code(), denied.getMessage());
+      throw new AgentHttpException(403, denied.code(), denied.getMessage()).withParams(denied.params());
     }
   }
 

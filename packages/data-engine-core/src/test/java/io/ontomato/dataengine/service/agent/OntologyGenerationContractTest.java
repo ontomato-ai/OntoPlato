@@ -417,18 +417,25 @@ class OntologyGenerationContractTest {
 
   @Test
   void readAccessCannotAllocateOrContinueAWriteSandbox() throws Exception {
+    Map<String, Object> saveParams = Map.of(
+        "operation", "actions.save",
+        "operationLabel", Map.of("zh-CN", "动作保存", "en", "Save action"));
     var denied = new io.ontomato.dataengine.service.authorization.ActionAuthorization.Denied(
-        "CREATE_FORBIDDEN", "Action create permission is required");
+        "CREATE_FORBIDDEN", "Action create permission is required", saveParams);
     doThrow(denied).when(actionAuthorization).requireSave(any());
-    assertThrows(AgentHttpException.class,
+    var openedDenied = assertThrows(AgentHttpException.class,
         () -> generation.open("action", UUID.randomUUID().toString(), null, owner, true));
+    assertEquals(403, openedDenied.status());
+    assertEquals("CREATE_FORBIDDEN", openedDenied.code());
+    assertEquals(saveParams, openedDenied.params());
     verifyNoInteractions(sandboxService, python);
     doNothing().when(actionAuthorization).requireSave(any());
     var opened = generation.open("action", UUID.randomUUID().toString(), null, owner, true);
     verifyNoInteractions(sandboxService);
     doThrow(denied).when(actionAuthorization).requireSave(any());
-    assertThrows(AgentHttpException.class, () -> operations.test(opened.getString("runId"), owner,
+    var testedDenied = assertThrows(AgentHttpException.class, () -> operations.test(opened.getString("runId"), owner,
         testBody(source, new JSONArray())));
+    assertEquals(saveParams, testedDenied.params());
     verifyNoInteractions(python);
     generation.close(opened.getString("sessionId"), opened.getString("runId"), owner);
   }
