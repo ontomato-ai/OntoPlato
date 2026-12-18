@@ -1,6 +1,6 @@
 ---
 name: ontoplato-data-retrieval
-description: Deliver reproducible OntoPlato tables. Record the business scope and run DSL or Python logic under the current user's permissions to obtain a dataset and receipt.
+description: Turn a business question into a reproducible, traceable formal result table. State the counting rules, run the query or extra calculation under the current user's permissions, and obtain a dataset and receipt. Called by data analysis when new data is needed; see ontoplato-query for structure and query writing.
 compatibility: Requires Node.js 24+ and an authorized OntoPlato ontology service credential.
 ---
 
@@ -9,6 +9,8 @@ compatibility: Requires Node.js 24+ and an authorized OntoPlato ontology service
 When a new dataset is needed, use the question, agreed definitions and business knowledge to establish the population and what each row represents. Raise only business ambiguities that affect the conclusion. Use `ontoplato-query` for schema and DSL. The `ontoplato-analyst` skill handles metric matching and interpretation for the user.
 
 Check that the fields needed for grouping and calculation are available. If a required field has no accessible equivalent, explain to the caller which calculation is unavailable and deliver only supported results. For example, an unavailable gender field cannot justify assigning everyone a constant “unfilled” label or reporting total headcount as a null count.
+
+When `deliver` fails, return to the caller the tables already delivered, the tables still missing, and the HTTP status, `code`, `message`, and `params` from the error, without `detail`, HTML, or stack traces. A successful query with no rows (empty data), a missing field or link (model gap), insufficient permission (403), and a one-off failure (5xx, timeout, bad argument) are different findings. Do not substitute one for another, and do not present a single failure as a platform limitation.
 
 Prepare the query logic and table description, then call `deliver` once per table. The server runs it as the current user and records column lineage and a receipt. Run `node <this-skill>/scripts/dataset.mjs <command>` from the workspace root. `<this-skill>` is the directory containing this `SKILL.md`. Resolve `@file` from the workspace root.
 
@@ -45,12 +47,12 @@ Interface queries use the same pure-DSL or Python-with-DSL paths: write an Inter
 {
   "title": "Active employees",
   "columnLabels": {"headcount": "Active employees"},
-  "assumptions": ["Employees count only status = active, the business knowledge's default."],
+  "assumptions": ["Counts only employees in active status, the business knowledge's default."],
   "selfCheck": {"scope": "", "filters": "", "grain": "", "denominator": "", "nullGroups": ""}
 }
 ```
 
-- `title`: Human-readable table title.
+- `title`: Human-readable table title. `title`, `columnLabels`, `assumptions`, and `selfCheck` are all for business readers: write them with business names and definitions, not technical class names, DSL field names, or `__ontomato_*`.
 - `columnLabels`: A user-language label for every output column key.
 - `assumptions`: Every scope decision you made (filters, deduplication, grouping) and why.
 - `selfCheck`: Short text for each field explaining the covered population (`scope`), applied filters (`filters`), single-row grain (`grain`), denominator if a share exists (`denominator`), and treatment of empty/unknown groups (`nullGroups`); write `"not applicable"` where one does not apply.

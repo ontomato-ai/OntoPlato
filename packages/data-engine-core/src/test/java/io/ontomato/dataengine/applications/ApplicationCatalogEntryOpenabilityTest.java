@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.productstorage.PanelLookup;
 import io.ontomato.dataengine.productstorage.PanelLookup.PanelFacts;
 import io.ontomato.dataengine.service.BuiltinProductIds;
@@ -39,6 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -77,6 +79,35 @@ class ApplicationCatalogEntryOpenabilityTest {
         var refused = withoutFrame.admitOpenableEntry("operations", "ops-diagnosis", subjectOf(READER));
         assertFalse(refused.allowed());
         assertEquals("OBJECT_FORBIDDEN", refused.code());
+        assertEquals(Set.of("objectKind", "objectKindLabel", "verb", "verbLabel"), refused.params().keySet());
+        assertEquals("PANEL", refused.params().get("objectKind"));
+        assertEquals("USE", refused.params().get("verb"));
+    }
+
+    @Test
+    void applicationEditRetainsSafePermissionParamsAndTheApplicationCode() {
+        var app = domainApp("app-one", "frame", List.of(), List.of());
+        var auth = EntryAuthorizationFixture.allowEntries();
+        var params = Map.<String, Object>of("objectKind", "APPLICATION", "objectKindLabel", "Application",
+            "verb", "EDIT", "verbLabel", "Edit");
+        var refusal = new AuthorizationService.Decision(false, "OBJECT_FORBIDDEN", "Edit denied", params);
+        var installation = UUID.randomUUID();
+        when(auth.decide(any(), any(AuthorizationService.ObjectAccess.class))).thenReturn(refusal);
+        when(auth.decideEdit(any(), eq(ApplicationCatalog.applicationTarget(app)), any(), eq(installation))).thenReturn(refusal);
+        var catalog = catalogWithAuthorization(List.of(app), Map.of(),
+            new ObjectVisibilityRange(READER, Set.of(), false), auth);
+        var user = new QueryAccessService.GrantUser(READER, DOMAIN);
+        var ordinary = assertThrows(PlatformRefusalException.class, () -> catalog.requireDomainMaintainer(app, user));
+        var installed = assertThrows(PlatformRefusalException.class, () -> catalog.requireDomainMaintainer(app, user, installation));
+        assertEquals("APPLICATION_FORBIDDEN", ordinary.code());
+        assertEquals(params, ordinary.params());
+        assertEquals(ordinary.code(), installed.code());
+        assertEquals(params, installed.params());
+
+        app.put("domainId", "other-domain");
+        assertTrue(assertThrows(PlatformRefusalException.class, () -> catalog.requireDomainMaintainer(app, user)).params().isEmpty());
+        app.remove("domainId");
+        assertTrue(assertThrows(PlatformRefusalException.class, () -> catalog.requireDomainMaintainer(app, user, installation)).params().isEmpty());
     }
 
     @Test

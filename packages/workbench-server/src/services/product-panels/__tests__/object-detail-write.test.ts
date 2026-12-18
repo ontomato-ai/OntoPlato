@@ -1,5 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { OBJECT_TYPE } from "@ontomato/contracts/platform-object-types";
 import { HttpError } from "../../../utils/errors";
+import { objectDetailOperations } from "../object-detail-operation-owner";
 import { clearObjectDetail, setObjectDetail } from "../object-detail-write";
 
 const state = vi.hoisted(() => ({
@@ -77,4 +79,24 @@ it("performs no mapping write after a modeling or new panel permission refusal",
   expect(state.upsertStoredProduct).not.toHaveBeenCalled();
   expect(state.deleteStoredProduct).not.toHaveBeenCalled();
   expect(state.validate).not.toHaveBeenCalled();
+});
+
+it("preserves the owner's management refusal in the object detail operation receipt", async () => {
+  const problem = {
+    code: "MANAGEMENT_FORBIDDEN",
+    message: "请向域管理员申请权限",
+    params: { operation: "object-details.mapping.change", operationLabel: "配置对象详情" },
+    correlationId: "object-detail-fixture",
+    detail: "Missing management grant",
+  };
+  state.assertPermission.mockRejectedValueOnce(new HttpError(403, problem.message, problem.code, undefined, { problem }));
+  const save = objectDetailOperations.find(operation => operation.kind === "form.save")!;
+  const actor = { owner, credentials: viewer };
+  const host = { executor: actor, initiator: actor, request: vi.fn(), requestWorkbench: vi.fn() };
+  const target = { kind: "object" as const, objectType: OBJECT_TYPE, primaryKey: "Customer" };
+
+  await expect(save.execute(host, target, { values: { panelId: null } }, "fixture-intent")).resolves.toMatchObject({
+    kind: "refusal", code: problem.code, error: problem,
+  });
+  expect(state.deleteStoredProduct).not.toHaveBeenCalled();
 });

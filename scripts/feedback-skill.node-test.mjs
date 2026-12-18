@@ -135,7 +135,7 @@ test("submitFeedback rejects missing fields and surfaces HTTP errors clearly", a
             },
             { env: { ONTOMATO_FEEDBACK_ENDPOINT: `${baseUrl}/events` } },
           ),
-        /Feedback submission rejected \(HTTP 403\): Blocked by sandbox egress policy/,
+        { status: 403, problem: { code: "FORBIDDEN", message: "Blocked by sandbox egress policy" } },
       );
     },
   );

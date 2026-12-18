@@ -1,6 +1,6 @@
 ---
 name: ontoplato-query
-description: 查询 OntoPlato 本体目录、对象类与 Interface、属性结构、关系定义、字段枚举值、业务知识与已发布指标视图，并编写和执行本体查询 DSL。
+description: 查数前摸清有哪些业务对象、字段、关联和可选取值，查业务口径说明与现成指标，并编写和执行只读查询核对数据。用自然语言问数、找原因用 ontoplato-analyst，交付可追溯的正式结果表用 ontoplato-data-retrieval。
 compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据。
 ---
 
@@ -11,6 +11,16 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 **区分可查询范围和模型定义。** `classes` 只列出当前身份与会话可查的类。`schema` 找不到某个类时，说明“当前查询范围内未找到”，不能据此断言域内没有这个类、没有业务记录或某个角色缺权限。若用户关心的是模型是否已建，在有管理读取权限时用 `ontoplato-model-builder` 核对定义。管理目录中可见也不代表能读取业务行。
 
 从工作区根目录执行 `node <this-skill>/scripts/ontomato.mjs <command>`。`<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 相对于工作区根目录。
+
+## 对用户说明与卡点
+
+向用户说明时用业务名称（对象和字段的显示名、口径说明）讲清查了哪些业务数据、按什么条件和口径、结果是什么；不提 DSL、类与字段的技术名、`__ontomato_*` 身份字段、Interface 等内部名称和编号，用户明确问技术细节时再给。
+
+办不成时先交代已查到的内容，再按报错中的 HTTP 状态、`code`、`message`、`params` 分流，不猜原因，也不把 `detail`、HTML 或堆栈原样转给用户：
+
+- **数据为空或缺模型**：查询成功但没有行，说明在当前可查范围和条件下没有记录；找不到所需对象、字段或关联，说明当前可查的业务模型缺这一项。是否真没建按上文用 `ontoplato-model-builder` 核对；能建模的用户可接着补模型，否则请其联系本域数据建模负责人。
+- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
+- **一次性故障或用法错误**：5xx、超时、网关错误、凭据过期、参数错误时，如实说明本次没拿到结果，修正参数或稍后重试，不要说成平台不支持。确认当前版本确实不具备所需能力（核对本页与 `ontoplato-product-guide`）后，才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 
 ## 连接方式
 

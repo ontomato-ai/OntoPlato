@@ -136,6 +136,24 @@ class GenerationSandboxScopeTest {
         any());
   }
 
+  @Test
+  void requireWriteAccessPreservesActionAuthorizationParams() {
+    var actionAuthorization = mock(io.ontomato.dataengine.service.authorization.ActionAuthorization.class);
+    var ops = new GenerationOperations(store, rules, sandbox, null, null, null, null, null, null);
+    org.springframework.test.util.ReflectionTestUtils.setField(ops, "actionAuthorization", actionAuthorization);
+    Map<String, Object> saveParams = Map.of(
+        "operation", "actions.save",
+        "operationLabel", Map.of("zh-CN", "动作保存", "en", "Save action"));
+    doThrow(new io.ontomato.dataengine.service.authorization.ActionAuthorization.Denied(
+        "OPERATION_FORBIDDEN", "Save action permission is required", saveParams))
+        .when(actionAuthorization).requireSave(any());
+
+    var denied = assertThrows(AgentHttpException.class, () -> ops.requireWriteAccess(owner));
+    assertEquals(403, denied.status());
+    assertEquals("OPERATION_FORBIDDEN", denied.code());
+    assertEquals(saveParams, denied.params());
+  }
+
   private void stubDomainRule() {
     when(rules.query(owner.domainId())).thenReturn(Map.of("classDef", List.of(
         Map.of("className", "workflow_run"), Map.of("className", "student"), Map.of("className", "unrelated"))));

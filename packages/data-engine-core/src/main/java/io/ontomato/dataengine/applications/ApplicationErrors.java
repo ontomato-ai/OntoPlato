@@ -1,7 +1,6 @@
 package io.ontomato.dataengine.applications;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.config.PlatformRefusalException;
-import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Denied;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService.Conflict;
 import java.util.Map;
 import org.slf4j.LoggerFactory;
@@ -20,8 +19,6 @@ public class ApplicationErrors {
             return ResponseEntity.status(conflict.status()).body(conflict.body());
         if (error instanceof PlatformRefusalException refusal)
             return ResponseEntity.status(refusal.getStatusCode()).body(BaseControllerAdvice.platformRefusalBody(refusal));
-        if (error instanceof Denied denied)
-            return ResponseEntity.status(denied.getStatusCode()).body(BaseControllerAdvice.managementDeniedBody(denied));
         if (error instanceof ResponseStatusException refusal)
             return ResponseEntity.status(refusal.getStatusCode()).body(Map.of("message",String.valueOf(refusal.getReason())));
         if (error instanceof org.springframework.http.converter.HttpMessageNotReadableException || error instanceof IllegalArgumentException)

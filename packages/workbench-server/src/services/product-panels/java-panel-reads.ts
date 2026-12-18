@@ -1,6 +1,7 @@
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
 import { z } from "zod";
+import { errorBodyParamsSchema } from "@ontomato/contracts/error-body";
 import { applicationMetadataSchema } from "@ontomato/contracts/application-metadata";
 import {
   panelReadRereadAfterMsSchema, panelReadSourceObjectTypesSchema, panelRowOperationAvailabilitySchema,
@@ -73,9 +74,10 @@ const registeredEntrySchema = applicationEntryResolutionSchema.pick({ applicatio
   });
 export type JavaRegisteredPanelEntry = z.infer<typeof registeredEntrySchema>;
 export type JavaPanelLocateRef = PanelUseRef & { kind?: "registered" | "frame" };
+const refusalParams = errorBodyParamsSchema.optional();
 const registeredResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ready"), entry: registeredEntrySchema }),
-  z.object({ kind: z.literal("error"), status: z.number().int(), code: z.string().optional(), error: z.string() }),
+  z.object({ kind: z.literal("error"), status: z.number().int(), code: z.string().optional(), error: z.string(), params: refusalParams }),
 ]);
 const visibilitySchema = z.record(z.record(objectVisibilityRangeSchema));
 export type PanelReadRanges = z.infer<typeof visibilitySchema>;
@@ -104,9 +106,9 @@ export const javaPanelReadResultSchema = z.discriminatedUnion("status", [
     rereadAfterMs: panelReadRereadAfterMsSchema.optional(),
     sourceObjectTypes: panelReadSourceObjectTypesSchema.optional(),
   }),
-  z.object({ status: z.literal("empty") }),
-  z.object({ status: z.literal("forbidden"), code: z.string().nullish(), error: z.string() }),
-  z.object({ status: z.literal("error"), code: z.string().nullish(), error: z.string() }),
+  z.object({ status: z.literal("empty"), params: refusalParams }),
+  z.object({ status: z.literal("forbidden"), code: z.string().nullish(), error: z.string(), params: refusalParams }),
+  z.object({ status: z.literal("error"), code: z.string().nullish(), error: z.string(), params: refusalParams }),
 ]);
 export type JavaPanelReadResult = z.infer<typeof javaPanelReadResultSchema>;
 export type SuccessfulJavaAppendResult = Extract<JavaPanelReadResult, { status: "ready" }> & {
@@ -182,6 +184,7 @@ const admitEntryReplySchema = z.object({
   status: z.enum(["ready", "empty", "forbidden", "error"]),
   code: z.string().optional(),
   reason: z.string().optional(),
+  params: refusalParams,
 });
 export type JavaAdmitEntryReply = z.infer<typeof admitEntryReplySchema>;
 

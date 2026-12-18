@@ -24,6 +24,7 @@ import { tForLocale as text } from "../../i18n";
 import { objectDecisionSchema, type Decision } from "../product-governance/authorization";
 import {
   doneMessage,
+  httpRefusal,
   inspectImpact,
   runWithHttpRefusal,
   selectedTargetSchema,
@@ -148,18 +149,17 @@ const inspectDelete: PanelImpactInspector["inspect"] = async ({ initiator, local
 };
 
 function writeRefusal(error: HttpError, locale: string | undefined, defaultCode: string) {
-  let message = error.message;
-  if (error.code === "PUBLIC_SKILL_READ_ONLY") message = readOnlyReason({ kind: "public" }, locale);
+  const message = error.code === "PUBLIC_SKILL_READ_ONLY" ? readOnlyReason({ kind: "public" }, locale) : error.message;
   if (error.code === "SKILL_PROVIDER_READ_ONLY") {
     const details = error.details as { providerId: string; providerName: string };
-    message = readOnlyReason({ kind: "provider", ...details }, locale);
+    const message = readOnlyReason({ kind: "provider", ...details }, locale);
     return { kind: "refusal" as const, code: error.code, message };
   }
   const parsedDetails = error.details !== undefined ? runtimeJsonObjectSchema.safeParse(error.details) : undefined;
   return {
-    kind: "refusal" as const,
-    code: error.code ?? defaultCode,
-    message,
+    ...(error.status === 403 && error.code !== "PUBLIC_SKILL_READ_ONLY"
+      ? httpRefusal(error, error.code ?? defaultCode)
+      : { kind: "refusal" as const, code: error.code ?? defaultCode, message }),
     ...(parsedDetails?.success ? { details: parsedDetails.data } : {}),
   };
 }

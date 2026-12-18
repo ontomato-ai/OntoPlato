@@ -268,7 +268,7 @@ export async function prepareBuilderProjectMetadataRead(owner: AssistantOwner, a
 
 export function builderFactPayload(result: JavaPanelReadResult) {
   if (result.status === "ready") return result.payload;
-  if (result.status === "forbidden") throw new HttpError(403, result.error, result.code ?? undefined);
+  if (result.status === "forbidden") throw new HttpError(403, result.error, result.code ?? undefined, undefined, { source: "java", params: result.params });
   if (result.status === "error") throw new HttpError(502, result.error, result.code ?? undefined);
   throw new HttpError(404, "Application project not found", "NOT_FOUND");
 }

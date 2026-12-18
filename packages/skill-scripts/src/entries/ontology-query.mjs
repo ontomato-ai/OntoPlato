@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { assertResponseOk, payloadError, readJsonResponse, reportError } from "../shared/http-error.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,24 +17,12 @@ async function request(url, headers, body, extra = {}, signal) {
     redirect: "error",
     signal,
   });
-  if (response.status === 204) return null;
-  const result = await response.json();
-  if (!response.ok || result?.error) {
-    const message = typeof result?.error === "string" ? result.error
-      : (result?.error?.message ?? result?.message ?? `HTTP ${response.status}`);
-    const error = new Error(message);
-    error.status = response.status;
-    const code = result?.error?.code ?? (typeof result?.code === "string" ? result.code : undefined);
-    if (code) error.code = code;
-    throw error;
-  }
-  return result;
+  return readJsonResponse(response);
 }
 async function originalBytes(url, headers, extra = {}) {
   const response = await fetch(url, { headers: { ...headers, ...extra }, redirect: "error" });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`HTTP ${response.status}: ${text}`);
-  return text;
+  await assertResponseOk(response);
+  return Buffer.from(await response.arrayBuffer());
 }
 function option(args, name) {
   const at = args.indexOf(name);
@@ -93,7 +82,7 @@ async function runMetric(selector, question) {
     );
     if (state.running) await new Promise((resolve) => setTimeout(resolve, 250));
   } while (state.running);
-  if (state.error) throw new Error(JSON.stringify(state.error));
+  if (state.error) throw payloadError(state.error);
   const bytes = isCallback
     ? JSON.stringify(await request(conn.baseUrl, conn.headers, named("content", { key })))
     : await originalBytes(`${route}/content`, conn.headers, runHeaders);
@@ -155,7 +144,4 @@ const run = unknown ? async () => { throw new Error(usage); } : command === "rec
       command === "schema" ? printSchema : undefined,
     );
   };
-Promise.resolve().then(run).catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+Promise.resolve().then(run).catch(reportError);

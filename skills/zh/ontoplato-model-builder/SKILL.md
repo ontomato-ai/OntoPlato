@@ -1,6 +1,6 @@
 ---
 name: ontoplato-model-builder
-description: "OntoPlato 本体建模与数据接入：连接数据源，建立和维护 ontomap、Interface 契约与实现映射及数据映射，把业务数据写进业务库（PostgreSQL、MySQL）并按提案流程提交结构变更，管理测试数据包与向量资源规范。业务知识维护见 ontoplato-knowledge-governance / ontoplato-knowledge-submit，问数与查询核对见 ontoplato-analyst / ontoplato-query。"
+description: "搭建或调整业务数据模型并接入数据：连接数据库等数据源，新建或修改业务对象、字段、对象间关联和多类对象共用的业务契约，改业务名称与说明，导入业务记录或提出建表提案，准备测试数据与供检索的文档资源。维护业务口径说明用 ontoplato-knowledge-governance / ontoplato-knowledge-submit，问数与查询核对用 ontoplato-analyst / ontoplato-query。"
 compatibility: Node.js 24+
 ---
 
@@ -33,6 +33,17 @@ node <this-skill>/scripts/ontomato.mjs update-model relationship '{"relationship
 ```
 
 字段不支持或服务拒绝时先说明限制。不要仅为绕开拒绝改用整份替换。托管会话通过平台接口工作，不能直连业务库；`db-import`、`db-sql` 仅在平台外通过已授权的数据库连接执行。
+
+## 对用户说明与卡点
+
+向用户讲清改了哪些业务对象、字段或关联，它们的业务含义和名称，数据来自哪里，现在是否已生效、谁接着能用。不提 ontomap、Interface、`interfaceImplementations`、类与字段技术名、适配器类型码或内部编号，用户明确问技术细节时再给。
+
+办不成时先交代已完成的步骤，再按报错中的 HTTP 状态、`code`、`message`、`params` 说明卡点，不猜，也不转贴 `detail`、HTML 或堆栈：
+
+- **托管会话不能直连业务库**：建表和导入停在提案，交付提案与 SQL/CSV，说明哪些步骤还没执行、需由能审阅并操作业务库的人在平台外完成。这是运行环境的写入边界，不是平台缺能力。
+- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
+- **数据源连不上或适配器不支持**：连接测试失败、凭据过期属于连接问题，请用户在系统设置的数据适配器页核对。`list-datasources` 没有所需类型，或适配器拒绝某项能力（如共享契约查询）时，按[连接与适配器](references/data-sources.md)核对：部署未安装的适配器请管理员安装或用 `ontoplato-adapter-builder` 开发；核对 `ontoplato-product-guide` 后确认当前版本确实不支持，才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
+- 5xx、超时或参数错误只说明本次未成功，修正后重试，不说成平台不支持。
 
 ## 围绕同一本体工作
 

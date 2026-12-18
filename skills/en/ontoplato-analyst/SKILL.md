@@ -61,6 +61,16 @@ This section is the single authoritative evidence-citation policy across OntoPla
   The UI renders interactive sortable/filterable tables, so do not retype dataset rows as Markdown tables; single-value answers still state the figure in text and embed their backing dataset. Never link a path that no tool returned.
 - **Saving a definition.** If the user already asked to save it, submit their wording through `ontoplato-knowledge-submit` and report pending administrator review. Ask once only for a reusable definition missing from existing knowledge when the user has given no preference. Keep one-off choices local to this answer.
 
+## Blockers and Hand-offs
+
+Describe progress, limits and blockers in business terms, without field keys, table names or query parameters. Classify a blocker by its facts:
+
+- **Empty data or a missing business model**: Explain what can and cannot be measured as above. Empty data is a fact about the data, not a missing platform capability; when the domain is confirmed to lack a required business object, field or relationship, follow `ontoplato-query` and hand off to `ontoplato-model-builder` (or direct the user to the domain's modeling owner if they lack modeling rights).
+- **A 403 from a tool**: Relay the exact permission it names and follow `ontoplato-permission` to say who can grant it. Do not work around it or delegate to another agent.
+- **A confirmed platform gap or reproducible product defect**: After the relevant skill or `ontoplato-product-guide` confirms the platform cannot do it, or `ontoplato-feedback` confirms a reproducible product defect (excluding a single 5xx or timeout), draft feedback with `ontoplato-feedback` and submit it once the user confirms.
+
+After the lookup, when the user wants to keep this definition as a lasting metric or create a business action, read `ontoplato-capability-builder` and carry on; for a scheduled or anomaly reminder or an approval workflow, read `ontoplato-workflow-admin`.
+
 ## Standalone CLI Delegation and Analysis MCP
 
 Outside the platform, orchestrate the retriever via `node <this-skill>/scripts/ontomato.mjs agent <op>`:

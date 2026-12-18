@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.identity;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,7 +23,7 @@ import io.ontomato.dataengine.util.SaTokenSession;
 public class SaTokenIdentityService {
     public void requireQueryAccess(String userId, String domainId) {
         if (!hasQueryAccess(userId, domainId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "DOMAIN_MEMBER_REQUIRED",
                     GovernanceRefusals.currentCopy().get("auth.error.domainMemberRequired"));
         }
     }

@@ -846,7 +846,7 @@ public class GovernedProductStorageService {
     }
 
     private static void requireAllowed(AuthorizationService.Decision decision) {
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     private void audit(Key key, SubjectContext subject, String operation) {

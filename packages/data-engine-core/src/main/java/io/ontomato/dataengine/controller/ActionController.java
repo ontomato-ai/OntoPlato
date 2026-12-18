@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
@@ -122,10 +124,9 @@ public class ActionController {
     @Autowired private ActionAuthorization authorization;
 
     @ExceptionHandler(ActionAuthorization.Denied.class)
-    public ResponseEntity<JSONObject> forbidden(ActionAuthorization.Denied denied) {
-        var body = new JSONObject();
-        denied.writeTo(body);
-        return ResponseEntity.status(403).body(body);
+    public ResponseEntity<Map<String, Object>> forbidden(ActionAuthorization.Denied denied) {
+        var refusal = new PlatformRefusalException(HttpStatus.FORBIDDEN, denied.code(), denied.getMessage(), denied.params());
+        return ResponseEntity.status(refusal.getStatusCode()).body(BaseControllerAdvice.platformRefusalBody(refusal));
     }
 
 	@Autowired

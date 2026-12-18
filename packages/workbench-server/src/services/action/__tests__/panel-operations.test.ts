@@ -177,6 +177,31 @@ describe("action panel server operations", () => {
     expect(await Promise.all(uploaded.map(async file => Buffer.from(await file.arrayBuffer())))).toEqual([bytes, rows]);
   });
 
+  const trialPermission = { operation: "actions.trial", operationLabel: "Trial an action" };
+  const trialRefusal = { code: "MANAGEMENT_FORBIDDEN", message: "You lack permission to trial actions.", params: trialPermission };
+  const fieldErrors = [{ field: "/parameters", code: "invalid_format", message: "Choose valid trial parameters." }];
+  it.each([
+    { format: "problem body", body: { ...trialRefusal, message: "<html>Internal action diagnostic</html>" }, errors: undefined },
+    { format: "legacy envelope", body: { success: false, ...trialRefusal, errors: fieldErrors }, errors: fieldErrors },
+    { format: "problem envelope", body: { success: false, error: trialRefusal }, errors: undefined },
+  ])("keeps permission data on an uploaded action trial refused with a $format", async ({ body, errors }) => {
+    const { host } = hostWith((path, init) => {
+      expect(path).toBe("/api/data-query/action/trial");
+      expect(init.body).toBeInstanceOf(FormData);
+      return Response.json(body, { status: 403, headers: { "x-correlation-id": "corr-trial" } });
+    });
+    const bytes = Buffer.from("id,status");
+    const outcome = await action(TRIAL_ACTION).execute(host, actionTarget, {
+      files: { table: { name: "rows.csv", mime: "text/csv", size: bytes.length, bytes } },
+    });
+    expect(outcome).toMatchObject({
+      kind: "refusal", code: trialRefusal.code,
+      error: { code: trialRefusal.code, params: trialPermission, correlationId: "corr-trial" },
+      ...(errors ? { errors } : {}),
+    });
+    expect(JSON.stringify(outcome)).not.toContain("Internal action diagnostic");
+  });
+
   it("checks sandbox permission with an empty POST and invalidates both panels", async () => {
     const sandboxCapability = {
       status: "passed", supported: true, canCreateAndDrop: true, reason: "Allowed", probeNote: "Probe removed", details: {},
@@ -200,6 +225,7 @@ describe("action panel server operations", () => {
     ));
     await expect(checkPermission.execute({ ...host, locale: "en" })).resolves.toEqual({
       kind: "refusal", code: "MANAGEMENT_FORBIDDEN", message,
+      error: { code: "MANAGEMENT_FORBIDDEN", message, correlationId: "corr-sandbox-403" },
     });
   });
 

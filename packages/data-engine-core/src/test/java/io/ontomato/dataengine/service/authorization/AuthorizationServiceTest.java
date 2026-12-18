@@ -93,6 +93,35 @@ class AuthorizationServiceTest {
     }
 
     @Test
+    void refusalMetadataUsesOnlyTheRequestedKindAndVerb() {
+        var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
+        var panel = new ObjectTarget("domain", Kind.PANEL, "hidden-panel");
+        var panelRead = new ObjectAccess(panel, Verb.VIEW, published);
+        var product = authorization.decide(ctx, panelRead);
+        assertEquals("PRODUCT_FORBIDDEN", product.code());
+        assertEquals(Map.of("objectKind", "PANEL", "objectKindLabel", "Panel", "verb", "VIEW", "verbLabel", "View"),
+                product.params());
+        assertEquals(product, authorization.decideObjectWithGrants(ctx, panelRead, List.of()));
+        assertEquals("OBJECT_FORBIDDEN", authorization.decide(ctx, new ObjectAccess(panel, Verb.USE, published)).code());
+
+        var entry = authorization.decide(ctx, new Entry(new ObjectTarget("domain", Kind.ENTRY, "hidden-entry"), published));
+        assertEquals("ENTRY_FORBIDDEN", entry.code());
+        assertEquals(Map.of("objectKind", "ENTRY", "objectKindLabel", "Entry", "verb", "ENTER", "verbLabel", "Enter"),
+                entry.params());
+
+        var run = authorization.decide(ctx, new Action(action, new Standalone(), ExecutionTarget.LIVE, published));
+        assertEquals("ACTION_NOT_GRANTED", run.code());
+        assertEquals(Map.of("objectKind", "ACTION", "objectKindLabel", "Action", "verb", "EXECUTE", "verbLabel", "Execute"),
+                run.params());
+
+        var skill = authorization.decide(ctx,
+                new ObjectAccess(new ObjectTarget("domain", Kind.SKILL, "hidden-skill"), Verb.VIEW, published));
+        assertEquals("OBJECT_FORBIDDEN", skill.code());
+        assertEquals(Map.of("objectKind", "SKILL", "objectKindLabel", "Skill", "verb", "VIEW", "verbLabel", "View"),
+                skill.params());
+    }
+
+    @Test
     void wildcardRangeAndPointDecisionsShareDraftBuiltinAndCredentialGuards() {
         var draft = new OwnerFacts("another-author", DefinitionState.DRAFT);
         var targets = Map.of("panel", published, "draft", draft, "credential-blocked", published,

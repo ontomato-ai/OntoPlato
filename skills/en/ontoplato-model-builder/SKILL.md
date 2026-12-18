@@ -1,6 +1,6 @@
 ---
 name: ontoplato-model-builder
-description: "OntoPlato ontology modeling and data ingestion: connect a data source, build and maintain the ontomap, Interface contracts and implementation mappings, and data mappings, load business data into PostgreSQL/MySQL with proposal-gated schema changes, and handle test-data packages and vector resource rules. Use ontoplato-knowledge-governance / ontoplato-knowledge-submit for business knowledge and ontoplato-analyst / ontoplato-query for querying."
+description: "Build or adjust the business data model and bring in data: connect a database or other data source, create or change business objects, fields, links between objects, and business contracts shared by several object types, rename or re-describe them, load business records or propose new tables, and prepare test data and searchable document resources. Use ontoplato-knowledge-governance / ontoplato-knowledge-submit for business definitions and ontoplato-analyst / ontoplato-query for querying and checking data."
 compatibility: Node.js 24+
 ---
 
@@ -33,6 +33,17 @@ node <this-skill>/scripts/ontomato.mjs update-model relationship '{"relationship
 ```
 
 Explain unsupported fields or service refusals. Do not switch to full replacement to evade a refusal. Hosted sessions use platform APIs. Direct business database access via `db-import` and `db-sql` requires an authorized standalone connection outside the platform.
+
+## Explaining Results and Blockers
+
+Tell the user which business objects, fields, or links changed, what they mean and are called, where their data comes from, whether the change is in effect, and who can use it next. Leave out the ontomap, Interfaces, `interfaceImplementations`, technical class and field names, adapter type codes, and internal IDs unless the user explicitly asks for technical details.
+
+When something cannot be done, first report the steps already completed, then explain the blocker from the HTTP status, `code`, `message`, and `params` in the error. Do not guess, and do not pass along `detail`, HTML, or stack traces:
+
+- **Hosted sessions cannot reach the business database directly**: Table creation and import stop at a proposal. Deliver the proposal with its SQL or CSV, state which steps remain, and that someone who can review and operate the business database must finish them outside the platform. This is the session's write boundary, not a missing platform capability.
+- **Insufficient permission (403)**: Name the missing permission from the structured 403 and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator.
+- **Source unreachable or adapter unsupported**: A failed connection test or expired credential is a connection problem; ask the user to check Data adapters in System settings. When `list-datasources` lacks the needed type, or an adapter refuses a capability (such as shared-contract queries), check [Connections and adapters](references/data-sources.md): for an adapter this deployment has not installed, ask an administrator to install it or develop one with `ontoplato-adapter-builder`. Only after `ontoplato-product-guide` confirms the current version truly lacks it, use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
+- A 5xx, timeout, or bad argument means only that this attempt failed; fix it and retry, and do not call it a platform limitation.
 
 ## Work through one ontology
 

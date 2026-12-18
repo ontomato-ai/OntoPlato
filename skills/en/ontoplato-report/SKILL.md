@@ -35,6 +35,11 @@ Let the user's wording decide the endpoint, without redundant questions or scope
 - Every numeric claim must be reproducible from a dataset or an executable calculation.
 - Distinguish supported findings from causal hypotheses; recommendations are proposed actions, not causal proof. A possible range under assumptions is not a confidence interval, and a suspicious category label is a hypothesis to check, not proof of the field's meaning or the cause of a problem.
 
+## When Blocked (A and B)
+
+- When some dimensions are not accessible, data is empty or an upstream call fails once, still deliver the completed analysis and state the specific gap beside each affected finding; for a 403, relay the exact permission it names and follow `ontoplato-permission` for who can grant it; when the domain is confirmed to lack a required business object, field or relationship, follow `ontoplato-query` and hand off to `ontoplato-model-builder` (or the domain's modeling owner if the user lacks modeling rights). Never invent or estimate missing data.
+- Empty data, restricted access and one-off errors are not missing platform capabilities and do not warrant product feedback; turn to `ontoplato-feedback` only for a confirmed platform gap or a reproducible product defect verified per `ontoplato-feedback`.
+
 ## A. Deliver in Chat
 
 - Answer the objective in one sentence first, then give findings by angle, each with its figure and scope; follow with anomalies and risks, recommended actions with their target and expected effect, and the data still to add or verify.

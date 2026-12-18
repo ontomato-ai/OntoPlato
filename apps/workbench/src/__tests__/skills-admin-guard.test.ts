@@ -107,7 +107,7 @@ it.each(["token", "api-key"])("uses the verified %s and domain for skill library
   ]));
   const deletion = await realFetch(`${baseUrl}/api/skills/example`, { method: "DELETE", headers });
   expect(deletion.status).toBe(403);
-  expect(await deletion.json()).toMatchObject({ success: false, error: { code: "PERMISSION_DENIED" } });
+  expect(await deletion.json()).toMatchObject({ success: false, error: { code: "MANAGEMENT_FORBIDDEN" } });
   expect(domainSkills.has("example")).toBe(true);
   expect(requests).toEqual([
     { domainId: "domain-a", operationId: workbenchManagement.skillLibraryRead.id },

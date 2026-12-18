@@ -2,12 +2,13 @@ import express from 'express';
 import type {Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {afterAll,afterEach,beforeAll,beforeEach,expect,it,vi} from 'vitest';
+import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 const mocks=vi.hoisted(()=>({restore:vi.fn(),run:vi.fn(),ownedRun:vi.fn(),authoring:vi.fn(),adopt:vi.fn(),session:vi.fn(),agent:vi.fn(),runtimeRun:vi.fn(),knowledge:vi.fn()}));
 vi.mock('../../../services/episteme/agent-tools',()=>({agentKnowledgeTools:mocks.knowledge}));
 vi.mock('../../../services/assistant/store',()=>({
  assistantStore:{session:mocks.session,agent:mocks.agent},
 }));
-vi.mock('../../../services/assistant/authoring',()=>({executeAuthoring:mocks.authoring,adoptAppBuilderDefinition:mocks.adopt}));
+vi.mock('../../../services/assistant/authoring',()=>({executeAuthoring:mocks.authoring,adoptAuthoringCallbackDefinition:mocks.adopt}));
 vi.mock('../../../services/skills/registry-manager',()=>({skillRegistryManager:{}}));
 vi.mock('../../../services/assistant/execution',()=>({credentialsForRun:mocks.restore,runForOwner:mocks.run,ownedRun:mocks.ownedRun}));
 vi.mock('../../../infrastructure/agent-runtime/client',()=>({RuntimeClient:class {run=mocks.runtimeRun;}}));
@@ -51,7 +52,10 @@ it("forwards a knowledge submission as the run's execution user with its convers
 
 it("resolves the workspace only for the active App Builder session", async () => {
  const path = "workbench/api/app-builder/workspace";
- mocks.run.mockResolvedValue({status:"running",sessionId:other});
+ mocks.run.mockResolvedValue({
+   status: "running", sessionId: other,
+   resolvedSkills: [{ skill: platformSkillRef("ontoplato-capability-builder"), digest: "a".repeat(64) }],
+ });
  mocks.session.mockResolvedValue({workspace_id:run,agent_id:"regular-agent"});
  mocks.agent.mockResolvedValue({kind:"regular"});
  expect((await call(path, {}, "GET")).status).toBe(403);

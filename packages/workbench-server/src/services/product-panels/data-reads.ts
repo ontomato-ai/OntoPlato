@@ -24,7 +24,7 @@ import { readProjectionComponent } from "./component-catalogue";
 import { resolvePinnedInputs } from "./input-wiring";
 import { PanelReadBatchCache, requireRegisteredPanelRoot, resolvePanelMemberPath, type PanelUseCollector } from "./member-path";
 import { unwrapReadDirective } from "./read-directive";
-import { RegisteredDataReadFailure, type PanelReadSelection } from "./registered-data-read";
+import { forbiddenReadResponse, RegisteredDataReadFailure, type PanelReadSelection } from "./registered-data-read";
 import { currentDefinition } from "./access";
 import { declaredPanelUpload } from "./direct-operations";
 import { resolveStagedUploads } from "./upload-store";
@@ -262,7 +262,7 @@ export function rowFallbackClassName(projection: ProductProjection, dataName: st
 export function panelMemberReadRefusal(error: unknown): ProductPanelReadResponse | undefined {
   if (error instanceof RegisteredDataReadFailure) return error.response;
   if (error instanceof HttpError && error.status === 403) {
-    return { status: "forbidden", reason: error.message || tApp("foundation.error.unauthorized") };
+    return forbiddenReadResponse(error, error.message || tApp("foundation.error.unauthorized"));
   }
   if (error instanceof HttpError && error.status === 401) {
     return {

@@ -83,7 +83,18 @@ export interface RegisteredContinuousReadSink {
   end(response: ProductPanelReadResponse): void;
 }
 
+export function forbiddenReadResponse(error: HttpError, reason = error.message): Extract<ProductPanelReadResponse, { status: "forbidden" }> {
+  return {
+    status: "forbidden",
+    reason,
+    ...((error.problem || error.params || (error.source === "java" && Boolean(error.code))) && {
+      error: error.problem ?? normalizeErrorBody(error, { status: 403, source: error.source }),
+    }),
+  };
+}
+
 export function continuousErrorResponse(error: unknown): Exclude<ProductPanelReadResponse, { status: "ready" }> {
+  if (error instanceof HttpError && error.status === 403) return forbiddenReadResponse(error);
   if (error instanceof Error && "status" in error && error.status === 403) return { status: "forbidden", reason: error.message };
   return { status: "error", error: normalizeErrorBody(error, { source: "workbench" }) };
 }
@@ -224,18 +235,22 @@ export class RegisteredDataReadFailure extends HttpError {
         : response.status === "error"
           ? (response.error.message ?? response.error.code)
           : response.status,
-      response.status === "error" ? response.error.code : undefined,
+      response.status === "error" || response.status === "forbidden" ? response.error?.code : undefined,
+      undefined,
+      response.status === "error" || response.status === "forbidden"
+        ? { problem: response.error, params: response.error?.params }
+        : undefined,
     );
   }
 }
 
-function resultError(message: string, code: string | null | undefined, messageOnlyCodes?: readonly string[]): ProductPanelReadResponse {
+function resultError(message: string, { code, params }: Extract<JavaPanelReadResult, { status: "error" }>, messageOnlyCodes?: readonly string[]): ProductPanelReadResponse {
   const messageOnly = code && messageOnlyCodes?.includes(code);
   const resolvedCode = code && !messageOnly ? code : "PANEL_READ_FAILED";
   return {
     status: "error",
     error: normalizeErrorBody(
-      { code: resolvedCode, message },
+      { code: resolvedCode, message, params },
       { status: 422, source: "java" },
     ),
   };
@@ -258,9 +273,13 @@ export function readyPayload(
 ): Extract<JavaPanelReadResult, { status: "ready" }> {
   if (result.status === "ready") return result;
   if (result.status === "empty") throw new RegisteredDataReadFailure({ status: "empty" });
-  if (result.status === "forbidden") throw new RegisteredDataReadFailure({ status: "forbidden", reason: result.error });
+  if (result.status === "forbidden") {
+    throw new RegisteredDataReadFailure(forbiddenReadResponse(
+      new HttpError(403, result.error, result.code ?? undefined, undefined, { source: "java", params: result.params }),
+    ));
+  }
   const message = options.errorMessage?.(result) ?? result.error;
-  throw new RegisteredDataReadFailure(resultError(message, result.code, options.messageOnlyCodes));
+  throw new RegisteredDataReadFailure(resultError(message, result, options.messageOnlyCodes));
 }
 
 function rethrowMessageOnlyHttpError(error: unknown, options: ContextualReadyPayloadOptions | undefined, context: RegisteredDataReadContext): never {
