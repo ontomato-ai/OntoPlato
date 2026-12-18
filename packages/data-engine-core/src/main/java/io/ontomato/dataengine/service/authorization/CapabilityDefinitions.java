@@ -44,6 +44,16 @@ public class CapabilityDefinitions {
         return readDecision(subject, use).allowed();
     }
 
+    public boolean canReadStored(SubjectContext subject, MetricView metric) {
+        return authorization.decideStoredDefinitionRead(subject.asJavaUser(), access(metric, Verb.VIEW)).allowed();
+    }
+
+    public boolean canReadStored(SubjectContext subject, Function function) {
+        String operation = function.getOperation();
+        return (Function.OPERATION_READ.equals(operation) || Function.OPERATION_WRITE.equals(operation))
+                && authorization.decideStoredDefinitionRead(subject.asJavaUser(), access(function, Verb.VIEW)).allowed();
+    }
+
     public void requireRead(SubjectContext subject, ObjectAccess use) {
         var decision = readDecision(subject, use);
         if (!decision.allowed()) throw new Denied(decision);

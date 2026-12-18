@@ -55,4 +55,26 @@ describe("current definition access", () => {
       .rejects.toMatchObject({ status: 401 });
     expect(backendPost).not.toHaveBeenCalled();
   });
+
+  it("forwards real DRAFT status instead of hardcoding PUBLISHED", async () => {
+    vi.mocked(backendPost).mockResolvedValue({
+      text: JSON.stringify({ decisions: [{ allowed: true }, { allowed: true }] }),
+    } as Awaited<ReturnType<typeof backendPost>>);
+    const draft = { id: "panel-draft", domainId: ownerDomain, ownerId: "author", status: "DRAFT", coauthorIds: ["co-1"] };
+    await currentDefinitionAccess("panel", [draft], ownerDomain, credentials);
+    expect(backendPost).toHaveBeenCalledWith("object-authorization-decide-batch", expect.any(String), {
+      requests: [
+        {
+          target: { id: "panel-draft", domainId: ownerDomain, kind: "PANEL" },
+          ownerFacts: { ownerId: "author", state: "DRAFT", coauthorIds: ["co-1"] },
+          verb: "USE",
+        },
+        {
+          target: { id: "panel-draft", domainId: ownerDomain, kind: "PANEL" },
+          ownerFacts: { ownerId: "author", state: "DRAFT", coauthorIds: ["co-1"] },
+          verb: "EDIT",
+        },
+      ],
+    }, expect.anything());
+  });
 });

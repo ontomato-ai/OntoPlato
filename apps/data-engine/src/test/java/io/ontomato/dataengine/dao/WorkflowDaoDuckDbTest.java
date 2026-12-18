@@ -420,6 +420,7 @@ class WorkflowDaoDuckDbTest {
         when(policies.policies("domain", Set.of("reader")))
             .thenReturn(List.of(new AuthorizationTypes.PolicyRef("reader", "metric-read", AuthorizationTypes.PolicyKind.OBJECT)));
         var metricTarget = new AuthorizationTypes.ObjectTarget("domain", AuthorizationTypes.Kind.METRIC, "metric");
+        when(policies.registeredTarget(metricTarget)).thenReturn(true);
         when(policies.objectGrantsForVerbs(metricTarget, Set.of(AuthorizationTypes.Verb.USE, AuthorizationTypes.Verb.EDIT),
                 Set.of("metric-read")))
             .thenReturn(List.of(new AuthorizationTypes.ObjectGrant("metric-read", metricTarget, AuthorizationTypes.Verb.USE, null)));

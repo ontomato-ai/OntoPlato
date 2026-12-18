@@ -142,6 +142,10 @@ class RoleAndUserGovernancePanelTest {
 
     @BeforeEach
     void setUp() {
+        when(authorizationStore.effectiveVerb(any(), any())).thenCallRealMethod();
+        when(authorizationStore.expandObjectGrants(eq(DOMAIN), org.mockito.ArgumentMatchers.nullable(String.class), any()))
+                .thenAnswer(call -> call.<List<AuthorizationTypes.ObjectGrant>>getArgument(2).stream()
+                        .map(grant -> new JdbcAuthorizationStore.EffectiveObjectGrant(grant.target(), grant.verb(), grant)).toList());
         when(authorizationPolicies.managementOperationCatalog(any())).thenAnswer(invocation -> {
             GovernancePanelCopy copy = invocation.getArgument(0);
             return new AuthorizationPolicies.ManagementOperationCatalog(List.of(
@@ -616,7 +620,7 @@ class RoleAndUserGovernancePanelTest {
                 AuthorizationTypes.Verb.USE, null);
         when(authorizationStore.policies(DOMAIN, Set.of("r-analyst"))).thenReturn(List.of(
                 new AuthorizationTypes.PolicyRef("r-analyst", "p-trigger", AuthorizationTypes.PolicyKind.OBJECT)));
-        when(authorizationStore.policyObjectGrants(DOMAIN, "p-trigger")).thenReturn(List.of(grant));
+        when(authorizationStore.effectivePolicyObjectGrants(DOMAIN, "p-trigger")).thenReturn(List.of(grant));
         when(postDao.getByIds(any())).thenReturn(List.of(policy("p-trigger", "Trigger policy", 3)));
 
         var member = "u-alice";
@@ -687,9 +691,9 @@ class RoleAndUserGovernancePanelTest {
                 new AuthorizationTypes.PolicyRef("r-member", "p-member-default", AuthorizationTypes.PolicyKind.OBJECT)));
         when(authorizationStore.managementOperations(DOMAIN, Set.of("p-mgmt")))
                 .thenReturn(Set.of(AuthorizationPolicies.READ));
-        when(authorizationStore.policyObjectGrants(DOMAIN, "p-obj"))
+        when(authorizationStore.effectivePolicyObjectGrants(DOMAIN, "p-obj"))
                 .thenReturn(List.of(entryGrant, panelGrant, actionGrant));
-        when(authorizationStore.policyObjectGrants(DOMAIN, "p-member-default"))
+        when(authorizationStore.effectivePolicyObjectGrants(DOMAIN, "p-member-default"))
                 .thenReturn(List.of(memberEntryGrant));
 
         doReturn(List.of(
@@ -814,6 +818,8 @@ class RoleAndUserGovernancePanelTest {
                         new AuthorizationTypes.PolicyAttribution("p-obj", List.of("r-analyst"), Set.of(), List.of(entryGrant, panelGrant)),
                         new AuthorizationTypes.PolicyAttribution("p-member-default", List.of("r-member"), Set.of(), List.of(memberEntryGrant)))));
 
+        when(objectPermissionService.openableMemberEntries(DOMAIN, "u-alice"))
+                .thenReturn(Set.of("app/home", "app/workspace"));
         JSONObject memberCounts = userPanelSvc.effectiveAccessCounts(DOMAIN, "u-alice", COPY);
         assertEquals(2L, memberCounts.getJSONObject("outputs").getLongValue("entryCount"));
         assertEquals(1L, memberCounts.getJSONObject("outputs").getLongValue("objectCount"));
@@ -868,9 +874,11 @@ class RoleAndUserGovernancePanelTest {
 
         // 6. Authored/coauthored application entries appear in member effective entry access and effectivePermissions
         //    with Author source, while never leaking into role-level summaries.
+        when(objectPermissionService.openableMemberEntries(DOMAIN, "u-alice"))
+                .thenReturn(Set.of("app/home", "app/workspace", "app-mine/main"));
         when(objectPermissionService.authoredJavaEntries(DOMAIN, "u-alice")).thenReturn(List.of("app-mine/main"));
         when(authorizationPolicies.subjectPolicyGrants(DOMAIN, "u-alice")).thenReturn(
-                new AuthorizationPolicies.SubjectPolicyGrants(List.of(), List.of(entryGrant, memberEntryGrant)));
+                new AuthorizationPolicies.SubjectPolicyGrants(List.of(), List.of(entryGrant, memberEntryGrant), false));
         JSONObject authoredCounts = userPanelSvc.effectiveAccessCounts(DOMAIN, "u-alice", COPY);
         assertEquals(3L, authoredCounts.getJSONObject("outputs").getLongValue("entryCount"));
         JSONArray authoredEntries = userPanelSvc.effectiveAccess(VIEWER, "u-alice", "entry", null, COPY);
@@ -884,6 +892,64 @@ class RoleAndUserGovernancePanelTest {
         assertEquals(3, authoredSummary.getJSONObject("fields").getIntValue("entryPermissionCount"));
         assertTrue(authoredSummary.getJSONObject("fields").getList("entryPermissions", String.class)
                 .contains("app-mine/main"));
+    }
+
+    @Test
+    void objectCountsUseTheSameConcreteExpansionAsRows() {
+        var wildcard = new AuthorizationTypes.ObjectGrant("p-obj",
+                new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, "*"),
+                AuthorizationTypes.Verb.USE, null);
+        var expanded = List.of("new-panel", "builtin-product-frame").stream()
+                .map(id -> new JdbcAuthorizationStore.EffectiveObjectGrant(
+                        new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, id),
+                        AuthorizationTypes.Verb.USE, wildcard)).toList();
+        when(authorizationStore.policies(DOMAIN, Set.of("r-analyst"))).thenReturn(List.of(
+                new AuthorizationTypes.PolicyRef("r-analyst", "p-obj", AuthorizationTypes.PolicyKind.OBJECT)));
+        when(authorizationStore.effectivePolicyObjectGrants(DOMAIN, "p-obj")).thenReturn(List.of(wildcard));
+        when(authorizationStore.expandObjectGrants(DOMAIN, null, List.of(wildcard))).thenReturn(expanded);
+        when(postDao.getByIds(any())).thenReturn(List.of(policy("p-obj", "Panels", PolicyTypes.OBJECT)));
+        var rows = rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", "object", null, COPY);
+        assertEquals(Set.of("object:PANEL:new-panel", "object:PANEL:builtin-product-frame"),
+                rows.stream().map(row -> ((JSONObject) row).getString("primaryKey")).collect(java.util.stream.Collectors.toSet()));
+        var counts = rolePanelSvc.effectiveAccessCounts(DOMAIN, "r-analyst", COPY).getJSONObject("outputs");
+        assertEquals(rows.size(), counts.getLongValue("objectCount"));
+        assertEquals(1, counts.getLongValue("wildcardObjectGrantCount"));
+        assertEquals("*", rows.getJSONObject(0).getJSONObject("fields").getJSONObject("wildcardSources").getJSONArray("value")
+                .getJSONObject(0).getString("targetKey"));
+    }
+
+    @Test
+    void marketPanelAuthorHasUseInBothEffectiveRowsAndCounts() {
+        String member = "u-alice";
+        when(userDao.getById(member)).thenReturn(user(member, "alice", "Alice"));
+        when(membershipDao.queryList(any())).thenReturn(List.of(membership(member)));
+        var dataPermission = new UserDataPermission();
+        when(userPermissionSvc.getEffectivePermissionView(member, DOMAIN)).thenReturn(new EffectivePermissionView(
+                List.of(), List.of(), List.of(), dataPermission, dataPermission, dataPermission,
+                List.of(), Map.of(), Map.of(), Map.of()));
+        when(authorizationPolicies.subjectAttribution(DOMAIN, member))
+                .thenReturn(new AuthorizationTypes.SubjectAttribution(false, List.of()));
+        var target = new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, "installed-panel");
+        when(authorizationStore.storedOwnerFacts(target)).thenReturn(
+                new AuthorizationTypes.OwnerFacts(member, AuthorizationTypes.DefinitionState.PUBLISHED));
+        when(authorizationStore.deniesRequestedVerb(target, AuthorizationTypes.Verb.EDIT)).thenReturn(true);
+        var catalog = JSONObject.of("panels", List.of(Map.of("id", target.id(), "label", "Installed", "ownerId", member)));
+        var rows = userPanelSvc.effectiveAccess(VIEWER, member, "object", catalog, COPY);
+        assertEquals(1, rows.size());
+        assertEquals(COPY.get("policy.verb.use"), rows.getJSONObject(0).getJSONObject("fields").getString("permission"));
+        var counts = userPanelSvc.effectiveAccessCounts(DOMAIN, member, catalog, COPY).getJSONObject("outputs");
+        assertEquals(rows.size(), counts.getLongValue("objectCount"));
+    }
+
+    @Test
+    void exactAndWildcardMemberEntriesBothUseOpenability() {
+        when(objectPermissionService.openableMemberEntries(DOMAIN, "u-alice")).thenReturn(Set.of("app/open"));
+        for (String key : List.of("app/panel-blocked", "*", "app/*")) {
+            var grant = new AuthorizationTypes.ObjectGrant("p-obj",
+                    new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.ENTRY, key),
+                    AuthorizationTypes.Verb.ENTER, null);
+            assertEquals(List.of("app/open"), rolePanelSvc.effectiveEntryIds(DOMAIN, "u-alice", List.of(grant)));
+        }
     }
 
     @Test

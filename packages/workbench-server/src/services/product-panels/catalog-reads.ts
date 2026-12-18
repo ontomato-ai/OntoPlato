@@ -567,7 +567,6 @@ export function createProductPanelReadAdapter(
             kind: "PANEL" as const,
             id: item.id,
             name: item.name || item.id,
-            ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
           })),
           viewer,
         ),
@@ -1188,7 +1187,6 @@ export function createProductProjectionReadAdapter(
             kind: "PROJECTION" as const,
             id: item.id,
             name: item.name || item.id,
-            ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
           })),
           viewer,
         ),
@@ -1489,7 +1487,6 @@ async function prepareProductPanelQuery(
           kind: "PANEL" as const,
           id: item.id,
           name: item.name || item.id,
-          ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
         })),
         viewer,
       );
@@ -1578,7 +1575,6 @@ async function prepareProductProjectionCatalogueQuery(
           kind: "PROJECTION" as const,
           id: item.id,
           name: item.name || item.id,
-          ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
         })),
         viewer,
       );

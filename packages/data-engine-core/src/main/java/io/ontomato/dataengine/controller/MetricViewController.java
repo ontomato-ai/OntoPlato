@@ -484,7 +484,7 @@ public class MetricViewController {
 
 	private Stream<MetricView> metricInstances(SubjectContext subject) {
 		return metricViewService.queryList(null, null, null, subject.identity().domainId()).stream()
-				.filter(metric -> definitions.canRead(subject, access(metric, Verb.USE)));
+				.filter(metric -> definitions.canReadStored(subject, metric));
 	}
 
 	@Bean
@@ -585,7 +585,7 @@ public class MetricViewController {
 		String expectedOrigin = origin == null ? "" : origin.trim();
 		return metricViewService.queryList(status, null, className, subject.identity().domainId()).stream()
 				.filter(metric -> expectedOrigin.isEmpty() || expectedOrigin.equals(metric.getOrigin()))
-				.filter(metric -> definitions.canRead(subject, access(metric, Verb.USE))).toList();
+				.filter(metric -> definitions.canReadStored(subject, metric)).toList();
 	}
 
 	/** Resolves the metric's creator and reviewer display names. */

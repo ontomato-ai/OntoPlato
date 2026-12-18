@@ -25,6 +25,8 @@ const effectiveAccessCountOutputs = {
   businessDataCount: { kind: "scalar", type: "number" },
   workflowStepCount: { kind: "scalar", type: "number" },
   totalCount: { kind: "scalar", type: "number" },
+  allManagementOperations: { kind: "scalar", type: "boolean" },
+  wildcardObjectGrantCount: { kind: "scalar", type: "number" },
 } as const satisfies Readonly<Record<string, PanelReadOutputType>>;
 
 const effectiveAccessReads = {

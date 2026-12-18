@@ -278,6 +278,8 @@ public final class ObjectPermissionVocabulary {
             labels.put(key, copy.get("objectPerm." + key));
         }
 
+        labels.put("wildcardSource", copy.get("policy.wildcard.source"));
+
         return new VocabularyView(List.copyOf(kinds), Map.copyOf(kindLabels), Map.copyOf(verbLabels),
                 List.copyOf(scopes), Map.copyOf(scopeLabels), Map.copyOf(categories),
                 Map.copyOf(sources), Map.copyOf(labels));

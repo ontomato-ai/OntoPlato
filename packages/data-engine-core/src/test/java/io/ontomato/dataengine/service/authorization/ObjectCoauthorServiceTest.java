@@ -112,7 +112,7 @@ class ObjectCoauthorServiceTest {
     void rejectsReadOnlyBuiltinOrMarketManagedProducts() {
         when(productOwnership.find(DOMAIN, Kind.PANEL, "builtin-product-home"))
                 .thenReturn(Optional.of(new ProductOwnershipFacts("builtin-product-home", "Home", null,
-                        List.of(), List.of(), null, true, true)));
+                        List.of(), List.of(), null, true, true, DefinitionState.PUBLISHED)));
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> service.update(editorCtx,
                 new ObjectCoauthorService.UpdateInput(Kind.PANEL, "builtin-product-home", List.of("carol")), copy))
                 .getStatusCode().value());

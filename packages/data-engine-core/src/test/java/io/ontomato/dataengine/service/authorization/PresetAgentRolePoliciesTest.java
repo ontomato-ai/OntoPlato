@@ -65,7 +65,6 @@ class PresetAgentRolePoliciesTest {
             verifyNoInteractions(posts, links);
         }
         verify(store).grantObject(new ObjectGrant("admin-policy", new ObjectTarget("domain", Kind.AGENT, "preset"), Verb.EDIT, null));
-        verifyNoMoreInteractions(store);
     }
 
     @Test

@@ -1,7 +1,6 @@
 package io.ontomato.dataengine.controller;
 
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
-import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
@@ -98,7 +97,7 @@ class OntologyPolicyObjectReads {
     WorkbenchPanelRead ontologyPolicyObjectMetricNames(MetricViewDao metrics, CapabilityDefinitions definitions) {
         return namesRead("policyObjectMetricNames", Set.of(Kind.METRIC),
                 (viewer, ids) -> metrics.definitionDirectoryEntries(viewer.identity().domainId(), ids).stream()
-                        .filter(row -> definitions.canRead(viewer, access(row, Verb.USE)))
+                        .filter(row -> definitions.canReadStored(viewer, row))
                         .map(row -> new Name(row.getId(), row.getName(), null, row.getStatus())).toList());
     }
 

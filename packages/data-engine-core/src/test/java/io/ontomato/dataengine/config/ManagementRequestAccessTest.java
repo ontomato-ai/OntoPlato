@@ -181,6 +181,7 @@ class ManagementRequestAccessTest {
         when(subjects.resolveRoles(anyString(), anyString())).thenAnswer(invocation -> new RoleResolution(
                 Set.of("role"), Set.of("role"), List.of(), Set.of(), Map.of(), administrator));
         var policies = mock(JdbcAuthorizationStore.class);
+        when(policies.registeredTarget(new ObjectTarget("d1", Kind.WORKFLOW, "wf"))).thenReturn(true);
         when(policies.policies("d1", Set.of("role"))).thenReturn(List.of(
                 new PolicyRef("role", "policy", PolicyKind.MANAGEMENT),
                 new PolicyRef("role", "objects", PolicyKind.OBJECT)));
@@ -420,10 +421,10 @@ class ManagementRequestAccessTest {
         body(withJson(post(path), "{\"policyId\":\"data\"}"), 200);
         verify(dataRules).queryList(any());
 
-        // The management replace endpoint rejects duplicate and unknown operation IDs.
-        body(withJson(post("/platform/governance/policy-configuration/management/replace"), """
+        // Repeated known IDs select the same operation once.
+        mvc.perform(withJson(post("/platform/governance/policy-configuration/management/replace"), """
                 {"policyId":"policy","managementOperations":["authorization.policies.read","authorization.policies.read"]}
-                """), 400);
+                """)).andExpect(status().isOk());
         body(withJson(post("/platform/governance/policy-configuration/management/replace"), """
                 {"policyId":"policy","managementOperations":["unknown.operation"]}
                 """), 400);

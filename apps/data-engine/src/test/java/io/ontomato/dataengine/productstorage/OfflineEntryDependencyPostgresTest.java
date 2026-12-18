@@ -76,6 +76,7 @@ class OfflineEntryDependencyPostgresTest {
             var builtinProducts = new BuiltinProductCatalog(json);
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), null, new GovernedPanelLookup(objects, builtinProducts));
+            AuthorizationStoreTestWiring.connectRegistry(grants, jdbc, transactions, json, catalog, builtinProducts);
             var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts,
                     new PlatformComponentPackageStore(jdbc, json), mock(ActionDao.class), mock(MetricViewDao.class),
                     mock(FunctionDao.class), mock(WorkflowDao.class), json);
@@ -138,6 +139,7 @@ class OfflineEntryDependencyPostgresTest {
             var builtinProducts = new BuiltinProductCatalog(json);
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), null, new GovernedPanelLookup(objects, builtinProducts));
+            AuthorizationStoreTestWiring.connectRegistry(grants, jdbc, transactions, json, catalog, builtinProducts);
             var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts,
                     new PlatformComponentPackageStore(jdbc, json), mock(ActionDao.class), mock(MetricViewDao.class),
                     mock(FunctionDao.class), mock(WorkflowDao.class), json);
@@ -201,6 +203,7 @@ class OfflineEntryDependencyPostgresTest {
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization,
                     new GovernedPanelLookup(objects, builtinProducts));
+            AuthorizationStoreTestWiring.connectRegistry(grants, jdbc, transactions, json, catalog, builtinProducts);
             var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts,
                     new PlatformComponentPackageStore(jdbc, json), mock(ActionDao.class), mock(MetricViewDao.class),
                     mock(FunctionDao.class), mock(WorkflowDao.class), json);
