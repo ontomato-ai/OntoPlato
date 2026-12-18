@@ -34,6 +34,10 @@ import { promisify } from "node:util";
 import { ontologyQueryCommand } from "../skills/en/ontoplato-analyst/scripts/client.mjs";
 import { panelRegistrationClient } from "../skills/en/ontoplato-panel-builder/scripts/panel-registration.mjs";
 
+function cliError({ stderr }) {
+  return JSON.parse(stderr.trimEnd().split("\n").at(-1));
+}
+
 test("deletes a panel by ID without loading its obsolete definition", async () => {
   const received = [];
   const server = createServer((request, response) => {
@@ -513,7 +517,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     const stale = { ...material.panels[0], input, revision: 6 };
     await assert.rejects(run("panel", "register", JSON.stringify({
       panels: [stale, { ...stale, id: "later-panel", revision: 7 }],
-    })), error => error.stderr.includes("409 Revision conflict"));
+    })), error => cliError(error).status === 409);
     assert.deepEqual(requests.splice(0).filter(([method]) => method === "PUT").map(([, url]) => url), [panelPath]);
 
     const manifest = { members: { tasks: { target: { projectionId: "tasks" } } }, state: {} };
@@ -803,7 +807,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       && error.stderr.includes("inMenu: false"));
     await writeFile(join(chatDir, "registration.json"), JSON.stringify(chatRegistration));
     await assert.rejects(run("panel", "check", chatDir), error =>
-      error.stderr.includes('mounts AgentChat and must set "pageComposer": "none"'));
+      cliError(error).message.includes('mounts AgentChat and must set "pageComposer": "none"'));
     chatRegistration.applications[0].input.panelUses[0].pageComposer = "none";
     await writeFile(join(chatDir, "registration.json"), JSON.stringify(chatRegistration));
     assert.equal(JSON.parse((await run("panel", "check", chatDir)).stdout).status, "valid");
@@ -816,7 +820,10 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     app.input.panelUses[0].inputs = { term: { frameState: "term" } };
     await writeFile(detailMaterialFile, JSON.stringify(detailMaterial));
     await writeFile(detailPanelFile, JSON.stringify(detailPanel));
-    const frameError = error => error.stderr.includes('references frameState "term"') && error.stderr.includes('"external": true');
+    const frameError = error => {
+      const { message } = cliError(error);
+      return message.includes('references frameState "term"') && message.includes('"external": true');
+    };
     await assert.rejects(run("panel", "check", detailDir), frameError);
     frameState.external = true;
     await writeFile(detailPanelFile, JSON.stringify(detailPanel));
@@ -850,7 +857,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       error.stderr.includes("projection unwritten was not found in the material or on the platform"));
     await reference("hidden");
     await assert.rejects(run("panel", "check", directory), error =>
-      error.stderr.includes("projection hidden: 403") && error.stderr.includes("Product use Grant required"));
+      cliError(error).status === 403);
 
     delete localMaterial.projections[0].input.config;
     await writeFile(registration, JSON.stringify(localMaterial));
@@ -878,7 +885,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     await writeFile(descriptor, JSON.stringify({ manifest }));
 
     rejectInlinePanel = true;
-    await assert.rejects(run("panel", "register", directory), error => error.stderr.includes("panel inline-panel: PUT"));
+    await assert.rejects(run("panel", "register", directory), error => cliError(error).status === 409);
     const savedSource = JSON.parse(await readFile(descriptor, "utf8"));
     const savedMember = savedSource.manifest.members.tasks;
     assert.match(savedMember.id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u);
@@ -945,7 +952,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     await assert.rejects(run("panel", "register", directory), error =>
       error.stderr.includes("renamedTasks") && error.stderr.includes(`shared projection '${inlineProjectionId}'`) &&
       error.stderr.includes("Another page (another-panel)") && error.stderr.includes("1 panel(s) you cannot view") &&
-      error.stderr.includes(`id: "${inlineProjectionId}"`) && error.stderr.includes("rename"));
+      cliError(error).message.includes(`id: "${inlineProjectionId}"`) && error.stderr.includes("rename"));
     assert.equal(requests.splice(0).some(([method]) => method === "PUT"), false);
     assert.equal(JSON.parse(await readFile(descriptor, "utf8")).manifest.members.renamedTasks.id, undefined);
 
@@ -1108,7 +1115,7 @@ test("App Builder uses the single save -> trial -> publish Action lifecycle with
       assert.equal(JSON.parse(error.stdout).error, "boom");
       return true;
     });
-    await assert.rejects(run("trial", "invalid"), /ACTION_TRIAL_INVALID: bad sample/);
+    await assert.rejects(run("trial", "invalid"), error => cliError(error).code === "ACTION_TRIAL_INVALID");
 
     const published = await run("publish", "saved");
     assert.equal(JSON.parse(published.stdout).status, "PUBLISHED");

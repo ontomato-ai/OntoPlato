@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import test from "node:test";
+import {
+  assertResponseOk,
+  errorBody,
+  readJsonResponse,
+} from "../packages/skill-scripts/src/shared/http-error.mjs";
+
+const exec = promisify(execFile);
+const problem = {
+  code: "MANAGEMENT_FORBIDDEN",
+  message: "请向域管理员申请权限",
+  params: { operation: "roles.save", operationLabel: "保存角色" },
+  detail: "Missing management grant",
+  fieldErrors: [{ field: "/role", code: "required", params: { required: true } }],
+};
+const headers = { "X-Correlation-Id": "request-fixture" };
+const denial = { status: 403, ...problem, correlationId: headers["X-Correlation-Id"] };
+
+test("decodes direct and enveloped platform errors without losing fields", async () => {
+  for (const payload of [problem, { success: false, error: problem }]) {
+    await assert.rejects(readJsonResponse(Response.json(payload, { status: 403, headers })), error => {
+      assert.deepEqual(errorBody(error), denial);
+      return true;
+    });
+  }
+
+  const body = { ...problem, correlationId: "correlation-from-owner" };
+  await assert.rejects(readJsonResponse(Response.json({ success: false, error: body }, { headers })), error => {
+    assert.deepEqual(errorBody(error), { status: 200, ...body });
+    return true;
+  });
+});
+
+test("decodes a legacy Java R refusal and keeps its HTTP status separate from its numeric code", async () => {
+  const payload = { success: false, code: 403, message: "没有权限", data: null };
+  await assert.rejects(readJsonResponse(Response.json(payload, { headers })), error => {
+    assert.deepEqual(errorBody(error), {
+      status: 200, code: "HTTP_403", message: payload.message, correlationId: headers["X-Correlation-Id"],
+    });
+    return true;
+  });
+  const success = { success: true, code: 200, message: null, data: { id: "result" } };
+  assert.deepEqual(await readJsonResponse(Response.json(success)), success);
+});
+
+test("preserves gateway HTML and plain text diagnostics without throwing SyntaxError", async () => {
+  for (const [status, code, detail] of [
+    [502, "UPSTREAM_UNAVAILABLE", "<html><title>Bad Gateway</title></html>"],
+    [504, "GATEWAY_TIMEOUT", "Upstream deadline exceeded"],
+    [200, "INVALID_RESPONSE", "<html><title>Sign in</title></html>"],
+  ]) {
+    await assert.rejects(readJsonResponse(new Response(detail, { status, headers })), error => {
+      assert.deepEqual(errorBody(error), { status, code, detail, correlationId: headers["X-Correlation-Id"] });
+      return true;
+    });
+  }
+});
+
+test("returns 204 without reading a body and leaves successful file and event streams untouched", async () => {
+  const empty = new Response(null, { status: 204 });
+  empty.text = () => assert.fail("204 has no body");
+  assert.equal(await readJsonResponse(empty), null);
+
+  const bytes = Uint8Array.of(0, 255, 127);
+  const file = new Response(bytes, { headers: { "content-type": "application/octet-stream" } });
+  file.text = () => assert.fail("Binary files must not be decoded as text");
+  await assertResponseOk(file);
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()), bytes);
+
+  const frame = new TextEncoder().encode("data: {\"type\":\"snapshot\"}\n\n");
+  const stream = new Response(new ReadableStream({
+    start(controller) { controller.enqueue(frame); },
+  }), { headers: { "content-type": "text/event-stream" } });
+  stream.text = () => assert.fail("SSE readers must not wait for the whole body");
+  await assertResponseOk(stream);
+  const reader = stream.body.getReader();
+  assert.deepEqual((await reader.read()).value, frame);
+  await reader.cancel();
+});
+
+async function fixture(t, script, options = {}) {
+  const cwd = await mkdtemp(join(tmpdir(), "ontoplato-skill-http-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, "work"));
+  await writeFile(join(cwd, "work/.governance-run.json"), '{"id":"governance-fixture"}');
+  await writeFile(join(cwd, "question.json"), '{"question":"Example question"}');
+  await writeFile(join(cwd, "domain.json"), JSON.stringify({
+    url: "https://platform.example.com", loginCode: "fixture-user", passwordEnv: "SKILL_FIXTURE_PASSWORD",
+  }));
+  const env = {
+    PATH: process.env.PATH,
+    SKILL_FIXTURE_PASSWORD: "fixture-password",
+    ONTOMATO_URL: "https://platform.example.com",
+    ONTOMATO_TK: "fixture-token",
+    ONTOMATO_EXECUTION_CALLBACK: "fixture-callback",
+    ONTOMATO_RUN_ID: "fixture-run",
+    ONTOMATO_PANEL_OPERATIONS_URL: "https://platform.example.com/pages",
+    ONTOMATO_KNOWLEDGE_SUBMIT_URL: "https://platform.example.com/submit",
+    ONTOMATO_GENERATION_URL: "https://platform.example.com/generation",
+    ONTOMATO_FEEDBACK_ENDPOINT: "https://platform.example.com/events",
+  };
+  const preload = join(cwd, "fetch.mjs");
+  await writeFile(preload, `
+    globalThis.fetch = async url => {
+      const { hostname, pathname } = new URL(url);
+      if (hostname !== "platform.example.com") throw new Error("Unexpected fetch: " + url);
+      if (pathname.endsWith("/user/getCur"))
+        return Response.json({ success: true, data: { id: "fixture-user", domainId: "domain-fixture" } });
+      ${options.response ?? `return Response.json(${JSON.stringify({ success: false, error: problem })},
+        { status: 403, headers: ${JSON.stringify(headers)} });`}
+    };
+  `);
+  const entry = resolve("skills/en", script);
+  return (...args) => exec(process.execPath, ["--import", preload, entry, ...args], { cwd, env });
+}
+
+const cases = [
+  ["ontoplato-agent-builder/scripts/page.mjs", "list"],
+  ["ontoplato-analyst/scripts/ontomato.mjs", "actions"],
+  ["ontoplato-app-builder/scripts/ontomato.mjs", "sdk", "icons"],
+  ["ontoplato-capability-builder/scripts/generation.mjs", "helpers"],
+  ["ontoplato-capability-builder/scripts/capability.mjs", "action", "trial", "fixture-action"],
+  ["ontoplato-data-retrieval/scripts/dataset.mjs", "begin", "question.json"],
+  ["ontoplato-domain-config/scripts/domain-config.mjs", "domains", "domain.json"],
+  ["ontoplato-feedback/scripts/submit.mjs", "submit", JSON.stringify({ situation: "A", want: "B", why: "C", productVersion: "fixture", reporterName: null })],
+  ["ontoplato-knowledge-governance/scripts/governance.mjs", "close"],
+  ["ontoplato-knowledge-submit/scripts/submit.mjs", "submit", "{}"],
+  ["ontoplato-model-builder/scripts/ontomato.mjs", "list-datasources"],
+  ["ontoplato-ops-diagnosis/scripts/ops.mjs", "health"],
+  ["ontoplato-page-operator/scripts/client.mjs", "catalog"],
+  ["ontoplato-panel-builder/scripts/ontomato.mjs", "sdk", "current"],
+  ["ontoplato-permission/scripts/permission.mjs", "operations"],
+  ["ontoplato-query/scripts/ontomato.mjs", "recall-metrics", "Example question"],
+  ["ontoplato-workflow-admin/scripts/client.mjs", "business-config"],
+  ["ontoplato-workflow-admin/scripts/client.mjs", "wf-query"],
+  ["ontoplato-workflow-operator/scripts/client.mjs", "ping"],
+];
+
+for (const [script, ...args] of cases) {
+  test(`${script} ${args[0]} emits the platform error on stderr`, async t => {
+    const run = await fixture(t, script);
+    await assert.rejects(run(...args), error => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, "");
+      assert.deepEqual(JSON.parse(error.stderr), denial);
+      return true;
+    });
+  });
+}
+
+test("workflow GET and POST reject a non-success status even when Java reports success", async t => {
+  const response = `return Response.json({ success: true, data: [] }, { status: 502 });`;
+  for (const [skill, command] of [["workflow-admin", "business-config"], ["workflow-admin", "wf-query"], ["workflow-operator", "ping"]]) {
+    const run = await fixture(t, `ontoplato-${skill}/scripts/client.mjs`, { response });
+    await assert.rejects(run(command), error => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, "");
+      assert.equal(JSON.parse(error.stderr).status, 502);
+      return true;
+    });
+  }
+});
+
+test("workflow run keeps its refusal receipt on stdout and the complete platform error on stderr", async t => {
+  const run = await fixture(t, "ontoplato-workflow-operator/scripts/client.mjs");
+  await assert.rejects(run("run", "fixture-action"), error => {
+    assert.equal(error.code, 2);
+    assert.deepEqual(JSON.parse(error.stdout), { ok: false, actionId: "fixture-action", message: problem.message });
+    assert.deepEqual(JSON.parse(error.stderr), denial);
+    return true;
+  });
+});
+
+test("Praxis multisource check reports a domain readiness failure on stdout with exit 2", async t => {
+  const run = await fixture(t, "ontoplato-workflow-admin/scripts/client.mjs", {
+    response: `return Response.json({ success: true, data: {} });`,
+  });
+  await assert.rejects(run("praxis-multisource-check"), error => {
+    assert.equal(error.code, 2);
+    assert.equal(error.stderr, "");
+    const receipt = JSON.parse(error.stdout);
+    assert.equal(receipt.ok, false);
+    assert.ok(receipt.checks.some(check => !check.ok));
+    return true;
+  });
+});

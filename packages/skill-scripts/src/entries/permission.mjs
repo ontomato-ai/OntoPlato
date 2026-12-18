@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -23,10 +24,8 @@ async function connect() {
       body: JSON.stringify(body),
       redirect: "error",
     });
-    const result = await response.json();
-    if (!response.ok || result.success === false || (result.kind && result.kind !== "success")) {
-      throw new Error(`${route}: ${result.message ?? result.error?.message ?? response.status} ${JSON.stringify(result.errors ?? [])}`);
-    }
+    const result = await readJsonResponse(response);
+    if (result?.kind && result.kind !== "success") throw responseError(response, result);
     return result.data ?? result;
   };
 }
@@ -224,4 +223,4 @@ async function main() {
 }
 
 main().then(result => console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2)))
-  .catch(error => { console.error(error.message); process.exitCode = 1; });
+  .catch(reportError);

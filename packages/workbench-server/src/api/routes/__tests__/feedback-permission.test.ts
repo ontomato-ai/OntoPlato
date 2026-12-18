@@ -43,10 +43,18 @@ afterEach(async () => {
 describe("feedback HTTP permission", () => {
   it.each([200, 403])("enforces management admission before reading feedback (%i)", async status => {
     const upstream = vi.mocked(backendPost);
+    const problem = {
+      code: "MANAGEMENT_FORBIDDEN",
+      message: "请向域管理员申请权限",
+      params: { operation: workbenchManagement.feedbackRead.id, operationLabel: "读取反馈" },
+      detail: "Missing management grant",
+      fieldErrors: [{ field: "operation", code: "grant_required" }],
+      correlationId: "fixture-request",
+    };
     if (status === 200) {
       upstream.mockResolvedValue({ status: 204, text: "", headers: new Headers(), statusText: "" });
     } else {
-      upstream.mockRejectedValue(new BackendResponseError(403, JSON.stringify({ message: "Permission denied" })));
+      upstream.mockRejectedValue(new BackendResponseError(403, JSON.stringify({ success: false, error: problem })));
     }
     const response = await fetch(`${base}/api/feedback`);
     expect(response.status).toBe(status);
@@ -60,7 +68,10 @@ describe("feedback HTTP permission", () => {
       }) }),
     );
     if (status === 200) expect(listFeedback).toHaveBeenCalledWith(expect.objectContaining({ domainId: "domain-a" }));
-    else expect(listFeedback).not.toHaveBeenCalled();
+    else {
+      expect(await response.json()).toEqual({ success: false, error: problem });
+      expect(listFeedback).not.toHaveBeenCalled();
+    }
   });
 
   it("keeps a user's own state available and ignores a forged userId", async () => {

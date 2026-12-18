@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readJsonBody, readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
 import crypto from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
@@ -39,7 +40,7 @@ export async function detectProductVersion(env = process.env, fetchImpl = fetch)
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return "unknown";
-    const body = await response.json();
+    const body = await readJsonResponse(response);
     const version = body?.build?.version;
     return typeof version === "string" && version.trim() ? version.trim() : "unknown";
   } catch {
@@ -142,24 +143,8 @@ export async function submitFeedback(input, { env = process.env, fetchImpl = fet
     throw new Error(`Failed to reach feedback endpoint (${endpointUrl.origin}): ${detail}`, { cause: error });
   }
 
-  const text = await response.text();
-  let parsed = null;
-  if (text) {
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      parsed = null;
-    }
-  }
-
-  if (response.status !== 202) {
-    const detail =
-      (typeof parsed?.error === "string" ? parsed.error : parsed?.error?.message) ??
-      parsed?.message ??
-      text.slice(0, 300) ??
-      `HTTP ${response.status}`;
-    throw new Error(`Feedback submission rejected (HTTP ${response.status}): ${detail}`);
-  }
+  const parsed = await readJsonBody(response, { allowText: true });
+  if (response.status !== 202 || parsed?.success === false) throw responseError(response, parsed);
 
   const receiptId = typeof parsed?.id === "string" && parsed.id.trim() ? parsed.id.trim() : feedbackId;
   const receiptStatus = typeof parsed?.status === "string" && parsed.status.trim() ? parsed.status.trim() : "queued";
@@ -191,8 +176,5 @@ const isEntrypoint =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (isEntrypoint) {
-  main().catch((error) => {
-    console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
-    process.exit(1);
-  });
+  main().catch(reportError);
 }

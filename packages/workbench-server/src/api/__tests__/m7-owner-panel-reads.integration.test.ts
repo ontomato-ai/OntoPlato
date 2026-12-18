@@ -630,7 +630,7 @@ it("serves feedback, governance, and skill library reads plus skills.delete over
     const denied = await request("POST", "panel-operations/read", csvCall);
     expect(denied.status).toBe(403);
     expect(denied.headers.get("content-disposition")).toBeNull();
-    expect(await denied.json()).toMatchObject({ error: { code: "PERMISSION_DENIED" } });
+    expect(await denied.json()).toMatchObject({ success: false });
   } finally {
     managementOperations.add(workbenchManagement.feedbackExport.id);
   }

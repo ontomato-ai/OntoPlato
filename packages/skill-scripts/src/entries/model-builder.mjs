@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readJsonResponse, reportError } from "../shared/http-error.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -53,11 +54,7 @@ async function request(conn, method, backendPath, body, headers) {
 
 async function requestJson(conn, method, backendPath, body, headers) {
   const res = await request(conn, method, backendPath, body, headers);
-  const text = await res.text();
-  if (!res.ok) die(`${res.status}\n${text}`);
-  const json = JSON.parse(text);
-  if (json.success === false) die(json.message);
-  return json;
+  return readJsonResponse(res);
 }
 
 async function agent(conn, argv) {
@@ -74,13 +71,6 @@ function datasourceBody(cmd, argv) {
   return { ...payload, type: argv[1] };
 }
 
-async function readResponseJson(res) {
-  const text = await res.text();
-  if (!res.ok) die(`${res.status}\n${text}`);
-  const json = JSON.parse(text);
-  if (json.success === false) die(json.message);
-  return json;
-}
 
 // One resource: `text` is what is embedded and shown; `file` (optional) is the original file stored as the resource.
 function takeOption(argv, name) {
@@ -107,7 +97,7 @@ async function importTestData(conn, argv) {
     headers: conn.headers,
     body: form,
   });
-  await readResponseJson(res);
+  await readJsonResponse(res);
   console.log("test data imported");
 }
 
@@ -465,7 +455,4 @@ async function main() {
   usage();
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+main().catch(reportError);

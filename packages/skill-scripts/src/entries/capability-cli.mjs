@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Standalone CLI for ontoplato-capability-builder: Action, MetricView, and Function maintenance.
+import { payloadError, readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
 import { executeStandaloneAction } from "../shared/action-execution.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -58,14 +59,9 @@ function send(api, method, backendPath, body) {
 }
 
 async function readJson(res) {
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${res.status}\n${text}`);
-  const json = JSON.parse(text);
-  if (json?.success === false || json?.error) {
-    const detail = json.message ?? json.error?.message ?? json.error;
-    throw new Error(json.code ? `${json.code}: ${detail}` : detail);
-  }
-  return json;
+  const body = await readJsonResponse(res);
+  if (body?.error) throw responseError(res, body);
+  return body;
 }
 
 async function requestJson(api, method, backendPath, body) {
@@ -185,7 +181,7 @@ async function assetCommand(api, prefix, argv) {
     const param = rest[1] == null ? {} : JSON.parse(readInput(rest[1]));
     if (prefix === "action") {
       const out = await executeStandaloneAction(api.ontologyUrl, ontologyHeaders(api), rest[0], param, files);
-      if (!out.ok) die(out.message);
+      if (!out.ok) throw out.error;
       printData(out);
       return;
     }
@@ -236,7 +232,7 @@ async function assetCommand(api, prefix, argv) {
     if (access !== null) body.publicationAccess = publicationAccess(access);
     const response = await requestJson(api, "POST", `/${prefix}/setStatus`, body);
     const [item] = response.data.items;
-    if (item.outcome !== "success") throw new Error(`${item.code ?? item.outcome}: ${item.error.message}`);
+    if (item.outcome !== "success") throw payloadError({ code: item.code ?? item.outcome, ...item.error });
     print(item.data);
     return;
   }
@@ -335,7 +331,4 @@ async function main() {
   if (cmd === "action") return assetCommand(api, "action", argv.slice(1));
 }
 
-main().catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+main().catch(reportError);

@@ -6,6 +6,7 @@
  * execute pull-based Actions, handle Praxis inbox/approvals/assignments/runs,
  * and manage temporary workflows (DRAFT -> ACTIVE -> run -> deactivate/delete).
  */
+import { readJsonResponse, reportError, printError } from "../shared/http-error.mjs";
 import fs from 'node:fs';
 import { executeStandaloneAction } from '../shared/action-execution.mjs';
 import path from 'node:path';
@@ -124,19 +125,9 @@ function authHeaders() {
 }
 
 async function currentUser(headers) {
-  const response = await fetch(`${BASE}/user/getCur`, { headers }).catch((e) =>
-    die(`Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`),
-  );
-  const text = await response.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    die(`/user/getCur returned non-JSON (HTTP ${response.status})`, text.slice(0, 300));
-  }
-  if (!response.ok || json.success === false || !json.data?.id) {
-    die('Authentication failed: invalid or expired credentials', json);
-  }
+  const response = await fetch(`${BASE}/user/getCur`, { headers });
+  const json = await readJsonResponse(response);
+  if (!json?.data?.id) die('Authentication failed: invalid or expired credentials', json);
   if (!DOMAIN && json.data.domainId) DOMAIN = String(json.data.domainId);
   return json.data;
 }
@@ -162,32 +153,23 @@ async function login() {
   // 2. Explicit username/password login (CLI flags, login command, or OA_CODE/OA_PASS without token/API key).
   if (CODE && PASS && (EXPLICIT_USER_LOGIN || (!env.ONTOMATO_API_KEY && !env.ONTOMATO_TK))) {
     if (!DOMAIN) die('Username/password login requires a domain ID: set OA_DOMAIN or pass --domain');
-    try {
-      const auth = await authenticateWithSso(
-        { ontologyUrl: BASE, user: CODE, password: PASS, domainId: DOMAIN },
-        { language, authUrl: AUTH || undefined },
-      );
-      cachedHeaders = { tk: auth.tk, 'Accept-Language': language };
-      authMode = 'password';
-      return cachedHeaders;
-    } catch (error) {
-      die(error instanceof Error ? error.message : String(error));
-    }
+    const auth = await authenticateWithSso(
+      { ontologyUrl: BASE, user: CODE, password: PASS, domainId: DOMAIN },
+      { language, authUrl: AUTH || undefined },
+    );
+    cachedHeaders = { tk: auth.tk, 'Accept-Language': language };
+    authMode = 'password';
+    return cachedHeaders;
   }
 
   // 3. External env vars (ONTOMATO_API_KEY / ONTOMATO_TK / OA_*) or application.yml (+ SSO).
-  let conn;
-  try {
-    conn = await resolveConnection('ontology', {
-      env: { ...env, ONTOMATO_ONTOLOGY_URL: BASE },
-      cwd: process.cwd(),
-      skillDir: SKILL_DIR,
-      defaultLanguage: DEFAULT_LANGUAGE,
-      requireAuth: true,
-    });
-  } catch (error) {
-    die(error instanceof Error ? error.message : String(error));
-  }
+  const conn = await resolveConnection('ontology', {
+    env: { ...env, ONTOMATO_ONTOLOGY_URL: BASE },
+    cwd: process.cwd(),
+    skillDir: SKILL_DIR,
+    defaultLanguage: DEFAULT_LANGUAGE,
+    requireAuth: true,
+  });
   cachedHeaders = conn.headers;
   authMode = conn.headers['X-API-Key'] ? 'apikey' : 'token';
   await currentUser(cachedHeaders);
@@ -212,19 +194,9 @@ async function post(backendPath, body) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(body === undefined ? {} : body),
-  }).catch((e) => die(msg(
-    `连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`,
-    `Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`,
-  )));
-  const text = await r.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    die(msg(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
-  }
-  if (json.success === false) die(msg(`${backendPath} 失败`, `${backendPath} failed`), json.message || json);
-  return json.data !== undefined ? json.data : json;
+  });
+  const json = await readJsonResponse(r);
+  return json?.data !== undefined ? json.data : json;
 }
 
 async function postTolerant(backendPath, body) {
@@ -233,25 +205,9 @@ async function postTolerant(backendPath, body) {
     return { ok: true, dryRun: true };
   }
   try {
-    await login();
-    const response = await fetch(`${BASE}${backendPath}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
-      body: JSON.stringify(body === undefined ? {} : body),
-    });
-    const text = await response.text();
-    let json;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      return { ok: false, error: msg(`${backendPath} 返回非 JSON（HTTP ${response.status}）`, `${backendPath} returned non-JSON (HTTP ${response.status})`) };
-    }
-    if (!response.ok || json.success === false) {
-      return { ok: false, error: json.message || json.code || `HTTP ${response.status}` };
-    }
-    return { ok: true, data: json.data !== undefined ? json.data : json };
+    return { ok: true, data: await post(backendPath, body) };
   } catch (error) {
-    return { ok: false, error: error.message };
+    return { ok: false, error };
   }
 }
 
@@ -262,15 +218,8 @@ async function get(backendPath) {
   }
   await login();
   const r = await fetch(`${BASE}${backendPath}`, { headers: authHeaders() });
-  const text = await r.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    die(msg(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
-  }
-  if (json.success === false) die(msg(`${backendPath} 失败`, `${backendPath} failed`), json.message || json);
-  return json.data !== undefined ? json.data : json;
+  const json = await readJsonResponse(r);
+  return json?.data !== undefined ? json.data : json;
 }
 
 async function praxis(method, path, body) {
@@ -289,47 +238,16 @@ async function praxis(method, path, body) {
       ...(DOMAIN ? { "x-ontomato-domain-id": DOMAIN } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-  }).catch((e) => die(msg(
-    `连不上 Praxis ${PRAXIS}（${e.cause ? e.cause.code || e.cause.message : e.message}）\n  Praxis 没起时，OntoPlato 的拉式 Action 仍可用，但账本/待办/审批不可用。`,
-    `Cannot reach Praxis ${PRAXIS} (${e.cause ? e.cause.code || e.cause.message : e.message})\n  When Praxis is offline, OntoPlato pull-based Actions still work, but ledger/inbox/approvals are unavailable.`,
-  )));
-  const text = await r.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    die(msg(`Praxis ${path} 返回非 JSON（HTTP ${r.status}）`, `Praxis ${path} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
-  }
-  if (!r.ok) die(msg(`Praxis ${path} 失败（HTTP ${r.status}）`, `Praxis ${path} failed (HTTP ${r.status})`), json.error || json);
-  return json;
+  });
+  return readJsonResponse(r);
 }
 
 async function praxisTolerant(method, path, body) {
   if (DRY) return { ok: true, dryRun: true, data: null };
   try {
-    await login();
-    const target = new URL(`${PRAXIS}${path}`);
-    if (DOMAIN && !target.searchParams.has('domainId')) target.searchParams.set('domainId', DOMAIN);
-    const r = await fetch(target, {
-      method,
-      headers: {
-        'content-type': 'application/json',
-        ...authHeaders(),
-        ...(DOMAIN ? { 'x-ontomato-domain-id': DOMAIN } : {}),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await r.text();
-    let json;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      return { ok: false, error: `HTTP ${r.status}` };
-    }
-    if (!r.ok) return { ok: false, error: json.error || `HTTP ${r.status}` };
-    return { ok: true, data: json };
+    return { ok: true, data: await praxis(method, path, body) };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    return { ok: false, error };
   }
 }
 
@@ -391,7 +309,7 @@ async function executeAction(actionId, param) {
   }
   await login();
   const out = await executeStandaloneAction(BASE, authHeaders(), actionId, param);
-  return out.ok ? { ok: true, result: out.result } : actionFailure(actionId, out.message);
+  return out.ok ? { ok: true, result: out.result } : { ...actionFailure(actionId, out.message), error: out.error };
 }
 
 function rowsOf(data) {
@@ -501,251 +419,249 @@ async function workflowOptions(question = "") {
 }
 
 // ---------------------------------------------------------------- dispatch
-const [cmd, ...args] = ARGV;
+async function main() {
+  const [cmd, ...args] = ARGV;
 
-if (cmd === 'login') {
-  if (args[0]) {
-    CODE = args[0];
-    EXPLICIT_USER_LOGIN = true;
-  }
-  if (args[1]) PASS = args[1];
-  if (args[2]) DOMAIN = args[2];
-  await login();
-  const user = await currentUser(authHeaders());
-  console.log(JSON.stringify({ ok: true, authMode, loginCode: user.loginCode, domainId: user.domainId, domainName: user.domainName }, null, 2));
-} else if (cmd === 'me') {
-  const u = await me();
-  console.log(JSON.stringify({ id: u.id, loginCode: u.loginCode, userName: u.userName, domainId: u.domainId, domainName: u.domainName, roles: u.roles, isAdmin: u.isAdmin }, null, 2));
-} else if (cmd === 'me-full') {
-  console.log(JSON.stringify(await me(), null, 2));
-} else if (cmd === 'ping') {
-  const data = await post('/workflow/query', {});
-  console.log(JSON.stringify({ ok: true, workflows: Array.isArray(data) ? data.length : undefined }, null, 2));
-} else if (cmd === 'praxis-health') {
-  const runs = await praxis('GET', '/runs?limit=1');
-  console.log(JSON.stringify({ ok: true, praxis: PRAXIS, runs: Array.isArray(runs) ? runs.length : undefined }, null, 2));
-} else if (cmd === 'org-graph') {
-  console.log(JSON.stringify(await post('/org-scope/graph', {}), null, 2));
-} else if (cmd === 'subjects') {
-  const res = await post('/platform/governance/members', {});
-  console.log(JSON.stringify(res?.members || [], null, 2));
-} else if (cmd === 'roles') {
-  const data = await post('/role/getRoleInfoPage', { pageNum: 1, pageSize: 200, cdt: '' });
-  console.log(JSON.stringify(rowsOf(data).map((r) => ({ id: r.id, roleName: r.roleName, roleDesc: r.roleDesc })), null, 2));
-} else if (cmd === 'dsl') {
-  const body = readJsonArg(requireArg(args, 0, 'dsl <json|@json>'));
-  console.log(JSON.stringify(await post('/dsl/executeV1', body), null, 2));
-} else if (cmd === 'my-actions') {
-  const result = await myActions();
-  console.log(JSON.stringify(result, null, 2));
-} else if (cmd === 'workflows') {
-  const question = args.join(' ').trim();
-  console.log(JSON.stringify(await workflowOptions(question), null, 2));
-} else if (cmd === 'action') {
-  const actionId = requireArg(args, 0, 'action <actionId>');
-  const action = await post('/action/queryById', { id: actionId, purpose: 'execute' });
-  if (!action) die(msg(`Action 不存在: ${actionId}`, `Action not found: ${actionId}`));
-  console.log(JSON.stringify(action, null, 2));
-} else if (cmd === 'find') {
-  const question = requireArg(args, 0, msg('find <需求描述> [className]', 'find <query> [className]'));
-  const className = args[1] || undefined;
-  const mine = await myActions();
-  const terms = question.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const rows = mine.actions
-    .filter((action) => !className || action.target?.className === className
-      || action.parameters.some((parameter) => parameter.classNames?.includes(className)))
-    .filter((action) => {
-      const searchable = [
-        action.name,
-        action.description,
-        ...action.parameters.flatMap((parameter) => [parameter.name, parameter.description]),
-      ].filter(Boolean).join(' ').toLocaleLowerCase();
-      return terms.length === 0 || terms.some((term) => searchable.includes(term));
-    })
-    .map((action) => ({ ...action, allowed: true }));
-  console.log(JSON.stringify({
-    question,
-    className: className ?? null,
-    mode: 'authorized-local',
-    allowed: rows,
-    denied: [],
-    note: msg('在动作属主返回的当前主体可独立执行动作中查找。', 'Searched across standalone executable Actions returned for the current subject.'),
-  }, null, 2));
-} else if (cmd === 'inbox') {
-  const user = await me();
-  const rawItems = await praxis('GET', `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
-  const items = await enrichInbox(rawItems);
-  console.log(JSON.stringify(items, null, 2));
-} else if (cmd === 'item') {
-  const runId = requireArg(args, 0, 'item <runId> <workItemId>');
-  const workItemId = requireArg(args, 1, 'item <runId> <workItemId>');
-  const run = await praxis('GET', `/runs/${encodeURIComponent(runId)}`);
-  const item = (run.workItems || []).find((candidate) => candidate.id === workItemId);
-  if (!item) die(msg(`WorkItem 不存在: ${workItemId}`, `WorkItem not found: ${workItemId}`));
-  const node = (run.model?.nodes || []).find((candidate) => candidate.id === item.nodeId) || null;
-  console.log(JSON.stringify({ runId, runStatus: run.status, item, node }, null, 2));
-} else if (cmd === 'runs') {
-  const query = new URLSearchParams();
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i];
-    if (arg === '--mine') {
-      const user = await me();
-      query.set('requester', user.loginCode);
-    } else if (arg === '--workflow') {
-      query.set('workflowId', requireArg(args, i + 1, 'runs --workflow <workflowId>'));
-      i += 1;
-    } else if (arg === '--requester') {
-      query.set('requester', requireArg(args, i + 1, 'runs --requester <loginCode>'));
-      i += 1;
-    } else if (!arg.startsWith('--') && !query.has('status')) {
-      query.set('status', arg);
+  if (cmd === 'login') {
+    if (args[0]) {
+      CODE = args[0];
+      EXPLICIT_USER_LOGIN = true;
     }
-  }
-  const qs = query.toString();
-  console.log(JSON.stringify(await praxis('GET', `/runs${qs ? `?${qs}` : ''}`), null, 2));
-} else if (cmd === 'run-status') {
-  console.log(JSON.stringify(await praxis('GET', `/runs/${encodeURIComponent(requireArg(args, 0, 'run-status <runId>'))}`), null, 2));
-} else if (cmd === 'case') {
-  const runId = requireArg(args, 0, 'case <runId>');
-  console.log(JSON.stringify(await praxis('GET', `/runs/${encodeURIComponent(runId)}/case`), null, 2));
-} else if (cmd === 'case-submit') {
-  const runId = requireArg(args, 0, 'case-submit <runId> <json|@json>');
-  const payload = readJsonArg(requireArg(args, 1, 'case-submit <runId> <json|@json>'));
-  console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(runId)}/case/submit`, { payload }), null, 2));
-} else if (cmd === 'case-fill') {
-  const runId = requireArg(args, 0, 'case-fill <runId> <json|@json>');
-  const payload = readJsonArg(requireArg(args, 1, 'case-fill <runId> <json|@json>'));
-  console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(runId)}/case/fill`, { payload }), null, 2));
-} else if (cmd === 'case-close') {
-  const runId = requireArg(args, 0, 'case-close <runId>');
-  console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(runId)}/case/close`, {}), null, 2));
-} else if (cmd === 'start') {
-  const workflowId = requireArg(args, 0, 'start <workflowId> [inputsJson] [--no-auto]');
-  const inputs = args[1] && !args[1].startsWith('--') ? readJsonArg(args[1]) : {};
-  const requester = DRY ? CODE : (await me()).loginCode;
-  const run = await praxis('POST', '/runs', { workflowId, requester, inputs, auto: !args.includes('--no-auto') });
-  console.log(JSON.stringify(run, null, 2));
-} else if (cmd === 'bind') {
-  const runId = requireArg(args, 0, 'bind <runId> <targetClass> <targetId>');
-  const targetClass = requireArg(args, 1, 'bind <runId> <targetClass> <targetId>');
-  const targetId = requireArg(args, 2, 'bind <runId> <targetClass> <targetId>');
-  console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(runId)}/acts-on`, { targetClass, targetId }), null, 2));
-} else if (cmd === 'template') {
-  console.log(JSON.stringify(await praxis('GET', `/workflows/${encodeURIComponent(requireArg(args, 0, 'template <workflowId>'))}/template`), null, 2));
-} else if (cmd === 'tick') {
-  console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(requireArg(args, 0, 'tick <runId>'))}/tick`, {}), null, 2));
-} else if (cmd === 'run') {
-  const actionId = requireArg(args, 0, 'run <actionId> <paramJson|@file>');
-  const param = args[1] ? readJsonArg(args[1]) : {};
-  const out = await executeAction(actionId, param);
-  console.log(JSON.stringify(out, null, 2));
-  if (!out.ok) process.exit(2);
-} else if (cmd === 'decide') {
-  const stepId = requireArg(args, 0, 'decide <stepId> <approve|reject> [comment]');
-  const verdict = requireArg(args, 1, 'decide <stepId> <approve|reject> [comment]');
-  if (!['approve', 'reject'].includes(verdict)) die(msg('verdict 只能是 approve 或 reject', 'verdict must be approve or reject'));
-  const decider = DRY ? CODE : (await me()).loginCode;
-  const body = { verdict, decider, comment: args[2] ?? null };
-  console.log(JSON.stringify(await praxis('POST', `/steps/${encodeURIComponent(stepId)}/decide`, body), null, 2));
-} else if (cmd === 'decide-item') {
-  const runId = requireArg(args, 0, 'decide-item <runId> <workItemId> <approve|reject> [comment]');
-  const workItemId = requireArg(args, 1, 'decide-item <runId> <workItemId> <approve|reject> [comment]');
-  const verdict = requireArg(args, 2, 'decide-item <runId> <workItemId> <approve|reject> [comment]');
-  if (!['approve', 'reject'].includes(verdict)) die(msg('verdict 只能是 approve 或 reject', 'verdict must be approve or reject'));
-  const decider = DRY ? CODE : (await me()).loginCode;
-  console.log(JSON.stringify(await praxis(
-    'POST',
-    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/decide`,
-    { verdict, decider, comment: args[3] ?? null },
-  ), null, 2));
-} else if (cmd === 'assign') {
-  const stepId = requireArg(args, 0, 'assign <stepId> <principal|--clear>');
-  const principal = args[1] === '--clear' ? null : requireArg(args, 1, 'assign <stepId> <principal|--clear>');
-  const assignedBy = DRY ? CODE : (await me()).loginCode;
-  console.log(JSON.stringify(await praxis('POST', `/steps/${encodeURIComponent(stepId)}/assign`, { principal, assignedBy }), null, 2));
-} else if (cmd === 'assign-item') {
-  const runId = requireArg(args, 0, 'assign-item <runId> <workItemId> <principal>');
-  const workItemId = requireArg(args, 1, 'assign-item <runId> <workItemId> <principal>');
-  const principal = requireArg(args, 2, 'assign-item <runId> <workItemId> <principal>');
-  const assignedBy = DRY ? CODE : (await me()).loginCode;
-  console.log(JSON.stringify(await praxis(
-    'POST',
-    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/assign`,
-    { principal, assignedBy },
-  ), null, 2));
-} else if (cmd === 'answer-item') {
-  const runId = requireArg(args, 0, 'answer-item <runId> <workItemId> <message> [--option <n>]');
-  const workItemId = requireArg(args, 1, 'answer-item <runId> <workItemId> <message> [--option <n>]');
-  const message = requireArg(args, 2, 'answer-item <runId> <workItemId> <message> [--option <n>]');
-  const optionIndex = args.indexOf('--option');
-  const selectedOption = optionIndex >= 0 ? Number(requireArg(args, optionIndex + 1, 'answer-item --option <n>')) : undefined;
-  console.log(JSON.stringify(await praxis(
-    'POST',
-    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/answer`,
-    { message, ...(selectedOption === undefined ? {} : { selectedOption }) },
-  ), null, 2));
-} else if (cmd === 'candidates') {
-  const stepId = requireArg(args, 0, 'candidates <stepId>');
-  console.log(JSON.stringify(await praxis('GET', `/steps/${encodeURIComponent(stepId)}/candidates`), null, 2));
-} else if (cmd === 'temp-save') {
-  const body = readJsonArg(requireArg(args, 0, 'temp-save <json>{name?,steps,runClassName,runContract?} [--draft] [--run <inputsJson>] [--no-auto]'));
-  const draft = args.includes('--draft');
-  const stamp = new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
-  body.name = body.name || `TMP-${stamp}`;
-  body.description = `[temporary] ${body.description || body.name}`;
-  const saved = await post('/workflow/save', body);
-  const workflowId = saved.id;
-  const out = { workflowId, name: saved.name, status: saved.status, version: saved.version, activated: false, runId: null };
-  if (!draft && !DRY) {
-    const activated = await post('/workflow/activate', { id: workflowId });
-    out.status = activated.status;
-    out.version = activated.version;
-    out.activated = true;
-    out.activationNotes = activated.activationNotes;
-    const runIndex = args.indexOf('--run');
-    if (runIndex >= 0) {
-      const inputs = readJsonArg(args[runIndex + 1]);
-      const requester = DRY ? CODE : (await me()).loginCode;
-      const run = await praxis('POST', '/runs', {
-        workflowId,
-        requester,
-        inputs,
-        auto: !args.includes('--no-auto'),
-      });
-      out.runId = run.id;
-      out.runStatus = run.status;
+    if (args[1]) PASS = args[1];
+    if (args[2]) DOMAIN = args[2];
+    await login();
+    const user = await currentUser(authHeaders());
+    console.log(JSON.stringify({ ok: true, authMode, loginCode: user.loginCode, domainId: user.domainId, domainName: user.domainName }, null, 2));
+  } else if (cmd === 'me') {
+    const u = await me();
+    console.log(JSON.stringify({ id: u.id, loginCode: u.loginCode, userName: u.userName, domainId: u.domainId, domainName: u.domainName, roles: u.roles, isAdmin: u.isAdmin }, null, 2));
+  } else if (cmd === 'me-full') {
+    console.log(JSON.stringify(await me(), null, 2));
+  } else if (cmd === 'ping') {
+    const data = await post('/workflow/query', {});
+    console.log(JSON.stringify({ ok: true, workflows: Array.isArray(data) ? data.length : undefined }, null, 2));
+  } else if (cmd === 'praxis-health') {
+    const runs = await praxis('GET', '/runs?limit=1');
+    console.log(JSON.stringify({ ok: true, praxis: PRAXIS, runs: Array.isArray(runs) ? runs.length : undefined }, null, 2));
+  } else if (cmd === 'org-graph') {
+    console.log(JSON.stringify(await post('/org-scope/graph', {}), null, 2));
+  } else if (cmd === 'subjects') {
+    const res = await post('/platform/governance/members', {});
+    console.log(JSON.stringify(res?.members || [], null, 2));
+  } else if (cmd === 'roles') {
+    const data = await post('/role/getRoleInfoPage', { pageNum: 1, pageSize: 200, cdt: '' });
+    console.log(JSON.stringify(rowsOf(data).map((r) => ({ id: r.id, roleName: r.roleName, roleDesc: r.roleDesc })), null, 2));
+  } else if (cmd === 'dsl') {
+    const body = readJsonArg(requireArg(args, 0, 'dsl <json|@json>'));
+    console.log(JSON.stringify(await post('/dsl/executeV1', body), null, 2));
+  } else if (cmd === 'my-actions') {
+    const result = await myActions();
+    console.log(JSON.stringify(result, null, 2));
+  } else if (cmd === 'workflows') {
+    const question = args.join(' ').trim();
+    console.log(JSON.stringify(await workflowOptions(question), null, 2));
+  } else if (cmd === 'action') {
+    const actionId = requireArg(args, 0, 'action <actionId>');
+    const action = await post('/action/queryById', { id: actionId, purpose: 'execute' });
+    if (!action) die(msg(`Action 不存在: ${actionId}`, `Action not found: ${actionId}`));
+    console.log(JSON.stringify(action, null, 2));
+  } else if (cmd === 'find') {
+    const question = requireArg(args, 0, msg('find <需求描述> [className]', 'find <query> [className]'));
+    const className = args[1] || undefined;
+    const mine = await myActions();
+    const terms = question.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const rows = mine.actions
+      .filter((action) => !className || action.target?.className === className
+        || action.parameters.some((parameter) => parameter.classNames?.includes(className)))
+      .filter((action) => {
+        const searchable = [
+          action.name,
+          action.description,
+          ...action.parameters.flatMap((parameter) => [parameter.name, parameter.description]),
+        ].filter(Boolean).join(' ').toLocaleLowerCase();
+        return terms.length === 0 || terms.some((term) => searchable.includes(term));
+      })
+      .map((action) => ({ ...action, allowed: true }));
+    console.log(JSON.stringify({
+      question,
+      className: className ?? null,
+      mode: 'authorized-local',
+      allowed: rows,
+      denied: [],
+      note: msg('在动作属主返回的当前主体可独立执行动作中查找。', 'Searched across standalone executable Actions returned for the current subject.'),
+    }, null, 2));
+  } else if (cmd === 'inbox') {
+    const user = await me();
+    const rawItems = await praxis('GET', `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
+    const items = await enrichInbox(rawItems);
+    console.log(JSON.stringify(items, null, 2));
+  } else if (cmd === 'item') {
+    const runId = requireArg(args, 0, 'item <runId> <workItemId>');
+    const workItemId = requireArg(args, 1, 'item <runId> <workItemId>');
+    const run = await praxis('GET', `/runs/${encodeURIComponent(runId)}`);
+    const item = (run.workItems || []).find((candidate) => candidate.id === workItemId);
+    if (!item) die(msg(`WorkItem 不存在: ${workItemId}`, `WorkItem not found: ${workItemId}`));
+    const node = (run.model?.nodes || []).find((candidate) => candidate.id === item.nodeId) || null;
+    console.log(JSON.stringify({ runId, runStatus: run.status, item, node }, null, 2));
+  } else if (cmd === 'runs') {
+    const query = new URLSearchParams();
+    for (let i = 0; i < args.length; i += 1) {
+      const arg = args[i];
+      if (arg === '--mine') {
+        const user = await me();
+        query.set('requester', user.loginCode);
+      } else if (arg === '--workflow') {
+        query.set('workflowId', requireArg(args, i + 1, 'runs --workflow <workflowId>'));
+        i += 1;
+      } else if (arg === '--requester') {
+        query.set('requester', requireArg(args, i + 1, 'runs --requester <loginCode>'));
+        i += 1;
+      } else if (!arg.startsWith('--') && !query.has('status')) {
+        query.set('status', arg);
+      }
     }
-  }
-  out.note = msg(
-    '这是“临时流程”的生命周期实现：DRAFT→ACTIVE→可选 Run；结束后用 temp-clean 停用并删除。',
-    'Temporary workflow lifecycle: DRAFT -> ACTIVE -> optional Run; deactivate and delete with temp-clean when finished.',
-  );
-  console.log(JSON.stringify(out, null, 2));
-} else if (cmd === 'temp-clean') {
-  const workflowId = requireArg(args, 0, 'temp-clean <workflowId>');
-  const deactivation = await postTolerant('/workflow/deactivate', { id: workflowId });
-  const deactivated = deactivation.ok && deactivation.data?.status !== 'ACTIVE';
-  if (!deactivation.ok) {
-    console.error(msg(
-      `! 停用失败（可能本来就不是 ACTIVE）：${deactivation.error}`,
-      `! Deactivation failed (it may not be ACTIVE): ${deactivation.error}`,
-    ));
-  } else if (deactivation.data?.status === 'ACTIVE') {
-    die(msg(`临时流程 ${workflowId} 仍是 ACTIVE，未删除`, `Temporary workflow ${workflowId} is still ACTIVE; not deleted`));
-  }
-  await post('/workflow/delete', { id: workflowId });
-  console.log(JSON.stringify({
-    ok: true,
-    workflowId,
-    deactivated,
-    deleted: true,
-    note: msg(
-      '已冻结的 Run 模板仍留在 Praxis 账本，不受影响',
-      'Frozen Run templates remain intact in the Praxis ledger.',
-    ),
-  }, null, 2));
-} else {
-  console.log(msg(`OntoPlato 流程办理客户端
+    const qs = query.toString();
+    console.log(JSON.stringify(await praxis('GET', `/runs${qs ? `?${qs}` : ''}`), null, 2));
+  } else if (cmd === 'run-status') {
+    console.log(JSON.stringify(await praxis('GET', `/runs/${encodeURIComponent(requireArg(args, 0, 'run-status <runId>'))}`), null, 2));
+  } else if (cmd === 'case') {
+    const runId = requireArg(args, 0, 'case <runId>');
+    console.log(JSON.stringify(await praxis('GET', `/runs/${encodeURIComponent(runId)}/case`), null, 2));
+  } else if (cmd === 'case-submit') {
+    const runId = requireArg(args, 0, 'case-submit <runId> <json|@json>');
+    const payload = readJsonArg(requireArg(args, 1, 'case-submit <runId> <json|@json>'));
+    console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(runId)}/case/submit`, { payload }), null, 2));
+  } else if (cmd === 'case-fill') {
+    const runId = requireArg(args, 0, 'case-fill <runId> <json|@json>');
+    const payload = readJsonArg(requireArg(args, 1, 'case-fill <runId> <json|@json>'));
+    console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(runId)}/case/fill`, { payload }), null, 2));
+  } else if (cmd === 'case-close') {
+    const runId = requireArg(args, 0, 'case-close <runId>');
+    console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(runId)}/case/close`, {}), null, 2));
+  } else if (cmd === 'start') {
+    const workflowId = requireArg(args, 0, 'start <workflowId> [inputsJson] [--no-auto]');
+    const inputs = args[1] && !args[1].startsWith('--') ? readJsonArg(args[1]) : {};
+    const requester = DRY ? CODE : (await me()).loginCode;
+    const run = await praxis('POST', '/runs', { workflowId, requester, inputs, auto: !args.includes('--no-auto') });
+    console.log(JSON.stringify(run, null, 2));
+  } else if (cmd === 'bind') {
+    const runId = requireArg(args, 0, 'bind <runId> <targetClass> <targetId>');
+    const targetClass = requireArg(args, 1, 'bind <runId> <targetClass> <targetId>');
+    const targetId = requireArg(args, 2, 'bind <runId> <targetClass> <targetId>');
+    console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(runId)}/acts-on`, { targetClass, targetId }), null, 2));
+  } else if (cmd === 'template') {
+    console.log(JSON.stringify(await praxis('GET', `/workflows/${encodeURIComponent(requireArg(args, 0, 'template <workflowId>'))}/template`), null, 2));
+  } else if (cmd === 'tick') {
+    console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(requireArg(args, 0, 'tick <runId>'))}/tick`, {}), null, 2));
+  } else if (cmd === 'run') {
+    const actionId = requireArg(args, 0, 'run <actionId> <paramJson|@file>');
+    const param = args[1] ? readJsonArg(args[1]) : {};
+    const { error, ...out } = await executeAction(actionId, param);
+    console.log(JSON.stringify(out, null, 2));
+    if (error) reportError(error, 2);
+  } else if (cmd === 'decide') {
+    const stepId = requireArg(args, 0, 'decide <stepId> <approve|reject> [comment]');
+    const verdict = requireArg(args, 1, 'decide <stepId> <approve|reject> [comment]');
+    if (!['approve', 'reject'].includes(verdict)) die(msg('verdict 只能是 approve 或 reject', 'verdict must be approve or reject'));
+    const decider = DRY ? CODE : (await me()).loginCode;
+    const body = { verdict, decider, comment: args[2] ?? null };
+    console.log(JSON.stringify(await praxis('POST', `/steps/${encodeURIComponent(stepId)}/decide`, body), null, 2));
+  } else if (cmd === 'decide-item') {
+    const runId = requireArg(args, 0, 'decide-item <runId> <workItemId> <approve|reject> [comment]');
+    const workItemId = requireArg(args, 1, 'decide-item <runId> <workItemId> <approve|reject> [comment]');
+    const verdict = requireArg(args, 2, 'decide-item <runId> <workItemId> <approve|reject> [comment]');
+    if (!['approve', 'reject'].includes(verdict)) die(msg('verdict 只能是 approve 或 reject', 'verdict must be approve or reject'));
+    const decider = DRY ? CODE : (await me()).loginCode;
+    console.log(JSON.stringify(await praxis(
+      'POST',
+      `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/decide`,
+      { verdict, decider, comment: args[3] ?? null },
+    ), null, 2));
+  } else if (cmd === 'assign') {
+    const stepId = requireArg(args, 0, 'assign <stepId> <principal|--clear>');
+    const principal = args[1] === '--clear' ? null : requireArg(args, 1, 'assign <stepId> <principal|--clear>');
+    const assignedBy = DRY ? CODE : (await me()).loginCode;
+    console.log(JSON.stringify(await praxis('POST', `/steps/${encodeURIComponent(stepId)}/assign`, { principal, assignedBy }), null, 2));
+  } else if (cmd === 'assign-item') {
+    const runId = requireArg(args, 0, 'assign-item <runId> <workItemId> <principal>');
+    const workItemId = requireArg(args, 1, 'assign-item <runId> <workItemId> <principal>');
+    const principal = requireArg(args, 2, 'assign-item <runId> <workItemId> <principal>');
+    const assignedBy = DRY ? CODE : (await me()).loginCode;
+    console.log(JSON.stringify(await praxis(
+      'POST',
+      `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/assign`,
+      { principal, assignedBy },
+    ), null, 2));
+  } else if (cmd === 'answer-item') {
+    const runId = requireArg(args, 0, 'answer-item <runId> <workItemId> <message> [--option <n>]');
+    const workItemId = requireArg(args, 1, 'answer-item <runId> <workItemId> <message> [--option <n>]');
+    const message = requireArg(args, 2, 'answer-item <runId> <workItemId> <message> [--option <n>]');
+    const optionIndex = args.indexOf('--option');
+    const selectedOption = optionIndex >= 0 ? Number(requireArg(args, optionIndex + 1, 'answer-item --option <n>')) : undefined;
+    console.log(JSON.stringify(await praxis(
+      'POST',
+      `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/answer`,
+      { message, ...(selectedOption === undefined ? {} : { selectedOption }) },
+    ), null, 2));
+  } else if (cmd === 'candidates') {
+    const stepId = requireArg(args, 0, 'candidates <stepId>');
+    console.log(JSON.stringify(await praxis('GET', `/steps/${encodeURIComponent(stepId)}/candidates`), null, 2));
+  } else if (cmd === 'temp-save') {
+    const body = readJsonArg(requireArg(args, 0, 'temp-save <json>{name?,steps,runClassName,runContract?} [--draft] [--run <inputsJson>] [--no-auto]'));
+    const draft = args.includes('--draft');
+    const stamp = new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+    body.name = body.name || `TMP-${stamp}`;
+    body.description = `[temporary] ${body.description || body.name}`;
+    const saved = await post('/workflow/save', body);
+    const workflowId = saved.id;
+    const out = { workflowId, name: saved.name, status: saved.status, version: saved.version, activated: false, runId: null };
+    if (!draft && !DRY) {
+      const activated = await post('/workflow/activate', { id: workflowId });
+      out.status = activated.status;
+      out.version = activated.version;
+      out.activated = true;
+      out.activationNotes = activated.activationNotes;
+      const runIndex = args.indexOf('--run');
+      if (runIndex >= 0) {
+        const inputs = readJsonArg(args[runIndex + 1]);
+        const requester = DRY ? CODE : (await me()).loginCode;
+        const run = await praxis('POST', '/runs', {
+          workflowId,
+          requester,
+          inputs,
+          auto: !args.includes('--no-auto'),
+        });
+        out.runId = run.id;
+        out.runStatus = run.status;
+      }
+    }
+    out.note = msg(
+      '这是“临时流程”的生命周期实现：DRAFT→ACTIVE→可选 Run；结束后用 temp-clean 停用并删除。',
+      'Temporary workflow lifecycle: DRAFT -> ACTIVE -> optional Run; deactivate and delete with temp-clean when finished.',
+    );
+    console.log(JSON.stringify(out, null, 2));
+  } else if (cmd === 'temp-clean') {
+    const workflowId = requireArg(args, 0, 'temp-clean <workflowId>');
+    const deactivation = await postTolerant('/workflow/deactivate', { id: workflowId });
+    const deactivated = deactivation.ok && deactivation.data?.status !== 'ACTIVE';
+    if (!deactivation.ok) {
+      printError(deactivation.error);
+    } else if (deactivation.data?.status === 'ACTIVE') {
+      die(msg(`临时流程 ${workflowId} 仍是 ACTIVE，未删除`, `Temporary workflow ${workflowId} is still ACTIVE; not deleted`));
+    }
+    await post('/workflow/delete', { id: workflowId });
+    console.log(JSON.stringify({
+      ok: true,
+      workflowId,
+      deactivated,
+      deleted: true,
+      note: msg(
+        '已冻结的 Run 模板仍留在 Praxis 账本，不受影响',
+        'Frozen Run templates remain intact in the Praxis ledger.',
+      ),
+    }, null, 2));
+  } else {
+    console.log(msg(`OntoPlato 流程办理客户端
 
 认证（三选一，无默认账号）：
   OA_CODE / OA_PASS / OA_DOMAIN   用户名+密码
@@ -866,7 +782,10 @@ Notes:
 - A temporary workflow uses a uniquely named DRAFT -> ACTIVE -> Run -> deactivate/delete lifecycle.
   It requires workflow save/activate permissions; otherwise configure them with ontoplato-workflow-admin.
 `));
-  if (cmd && !['help', '--help', '-h'].includes(cmd)) {
-    process.exitCode = 1;
+    if (cmd && !['help', '--help', '-h'].includes(cmd)) {
+      process.exitCode = 1;
+    }
   }
 }
+
+main().catch(reportError);

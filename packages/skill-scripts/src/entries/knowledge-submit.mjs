@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
 import { readJson } from "../shared/client.mjs";
 import { resolveConnection } from "../shared/connection.mjs";
 
@@ -17,16 +18,9 @@ async function main() {
     body: JSON.stringify(value),
     redirect: "error",
   });
-  const result = await response.json();
-  if (!response.ok || result?.error) {
-    const message = typeof result?.error === "string" ? result.error
-      : (result?.error?.message ?? result?.message ?? `HTTP ${response.status}`);
-    throw new Error(message);
-  }
+  const result = await readJsonResponse(response);
+  if (result?.error) throw responseError(response, result);
   console.log(JSON.stringify(result, null, 2));
 }
 
-main().catch((error) => {
-  console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
-  process.exit(1);
-});
+main().catch(reportError);
