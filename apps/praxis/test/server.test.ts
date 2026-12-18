@@ -473,3 +473,225 @@ describe("background run admission", () => {
     }
   });
 });
+
+describe("business-target Run admission", () => {
+  const caller = {
+    id: "user-1",
+    loginCode: "reader",
+    credential: { kind: "token", value: "test-session" },
+  };
+  const workflow = {
+    id: "wf",
+    version: 1,
+    definition: {
+      schema: "ontomato.workflow.v2",
+      ref: "workflow:wf",
+      version: 1,
+      startNode: "s1",
+      nodes: [{
+        kind: "task",
+        id: "s1",
+        name: "Execute action",
+        capability: "action:action1",
+        performer: "service",
+        actor: null,
+        invocationMode: "manual",
+        executionIdentity: "requester",
+        startPolicy: "onEnter",
+        completionPolicy: "singleImmediate",
+        authorization: { roleCode: "EMP" },
+        input: {},
+      }],
+      transitions: [],
+    },
+  };
+
+  it("reuses the single existing Run for the same workflow and business target", async () => {
+    const existing = { id: "run-existing", status: "waiting" };
+    const ledger = {
+      withRunStartLock: vi.fn(
+        async (
+          _domainId: string,
+          _workflowId: string,
+          _target: { targetClass: string; targetId: string },
+          work: () => Promise<unknown>,
+        ) => work(),
+      ),
+      listRuns: vi.fn().mockResolvedValue([{ id: existing.id }]),
+      getRun: vi.fn().mockResolvedValue(existing),
+      createRun: vi.fn(),
+    };
+    const runtime = {
+      domainId: "domain-1",
+      backgroundWorker: { drain: vi.fn() },
+      provider: {
+        whoami: vi.fn().mockResolvedValue(caller),
+        workflow: vi.fn().mockResolvedValue(workflow),
+        authorizeStart: vi.fn().mockResolvedValue(undefined),
+        registerCaller: vi.fn(),
+      },
+      engine: { tick: vi.fn() },
+    };
+    const server = createApp(
+      ledger as never,
+      { resolve: vi.fn().mockResolvedValue(runtime) } as never,
+    ).listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("missing server address");
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/runs`, {
+        method: "POST",
+        headers: { tk: "test-session", "content-type": "application/json" },
+        body: JSON.stringify({
+          workflowId: "wf",
+          requester: "reader",
+          actsOn: [{ targetClass: "stage_task", targetId: "package-1" }],
+          auto: false,
+        }),
+      });
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual(existing);
+      expect(ledger.withRunStartLock).toHaveBeenCalledWith(
+        "domain-1",
+        "wf",
+        { targetClass: "stage_task", targetId: "package-1" },
+        expect.any(Function),
+      );
+      expect(ledger.listRuns).toHaveBeenCalledWith("domain-1", {
+        workflowId: "wf",
+        targetClass: "stage_task",
+        targetId: "package-1",
+        limit: 2,
+      });
+      expect(ledger.createRun).not.toHaveBeenCalled();
+      expect(runtime.provider.registerCaller).not.toHaveBeenCalled();
+      expect(runtime.engine.tick).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("returns 409 when more than one Run already binds the business target", async () => {
+    const ledger = {
+      withRunStartLock: vi.fn(
+        async (
+          _domainId: string,
+          _workflowId: string,
+          _target: { targetClass: string; targetId: string },
+          work: () => Promise<unknown>,
+        ) => work(),
+      ),
+      listRuns: vi.fn().mockResolvedValue([{ id: "run-1" }, { id: "run-2" }]),
+      getRun: vi.fn(),
+      createRun: vi.fn(),
+    };
+    const runtime = {
+      domainId: "domain-1",
+      provider: {
+        whoami: vi.fn().mockResolvedValue(caller),
+        workflow: vi.fn().mockResolvedValue(workflow),
+        authorizeStart: vi.fn().mockResolvedValue(undefined),
+        registerCaller: vi.fn(),
+      },
+      engine: { tick: vi.fn() },
+    };
+    const server = createApp(
+      ledger as never,
+      { resolve: vi.fn().mockResolvedValue(runtime) } as never,
+    ).listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("missing server address");
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/runs`, {
+        method: "POST",
+        headers: { tk: "test-session", "content-type": "application/json" },
+        body: JSON.stringify({
+          workflowId: "wf",
+          requester: "reader",
+          actsOn: [{ targetClass: "stage_task", targetId: "package-1" }],
+          auto: false,
+        }),
+      });
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toEqual({
+        error: "Multiple runs already exist for this workflow and business target; resolve them before retrying",
+      });
+      expect(ledger.getRun).not.toHaveBeenCalled();
+      expect(ledger.createRun).not.toHaveBeenCalled();
+      expect(runtime.provider.registerCaller).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
+describe("Case continuation admission", () => {
+  const secret = "test-background-secret-key";
+  const caller = {
+    id: "user-1",
+    loginCode: "reader",
+    credential: { kind: "token", value: "test-session" },
+  };
+
+  it.each(["submit", "fill"] as const)(
+    "persists a %s Case and queues background continuation without waiting for the Worker",
+    async (mode) => {
+      const { openJson } = await import("../src/secret-box.js");
+      const payload = { request_id: "request-1" };
+      const saved = {
+        id: "run-1",
+        workflowId: "wf",
+        payload,
+        status: "open",
+      };
+      const ledger = {
+        withRunLock: vi.fn(async (_runId: string, work: () => Promise<unknown>) => work()),
+        writeCase: vi.fn().mockResolvedValue(saved),
+        scheduleBackground: vi.fn().mockResolvedValue(undefined),
+      };
+      const drain = vi.fn(() => new Promise<never>(() => {}));
+      const runtime = {
+        domainId: "domain-1",
+        provider: { whoami: vi.fn().mockResolvedValue(caller) },
+        engine: { tick: vi.fn() },
+        backgroundWorker: { drain },
+      };
+      const server = createApp(
+        ledger as never,
+        { resolve: vi.fn().mockResolvedValue(runtime) } as never,
+        { backgroundSecret: secret },
+      ).listen(0, "127.0.0.1");
+      await new Promise<void>((resolve) => server.once("listening", resolve));
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("missing server address");
+      try {
+        const response = await fetch(
+          `http://127.0.0.1:${address.port}/runs/run-1/case/${mode}`,
+          {
+            method: "POST",
+            headers: { tk: "test-session", "content-type": "application/json" },
+            body: JSON.stringify({ payload }),
+          },
+        );
+        expect(response.status).toBe(200);
+        await expect(response.json()).resolves.toEqual(saved);
+        expect(ledger.withRunLock).toHaveBeenCalledWith("run-1", expect.any(Function));
+        expect(ledger.writeCase).toHaveBeenCalledWith("run-1", "reader", payload, mode);
+        expect(ledger.scheduleBackground).toHaveBeenCalledTimes(1);
+        expect(drain).toHaveBeenCalledTimes(1);
+        expect(runtime.engine.tick).not.toHaveBeenCalled();
+        const sealed = ledger.scheduleBackground.mock.calls[0]?.[1];
+        expect(sealed).not.toContain("test-session");
+        expect(openJson(sealed, secret)).toEqual({
+          credential: caller.credential,
+          principal: "reader",
+          userId: caller.id,
+        });
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    },
+  );
+});
