@@ -6,6 +6,7 @@ import pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { AGENT_SESSION_STATE_MAX_BYTES, AGENT_SESSION_STATE_PATH } from "@ontomato/contracts/agent-session-state";
 import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
+import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "" }));
 vi.mock("../../../infrastructure/postgres", () => ({
@@ -69,6 +70,9 @@ const code = async (response: Response) => (await response.json()).error.code;
 
 it("creates once, then accepts only the current revision, and a cleared value retires the old revision", async () => {
   expect(await (await read()).json()).toEqual({ value: null, revision: null });
+  const exact = { b: "\u0000", a: [1, { d: 2, c: 3 }] };
+  await write(exact, null, { app: "app-exact" });
+  expect(JSON.stringify((await (await read({ app: "app-exact" })).json()).value)).toBe(JSON.stringify(exact));
   const first = await (await write({ draft: "d1" }, null)).json();
   const again = await write({ draft: "other" }, null);
   expect(again.status).toBe(412);
@@ -106,6 +110,7 @@ it("refuses other readers, other domains, unknown conversations, previews and bl
   }
   expect((await read({}, randomUUID())).status).toBe(404);
   expect((await read({ headers: { [EXECUTION_CONTEXT_HEADER]: previewExecutionContextHeader } })).status).toBe(422);
+  expect((await read({ headers: { [AGENT_EXECUTION_HEADER]: "run" } })).status).toBe(403);
   expect((await read({ app: "blocked" })).status).toBe(403);
   expect((await read({ use: "other" })).status).toBe(403);
   expect((await fetch(`${base}${AGENT_SESSION_STATE_PATH}/app-a/${session}?use=main`)).status).toBe(401);

@@ -67,6 +67,7 @@ Requests require login credentials and the query parameter `use=<entry ID>`. Res
 | `412` / `SESSION_STATE_CONFLICT` | Revision mismatch, or a value already exists on a first write |
 | `413` / `SESSION_STATE_TOO_LARGE` | The value exceeds 256 KiB |
 | `422` / `PREVIEW_WRITE_FORBIDDEN` | Called from a preview |
+| `502` / `APPLICATION_UNAVAILABLE` | The application entry cannot be checked right now |
 | `503` | Storage or a dependency is unavailable; read the revision to confirm an uncertain write |
 
 There is no delete operation: the platform deletes the state with the conversation, and an application clears it by writing `null`.

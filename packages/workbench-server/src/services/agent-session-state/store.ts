@@ -34,9 +34,9 @@ export const agentSessionStateStore = {
     try {
       written = expected === null
         ? await db().query(`INSERT INTO ${t("assistant_session_states")} (session_id,app_id,revision,value)
-            SELECT s.id,$4,$5,$6::jsonb FROM ${t("assistant_sessions")} s WHERE ${owned}
+            SELECT s.id,$4,$5,$6::json FROM ${t("assistant_sessions")} s WHERE ${owned}
             ON CONFLICT (session_id,app_id) DO NOTHING`, [...keys(scope), revision, json])
-        : await db().query(`UPDATE ${t("assistant_session_states")} st SET revision=$5,value=$6::jsonb,updated_at=now()
+        : await db().query(`UPDATE ${t("assistant_session_states")} st SET revision=$5,value=$6::json,updated_at=now()
             FROM ${t("assistant_sessions")} s WHERE st.session_id=s.id AND st.app_id=$4 AND st.revision=$7 AND ${owned}`,
           [...keys(scope), revision, json, expected]);
     } catch (error) {

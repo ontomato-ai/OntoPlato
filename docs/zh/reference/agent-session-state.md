@@ -67,6 +67,7 @@ async function bindDraft(sessionId: string, draftId: string) {
 | `412` / `SESSION_STATE_CONFLICT` | 版本对不上，或首次写入时已有值 |
 | `413` / `SESSION_STATE_TOO_LARGE` | 值超过 256 KiB |
 | `422` / `PREVIEW_WRITE_FORBIDDEN` | 在预览中调用 |
+| `502` / `APPLICATION_UNAVAILABLE` | 暂时无法核对应用入口 |
 | `503` | 存储或依赖不可用；写入结果不确定时先读取版本确认 |
 
 会话状态没有删除接口：平台随会话删除；应用要清空就写入 `null`。
