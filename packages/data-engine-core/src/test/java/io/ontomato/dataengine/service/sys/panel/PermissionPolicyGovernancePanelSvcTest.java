@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationPanelUse;
 import io.ontomato.dataengine.bean.action.Action;
@@ -149,7 +150,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final AuthorizationService authorizationService = new AuthorizationService(
             subjects, store, managementOperations, mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
     private final AuthorizationPolicies authorizationPolicies = new AuthorizationPolicies(
-            store, managementOperations, authorizationService, actionDao, admin, null, null, null);
+            store, managementOperations, authorizationService, actionDao, admin);
     private final PermissionPolicyObjectForm objectForm = new PermissionPolicyObjectForm(
             applications, actionDao, metricViewDao, functionDao, workflowDao, platformTasks, admin);
     private final PermissionPolicyDataForm dataForm = new PermissionPolicyDataForm(grants, admin, users);
@@ -239,7 +240,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         when(taskStore.candidates(DOMAIN, null, null, null)).thenReturn(List.of(task));
         when(definitions.canRead(eq(reader), any())).thenReturn(true);
         var realTasks = new PlatformTasks(taskStore, new SaTokenIdentityService(null, null), null,
-                null, null, null, definitions, null);
+                null, null, null, definitions, null, mock(DomainCoauthorValidator.class));
         var formOwner = ownerWithObjectForm(new PermissionPolicyObjectForm(
                 applications, actionDao, metricViewDao, functionDao, workflowDao, realTasks, admin));
 
@@ -1616,7 +1617,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         DomainMemberPolicy realMembers = new DomainMemberPolicy(jdbc);
         JdbcAuthorizationStore realStore = new JdbcAuthorizationStore(jdbc, realMembers);
         AuthorizationPolicies realPolicies = new AuthorizationPolicies(
-                realStore, managementOperations, authorizationService, actionDao, admin, null, null, null);
+                realStore, managementOperations, authorizationService, actionDao, admin);
         PermissionPolicyGovernancePanelSvc panelOwner = new PermissionPolicyGovernancePanelSvc(
                 posts, dataForm, objectForm, authorizationService, realPolicies, realStore, realMembers,
                 postDao, roleDao, roles, dataDao, workflowStepGrantDao, actionDao,

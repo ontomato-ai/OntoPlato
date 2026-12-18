@@ -179,20 +179,25 @@ export const appBuilderProjectStore = {
   async updateDraftMeta(
     domainId: string,
     appId: string,
+    actorUserId: string,
     draftMeta: DraftApplicationMeta,
     coauthorIds?: string[],
     client?: PoolClient,
   ): Promise<AppBuilderProjectRow | null> {
     const { rows } = await queryable(client).query<RawProjectRow>(
       `UPDATE ${t("app_builder_projects")}
-       SET draft_meta = $3::jsonb,
-           coauthor_ids = COALESCE($4::jsonb, coauthor_ids),
+       SET draft_meta = $4::jsonb,
+           coauthor_ids = COALESCE($5::jsonb, coauthor_ids),
            updated_at = now()
-       WHERE domain_id = $1 AND app_id = $2 AND draft_meta IS NOT NULL
+       WHERE domain_id = $1
+         AND app_id = $2
+         AND draft_meta IS NOT NULL
+         AND (created_by = $3 OR coauthor_ids @> jsonb_build_array($3::text))
        RETURNING ${PROJECT_COLUMNS}`,
       [
         domainId,
         appId,
+        actorUserId,
         JSON.stringify(draftApplicationMetaSchema.parse(draftMeta)),
         coauthorIds !== undefined ? JSON.stringify(coauthorIdsSchema.parse(coauthorIds)) : null,
       ],

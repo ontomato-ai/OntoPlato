@@ -16,7 +16,6 @@ import {
   APPLICATION_UPDATE_BUILDER_META,
   USER,
 } from "@ontomato/contracts/platform-object-types";
-import { principalDirectoryResponseSchema } from "@ontomato/contracts/principal-directory";
 import { applicationCatalogSchema, applicationDeclarationSchema } from "@ontomato/contracts/platform-identity";
 import { workspaceNameSchema, workspacePageSchema, type WorkspaceCommit } from "@ontomato/contracts/workspaces";
 import { tForLocale } from "../../i18n";
@@ -24,7 +23,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { cachedZodToRuntimeJsonSchema as jsonSchema } from "../../utils/zod-json-schema";
 import type { AssistantOwner } from "../assistant/store";
 import { APPLICATION_NAVIGATION_READ } from "../product-panels/application-catalogue";
-import { formParams, localReadRegistration, ownerFactsRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
+import { formParams, localReadRegistration, ownerFactsRegistration, ownerReadRegistration, readyPayload, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { withReadDirective } from "../product-panels/read-directive";
 import { requireAppBuilderNavigation } from "./access";
 import {
@@ -53,6 +52,10 @@ import {
 import { tForLocale as builderOperationText } from "../../i18n";
 
 const shortCommit = (commit: string) => commit.slice(0, 7);
+const POLICY_CHANGE_PERMISSION = "authorization.policies.change";
+const policyChangeAvailabilitySchema = z.object({
+  [POLICY_CHANGE_PERMISSION]: z.object({ allowed: z.boolean() }),
+});
 
 export const builderDraftFieldsSchema = z.object({
   name: workspaceNameSchema.shape.name,
@@ -364,7 +367,6 @@ export class ApplicationBuilderReadAdapter {
     appId: string,
     detail: Awaited<ReturnType<typeof readBuilderProjectStatus>>,
     values?: PanelFormValues,
-    memberOptions?: Array<{ id: string; name: string }>,
   ) {
     const description = detail.descriptions[this.credentials.locale ?? "en"]
       ?? Object.values(detail.descriptions)[0]
@@ -395,7 +397,7 @@ export class ApplicationBuilderReadAdapter {
         valueSchema: { type: "string" },
         control: { kind: "application-icon" },
       },
-      ...(!detail.published && memberOptions
+      ...(!detail.published
         ? [{
             path: "/coauthorIds",
             label: this.text("coauthors"),
@@ -403,17 +405,9 @@ export class ApplicationBuilderReadAdapter {
             readOnly: false,
             valueSchema: jsonSchema(z.array(z.string().min(1))),
             control: {
-              kind: "select" as const,
+              kind: "reference" as const,
+              objectType: USER,
               multiple: true,
-              options: memberOptions
-                .filter(option => option.id !== detail.createdBy)
-                .map(option => ({
-                  value: option.id,
-                  label: option.name,
-                  description: null,
-                  disabled: false,
-                  disabledReason: null,
-                })),
             },
           }]
         : []),
@@ -439,6 +433,7 @@ export class ApplicationBuilderReadAdapter {
     values?: PanelFormValues,
     entryChoices?: BuilderPublishEntryChoices | null,
     changedField?: string | null,
+    canChangePolicies = false,
   ): PanelFormDescription {
     const options = commits.map(commit => {
       const disabledReason = !commit.parentIds.length ? this.text("initialCommit") : null;
@@ -456,7 +451,7 @@ export class ApplicationBuilderReadAdapter {
       : block && builderOperationText(this.credentials.locale, `panels.appBuilder.${block}`);
 
     const parsedEntryChoices = !detail.published && entryChoices?.kind === "entries" ? entryChoices : null;
-    const openEntryOptions = parsedEntryChoices && parsedEntryChoices.entries.length > 0
+    const openEntryOptions = canChangePolicies && parsedEntryChoices && parsedEntryChoices.entries.length > 0
       ? parsedEntryChoices.entries.map(entry => ({
           value: entry.id,
           label: entry.label,
@@ -624,18 +619,12 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
     const project = await prepareBuilderProjectMetadataRead(owner, selection.primaryKey!);
     const values = builderFormValues(params);
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
-    const isDraft = project.call === undefined;
     return {
-      call: isDraft
-        ? { type: USER, name: "principalDirectory", parameters: { kind: "member", keyword: "", limit: 100 } }
-        : project.call,
+      call: project.call,
       async present(payload: unknown) {
-        const context = project.present(isDraft ? undefined : payload);
+        const context = project.present(payload);
         const detail = await readBuilderProjectStatus(context, credentials.locale);
-        const memberOptions = isDraft
-          ? principalDirectoryResponseSchema.parse(payload).options
-          : undefined;
-        return adapter.presentBuilderMetaForm(context.appId, detail, values, memberOptions);
+        return adapter.presentBuilderMetaForm(context.appId, detail, values);
       },
     };
   }),
@@ -657,8 +646,18 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
     const project = await prepareBuilderProjectFacts(owner, appId, { live: true });
     const { values, changedField } = formParams(params);
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    const facts = [...project.facts];
+    const policyChangeIndex = project.catalogueIndex === undefined
+      ? facts.push({
+          call: {
+            type: "internal:ManagementOperation",
+            name: "availability",
+            parameters: { operationIds: [POLICY_CHANGE_PERMISSION] },
+          },
+        }) - 1
+      : undefined;
     return {
-      facts: project.facts,
+      facts,
       async present(_viewer, results) {
         const context = await project.context(results);
         const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
@@ -667,10 +666,12 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
           && items.some(item => item.id === values.commit && item.parentIds.length > 0)
           ? values.commit
           : detail.headCommit;
+        const canChangePolicies = policyChangeIndex !== undefined
+          && policyChangeAvailabilitySchema.parse(readyPayload(results[policyChangeIndex]!).payload)[POLICY_CHANGE_PERMISSION].allowed;
         const entryChoices = !detail.published && detail.materialized
           ? await readBuilderCommitEntryChoices(context, selectedCommit, credentials.locale)
           : null;
-        return adapter.presentBuilderPublishForm(detail, items, values, entryChoices, changedField);
+        return adapter.presentBuilderPublishForm(detail, items, values, entryChoices, changedField, canChangePolicies);
       },
     };
   }),

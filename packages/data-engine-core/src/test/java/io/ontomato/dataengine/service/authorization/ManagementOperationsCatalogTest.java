@@ -30,7 +30,7 @@ class ManagementOperationsCatalogTest {
 
             var catalog = context.getBean(ManagementOperations.class);
             var operations = catalog.list();
-            var owner = new AuthorizationPolicies(null, catalog, null, null, null, null, null, null);
+            var owner = new AuthorizationPolicies(null, catalog, null, null, null);
             org.springframework.test.util.ReflectionTestUtils.setField(owner, "mappings",
                     mock(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class));
             var groups = owner.managementOperationCatalog(

@@ -145,7 +145,8 @@ class MarketApplicationService {
             var keys = ApplicationEntryEvents.roots(catalog.require(appId)).keySet();
             if (!keys.isEmpty()) dependencies.readRegistered(domain, keys);
             if (prior != null) {
-                removeProducts(domain, prior, owned.stream().map(Product::id).collect(Collectors.toSet()), subject);
+                var removed = removalTargets(prior, owned.stream().map(Product::id).collect(Collectors.toSet()));
+                removeProducts(domain, prior, removed, subject, true);
                 for (var grant : prior.facts().grants()) {
                     if (grants.policyObjectGrants(domain, grant.policyId()).stream().anyMatch(row -> matches(grant, row))) {
                         createdGrants.add(grant);
@@ -172,8 +173,13 @@ class MarketApplicationService {
         transactions.executeWithoutResult(tx -> {
             catalog.lockCatalog();
             var installation = managedInDomain(user, appId);
+            var subject = subject(user);
+            var removed = removalTargets(installation, Set.of());
+            for (var item : removed) {
+                products.requireDeleteAuthorized(user.getDomainId(), item, subject, installation.instanceId());
+            }
             catalog.deleteDomainApplication(appId, user, installation.instanceId());
-            removeProducts(user.getDomainId(), installation, Set.of(), subject(user));
+            removeProducts(user.getDomainId(), installation, removed, subject, false);
             for (var grant : installation.facts().grants()) revokeIfUnused(user.getDomainId(), grant);
             installations.delete(user.getDomainId(), installation.instanceId());
         });
@@ -251,13 +257,17 @@ class MarketApplicationService {
         return requested != null && requested.contains(product.id());
     }
 
-    private void removeProducts(String domain, Installation installation, Set<String> retained, SubjectContext subject) {
-        var removed = installation.facts().products().stream().filter(MarketApplicationService::ownedDefinition)
-                .filter(product -> !retained.contains(product.id())).toList();
-        var peers = removed.stream().map(product -> new Target(Kind.valueOf(product.kind()), product.id())).toList();
-        for (var item : peers) {
+    private static List<Target> removalTargets(Installation installation, Set<String> retained) {
+        return installation.facts().products().stream().filter(MarketApplicationService::ownedDefinition)
+                .filter(product -> !retained.contains(product.id()))
+                .map(product -> new Target(Kind.valueOf(product.kind()), product.id())).toList();
+    }
+
+    private void removeProducts(String domain, Installation installation, List<Target> removed,
+            SubjectContext subject, boolean enforceUserAuthorization) {
+        for (var item : removed) {
             products.delete(new DeleteInput(domain, item.kind(), item.id(), null, false, null, null,
-                    peers, true), subject, installation.instanceId());
+                    removed, enforceUserAuthorization), subject, installation.instanceId());
         }
     }
 
@@ -287,14 +297,10 @@ class MarketApplicationService {
         var before = Set.copyOf(grants.policyObjectGrants(domain, policy));
         var candidateEntries = dependencies.readCandidates(domain, roots).stream().map(entry ->
                 new EntryContentCandidates(entry.entryKey(), entry.dependencies().stream()
-                        .filter(dep -> !dep.missingTarget()).map(dep -> fact(domain, dep)).toList())).toList();
+                        .filter(dep -> !dep.missingTarget()).map(MarketApplicationService::fact).toList())).toList();
         EntryOpeningResult opening;
         if (access.kind() == AuthorizationPolicies.Audience.domain) {
             opening = policies.grantInitialEntries(subject, targets, candidateEntries);
-            if (!opening.notGranted().isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "MARKET_PUBLICATION_ACCESS_DENIED",
-                        "Publication could not grant access to: " + String.join(", ", opening.notGranted()));
-            }
         } else {
             policies.validateFirstPublication(subject, access);
             var entries = targets.stream().map(id -> new ObjectTarget(domain, AuthorizationTypes.Kind.ENTRY, id)).toList();
@@ -309,16 +315,11 @@ class MarketApplicationService {
         return opening;
     }
 
-    private EntryContentFact fact(String domain, GovernedEntryDependencies.Dependency dep) {
+    private static EntryContentFact fact(GovernedEntryDependencies.Dependency dep) {
         var kind = AuthorizationTypes.Kind.valueOf(dep.objectType());
         var verb = Verb.valueOf(dep.verb());
-        String owner = switch (kind) {
-            case PANEL, PROJECTION, COMPONENT, AGENT -> products.get(new GetInput(domain, Kind.valueOf(dep.objectType()),
-                    List.of(dep.objectKey()), Map.of(), false)).items().stream().findFirst().map(StoredRecord::ownerId).orElse(null);
-            default -> null;
-        };
         var scope = kind == AuthorizationTypes.Kind.ACTION && verb == Verb.EXECUTE ? GrantScope.ALL : null;
-        return new EntryContentFact(kind, dep.objectKey(), verb, scope, owner, dep.objectKey());
+        return new EntryContentFact(kind, dep.objectKey(), verb, scope, null, dep.objectKey());
     }
 
     private SubjectContext subject(User user) {

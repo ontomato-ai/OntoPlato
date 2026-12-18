@@ -45,7 +45,7 @@ import {
   bindApplicationInputs, findComponentPackageRootProduct, installedApplicationMembers,
   validateApplicationInputs, validateApplicationProvides,
 } from "./market-inputs";
-import { assertNoForeignResourceOwnership, deleteBuilderRecords } from "./project-service";
+import { deleteBuilderRecords } from "./project-service";
 import { readCurrentAppSdkRelease } from "./sdk";
 import { parseApplicationSource } from "./source-codec";
 
@@ -390,15 +390,6 @@ export const applicationMarketOwner: MarketOwner = {
         findCurrentProducts(actor.domainId, "panel", [...panels.keys()]),
         findCurrentProducts(actor.domainId, "projection", [...projections.keys()]),
       ]);
-      const panelOwners = new Map<string, string>();
-      const projectionOwners = new Map<string, string>();
-      for (const [id, existing] of existingPanels) {
-        if (existing.ownerAppId) panelOwners.set(id, existing.ownerAppId);
-      }
-      for (const [id, existing] of existingProjections) {
-        if (existing.ownerAppId) projectionOwners.set(id, existing.ownerAppId);
-      }
-      assertNoForeignResourceOwnership(appId, panelOwners, projectionOwners, credentials.locale);
       const removed = (command.previous?.products ?? []).filter(product => product.ownership === "installed" &&
         (product.kind === "PANEL" ? !panels.has(product.id) : product.kind === "PROJECTION" && !projections.has(product.id)));
       for (const [id, input] of projections) {

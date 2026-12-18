@@ -83,11 +83,11 @@ public final class ProductStorageTypes {
     public record BatchResult(List<StoredRecord> records) {}
 
     public enum OwnerAppMigrationStatus { MIGRATED, ALREADY_MATCHED, ORPHANED, CONFLICT }
-    public record OwnerAppMigrationItem(Kind kind, String resourceId, String appId) {}
+    public record OwnerAppMigrationItem(Kind kind, String id, String appId) {}
     public record MigrateOwnerAppsInput(String domainId, List<OwnerAppMigrationItem> items) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record OwnerAppMigrationOutcome(Kind kind, String resourceId, String appId,
-            OwnerAppMigrationStatus status, String currentOwnerAppId) {}
+    public record OwnerAppMigrationOutcome(Kind kind, String id, String appId,
+            OwnerAppMigrationStatus status, String existingOwnerAppId) {}
     public record MigrateOwnerAppsResult(List<OwnerAppMigrationOutcome> outcomes) {}
 
     public record DeleteInput(String domainId, Kind kind, String id, Integer expectedRevision,

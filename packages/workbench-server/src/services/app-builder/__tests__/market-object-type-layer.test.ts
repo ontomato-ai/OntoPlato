@@ -116,7 +116,6 @@ vi.mock("../../../content/build-info", () => ({
   readBuildInfo: () => ({ version: "5.1.0-dev", sources: [] }),
 }));
 vi.mock("../project-service", () => ({
-  assertNoForeignResourceOwnership: () => {},
   deleteBuilderRecords: async () => {},
   authorizeBuilderProject: async () => ({
     published: true,

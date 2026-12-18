@@ -2,6 +2,8 @@ import type { ProductStorageMigrateOwnerAppsItem } from "@ontomato/contracts/jav
 import { getPostgresPool as db, qualifiedTable as t } from "../../infrastructure/postgres";
 import { migrateStoredProductOwnerApps } from "../../infrastructure/product-storage-client";
 import { createLogger } from "../../logging/logger";
+import { BackendUnavailableError } from "../../utils/backend-client";
+import { HttpError } from "../../utils/errors";
 
 const logger = createLogger("app-builder:owner-app-migration");
 const BATCH_SIZE = 200;
@@ -17,14 +19,14 @@ interface LegacyOwnedRow {
 export type OwnerAppMigrationSummary =
   | { status: "already_retired" }
   | { status: "retired"; migrated: number; alreadyMatched: number; orphaned: number }
-  | { status: "conflicts_retained"; migrated: number; alreadyMatched: number; orphaned: number; conflicts: number; remaining: number };
+  | { status: "retained"; migrated: number; alreadyMatched: number; orphaned: number; conflicts: number; remaining: number };
 
 /**
  * Controlled one-way migration of legacy `app_builder_owned_resources` rows into Java
  * `governed_product_object.owner_app_id`.
  * - Each row is handed off to Java for same-domain & kind verification.
- * - Only `MIGRATED`, `ALREADY_MATCHED`, and `ORPHANED` rows are deleted from the legacy table.
- * - Any `CONFLICT` row is retained intact; the legacy table is dropped ONLY once remaining rows === 0.
+ * - Only `MIGRATED` and `ALREADY_MATCHED` rows are deleted from the legacy table.
+ * - Any `CONFLICT` or `ORPHANED` row is retained intact; the legacy table is dropped ONLY once remaining rows === 0.
  */
 export async function migrateOwnedResourcesToJava(deps?: {
   query?: typeof db;
@@ -77,7 +79,9 @@ export async function migrateOwnedResourcesToJava(deps?: {
           resolvedRows.push({ kind: legacyKind, resourceId: outcome.id });
         } else if (outcome.status === "ORPHANED") {
           orphaned++;
-          resolvedRows.push({ kind: legacyKind, resourceId: outcome.id });
+          logger.warn(
+            `Retaining orphaned legacy app ownership row domainId=${domainId} kind=${legacyKind} id=${outcome.id} legacyAppId=${outcome.appId} reason=${outcome.reason ?? "missing_target"}`,
+          );
         } else {
           conflicts++;
           logger.error(
@@ -113,36 +117,54 @@ export async function migrateOwnedResourcesToJava(deps?: {
   }
 
   logger.warn(
-    `Retained app_builder_owned_resources with remaining=${remaining} conflicts=${conflicts} migrated=${migrated} alreadyMatched=${alreadyMatched} orphaned=${orphaned}`,
+    `Retained app_builder_owned_resources with remaining=${remaining} conflicts=${conflicts} orphaned=${orphaned} migrated=${migrated} alreadyMatched=${alreadyMatched}`,
   );
-  return { status: "conflicts_retained", migrated, alreadyMatched, orphaned, conflicts, remaining };
+  return { status: "retained", migrated, alreadyMatched, orphaned, conflicts, remaining };
+}
+
+function isTransientStartupError(error: unknown): boolean {
+  if (error instanceof BackendUnavailableError) return true;
+  if (error instanceof HttpError) return error.status >= 500;
+  return false;
 }
 
 let migrationTimer: ReturnType<typeof setInterval> | null = null;
 let migrationInFlight = false;
 
-/** Runs the one-way owner_app_id migration at startup, retrying only until Java is reachable and the pass completes. */
-export function startOwnerAppMigration(): void {
-  if (migrationTimer) return;
+function stopMigrationTimer(): void {
+  if (migrationTimer) {
+    clearInterval(migrationTimer);
+    migrationTimer = null;
+  }
+}
+
+/** Runs the one-way owner_app_id migration at startup, retrying only transient startup unavailability errors. */
+export function startOwnerAppMigration(deps?: {
+  run?: () => Promise<OwnerAppMigrationSummary>;
+  retryMs?: number;
+}): () => void {
+  if (migrationTimer) return stopMigrationTimer;
+  const run = deps?.run ?? (() => migrateOwnedResourcesToJava());
   const runOnce = async () => {
     if (migrationInFlight) return;
     migrationInFlight = true;
     try {
-      await migrateOwnedResourcesToJava();
-      if (migrationTimer) {
-        clearInterval(migrationTimer);
-        migrationTimer = null;
-      }
+      await run();
+      stopMigrationTimer();
     } catch (error) {
-      logger.warn(
-        "Owner-app migration deferred; will retry when Java product storage is reachable",
-        error instanceof Error ? error : new Error(String(error)),
-      );
+      const err = error instanceof Error ? error : new Error(String(error));
+      if (isTransientStartupError(error)) {
+        logger.warn("Owner-app migration deferred; will retry when Java product storage is reachable", err);
+      } else {
+        stopMigrationTimer();
+        logger.error("Owner-app migration failed with non-transient error; stopping retries", err);
+      }
     } finally {
       migrationInFlight = false;
     }
   };
-  migrationTimer = setInterval(() => void runOnce(), RETRY_MS);
+  migrationTimer = setInterval(() => void runOnce(), deps?.retryMs ?? RETRY_MS);
   migrationTimer.unref?.();
   void runOnce();
+  return stopMigrationTimer;
 }

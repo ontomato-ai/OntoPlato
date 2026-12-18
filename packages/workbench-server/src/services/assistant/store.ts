@@ -178,11 +178,14 @@ function compareAgentOrder(
   return 0;
 }
 
-function visibilityMatcher(range: ObjectVisibilityRange): (agent: Pick<AgentRow, "owner_id" | "id">) => boolean {
+function visibilityMatcher(range: ObjectVisibilityRange): (agent: Pick<AgentRow, "owner_id" | "coauthor_ids" | "id">) => boolean {
   if (range.all) return () => true;
   const ids = new Set(range.objectIds);
   return (agent) =>
-    (range.authorId !== null && agent.owner_id !== null && agent.owner_id === range.authorId)
+    (range.authorId !== null && (
+      agent.owner_id === range.authorId
+      || (agent.coauthor_ids?.includes(range.authorId) ?? false)
+    ))
     || ids.has(agent.id);
 }
 

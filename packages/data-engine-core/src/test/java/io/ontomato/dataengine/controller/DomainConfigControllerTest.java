@@ -53,7 +53,7 @@ class DomainConfigControllerTest {
                     () -> List.of(
                             new ManagementOperations.Operation("skills.library.read", "Read skills", ManagementOperations.Access.READ),
                             new ManagementOperations.Operation("skills.library.change", "Change skills", ManagementOperations.Access.CHANGE)))),
-            null, null, null, null, null, null);
+            null, null, null);
     private final AuthorizationPolicyGovernanceController policies = new AuthorizationPolicyGovernanceController(
             null, identity, null, policyOwner, null, null, null, null, null, null);
     private final DomainConfigImportService imports = new DomainConfigImportService(

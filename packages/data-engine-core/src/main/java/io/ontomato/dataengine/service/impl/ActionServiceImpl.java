@@ -119,7 +119,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Gran
 
   @Autowired private ActionTrialStore actionTrials;
 
-  @Autowired(required = false) private DomainCoauthorValidator coauthorValidator;
+  private final DomainCoauthorValidator coauthorValidator;
+
+  public ActionServiceImpl(DomainCoauthorValidator coauthorValidator) {
+    this.coauthorValidator = coauthorValidator;
+  }
 
   @Autowired private OntologyGenerationService generationService;
 
@@ -288,7 +292,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Gran
       }
       action.setDomainId(owner.domainId());
       action.setCreatedBy(previous == null ? owner.userId() : previous.getCreatedBy());
-      if (action.getCoauthorIds() != null && coauthorValidator != null) {
+      if (action.getCoauthorIds() != null) {
         action.setCoauthorIds(coauthorValidator.normalizeAndValidate(
             owner.domainId(),
             action.getCreatedBy(),

@@ -11,7 +11,7 @@ import { backendPost } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 import { productDefinitionOwnerHeaders } from "./service-authentication";
 
-export type ObjectKind = "AGENT" | "PANEL" | "PROJECTION" | "COMPONENT" | "METRIC" | "READ_FUNCTION" | "WRITE_FUNCTION" | "TRIGGER" | "SKILL";
+export type ObjectKind = "AGENT" | "PANEL" | "PROJECTION" | "COMPONENT" | "METRIC" | "READ_FUNCTION" | "WRITE_FUNCTION" | "TRIGGER" | "SKILL" | "APPLICATION";
 export type ObjectVerb = "USE" | "VIEW" | "EDIT";
 export interface ObjectDefinition {
   target: { domainId: string; kind: ObjectKind; id: string };

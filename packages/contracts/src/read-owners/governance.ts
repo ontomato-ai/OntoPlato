@@ -45,6 +45,7 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
       ...referenceReads,
       options: { source: "type", parameterMode: "fixed", params: { keyword: "keyword", page: "page" }, result: sdkResults.panelOptionList },
       memberOptions: { source: "type", parameterMode: "fixed", params: { keyword: "keyword" }, result: sdkResults.panelOptionList },
+      memberResolve: { source: "type", parameterMode: "fixed", params: { values: "optionValues" }, requiredParams: ["values"], result: sdkResults.panelOptionList },
       ...governancePageQuery,
       ...modelReads,
       effectivePermissions: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord },

@@ -30,6 +30,30 @@ public class DomainCoauthorValidator {
             String ownerId,
             Collection<String> existingCoauthorIds,
             Collection<String> requestedCoauthorIds) {
+        var normalized = normalize(ownerId, requestedCoauthorIds);
+        Set<String> existing = existingCoauthorIds == null ? Set.of() : Set.copyOf(existingCoauthorIds);
+        var added = new ArrayList<String>();
+        for (String id : normalized) {
+            if (!existing.contains(id)) added.add(id);
+        }
+        requireActiveMembers(domainId, added);
+        return List.copyOf(normalized);
+    }
+
+    public List<String> normalizeDraft(String domainId, String ownerId, Collection<String> requestedCoauthorIds) {
+        var members = normalize(ownerId, requestedCoauthorIds);
+        var ids = new LinkedHashSet<>(members);
+        ids.add(ownerId);
+        var names = principals.principalNames(domainId, ids);
+        for (String id : ids) {
+            if (!names.containsKey(id)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Draft author must be a member of this domain: " + id);
+            }
+        }
+        return List.copyOf(members);
+    }
+
+    private static Set<String> normalize(String ownerId, Collection<String> requestedCoauthorIds) {
         if (requestedCoauthorIds == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "coauthorIds must be a member ID array.");
         }
@@ -42,13 +66,7 @@ public class DomainCoauthorValidator {
             if (id.equals(ownerId)) continue;
             normalized.add(id);
         }
-        Set<String> existing = existingCoauthorIds == null ? Set.of() : Set.copyOf(existingCoauthorIds);
-        var added = new ArrayList<String>();
-        for (String id : normalized) {
-            if (!existing.contains(id)) added.add(id);
-        }
-        requireActiveMembers(domainId, added);
-        return List.copyOf(normalized);
+        return normalized;
     }
 
     public void requireActiveMembers(String domainId, Collection<String> memberIds) {

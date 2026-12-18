@@ -82,7 +82,7 @@ class AuthorizationPolicyGovernanceControllerTest {
         var operations = new ManagementOperations(List.of(new AuthorizationPolicies.Operations()));
         var grants = mock(MemberCapabilityGrantLookup.class);
         authorization = new AuthorizationService(subjects, store, operations, grants, mock(UserPermissionSvc.class));
-        policies = new AuthorizationPolicies(store, operations, authorization, actions, admin, null, null, null);
+        policies = new AuthorizationPolicies(store, operations, authorization, actions, admin);
         var inspector = new AuthorizationAccessInspector(authorization, store, policies, workflows, grants, actions, catalog);
         entryRoots = new PolicyEntryRoots(authorization, policies, inspector, catalog, store, actions, metrics, functions);
         controller = new AuthorizationPolicyGovernanceController(new WorkbenchServiceAuthentication("workbench"),

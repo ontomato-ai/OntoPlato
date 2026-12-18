@@ -108,7 +108,7 @@ class DomainComponentPackagePostgresTest {
                         new ManagementOperations.Operation(AuthorizationPolicies.READ, "Read policies", ManagementOperations.Access.READ),
                         new ManagementOperations.Operation(AuthorizationPolicies.CHANGE, "Change policies", ManagementOperations.Access.CHANGE))));
         authorization = new AuthorizationService(subjects, authStore, operations, null, null);
-        policies = new AuthorizationPolicies(authStore, operations, authorization, null, null, null, null, null);
+        policies = new AuthorizationPolicies(authStore, operations, authorization, null, null);
 
         productStore = new GovernedProductStore(jdbc, json);
         var builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(

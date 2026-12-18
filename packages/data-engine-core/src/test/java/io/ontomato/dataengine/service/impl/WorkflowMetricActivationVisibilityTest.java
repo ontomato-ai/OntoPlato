@@ -13,6 +13,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
@@ -158,7 +159,7 @@ class WorkflowMetricActivationVisibilityTest {
     MetricViewDao metricViewDao = mock(MetricViewDao.class);
     FunctionDao functionDao = mock(FunctionDao.class);
     AuthorizationPolicies policies = new AuthorizationPolicies(
-        authStore, operations, authorization, actionDao, adminService, functionDao, metricViewDao, workflowDao);
+        authStore, operations, authorization, actionDao, adminService);
 
     when(functionDao.save(any(), anyString())).thenAnswer(call -> {
       Function fn = call.getArgument(0);
@@ -227,7 +228,7 @@ class WorkflowMetricActivationVisibilityTest {
     workflowService = new WorkflowServiceImpl(
         workflowDao, actionDao, mock(MemberWorkflowGrantSink.class), adminService, generator,
         TransactionOperations.withoutTransaction(), definitions, subjectDirectory,
-        mock(AgentExecutionIdentity.class), mock(UserCredentials.class));
+        mock(AgentExecutionIdentity.class), mock(UserCredentials.class), mock(DomainCoauthorValidator.class));
 
     MetricViewController controller = new MetricViewController(mock(AgentExecutionScope.class));
     ReflectionTestUtils.setField(controller, "identityService", identityService);

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead.ValueResult;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
@@ -39,7 +40,7 @@ class TriggerPanelReadsTest {
   private final TriggerCapabilities capabilities = mock(TriggerCapabilities.class);
   private final MemberPrincipalDirectory principalNames = mock(MemberPrincipalDirectory.class);
   private final TriggerPanelReads reads = new TriggerPanelReads(
-      new PlatformTasks(store, identity, null, credentials, null, capabilities, definitions, null));
+      new PlatformTasks(store, identity, null, credentials, null, capabilities, definitions, null, mock(DomainCoauthorValidator.class)));
   private final SubjectContext subject = new SubjectContext(
       new VerifiedIdentity("tenant", "system", CredentialLimit.UNRESTRICTED),
       new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false),

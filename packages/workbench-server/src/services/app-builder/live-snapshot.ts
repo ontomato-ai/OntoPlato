@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { applicationCatalogueRecordSchema } from "@ontomato/contracts/application-catalogue";
-import type { PoolClient } from "pg";
 import {
   applicationPanelUsesManagementSchema, isBuiltinProductId,
   productPanelInputSchema, productProjectionInputSchema,
@@ -16,11 +15,6 @@ import {
   type ApplicationSourceManifest,
   type LivePanelApplicationSnapshot, type LivePanelResource, type LiveProjectionResource,
 } from "./source-codec";
-
-export interface ReadLiveSnapshotOptions {
-  ownedOnly?: boolean;
-  client?: PoolClient;
-}
 
 export interface LiveSnapshotResult {
   snapshot: LivePanelApplicationSnapshot;
@@ -92,7 +86,6 @@ export async function readLiveApplicationSnapshot(
   domainId: string,
   appId: string,
   credentials: AssistantCredentials,
-  options: ReadLiveSnapshotOptions = {},
 ): Promise<LiveSnapshotResult> {
   const baseUrl = config.dataQuery.baseUrl;
   const opts = backendOptions(credentials);
@@ -110,12 +103,12 @@ export async function readLiveApplicationSnapshot(
     success: z.literal(true),
     data: applicationPanelUsesManagementSchema,
   }).parse(JSON.parse(usesResp.text));
-  return assembleLiveApplicationSnapshot(domainId, appId, record, management, options);
+  return assembleLiveApplicationSnapshot(domainId, appId, record, management);
 }
 
 type ApplicationRecord = z.infer<typeof applicationCatalogueRecordSchema>;
 
-export async function readAdmittedLiveApplicationSnapshot(domainId: string, appId: string, payload: unknown, ownedOnly: boolean) {
+export async function readAdmittedLiveApplicationSnapshot(domainId: string, appId: string, payload: unknown) {
   const record = applicationCatalogueRecordSchema.parse(payload);
   const { entry, panelUses, names, descriptions, icon, groups, includePlatformAgentsInChat, allowStandalone, category, framePanelId, theme, delivery } = record;
   const management = applicationPanelUsesManagementSchema.parse({
@@ -123,12 +116,12 @@ export async function readAdmittedLiveApplicationSnapshot(domainId: string, appI
     declaration: { names, descriptions, icon, groups, ...(includePlatformAgentsInChat !== undefined && { includePlatformAgentsInChat }) },
     allowStandalone, ...(category !== undefined && { category }), framePanelId, theme, delivery,
   });
-  return assembleLiveApplicationSnapshot(domainId, appId, record, management, { ownedOnly });
+  return assembleLiveApplicationSnapshot(domainId, appId, record, management);
 }
 
 async function assembleLiveApplicationSnapshot(
   domainId: string, appId: string, record: ApplicationRecord,
-  management: ApplicationPanelUsesManagement, options: ReadLiveSnapshotOptions,
+  management: ApplicationPanelUsesManagement,
 ): Promise<LiveSnapshotResult> {
   const { applicationId: _id, entry, ...settings } = management;
   const manifest: ApplicationSourceManifest = {

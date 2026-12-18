@@ -62,7 +62,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
             new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants,
             authorization, EntryAuthorizationFixture.allPanelsPresent());
         http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
-            new WorkbenchServiceAuthentication("test-service")))
+            new WorkbenchServiceAuthentication("test-service"), null, null))
             .setControllerAdvice(new ApplicationErrors())
             .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     }
@@ -372,7 +372,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var first = new QueryAccessService.GrantUser("one", "domain-one");
         var second = new QueryAccessService.GrantUser("two", "domain-two");
         var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(actualCatalog, identity,
-            new WorkbenchServiceAuthentication("test-service"))).setControllerAdvice(new ApplicationErrors()).build();
+            new WorkbenchServiceAuthentication("test-service"), null, null)).setControllerAdvice(new ApplicationErrors()).build();
         var request = get("/platform/applications/resolve-entry").param("path", "/browser/data");
         for (var reader : List.of(first, second)) {
             when(identity.getCurrentUser()).thenReturn(reader);

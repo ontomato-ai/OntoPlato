@@ -2040,21 +2040,36 @@ public class ApplicationCatalog {
 
     public JSONObject preparePanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly) {
         requireRegistrationIdentity(user.getDomainId());
-        return processPanelSource(id, body, user, createOnly, null, null, null);
+        return processPanelSource(id, body, user, createOnly, null, null, null, null);
     }
 
     JSONObject prepareMarketPanelSource(String id, ApplicationController.PanelRegistration body, User user,
             boolean createOnly, UUID writingInstallationId) {
         requireRegistrationIdentity(user.getDomainId());
-        return processPanelSource(id, body, user, createOnly, null, writingInstallationId, null);
+        return processPanelSource(id, body, user, createOnly, null, writingInstallationId, null, null);
+    }
+
+    public SubjectContext productPublicationSubject(User user) {
+        return new ApplicationSubject(user).panelContext().withJavaUserId(user.getId());
     }
 
     public JSONObject publishValidatedPanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly,
                                            ValidatedReferences validation) {
+        return publishValidatedPanelSource(id, body, user, createOnly, validation, null, null);
+    }
+
+    public JSONObject publishValidatedPanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly,
+                                           ValidatedReferences validation, Runnable writeOwnedProducts,
+                                           MarketEntryPublication initialOpening) {
         requireRegistrationIdentity(user.getDomainId());
         if (body == null || validation == null || validation.references() == null || validation.candidates() == null)
             throw bad("Source publication requires validated panel references");
-        return processPanelSource(id, body, user, createOnly, validation, null, null);
+        return processPanelSource(id, body, user, createOnly, validation, null, initialOpening, writeOwnedProducts);
+    }
+
+    EntryOpeningResult openInitialEntries(SubjectContext subject, Set<String> openingIds,
+                                          List<io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryContentCandidates> candidates) {
+        return access.initialOpenEntries(subject, openingIds, candidates);
     }
 
     JSONObject publishMarketPanelSource(String id, ApplicationController.PanelRegistration body, User user,
@@ -2062,11 +2077,11 @@ public class ApplicationCatalog {
             MarketEntryPublication opening) {
         requireRegistrationIdentity(user.getDomainId());
         return processPanelSource(id, body, user, createOnly, new ValidatedReferences(references, List.of()),
-                writingInstallationId, opening);
+                writingInstallationId, opening, null);
     }
 
     @FunctionalInterface
-    interface MarketEntryPublication {
+    public interface MarketEntryPublication {
         EntryOpeningResult open(SubjectContext subject, Set<String> openingIds, List<InitialEntryRoot> roots);
     }
 
@@ -2082,7 +2097,7 @@ public class ApplicationCatalog {
 
     private JSONObject processPanelSource(String id, ApplicationController.PanelRegistration body, User user,
                                     boolean createOnly, ValidatedReferences validation, UUID writingInstallationId,
-                                    MarketEntryPublication marketOpening) {
+                                    MarketEntryPublication marketOpening, Runnable writeOwnedProducts) {
         validateId(id);
         if (user.getDomainId() == null || !id.startsWith("app-")) throw bad("A panel application requires an app- ID and domain");
         if (body == null || body.entry() == null || body.panelUses() == null || !"panels".equals(body.entry().renderer()))
@@ -2124,17 +2139,14 @@ public class ApplicationCatalog {
             String firstPublishOwnerId = user.getId();
             List<String> firstPublishCoauthorIds = List.of();
             if (old == null) {
-                var coauthorValidator = new DomainCoauthorValidator(principals);
                 if (body.draftOwnerUserId() != null) {
                     if (body.draftOwnerUserId().isBlank()) throw bad("draftOwnerUserId must be nonblank");
                     firstPublishOwnerId = body.draftOwnerUserId().trim();
-                    if (!firstPublishOwnerId.equals(user.getId())) {
-                        coauthorValidator.requireActiveMembers(user.getDomainId(), List.of(firstPublishOwnerId));
-                    }
                 }
-                if (body.draftCoauthorIds() != null) {
-                    firstPublishCoauthorIds = coauthorValidator.normalizeAndValidate(
-                            user.getDomainId(), firstPublishOwnerId, List.of(), body.draftCoauthorIds());
+                if (body.draftOwnerUserId() != null || body.draftCoauthorIds() != null) {
+                    firstPublishCoauthorIds = new DomainCoauthorValidator(principals).normalizeDraft(
+                            user.getDomainId(), firstPublishOwnerId,
+                            body.draftCoauthorIds() == null ? List.of() : body.draftCoauthorIds());
                 }
                 if (!user.getId().equals(firstPublishOwnerId) && !firstPublishCoauthorIds.contains(user.getId())) {
                     throw denied();
@@ -2177,6 +2189,9 @@ public class ApplicationCatalog {
                     "product", old == null ? "apps" : old.getString("rail"), category,
                     old == null ? 100 : old.getIntValue("sort"), entry, null, null, declaration, settings.json(), allowStandalone);
                 stored = require(id);
+            }
+            if (writeOwnedProducts != null) {
+                writeOwnedProducts.run();
             }
             if (old != null) {
                 var removed = old.getList("panelUses", ApplicationPanelUse.class).stream().map(ApplicationPanelUse::id)

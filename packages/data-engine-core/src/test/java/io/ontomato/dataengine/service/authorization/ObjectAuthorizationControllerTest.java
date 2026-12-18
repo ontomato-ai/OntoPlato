@@ -59,7 +59,7 @@ class ObjectAuthorizationControllerTest {
         var operations = new ManagementOperations(List.of(new io.ontomato.dataengine.service.authorization.ObjectSave(), new AuthorizationPolicies.Operations()));
         var authorization = new AuthorizationService(subjects, store, operations,
                 mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
-        var policies = new AuthorizationPolicies(store, operations, authorization, null, null, null, null, null);
+        var policies = new AuthorizationPolicies(store, operations, authorization, null, null);
         objectPermissions = new ObjectPermissionService(authorization, policies, store, subjects, principals,
                 null, null, null, null, null, null);
         http = MockMvcBuilders.standaloneSetup(new ObjectAuthorizationController(
@@ -271,7 +271,7 @@ class ObjectAuthorizationControllerTest {
         var operations = new ManagementOperations(List.of(new io.ontomato.dataengine.service.authorization.ObjectSave(), new AuthorizationPolicies.Operations()));
         var authorization = new AuthorizationService(subjects, store, operations,
                 mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
-        var policies = new AuthorizationPolicies(store, operations, authorization, actionDao, admin, null, null, null);
+        var policies = new AuthorizationPolicies(store, operations, authorization, actionDao, admin);
         var svc = new ObjectPermissionService(authorization, policies, store, subjects, principals,
                 null, actionDao, null, null, null, null);
         var mvc = MockMvcBuilders.standaloneSetup(new ObjectAuthorizationController(
@@ -311,7 +311,7 @@ class ObjectAuthorizationControllerTest {
         var operations = new ManagementOperations(List.of(new io.ontomato.dataengine.service.authorization.ObjectSave(), new AuthorizationPolicies.Operations()));
         var authorization = new AuthorizationService(subjects, store, operations,
                 mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
-        var policies = new AuthorizationPolicies(store, operations, authorization, null, null, null, null, null);
+        var policies = new AuthorizationPolicies(store, operations, authorization, null, null);
         var subject = authorization.resolveSubject(new AuthorizationService.VerifiedIdentity(
                 "domain", "user", AuthorizationService.CredentialLimit.UNRESTRICTED));
         var panel = new ObjectTarget("domain", Kind.PANEL, "panel");
@@ -346,7 +346,7 @@ class ObjectAuthorizationControllerTest {
         var operations = new ManagementOperations(List.of(new io.ontomato.dataengine.service.authorization.ObjectSave(), new AuthorizationPolicies.Operations()));
         var authorization = new AuthorizationService(subjects, store, operations,
                 mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
-        var policies = new AuthorizationPolicies(store, operations, authorization, null, null, null, null, null);
+        var policies = new AuthorizationPolicies(store, operations, authorization, null, null);
         var svc = new ObjectPermissionService(authorization, policies, store, subjects, principals,
                 null, null, null, null, null, null);
         var controller = new ObjectAuthorizationController(null, identity, authorization, policies, svc, null);

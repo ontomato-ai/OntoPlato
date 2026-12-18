@@ -1123,9 +1123,9 @@ public class DomainConfigImportService {
         return skipped;
     }
 
-    private static List<String> remapMemberIds(List<String> ids, Map<String, String> memberIds) {
+    static List<String> remapMemberIds(List<String> ids, Map<String, String> memberIds) {
         if (ids == null || memberIds == null) return ids;
-        return ids.stream().map(id -> id == null ? null : memberIds.getOrDefault(id, id)).toList();
+        return ids.stream().filter(Objects::nonNull).map(memberIds::get).filter(Objects::nonNull).distinct().toList();
     }
 
     private Function saveFunction(Row row, Map<String, String> memberIds, String lang, Locale locale) {

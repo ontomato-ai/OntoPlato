@@ -18,6 +18,8 @@ import io.ontomato.dataengine.productstorage.MarketInstallationController;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.BatchResult;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.GetResult;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.DeleteInput;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.Target;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.Kind;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.Reference;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.StoredRecord;
@@ -29,6 +31,7 @@ import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,6 +80,47 @@ class MarketApplicationServiceTest {
         writes.verify(records).create(argThat(record -> record.facts().title().equals("Example package")));
         writes.verify(txManager).rollback(tx);
         verify(txManager, never()).commit(any());
+    }
+
+    @Test
+    void appCreatorUninstallsAnUpgradePanelAuthorizedThroughItsApplication() {
+        var catalog = mock(ApplicationCatalog.class);
+        var installations = mock(MarketInstallationStore.class);
+        var products = mock(GovernedProductStorageService.class);
+        var authorization = mock(AuthorizationService.class);
+        var identity = mock(SaTokenIdentityService.class);
+        var txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        var user = mock(User.class);
+        var domain = "target";
+        var appId = "app-test";
+        var creator = "creator";
+        var panel = new Target(Kind.PANEL, "maintainer-added-panel");
+        var installationId = UUID.randomUUID();
+        var installation = new MarketInstallationStore.Installation(installationId, domain,
+                new MarketInstallationStore.Facts("example:application:test", "Example", "1.1.0", "^5.0.0",
+                        "sha256:" + "a".repeat(64), "public", "file", Map.of(), List.of(
+                        new MarketInstallationStore.Product("APPLICATION", appId, "1.1.0", "installed", null),
+                        new MarketInstallationStore.Product("PANEL", panel.id(), "1", "installed", null)), List.of()));
+        when(user.getDomainId()).thenReturn(domain);
+        when(user.getId()).thenReturn(creator);
+        when(identity.workbenchSubjectId(user)).thenReturn(creator);
+        var actor = new AuthorizationService.VerifiedIdentity(domain, creator, AuthorizationService.CredentialLimit.UNRESTRICTED);
+        var subject = new AuthorizationService.SubjectContext(actor, null, Map.of(), Set.of(), Set.of());
+        when(authorization.resolveSubject(actor)).thenReturn(subject);
+        when(installations.findByProduct(domain, "APPLICATION", appId)).thenReturn(List.of(installation));
+        var service = new MarketApplicationService(new TransactionTemplate(txManager), catalog, installations, products,
+                mock(GovernedEntryDependencies.class), authorization, mock(AuthorizationPolicies.class),
+                mock(JdbcAuthorizationStore.class), identity);
+
+        service.uninstall(appId, user);
+
+        var writes = inOrder(products, catalog, installations);
+        writes.verify(products).requireDeleteAuthorized(domain, panel, subject, installationId);
+        writes.verify(catalog).deleteDomainApplication(appId, user, installationId);
+        writes.verify(products).delete(new DeleteInput(domain, Kind.PANEL, panel.id(), null, false,
+                null, null, List.of(panel), false), subject, installationId);
+        writes.verify(installations).delete(domain, installationId);
     }
 
     @Test

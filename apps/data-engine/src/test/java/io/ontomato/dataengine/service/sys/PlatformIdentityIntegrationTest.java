@@ -152,7 +152,7 @@ class PlatformIdentityIntegrationTest {
 
     private ApplicationCatalog catalog(MemberPrincipalDirectory principals,
             JdbcAuthorizationStore store, AuthorizationService authorization) {
-        var entryGrants = new AuthorizationPolicies(store, null, authorization, null, null, null, null, null);
+        var entryGrants = new AuthorizationPolicies(store, null, authorization, null, null);
         var access = new ApplicationAccess(mock(UserSvc.class), registry, store, entryGrants, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
         return new ApplicationCatalog(jdbc, transactions, access, "{}", mock(ApplicationIconCatalog.class), registrant,
             principals, authorization, allPanelsPresent());
@@ -188,7 +188,7 @@ class PlatformIdentityIntegrationTest {
 
         assertNoLegacyGrantTables();
         var http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
-                new WorkbenchServiceAuthentication("test-service"))).build();
+                new WorkbenchServiceAuthentication("test-service"), null, transactions)).build();
         var deepLink = get("/platform/applications/resolve-entry").param("path", "/browser/data");
         http.perform(deepLink).andExpect(status().isForbidden());
 
@@ -282,6 +282,7 @@ class PlatformIdentityIntegrationTest {
         var members = setupEntryPolicies();
         var store = new JdbcAuthorizationStore(jdbc, members);
         store.grantManagementOperation("domain", members.requireManagement("domain").policyId(), ObjectSave.APPLICATION);
+        store.grantManagementOperation("domain", members.requireManagement("domain").policyId(), AuthorizationPolicies.CHANGE);
         var subjects = mock(AuthorizationSubjects.class);
         when(subjects.resolveRoles("domain", "author"))
                 .thenReturn(new RoleResolution(Set.of(members.require("domain").roleId()), Set.of(), List.of(), Set.of(), Map.of(), false));
@@ -297,7 +298,7 @@ class PlatformIdentityIntegrationTest {
         when(actions.queryById("run-report")).thenReturn(new Object[] { action });
         var admin = mock(AdminService.class);
         when(admin.getJSONRule("domain")).thenReturn(Map.of());
-        var policies = new AuthorizationPolicies(store, operations, authorization, actions, admin, null, null, null);
+        var policies = new AuthorizationPolicies(store, operations, authorization, actions, admin);
         var access = new ApplicationAccess(mock(UserSvc.class), registry, store, policies, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
         var entryId = "app-policy-tree/home";
         var scope = new GrantScope(GrantScope.Kind.all, null, null);
@@ -334,6 +335,7 @@ class PlatformIdentityIntegrationTest {
         when(identity.getCurrentUser()).thenReturn(author);
         var principals = new MemberPrincipalDirectory(jdbc);
         store.grantManagementOperation("domain", members.requireManagement("domain").policyId(), ObjectSave.APPLICATION);
+        store.grantManagementOperation("domain", members.requireManagement("domain").policyId(), AuthorizationPolicies.CHANGE);
         var subjects = mock(AuthorizationSubjects.class);
         when(subjects.resolveRoles(eq("domain"), anyString())).thenReturn(
             new RoleResolution(Set.of(members.require("domain").roleId()), Set.of(), List.of(), Set.of(), Map.of(), false));
@@ -369,7 +371,7 @@ class PlatformIdentityIntegrationTest {
         assertTrue(entryPolicyIds(store, initiallyOpen).isEmpty());
 
         var http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
-                new WorkbenchServiceAuthentication("test-service"))).build();
+                new WorkbenchServiceAuthentication("test-service"), null, transactions)).build();
 
         store.grantObject(new ObjectGrant(policyId, restricted, Verb.ENTER, null));
         assertEquals(Set.of(policyId), entryPolicyIds(store, restricted));

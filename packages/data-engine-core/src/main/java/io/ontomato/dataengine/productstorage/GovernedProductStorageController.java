@@ -137,8 +137,8 @@ public class GovernedProductStorageController {
         if (input.items() == null) throw badRequest("An items array is required.");
         for (var item : input.items()) {
             if (item == null || (item.kind() != Kind.PANEL && item.kind() != Kind.PROJECTION)
-                    || blank(item.resourceId()) || blank(item.appId())) {
-                throw badRequest("Each migration item requires kind PANEL or PROJECTION, resourceId, and appId.");
+                    || blank(item.id()) || blank(item.appId())) {
+                throw badRequest("Each migration item requires kind PANEL or PROJECTION, id, and appId.");
             }
         }
         return storage.migrateOwnerApps(input);
@@ -183,8 +183,28 @@ public class GovernedProductStorageController {
                 QueryGrantService.limit(request))).withJavaUserId(user.getId());
     }
 
+    public record BatchUpsertItem(String id, Kind kind, String ownerId, String ownerAppId, String name, String status,
+            Integer expectedRevision, JsonNode definition, List<Reference> references, FirstPublication firstPublication,
+            boolean enforceUserAuthorization) {
+        public UpsertInput applicationProduct(String domainId, String appId) {
+            var input = new UpsertInput(domainId, kind, id, ownerId, appId, name, status, expectedRevision,
+                    definition, references, firstPublication, enforceUserAuthorization);
+            requireUpsert(input);
+            return input;
+        }
+    }
+
+    public static void requireApplicationTargets(List<Target> targets) {
+        requireTargets(targets);
+        for (var target : targets) {
+            if (target.kind() != Kind.PANEL && target.kind() != Kind.PROJECTION)
+                throw badRequest("An application may own only panels and projections.");
+        }
+    }
+
     private static boolean needsSubject(UpsertInput input) {
-        return input.enforceUserAuthorization() || GovernedProductStorageService.sharedPublication(input.firstPublication());
+        return input.enforceUserAuthorization() || input.ownerAppId() != null
+                || GovernedProductStorageService.sharedPublication(input.firstPublication());
     }
 
     private static void requireUpsert(UpsertInput input) {

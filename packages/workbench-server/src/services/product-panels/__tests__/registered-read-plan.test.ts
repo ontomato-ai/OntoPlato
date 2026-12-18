@@ -4191,7 +4191,7 @@ it("keeps selected builder reads on their original draft or published authority 
   });
   const cases = [
     { method: "builderMetaForm", primaryKey: draft.appId, result: "panelFormDescription", params: { values: { name: "Edited draft" } },
-      reply: { status: "ready", payload: { options: [] } } },
+      reply: { status: "ready" } },
     { method: "builderSessions", primaryKey: other.appId, result: "panelRecordQuery", params: {},
       reply: { status: "ready" } },
     { method: "builderSessions", primaryKey: project.appId, result: "panelRecordQuery", params: { size: 6 },
@@ -4217,7 +4217,19 @@ it("keeps selected builder reads on their original draft or published authority 
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
     const answers = await runPreparedDataReads(credentials, prepared);
     expect(answers).toMatchObject([
-      { status: "ready", value: { values: { name: "Edited draft" }, save: { path: "/api/app-builder/projects/app-draft/meta" } } },
+      {
+        status: "ready",
+        value: {
+          values: { name: "Edited draft" },
+          fields: expect.arrayContaining([
+            expect.objectContaining({
+              path: "/coauthorIds",
+              control: { kind: "reference", objectType: USER, multiple: true },
+            }),
+          ]),
+          save: { path: "/api/app-builder/projects/app-draft/meta" },
+        },
+      },
       { status: "error", error: expect.objectContaining({ code: "NOT_FOUND" }) },
       { status: "ready" },
       { status: "ready" },
@@ -4227,7 +4239,7 @@ it("keeps selected builder reads on their original draft or published authority 
     expect(answers[2]).toEqual({ status: "ready", value: { rows: [], hasMore: false }, sourceObjectTypes: [AGENT_SESSION] });
     expect(answers[3]).toEqual({ status: "ready", value: { rows: [], hasMore: false }, sourceObjectTypes: [AGENT_SESSION] });
     expect(mocks.read.mock.lastCall![1].map(({ call }: { call?: unknown }) => call)).toEqual([
-      { type: USER, name: "principalDirectory", parameters: { kind: "member", keyword: "", limit: 100 } },
+      undefined,
       undefined,
       ...cases.slice(2).map(({ primaryKey }) => ({
         type: APPLICATION, name: "builderProjectMetadata", parameters: { primaryKey },
@@ -6324,6 +6336,89 @@ it("uses admitted builder project facts for detail, publish and operations witho
     expect(create).not.toHaveBeenCalled();
   } finally {
     for (const spy of [workspace, create, releases, lookup, java]) spy.mockRestore();
+  }
+});
+
+it("gates draft builderPublishForm /initialOpenEntryIds on authorization.policies.change in the batch fact plan", async () => {
+  const { applicationBuilderPanelDataReadRegistrations } = await import("../../app-builder/application-panel-reads");
+  const { appBuilderProjectStore } = await import("../../app-builder/project-store");
+  const { RuntimeClient } = await import("../../../infrastructure/agent-runtime/client");
+  const workspaceId = "11111111-1111-4111-8111-111111111111";
+  const when = "2026-12-18T00:00:00Z";
+  const commitA = "a".repeat(40);
+  const commitB = "b".repeat(40);
+  const draftId = "app-draft-policy-gate";
+  const draft = {
+    domainId: viewer.domainId, appId: draftId, workspaceId, createdBy: viewer.userId, coauthorIds: [],
+    draftMeta: { names: { en: "Policy Draft" }, descriptions: {}, icon: "box" },
+    createdAt: when, updatedAt: when, lastSyncedCommit: null, lastSyncedFingerprint: null,
+  };
+  const appJson = JSON.stringify({
+    declaration: { names: { en: "Policy Draft" }, descriptions: {}, icon: "box", groups: [] },
+    entry: { path: `/applications/${draftId}`, renderer: "panels" },
+    initialOpenEntryIds: ["main"],
+    panelUses: [{ id: "main", pageKey: "main", path: `/applications/${draftId}/main`, panelId: "p-main", names: { en: "Main" } }],
+  });
+  const lookup = vi.spyOn(appBuilderProjectStore, "findByAppId").mockResolvedValue(draft);
+  const runtimeRequest = vi.spyOn(RuntimeClient.prototype, "request").mockImplementation(async (resource: string) => {
+    if (resource.includes("/tree")) return { files: [{ path: "application.json", size: appJson.length }] };
+    if (resource.includes("/commits")) {
+      return {
+        items: [
+          { id: commitB, parentIds: [commitA], message: "Build panel", createdAt: when },
+          { id: commitA, parentIds: [], message: "Init", createdAt: when },
+        ],
+      };
+    }
+    return { id: workspaceId, name: "Policy Draft", headCommit: commitB, activeRunCount: 0, createdAt: when, updatedAt: when };
+  });
+  const runtimeBytes = vi.spyOn(RuntimeClient.prototype, "bytes").mockResolvedValue(Buffer.from(appJson, "utf8"));
+  const registration = applicationBuilderPanelDataReadRegistrations.find(item => item.method === "builderPublishForm")!;
+  const context = {
+    owner: viewer,
+    credentials,
+    selection: { kind: "platform" as const, typeId: APPLICATION, method: "builderPublishForm" },
+    params: { appId: draftId },
+    inputs: {},
+    projection: {} as ProductProjection,
+    cache: { read: async <T>(_key: string, fn: () => Promise<T>) => fn() },
+  };
+  try {
+    const plan = await registration.plan(context);
+    expect(plan.reads).toEqual([
+      {},
+      {
+        call: {
+          type: "internal:ManagementOperation",
+          name: "availability",
+          parameters: { operationIds: ["authorization.policies.change"] },
+        },
+      },
+    ]);
+
+    const deniedForm = await plan.present(
+      [
+        { status: "ready" },
+        { status: "ready", payload: { "authorization.policies.change": { allowed: false, code: "FORBIDDEN", reason: "No policy permission" } } },
+      ],
+      context,
+    ) as { fields: Array<{ path: string }>; values: Record<string, unknown> };
+    expect(deniedForm.fields.some(f => f.path === "/initialOpenEntryIds")).toBe(false);
+    expect(deniedForm.values.initialOpenEntryIds).toEqual([]);
+
+    const allowedForm = await plan.present(
+      [
+        { status: "ready" },
+        { status: "ready", payload: { "authorization.policies.change": { allowed: true } } },
+      ],
+      context,
+    ) as { fields: Array<{ path: string }>; values: Record<string, unknown> };
+    expect(allowedForm.fields.some(f => f.path === "/initialOpenEntryIds")).toBe(true);
+    expect(allowedForm.values.initialOpenEntryIds).toEqual(["main"]);
+  } finally {
+    lookup.mockRestore();
+    runtimeRequest.mockRestore();
+    runtimeBytes.mockRestore();
   }
 });
 

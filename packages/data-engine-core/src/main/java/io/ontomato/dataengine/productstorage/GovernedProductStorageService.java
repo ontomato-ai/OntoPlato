@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -240,6 +241,23 @@ public class GovernedProductStorageService {
         });
     }
 
+    public void publishApplicationProducts(String domain, String appId, List<UpsertInput> products,
+            List<Target> declaredOwnedTargets, SubjectContext subject) {
+        store.lockDomain(domain);
+        var written = new LinkedHashSet<Target>();
+        for (var item : products) {
+            write(domain, item, item.enforceUserAuthorization(), subject, null, false);
+            written.add(new Target(item.kind(), item.id()));
+        }
+        for (var target : declaredOwnedTargets) {
+            if (written.contains(target)) continue;
+            var key = new Key(domain, target.kind(), target.id());
+            var row = store.find(key, false, false);
+            if (row == null) throw productNotFound(key);
+            requireMatchingOwnerApp(row, appId);
+        }
+    }
+
     public MarketSkillSaveResult marketSaveSkill(MarketSkillSaveInput input, SubjectContext subject) {
         if (input == null || input.artifact() == null) {
             throw badRequest("Market skill save request and artifact facts are required.");
@@ -316,24 +334,24 @@ public class GovernedProductStorageService {
             var outcomes = new ArrayList<OwnerAppMigrationOutcome>(input.items().size());
             var appExistsCache = new LinkedHashMap<String, Boolean>();
             for (var item : input.items()) {
-                var key = new Key(domainId, item.kind(), item.resourceId());
+                var key = new Key(domainId, item.kind(), item.id());
                 boolean appExists = appExistsCache.computeIfAbsent(item.appId(),
                         appId -> store.domainApplicationExists(domainId, appId));
                 var existing = store.find(key, false, false);
                 if (!appExists || existing == null) {
-                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.resourceId(), item.appId(),
+                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.id(), item.appId(),
                             OwnerAppMigrationStatus.ORPHANED, null));
                     continue;
                 }
                 if (existing.ownerAppId() == null) {
                     store.setOwnerAppIfNull(key, item.appId());
-                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.resourceId(), item.appId(),
+                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.id(), item.appId(),
                             OwnerAppMigrationStatus.MIGRATED, item.appId()));
                 } else if (existing.ownerAppId().equals(item.appId())) {
-                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.resourceId(), item.appId(),
+                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.id(), item.appId(),
                             OwnerAppMigrationStatus.ALREADY_MATCHED, existing.ownerAppId()));
                 } else {
-                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.resourceId(), item.appId(),
+                    outcomes.add(new OwnerAppMigrationOutcome(item.kind(), item.id(), item.appId(),
                             OwnerAppMigrationStatus.CONFLICT, existing.ownerAppId()));
                 }
             }
@@ -374,28 +392,16 @@ public class GovernedProductStorageService {
                 if (!created) requireAllowed(edit(subject, existing));
             }
         }
-        String ownerAppId;
-        if (created) {
-            ownerAppId = requestedOwnerAppId;
-            if (ownerAppId != null && enforce && !writingMarketPackage) {
-                requireOwnerAppAuthority(domain, ownerAppId, subject);
-            }
-        } else {
-            ownerAppId = existing.ownerAppId();
-            if (requestedOwnerAppId != null) {
-                if (existing.ownerAppId() != null && !existing.ownerAppId().equals(requestedOwnerAppId)) {
-                    throw new Conflict(HttpStatus.CONFLICT, "RESOURCE_OWNED_BY_ANOTHER_APP",
-                            "Product is owned by another application: " + existing.ownerAppId(), null);
-                }
-                if (existing.ownerAppId() == null) {
-                    if (writingMarketPackage && writingInstallationId != null) {
-                        ownerAppId = requestedOwnerAppId;
-                    } else {
-                        throw new Conflict(HttpStatus.CONFLICT, "RESOURCE_NOT_OWNED_BY_APP",
-                                "Existing standalone product cannot be claimed by an application: " + key.id(), null);
-                    }
+        String ownerAppId = created ? requestedOwnerAppId : existing.ownerAppId();
+        if (requestedOwnerAppId != null) {
+            if (!created) {
+                if (ownerAppId == null && writingMarketPackage && writingInstallationId != null) {
+                    ownerAppId = requestedOwnerAppId;
+                } else {
+                    requireMatchingOwnerApp(existing, requestedOwnerAppId);
                 }
             }
+            if (!writingMarketPackage) requireOwnerAppAuthority(domain, requestedOwnerAppId, subject);
         }
         String owner = created || key.kind() == Kind.OBJECT_DETAIL ? input.ownerId() : existing.ownerId();
         if (enforce && (created || key.kind() == Kind.OBJECT_DETAIL) && !subject.identity().userId().equals(owner))
@@ -428,18 +434,49 @@ public class GovernedProductStorageService {
         if (!ownerAppId.startsWith("app-")) {
             throw badRequest("An owning application requires an app- ID.");
         }
-        var existingApp = applications.find(ownerAppId);
-        if (existingApp.isPresent()) {
-            if (!domain.equals(existingApp.get().getString("domainId"))) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The owning application must be in your domain.");
-            }
-            if (!applications.canEditDomainApp(domain, ownerAppId, subject)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "You do not have permission to assign products to this application.");
-            }
-        } else {
-            requireAllowed(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.APPLICATION)));
+        if (!applications.canEditDomainApp(domain, ownerAppId, subject)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "You do not have permission to assign products to this application.");
         }
+    }
+
+    private static void requireMatchingOwnerApp(StoredRecord row, String appId) {
+        if (row.ownerAppId() == null) {
+            throw new Conflict(HttpStatus.CONFLICT, "RESOURCE_NOT_OWNED_BY_APP",
+                    "Product is not owned by an application: " + row.id(), null);
+        }
+        if (!row.ownerAppId().equals(appId)) {
+            throw new Conflict(HttpStatus.CONFLICT, "RESOURCE_OWNED_BY_ANOTHER_APP",
+                    "Product is owned by another application: " + row.ownerAppId(), null);
+        }
+    }
+
+    public void requireDeleteAuthorized(String domain, Target target, SubjectContext subject, UUID installationId) {
+        store.lockDomain(domain);
+        var key = new Key(domain, target.kind(), target.id());
+        requireDeleteWrite(key, installationId);
+        var row = store.find(key, false, false);
+        if (row == null) throw productNotFound(key);
+        requireDeleteEdit(key, row, subject);
+    }
+
+    private void requireDeleteWrite(Key key, UUID writingInstallationId) {
+        requireCustomId(key);
+        if (key.kind() != Kind.SKILL) {
+            marketInstallations.requireProductWrite(key.domainId(), key.kind().name(), key.id(), writingInstallationId);
+        }
+        requireStandaloneComponentWrite(key, null);
+    }
+
+    private void requireDeleteEdit(Key key, StoredRecord row, SubjectContext editor) {
+        var decision = key.kind() == Kind.OBJECT_DETAIL
+                ? authorization.decide(editor, new AuthorizationService.Management(OBJECT_DETAILS_CHANGE))
+                : edit(editor, row);
+        requireAllowed(decision);
+    }
+
+    private static Conflict productNotFound(Key key) {
+        return new Conflict(HttpStatus.NOT_FOUND, "OBJECT_NOT_FOUND", "Product does not exist: " + key.id(), null);
     }
 
     public DeleteResult delete(DeleteInput input, SubjectContext subject) {
@@ -451,24 +488,14 @@ public class GovernedProductStorageService {
         return transactions.execute(tx -> {
             var key = new Key(input.domainId(), input.kind(), input.id());
             store.lockDomain(key.domainId());
-            requireCustomId(key);
-            if (key.kind() != Kind.SKILL) {
-                marketInstallations.requireProductWrite(key.domainId(), key.kind().name(), key.id(), writingInstallationId);
-            }
-            requireStandaloneComponentWrite(key, null);
+            requireDeleteWrite(key, writingInstallationId);
             var row = store.find(key, false, input.cascadeExclusiveProjections() && key.kind() == Kind.PANEL);
-            if (row == null)
-                throw new Conflict(HttpStatus.NOT_FOUND, "OBJECT_NOT_FOUND", "Product does not exist: " + key.id(), null);
+            if (row == null) throw productNotFound(key);
             if (input.expectedRevision() != null && row.revision() != input.expectedRevision())
                 throw revisionConflict(key);
 
             var editor = input.enforceUserAuthorization() ? subject : null;
-            if (editor != null) {
-                var decision = key.kind() == Kind.OBJECT_DETAIL
-                        ? authorization.decide(editor, new AuthorizationService.Management(OBJECT_DETAILS_CHANGE))
-                        : edit(editor, row);
-                requireAllowed(decision);
-            }
+            if (editor != null) requireDeleteEdit(key, row, editor);
 
             if (key.kind() != Kind.OBJECT_DETAIL) {
                 var target = new UsedByInput(key.domainId(), TargetKind.valueOf(key.kind().name()), key.id(), false);
@@ -767,7 +794,7 @@ public class GovernedProductStorageService {
         audit.save(event, key.domainId());
     }
 
-    static final class Conflict extends RuntimeException {
+    public static final class Conflict extends RuntimeException {
         final HttpStatus status;
         final String code;
         final UsedBy usedBy;
@@ -779,7 +806,9 @@ public class GovernedProductStorageService {
             this.usedBy = usedBy;
         }
 
-        Map<String, Object> body() {
+        public HttpStatus status() { return status; }
+
+        public Map<String, Object> body() {
             return usedBy == null ? Map.of("code", code, "message", getMessage())
                     : Map.of("code", code, "message", getMessage(), "usedBy", usedBy);
         }

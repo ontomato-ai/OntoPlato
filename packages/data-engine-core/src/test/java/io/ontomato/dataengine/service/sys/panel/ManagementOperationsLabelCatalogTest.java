@@ -143,7 +143,7 @@ class ManagementOperationsLabelCatalogTest {
 
     private static AuthorizationPolicies.ManagementOperationCatalog operationCatalog(
             ManagementOperations operations, GovernancePanelCopy copy) {
-        var owner = new AuthorizationPolicies(null, operations, null, null, null, null, null, null);
+        var owner = new AuthorizationPolicies(null, operations, null, null, null);
         org.springframework.test.util.ReflectionTestUtils.setField(owner, "mappings",
                 mock(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class));
         return owner.managementOperationCatalog(copy);

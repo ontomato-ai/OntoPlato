@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.ontomato.dataengine.productstorage.RailDefaults.Item;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -102,6 +103,14 @@ class DomainConfigPackageVersionTest {
         assertEquals(List.of("u2", "u3"), parsed.tables().get(DomainDataTable.FUNCTION).get(1).payload("coauthor_ids"));
         assertNull(parsed.tables().get(DomainDataTable.METRIC_VIEW).get(0).payload("coauthor_ids"));
         assertEquals(List.of("u4"), parsed.tables().get(DomainDataTable.METRIC_VIEW).get(1).payload("coauthor_ids"));
+    }
+
+    @Test
+    void crossDomainImportDropsDepartedCoauthorsAndDeduplicatesMappedMembers() {
+        var sourceIds = List.of("departed", "member", "alias");
+        assertEquals(List.of("target-member"), DomainConfigImportService.remapMemberIds(sourceIds,
+                Map.of("member", "target-member", "alias", "target-member")));
+        assertEquals(sourceIds, DomainConfigImportService.remapMemberIds(sourceIds, null));
     }
 
     @Test
