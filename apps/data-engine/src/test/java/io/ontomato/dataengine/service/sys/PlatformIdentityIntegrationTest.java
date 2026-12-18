@@ -240,6 +240,7 @@ class PlatformIdentityIntegrationTest {
     }
 
     @Test void installedSystemAgentsUseRolePoliciesForSettingsAndPreserveRevocation() throws Exception {
+        upgrade();
         var members = setupEntryPolicies();
         jdbc.update("INSERT INTO sys_role(id,role_type,domain_id) VALUES ('admin-role',1,'domain')");
         var store = new JdbcAuthorizationStore(jdbc, members);
