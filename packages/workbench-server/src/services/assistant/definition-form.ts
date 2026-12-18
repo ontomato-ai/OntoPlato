@@ -28,7 +28,7 @@ import {
   knowledgeSpaceOptionsSchema, modelChoicesSchema, readKnowledgeSpaceOptions, readModelChoices,
   type KnowledgeSpaceOptions, type ModelChoices,
 } from "./model-panel-form";
-import { isPresetAgentKind, presetAgentDefinitions } from "./preset-definitions";
+import { isPresetAgentKind, presetAgentDefinitions, regularPresetSkillsFromCatalogue } from "./preset-definitions";
 import { defaultSystemPrompt } from "./prompts";
 import { resolveAssistantSkillReferences } from "./skill-references";
 import { readAssistantSkillView, visibleAssistantSkillRefs, type AssistantSkillView } from "./skills";
@@ -112,9 +112,16 @@ function fieldDefaults(
     defaults.name = presetName;
     defaults.description = presetDescription;
     if (presetPrompt !== null) defaults.systemPrompt = presetPrompt;
+    const rawPresetSkills = agentKind === "regular" && skillView?.registry
+      ? regularPresetSkillsFromCatalogue(
+        skillView.registry.getSkills()
+          .filter(entry => entry.source.kind === "public")
+          .map(entry => ({ id: entry.skill.name, config: entry.config })),
+      )
+      : preset.skills;
     const presetSkills = (skillView
-      ? visibleAssistantSkillRefs(preset.skills, skillView)
-      : preset.skills) as readonly RuntimeSkillSelection[];
+      ? visibleAssistantSkillRefs(rawPresetSkills, skillView)
+      : rawPresetSkills) as readonly RuntimeSkillSelection[];
     if (presetSkills.length > 0) defaults.skills = presetSkills.map(serializeSkillSelection);
     if (preset.delegationTargets.length > 0) {
       defaults.delegationTargets = preset.delegationTargets.map(ref => ({ providerId: ref.providerId, agentId: ref.agentId }));

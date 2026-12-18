@@ -44,7 +44,7 @@ Installed skills follow the OntoPlato instance they connect to, so updating the 
 | `ontoplato-data-retrieval` | 数据提取 | OntoPlato Data Retrieval | Deliver verified `.dataset.json` files from DSL or Python packages | `callbacks: ["retrieval-session"]` (the retriever's own session; runs that cannot provide it do not load the skill), `selectionScope: "system-only"`, `surface: "internal"` |
 | `ontoplato-chart` | 图表制作 | OntoPlato Chart | Generate `.chart.json` charts, WGS-84 point maps, and China province choropleths | — |
 | `ontoplato-report` | 深度分析与报告 | Deep Analysis & Report | Multi-angle root-cause, comparison, and anomaly analysis in chat, or evidence-based Markdown reports with self-review and on-demand PPTX decks | — |
-| `ontoplato-feedback` | 产品反馈 | Product Feedback | Organize and anonymously submit product issues or feature requests after user confirmation | `surface: "internal"` |
+| `ontoplato-feedback` | 产品反馈 | Product Feedback | Draft and submit product issues, feature requests, or verified platform capability gaps after user confirmation | `surface: "internal"` |
 | `ontoplato-product-guide` | 产品说明 | Product guide | Answer product capability, usage, deployment, configuration, and release-note questions from bundled docs | `surface: "internal"` |
 | `ontoplato-knowledge-submit` | 知识提交 | OntoPlato Knowledge Submit | Submit user-confirmed business scope as pending business knowledge | `callbacks: ["knowledge-submit"]`, `selectionScope: "all"`, `surface: "internal"` |
 | `ontoplato-knowledge-governance` | 知识治理 | OntoPlato Knowledge Governance | Audit ontology/knowledge, extract source-backed knowledge, and track work records | `callbacks: ["governance"]`, `selectionScope: "all"`, `surface: "internal"` |

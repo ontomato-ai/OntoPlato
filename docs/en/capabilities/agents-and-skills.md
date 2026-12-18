@@ -46,6 +46,6 @@ When a run fails, responds noticeably slowly, or produces unexpected results, op
 
 ## Submit product feedback
 
-In an agent with `ontoplato-feedback` enabled, describe what happened, your goal, and the impact. Employees provide their WeCom name. Select and redact any screenshots before confirming. Reports support PNG, JPEG, GIF, and WebP images. The text and selected screenshots travel in a single request. If the request is too large, send smaller or fewer images.
+In an agent with `ontoplato-feedback` enabled, describe what happened, your goal, and the impact. Reporter name is optional (employees may provide their WeCom name to help follow-up, or leave it blank); select and redact any screenshots before confirming the draft. Reports support PNG, JPEG, GIF, and WebP images. The text and selected screenshots travel in a single request. If the request is too large, send smaller or fewer images.
 
 Employees open the receipt link, sign in with WeCom, and enter the claim code in **My feedback**. The name helps identify the reporter. Reports submitted directly from **My feedback** are linked to the signed-in account. Customers without access can privately share the ID and code with their delivery contact and keep the ID for follow-up. Keep the code private.

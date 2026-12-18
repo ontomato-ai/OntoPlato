@@ -6,6 +6,7 @@ import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { prepareAgentDefinitionFormFromFacts } from "../definition-form";
 import { presetAgentDefinitions } from "../preset-definitions";
 import { defaultSystemPrompt } from "../prompts";
+import { readAssistantSkillView } from "../skills";
 import { findPanelFormOption } from "@ontomato/contracts/form-fields";
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { assistantDescription, assistantName, storedAssistantDescription, storedAssistantName } from "../labels";
@@ -268,14 +269,44 @@ describe("agent definition form defaultValue rules", () => {
     },
   );
 
-  it("keeps a saved regular preset's custom skill selection when the editor opens", async () => {
+  it("keeps a saved regular preset's custom skill selection and derives its /skills defaultValue from public eligible platform skills", async () => {
+    const publicSkill = (name: string, config: { selectionScope: "all" | "system-only"; callbacks: readonly string[] }) => ({
+      skill: platformSkillRef(name),
+      source: { kind: "public" as const, path: `/skills/${name}` },
+      config,
+    });
+    vi.mocked(readAssistantSkillView).mockResolvedValueOnce({
+      options: [],
+      hasSkill: () => true,
+      isSkillSelectable: () => true,
+      registry: {
+        getSkills: () => [
+          publicSkill("ontoplato-chart", { selectionScope: "all", callbacks: [] }),
+          publicSkill("ontoplato-analyst", { selectionScope: "all", callbacks: [] }),
+          publicSkill("ontoplato-ops-diagnosis", { selectionScope: "all", callbacks: ["diagnosis-evidence"] }),
+          publicSkill("ontoplato-app-builder", { selectionScope: "system-only", callbacks: [] }),
+          publicSkill("ontoplato-data-retrieval", { selectionScope: "all", callbacks: ["retrieval-session"] }),
+          {
+            skill: { namespace: { scope: "domain", domainId: owner.domainId }, name: "custom-domain-skill" },
+            source: { kind: "domain" as const, revision: 1 },
+            config: { selectionScope: "all", callbacks: [] },
+          },
+        ],
+      },
+    } as never);
     const skills = [platformSkillRef("ontoplato-chart")];
     const definition = storedDefinition({ skills });
     const prepared = prepareAgentDefinitionFormFromFacts(
       { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id }, changedField: null },
       definition, owner, credentials, "regular",
     );
-    expect((await prepared.present(facts)).values.skills).toEqual(skills);
+    const form = await prepared.present(facts);
+    expect(form.values.skills).toEqual(skills);
+    expect(form.fields.find((field) => field.path === "/skills")?.defaultValue).toEqual([
+      { ...platformSkillRef("ontoplato-analyst"), preload: true },
+      platformSkillRef("ontoplato-chart"),
+      platformSkillRef("ontoplato-ops-diagnosis"),
+    ]);
   });
 
   it.each(["regular", "analysis", "knowledge-governance"] as const)(

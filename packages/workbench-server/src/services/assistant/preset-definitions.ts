@@ -109,17 +109,24 @@ export const presetAgents: readonly PresetAgent[] = [
   { ...RETRIEVAL_AGENT, skills: [], builtInSkills: RETRIEVAL_BUILT_IN_SKILLS },
 ];
 
-/** The new-domain catalog uses current platform skills. Offline migration uses the legacy preset definitions above. */
-export async function presetAgentsForDomainSeed(platformSkillsDirectory: string): Promise<readonly PresetAgent[]> {
-  const catalogue = await new SkillScanner(platformSkillsDirectory, true).scan();
+/** Derive the default skills for the regular preset from platform skill descriptors and host callbacks. */
+export function regularPresetSkillsFromCatalogue(
+  entries: readonly { id: string; config: { selectionScope?: string; callbacks: readonly OntoplatoSkillCallback[] } }[],
+): RuntimeSkillSelection[] {
   const selections = new Map<string, RuntimeSkillSelection>();
-  for (const { id, config } of catalogue) {
+  for (const { id, config } of entries) {
     if (config.selectionScope === "system-only" || !config.callbacks.every(callback => RUN_SKILL_CALLBACKS.has(callback))) continue;
     const skill = platformSkillRef(id);
     selections.set(runtimeSkillKey(skill), id === "ontoplato-analyst" ? { ...skill, preload: true } : skill);
   }
-  const skills = [...selections.values()].sort((a, b) =>
+  return [...selections.values()].sort((a, b) =>
     Number(Boolean(b.preload)) - Number(Boolean(a.preload)) || a.name.localeCompare(b.name, "en"));
+}
+
+/** The new-domain catalog uses current platform skills. Offline migration uses the legacy preset definitions above. */
+export async function presetAgentsForDomainSeed(platformSkillsDirectory: string): Promise<readonly PresetAgent[]> {
+  const catalogue = await new SkillScanner(platformSkillsDirectory, true).scan();
+  const skills = regularPresetSkillsFromCatalogue(catalogue);
   return presetAgents.map(preset => preset.kind === "regular" ? { ...preset, skills } : preset);
 }
 
