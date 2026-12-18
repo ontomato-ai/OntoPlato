@@ -317,7 +317,7 @@ describe("app-builder publish create form", () => {
     }
   });
 
-  it.each(["Forbidden", "<html>Private publish diagnostic</html>"])("keeps structured denial below the generic publish title for %s", async message => {
+  it.each(["Forbidden", "<html>Private publish diagnostic</html>"])("keeps structured denial below the localized App Builder publish title for %s", async message => {
     const params = { operation: "applications.save", operationLabel: "Save applications" };
     const problem = { code: "MANAGEMENT_FORBIDDEN", message, params };
     mocks.publishApplicationBuilderSource.mockRejectedValueOnce(new BackendResponseError(
@@ -328,12 +328,32 @@ describe("app-builder publish create form", () => {
       values: { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB },
       submittedFields: [],
     }, "test-intent");
-    expect(receipt).toMatchObject({
-      kind: "refusal", code: problem.code,
+    expect(receipt).toEqual({
+      kind: "refusal",
+      code: problem.code,
+      message: "请求失败，请稍后重试。",
       error: { code: problem.code, params, correlationId: "corr-publish-forbidden" },
     });
-    expect(receipt).not.toHaveProperty("error.message");
     expect(JSON.stringify(receipt)).not.toContain(message);
+  });
+
+  it("keeps a safe localized MANAGEMENT_FORBIDDEN publish message alongside structured permission params", async () => {
+    const params = { operation: "applications.save", operationLabel: "保存应用" };
+    const problem = { code: "MANAGEMENT_FORBIDDEN", message: "当前账号没有保存应用的权限。", params };
+    mocks.publishApplicationBuilderSource.mockRejectedValueOnce(new BackendResponseError(
+      403, JSON.stringify(problem), new Headers({ "x-correlation-id": "corr-publish-localized" }),
+    ));
+
+    const receipt = await publishOperation().execute(host as never, { kind: "draft" }, {
+      values: { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB },
+      submittedFields: [],
+    }, "test-intent");
+    expect(receipt).toEqual({
+      kind: "refusal",
+      code: problem.code,
+      message: problem.message,
+      error: { ...problem, correlationId: "corr-publish-localized" },
+    });
   });
 
   it("no longer exposes the retired builder package import handler", () => {

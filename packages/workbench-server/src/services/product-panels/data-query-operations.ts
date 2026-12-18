@@ -4,7 +4,7 @@ import { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { HttpError } from "../../utils/errors";
 import { BackendResponseError } from "../../utils/backend-client";
-import { normalizeErrorBody } from "../../utils/error-normalizer";
+import { normalizeErrorBody, normalizeUpstreamErrorResponse } from "../../utils/error-normalizer";
 import { httpRefusal, safeRefusalProblem } from "./local-operations";
 import type { PanelOwnerReceipt } from "./owner-operation";
 import type {
@@ -33,6 +33,10 @@ function ownerResponseProblem(response: Response, payload: unknown) {
   }));
 }
 
+async function readOwnerProblem(response: Response) {
+  return safeRefusalProblem(await normalizeUpstreamErrorResponse(response, { source: "java" }));
+}
+
 export async function requestOwnerPost(host: DataQueryOperationHost, path: string, body: unknown,
   options?: { headers?: Record<string, string>; authErrors?: OwnerAuthErrorPolicy },
 ) {
@@ -44,8 +48,7 @@ export async function requestOwnerPost(host: DataQueryOperationHost, path: strin
   if (options?.authErrors === "forbiddenHttpError" && response.status === 403)
     throw new BackendResponseError(response.status, await response.text(), response.headers);
   if (options?.authErrors === "preserve" && (response.status === 401 || response.status === 403)) {
-    const payload: unknown = await response.json();
-    const problem = ownerResponseProblem(response, payload);
+    const problem = await readOwnerProblem(response);
     throw new HttpError(response.status, problem.message ?? `Owner request failed: ${path}`, problem.code, undefined, {
       source: "java", problem, params: problem.params,
     });
@@ -69,7 +72,9 @@ export async function readOwnerReceipt(response: Response, path: string): Promis
           if (parsed.data.kind === "success") {
             throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
           }
-          return parsed.data;
+          return parsed.data.error
+            ? { ...parsed.data, error: ownerResponseProblem(response, parsed.data.error) }
+            : parsed.data;
         }
         if (response.status === 403) {
           const problem = ownerResponseProblem(response, body);
@@ -126,8 +131,8 @@ export async function ownerReadPost(host: DataQueryOperationHost, path: string, 
   const response = await requestOwnerPost(host, path, input, { authErrors: failure.authErrors });
   if (response.status === 403 && failure.httpErrors !== "ownerRead")
     throw new BackendResponseError(response.status, await response.text(), response.headers);
-  const payload: unknown = await response.json();
   if (failure.httpErrors === "ownerCode") {
+    const payload: unknown = await response.json();
     if (!response.ok) {
       const { error } = ownerCodeSchema.parse(payload);
       throw new HttpError(response.status, error.message, error.code);
@@ -135,13 +140,14 @@ export async function ownerReadPost(host: DataQueryOperationHost, path: string, 
     return ownerReadSuccess.parse(payload).data;
   }
   if (!response.ok) {
-    const problem = ownerResponseProblem(response, payload);
+    const problem = await readOwnerProblem(response);
     const code = response.status === 403 && problem.code === "MANAGEMENT_FORBIDDEN" ? problem.code : failure.code;
     const detail = response.status === 403 || problem.detail?.startsWith("{") ? undefined : problem.detail;
     throw new HttpError(response.status, problem.message ?? detail ?? failure.unavailable, code, undefined, {
       source: "java", problem, params: problem.params,
     });
   }
+  const payload: unknown = await response.json();
   const envelope = ownerEnvelopeSchema.parse(payload);
   if (!envelope.success) {
     const code = typeof envelope.code === "string" && envelope.code ? envelope.code : failure.code;

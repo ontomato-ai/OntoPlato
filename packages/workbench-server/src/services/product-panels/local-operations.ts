@@ -66,12 +66,13 @@ export function targetIdentity(target: PanelRecordTarget) {
 export async function runWithHttpRefusal(
   run: () => Promise<SinglePanelOperationOutcome>,
   onRefusal?: (error: HttpError) => Extract<SinglePanelOperationOutcome, { kind: "refusal" }>,
+  options?: { handleManagementForbidden?: boolean },
 ): Promise<SinglePanelOperationOutcome> {
   try {
     return await run();
   } catch (error) {
     if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-    if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN") {
+    if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN" && !(onRefusal && options?.handleManagementForbidden)) {
       return httpRefusal(error, error.code);
     }
     if (onRefusal) return onRefusal(error);
