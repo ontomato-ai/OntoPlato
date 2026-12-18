@@ -752,7 +752,7 @@ public class OntologyRetrievalService {
         });
     // The recall path only offers published metrics; a direct id must not reach the creator's own candidate.
     var metric = ontology.metric(metricId, revision, executionAccess);
-    if (!io.ontomato.dataengine.bean.metricView.MetricView.STATUS_PUBLISHED.equals(metric.getStatus()))
+    if (!io.ontomato.dataengine.bean.metricView.MetricView.STATUS_PUBLISHED.equals(metric.getStatus()) || (metric.isPersonal() && !executionAccess.ownsPersonalResource(metric.getDomainId(), metric.getCreatedBy())))
       throw AgentHttpException.missing();
     JSONObject values = bindingId != null
         ? new JSONObject() : MetricViewBindings.values(metric.getFunction());

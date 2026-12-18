@@ -22,13 +22,13 @@ export function credentialsFromRequest(request:AuthenticatedRequest) {
   const caller = request.header("X-Ontomato-Retrieval-Caller-Id");
   const execution = request.header(AGENT_EXECUTION_HEADER);
   const scope = {
-    ...(caller && { "X-Ontomato-Retrieval-Caller-Id": caller }),
+    ...(caller !== undefined && { "X-Ontomato-Retrieval-Caller-Id": caller }),
     ...(execution !== undefined && { [AGENT_EXECUTION_HEADER]: execution }),
   };
   return {
     token, apiKey, locale,
     ...(request.interactiveLogin === true && !apiKey && execution === undefined && { interactiveLogin: true }),
-    ...((caller || execution !== undefined) && {
+    ...((caller !== undefined || execution !== undefined) && {
       headers: buildBackendHeaders(token, undefined, locale, apiKey, scope),
     }),
     // A preview arrives as the header its caller sends and stays here as a marker: execution requests Node then sends

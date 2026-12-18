@@ -104,7 +104,7 @@ describe("skill reference lookup and removal via thin product-storage-client stu
         name: req.name,
         status: req.status ?? prev.status,
         revision: prev.revision + 1,
-        storageVersion: String(prev.revision + 1),
+        scope: "domain" as const, storageVersion: String(prev.revision + 1),
         definition: structuredClone(req.definition),
         references: structuredClone(req.references),
       };
@@ -139,7 +139,7 @@ describe("skill reference lookup and removal via thin product-storage-client stu
       name,
       status: "ACTIVE",
       revision: 1,
-      storageVersion: "1",
+      scope: "domain" as const, storageVersion: "1",
       createdAt: NOW,
       updatedAt: NOW,
       definition,

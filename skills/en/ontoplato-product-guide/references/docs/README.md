@@ -17,7 +17,7 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Inspect ontology structure, ask data questions in natural language, call a published metric, or deliver a dataset | [Query and metrics](capabilities/query-and-metrics.md) |
 | Run a business action, orchestrate a workflow, or schedule automatic task runs | [Actions and workflows](capabilities/actions-and-workflows.md) |
 | Look up members, roles, permission policies, and data permissions, or configure permissions with an Agent | [Identity and access](capabilities/identity-and-access.md) |
-| Open existing applications and dashboards, or find app-building and SDK references | [Apps and workbench](capabilities/apps-and-workbench.md) |
+| Open existing applications and personal boards, or find app-building and SDK references | [Apps and workbench](capabilities/apps-and-workbench.md) |
 | Configure agents, skills, and MCP, or investigate the logs and artifacts of a run | [Agents and skills](capabilities/agents-and-skills.md) |
 | Choose how to connect an in-platform or external Agent, and locate interface contracts | [Interfaces](reference/interfaces.md) |
 | Deploy a new instance with Docker Compose and GHCR images, sign in for the first time, and create a business domain | [Install OntoPlato](deployment/install.md) |
@@ -41,10 +41,10 @@ Page navigation, skill documentation, and interface references all use the terms
 
 | English | 中文 | Page |
 | --- | --- | --- |
-| Personal workspace | 个人工作台 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-dashboards) |
-| Application gallery | 应用广场 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-dashboards) |
+| Personal workspace | 个人工作台 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-personal-boards) |
+| Application gallery | 应用广场 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-personal-boards) |
 | Agent platform | 智能体平台 | [Agents and skills](capabilities/agents-and-skills.md) |
-| Dashboards | 仪表盘、看板 | [Apps and workbench](capabilities/apps-and-workbench.md) |
+| Personal boards | 个人看板 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-personal-boards) |
 | Task triggers | 任务触发 | [Actions and workflows](capabilities/actions-and-workflows.md#schedule-task-triggers) |
 | Object browser | 对象浏览器 | [Model and data](capabilities/model-and-data.md#connect-a-data-source-import-and-verify) |
 | Ontology-enhanced knowledge base | 本体增强知识库 | [Episteme Knowledge Interfaces](reference/episteme-kernel.md) |

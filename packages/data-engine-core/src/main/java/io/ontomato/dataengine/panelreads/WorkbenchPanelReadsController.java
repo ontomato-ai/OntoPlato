@@ -15,7 +15,6 @@ import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
-import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
@@ -64,8 +63,14 @@ public final class WorkbenchPanelReadsController {
     public enum ReadAction { @JsonProperty("append") APPEND, @JsonProperty("admit") ADMIT }
     public record Call(String type, String name, Map<String, Object> parameters, List<String> rowOperations,
                        ReadAction action, Object position) {}
+    public record PersonalPlacement(String panelId, String projectionId) {}
     public record ReadItem(Source source, Registration registration, List<Use> uses, List<VisibleKind> visibleKinds,
-                           Call call, Long timeoutMs) {}
+                           Call call, Long timeoutMs, PersonalPlacement personalPlacement) {
+        public ReadItem(Source source, Registration registration, List<Use> uses, List<VisibleKind> visibleKinds,
+                        Call call, Long timeoutMs) {
+            this(source, registration, uses, visibleKinds, call, timeoutMs, null);
+        }
+    }
 
     /** Workbench-owned reads use this identity, not a transferable authorization decision. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -124,8 +129,7 @@ public final class WorkbenchPanelReadsController {
         var share = servlet.getHeader(ApplicationShareLinks.HEADER) == null ? null : shares.resolve(servlet);
         var user = share == null ? verifiedUser(servlet) : share.user();
         ServiceLogContext.user(user);
-        boolean interactiveLogin = share == null && servlet.getHeader(OntologyAgentAccess.AGENT_EXECUTION_HEADER) == null
-                && identity.isInteractiveLogin();
+        boolean interactiveLogin = share == null && identity.interactiveLogin(servlet, user);
         var viewer = new Viewer(identity.workbenchSubjectId(user), user.getDomainId(), user.getUserName(), interactiveLogin);
         String caller = servlet.getHeader(AgentExecutionScope.CALLER_HEADER);
         if (caller != null && !(request instanceof Read))

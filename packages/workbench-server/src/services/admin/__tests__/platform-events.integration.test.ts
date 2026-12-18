@@ -54,6 +54,7 @@ it("persists per-event progress across connections and restarts, including an of
     ...platformEventCursor,
     readEvents,
     cleanupUsers,
+    cleanupDomainMember: async () => {},
     cleanupDomain: async () => {},
   })).rejects.toThrow("dependency failure");
   expect(await platformEventCursor.readCursor()).toBe("1");
@@ -64,6 +65,7 @@ it("persists per-event progress across connections and restarts, including an of
     ...platformEventCursor,
     readEvents,
     cleanupUsers,
+    cleanupDomainMember: async () => {},
     cleanupDomain: async () => {},
   });
   expect(await platformEventCursor.readCursor()).toBe("2");
@@ -73,6 +75,7 @@ it("persists per-event progress across connections and restarts, including an of
     ...platformEventCursor,
     readEvents,
     cleanupUsers,
+    cleanupDomainMember: async () => {},
     cleanupDomain: async () => {},
   });
   expect(await platformEventCursor.readCursor()).toBe("2");
@@ -154,6 +157,7 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
       hasMore: false,
     }),
     cleanupUsers: async () => {},
+    cleanupDomainMember: async () => {},
     cleanupDomain: async (domainId: string) => {
       await cleanupDeletedDomain(domainId, {
         deleteRuntimeDomain: async (id) => {

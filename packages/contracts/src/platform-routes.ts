@@ -13,12 +13,10 @@ export const platformRoutes = {
    */
   unknown: { name: "PlatformUnknownAddress", path: "/:unknown(.*)*" },
   personalWorkspace: { name: "PersonalWorkspace", path: "/workspace" },
-  /** The platform's home: everyone's starting point, with their favourites, dashboards and every application. */
+  /** The platform's home: the caller's personal board, a tab per panel (`?board=<panelId>` selects one). */
   home: { name: "Home", path: "/home" },
   applicationGallery: {name:"ApplicationGallery",path:"/applications"},
   chat: { name: "Chat", path: "/agents/chat" },
-  /** The dashboards are an application of their own: the charts and datasets conversations add to. */
-  dashboards: { name: "Dashboards", path: "/dashboards" },
   /**
    * The agents' settings in the agent platform: the agents, a new one and one agent's editor, shown in the platform's own
    * shell. The same page is the ontology manager's below, at its own prefix; answers and page links name this one.

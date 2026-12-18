@@ -161,9 +161,6 @@ export function matchProductPanelApi(url: URL, method: string, codes: string[], 
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-  if (method === "GET" && apiPath === "/platform/home/panel") {
-    return json({ panel: null });
-  }
   if (method === "POST" && apiPath === "/product-panels/personal-state/read") {
     return json({ values: {} });
   }

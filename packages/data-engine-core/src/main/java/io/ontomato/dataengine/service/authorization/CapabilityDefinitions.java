@@ -82,8 +82,11 @@ public class CapabilityDefinitions {
     }
 
     public static ObjectAccess access(MetricView metric, Verb verb) {
-        return access(metric.getDomainId(), Kind.METRIC, metric.getId(), metric.getCreatedBy(),
+        var access = access(metric.getDomainId(), Kind.METRIC, metric.getId(), metric.getCreatedBy(),
                 metric.getCoauthorIds(), metric.getStatus(), MetricView.STATUS_PENDING_REVIEW, verb);
+        var facts = access.ownerFacts();
+        return new ObjectAccess(access.target(), verb,
+                new OwnerFacts(facts.ownerId(), facts.state(), facts.coauthorIds(), metric.isPersonal()));
     }
 
     public static Kind functionKind(String operation) {
@@ -94,7 +97,7 @@ public class CapabilityDefinitions {
         return new ObjectAccess(new ObjectTarget(function.getDomainId(), functionKind(function.getOperation()), function.getId()),
                 verb, new OwnerFacts(author(function.getCreatedBy()),
                         function.isPublished() ? DefinitionState.PUBLISHED : DefinitionState.DRAFT,
-                        function.getCoauthorIds()));
+                        function.getCoauthorIds(), function.isPersonal()));
     }
 
     public static ObjectAccess access(Trigger trigger, Verb verb) {

@@ -9,8 +9,7 @@ import { environment } from "../../config/environment";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { backendGet, buildBackendHeaders } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
-import { platformHomeStore, type PlatformHomeOwner } from "../platform-home/store";
-import { admitEntryViaJava } from "./java-panel-reads";
+import type { PlatformHomeOwner } from "../platform-home/store";
 
 const responseSchema = z.object({ success: z.literal(true), data: applicationEntryResolutionSchema });
 const registeredResponseSchema = z.object({
@@ -42,25 +41,6 @@ export function withPanelReadRegistration<T extends Pick<ApplicationEntryResolut
   return { ...entry, registration: { panelId: use?.panelId ?? null, framePanelId: entry.framePanelId ?? null, inputs: use?.inputs } };
 }
 
-export async function personalEntry<T extends Pick<ApplicationEntryResolution, "applicationId" | "use">>(
-  entry: T,
-  owner: PlatformHomeOwner | undefined,
-  credentials: AssistantCredentials,
-): Promise<T> {
-  if (entry.applicationId === "home" && entry.use.id === "home" && owner && isApplicationPanelUse(entry.use)) {
-    const homePanelId = await platformHomeStore.homePanelId(owner);
-    if (homePanelId !== null && homePanelId !== entry.use.panelId) {
-      const decision = await admitEntryViaJava(
-        { applicationId: entry.applicationId, useId: entry.use.id, panelId: homePanelId },
-        credentials,
-      );
-      if (decision.status !== "ready") return entry;
-      return { ...entry, use: { ...entry.use, panelId: homePanelId } };
-    }
-  }
-  return entry;
-}
-
 function requireMatchingRef(entry: Pick<ApplicationEntryResolution, "applicationId" | "use">, ref: PanelUseRef) {
   if (entry.applicationId !== ref.applicationId || entry.use.id !== ref.useId)
     throw new HttpError(502, "The entry owner returned another application or use", "PANEL_ENTRY_SOURCE_MISMATCH");
@@ -69,7 +49,7 @@ function requireMatchingRef(entry: Pick<ApplicationEntryResolution, "application
 export async function requirePanelEntry(
   credentials: AssistantCredentials,
   ref: ApplicationEntryResolutionQuery,
-  owner?: PlatformHomeOwner,
+  _owner?: PlatformHomeOwner,
 ) {
   const query = new URLSearchParams("path" in ref ? { path: ref.path }
     : { applicationId: ref.applicationId, useId: ref.useId });
@@ -86,11 +66,11 @@ export async function requirePanelEntry(
   });
   const { data } = responseSchema.parse(JSON.parse(response.text));
   if ("applicationId" in ref) requireMatchingRef(data, ref);
-  return personalEntry(data, owner, credentials);
+  return data;
 }
 
 /** Internal routing facts. The consumer separately checks access to the panel and its members. */
-export async function readRegisteredPanelEntry(credentials: AssistantCredentials, ref: PanelUseRef, owner: PlatformHomeOwner) {
+export async function readRegisteredPanelEntry(credentials: AssistantCredentials, ref: PanelUseRef, _owner: PlatformHomeOwner) {
   const { token, locale, apiKey, headers } = credentials;
   const query = new URLSearchParams({ applicationId: ref.applicationId, useId: ref.useId });
   const reply = await backendGet("registered-panel-entry",
@@ -100,7 +80,7 @@ export async function readRegisteredPanelEntry(credentials: AssistantCredentials
     }), retries: 1 });
   const { data } = registeredResponseSchema.parse(JSON.parse(reply.text));
   requireMatchingRef(data, ref);
-  return personalEntry(withPanelReadRegistration(data), owner, credentials);
+  return withPanelReadRegistration(data);
 }
 
 export async function requirePanelUseEntry(

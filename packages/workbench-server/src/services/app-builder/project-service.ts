@@ -9,7 +9,7 @@ import { domainApplicationIconSchema, recommendApplicationIcon } from "@ontomato
 import { applicationCatalogueQueryResultSchema } from "@ontomato/contracts/application-catalogue";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import {
-  applicationPanelReferencesRequestSchema, builtinProductPanelInputSchema, chartProjectionSchema, isApplicationPanelUse, isBuiltinProductId, METRIC_CHART_COMPONENT,
+  applicationPanelReferencesRequestSchema, builtinProductPanelInputSchema, isApplicationPanelUse, isBuiltinProductId, METRIC_CHART_COMPONENT,
   productPanelInputSchema,
   type ProductPanelInput, type ProductProjectionInput,
 } from "@ontomato/contracts/product-panels";
@@ -49,7 +49,6 @@ import { storedPanelAuthoringDefinition } from "../product-panels/stored-panel-d
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import {
   publishCurrentProductChanges,
-  requireOrdinaryProjection,
   translateStorageWriteConflict,
   validateApplicationPanelReferences,
   validateProjectionForSave,
@@ -563,6 +562,7 @@ export async function createDraftProject(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   input: { name: string; description?: string; icon?: string },
+  initialFiles?: (appId: string, meta: DraftApplicationMeta) => WorkspaceFile[],
 ): Promise<{ appId: string; workspaceId: string }> {
   await assertAppBuilderAccess(credentials);
   const name = input.name.trim();
@@ -572,14 +572,19 @@ export async function createDraftProject(
 
   const appId = `app-${randomUUID()}`;
   const runtime = appRuntimeClient(owner, appId);
-  const workspace = workspaceSchema.parse(await runtime.request("/v1/workspaces", "POST", { name }));
-
   const draftMeta: DraftApplicationMeta = {
     names: defaultLocalizedMap(name),
     descriptions: input.description?.trim() ? defaultLocalizedMap(input.description.trim()) : {},
     icon,
   };
 
+  const files = initialFiles?.(appId, draftMeta);
+  const workspace = workspaceSchema.parse(await runtime.request("/v1/workspaces", "POST", { name }));
+  if (files) {
+    z.object({ commit: workspaceCommitSchema }).parse(await runtime.request(`/v1/workspaces/${workspace.id}/import`, "POST", {
+      files, message: "Import personal board source",
+    }));
+  }
   await appBuilderProjectStore.insertProject({
     domainId: owner.domainId,
     appId,
@@ -1115,50 +1120,18 @@ async function applyPanelSourceToPlatform(
       } else {
         await requireObject({ save: "PROJECTION" }, credentials);
       }
-      let effectiveInput: ProductProjectionInput;
-      if (existing && existing.definition.componentId === METRIC_CHART_COMPONENT) {
-        const existingDef = existing.definition as Record<string, unknown>;
-        const inputRec = input as unknown as Record<string, unknown>;
-        if (
-          inputRec.componentId !== METRIC_CHART_COMPONENT ||
-          !filesAreCanonicalEqual(existingDef.data, inputRec.data) ||
-          existingDef.metricId !== inputRec.metricId
-        ) {
-          throw new HttpError(
-            400,
-            tForLocale(credentials.locale, "panels.appBuilder.chartSourceImmutable", { id }),
-            "CHART_SOURCE_IMMUTABLE",
-            { id },
-            { localized: true, params: { id } },
-          );
-        }
-        const current = chartProjectionSchema.parse(currentProductRecord(existing, true));
-        const {
-          id: _id, domainId: _domainId, ownerId: _ownerId, revision: _revision, editable: _editable,
-          createdAt: _createdAt, updatedAt: _updatedAt, ...definition
-        } = current;
-        effectiveInput = {
-          ...definition,
-          name: input.name,
-          description: input.description,
-          visibility: input.visibility,
-        };
-      } else {
-        requireOrdinaryProjection(input);
-        effectiveInput = input;
-      }
-      await validateProjectionForSave(client, owner, credentials, id, effectiveInput);
-      pendingProjections.set(id, effectiveInput);
+      await validateProjectionForSave(client, owner, credentials, id, input);
+      pendingProjections.set(id, input);
       batchItems.push({
         kind: "PROJECTION",
         id,
         ownerId: owner.userId,
         ownerAppId: appId,
-        name: effectiveInput.name ?? "",
+        name: input.name ?? "",
         status: "ACTIVE",
         expectedRevision: existing?.revision ?? 0,
-        definition: effectiveInput as unknown as Record<string, unknown>,
-        references: extractProjectionReferenceEdges(effectiveInput),
+        definition: input as unknown as Record<string, unknown>,
+        references: extractProjectionReferenceEdges(input),
         ...(existing ? {} : { firstPublication: { access: "private", policyId: null } }),
         enforceUserAuthorization: true,
       });

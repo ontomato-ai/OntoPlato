@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "./agent-runtime-values";
-import { dashboardCardRequestSchema } from "./dashboard";
 import { defaultAgentSchema } from "./default-agent";
 import { panelConversationEntryFields } from "./panel-conversation-entry";
 import { formFieldErrorSchema } from "./form-fields";
@@ -99,21 +98,10 @@ export const panelAuthoringInlineMemberSchema = z.object({
   prefillKey: panelConversationEntryFields.shape.prefillKey.describe("ConversationEntry opening sentence as a key in this panel's content.messages, read in the reader's language. Use it instead of prefill in a panel shipped to several languages."),
   submit: panelConversationEntryFields.shape.submit.describe("ConversationEntry flag to submit non-empty prefill immediately on a reader click."),
   newSession: panelConversationEntryFields.shape.newSession.describe("ConversationEntry flag to start a fresh conversation session on a reader click."),
-  sourceCard: dashboardCardRequestSchema.optional().describe("Optional for MetricChart. Use {dashboardId, cardId} to bind an existing dashboard card through the chart owner, or omit it and bind MetricChart data directly."),
   name: z.string().optional().describe("Projection display name. Defaults to the member name."),
   description: z.string().optional().describe("Projection description. Defaults to the member name."),
 }).strict().superRefine((member, ctx) => {
   const issue = (field: string[], message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: field, message });
-  if (isOfficialComponent(member.component, "MetricChart") && member.sourceCard !== undefined) {
-    for (const field of ["id", "type", "target", "data", "operation", "operationParams", "operations", "draft", "parameters", "bindingId", "inputs", "config", "agent", "prefill", "prefillKey", "submit", "newSession", "name", "description"] as const) {
-      if (member[field] !== undefined) issue([field], "MetricChart takes its projection definition from the source card");
-    }
-    return;
-  }
-  if (!isOfficialComponent(member.component, "MetricChart") && member.sourceCard !== undefined) {
-    issue(["sourceCard"], "This field is only for MetricChart");
-  }
-
   if (isOfficialComponent(member.component, "ConversationEntry")) {
     if (member.agent === undefined) issue(["agent"], "ConversationEntry needs an agent target");
     if (member.prefill !== undefined && member.prefillKey !== undefined) issue(["prefillKey"], "Write the opening sentence out or name its message key, not both");

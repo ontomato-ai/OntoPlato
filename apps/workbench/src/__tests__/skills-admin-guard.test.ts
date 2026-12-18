@@ -23,6 +23,7 @@ beforeAll(async () => {
     domainId: "domain-a",
     kind: "SKILL",
     id: "example",
+    scope: "domain",
     ownerId: "user-a",
     name: "example",
     status: "ACTIVE",

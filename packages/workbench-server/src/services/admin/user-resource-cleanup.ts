@@ -2,8 +2,20 @@ import { withScheduledUserActivity } from "../assistant/scheduled-activity";
 import { deleteUserState } from "../assistant/user-state";
 import { createLogger } from "../../logging/logger";
 import { deleteUserAssistantSessions } from "../assistant/cleanup";
-import { deleteUserDashboards } from "../dashboard/store";
-import { deleteUserHomeData } from "../platform-home/store";
+import { getPostgresPool, qualifiedTable } from "../../infrastructure/postgres";
+import { deleteDomainMemberHomeData, deleteUserHomeData } from "../platform-home/store";
+
+async function deleteUserDashboards(userId: string, domainId?: string) {
+  const pool = getPostgresPool();
+  const table = qualifiedTable("dashboards");
+  const { rows } = await pool.query<{ present: boolean }>("SELECT to_regclass($1) IS NOT NULL AS present", [table]);
+  if (!rows[0].present) return;
+  if (domainId === undefined) {
+    await pool.query(`DELETE FROM ${table} WHERE owner_id=$1 AND domain_id <> ''`, [userId]);
+  } else {
+    await pool.query(`DELETE FROM ${table} WHERE owner_id=$1 AND domain_id=$2`, [userId, domainId]);
+  }
+}
 
 const logger = createLogger("user-resource-cleanup");
 const stages: [string, (userId: string) => Promise<void>][] = [
@@ -32,4 +44,9 @@ export async function cleanupDeletedUsers(
     }
     });
   }
+}
+
+export async function cleanupRemovedDomainMember(domainId: string, userId: string): Promise<void> {
+  await deleteDomainMemberHomeData(domainId, userId);
+  await deleteUserDashboards(userId, domainId);
 }

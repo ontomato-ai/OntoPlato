@@ -996,17 +996,6 @@ function panelRegistrationClient({ workbenchUrl, ontologyUrl = `${workbenchUrl}/
     async deletePanel(id) {
       return call(workbenchUrl, "DELETE", productPath("panel", id));
     },
-    async findChartSource(sourceCard, checks) {
-      const endpoint = `/api${checks.CHART_PROJECTION_SOURCES_PATH}?${new URLSearchParams(sourceCard)}`;
-      const { projectionId } = checks.chartProjectionLookupResponseSchema.parse(await call(workbenchUrl, "GET", endpoint));
-      if (projectionId === null) return null;
-      const result = await call(workbenchUrl, "GET", productPath("projection", projectionId));
-      return checks.productProjectionResponseSchema.parse(result).projection;
-    },
-    async registerChartSource(sourceCard, checks) {
-      const result = await call(workbenchUrl, "POST", `/api${checks.CHART_PROJECTION_SOURCES_PATH}`, sourceCard);
-      return checks.registerChartProjectionResponseSchema.parse(result).projection;
-    },
     async register(material, onRegistered, checks, recoveredProjectionPanels = /* @__PURE__ */ new Map()) {
       const { projections = [], panels = [], applications = [], ...unknown } = material;
       if (Object.keys(unknown).length) throw new Error(`Unknown registration fields: ${Object.keys(unknown).join(", ")}`);
@@ -1262,9 +1251,16 @@ function formatManifestIssues(descriptorFile, manifest, error) {
   }
   return lines.join("\n");
 }
+function checkInlineChartProjection(descriptorFile, member, projection, checks) {
+  if (projection.componentId !== "@ontomato/sdk:MetricChart") return;
+  const parsed = checks.productProjectionInputSchema.safeParse({ description: "", ...projection, name: projection.name ?? member });
+  if (parsed.success) return;
+  const issue = parsed.error.issues[0];
+  throw new Error(`${descriptorFile}: manifest.members.${member}${issue.path.length ? `.${issue.path.join(".")}` : ""}: ${issue.message}`);
+}
 async function expandInlineProjections(descriptorFile, manifest, panel, checks, loadAuthoring, loadPackage, loadDomainComponent, loadDomainPackage, loadDomainPackageComponents) {
   const declared = Object.entries(manifest?.members ?? {}).filter(([, member]) => member?.component !== void 0);
-  if (!declared.length) return { manifest, inline: [], charts: /* @__PURE__ */ new Map() };
+  if (!declared.length) return { manifest, inline: [] };
   for (const [member, item] of declared) {
     if (item.id !== void 0) requireDomainProductId(`Member ${member} id ${item.id}`, item.id, checks);
   }
@@ -1316,23 +1312,19 @@ async function expandInlineProjections(descriptorFile, manifest, panel, checks, 
     ...loadedDomainComponents.filter(Boolean)
   ];
   const inline = [];
-  const charts = /* @__PURE__ */ new Map();
   const placements = Object.entries(members).map(([member, declaration]) => {
     if (!("component" in declaration)) return [member, declaration];
-    if (declaration.sourceCard) {
-      charts.set(member, declaration);
-      return [member, { target: { projectionId: member } }];
-    }
     const { id = randomUUID2(), name, description } = declaration;
     const { projection, placement } = checks.expandPanelAuthoringMember(member, declaration, {
       state,
       components,
       typeTable
     });
+    checkInlineChartProjection(descriptorFile, member, { ...projection, name, description }, checks);
     inline.push({ member, id, needsId: declaration.id === void 0, input: { ...projection, name, description } });
     return [member, { ...placement, target: { projectionId: id } }];
   });
-  return { manifest: { ...definition, state, members: Object.fromEntries(placements) }, inline, charts };
+  return { manifest: { ...definition, state, members: Object.fromEntries(placements) }, inline };
 }
 async function workspaceDefinition(directory, files, checks, panel, loadAuthoring, loadPackage, loadDomainComponent, appSource = false, loadDomainPackage, loadDomainPackageComponents) {
   const descriptorFile = resolve2(directory, "panel.json");
@@ -1398,7 +1390,7 @@ async function workspaceDefinition(directory, files, checks, panel, loadAuthorin
       components: result.data.manifest.components,
       checks
     });
-    return { definition: result.data, directory, inline: expanded.inline, charts: expanded.charts, descriptorFile, document, source };
+    return { definition: result.data, directory, inline: expanded.inline, descriptorFile, document, source };
   }
   const diagnostics = result.error.issues.map((issue) => {
     const source2 = issue.path[0] === "content" && sources.find(([key]) => key === issue.path[1]);
@@ -1642,16 +1634,7 @@ async function registerPanelWorkspace(directory, materialPath, checks, client, o
     loadDomainPackageComponents
   );
   const material = await workspaceRegistration(workspace, client, checks);
-  const { document, descriptorFile, source, inline, charts } = workspace;
-  if (charts.size) {
-    panelRegistrationRecords(material, checks);
-    const { members, state } = material.panels[0].input.manifest;
-    for (const [member, declaration] of charts) {
-      const projection = await client.registerChartSource(declaration.sourceCard, checks);
-      members[member] = checks.bindPanelAuthoringChart(member, declaration, { state, projection });
-      await onRegistered("projection", projection.id);
-    }
-  }
+  const { document, descriptorFile, source, inline } = workspace;
   const unassigned = new Map(inline.filter(({ needsId }) => needsId).map((entry) => [entry.id, entry]));
   const recoveredProjectionPanels = new Map(inline.filter((entry) => entry.recoveredUpdate).map((entry) => [entry.id, workspace.panel.id]));
   const result = await client.register(material, async (kind, id) => {
@@ -1924,7 +1907,6 @@ async function checkWorkspacePanel(workspace, applications, records, {
   catalogue,
   typeTable,
   lookup,
-  findChartSource,
   loadPackage,
   loadDomainPackage,
   loadDomainPackageComponents,
@@ -1933,27 +1915,10 @@ async function checkWorkspacePanel(workspace, applications, records, {
 }, unchecked) {
   const { manifest } = workspace.definition;
   const { descriptorFile } = workspace;
-  const unregisteredCharts = /* @__PURE__ */ new Set();
-  for (const [member, declaration] of workspace.charts) {
-    const projection = await findChartSource?.(declaration.sourceCard);
-    if (projection == null) {
-      unchecked.push({
-        kind: "chart-source",
-        member,
-        ...declaration.sourceCard,
-        reason: "Chart input types can be checked after the owner registers this source card"
-      });
-      unregisteredCharts.add(member);
-      continue;
-    }
-    manifest.members[member] = checks.bindPanelAuthoringChart(member, declaration, { state: manifest.state, projection });
-    records.get("projection").set(projection.id, projection);
-  }
   const components = new Map(catalogue.components.map((component) => [`@ontomato/sdk:${component.componentId}`, component]));
   const references = /* @__PURE__ */ new Map();
   const placements = /* @__PURE__ */ new Map();
   for (const [key, member] of Object.entries(manifest.members)) {
-    if (unregisteredCharts.has(key)) continue;
     const { target } = member;
     if (target.projectionId !== void 0) {
       references.set(`projection:${target.projectionId}`, ["projection", target.projectionId]);

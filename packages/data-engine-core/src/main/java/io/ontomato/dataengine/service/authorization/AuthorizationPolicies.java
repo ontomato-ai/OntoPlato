@@ -205,6 +205,7 @@ public class AuthorizationPolicies {
     public record ProductRecordAccess(boolean editable, Boolean shared) {}
 
     public ProductRecordAccess productRecordAccess(SubjectContext ctx, ObjectTarget target, OwnerFacts facts, boolean details) {
+        requireDomainObject(target, facts);
         if (target.kind() != Kind.PANEL && target.kind() != Kind.PROJECTION && target.kind() != Kind.COMPONENT)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a registered product definition.");
         requireObjectDecision(target.kind(), target.id(), Verb.USE);
@@ -296,10 +297,17 @@ public class AuthorizationPolicies {
 
     /** The definition owner calls this with the pre-publication facts on the first transition. */
     public boolean firstPublication(SubjectContext ctx, ObjectTarget target, OwnerFacts facts, Selection selection) {
+        requireDomainObject(target, facts);
         if (facts.state() != DefinitionState.DRAFT)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "First publication requires a draft object.");
         requireEdit(ctx, target, facts);
         return applyFirstPublication(ctx, target, selection);
+    }
+
+    private void requireDomainObject(ObjectTarget target, OwnerFacts provided) {
+        var stored = store.storedOwnerFacts(target);
+        if ((stored != null && stored.personal()) || (provided != null && provided.personal()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found.");
     }
 
     private void requireEdit(SubjectContext ctx, ObjectTarget target, OwnerFacts facts) {
@@ -321,6 +329,7 @@ public class AuthorizationPolicies {
 
     public void retireObject(SubjectContext ctx, ObjectTarget target, OwnerFacts facts) {
         requireRetirable(target);
+        requireDomainObject(target, facts);
         requireEdit(ctx, target, facts);
         store.retireObject(target);
     }
@@ -328,6 +337,7 @@ public class AuthorizationPolicies {
     /** Called by a definition owner after admitting the deletion. */
     public void retireObject(ObjectTarget target) {
         requireRetirable(target);
+        requireDomainObject(target, null);
         store.retireObject(target);
     }
 

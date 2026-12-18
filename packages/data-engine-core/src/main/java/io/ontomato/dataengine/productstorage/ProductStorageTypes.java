@@ -20,7 +20,7 @@ public final class ProductStorageTypes {
 
     public enum TargetKind {
         PANEL, PROJECTION, COMPONENT, OBJECT_TYPE, INTERFACE, ACTION, METRIC,
-        READ_FUNCTION, AGENT, SKILL, DASHBOARD_CARD
+        READ_FUNCTION, AGENT, SKILL
     }
 
     public record Reference(TargetKind targetKind, String targetId, String usage) {}
@@ -39,10 +39,23 @@ public final class ProductStorageTypes {
             List<String> coauthorIds, List<String> effectiveCoauthorIds, String ownerAppId,
             String name, String status,
             int revision, String storageVersion, String createdAt, String updatedAt,
-            JsonNode definition, List<Reference> references) {
+            JsonNode definition, List<Reference> references, String scope) {
         public StoredRecord {
             coauthorIds = coauthorIds == null ? List.of() : List.copyOf(coauthorIds);
             effectiveCoauthorIds = effectiveCoauthorIds == null ? List.of() : List.copyOf(effectiveCoauthorIds);
+        }
+
+        public StoredRecord(String domainId, Kind kind, String id, String ownerId, List<String> coauthorIds,
+                List<String> effectiveCoauthorIds, String ownerAppId, String name, String status, int revision,
+                String storageVersion, String createdAt, String updatedAt, JsonNode definition, List<Reference> references) {
+            this(domainId, kind, id, ownerId, coauthorIds, effectiveCoauthorIds, ownerAppId, name, status, revision,
+                    storageVersion, createdAt, updatedAt, definition, references, "domain");
+        }
+
+        StoredRecord withReferences(boolean include) {
+            if (include) return this;
+            return new StoredRecord(domainId, kind, id, ownerId, coauthorIds, effectiveCoauthorIds, ownerAppId,
+                    name, status, revision, storageVersion, createdAt, updatedAt, definition, null, scope);
         }
 
         public StoredRecord(String domainId, Kind kind, String id, String ownerId, String name, String status,
@@ -58,7 +71,11 @@ public final class ProductStorageTypes {
     public record GetInput(String domainId, Kind kind, List<String> ids,
             Map<String, KnownRevision> knownRevisions, boolean includeReferences) {}
     public record GetResult(List<StoredRecord> items, List<String> unchangedIds) {}
-    public record RevisionsInput(String domainId, List<Target> targets) {}
+    public record RevisionsInput(String domainId, List<Target> targets, Boolean includePersonal) {
+        public RevisionsInput(String domainId, List<Target> targets) {
+            this(domainId, targets, false);
+        }
+    }
     public record Items(List<StoredRecord> items) {}
 
     public record TargetFilter(TargetKind targetKind, List<String> targetIds, String usage) {}

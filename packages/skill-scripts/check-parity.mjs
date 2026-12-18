@@ -27,7 +27,6 @@ export const EXPECTED_SKILLS = [
   "ontoplato-book-modeling",
   "ontoplato-capability-builder",
   "ontoplato-chart",
-  "ontoplato-dashboard",
   "ontoplato-demo",
   "ontoplato-data-retrieval",
   "ontoplato-domain-config",

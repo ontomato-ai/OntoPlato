@@ -26,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PlatformEvents {
     public static final String TABLE = "sys_platform_event";
     public static final String ACCOUNT_DELETED = "account.deleted";
+    public static final String MEMBER_REMOVED = "member.removed";
     public static final String DOMAIN_DELETED = "domain.deleted";
     public static final String APPLICATION_ENTRY_ROOTS_CHANGED = "application.entry-roots.changed";
     private static final long STREAM_LOCK_KEY = 60964989L;
@@ -37,6 +38,9 @@ public class PlatformEvents {
     }
 
     public record AccountDeleted(String type, String sequence, String occurredAt, String userId)
+            implements PlatformEvent {}
+
+    public record MemberRemoved(String type, String sequence, String occurredAt, String domainId, String userId)
             implements PlatformEvent {}
 
     public record DomainDeleted(String type, String sequence, String occurredAt,
@@ -84,6 +88,15 @@ public class PlatformEvents {
         }
     }
 
+    public void appendMemberRemoved(String domainId, Collection<String> userIds) {
+        for (String id : userIds.stream().sorted().toList()) {
+            jdbc.update(
+                    "INSERT INTO sys_platform_event(event_type, payload) VALUES (?, ?::jsonb)",
+                    MEMBER_REMOVED,
+                    JSON.toJSONString(JSONObject.of("domainId", domainId, "userId", id), JSONWriter.Feature.WriteMapNullValue));
+        }
+    }
+
     public void appendDomainDeleted(String domainId, String domainName, String actorId, String actorLoginCode) {
         var payload = new JSONObject();
         payload.put("domainId", domainId);
@@ -127,6 +140,11 @@ public class PlatformEvents {
                 case ACCOUNT_DELETED -> {
                     var payload = JSON.parseObject(rawPayload);
                     yield new AccountDeleted(ACCOUNT_DELETED, sequence, occurredAt, payload.getString("userId"));
+                }
+                case MEMBER_REMOVED -> {
+                    var payload = JSON.parseObject(rawPayload);
+                    yield new MemberRemoved(MEMBER_REMOVED, sequence, occurredAt, payload.getString("domainId"),
+                            payload.getString("userId"));
                 }
                 case DOMAIN_DELETED -> {
                     var payload = JSON.parseObject(rawPayload);

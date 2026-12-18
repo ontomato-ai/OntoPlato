@@ -343,7 +343,7 @@ class DataEngineAccessBaselineTest {
         if ("GovernedProductStorageController".equals(controller)) {
             return switch (method) {
                 case "upsert", "batchUpsert", "delete" -> "service-token-and-conditional-user";
-                case "productGraph" -> "service-token-and-user";
+                case "productGraph", "personalGet", "personalList", "personalBatchUpsert", "personalDelete" -> "service-token-and-user";
                 default -> "service-token";
             };
         }

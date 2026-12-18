@@ -116,9 +116,19 @@ export const domainDeletedEventSchema = z.object({
 });
 export type DomainDeletedEvent = z.infer<typeof domainDeletedEventSchema>;
 
+export const memberRemovedEventSchema = z.object({
+  sequence,
+  type: z.literal("member.removed"),
+  domainId: z.string().min(1),
+  userId: z.string().min(1),
+  occurredAt: z.string().datetime(),
+});
+export type MemberRemovedEvent = z.infer<typeof memberRemovedEventSchema>;
+
 export const platformEventSchema = z.discriminatedUnion("type", [
   accountDeletedEventSchema,
   domainDeletedEventSchema,
+  memberRemovedEventSchema,
   applicationEntryRootsChangedSchema,
 ]);
 export type PlatformEvent = z.infer<typeof platformEventSchema>;

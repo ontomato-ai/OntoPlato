@@ -8,8 +8,7 @@ import { applicationBuilderPanelDataReadRegistrations } from "../app-builder/app
 import { applicationBuilderSourceDataReadRegistrations } from "../app-builder/registered-source-reads";
 import { agentDefinitionDirectoryReadRegistrations } from "../assistant/definition-directory-reads";
 import { agentDefinitionFormReadRegistrations } from "../assistant/definition-form-reads";
-import { dashboardMetricDataReadRegistrations } from "../dashboard/panel-chart-read-plan";
-import { dashboardDataReadRegistrations } from "../dashboard/panel-reads";
+import { metricDataReadRegistrations } from "../personal-board/panel-chart-read-plan";
 import { objectPermissionDataReadRegistrations } from "../governance/object-permission-reads";
 import { governanceDataReadRegistrations } from "../governance/registered-data-reads";
 import { externalMcpDataReadRegistrations } from "../mcp/external-mcp-panel";
@@ -20,7 +19,6 @@ import { autotestCaseSetDataReadRegistrations } from "../ops-diagnosis/case-sets
 import { liveLogDataReadRegistrations } from "../ops-diagnosis/live-log-reads";
 import { opsDiagnosisDataReadRegistrations } from "../ops-diagnosis/panel-reads";
 import { ontologyDataReadRegistrations } from "../platform-ontology/registered-reads";
-import { homePanelDataReadRegistrations } from "../platform-home/panel-reads";
 import { triggerDataReadRegistrations } from "../scheduling/registered-trigger-reads";
 import { skillDataReadRegistrations } from "../skills/registered-library-reads";
 import { workflowDataReadRegistrations } from "../workflow/panel-reads";
@@ -35,7 +33,7 @@ import { assetGraphDataReadRegistrations } from "./asset-graph-read";
 import { productCatalogueDataReadRegistrations } from "./catalog-reads";
 import { sdkComponentDataReadRegistrations } from "./component-catalogue";
 import { customerDataReadRegistrations } from "./customer-data-read-plan";
-import { favoriteDataReadRegistrations } from "../platform-home/panel-reads";
+import { personalBoardDataReadRegistration, favoriteDataReadRegistrations } from "../platform-home/panel-reads";
 import { objectDetailDataReadRegistrations } from "../ontology-model/object-detail-reads";
 import { recentVisitDataReadRegistrations } from "../personal-workspace/recent-visits";
 import type { RegisteredDataReadRegistration } from "./registered-data-read";
@@ -54,14 +52,13 @@ export const registeredDataReads: readonly RegisteredDataReadRegistration[] = [
   ...agentDefinitionFormReadRegistrations,
   ...objectPermissionDataReadRegistrations,
   ...productCatalogueDataReadRegistrations,
-  ...homePanelDataReadRegistrations,
   ...assetGraphDataReadRegistrations,
   ...favoriteDataReadRegistrations,
+  personalBoardDataReadRegistration,
   ...recentVisitDataReadRegistrations,
   ...applicationBuilderPanelDataReadRegistrations,
   ...applicationBuilderSourceDataReadRegistrations,
-  ...dashboardMetricDataReadRegistrations,
-  ...dashboardDataReadRegistrations,
+  ...metricDataReadRegistrations,
   ...publishedMcpDataReadRegistrations,
   ...externalMcpDataReadRegistrations,
   ...modelSettingsDataReadRegistrations,

@@ -30,7 +30,7 @@ public final class MetricViewStatusWriter {
         "UPDATE " + MetricViewSchema.TABLE_NAME + " SET status = ?, modify_timestamp = ?, "
             + "reviewed_by = COALESCE(?, reviewed_by), previously_published = "
             + "previously_published OR (status IS NOT DISTINCT FROM ?) OR ? "
-            + "WHERE id = ? AND domain_id = ? RETURNING previously_published",
+            + "WHERE scope = 'domain' AND id = ? AND domain_id = ? RETURNING previously_published",
         Boolean.class, metric.getStatus(), timestamp, metric.getReviewedBy(), MetricView.STATUS_PUBLISHED,
         MetricView.STATUS_PUBLISHED.equals(metric.getStatus()), metric.getId(), metric.getDomainId());
     metric.setModifyTimestamp(timestamp);
@@ -45,7 +45,7 @@ public final class MetricViewStatusWriter {
   /** Keep the current status of an already-unpublished metric backed by an upgrade placeholder. */
   public String withdrawPlaceholderMetric(String domainId, String metricId, String functionId) {
     String before = jdbc.queryForObject(
-        "SELECT status FROM " + MetricViewSchema.TABLE_NAME + " WHERE id = ? AND domain_id = ? AND function_id = ?",
+        "SELECT status FROM " + MetricViewSchema.TABLE_NAME + " WHERE scope = 'domain' AND id = ? AND domain_id = ? AND function_id = ?",
         String.class, metricId, domainId, functionId);
     if (!MetricView.STATUS_PUBLISHED.equals(before)) {
       return before;

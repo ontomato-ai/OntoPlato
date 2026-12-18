@@ -277,6 +277,8 @@ public class MetricViewServiceImpl implements MetricViewService {
 
   @Override
   public MetricView save(MetricView metric, String explanationRef, String lang, Selection publication) {
+    metric.setScope(MetricView.SCOPE_DOMAIN);
+    metric.getFunction().setScope(Function.SCOPE_DOMAIN);
     MetricViewForm.requireValidLengths(metric, lang, langService);
     SubjectContext actor = definitions.current();
     explainBeforePublishing(metric, explanationRef, actor, lang);
@@ -845,7 +847,32 @@ public class MetricViewServiceImpl implements MetricViewService {
     return metric;
   }
 
+  @Override
+  public MetricView requireExecutableForAccess(String id, QueryAccessService.Access access) {
+    var actor = access.verifiedIdentity();
+    if (access.personalMetricAllowed() && access.ownsPersonalResource(actor.domainId(), actor.userId())) {
+      Object[] row = metricViewDao.queryPersonal(id, actor.domainId(), actor.userId());
+      if (row != null) {
+        var metric = hydrate(row, actor.domainId(), functionDao.queryPersonal((String) row[1], actor.domainId(), actor.userId()));
+        requireExecutableState(metric, access.user(), actor.limit(), true);
+        return metric;
+      }
+    }
+    return requireExecutable(id, access.user(), actor.limit());
+  }
+
   private void requireExecutableState(MetricView metric, User user, CredentialLimit limit) {
+    requireExecutableState(metric, user, limit, false);
+  }
+
+  private void requireExecutableState(MetricView metric, User user, CredentialLimit limit, boolean interactiveLogin) {
+    if (metric.isPersonal()) {
+      if (!interactiveLogin || limit != CredentialLimit.UNRESTRICTED
+          || !user.getId().equals(metric.getCreatedBy()) || !user.getDomainId().equals(metric.getDomainId())
+          || !MetricView.STATUS_PUBLISHED.equals(metric.getStatus()))
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Executable read metric not found");
+      return;
+    }
     if (!MetricView.STATUS_PUBLISHED.equals(metric.getStatus())
         && !MetricView.STATUS_PENDING_REVIEW.equals(metric.getStatus()))
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Executable read metric not found");
@@ -1038,6 +1065,7 @@ public class MetricViewServiceImpl implements MetricViewService {
         if (item.containsKey("type")) throw new IllegalArgumentException("Legacy MetricView bundles require conversion before import");
         Function acceptedFunction = Function.fromAsset(item);
         MetricView metric = item.to(MetricView.class);
+        metric.setScope(MetricView.SCOPE_DOMAIN);
         metric.setFunction(acceptedFunction);
         metric.setDomainId(domain);
         new TransactionTemplate(transactionManager).execute(status -> persist(metric, WriteKind.IMPORT, lang, subject, null));

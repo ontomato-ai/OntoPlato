@@ -31,6 +31,7 @@ function storedRecord(overrides: Partial<{
 }> = {}) {
   return {
     domainId: overrides.domainId ?? "dom-1",
+    scope: "domain",
     kind: overrides.kind ?? "PANEL",
     id: overrides.id ?? "panel-1",
     ownerId: overrides.ownerId ?? "user-1",

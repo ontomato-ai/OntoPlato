@@ -1,3 +1,4 @@
+import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
 import { z } from "zod";
 import { applicationMetadataSchema } from "@ontomato/contracts/application-metadata";
@@ -37,6 +38,7 @@ export interface JavaPanelRead {
     position?: string | number;
   };
   timeoutMs?: number;
+  personalPlacement?: { panelId: string; projectionId: string };
 }
 
 /**
@@ -129,12 +131,13 @@ export interface PreparedOwnerReadFacts {
   present(viewer: JavaPanelViewer, facts: readonly JavaPanelReadResult[]): unknown | Promise<unknown>;
 }
 
-function narrowingHeaders(credentials: AssistantCredentials) {
+function narrowingHeaders(credentials: AssistantCredentials, scoped: boolean) {
   const headers = credentials.headers ?? {};
   return {
-    ...(headers["X-Ontomato-Retrieval-Caller-Id"] !== undefined
+    ...(headers[EXECUTION_CONTEXT_HEADER] !== undefined && { [EXECUTION_CONTEXT_HEADER]: headers[EXECUTION_CONTEXT_HEADER] }),
+    ...(scoped && headers["X-Ontomato-Retrieval-Caller-Id"] !== undefined
       && { "X-Ontomato-Retrieval-Caller-Id": headers["X-Ontomato-Retrieval-Caller-Id"] }),
-    ...(headers[AGENT_EXECUTION_HEADER] !== undefined && { [AGENT_EXECUTION_HEADER]: headers[AGENT_EXECUTION_HEADER] }),
+    ...(scoped && headers[AGENT_EXECUTION_HEADER] !== undefined && { [AGENT_EXECUTION_HEADER]: headers[AGENT_EXECUTION_HEADER] }),
   };
 }
 
@@ -149,7 +152,7 @@ async function requestJavaPanelReads<T>(
   const { token, apiKey, locale } = credentials;
   const headers = buildBackendHeaders(token, undefined, locale, token ? undefined : apiKey, {
     ...productGovernanceServiceHeaders(),
-    ...(scoped ? narrowingHeaders(credentials) : {}),
+    ...narrowingHeaders(credentials, scoped),
     ...(credentials.headers?.[APPLICATION_SHARE_HEADER] !== undefined && {
       [APPLICATION_SHARE_HEADER]: credentials.headers[APPLICATION_SHARE_HEADER],
     }),

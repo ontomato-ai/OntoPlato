@@ -70,6 +70,29 @@ class AuthorizationServiceTest {
     }
 
     @Test
+    void privatePersonalOwnerFactsOverrideWildcardAdministratorAndCoauthor() {
+        var target = new ObjectTarget("domain", Kind.PANEL, "personal-panel");
+        var stored = new OwnerFacts("owner", DefinitionState.PUBLISHED, List.of("user"), true);
+        when(store.storedOwnerFacts(target)).thenReturn(stored);
+        var request = new ObjectAccess(target, Verb.EDIT, published);
+        var admin = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED, true));
+        assertFalse(authorization.decide(admin, request).allowed());
+        assertEquals(OwnershipAdmission.Result.PRIVATE_PERSONAL,
+                OwnershipAdmission.decide("user", Kind.PANEL, Verb.EDIT, stored, false));
+
+        var owner = new SubjectContext(new VerifiedIdentity("domain", "owner", CredentialLimit.UNRESTRICTED, true),
+                admin.roles(), Map.of(), Set.of("policy"), Set.of());
+        assertTrue(authorization.decide(owner, request).allowed());
+        var apiKey = new SubjectContext(new VerifiedIdentity("domain", "owner", CredentialLimit.UNRESTRICTED),
+                admin.roles(), Map.of(), Set.of("policy"), Set.of());
+        assertFalse(authorization.decide(apiKey, request).allowed());
+        var limited = new SubjectContext(new VerifiedIdentity("domain", "owner", ignored -> true, true),
+                admin.roles(), Map.of(), Set.of("policy"), Set.of());
+        assertFalse(authorization.decide(limited, request).allowed());
+        verify(store, never()).objectGrantsForVerbs(any(), anySet(), anySet());
+    }
+
+    @Test
     void wildcardRangeAndPointDecisionsShareDraftBuiltinAndCredentialGuards() {
         var draft = new OwnerFacts("another-author", DefinitionState.DRAFT);
         var targets = Map.of("panel", published, "draft", draft, "credential-blocked", published,

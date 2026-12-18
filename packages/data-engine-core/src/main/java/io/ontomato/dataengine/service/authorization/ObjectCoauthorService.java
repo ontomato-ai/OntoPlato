@@ -223,6 +223,9 @@ public class ObjectCoauthorService {
     }
 
     private void requirePreMutationEdit(SubjectContext subject, ObjectTarget target, OwnerFacts facts) {
+        var stored = authorization.storedOwnerFacts(target);
+        if (facts.personal() || stored != null && stored.personal())
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found.");
         var save = authorization.decide(subject, ObjectSave.request(target.kind()));
         if (!save.allowed()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, save.reason());

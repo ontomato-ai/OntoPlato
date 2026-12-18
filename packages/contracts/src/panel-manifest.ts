@@ -342,25 +342,7 @@ export function uniqueDeepLinkParentStateKey(
 
 /** Parent object type whose primary key scopes a field's URL shorthand, if any. */
 export function parentScopedObjectType(type: DirectPanelPortType): string | undefined {
-  if (type.kind === "child-object") return type.parentType;
-  if (type.kind === "object") return platformObjectTypes[type.objectType]?.parentKeyType;
-  return undefined;
-}
-
-function resolveScopedObjectCandidate(
-  raw: string,
-  objectType: string,
-  siblingParentKey?: string,
-): PanelObjectRef | null {
-  const decoded = decodeFlatObjectRef(raw, objectType);
-  if (!decoded) return null;
-  if (!platformObjectTypes[objectType]?.parentKeyType) return decoded;
-  if (decoded.primaryKey.includes("/")) return decoded;
-  if (!siblingParentKey) return null;
-  return {
-    className: objectType,
-    primaryKey: `${encodeURIComponent(siblingParentKey)}/${encodeURIComponent(decoded.primaryKey)}`,
-  };
+  return type.kind === "child-object" ? type.parentType : undefined;
 }
 
 /**
@@ -370,7 +352,6 @@ function resolveScopedObjectCandidate(
  *   `number` / `boolean` / `date` / `object` / `object-union` / `child-object` fields so cleared non-null defaults
  *   round-trip without bouncing back.
  * - Single fixed-type `kind: "object"` accepts either bare `primaryKey` or `objectType~primaryKey` (or an object ref);
- *   when the object type declares `parentKeyType`, a bare local key expands against `siblingParentKey`.
  * - Multi-type `kind: "object-union"` accepts `className~primaryKey` (or an object ref) verified against allowed types.
  * - `kind: "child-object"` accepts `parentKey~primaryKey`, `parentType~parentKey~primaryKey`, a bare local key paired
  *   with `siblingParentKey`, or a child identity object.
@@ -412,9 +393,7 @@ export function normalizeExternalPanelValue(
     case "object": {
       if (Array.isArray(value)) return { ok: false };
       if (value === "") return { ok: true, value: null };
-      const candidate = typeof value === "string"
-        ? resolveScopedObjectCandidate(value, type.objectType, siblingParentKey)
-        : value;
+      const candidate = typeof value === "string" ? decodeFlatObjectRef(value, type.objectType) : value;
       if (!candidate) return { ok: false };
       const parsed = panelDeepLinkStateValueSchema.safeParse(candidate);
       return parsed.success && matchesDirectPanelValue(type, parsed.data)

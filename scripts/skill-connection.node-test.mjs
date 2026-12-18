@@ -679,7 +679,6 @@ test("all modified skill-scripts source files pass node --check syntax validatio
     "shared/client.mjs",
     "shared/generation.mjs",
     "app-builder/ontomato.mjs",
-    "dashboard/cli.mjs",
     "entries/agent-builder.mjs",
     "entries/analyst.mjs",
     "entries/app-builder-cli.mjs",

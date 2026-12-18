@@ -158,8 +158,6 @@ async function checkCurrentPanel(api, directory, materialPath) {
       }
     },
   );
-  const registration = panelRegistrationClient({ workbenchUrl: api.envUrl, headers: headers(api) });
-  const findChartSource = source => registration.findChartSource(source, checks);
   return print(await checkPanelWorkspace(directory, {
     checks,
     catalogue,
@@ -167,7 +165,6 @@ async function checkCurrentPanel(api, directory, materialPath) {
     digest: release.digest,
     typeTable,
     lookup,
-    findChartSource,
     materialPath,
     loadPackage: async name => {
       try {

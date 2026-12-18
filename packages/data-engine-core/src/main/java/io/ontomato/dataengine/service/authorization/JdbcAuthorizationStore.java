@@ -97,11 +97,11 @@ public class JdbcAuthorizationStore {
             case PANEL, PROJECTION, COMPONENT, AGENT -> products.registered(domain,
                     io.ontomato.dataengine.productstorage.ProductStorageTypes.Kind.valueOf(target.kind().name()), id);
             case ACTION -> registeredRow(target, "action", "");
-            case METRIC -> registeredRow(target, "metric_view", "");
+            case METRIC -> registeredRow(target, "metric_view", " AND scope = 'domain'");
             case WORKFLOW -> registeredRow(target, "workflow", "");
             case TRIGGER -> registeredRow(target, "trigger_def", "");
             case READ_FUNCTION, WRITE_FUNCTION -> registeredRow(target, "function",
-                    " AND operation = '" + AuthorizationPolicies.functionOperation(target.kind()) + "'");
+                    " AND scope = 'domain' AND operation = '" + AuthorizationPolicies.functionOperation(target.kind()) + "'");
             case SKILL -> false;
         };
     }
@@ -196,9 +196,9 @@ public class JdbcAuthorizationStore {
             case ACTION -> capabilityFacts(domain, id, "action", "created_by",
                     "status = '" + io.ontomato.dataengine.bean.action.Action.STATUS_PENDING_REVIEW + "'", "");
             case METRIC -> capabilityFacts(domain, id, "metric_view", "created_by",
-                    "status IS NULL OR status = '" + io.ontomato.dataengine.bean.metricView.MetricView.STATUS_PENDING_REVIEW + "'", "");
+                    "status IS NULL OR status = '" + io.ontomato.dataengine.bean.metricView.MetricView.STATUS_PENDING_REVIEW + "'", id == null ? " AND scope = 'domain'" : "");
             case READ_FUNCTION, WRITE_FUNCTION -> capabilityFacts(domain, id, "function", "created_by", "NOT published",
-                    " AND operation = '" + AuthorizationPolicies.functionOperation(kind) + "'");
+                    " AND operation = '" + AuthorizationPolicies.functionOperation(kind) + "'" + (id == null ? " AND scope = 'domain'" : ""));
             case WORKFLOW -> capabilityFacts(domain, id, "workflow", "created_by",
                     "status = '" + io.ontomato.dataengine.bean.workflow.Workflow.STATUS_DRAFT + "'", "");
             case TRIGGER -> capabilityFacts(domain, id, "trigger_def", "creator_id",
@@ -210,13 +210,15 @@ public class JdbcAuthorizationStore {
     private Map<String, OwnerFacts> capabilityFacts(String domain, String id, String table, String author, String draft, String filter) {
         var parameters = id == null ? Map.of("domain", domain) : Map.of("domain", domain, "id", id);
         String point = id == null ? "" : " AND id = :id";
-        return jdbc.query("SELECT id, " + author + " AS author_id, coauthor_ids, (" + draft + ") AS draft FROM " + table
+        boolean scoped = table.equals("metric_view") || table.equals("function");
+        String personal = scoped ? "scope = 'personal'" : "FALSE";
+        return jdbc.query("SELECT id, " + personal + " AS personal, " + author + " AS author_id, coauthor_ids, (" + draft + ") AS draft FROM " + table
                 + " WHERE domain_id = :domain" + filter + point, parameters, rs -> {
             var facts = new java.util.LinkedHashMap<String, OwnerFacts>();
             while (rs.next()) {
                 facts.put(rs.getString("id"), new OwnerFacts(rs.getString("author_id"),
                         rs.getBoolean("draft") ? DefinitionState.DRAFT : DefinitionState.PUBLISHED,
-                        JSON.parseArray(rs.getString("coauthor_ids"), String.class)));
+                        JSON.parseArray(rs.getString("coauthor_ids"), String.class), rs.getBoolean("personal")));
             }
             return facts;
         });

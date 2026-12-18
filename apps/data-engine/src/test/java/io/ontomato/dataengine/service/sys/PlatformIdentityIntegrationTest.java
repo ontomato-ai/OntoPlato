@@ -441,6 +441,7 @@ class PlatformIdentityIntegrationTest {
         upgrade(); platformEvents.initialize(); account("alice");
         var failing = spy(platformEvents);
         doAnswer(call -> { call.callRealMethod(); throw new IllegalStateException("event failure"); }).when(failing).appendAccountDeleted(any());
+        io.ontomato.dataengine.test.EmptyLockTables.createPersonalTables(jdbc);
         assertThrows(IllegalStateException.class, () -> users(failing).deleteGlobalAccounts(Set.of("alice")));
         assertNotNull(new SysUserDaoJdbcImpl(jdbc).getById("alice"));
         assertTrue(platformEvents.read(0, 100).events().isEmpty());

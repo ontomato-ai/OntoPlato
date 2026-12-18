@@ -1,11 +1,9 @@
 import {
-  homeDashboardCardsSchema,
-  homeDashboardsSchema,
   homeFavoritesSchema,
-  homePanelPreferenceSchema,
   homePinnedObjectsSchema,
   homePinnedSessionsSchema,
-  type HomeDashboardCards,
+  personalBoardPreferencesSchema,
+  type PersonalBoardPreferences,
   type HomePinnedObject,
   type HomeState,
 } from "@ontomato/contracts/platform-home";
@@ -33,35 +31,42 @@ function usageRow(row: {
 }
 
 export const platformHomeStore = {
-  async homePanelId(owner: PlatformHomeOwner): Promise<string | null> {
-    const { rows } = await db().query<{ homePanelId: string | null }>(
-      `SELECT home_panel_id AS "homePanelId" FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`,
+  async personalBoards(owner: PlatformHomeOwner): Promise<PersonalBoardPreferences> {
+    const { rows } = await db().query<{ personal_boards: unknown }>(
+      `SELECT personal_boards FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`,
       [owner.domainId, owner.userId],
     );
-    return homePanelPreferenceSchema.shape.homePanelId.parse(rows[0]?.homePanelId ?? null);
+    return rows.length ? personalBoardPreferencesSchema.parse(rows[0].personal_boards) : { panelIds: [], selectedPanelId: null };
   },
-  async saveHomePanelId(owner: PlatformHomeOwner, homePanelId: string | null): Promise<void> {
-    await db().query(
-      `INSERT INTO ${table("platform_home_preferences")} (domain_id, user_id, home_panel_id)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (domain_id, user_id) DO UPDATE SET home_panel_id=EXCLUDED.home_panel_id`,
-      [owner.domainId, owner.userId, homePanelId],
-    );
+  async changePersonalBoards(
+    owner: PlatformHomeOwner, change: (current: PersonalBoardPreferences) => PersonalBoardPreferences | Promise<PersonalBoardPreferences>,
+  ): Promise<PersonalBoardPreferences> {
+    return transaction(async client => {
+      const preferences = table("platform_home_preferences");
+      const key = [owner.domainId, owner.userId];
+      await client.query(`INSERT INTO ${preferences} (domain_id,user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, key);
+      const { rows } = await client.query<{ personal_boards: unknown }>(
+        `SELECT personal_boards FROM ${preferences} WHERE domain_id=$1 AND user_id=$2 FOR UPDATE`, key);
+      const current = personalBoardPreferencesSchema.parse(rows[0].personal_boards);
+      const update = await change(current);
+      if (update === current) return current;
+      const next = personalBoardPreferencesSchema.parse(update);
+      await client.query(`UPDATE ${preferences} SET personal_boards=$3::jsonb WHERE domain_id=$1 AND user_id=$2`,
+        [...key, JSON.stringify(next)]);
+      return next;
+    });
   },
   /** Missing preferences are an empty selection; only a first save creates the row. */
   async preferences(
     owner: PlatformHomeOwner,
-  ): Promise<Pick<HomeState, "favorites" | "dashboardIds">> {
+  ): Promise<Pick<HomeState, "favorites">> {
     const result = await db().query(
-      `SELECT favorites, dashboard_ids FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`,
+      `SELECT favorites FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`,
       [owner.domainId, owner.userId],
     );
-    if (!result.rowCount) return { favorites: [], dashboardIds: [] };
+    if (!result.rowCount) return { favorites: [] };
     return {
       favorites: homeFavoritesSchema.shape.items.parse(result.rows[0].favorites),
-      dashboardIds: homeDashboardsSchema.shape.ids.parse(
-        result.rows[0].dashboard_ids,
-      ),
     };
   },
   async saveFavorites(
@@ -73,17 +78,6 @@ export const platformHomeStore = {
        VALUES ($1, $2, $3::jsonb)
        ON CONFLICT (domain_id, user_id) DO UPDATE SET favorites=EXCLUDED.favorites`,
       [owner.domainId, owner.userId, JSON.stringify(favorites)],
-    );
-  },
-  async saveDashboards(
-    owner: PlatformHomeOwner,
-    dashboardIds: HomeState["dashboardIds"],
-  ): Promise<void> {
-    await db().query(
-      `INSERT INTO ${table("platform_home_preferences")} (domain_id, user_id, dashboard_ids)
-       VALUES ($1, $2, $3::jsonb)
-       ON CONFLICT (domain_id, user_id) DO UPDATE SET dashboard_ids=EXCLUDED.dashboard_ids`,
-      [owner.domainId, owner.userId, JSON.stringify(dashboardIds)],
     );
   },
   async pinnedObjects(
@@ -105,28 +99,6 @@ export const platformHomeStore = {
       `INSERT INTO ${table("platform_home_preferences")} (domain_id, user_id, pinned_objects)
        VALUES ($1, $2, $3::jsonb)
        ON CONFLICT (domain_id, user_id) DO UPDATE SET pinned_objects=EXCLUDED.pinned_objects`,
-      [owner.domainId, owner.userId, JSON.stringify(validated)],
-    );
-  },
-  async dashboardCards(
-    owner: PlatformHomeOwner,
-  ): Promise<HomeDashboardCards> {
-    const result = await db().query<{ dashboard_cards: unknown }>(
-      `SELECT dashboard_cards FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`,
-      [owner.domainId, owner.userId],
-    );
-    if (!result.rowCount) return {};
-    return homeDashboardCardsSchema.parse(result.rows[0].dashboard_cards ?? {});
-  },
-  async saveDashboardCards(
-    owner: PlatformHomeOwner,
-    dashboardCards: HomeDashboardCards,
-  ): Promise<void> {
-    const validated = homeDashboardCardsSchema.parse(dashboardCards);
-    await db().query(
-      `INSERT INTO ${table("platform_home_preferences")} (domain_id, user_id, dashboard_cards)
-       VALUES ($1, $2, $3::jsonb)
-       ON CONFLICT (domain_id, user_id) DO UPDATE SET dashboard_cards=EXCLUDED.dashboard_cards`,
       [owner.domainId, owner.userId, JSON.stringify(validated)],
     );
   },
@@ -154,30 +126,24 @@ export const platformHomeStore = {
   },
   async allFavoriteState(owner: PlatformHomeOwner): Promise<{
     favorites: HomeState["favorites"];
-    dashboardIds: string[];
-    dashboardCards: HomeDashboardCards;
     pinnedSessions: string[];
     pinnedObjects: HomePinnedObject[];
   }> {
     const result = await db().query<{
       favorites: unknown;
-      dashboard_ids: unknown;
-      dashboard_cards: unknown;
       pinned_sessions: unknown;
       pinned_objects: unknown;
     }>(
-      `SELECT favorites, dashboard_ids, dashboard_cards, pinned_sessions, pinned_objects
+      `SELECT favorites, pinned_sessions, pinned_objects
        FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`,
       [owner.domainId, owner.userId],
     );
     if (!result.rowCount) {
-      return { favorites: [], dashboardIds: [], dashboardCards: {}, pinnedSessions: [], pinnedObjects: [] };
+      return { favorites: [], pinnedSessions: [], pinnedObjects: [] };
     }
     const row = result.rows[0]!;
     return {
       favorites: homeFavoritesSchema.shape.items.parse(row.favorites ?? []),
-      dashboardIds: homeDashboardsSchema.shape.ids.parse(row.dashboard_ids ?? []),
-      dashboardCards: homeDashboardCardsSchema.parse(row.dashboard_cards ?? {}),
       pinnedSessions: homePinnedSessionsSchema.parse(row.pinned_sessions ?? []),
       pinnedObjects: homePinnedObjectsSchema.shape.items.parse(row.pinned_objects ?? []),
     };
@@ -220,5 +186,13 @@ export async function deleteUserHomeData(userId: string): Promise<void> {
       `DELETE FROM ${table("platform_application_usage")} WHERE user_id=$1`,
       [userId],
     );
+  });
+}
+
+export async function deleteDomainMemberHomeData(domainId: string, userId: string): Promise<void> {
+  await transaction(async client => {
+    const key = [domainId, userId];
+    await client.query(`DELETE FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`, key);
+    await client.query(`DELETE FROM ${table("platform_application_usage")} WHERE domain_id=$1 AND user_id=$2`, key);
   });
 }

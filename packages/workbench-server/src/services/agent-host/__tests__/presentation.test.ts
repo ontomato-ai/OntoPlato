@@ -538,8 +538,6 @@ it("rejects fill_form and page_action without prior observation and auto-injects
         "detail.form.save": "form-entry-1",
       },
       checkedKeys: { checked: ["platform:Trigger:task-1", "platform:Trigger:task-2"] },
-      dashboardId: "dash-a",
-      cardId: "card-1",
       forms: [
         {
           member: "form",
@@ -704,8 +702,6 @@ it("rejects fill_form and page_action without prior observation and auto-injects
           expectedMemberInstanceId: "nested-inst-1",
           expectedFormInstanceId: "form-inst-1",
           expectedTarget: { kind: "object", objectType: "platform:Trigger", primaryKey: "task-1" },
-          expectedDashboardId: "dash-a",
-          expectedCardId: "card-1",
         },
       }),
       expect.objectContaining({
@@ -717,8 +713,6 @@ it("rejects fill_form and page_action without prior observation and auto-injects
           expectedPanelInstanceId: "panel-inst-1",
           expectedEntryInstanceId: "batch-entry-1",
           expectedCheckedKeys: ["platform:Trigger:task-1", "platform:Trigger:task-2"],
-          expectedDashboardId: "dash-a",
-          expectedCardId: "card-1",
         },
       }),
       expect.objectContaining({
@@ -730,8 +724,6 @@ it("rejects fill_form and page_action without prior observation and auto-injects
           expectedPageInstanceId: "page-inst-1",
           expectedPanelInstanceId: "panel-inst-1",
           expectedEntryInstanceId: "list-entry-1",
-          expectedDashboardId: "dash-a",
-          expectedCardId: "card-1",
         },
       }),
     ]);

@@ -6,4 +6,3 @@ export {
   workbenchFeatures,
 } from "./features";
 export { readRememberedAgent, readRememberedSession } from "./remembered-agent";
-export type { DashboardSidebarItem } from "./types";

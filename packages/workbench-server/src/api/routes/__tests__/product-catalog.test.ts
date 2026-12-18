@@ -8,8 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { dashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
-import { DASHBOARD_CARD, TRIGGER } from "@ontomato/contracts/platform-object-types";
+import { METRIC_VIEW, TRIGGER } from "@ontomato/contracts/platform-object-types";
 import {
   METRIC_CHART_COMPONENT, productPanelInUseErrorSchema, productPanelListResponseSchema, productPanelResponseSchema,
   productProjectionInUseErrorSchema, productProjectionListResponseSchema, productProjectionResponseSchema,
@@ -48,14 +47,14 @@ const projectionDefinition = {
     },
   },
 };
-const chartSource = { dashboardId: "board", cardId: "chart" };
-const chartObject = { object: { literal: { className: DASHBOARD_CARD, primaryKey: dashboardCardPrimaryKey(chartSource) } } };
 const chartDefinition = {
-  ...projectionDefinition, componentId: METRIC_CHART_COMPONENT, metricId: "metric",
-  data: {
-    template: { source: chartObject, read: "chartTemplate", params: {} },
-    result: { source: chartObject, read: "result", params: {} },
-  },
+  ...projectionDefinition, componentId: METRIC_CHART_COMPONENT,
+  config: { chartFile: {
+    ontomato: {},
+    dataset: [{ id: "metric", dimensions: ["name", "value"], source: [] }],
+    series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "name", y: "value" } }],
+  } },
+  data: { result: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "metric" } } }, read: "result", params: {} } },
 };
 function panelDefinition(projectionId?: string) {
   return {
@@ -533,7 +532,7 @@ it("requires edit and the current revision, and unregisters a chart projection a
   expect((await watch()).status).toBe(404);
 });
 
-it("copies from use alone as a new private record owned by the copier and refuses an existing ID or a source chart", async () => {
+it("copies from use alone as a new private record owned by the copier and refuses an existing ID", async () => {
   seed("projections", "metric", "bob", projectionDefinition, [ownerGrant("alice", "use")]);
   seed("projections", "chart", "alice", chartDefinition);
   seed("panels", "panel", "bob", panelDefinition("metric"), [ownerGrant("alice", "use")]);
@@ -548,11 +547,19 @@ it("copies from use alone as a new private record owned by the copier and refuse
   expect(collision.status).toBe(409);
   expect(await collision.json()).toMatchObject({ error: { code: "PRODUCT_ID_CONFLICT" } });
   const chart = await request("product-projections/chart/copy", "POST", { id: "chart-copy", name: "Chart copy" });
-  expect(chart.status).toBe(400);
-  expect(await chart.json()).toMatchObject({ error: { code: "CHART_SOURCE_REGISTRATION_REQUIRED" } });
+  expect(await chart.json()).toMatchObject({ projection: { ...chartDefinition, name: "Chart copy", visibility: "private" } });
 
   const panelCopy = await request("product-panels/panel/copy", "POST", { id: "panel-copy", name: "Panel copy" });
   expect(productPanelResponseSchema.parse(await panelCopy.json()).panel).toMatchObject({
     manifest: panelDefinition("metric").manifest, ownerId: "alice", visibility: "private", revision: 1,
   });
+});
+
+it("saves MetricChart as an ordinary projection and validates its stored drawing", async () => {
+  const path = "product-projections/saved-chart";
+  const invalid = await request(path, "PUT", { ...chartDefinition, revision: 0, config: { chartFile: { series: [] } } });
+  expect(invalid.status).toBe(400);
+  const saved = await request(path, "PUT", { ...chartDefinition, revision: 0 });
+  expect(await saved.json()).toMatchObject({ projection: chartDefinition });
+  expect(saved.status).toBe(200);
 });

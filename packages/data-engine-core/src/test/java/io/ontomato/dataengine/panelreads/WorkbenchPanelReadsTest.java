@@ -37,7 +37,13 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.logging.ServiceLogFilter;
 import io.ontomato.dataengine.logging.ServiceLogFormat;
 import io.ontomato.dataengine.logging.ServiceLogStore;
+import io.ontomato.dataengine.productstorage.GovernedProductStore;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.Key;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.Reference;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.TargetKind;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.DataSandboxService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
@@ -123,6 +129,7 @@ class WorkbenchPanelReadsTest {
     private static final String CALLER = "11111111-1111-4111-8111-111111111111";
     private final WorkbenchPanelRead.QueryHandler metricForm = mock(WorkbenchPanelRead.QueryHandler.class);
     private final WorkbenchPanelRead.QueryHandler metricResult = mock(WorkbenchPanelRead.QueryHandler.class);
+    private final GovernedProductStore products = mock(GovernedProductStore.class);
     private final AdminService metricModel = mock(AdminService.class);
     private final MetricViewService metrics = mock(MetricViewService.class);
     private final OntologyQueryService ontology = new OntologyQueryService(metricModel, null, metrics, null);
@@ -179,7 +186,7 @@ class WorkbenchPanelReadsTest {
                 new WorkbenchMetricMetadata().workbenchMetricDescription(ontology),
                 WorkbenchPanelRead.Query.callerScoped("platform:MetricView", "parameterForm", WorkbenchPanelRead.QueryExecution.METADATA, metricForm),
                 WorkbenchPanelRead.Query.callerScoped("platform:MetricView", "result", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult),
-                new WorkbenchPanelRead.Query("platform:Application", "builderTestStatus", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult)));
+                new WorkbenchPanelRead.Query("platform:Application", "builderTestStatus", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult)), null, products);
         http = MockMvcBuilders.standaloneSetup(new WorkbenchPanelReadsController(new WorkbenchServiceAuthentication("service"),
             identity, authorization, reads, mock(io.ontomato.dataengine.applications.ApplicationShareLinks.class)))
             .addInterceptors(registry.registered()).addFilters(logging).build();
@@ -916,8 +923,80 @@ class WorkbenchPanelReadsTest {
         metric.setName(className);
         metric.setStatus(MetricView.STATUS_PUBLISHED);
         metric.setFunction(function);
-        when(metrics.requireExecutable(eq(className), argThat(user -> "u".equals(user.getId()) && "d".equals(user.getDomainId()))))
+        when(metrics.requireExecutableForAccess(eq(className), argThat(access -> "u".equals(access.user().getId()) && "d".equals(access.user().getDomainId()))))
             .thenReturn(metric);
+    }
+
+    @Test
+    void personalMetricResultRequiresInteractiveHomeAndReachableOwnedPlacement() throws Exception {
+        metricAccess();
+        when(identity.interactiveLogin(any(), same(viewer))).thenAnswer(
+            call -> !PreviewExecution.hasExecutionContext(call.getArgument(0)));
+        var home = new PanelReadRegistration("home",
+            new ApplicationPanelUse("home", "page", "home-panel", "/home", null, Map.of("en", "Home"), null,
+                Map.of(), null, null, null, null, false), null, false);
+        when(applications.panelPlacementAdmissions(any())).thenReturn((app, use) ->
+            new PanelPlacementAdmission("home".equals(app) ? home : REGISTRATION, EntryOpenDecision.ALLOWED));
+        var panel = ProductStorageTypes.Kind.PANEL;
+        var projection = ProductStorageTypes.Kind.PROJECTION;
+        when(products.findPersonal(new Key("d", panel, "root"), "u"))
+            .thenReturn(personalRow(panel, "root", new Reference(TargetKind.PANEL, "child", "member")));
+        when(products.findPersonal(new Key("d", panel, "child"), "u")).thenReturn(personalRow(panel, "child",
+            new Reference(TargetKind.PANEL, "root", "member"), new Reference(TargetKind.PROJECTION, "reachable", "member"),
+            new Reference(TargetKind.PROJECTION, "wrong-metric", "member")));
+        var metricEdge = new Reference(TargetKind.METRIC, "private-metric", "metric");
+        when(products.findPersonal(new Key("d", projection, "reachable"), "u"))
+            .thenReturn(personalRow(projection, "reachable", metricEdge));
+        when(products.findPersonal(new Key("d", projection, "detached"), "u"))
+            .thenReturn(personalRow(projection, "detached", metricEdge));
+        when(products.findPersonal(new Key("d", projection, "wrong-metric"), "u")).thenReturn(
+            personalRow(projection, "wrong-metric", new Reference(TargetKind.METRIC, "other-metric", "metric")));
+
+        var outputs = mock(QueryOutputService.class);
+        stubMetric("private-metric");
+        when(metricModel.getJSONRule("d")).thenReturn(Map.of("classDef", List.of(
+            JSONObject.of("className", "private-metric", "attrs", List.of(JSONObject.of("name", "id", "enable", true))))));
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND)).when(metrics)
+            .requireExecutableForAccess(eq("private-metric"), argThat(access -> !access.personalMetricAllowed()));
+        when(outputs.executeMetric(any(), argThat(QueryAccessService.Access::personalMetricAllowed), eq("en")))
+            .thenReturn(JSONObject.of("rows", List.of()));
+        var resultOwner = new WorkbenchMetricResult().workbenchMetricResultRead(ontology, outputs).handler();
+        when(metricResult.read(any(), any(), any())).thenAnswer(call -> resultOwner.read(
+            call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+
+        String direct = withPersonalPlacement(directMetricRead("result", "private-metric"), "root", "reachable");
+        String publicPanel = withPersonalPlacement(metricRead("result", "private-metric"), "root", "reachable");
+        String homePanel = """
+            {"source":{"kind":"registered","applicationId":"home","useId":"home"},
+             "registration":{"panelId":"home-panel","inputs":{}},"uses":[],
+             "call":{"type":"platform:MetricView","name":"result",
+                     "parameters":{"primaryKey":"private-metric","parameters":{"threshold":35}}}}
+            """.strip();
+        String valid = withPersonalPlacement(homePanel, "root", "reachable");
+        http.perform(request(batch(direct, publicPanel, homePanel,
+                withPersonalPlacement(homePanel, "unowned", "reachable"),
+                withPersonalPlacement(homePanel, "root", "unowned"),
+                withPersonalPlacement(homePanel, "root", "detached"),
+                withPersonalPlacement(homePanel, "root", "wrong-metric"), valid)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[*].status", org.hamcrest.Matchers.contains(
+                "error", "error", "error", "error", "error", "error", "error", "ready")));
+        http.perform(request(batch(valid)).header(PreviewExecution.HEADER, "preview"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.viewer.interactiveLogin").value(false))
+            .andExpect(jsonPath("$.results[0].status").value("error"));
+        verify(outputs).executeMetric(any(), any(), eq("en"));
+    }
+
+    private static ProductStorageTypes.StoredRecord personalRow(
+            ProductStorageTypes.Kind kind, String id, Reference... references) {
+        return new ProductStorageTypes.StoredRecord("d", kind, id, "u", List.of(), List.of(), null, id,
+            "ACTIVE", 1, "1", null, null, null, List.of(references), "personal");
+    }
+
+    private static String withPersonalPlacement(String item, String panelId, String projectionId) {
+        return item.stripTrailing().replaceFirst("}$", ",\"personalPlacement\":{\"panelId\":\"" + panelId
+            + "\",\"projectionId\":\"" + projectionId + "\"}}");
     }
 
     @Test

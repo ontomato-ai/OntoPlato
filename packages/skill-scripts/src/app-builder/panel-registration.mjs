@@ -252,17 +252,6 @@ export function panelRegistrationClient({ workbenchUrl, ontologyUrl = `${workben
     async deletePanel(id) {
       return call(workbenchUrl, "DELETE", productPath("panel", id));
     },
-    async findChartSource(sourceCard, checks) {
-      const endpoint = `/api${checks.CHART_PROJECTION_SOURCES_PATH}?${new URLSearchParams(sourceCard)}`;
-      const { projectionId } = checks.chartProjectionLookupResponseSchema.parse(await call(workbenchUrl, "GET", endpoint));
-      if (projectionId === null) return null;
-      const result = await call(workbenchUrl, "GET", productPath("projection", projectionId));
-      return checks.productProjectionResponseSchema.parse(result).projection;
-    },
-    async registerChartSource(sourceCard, checks) {
-      const result = await call(workbenchUrl, "POST", `/api${checks.CHART_PROJECTION_SOURCES_PATH}`, sourceCard);
-      return checks.registerChartProjectionResponseSchema.parse(result).projection;
-    },
     async register(material, onRegistered, checks, recoveredProjectionPanels = new Map()) {
       const { projections = [], panels = [], applications = [], ...unknown } = material;
       if (Object.keys(unknown).length) throw new Error(`Unknown registration fields: ${Object.keys(unknown).join(", ")}`);

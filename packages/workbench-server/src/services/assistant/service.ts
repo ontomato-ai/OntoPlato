@@ -672,7 +672,7 @@ export const assistantService = {
         }
       }
     }
-    throw new HttpError(404, t("dashboard.datasetSourceUnavailable"), "DATASET_SOURCE_UNAVAILABLE");
+    throw new HttpError(404, t("personalBoard.datasetSourceUnavailable"), "DATASET_SOURCE_UNAVAILABLE");
   },
   async dataset(sessionId: string, id: string, owner: AssistantOwner) {
     const source = await this.datasetSource(sessionId, id, owner);

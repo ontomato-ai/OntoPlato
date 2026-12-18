@@ -1,5 +1,3 @@
-import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
-import { mountCurrentProductDecisions } from "../../__tests__/fixtures/product-grant-check";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { Server } from "node:http";
@@ -7,11 +5,8 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { homePanelResponseSchema, homeStateSchema } from "@ontomato/contracts/platform-home";
-import { productPanelInputSchema } from "@ontomato/contracts/product-panels";
-import { vuePanelContent } from "../../__tests__/fixtures/vue-panel";
+import { homeStateSchema } from "@ontomato/contracts/platform-home";
 import { config } from "../../config/application";
-import { en } from "../../i18n/locales/en";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensurePlatformHomeSchema } from "../../infrastructure/postgres-migrations/20261111-platform-home/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
@@ -32,10 +27,8 @@ vi.mock("../../utils/request-identity", async original => ({
 
 const table = (name: string) => `"${state.schema}"."${name}"`;
 const oldQueryUrl = config.dataQuery.baseUrl;
-const fakeStorage = createFakeJavaProductStorage();
 let server: Server | undefined;
 let base: string;
-let canUsePanel = true;
 let railDefaultsFail = false;
 const railDefaults = [{ kind: "application", id: "dashboards" }, { kind: "agent", id: "00000000-0000-4000-8000-000000000001" }];
 
@@ -49,15 +42,6 @@ beforeAll(async () => {
 
   const app = express();
   app.use(express.json());
-  fakeStorage.mount(app, { prefix: "/java", token: "fixture-service" });
-  mountCurrentProductDecisions(app, {
-    prefix: "/java", token: "fixture-service", domain: "domain-a",
-    allow: ({ target, verb }, caller) => canUsePanel && caller === "home-reader" && target.id === "shared-home" && verb === "USE",
-  });
-  app.post("/java/product-governance/check", (req, res) => {
-    res.json({ allowed: canUsePanel && req.get("tk") === "home-reader" && req.body.id === "shared-home" && req.body.verb === "use" });
-  });
-  app.post("/java/product-governance/resources", (_req, res) => res.json({ ids: [] }));
   app.get("/java/platform/rail-defaults", (_req, res) => {
     if (railDefaultsFail) res.status(500).json({ success: false, message: "rail defaults unavailable" });
     else res.json({ success: true, data: { items: railDefaults } });
@@ -85,61 +69,6 @@ afterAll(async () => {
   await state.pool!.end();
 });
 
-function request(userId: string, domainId = "domain-a", body?: object) {
-  return fetch(base + "/api/platform/home/panel", {
-    method: body === undefined ? "GET" : "PUT",
-    headers: { "content-type": "application/json", "test-user": userId, "test-domain": domainId },
-    body: JSON.stringify(body),
-  });
-}
-
-it("stores only the caller's home panel choice and checks current use when saving and reading it", async () => {
-  const userId = "home-reader";
-  const favorites = [{ kind: "application", id: "datasets" }];
-  const dashboardIds = ["metrics"];
-  await state.pool!.query(
-    `INSERT INTO ${table("platform_home_preferences")} (domain_id,user_id,favorites,dashboard_ids)
-     VALUES ('domain-a',$1,$2::jsonb,$3::jsonb)`, [userId, JSON.stringify(favorites), JSON.stringify(dashboardIds)],
-  );
-  const definition = productPanelInputSchema.parse({
-    name: "Shared home", description: "", visibility: "domain", content: vuePanelContent(),
-    manifest: { state: {}, members: {} },
-  });
-  fakeStorage.seed({ domainId: "domain-a", kind: "PANEL", id: "shared-home", ownerId: "panel-author", definition });
-  fakeStorage.seed({ domainId: "domain-a", kind: "PANEL", id: "private-home", ownerId: "panel-author", definition });
-  const read = (owner = userId, domain = "domain-a") => request(owner, domain);
-  const empty = await read();
-  expect(empty.status).toBe(200);
-  expect(await empty.json()).toEqual({ panel: null });
-
-  const saved = await request(userId, "domain-a", { homePanelId: "shared-home" });
-  expect(saved.status).toBe(200);
-  expect(await saved.json()).toEqual({ homePanelId: "shared-home" });
-  const refused = await request(userId, "domain-a", { homePanelId: "private-home" });
-  expect(refused.status, await refused.text()).toBe(403);
-  const selected = await read();
-  expect(selected.status).toBe(200);
-  expect(homePanelResponseSchema.parse(await selected.json())).toMatchObject({ panel: { id: "shared-home", editable: false } });
-  expect(await (await read("other-user")).json()).toEqual({ panel: null });
-  expect(await (await read(userId, "domain-b")).json()).toEqual({ panel: null });
-
-  const preferences = () => state.pool!.query(
-    `SELECT home_panel_id AS "homePanelId", favorites, dashboard_ids AS "dashboardIds"
-     FROM ${table("platform_home_preferences")} WHERE domain_id='domain-a' AND user_id=$1`, [userId],
-  );
-  expect((await preferences()).rows).toEqual([{ homePanelId: "shared-home", favorites, dashboardIds }]);
-  canUsePanel = false;
-  const revoked = await read();
-  expect(revoked.status).toBe(403);
-  expect(await revoked.json()).toMatchObject({ error: { code: "OBJECT_FORBIDDEN" } });
-
-  const cleared = await request(userId, "domain-a", { homePanelId: null });
-  expect(cleared.status).toBe(200);
-  expect(await cleared.json()).toEqual({ homePanelId: null });
-  expect(await (await read()).json()).toEqual({ panel: null });
-  expect((await preferences()).rows).toEqual([{ homePanelId: null, favorites, dashboardIds }]);
-});
-
 it("relays the domain's rail defaults from the ontology service beside the reader's own favorites, and fails when it cannot read them", async () => {
   const userId = "rail-reader";
   const favorites = [{ kind: "application", id: "schedules" }];
@@ -160,5 +89,23 @@ it("relays the domain's rail defaults from the ontology service beside the reade
     expect((await readHome()).status).toBeGreaterThanOrEqual(500);
   } finally {
     railDefaultsFail = false;
+  }
+});
+
+it("removes only the departed member's preferences and usage", async () => {
+  const { cleanupRemovedDomainMember } = await import("../../services/admin/user-resource-cleanup");
+  const memberships = "('removed-domain', 'member'), ('other-domain', 'member'), ('removed-domain', 'another-member')";
+  await state.pool!.query(`INSERT INTO ${table("platform_home_preferences")} (domain_id,user_id) VALUES ${memberships}`);
+  await state.pool!.query(`
+    INSERT INTO ${table("platform_application_usage")} (domain_id,user_id,application_id,last_opened_at)
+    SELECT domain_id,user_id,'home',now() FROM ${table("platform_home_preferences")} WHERE user_id IN ('member','another-member')
+  `);
+  await cleanupRemovedDomainMember("removed-domain", "member");
+  const remaining = [{ domain_id: "other-domain", user_id: "member" }, { domain_id: "removed-domain", user_id: "another-member" }];
+  for (const name of ["platform_home_preferences", "platform_application_usage"]) {
+    const { rows } = await state.pool!.query(`
+      SELECT domain_id,user_id FROM ${table(name)} WHERE user_id IN ('member','another-member') ORDER BY domain_id,user_id
+    `);
+    expect(rows).toEqual(remaining);
   }
 });

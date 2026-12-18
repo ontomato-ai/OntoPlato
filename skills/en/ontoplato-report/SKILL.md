@@ -12,7 +12,7 @@ This skill handles business analysis that needs a multi-angle argument: root cau
 
 Let the user's wording decide the endpoint, without redundant questions or scope creep:
 
-- **Do not use this skill**: Answer single figures, lists, definitions, short follow-ups and explicit chat-only requests directly with `ontoplato-analyst`; stop at `ontoplato-chart` when the user only wants a chart; use `ontoplato-dashboard` for dashboard management.
+- **Do not use this skill**: Answer single figures, lists, definitions, short follow-ups and explicit chat-only requests directly with `ontoplato-analyst`; stop at `ontoplato-chart` when the user only wants a chart; when the user wants a report kept on a board, tell them to press **Pin to board** on the report preview, a save they confirm themselves.
 - **A. Continue a multi-angle analysis in chat**: The user asks for causes, a multi-angle comparison, an anomaly deep-dive or a comprehensive investigation without asking for a report file. Deliver structured findings in the chat reply and write no report file.
 - **B. Produce a formal analysis report file**: The user asks for a report, a written document or a PPT, or host instructions define a substantive analysis task as report delivery. Build on the analysis from A, then write, review and present the report:
   - **Report only**: Finish once the report link is delivered. Briefly mention that it can be turned into a PPT if needed; do not build one proactively.

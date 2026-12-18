@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import {
   ACTION, ACTIVATE_WORKFLOW, ADD_ROLE_MEMBERS, ADD_ROLE_POLICIES, AGENT_DEFINITION, AGENT_SESSION, APPLICATION, APPLICATION_DELETE_DRAFT, APPROVE_KNOWLEDGE, ATTRIBUTE, AUDIT_LOG, AUTOTEST_CASE_ARTIFACT, AUTOTEST_CASE_SET,
   APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE,
-  AUTOTEST_RUN, BUSINESS_KNOWLEDGE, CLEAR_OBJECT_DETAIL_PANEL, CREATE_AGENT_SESSION, DASHBOARD, DASHBOARD_CARD, DATA_ADAPTER_CONFIG, DEACTIVATE_WORKFLOW,
+  AUTOTEST_RUN, BUSINESS_KNOWLEDGE, CLEAR_OBJECT_DETAIL_PANEL, CREATE_AGENT_SESSION, DATA_ADAPTER_CONFIG, DEACTIVATE_WORKFLOW,
   DELETE_ACTION, DELETE_AGENT, DELETE_ATTRIBUTE, DELETE_AUTOTEST_RUN, DELETE_FUNCTION, DELETE_METRIC_VIEW, DELETE_ORG_UNIT,
   DELETE_ORG_POSITION, DELETE_PERMISSION_POLICY, DELETE_ROLE, DELETE_SKILL, DELETE_WORKFLOW, DOWNLOAD_AUTOTEST_CASE_ARTIFACT, EXPORT_SKILL, DOWNLOAD_TURN_EVIDENCE, DSL_QUERY,
   EXTERNAL_MCP_SERVICE, FAVORITE, FEEDBACK_RECORD, FUNCTION, GENERAL_SETTINGS, KEEP_AUTOTEST_RUN,
@@ -18,7 +18,6 @@ import {
   RELATIONSHIP, REMOVE_ORG_MEMBERSHIP, REMOVE_ROLE_MEMBERS, REMOVE_ROLE_POLICIES, REMOVE_USER, RESET_USER_PASSWORD, REVOKE_USER_API_KEY, ROLE, SDK_COMPONENT, SET_ACTION_STATUS, TRIAL_ACTION,
   SET_PRIMARY_KEY, SKILL, TRIGGER, TURN_EVIDENCE, UNKEEP_AUTOTEST_RUN, UNKEEP_TURN_EVIDENCE, USER, WORKFLOW, platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
-import { dashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
 import { panelAddress, productPanelReadRequestSchema, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
@@ -38,7 +37,7 @@ import { withReadDirective } from "../read-directive";
 
 const mocks = vi.hoisted(() => ({
   admit: vi.fn(), locate: vi.fn(), read: vi.fn(), resolve: vi.fn(), prepare: vi.fn(), skills: vi.fn(),
-  dashboards: vi.fn(), dashboard: vi.fn(), favoriteKeys: vi.fn(), favoriteState: vi.fn(), isFavorite: vi.fn(), pinnedObjects: vi.fn(),
+  favoriteKeys: vi.fn(), favoriteState: vi.fn(), isFavorite: vi.fn(), pinnedObjects: vi.fn(),
   sessions: vi.fn(), session: vi.fn(), agents: vi.fn(), knowledgeTree: vi.fn(), knowledgeFile: vi.fn(), getActiveRun: vi.fn(),
   detailMapping: vi.fn(), detailPanel: vi.fn(), currentProduct: vi.fn(), currentProducts: vi.fn(), policyCatalog: vi.fn(), policyAgentCatalog: vi.fn(),
   policyFormEntryFacts: vi.fn(),
@@ -75,10 +74,6 @@ vi.mock("../../../infrastructure/product-current", async original => ({
 }));
 vi.mock("../../skills/view", async original => ({
   ...await original<typeof import("../../skills/view")>(), readSkillView: mocks.skills,
-}));
-vi.mock("../../dashboard/store", async original => ({
-  ...await original<typeof import("../../dashboard/store")>(),
-  listDashboards: mocks.dashboards, getDashboard: mocks.dashboard,
 }));
 vi.mock("../../platform-home/service", async original => ({
   ...await original<typeof import("../../platform-home/service")>(),
@@ -186,7 +181,7 @@ it.each([
   const prepared = await prepareRegisteredDataReads(credentials, [
     request, { ...request, source: otherSource, memberPath: [{ member: "second" }] },
   ]);
-  const answers = await runPreparedDataReads(credentials, prepared);
+  const answers = await runPreparedDataReads(prepared);
   expect(post).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(post.mock.calls[0]![1].body)).reads).toHaveLength(differentEntrance ? 2 : 1);
   expect(answers[0]).toMatchObject({ status: "ready", value: admittedRecord });
@@ -221,7 +216,7 @@ it("forwards independent owner value directives through the Java batch and the p
 
   const prepared = await prepareRegisteredDataReads(credentials, records.map(({ primaryKey }) =>
     ({ ...request, memberPath: [{ member: primaryKey }] })));
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual(records.map((value, index) =>
+  expect(await runPreparedDataReads(prepared)).toEqual(records.map((value, index) =>
     ({ status: "ready", value, ...cases[index] })));
   expect(post).toHaveBeenCalledTimes(1);
 });
@@ -253,7 +248,7 @@ it("uses same-name Trigger run reads and preserves a focused result link and ref
     { status: "error", code: "TASK_NOT_FOUND", error: "Trigger or run not found" },
   ] });
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     { status: "ready", value: history, rereadAfterMs: 5000 },
     { status: "ready", value: detail },
     { status: "error", error: { code: "TASK_NOT_FOUND", message: "Trigger or run not found" } },
@@ -308,44 +303,13 @@ it("isolates the same owner fact and direct Java call across admitted preview re
   const post = vi.fn(async (_url: unknown, _init: globalThis.RequestInit) =>
     Response.json({ viewer, results: [record, record].map(payload => ({ status: "ready", payload })) }));
   vi.stubGlobal("fetch", post);
-  const replies = await runPreparedDataReads(credentials, batch);
+  const replies = await runPreparedDataReads(batch);
   expect(replies.map(reply => reply.status)).toEqual(["ready", "ready", "ready"]);
   const sent = JSON.parse(String(post.mock.calls[0]![1].body)).reads;
   expect(sent).toHaveLength(2);
   expect(sent[0]).toEqual(sent[1]);
   expect(sent[0].source).toEqual({ kind: "direct" });
   expect(sent[0]).not.toHaveProperty("previewScope");
-});
-
-it("falls back to the default home panel in registered reads when Java rejects a personal home override", async () => {
-  const { platformHomeStore } = await import("../../platform-home/store");
-  const homeSource = { kind: "registered" as const, applicationId: "home", useId: "home" };
-  const homeRequest: ProductPanelReadRequest = { ...request, source: homeSource };
-  const homeEntry = {
-    applicationId: "home",
-    framePanelId: "frame-panel",
-    use: { id: "home", pageKey: "home", path: "/home", panelId: "default-home", names: { en: "Home" } },
-  };
-  const homePanelId = vi.spyOn(platformHomeStore, "homePanelId").mockResolvedValue("revoked-home");
-  mocks.admit.mockResolvedValueOnce({ viewer, status: "forbidden", code: "OBJECT_FORBIDDEN", reason: "Panel revoked" });
-  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry: homeEntry }] });
-  mocks.resolve.mockImplementationOnce(async (_owner, _credentials, req, cache) => {
-    const resolvedEntry = await cache.entry(req.source);
-    expect(resolvedEntry.use.panelId).toBe("default-home");
-    return { inputs: {}, projection: {} };
-  });
-  mocks.prepare.mockResolvedValueOnce({
-    declaration: { result: "panelRecordList" }, params: {}, selection: { typeId: OBJECT_TYPE, method: "list" },
-  });
-  try {
-    await prepareRegisteredDataReads(credentials, [homeRequest]);
-    expect(mocks.admit).toHaveBeenCalledWith(
-      { applicationId: "home", useId: "home", panelId: "revoked-home" },
-      credentials,
-    );
-  } finally {
-    homePanelId.mockRestore();
-  }
 });
 
 it("does not prepare a placement until the identity owner has accepted the request", async () => {
@@ -376,7 +340,7 @@ it("uses one authenticated registration lookup and one batch, without reading a 
   mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "forbidden", error: "Owner denied read" }] });
   const prepared = await prepareRegisteredDataReads(credentials, [request, unavailable]);
   expect(mocks.locate).toHaveBeenLastCalledWith([entryRef, { ...entryRef, useId: "not-found" }], credentials);
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     { status: "forbidden", reason: "Owner denied read" }, { status: "error", error: expect.objectContaining({ message: "Entry not found" }) },
   ]);
   expect(mocks.read).toHaveBeenCalledTimes(1);
@@ -384,7 +348,7 @@ it("uses one authenticated registration lookup and one batch, without reading a 
     source, registration: { panelId: entry.use.panelId, framePanelId: entry.framePanelId, inputs: entry.use.inputs },
     uses: [{ target: { kind: "PANEL", id: entry.use.panelId, domainId: viewer.domainId }, ownerFacts: { ownerId: "author", state: "PUBLISHED" } }],
     call: { type: OBJECT_TYPE, name: "list", parameters: { search: "registered input" } },
-  }], credentials);
+  }], { ...credentials, interactiveLogin: false });
 });
 
 it("plans both policy picker candidate reads with their field, draft and keyword", async () => {
@@ -448,7 +412,7 @@ it("plans both policy picker candidate reads with their field, draft and keyword
   vi.stubGlobal("fetch", fetch);
 
   const plan = await prepareRegisteredDataReads(credentials, requests);
-  expect(await runPreparedDataReads(credentials, plan)).toEqual([
+  expect(await runPreparedDataReads(plan)).toEqual([
     ...payloads.map(value => ({ status: "ready", value })),
     { status: "forbidden", reason: "Policy read denied" },
     { status: "ready", value: payloads[1] },
@@ -522,7 +486,7 @@ it("enforces strict panelOptionList schema on objectGrantCandidates for field=al
   });
 
   const plan = await prepareRegisteredDataReads(credentials, requests);
-  expect(await runPreparedDataReads(credentials, plan)).toEqual([
+  expect(await runPreparedDataReads(plan)).toEqual([
     { status: "ready", value: validPayload },
     { status: "error", error: { code: "PANEL_READ_OWNER_RESPONSE_INVALID", detail: "Invalid response from the panel read owner" } },
   ]);
@@ -592,7 +556,7 @@ it("shares one Workbench catalog for member and role effective-access reads in t
 
   try {
     const prepared = await prepareRegisteredDataReads(credentials, requests);
-    expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+    expect(await runPreparedDataReads(prepared)).toEqual([
       ...payloads.map(value => ({ status: "ready", value })),
       { status: "forbidden", reason: "Effective permissions read denied" },
     ]);
@@ -644,7 +608,7 @@ it("sends the four Role assignment declarations to the registered owner and pres
 
   const prepared = await prepareRegisteredDataReads(credentials, requests);
   expect(mocks.read).not.toHaveBeenCalled();
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     ...fixtures.slice(0, 4).map(fixture => ({ status: "ready", value: rows(fixture) })),
     { status: "empty" }, { status: "empty" },
     { status: "forbidden", reason: "Role read refused" },
@@ -656,7 +620,7 @@ it("sends the four Role assignment declarations to the registered owner and pres
     source, registration: { panelId: entry.use.panelId, framePanelId: entry.framePanelId, inputs: entry.use.inputs },
     uses: [{ target: { kind: "PROJECTION", id: member, domainId: viewer.domainId }, ownerFacts: { ownerId: "author", state: "PUBLISHED" } }],
     call: { type: ROLE, name: method, parameters: { primaryKey: role } },
-  })), credentials);
+  })), { ...credentials, interactiveLogin: false });
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -668,7 +632,7 @@ it("does not reveal a planning error from a definition denied by its owner", asy
   });
   mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "forbidden", error: "Owner denied definition" }] });
   const prepared = await prepareRegisteredDataReads(credentials, [request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([{ status: "forbidden", reason: "Owner denied definition" }]);
+  expect(await runPreparedDataReads(prepared)).toEqual([{ status: "forbidden", reason: "Owner denied definition" }]);
   expect(mocks.read.mock.lastCall?.[1][0]).not.toHaveProperty("call");
 });
 
@@ -704,7 +668,7 @@ it.each([
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, reads);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: form },
     { status: "error", error: { code: "INVALID_REQUEST", message: 'Invalid values key "/roleName". Use field names and nested JSON without a leading slash in value keys.' } },
     { status: "forbidden", reason: "Owner denied definition" },
@@ -754,7 +718,7 @@ it("reads declared ontology definitions locally and asks Java only for the selec
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: expect.arrayContaining([expect.objectContaining({ primaryKey: ACTION })]) },
     { status: "ready", value: expect.arrayContaining([expect.objectContaining({ primaryKey: "action.uses-function" })]) },
     { status: "ready", value: { primaryKey: "action.uses-function", fields: { fromObject: { primaryKey: ACTION } } } },
@@ -794,7 +758,7 @@ it("sends the Workbench policy catalog only to edit forms and shares it within t
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(results[0]).toEqual({ status: "ready", value: form });
   expect(results[1]).toEqual({ status: "forbidden", reason: "No policy access" });
   expect(results.at(-1)).toMatchObject({ status: "error", error: { code: "INVALID_REQUEST", message: expect.stringContaining('values key "/postName"') } });
@@ -846,7 +810,7 @@ it("includes object entry usage only in registered entry and object policy forms
   });
 
   const prepared = await prepareRegisteredDataReads(credentials, policyTypes.map(() => request));
-  const [system, data, entryAndObject] = await runPreparedDataReads(credentials, prepared);
+  const [system, data, entryAndObject] = await runPreparedDataReads(prepared);
   expect(entryAndObject).toMatchObject({ status: "ready", value: { values: { postType: 3, entryUsage: items, entryTree: { canManage: true, manageRefusal: null, applications: [] } } } });
   expect(system).toMatchObject({ status: "ready", value: { values: { postType: 1 } } });
   expect(system).not.toHaveProperty("value.values.entryUsage");
@@ -883,7 +847,7 @@ it("preserves browser error replies for missing owner records and metric executi
     error("PANEL_READ_TIMEOUT", "The panel read deadline expired"),
   ] });
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     { status: "error", error: expect.objectContaining({ message: "Trigger or run not found" }) },
     { status: "error", error: expect.objectContaining({ message: "Metric not found" }) },
     { status: "error", error: expect.objectContaining({ message: "Function not found" }) },
@@ -939,7 +903,7 @@ it.each([
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, parameters.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     { status: "ready", value: form },
     ...(refreshParams ? [{ status: "forbidden", reason: refusal }] : []),
   ]);
@@ -999,7 +963,7 @@ it("reads the Action answers from the owner's same-named registered reads", asyn
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual(cases.map(({ payload }) => ({ status: "ready", value: payload })));
+  expect(await runPreparedDataReads(prepared)).toEqual(cases.map(({ payload }) => ({ status: "ready", value: payload })));
   expect((mocks.read.mock.lastCall![1] as JavaPanelRead[]).map(read => read.call)).toEqual(
     cases.map(({ method, target }) => ({ type: ACTION, name: method, parameters: target })),
   );
@@ -1025,7 +989,7 @@ it("preserves empty and refused Action reads and rejects malformed explanation f
   }
   mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ reply }) => reply) });
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  const outcomes = await runPreparedDataReads(credentials, prepared);
+  const outcomes = await runPreparedDataReads(prepared);
   expect(outcomes).toMatchObject([
     { status: "empty" },
     { status: "empty" },
@@ -1037,18 +1001,14 @@ it("preserves empty and refused Action reads and rejects malformed explanation f
   expect(JSON.stringify(outcomes[4])).not.toContain("Expected");
 });
 
-it("keeps chart input and metric output errors on their own items after placement authorization", async () => {
-  const malformedCard = {
-    declaration: { result: "platform:DashboardCard/ChartTemplate" }, params: {},
-    selection: { typeId: DASHBOARD_CARD, method: "chartTemplate", primaryKey: "%/card" },
-  };
+it("keeps metric output errors on their own items after placement authorization", async () => {
   const metric = {
     declaration: { result: "platform:MetricView/Output" }, params: {},
     selection: { typeId: METRIC_VIEW, method: "result", primaryKey: "metric" },
   };
   const output = { rows: [{ value: 1 }], columns: [{ key: "value", label: "Value", type: null }], truncation: null };
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  for (const prepared of [malformedCard, malformedCard, metric, metric]) {
+  for (const prepared of [metric, metric, metric]) {
     mocks.resolve.mockImplementationOnce(async (_viewer, _credentials, _request, _cache, collectUse) => {
       collectUse("projection", { id: "chart", domainId: viewer.domainId, ownerId: "author" });
       return { inputs: {}, projection: {} };
@@ -1057,21 +1017,18 @@ it("keeps chart input and metric output errors on their own items after placemen
   }
   mocks.read.mockResolvedValueOnce({ viewer, results: [
     { status: "forbidden", error: "Owner denied definition" },
-    { status: "ready" },
     { status: "ready", payload: { ...output, rows: "invalid" } },
     { status: "ready", payload: output },
   ] });
 
-  const prepared = await prepareRegisteredDataReads(credentials, [request, request, request, request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  const prepared = await prepareRegisteredDataReads(credentials, [request, request, request]);
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "forbidden", reason: "Owner denied definition" },
-    { status: "error", error: expect.objectContaining({ code: "PANEL_READ_INPUT_INVALID" }) },
     { status: "error", error: expect.objectContaining({ code: "PANEL_READ_OWNER_RESPONSE_INVALID" }) },
     { status: "ready", value: output },
   ]);
-  const [denied, malformed, executed] = mocks.read.mock.lastCall![1];
-  expect(denied).not.toHaveProperty("call");
-  expect(malformed).not.toHaveProperty("call");
+  const [denied, executed] = mocks.read.mock.lastCall![1];
+  expect(denied.call).toMatchObject({ type: METRIC_VIEW, name: "result" });
   expect(executed.call).toMatchObject({ type: METRIC_VIEW, name: "result" });
 });
 
@@ -1080,15 +1037,6 @@ it("keeps metric source object types in the public output and read envelope", as
   const withSources = { columns, rows: [{ total: 3 }], truncation: null, sourceObjectTypes: ["Order", "Invoice"] };
   const withoutSources = { columns, rows: [{ total: 4 }], truncation: null };
   const emptySources = { columns, rows: [{ total: 5 }], truncation: null, sourceObjectTypes: [] };
-  const cardSources = { columns, rows: [{ total: 6 }], truncation: null, sourceObjectTypes: ["Order"] };
-  const board = {
-    id: "board", ownerId: viewer.userId, name: "Board", createdAt: 1, updatedAt: 2,
-    groups: [{
-      id: "group", title: "Group", charts: [],
-      metrics: [{ id: "kpi", name: "KPI", query: { kind: "metric" as const, metricId: "mv-card", parameters: {} }, valueField: "total" }],
-    }],
-  };
-  const cardKey = dashboardCardPrimaryKey({ dashboardId: board.id, cardId: "kpi" });
   const items = [
     {
       selection: { typeId: METRIC_VIEW, method: "result", primaryKey: "mv-listed" },
@@ -1102,13 +1050,8 @@ it("keeps metric source object types in the public output and read envelope", as
       selection: { typeId: METRIC_VIEW, method: "result", primaryKey: "mv-empty" },
       answer: { payload: emptySources, sourceObjectTypes: emptySources.sourceObjectTypes },
     },
-    {
-      selection: { typeId: DASHBOARD_CARD, method: "result", primaryKey: cardKey },
-      answer: { payload: cardSources, sourceObjectTypes: cardSources.sourceObjectTypes },
-    },
   ];
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  mocks.dashboard.mockResolvedValue(board);
   for (const { selection } of items) {
     mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
     mocks.prepare.mockResolvedValueOnce({
@@ -1121,131 +1064,32 @@ it("keeps metric source object types in the public output and read envelope", as
   });
 
   const prepared = await prepareRegisteredDataReads(credentials, items.map(() => request));
-  const answers = await runPreparedDataReads(credentials, prepared);
+  const answers = await runPreparedDataReads(prepared);
   expect(answers).toEqual([
     { status: "ready", value: withSources, sourceObjectTypes: ["Order", "Invoice"] },
     { status: "ready", value: withoutSources },
     { status: "ready", value: emptySources, sourceObjectTypes: [] },
-    { status: "ready", value: cardSources, sourceObjectTypes: ["Order"] },
   ]);
   expect(answers[1]).not.toHaveProperty("sourceObjectTypes");
   expect(mocks.read.mock.lastCall![1].map((read: JavaPanelRead) => read.call)).toEqual([
     { type: METRIC_VIEW, name: "result", parameters: { primaryKey: "mv-listed", parameters: {} } },
     { type: METRIC_VIEW, name: "result", parameters: { primaryKey: "mv-absent", parameters: {} } },
     { type: METRIC_VIEW, name: "result", parameters: { primaryKey: "mv-empty", parameters: {} } },
-    { type: METRIC_VIEW, name: "result", parameters: { primaryKey: "mv-card", parameters: {} } },
   ]);
-});
-
-it("locates favorite card placements without data calls and reads each preview from its card owner", async () => {
-  const board = {
-    id: "followed", ownerId: viewer.userId, name: "Dashboard",
-    groups: [{
-      metrics: [{ id: "kpi", name: "KPI", query: { metricId: "scalar", parameters: {} }, valueField: "total" }],
-      charts: [{ id: "trend", name: "Trend", query: { metricId: "timeseries", parameters: { region: "west", year: 2025 } }, chartFile: {
-        name: "trend.chart.json", content: {
-          dataset: [{ id: "metric", dimensions: ["day", "total"], source: [] }],
-          series: [{ id: "plot", type: "line", datasetId: "metric", encode: { x: "day", y: "total" } }],
-          ontomato: {},
-        },
-      } }],
-    }],
-  };
-  const placement = async (_owner: unknown, _credentials: unknown, _request: unknown, _cache: unknown,
-    collectUse: Parameters<typeof import("../data-reads").resolveReadMember>[4]) => {
-    collectUse!("projection", {
-      id: "home-card", domainId: viewer.domainId, ownerId: viewer.userId,
-    });
-    return { inputs: {}, projection: {} };
-  };
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  mocks.resolve.mockImplementationOnce(placement);
-  mocks.prepare.mockResolvedValueOnce({
-    declaration: { result: "panelRecordList" }, params: { targetGroup: "dashboardCards" },
-    selection: { typeId: FAVORITE, method: "list" },
-  });
-  mocks.favoriteState.mockResolvedValueOnce({
-    dashboardIds: [board.id], dashboardCards: {}, pinnedObjects: [], pinnedSessions: [], favorites: [],
-  });
-  mocks.dashboard.mockResolvedValueOnce(board);
-  mocks.read.mockImplementationOnce(async () => {
-    expect(mocks.favoriteState).not.toHaveBeenCalled();
-    return { viewer, results: [{ status: "ready" }] };
-  });
-
-  const list = await prepareRegisteredDataReads(credentials, [request]);
-  const key = (cardId: string) => dashboardCardPrimaryKey({ dashboardId: board.id, cardId });
-  expect(await runPreparedDataReads(credentials, list)).toMatchObject([{ status: "ready", value: [
-    { primaryKey: key("kpi"), fields: { kind: "metric" } },
-    { primaryKey: key("trend"), fields: { kind: "chart" } },
-  ] }]);
-  const [metadataRead] = mocks.read.mock.lastCall![1];
-  expect(metadataRead).not.toHaveProperty("call");
-  expect(metadataRead.uses).toMatchObject([{ target: { kind: "PROJECTION", id: "home-card" } }]);
-  expect(mocks.dashboard).toHaveBeenCalledWith(viewer.userId, viewer.domainId, board.id, undefined);
-  expect(mocks.dashboards).not.toHaveBeenCalled();
-
-  const output = { rows: [{ total: 7 }], columns: [{ key: "total", label: "Total", type: null }], truncation: null };
-  const previews = [
-    { method: "chartTemplate", card: "trend", result: "platform:DashboardCard/ChartTemplate" },
-    { method: "result", card: "trend", result: "platform:MetricView/Output" },
-    { method: "result", card: "kpi", result: "platform:MetricView/Output" },
-  ];
-  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  for (const { method, card, result } of previews) {
-    mocks.resolve.mockImplementationOnce(placement);
-    mocks.dashboard.mockResolvedValueOnce(board);
-    mocks.prepare.mockResolvedValueOnce({
-      declaration: { result },
-      params: method === "result" && card === "trend" ? {
-        customer: { className: "Customer", primaryKey: "c-9" },
-        selection: [{ className: "Customer", primaryKey: "c-3" }, { className: "Customer", primaryKey: "c-2" }],
-        region: null, year: 2026,
-      } : {},
-      selection: { typeId: DASHBOARD_CARD, method, primaryKey: key(card) },
-    });
-  }
-  mocks.read.mockResolvedValueOnce({ viewer, results: [
-    { status: "ready" },
-    { status: "error", code: "METRIC_UNAVAILABLE", error: "Trend metric unavailable" },
-    { status: "ready", payload: output },
-  ] });
-
-  const previewPlan = await prepareRegisteredDataReads(credentials, previews.map(() => request));
-  expect(await runPreparedDataReads(credentials, previewPlan)).toMatchObject([
-    { status: "ready", value: { chartFile: { name: "trend.chart.json" } } },
-    { status: "error", error: expect.objectContaining({ code: "METRIC_UNAVAILABLE" }) },
-    { status: "ready", value: output },
-  ]);
-  expect(mocks.read.mock.lastCall![1].map(({ call }: { call?: unknown }) => call)).toEqual([
-    undefined,
-    { type: METRIC_VIEW, name: "result", parameters: { primaryKey: "timeseries", parameters: { customer: "c-9", selection: ["c-3", "c-2"], region: "west", year: 2026 } } },
-    { type: METRIC_VIEW, name: "result", parameters: { primaryKey: "scalar", parameters: {} } },
-  ]);
-  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("uses only the admitted personal owner and directory facts for the workspace reads", async () => {
   const { assistantStore } = await import("../../assistant/store");
-  const { platformHomeStore } = await import("../../platform-home/store");
   const { personalWorkspaceStore } = await import("../../personal-workspace/store");
-  const current = await import("../../../infrastructure/product-current");
   const storageClient = await import("../../../infrastructure/product-storage-client");
   const id = "11111111-1111-4111-8111-111111111111";
   const hiddenId = "22222222-2222-4222-8222-222222222222";
-  const panelId = "hidden-home";
   const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockResolvedValue({ items: [], total: 0 });
   const channelAgents = vi.spyOn(assistantStore, "channelAgents").mockResolvedValue([id, hiddenId].map(agentId => ({
     id: agentId, domain_id: viewer.domainId, owner_id: "other", kind: "custom", name: "Directory agent",
     description: "", enabled: true, icon: null, application_id: "agents", model_selection: { modelId: null }, skills: [] as RuntimeSkillRef[],
   } as unknown as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number])));
   const ownedSessions = vi.spyOn(assistantStore, "ownedSessionsByIds").mockResolvedValue(new Map());
-  const homePanelId = vi.spyOn(platformHomeStore, "homePanelId").mockResolvedValue(panelId);
-  const currentPanel = vi.spyOn(current, "findCurrentProduct").mockResolvedValue({
-    id: panelId, domainId: viewer.domainId, ownerId: "other",
-  } as Awaited<ReturnType<typeof current.findCurrentProduct>>);
   const recent = vi.spyOn(personalWorkspaceStore, "recent").mockResolvedValue(["app-visible", "app-hidden"].map(appId => ({
     appId, title: appId, path: `/applications/${appId}`, visitedAt: "2026-11-26T00:00:00Z",
   })));
@@ -1253,10 +1097,9 @@ it("uses only the admitted personal owner and directory facts for the workspace 
   vi.stubGlobal("fetch", fetch);
   const favorites = {
     favorites: [{ kind: "application", id: "app-visible" }, { kind: "agent", id }, { kind: "agent", id: hiddenId }],
-    dashboardIds: ["stale-board"], dashboardCards: {}, pinnedSessions: ["stale-session"], pinnedObjects: [],
+    pinnedSessions: ["stale-session"], pinnedObjects: [],
   };
   mocks.favoriteState.mockResolvedValueOnce(favorites);
-  mocks.dashboards.mockResolvedValueOnce([]);
   const emptyRange = { all: false, objectIds: [], authorId: null };
   const catalog = [{ id: "app-visible", kind: "native", names: { en: "Visible app" }, descriptions: {},
     rail: "apps", category: "business", sort: 0, icon: "app-window", entry: { path: "/work" },
@@ -1265,63 +1108,47 @@ it("uses only the admitted personal owner and directory facts for the workspace 
     { typeId: FAVORITE, method: "list", params: { targetGroup: "apps" }, response: {
       status: "ready", payload: catalog, visibility: { AGENT: { USE: { ...emptyRange, objectIds: [id] } } },
     } },
-    { typeId: FAVORITE, method: "list", params: { targetGroup: "dashboards" }, response: { status: "ready" } },
     { typeId: FAVORITE, method: "list", params: { targetGroup: "sessions" }, response: { status: "ready" } },
     { typeId: RECENT_VISIT, method: "list", params: { limit: 8 }, response: { status: "ready", payload: catalog } },
-    { typeId: PRODUCT_PANEL, method: "homePanel", params: {}, response: { status: "ready", visibility: { PANEL: { USE: emptyRange } } } },
-    { typeId: PRODUCT_PANEL, method: "homePanel", params: {}, response: { status: "forbidden", error: "Placement denied" } },
   ];
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   for (const { typeId, method, params } of cases) {
     mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
-    mocks.prepare.mockResolvedValueOnce({ declaration: { result: typeId === PRODUCT_PANEL ? "panelRecord" : "panelRecordList" },
+    mocks.prepare.mockResolvedValueOnce({ declaration: { result: "panelRecordList" },
       params, selection: { typeId, method } });
   }
   mocks.read.mockImplementationOnce(async () => {
     expect(mocks.favoriteState).not.toHaveBeenCalled();
-    expect(homePanelId).not.toHaveBeenCalled();
     return { viewer, results: cases.map(item => item.response) };
   });
 
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+    expect(await runPreparedDataReads(prepared)).toMatchObject([
       { status: "ready", value: [
         { primaryKey: "app-visible", label: "Visible app" },
         { primaryKey: id, label: "Directory agent" },
         { primaryKey: hiddenId, label: hiddenId, fields: { status: "Unavailable", unavailable: true }, tones: { status: "warning" }, outputs: { unavailable: true, openPath: "" } },
       ] },
-      { status: "ready", value: [{ primaryKey: "stale-board", label: "stale-board", fields: { status: "Unavailable", unavailable: true }, tones: { status: "warning" }, outputs: { unavailable: true, openPath: "" } }] },
       { status: "ready", value: [{ primaryKey: "stale-session", label: "stale-session", fields: { status: "Unavailable", unavailable: true }, tones: { status: "warning" }, outputs: { unavailable: true, openPath: "" } }] },
       { status: "ready", value: [{ primaryKey: "/applications/app-visible", fields: { appName: "Visible app" } }] },
-      { status: "ready", value: {
-        primaryKey: panelId, fields: { unavailableReason: "You cannot use this panel." },
-        outputs: { unavailable: true, isCustomHome: true },
-      } },
-      { status: "forbidden", reason: "Placement denied" },
     ]);
     expect(mocks.locate).toHaveBeenCalledOnce();
     expect(mocks.read).toHaveBeenCalledOnce();
     const navigation = { type: APPLICATION, name: "navigation", parameters: {} };
     const items = mocks.read.mock.lastCall![1];
-    expect(items.map((item: { call?: unknown }) => item.call)).toEqual([navigation, undefined, undefined, navigation, undefined, undefined]);
+    expect(items.map((item: { call?: unknown }) => item.call)).toEqual([navigation, undefined, navigation]);
     expect(items.map((item: { visibleKinds?: unknown }) => item.visibleKinds)).toEqual([
-      [{ kind: "AGENT", verbs: ["USE"] }], undefined, undefined, undefined,
-      [{ kind: "PANEL", verbs: ["USE"] }], [{ kind: "PANEL", verbs: ["USE"] }],
+      [{ kind: "AGENT", verbs: ["USE"] }], undefined, undefined,
     ]);
     expect(channelAgents).toHaveBeenCalledWith(viewer.domainId);
     expect(ownedSessions).toHaveBeenCalledWith(viewer, ["stale-session"]);
     expect(recent).toHaveBeenCalledWith(viewer);
-    expect(homePanelId).toHaveBeenCalledOnce();
-    expect(homePanelId).toHaveBeenCalledWith(viewer);
-    expect(currentPanel).toHaveBeenCalledWith(viewer.domainId, "panel", panelId);
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     listStoredSpy.mockRestore();
     channelAgents.mockRestore();
     ownedSessions.mockRestore();
-    homePanelId.mockRestore();
-    currentPanel.mockRestore();
     recent.mockRestore();
   }
 });
@@ -1356,7 +1183,6 @@ it("reads registered gallery sources by category and preserves favorites orderin
   const range = { all: false, authorId: null, objectIds: [allowed, disabled, foreign] };
   const agentFacts = { AGENT: { USE: range } };
   const data = {
-    dashboardIds: [],
     railDefaults: [],
     favorites: [
       { kind: "agent" as const, id: allowed },
@@ -1379,7 +1205,7 @@ it("reads registered gallery sources by category and preserves favorites orderin
     }
     mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ reply }) => reply) });
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    return runPreparedDataReads(credentials, prepared);
+    return runPreparedDataReads(prepared);
   };
 
   try {
@@ -1473,7 +1299,7 @@ it("keeps agent directory scopes and exact record grants in the registered batch
   });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       { status: "ready", value: [readOnlyId, editableId].map(primaryKey => ({ primaryKey, fields: { applicationName: "Agents" } })) },
       { status: "empty" },
@@ -1547,7 +1373,7 @@ it("describes agent deletion with the admitted EDIT decision and the existing sy
   const unavailable = (reason: string) => ({ status: "ready", value: { remove: { unavailable: { reason } } } });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, ids.map(() => opRequest));
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       ...Array.from({ length: 3 }, () => unavailable(en["panels.agentDefinition.systemCannotDelete"])),
       unavailable(en["panels.agentDefinition.presetCannotDelete"]),
@@ -1610,7 +1436,7 @@ it("reads AgentDefinition createSession availability from AGENT/USE visibility a
   try {
     const zhCredentials = { ...credentials, locale: "zh-CN" };
     const prepared = await prepareRegisteredDataReads(zhCredentials, ids.map(() => opRequest));
-    const results = await runPreparedDataReads(zhCredentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       unavailable(tForLocale("zh-CN", "panels.agentDefinition.systemLevelCannotChat")),
       { status: "ready", value: { createSession: { handlerRef: CREATE_AGENT_SESSION } } },
@@ -1680,7 +1506,7 @@ it("reads AgentDefinition form and createForm from one admitted second batch", a
   ] });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, selections.map(() => request));
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       { status: "ready", value: { values: { name: "Inventory analyst", enabled: false, skills: [visible] } } },
       { status: "ready", value: { values: { modelSelection: { modelId: null }, systemPrompt: "Retrieve" } } },
@@ -1743,7 +1569,7 @@ it("counts all visible agent definitions uniformly from the AGENT/VIEW range in 
   try {
     const prepared = await prepareRegisteredDataReads(credentials, [request]);
     expect(localCount).not.toHaveBeenCalled();
-    expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+    expect(await runPreparedDataReads(prepared)).toEqual([
       { status: "ready", value: { rows: [], total: 3 } },
     ]);
     const item = mocks.read.mock.lastCall?.[1][0];
@@ -1779,7 +1605,7 @@ it("counts Node-owned components only using the second call's visibility range",
   try {
     const prepared = await prepareRegisteredDataReads(credentials, [request]);
     expect(listStoredSpy).not.toHaveBeenCalled();
-    expect(await runPreparedDataReads(credentials, prepared)).toEqual([ready]);
+    expect(await runPreparedDataReads(prepared)).toEqual([ready]);
     expect(mocks.read.mock.lastCall?.[1][0]).toMatchObject({ visibleKinds: [{ kind: "COMPONENT", verbs: ["USE"] }] });
     expect(mocks.read.mock.lastCall?.[1][0]).not.toHaveProperty("call");
     expect(listStoredSpy).toHaveBeenCalledWith(expect.objectContaining({
@@ -1803,9 +1629,9 @@ it("counts the P1 skill library behind the Java read gate without locating sourc
   mocks.skills.mockResolvedValueOnce({ registry: { getSkills: () => [{}, {}] } });
   const prepared = await prepareRegisteredDataReads(credentials, [request]);
   expect(mocks.skills).not.toHaveBeenCalled();
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([{ status: "ready", value }]);
+  expect(await runPreparedDataReads(prepared)).toEqual([{ status: "ready", value }]);
   expect(mocks.read.mock.lastCall?.[1][0]).toMatchObject({ call: { type: SKILL, name: "count", parameters: {} } });
-  expect(mocks.skills).toHaveBeenCalledWith(viewer.domainId, credentials);
+  expect(mocks.skills).toHaveBeenCalledWith(viewer.domainId, { ...credentials, interactiveLogin: false });
 });
 
 it("separately admits the content and frame skill library reads without opening a refused directory", async () => {
@@ -1822,7 +1648,7 @@ it("separately admits the content and frame skill library reads without opening 
     { status: "ready", payload: true }, { status: "forbidden", error: "Skill library denied" },
   ] });
   const prepared = await prepareRegisteredDataReads(credentials, [request, frame]);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: { rows: [], total: 0 } }, { status: "forbidden", reason: "Skill library denied" },
   ]);
   expect(mocks.locate).toHaveBeenLastCalledWith([entryRef, { ...entryRef, kind: "frame" }], credentials);
@@ -1858,7 +1684,7 @@ it("uses the P1 skill editor decision for a draft and the stored agent before re
     ] });
     const plan = await prepareRegisteredDataReads(credentials, [request, request, request]);
     expect(catalog).not.toHaveBeenCalled();
-    expect(await runPreparedDataReads(credentials, plan)).toMatchObject([
+    expect(await runPreparedDataReads(plan)).toMatchObject([
       { status: "ready", value: { options: [{ value: selected }] } },
       { status: "forbidden", reason: "Agent edit denied" },
       { status: "ready", value: { options: [{ value: unavailable, unavailable: expect.anything() }, { value: selected }] } },
@@ -1898,7 +1724,7 @@ it("asks the retriever's stored policy facts for its skills and marks its built-
     });
     mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "ready", payload: { allowed: true } }] });
     const plan = await prepareRegisteredDataReads(credentials, [request]);
-    const [read] = await runPreparedDataReads(credentials, plan);
+    const [read] = await runPreparedDataReads(plan);
     expect(read).toMatchObject({
       status: "ready",
       value: { options: [{ value: reserved, label: "Data retrieval", locked: { reason: expect.any(String) } }] },
@@ -1971,7 +1797,7 @@ it("keeps four skill library reads and describes fixed and row deletion from the
   try {
     const prepared = await prepareRegisteredDataReads(credentials, [request, request, request, request, request, fixed, fixed]);
     expect(mocks.skills).not.toHaveBeenCalled();
-    const output = await runPreparedDataReads(credentials, prepared);
+    const output = await runPreparedDataReads(prepared);
     const readOnly = "Built-in skills come with the product and cannot be deleted";
     const key = (id: string) => `${SKILL}:${id}`;
     expect(output).toMatchObject([
@@ -2003,149 +1829,6 @@ it("keeps four skill library reads and describes fixed and row deletion from the
   } finally {
     mocks.skills.mockReset();
   }
-});
-
-it("reads personal dashboards only after each placement passes and isolates missing records", async () => {
-  const summary = { id: "board", name: "My board", createdAt: 0, updatedAt: 0 };
-  const detail = {
-    ...summary, ownerId: viewer.userId,
-    groups: [{ id: "results", title: "Results", charts: [], metrics: [
-      { id: "sales", name: "Sales", valueField: "value", query: { metricId: "metric", parameters: {} } },
-    ] }],
-  };
-  mocks.dashboards.mockResolvedValueOnce([summary]);
-  mocks.dashboard.mockImplementation(async (_userId, _domainId, id) => {
-    if (id === "board") return detail;
-    if (id === "blank") return { ...detail, id, groups: [] };
-    return null;
-  });
-  mocks.favoriteKeys.mockResolvedValue(new Set([
-    JSON.stringify([DASHBOARD, "board"]), JSON.stringify([DASHBOARD_CARD, "board/sales"]),
-  ]));
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  const cases = [
-    { selection: { typeId: DASHBOARD, method: "list" }, result: "panelRecordList" },
-    { selection: { typeId: DASHBOARD, method: "record", primaryKey: "missing" }, result: "panelRecord" },
-    { selection: { typeId: DASHBOARD_CARD, method: "record", primaryKey: "denied/sales" }, result: "panelRecord" },
-    { selection: { typeId: DASHBOARD, method: "cards", primaryKey: "blank" }, result: "panelRecordList" },
-    { selection: { typeId: DASHBOARD_CARD, method: "record", primaryKey: "board/missing" }, result: "panelRecord" },
-    { selection: { typeId: DASHBOARD, method: "cards", primaryKey: "board" }, result: "panelRecordList" },
-    { selection: { typeId: DASHBOARD_CARD, method: "record", primaryKey: "board/sales" }, result: "panelRecord" },
-    { selection: { typeId: DASHBOARD, method: "record", primaryKey: "board" }, result: "panelRecord" },
-  ];
-  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  for (const { selection, result } of cases) {
-    mocks.resolve.mockImplementationOnce(async (_owner, _credentials, _request, _cache, collectUse) => {
-      collectUse("panel", { id: entry.use.panelId, domainId: viewer.domainId, ownerId: "author" });
-      return { inputs: {}, projection: {} };
-    });
-    mocks.prepare.mockResolvedValueOnce({ declaration: { result }, params: {}, selection });
-  }
-  mocks.read.mockImplementationOnce(async () => {
-    expect(mocks.dashboards).not.toHaveBeenCalled();
-    expect(mocks.dashboard).not.toHaveBeenCalled();
-    expect(mocks.favoriteKeys).not.toHaveBeenCalled();
-    return { viewer, results: cases.map((_, index) => index === 2
-      ? { status: "forbidden", error: "Owner denied placement" } : { status: "ready" }) };
-  });
-
-  const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  const card = {
-    primaryKey: "board/sales", className: DASHBOARD_CARD, label: "Sales",
-    outputs: { favorited: true, openPath: "/dashboards?dashboardId=board&cardId=sales" },
-  };
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
-    { status: "ready", value: [{ primaryKey: "board", fieldLabels: { name: "Dashboard name" }, outputs: { favorited: true } }] },
-    { status: "error", error: expect.objectContaining({ message: "Dashboard not found" }) },
-    { status: "forbidden", reason: "Owner denied placement" },
-    { status: "empty" },
-    { status: "error", error: { code: "NOT_FOUND", message: "Dashboard card not found" } },
-    { status: "ready", value: [card] },
-    { status: "ready", value: card },
-    { status: "ready", value: { primaryKey: "board", outputs: { groupCount: 1, cardCount: 1, favorited: true } } },
-  ]);
-
-  const placedRead = {
-    source, registration: { panelId: entry.use.panelId, framePanelId: entry.framePanelId, inputs: entry.use.inputs },
-    uses: [{ target: { kind: "PANEL", id: entry.use.panelId, domainId: viewer.domainId }, ownerFacts: { ownerId: "author", state: "PUBLISHED" } }],
-  };
-  expect(mocks.read).toHaveBeenLastCalledWith(viewer, cases.map(() => placedRead), credentials);
-  expect(mocks.dashboards).toHaveBeenCalledWith(viewer.userId, viewer.domainId);
-  expect(mocks.dashboard).toHaveBeenCalledWith(viewer.userId, viewer.domainId, "board", undefined);
-  expect(mocks.dashboard).not.toHaveBeenCalledWith(viewer.userId, viewer.domainId, "denied", undefined);
-  expect(mocks.favoriteKeys).toHaveBeenCalledWith(viewer);
-  expect(fetch).not.toHaveBeenCalled();
-});
-
-it("presents an owned card's saved metric facts in one batch and keeps refusal distinct from unavailability", async () => {
-  const detail = {
-    id: "board", ownerId: viewer.userId,
-    groups: [{ charts: [], metrics: [
-      { id: "sales", name: "Sales", query: { metricId: "stored-metric", parameters: { region: "APAC" } } },
-    ] }],
-  };
-  const selected = { typeId: DASHBOARD_CARD, primaryKey: "board/sales" };
-  const form = {
-    declaration: { result: "panelFormDescription" },
-    params: { values: { region: "EMEA", tenant: "typed", metricId: "submitted-metric" }, changedField: "/region" },
-    selection: { ...selected, method: "form" },
-  };
-  const metricSource = { declaration: { result: "panelRecord" }, params: {}, selection: { ...selected, method: "metricSource" } };
-  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  const inputs = [form, metricSource, metricSource, metricSource,
-    { ...metricSource, selection: { ...metricSource.selection, primaryKey: "other/sales" } }];
-  for (const [index, prepared] of inputs.entries()) {
-    mocks.resolve.mockImplementationOnce(async (_owner, _credentials, _request, _cache, collectUse) => {
-      collectUse("panel", { id: entry.use.panelId, domainId: viewer.domainId, ownerId: "author" });
-      return { inputs: {}, projection: {} };
-    });
-    mocks.prepare.mockResolvedValueOnce(prepared);
-    mocks.dashboard.mockResolvedValueOnce(index === inputs.length - 1
-      ? { ...detail, id: "other", ownerId: "another-owner" } : detail);
-  }
-
-  const textField = { type: "text", required: false, help: null, defaultValue: null, multiline: false, placeholder: null, maxLength: 50 };
-  mocks.read.mockResolvedValueOnce({ viewer, results: [
-    { status: "ready", payload: {
-      revision: "revision-7",
-      fields: [{ ...textField, key: "region", label: "Region" }, { ...textField, key: "tenant", label: "Tenant" }],
-      values: { region: "APAC", tenant: "saved" }, readOnly: ["tenant"],
-    } },
-    { status: "ready", payload: { status: "available", metric: {
-      id: "stored-metric", revision: "revision-7", name: "Sales total", status: "PUBLISHED", parameterDefs: [], outputColumns: [],
-    } } },
-    { status: "ready", payload: { status: "unavailable" } },
-    { status: "forbidden", error: "Query access denied" },
-    { status: "forbidden", error: "Placement denied" },
-  ] });
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-
-  const prepared = await prepareRegisteredDataReads(credentials, inputs.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
-    { status: "ready", value: {
-      fields: [{ path: "/region", readOnly: false }, { path: "/tenant", readOnly: true }],
-      values: { region: "EMEA", tenant: "saved" }, revision: "revision-7", errors: [],
-      save: { method: "POST", path: "/api/dashboards/save-card-parameters" },
-    } },
-    { status: "ready", value: {
-      fields: { metric: { className: METRIC_VIEW, primaryKey: "stored-metric", label: "Sales total" }, parameters: { value: { region: "APAC" } } },
-      tones: { status: "success" },
-    } },
-    { status: "ready", value: { fields: { metric: { label: "stored-metric" } }, tones: { status: "danger" } } },
-    { status: "forbidden", reason: "Query access denied" },
-    { status: "forbidden", reason: "Placement denied" },
-  ]);
-  expect(mocks.dashboard).toHaveBeenCalledWith(viewer.userId, viewer.domainId, "board", undefined);
-  expect(mocks.dashboard).toHaveBeenLastCalledWith(viewer.userId, viewer.domainId, "other", undefined);
-  const calls = mocks.read.mock.lastCall![1].map(({ call }: { call?: unknown }) => call);
-  const describe = { type: METRIC_VIEW, name: "describe", parameters: { primaryKey: "stored-metric" } };
-  expect(calls).toEqual([
-    { type: METRIC_VIEW, name: "parameterForm", parameters: { primaryKey: "stored-metric", parameters: { region: "APAC" } } },
-    describe, describe, describe, undefined,
-  ]);
-  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("presents registered model settings from masked owner facts and describes the changed model draft", async () => {
@@ -2202,7 +1885,7 @@ it("presents registered model settings from masked owner facts and describes the
   vi.stubGlobal("fetch", fetch);
 
   const prepared = await prepareRegisteredDataReads(credentials, inputs.map(() => request));
-  const outcomes = await runPreparedDataReads(credentials, prepared);
+  const outcomes = await runPreparedDataReads(prepared);
   expect(outcomes).toMatchObject([
     { status: "ready", value: [{ primaryKey: "primary", fields: { status: "ready" } }] },
     { status: "ready", value: { primaryKey: "primary", outputs: { modelCount: 1 } } },
@@ -2280,7 +1963,7 @@ it("forwards Java model usages and the usage draft after admission", async () =>
   vi.stubGlobal("fetch", fetch);
 
   const prepared = await prepareRegisteredDataReads(credentials, inputs.map(() => request));
-  const outcomes = await runPreparedDataReads(credentials, prepared);
+  const outcomes = await runPreparedDataReads(prepared);
   expect(outcomes).toMatchObject([
     { status: "ready", value: [
       { primaryKey: "default:chat", fields: { model: "chat" } },
@@ -2327,7 +2010,7 @@ it("forwards the vector owner's status and rebuild flags in the second batch", a
   mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "ready", payload: status }] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([{ status: "ready", value: status }]);
+  expect(await runPreparedDataReads(prepared)).toMatchObject([{ status: "ready", value: status }]);
   expect(mocks.read.mock.lastCall?.[1]).toEqual([
     expect.objectContaining({ call: { type: MODEL_USAGE, name: "vectorRebuild", parameters: { primaryKey: "domain" } } }),
   ]);
@@ -2339,11 +2022,6 @@ it("reads favorites and sessions with compiled parameters and only contacts Runt
   const agentId = "a723a316-5953-44c9-aace-6c1d81e50812";
   const runId = "df964cc3-ce53-4d07-b554-acba37452f21";
   const updatedAt = "2026-11-26T00:00:00.000Z";
-  mocks.favoriteState.mockResolvedValue({ dashboardIds: ["followed"], dashboardCards: { followed: ["sales"] }, pinnedObjects: [] });
-  mocks.dashboard.mockResolvedValueOnce({
-    id: "followed", ownerId: viewer.userId, name: "My board",
-    groups: [{ charts: [], metrics: [{ id: "sales", name: "Sales" }] }],
-  });
   mocks.isFavorite.mockResolvedValue(true);
   mocks.favoriteKeys.mockResolvedValue(new Set([JSON.stringify([AGENT_SESSION, sessionId])]));
   const workspaceId = "00000000-0000-4000-8000-000000000001";
@@ -2376,8 +2054,7 @@ it("reads favorites and sessions with compiled parameters and only contacts Runt
     origins: ["user", "scheduled", "delegated"], workspaceId, limit: 1,
   };
   const cases = [
-    { typeId: FAVORITE, method: "status", params: { object: { className: DASHBOARD, primaryKey: "followed" } }, result: "panelRecord" },
-    { typeId: FAVORITE, method: "dashboardCardsStatus", params: {}, result: "panelRecord" },
+    { typeId: FAVORITE, method: "status", params: { object: { className: AGENT_SESSION, primaryKey: "followed" } }, result: "panelRecord" },
     { typeId: FAVORITE, method: "status", params: {}, result: "panelRecord" },
     { typeId: AGENT_SESSION, method: "list", params: sessionParams, result: "panelRecordList" },
     { typeId: AGENT_SESSION, method: "tasks", params: taskParams, result: "panelRecordQuery" },
@@ -2391,9 +2068,8 @@ it("reads favorites and sessions with compiled parameters and only contacts Runt
   mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(() => ({ status: "ready" })) });
 
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
-    { status: "ready", value: { outputs: { favorited: true, className: DASHBOARD, primaryKey: "followed" } } },
-    { status: "ready", value: { outputs: { metricCount: 1, chartCount: 0, missingCount: 0 } } },
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
+    { status: "ready", value: { outputs: { favorited: true, className: AGENT_SESSION, primaryKey: "followed" } } },
     { status: "error", error: expect.objectContaining({ code: "INVALID_REQUEST" }) },
     { status: "ready", value: [{ primaryKey: sessionId, fields: { running: true, favorite: true } }] },
     { status: "ready", value: { rows: [{ primaryKey: sessionId, fields: { origin: "scheduled", workspaceId, running: true } }], hasMore: false } },
@@ -2403,8 +2079,7 @@ it("reads favorites and sessions with compiled parameters and only contacts Runt
     expect(read).not.toHaveProperty("call");
     expect(read).not.toHaveProperty("visibleKinds");
   }
-  expect(mocks.favoriteState).toHaveBeenCalledWith(viewer);
-  expect(mocks.isFavorite).toHaveBeenCalledWith(viewer, DASHBOARD, "followed");
+  expect(mocks.isFavorite).toHaveBeenCalledWith(viewer, AGENT_SESSION, "followed");
   expect(mocks.sessions).toHaveBeenCalledWith(viewer, {
     search: "Plan", limit: 1, agentKinds: ["regular"], agentId, origins: ["user"], hasRun: true,
   });
@@ -2445,7 +2120,7 @@ it("reads OpsKnowledge files only with the second batch item's management approv
   });
 
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "forbidden", reason: "Permission denied" },
     { status: "error", error: expect.objectContaining({ code: "PANEL_READ_OWNER_RESPONSE_INVALID" }) },
     { status: "error", error: expect.objectContaining({ message: "Knowledge file not found" }) },
@@ -2552,7 +2227,7 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
     }));
 
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    const replies = await runPreparedDataReads(credentials, prepared);
+    const replies = await runPreparedDataReads(prepared);
     expect(replies).toMatchObject([
       { status: "forbidden", reason: "Feedback read denied" },
       { status: "error", error: { code: "PANEL_READ_OWNER_RESPONSE_INVALID", detail: "Invalid feedback read approval" } },
@@ -2573,7 +2248,7 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
     ]));
     expect(query).toHaveBeenCalledTimes(6);
     expect(channelAgents).toHaveBeenCalledWith(viewer.domainId);
-    expect(members.mock.calls).toEqual([[credentials, { kind: "member", keyword: "Helpful", limit: 100 }]]);
+    expect(members.mock.calls).toEqual([[{ ...credentials, interactiveLogin: false }, { kind: "member", keyword: "Helpful", limit: 100 }]]);
     expect(search.mock.calls).toEqual([[[runId], "Helpful"]]);
     expect(runtime.mock.calls.map(([ids]) => ids)).toEqual([[runId], [runId]]);
     const batchCalls = mocks.read.mock.lastCall?.[1].map((read: { call: unknown }) => read.call).filter(Boolean);
@@ -2670,7 +2345,7 @@ it("uses the matching batch management approval for ops reads and preserves file
     mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ response }) => response) });
 
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+    expect(await runPreparedDataReads(prepared)).toMatchObject([
       { status: "forbidden", reason: "You do not have permission for this management operation." },
       { status: "error", error: expect.objectContaining({ code: "PANEL_READ_OWNER_RESPONSE_INVALID" }) },
       { status: "error", error: expect.objectContaining({ message: "Invalid file path" }) },
@@ -2713,7 +2388,7 @@ it("renders the registered ops DSL draft only after its read approval, keeping t
     { status: "ready", payload: workbenchManagement.opsDslRead.id },
   ] });
   const prepared = await prepareRegisteredDataReads(credentials, [form, form, form]);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "forbidden", reason: "DSL read denied" },
     { status: "error", error: expect.objectContaining({ code: "PANEL_READ_OWNER_RESPONSE_INVALID" }) },
     { status: "ready", value: {
@@ -2811,7 +2486,7 @@ it("describes registered ops evidence buttons from the read gate and local evide
       ...Array(3).fill(approval(workbenchManagement.opsTurnEvidenceRead)),
     ] });
     const prepared = await prepareRegisteredDataReads(credentials, [...cases.map(() => opRequest), request]);
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     const noEvidence = { reason: diagnosisOperationText(credentials.locale, "panels.ops.errors.noEvidenceToDownload") };
     const notKept = { reason: diagnosisOperationText(credentials.locale, "panels.ops.notKept") };
     const alreadyKept = { reason: diagnosisOperationText(credentials.locale, "panels.ops.alreadyKept") };
@@ -2901,7 +2576,7 @@ it("presents registered autotest list operations only for admitted rows, includi
     // Each list read, then each row operation's run management gate in the same batch.
     const batch = [approval, approval, approval, approval, denied, denied, denied, denied];
     mocks.read.mockResolvedValueOnce({ viewer, results: batch });
-    expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+    expect(await runPreparedDataReads(prepared)).toEqual([
       { status: "empty" }, { status: "forbidden", reason: denied.error },
     ]);
 
@@ -2914,7 +2589,7 @@ it("presents registered autotest list operations only for admitted rows, includi
     }));
     mocks.getActiveRun.mockReturnValue({ runId: "run-active" });
     mocks.read.mockResolvedValueOnce({ viewer, results: batch });
-    const [list, refused] = await withRunArtifactWrite("run-writing", () => runPreparedDataReads(credentials, prepared));
+    const [list, refused] = await withRunArtifactWrite("run-writing", () => runPreparedDataReads(prepared));
     const unavailable = (messageKey: string) => ({
       available: false, unavailable: { reason: diagnosisOperationText(credentials.locale, messageKey) },
     });
@@ -3011,7 +2686,7 @@ it("presents registered audit and settings facts without extra owner requests", 
   mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ response }) => response) });
 
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  const replies = await runPreparedDataReads(credentials, prepared);
+  const replies = await runPreparedDataReads(prepared);
   expect(replies).toMatchObject([
     { status: "ready", value: { rows: [{ primaryKey: audit.primaryKey, fields: { userName: "Alice" } }], total: 21 } },
     { status: "ready", value: { primaryKey: audit.primaryKey, fields: { parameters } } },
@@ -3107,7 +2782,7 @@ it("presents BusinessKnowledge entries, counts and forms from the registered bat
   mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ response }) => response) });
 
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: { rows: [{ primaryKey: "k-1" }, { primaryKey: "k-2" }], total: 2 } },
     { status: "ready", value: [
       { key: "all", count: 3 },
@@ -3149,7 +2824,7 @@ it("presents one authorized application catalogue page without a second owner re
   mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "ready", payload: raw }] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([{
+  expect(await runPreparedDataReads(prepared)).toMatchObject([{
     status: "ready", value: {
       total: 3, nextCursor: raw.nextCursor, rows: [{
         primaryKey: "app-shipping", label: "Shipping", subtitle: "Shipment catalogue",
@@ -3159,7 +2834,7 @@ it("presents one authorized application catalogue page without a second owner re
   }]);
   expect(mocks.read).toHaveBeenLastCalledWith(viewer, [expect.objectContaining({
     call: { type: APPLICATION, name: "query", parameters: params },
-  })], credentials);
+  })], { ...credentials, interactiveLogin: false });
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -3195,7 +2870,7 @@ it("reads application detail with the admitted frame label and preserves masked 
     { status: "error", error: "Application unavailable" },
   ] });
   const prepared = await prepareRegisteredDataReads(credentials, ids.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: {
       primaryKey, label: "Shipping", subtitle: "Shipment catalogue", fields: {
         entryCount: 1, owner: "Owner", framePanel: { primaryKey: framePanelId, label: "Shipping frame" },
@@ -3207,7 +2882,7 @@ it("reads application detail with the admitted frame label and preserves masked 
   expect(mocks.read).toHaveBeenLastCalledWith(viewer, ids.map(id => expect.objectContaining({
     call: { type: APPLICATION, name: "record", parameters: { primaryKey: id } },
     visibleKinds: [{ kind: "PANEL", verbs: ["VIEW"] }],
-  })), credentials);
+  })), { ...credentials, interactiveLogin: false });
   expect(mocks.currentProducts.mock.calls).toEqual([[viewer.domainId, "panel", [framePanelId]]]);
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -3285,7 +2960,7 @@ it("labels application panel references with USE or EDIT and expands graph edges
   ] });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       { status: "ready", value: [
         { primaryKey: "panel-use", label: "Overview", fields: { accessible: true } },
@@ -3362,7 +3037,7 @@ it("reads registered product panel and projection contents with their original v
     name: typeof row.definition.name === "string" ? row.definition.name : "",
     status: "ACTIVE",
     revision: row.revision,
-    storageVersion: String(row.revision),
+    scope: "domain" as const, storageVersion: String(row.revision),
     definition: row.definition,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -3438,7 +3113,7 @@ it("reads registered product panel and projection contents with their original v
   mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(() => ({ status: "ready", visibility: { PANEL, PROJECTION } })) });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+    expect(await runPreparedDataReads(prepared)).toMatchObject([
       { status: "ready", value: [
         { primaryKey: proj.id, label: "Visible projection", fields: { componentId: "@ontomato/sdk:ObjectList" } },
         { primaryKey: "projection-hidden", label: "projection-hidden", fields: { componentId: "—" } },
@@ -3517,7 +3192,7 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
       return {
         items: [{
           domainId: viewer.domainId, kind: "PANEL", id: parent.id, ownerId: parent.ownerId,
-          name: parent.id, status: "ACTIVE", revision: parent.revision, storageVersion: String(parent.revision),
+          name: parent.id, status: "ACTIVE", revision: parent.revision, scope: "domain" as const, storageVersion: String(parent.revision),
           definition: parent.definition, createdAt: time.toISOString(), updatedAt: time.toISOString(),
         }],
         total: 1,
@@ -3580,7 +3255,7 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
   mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ reply }) => reply) });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       { status: "ready", value: [{ primaryKey: "/apps/using/one", label: "Uses this panel" }] },
       { status: "ready", value: { fields: { graph: { value: { edges: [
@@ -3634,25 +3309,25 @@ it("resolves catalogue author candidates before pagination and searches only the
   const panelCandidates = [
     ...authorIds.slice(0, -1).map((authorId, i) => ({
       domainId: viewer.domainId, kind: "PANEL" as const, id: `other-panel-${i}`, ownerId: authorId,
-      name: "Other", status: "ACTIVE", revision: 1, storageVersion: "1",
+      name: "Other", status: "ACTIVE", revision: 1, scope: "domain" as const, storageVersion: "1",
       createdAt: earlier.toISOString(), updatedAt: earlier.toISOString(),
       definition: panelDefinition,
     })),
     {
       domainId: viewer.domainId, kind: "PANEL" as const, id: "ada-before-cursor", ownerId: authorIds.at(-1)!,
-      name: "Does not match the author search", status: "ACTIVE", revision: 4, storageVersion: "4",
+      name: "Does not match the author search", status: "ACTIVE", revision: 4, scope: "domain" as const, storageVersion: "4",
       createdAt: time.toISOString(), updatedAt: new Date("2026-11-27T00:00:00Z").toISOString(),
       definition: panelDefinition,
     },
     {
       domainId: viewer.domainId, kind: "PANEL" as const, id: panel.id, ownerId: panel.ownerId,
-      name: panel.name, status: "ACTIVE", revision: 4, storageVersion: "4",
+      name: panel.name, status: "ACTIVE", revision: 4, scope: "domain" as const, storageVersion: "4",
       createdAt: earlier.toISOString(), updatedAt: earlier.toISOString(),
       definition: panelDefinition,
     },
     {
       domainId: viewer.domainId, kind: "PANEL" as const, id: "lookahead", ownerId: panel.ownerId,
-      name: panel.name, status: "ACTIVE", revision: 4, storageVersion: "4",
+      name: panel.name, status: "ACTIVE", revision: 4, scope: "domain" as const, storageVersion: "4",
       createdAt: earlier.toISOString(), updatedAt: earlier.toISOString(),
       definition: panelDefinition,
     },
@@ -3672,7 +3347,7 @@ it("resolves catalogue author candidates before pagination and searches only the
       return {
         items: [{
           domainId: viewer.domainId, kind: "PROJECTION", id: projection.id, ownerId: projectionAuthor,
-          name: projection.name, status: "ACTIVE", revision: 1, storageVersion: "1",
+          name: projection.name, status: "ACTIVE", revision: 1, scope: "domain" as const, storageVersion: "1",
           createdAt: time.toISOString(), updatedAt: time.toISOString(), definition: projection.definition,
         }],
         total: 1,
@@ -3732,7 +3407,7 @@ it("resolves catalogue author candidates before pagination and searches only the
   });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    const result = await runPreparedDataReads(credentials, prepared);
+    const result = await runPreparedDataReads(prepared);
     expect(result).toMatchObject([
       { status: "ready", value: { rows: [{ primaryKey: panel.id, fields: { owner: "Ada" } }], total: 3, nextCursor: expect.any(String) } },
       { status: "ready", value: { rows: [{ primaryKey: projection.id, fields: { owner: projectionAuthor } }], total: 1 } },
@@ -3787,7 +3462,7 @@ it("describes catalogue panel deletion from admitted management ranges without d
   ] });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, ids.map(() => opRequest));
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       { status: "ready", value: { delete: { handlerRef: "productPanels.delete" } } },
       { status: "ready", value: { delete: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") } } } },
@@ -3833,7 +3508,7 @@ it("describes application deletion with catalogue maintenance and masked lookup 
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, ids.map(() => opRequest));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(results).toMatchObject([
     { status: "ready", value: { deleteApp: { handlerRef: "applications.delete" } } },
     { status: "ready", value: { deleteApp: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") } } } },
@@ -3891,7 +3566,7 @@ it("describes fixed governance delete targets from the owner batch without reque
 
   const prepared = await prepareRegisteredDataReads(credentials, [...targets.map(({ slot }) => slot), "policiesList"].map(member =>
     ({ source, memberPath: [{ member }], operations: true, inputs: {} })));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(results).toMatchObject([
     { status: "ready", value: { delete: { handlerRef: DELETE_PERMISSION_POLICY, unavailable: { reason: "Reserved policy" } } } },
     { status: "ready", value: { delete: { handlerRef: DELETE_ORG_UNIT, inspectImpact: { handlerRef: `${DELETE_ORG_UNIT}.inspect-impact` } } } },
@@ -3932,7 +3607,7 @@ it("describes the role detail delete operation using the selected role's delete 
   const prepared = await prepareRegisteredDataReads(credentials, selections.map(() => ({
     source, memberPath: [{ member: "deleteBtn" }], operations: true, inputs: {},
   })));
-  const [deletable, assigned] = await runPreparedDataReads(credentials, prepared);
+  const [deletable, assigned] = await runPreparedDataReads(prepared);
   expect(deletable).toMatchObject({ status: "ready", value: { delete: { handlerRef: DELETE_ROLE } } });
   expect(deletable).not.toHaveProperty("value.delete.unavailable");
   expect(assigned).toHaveProperty("value.delete.unavailable.reason", "Role still has members");
@@ -3968,7 +3643,7 @@ it("describes all role assignment operations with the selected role's owner refu
   const prepared = await prepareRegisteredDataReads(credentials, selections.map(() => ({
     source, memberPath: [{ member: "roleAssignments" }], operations: true, inputs: {},
   })));
-  const [ordinary, reserved, missing] = await runPreparedDataReads(credentials, prepared);
+  const [ordinary, reserved, missing] = await runPreparedDataReads(prepared);
   expect(ordinary).toMatchObject({ status: "ready", value: Object.fromEntries(Object.entries(bindings)
     .map(([name, handlerRef]) => [name, { handlerRef }])) });
   for (const name of Object.keys(bindings)) {
@@ -4009,13 +3684,13 @@ it("keeps application entries and a masked missing application as separate batch
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [request, request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     { status: "ready", value: entries },
     { status: "error", error: expect.objectContaining({ message: absentMessage }) },
   ]);
   expect(mocks.read).toHaveBeenLastCalledWith(viewer, [primaryKey, missing].map(id => expect.objectContaining({
     call: { type: APPLICATION, name: "entries", parameters: { primaryKey: id } },
-  })), credentials);
+  })), { ...credentials, interactiveLogin: false });
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -4068,7 +3743,7 @@ it("names admitted application entry rows with same-item USE or EDIT and local d
     { status: "error", error: "Application unavailable" },
   ] });
   const prepared = await prepareRegisteredDataReads(credentials, [request, request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: [
       { primaryKey: "overview", label: "Overview", fields: {
         group: "Main group", panel: { label: "Shipping overview" }, defaultAgent: "Shipping analyst", canEdit: true,
@@ -4083,7 +3758,7 @@ it("names admitted application entry rows with same-item USE or EDIT and local d
   expect(mocks.read).toHaveBeenLastCalledWith(viewer, [primaryKey, "app-missing"].map(id => expect.objectContaining({
     call: { type: APPLICATION, name: "entryRows", parameters: { primaryKey: id } },
     visibleKinds: [{ kind: "PANEL", verbs: ["VIEW"] }],
-  })), credentials);
+  })), { ...credentials, interactiveLogin: false });
   expect(mocks.currentProducts).toHaveBeenCalledWith(viewer.domainId, "panel", panelUses.map(use => use.panelId));
   expect(mocks.agents.mock.calls).toEqual([[viewer.domainId]]);
   expect(fetch).not.toHaveBeenCalled();
@@ -4138,7 +3813,7 @@ it("admits the builder create form and merges only batch-maintainable projects w
   });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+    expect(await runPreparedDataReads(prepared)).toMatchObject([
       { status: "ready", value: { values: { name: "Local draft" }, save: { path: "/api/app-builder/projects" } } },
       { status: "forbidden", reason: "Application access denied" },
       { status: "forbidden", reason: "Application access denied" },
@@ -4215,7 +3890,7 @@ it("keeps selected builder reads on their original draft or published authority 
   });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    const answers = await runPreparedDataReads(credentials, prepared);
+    const answers = await runPreparedDataReads(prepared);
     expect(answers).toMatchObject([
       {
         status: "ready",
@@ -4312,7 +3987,7 @@ it("presents admitted application forms with existing draft IDs and domain agent
   });
 
   const prepared = await prepareRegisteredDataReads(credentials, checks.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: identity },
     {
       status: "ready", value: {
@@ -4377,7 +4052,7 @@ it("passes through Java model records and presents member row operations from th
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [request, request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     { status: "ready", rereadAfterMs: 500, value: record },
     { status: "ready", value: query, rowOperations: { "platform:User:u1": {
       deleteMember: { available: false, unavailable: { reason: "Built-in administrator" } },
@@ -4450,7 +4125,7 @@ it("presents removals for the four governance lists from the same owner batch", 
   vi.stubGlobal("fetch", fetch);
 
   const prepared = await prepareRegisteredDataReads(credentials, results.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual(expected);
+  expect(await runPreparedDataReads(prepared)).toEqual(expected);
   expect(mocks.read).toHaveBeenCalledTimes(1);
   expect(mocks.read.mock.lastCall?.[1].map(({ call }: JavaPanelRead) => call)).toEqual(calls);
   expect(fetch).not.toHaveBeenCalled();
@@ -4492,7 +4167,7 @@ it("presents owner facts with the compiled search, cursor and selected object in
   mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ payload, error }) => error ?? { status: "ready", payload }) });
 
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", rereadAfterMs: 500, value: { primaryKey: "approve", label: "Approve" } },
     { status: "ready", value: { rows: [{ primaryKey: "stock", fields: { operation: "Read" } }], total: 1 } },
     { status: "ready", value: { rows: [{ primaryKey: "m2", fields: { status: "Published" } }], nextCursor: "2", total: 3 } },
@@ -4524,7 +4199,7 @@ it("localizes a missing workflow while preserving other owner errors and refusal
   ] });
 
   const prepared = await prepareRegisteredDataReads(localizedCredentials, Array(4).fill(request));
-  expect(await runPreparedDataReads(localizedCredentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     { status: "error", error: { code: "WORKFLOW_NOT_FOUND", message: localizedWorkflowNotFound } },
     { status: "error", error: { code: "WORKFLOW_NOT_FOUND", message: localizedWorkflowNotFound } },
     { status: "error", error: { code: "PANEL_READ_ERROR", message: "The owner read failed" } },
@@ -4567,7 +4242,7 @@ it("plans operation descriptions with registered data, preserving siblings of ma
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [operationsRequest, request, request, request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: {
       remove: { handlerRef: REMOVE_USER, target: { source: "input", input: "selected" }, unavailable: { reason: "Protected member" } },
       removeChecked: { handlerRef: REMOVE_USER, target: { source: "input", input: "checked" } },
@@ -4648,7 +4323,7 @@ it("joins mixed operation facts in one read batch and keeps binding skips separa
   ] });
   const callsBefore = mocks.read.mock.calls.length;
   const prepared = await prepareRegisteredDataReads(credentials, [operationsRequest, operationsRequest, operationsRequest, request]);
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(mocks.read).toHaveBeenCalledTimes(callsBefore + 1);
   expect(mocks.read.mock.lastCall?.[1].map((item: { call: unknown }) => item.call)).toEqual([
     { type: ACTION, name: "executionDefinitions", parameters: { actions: [
@@ -4753,7 +4428,7 @@ it("delivers workflow owner conclusions for fixed and catalogue row buttons in t
   vi.stubGlobal("fetch", fetch);
 
   const prepared = await prepareRegisteredDataReads(localized, [operations, operations, operations, request]);
-  const results = await runPreparedDataReads(localized, prepared);
+  const results = await runPreparedDataReads(prepared);
   const state = (operation: string, primaryKey: string) => ({
     type: WORKFLOW, name: "lifecycleState", parameters: { operation, primaryKeys: [primaryKey] },
   });
@@ -4842,7 +4517,7 @@ it("shares attribute facts for fixed buttons and keeps inner list-row refusals i
     { status: "forbidden", code: "OBJECT_FORBIDDEN", error: "Model read denied" },
   ] });
   const prepared = await prepareRegisteredDataReads(credentials, [operationsRequest, operationsRequest, request, request, operationsRequest]);
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   const operationRead = (operation: string, field: string) => ({ type: ATTRIBUTE, name: "operationRefusals", parameters: {
     operation, primaryKeys: [key(field)],
   } });
@@ -4920,7 +4595,7 @@ it("presents masked adapter facts without coupling the connection form to the on
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, Array.from({ length: 5 }, () => request));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(results).toMatchObject([
     { status: "ready", value: { primaryKey: "domain", outputs: { currentType: "postgresql" } } },
     { status: "ready", value: { values: { adapterMode: "postgresql", connection: { ...connection, password: "" } },
@@ -4978,7 +4653,7 @@ it("reads published MCP declarations after batch admission using the server requ
     }
     mocks.read.mockResolvedValueOnce({ viewer, results: items.map(({ reply }) => reply) });
     const prepared = await prepareRegisteredDataReads(credentials, items.map(() => mcpRequest), { location: requestLocation });
-    return runPreparedDataReads(credentials, prepared);
+    return runPreparedDataReads(prepared);
   };
 
   try {
@@ -5073,7 +4748,7 @@ it("uses the verified MCP scope and keeps tools and configured forms behind thei
   });
 
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   const orders = { primaryKey: serviceId, value: serviceId, label: "Orders MCP" };
   const other = { primaryKey: otherId, value: otherId, label: "Other MCP" };
   expect(results).toMatchObject([
@@ -5147,7 +4822,7 @@ it("reads external MCP services using only the batch management approval and AGE
     return {
       items: [{
         domainId: viewer.domainId, kind: "AGENT", id: agentId, ownerId: "author", name: "Sales agent",
-        status: "ACTIVE", revision: 1, storageVersion: "1", createdAt: now, updatedAt: now,
+        status: "ACTIVE", revision: 1, scope: "domain" as const, storageVersion: "1", createdAt: now, updatedAt: now,
         definition: { kind: "custom", name: "Sales agent", enabledMcpServiceIds: [serviceId] },
       }],
       total: 1,
@@ -5185,7 +4860,7 @@ it("reads external MCP services using only the batch management approval and AGE
 
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       { status: "ready", value: [
         { primaryKey: serviceId, fields: { headerNames: "Authorization", usedBy: "Sales agent" } },
@@ -5260,7 +4935,7 @@ it("reads SDK releases and current domain components with only the returned COMP
     name: r.definition.name,
     status: "ACTIVE",
     revision: r.revision,
-    storageVersion: String(r.revision),
+    scope: "domain" as const, storageVersion: String(r.revision),
     definition: r.definition,
     createdAt: time.toISOString(),
     updatedAt: time.toISOString(),
@@ -5308,7 +4983,7 @@ it("reads SDK releases and current domain components with only the returned COMP
       return { viewer, results: cases.map(({ response }) => response) };
     });
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       { status: "ready", value: [{ primaryKey: released }, { primaryKey: authored }, { primaryKey: allowed }] },
       { status: "ready", value: { componentId: "Released" } },
@@ -5373,7 +5048,7 @@ it("describes selected and checked knowledge approvals with authorized status fa
   const readsBefore = mocks.read.mock.calls.length;
 
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => opRequest));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(mocks.read).toHaveBeenCalledTimes(readsBefore + 1);
   expect(mocks.read.mock.lastCall?.[1].map((read: { call?: unknown }) => read.call)).toEqual(withTargets.map(({ selected }) => ({
       type: BUSINESS_KNOWLEDGE, name: "approvalRefusals", parameters: {
@@ -5422,7 +5097,7 @@ it("forwards registered Function.query parameters and delivers the owner's page"
 
   const readsBefore = mocks.read.mock.calls.length;
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: { rows: [{ primaryKey: "ship", fields: { operation: "Read" } }], nextCursor: "2", total: 3 } },
     { status: "error", error: expect.objectContaining({ code: "INVALID_CURSOR" }) },
   ]);
@@ -5458,7 +5133,7 @@ it("forwards option and resolve calls to the owner with their own USE admission"
 
   const plan = await prepareRegisteredDataReads(credentials, ["choices", "chosen", "restricted"].map(member =>
     ({ ...request, memberPath: [{ member }] })));
-  const replies = await runPreparedDataReads(credentials, plan);
+  const replies = await runPreparedDataReads(plan);
   expect(replies).toMatchObject([
     { status: "ready", value: { options: [choice] } },
     { status: "ready", value: { options: [choice, { value: "Removed", unavailable: { reason: expect.any(String) } }] } },
@@ -5503,7 +5178,7 @@ it("describes clearing a detail panel using the current domain's mapping and man
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, ids.map(() => opRequest));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(results).toMatchObject([
     { status: "ready", value: { clear: { handlerRef: operation } } },
     { status: "ready", value: { clear: { unavailable: { reason: "Default read-only detail" } } } },
@@ -5545,7 +5220,7 @@ it("reads detail bindings and forms using one batch item's management and panel 
   mocks.read.mockResolvedValueOnce({ viewer, results: members.map(() => detailReply) });
 
   const prepared = await prepareRegisteredDataReads(credentials, members.map(member => ({ ...request, memberPath: [{ member }] })));
-  const replies = await runPreparedDataReads(credentials, prepared);
+  const replies = await runPreparedDataReads(prepared);
   const forbidden = { status: "ready", value: { outputs: { panelStatus: "forbidden", panelId: "", canConfigure: false } } };
   expect(replies).toMatchObject([
     forbidden, forbidden,
@@ -5584,7 +5259,7 @@ it("maps registered customer pages and records from one owner batch keyed by the
   ] });
   const readsBefore = mocks.read.mock.calls.length;
   const prepared = await prepareRegisteredDataReads(credentials, Array.from({ length: 6 }, () => request));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(mocks.read).toHaveBeenCalledTimes(readsBefore + 1);
   const query = { type: "customer:ObjectType", name: "query", parameters: {
     classname: "Person", pagenum: 2, pagecount: 3, search: "ali", filters: params.filters, sort: params.sort,
@@ -5628,7 +5303,7 @@ it("uses captured object facts for edit forms and only model facts for create fo
   ] });
   const readsBefore = mocks.read.mock.calls.length;
   const prepared = await prepareRegisteredDataReads(credentials, Array.from({ length: 6 }, () => request));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(mocks.read).toHaveBeenCalledTimes(readsBefore + 1);
   const editCall = { type: "customer:ObjectType", name: "form", parameters: { className: "Person", primaryKey: "p:1" } };
   const createCall = { type: "customer:ObjectType", name: "createForm", parameters: { className: "Person" } };
@@ -5667,7 +5342,7 @@ it("reads customer relationship neighbors in one owner call after locating the p
   mocks.prepare.mockResolvedValueOnce({ selection, params, declaration: { result: "platform:Relationship/Neighbors" } });
   mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "ready", payload }] });
   const prepared = await prepareRegisteredDataReads(credentials, [request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([{
+  expect(await runPreparedDataReads(prepared)).toMatchObject([{
     status: "ready", value: {
       node, edges: [{ relationKind: "person_to_org", direction: "incoming" }],
       neighbors: [{ className: "person", primaryKey: "p3" }], nextOffset: null, total: 2,
@@ -5711,7 +5386,7 @@ it("reads platform class directories, including model definitions, in the regist
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
-  const [listResult, ...otherResults] = await runPreparedDataReads(credentials, prepared);
+  const [listResult, ...otherResults] = await runPreparedDataReads(prepared);
   expect(listResult).toMatchObject({
     status: "ready", value: { total: 3, hasMore: true, rows: [{
       ...object, label: "Archive", fields: { detail: "order_archive", description: "Historical order" },
@@ -5761,7 +5436,7 @@ it("uses the exact Trigger detail and the P1 library gate for platform browser r
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
-  const results = await runPreparedDataReads(credentials, prepared);
+  const results = await runPreparedDataReads(prepared);
   expect(results).toMatchObject([
     { status: "ready", value: { primaryKey: triggerFixture.id, fields: { status: "PUBLISHED", version: 1 },
       outputs: { typeLabel: expect.any(String), detailPath: "/schedules?taskId=tr-1" } } },
@@ -5819,7 +5494,7 @@ it("forwards the business browser catalogues to their browsable owners and keeps
     ...[rows, rows, rows, attributes].map(payload => ({ status: "ready", payload })),
   ] });
   const plan = await prepareRegisteredDataReads(credentials, requests);
-  const results = await runPreparedDataReads(credentials, plan);
+  const results = await runPreparedDataReads(plan);
   const call = { type: OBJECT_TYPE, name: "browsable", parameters: {} };
   expect((mocks.read.mock.lastCall![1] as JavaPanelRead[]).map(item => item.call)).toEqual([
     call, call, call, { type: ATTRIBUTE, name: "browsable", parameters: { className: "expense" } },
@@ -5862,7 +5537,7 @@ it("keeps data-browser instance paths, type labels and owner read states in the 
   vi.stubGlobal("fetch", fetch);
 
   const prepared = await prepareRegisteredDataReads(credentials, preparedReads.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: { rows: [{ outputs: { detailPath } }], total: 1 } },
     { status: "ready", value: { outputs: { detailPath, typeLabel: "People" } } },
     { status: "ready", value: {
@@ -5920,7 +5595,7 @@ it("presents the five registered business graph reads with the owner's sample, v
   vi.stubGlobal("fetch", fetch);
 
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: {
       status: "READY", ...sample, nodes: [node], groups: [{ id: "Person", label: "People", totalCount: 2, sampleCount: 1 }],
     } },
@@ -5975,7 +5650,7 @@ it("reads only the verified viewer's pinned objects in one batch and keeps unava
   }).mockResolvedValueOnce({
     declaration: { result: "panelRecordList" }, selection: { typeId: FAVORITE, method: "list" }, params: {},
   });
-  mocks.favoriteState.mockResolvedValue({ favorites: [], dashboardIds: [], dashboardCards: {}, pinnedSessions: [], pinnedObjects: pinned });
+  mocks.favoriteState.mockResolvedValue({ favorites: [], pinnedSessions: [], pinnedObjects: pinned });
   mocks.read.mockResolvedValueOnce({ viewer, results: [
     { status: "ready" },
     { status: "ready", payload: { className: "Customer", primaryKey: "c/1", label: "Current name", fields: { name: "Current name" } } },
@@ -5989,8 +5664,7 @@ it("reads only the verified viewer's pinned objects in one batch and keeps unava
 
   const prepared = await prepareRegisteredDataReads(credentials, [request, request]);
   expect(mocks.favoriteState).toHaveBeenCalledTimes(1);
-  expect(mocks.favoriteState).toHaveBeenCalledWith(viewer);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: [
       { primaryKey: "c/1", label: "Current name", outputs: {
         openPath: "/home/object-detail?selected=Customer~c%2F1", canMoveUp: false, canMoveDown: true, unavailable: false,
@@ -6033,7 +5707,7 @@ it("isolates per-item favorite object failures as row errors while preserving de
     { className: "Customer", primaryKey: "c-boom" },
   ];
   const unavailable = tForLocale(credentials.locale, "panels.favorite.unavailable");
-  const state = { favorites: [], dashboardIds: [], dashboardCards: {}, pinnedSessions: [], pinnedObjects: pinned };
+  const state = { favorites: [], pinnedSessions: [], pinnedObjects: pinned };
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   for (let index = 0; index < 3; index += 1) {
     mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
@@ -6062,7 +5736,7 @@ it("isolates per-item favorite object failures as row errors while preserving de
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [request, request, request]);
-  const answers = await runPreparedDataReads(credentials, prepared);
+  const answers = await runPreparedDataReads(prepared);
   expect(answers[0]).toEqual({ status: "forbidden", reason: "Placement denied" });
   expect(answers[1]).toMatchObject({
     status: "ready",
@@ -6127,11 +5801,11 @@ it("returns an empty objects favorite list without a customer record fact", asyn
     declaration: { result: "panelRecordList" }, selection: { typeId: FAVORITE, method: "list" }, params: { targetGroup: "objects" },
   });
   mocks.pinnedObjects.mockResolvedValueOnce([]);
-  mocks.favoriteState.mockResolvedValue({ favorites: [], dashboardIds: [], dashboardCards: {}, pinnedSessions: [], pinnedObjects: [] });
+  mocks.favoriteState.mockResolvedValue({ favorites: [], pinnedSessions: [], pinnedObjects: [] });
   mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "ready" }] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([{ status: "empty" }]);
+  expect(await runPreparedDataReads(prepared)).toEqual([{ status: "empty" }]);
   const [, batch] = mocks.read.mock.lastCall!;
   expect(batch).toHaveLength(1);
   expect(batch[0]).not.toHaveProperty("call");
@@ -6159,7 +5833,7 @@ it("starts the platform graph with the directory's own member label or the secon
   ] });
   const prepared = await prepareRegisteredDataReads(credentials, [request, request, request, request, request]);
   const node = { className: USER, primaryKey: viewer.userId, layer: "governance" };
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+  expect(await runPreparedDataReads(prepared)).toEqual([
     { status: "ready", value: { node: { ...node, label: "Member name" } } },
     { status: "ready", value: { node: { ...node, label: "Verified name" } } },
     { status: "ready", value: { node: { ...node, label: "Verified name" } } },
@@ -6218,7 +5892,7 @@ it("uses the built-in graph search class picker declaration and shares the owner
       }),
     }));
     const prepared = await prepareRegisteredDataReads(credentials, [pickerRequest, request]);
-    const [classes, start] = await runPreparedDataReads(credentials, prepared);
+    const [classes, start] = await runPreparedDataReads(prepared);
     expect(classes).toMatchObject({
       status: "ready",
       value: expect.arrayContaining([
@@ -6308,7 +5982,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
     const prepared = await prepareRegisteredDataReads(credentials, [
       request, request, request, request, request, request, opRequest, opRequest,
     ]);
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       { status: "ready", value: { label: "Live application", outputs: {
         workspaceId, materialized: true, hasDrift: true,
@@ -6495,7 +6169,7 @@ it("renders the admitted business product graph directly from Java product-stora
   }));
   try {
     const prepared = await prepareRegisteredDataReads(credentials, [request, request]);
-    const results = await runPreparedDataReads(credentials, prepared);
+    const results = await runPreparedDataReads(prepared);
     expect(results).toMatchObject([
       { status: "ready", value: { fields: { graph: { value: {
         nodes: expect.arrayContaining([
@@ -6584,7 +6258,7 @@ it("reads builder source panes from admitted application facts and the original 
 
   try {
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-    const answers = await runPreparedDataReads(credentials, prepared);
+    const answers = await runPreparedDataReads(prepared);
     expect(answers).toMatchObject([
       { status: "ready", value: [{ primaryKey: APPLICATION_SOURCE_FILE }] },
       { status: "ready", value: { primaryKey: APPLICATION_SOURCE_FILE, fields: { content: expect.stringContaining("Source application") } } },
@@ -6703,7 +6377,7 @@ it("describes builder history row actions from the admitted workspace, drift and
     const prepared = await prepareRegisteredDataReads(credentials, [
       ...cases.map(() => request), operations, operations,
     ]);
-    expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+    expect(await runPreparedDataReads(prepared)).toMatchObject([
       { status: "ready", rowOperations: {
         [`${APPLICATION}:${head}`]: { restore: unavailable("currentCommit") },
         [`${APPLICATION}:${older}`]: { restore: { available: true } },
@@ -6763,7 +6437,7 @@ it("forwards execution user options and selections from their Java owner in one 
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [request, request, request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  expect(await runPreparedDataReads(prepared)).toMatchObject([
     { status: "ready", value: { options: [own, member] } },
     { status: "ready", value: { options: [member] } },
     { status: "ready", value: { options: [unavailable, own, member, unavailable] } },
@@ -6856,7 +6530,7 @@ it("routes an Interface list binding directly to the Interface owner", async () 
   });
 
   const prepared = await prepareRegisteredDataReads(credentials, [{ ...request, inputs: {} }]);
-  const answers = await runPreparedDataReads(credentials, prepared);
+  const answers = await runPreparedDataReads(prepared);
 
   expect((mocks.read.mock.lastCall![1] as JavaPanelRead[]).map(({ call }) => call)).toEqual([
     { type: "Facility", name: "query", parameters: {} },
@@ -6903,7 +6577,7 @@ it("resolves each form reread's staged reference against its declared sibling op
     .toEqual(requests.map(() => ({ references: [receipt], files: [file] })));
   const ref = { applicationId: source.applicationId, useId: source.useId, operationId: "nested.submit.apply",
     memberPath: [{ member: "nested" }, { member: "submit" }] };
-  expect(declaration.mock.calls).toEqual(requests.map(() => [viewer, credentials, ref, upload.input]));
+  expect(declaration.mock.calls).toEqual(requests.map(() => [viewer, { ...credentials, interactiveLogin: false }, ref, upload.input]));
   expect(read.mock.calls).toEqual(requests.map(() => [viewer, ref, receipt.uploadId, credentials.locale, upload.input, upload.group]));
   declaration.mockRestore();
   read.mockRestore();

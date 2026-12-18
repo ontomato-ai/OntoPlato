@@ -78,7 +78,7 @@ const customGovernorRecord: StoredProductRecord = {
   name: "Custom Governor",
   status: "ACTIVE",
   revision: 1,
-  storageVersion: "v1",
+  scope: "domain" as const, storageVersion: "v1",
   createdAt: "2026-12-11T00:00:00.000Z",
   updatedAt: "2026-12-11T00:00:00.000Z",
   definition: {

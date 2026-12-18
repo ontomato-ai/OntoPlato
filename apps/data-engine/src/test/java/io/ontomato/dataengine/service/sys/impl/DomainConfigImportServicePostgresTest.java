@@ -291,6 +291,36 @@ class DomainConfigImportServicePostgresTest {
     }
 
     @Test
+    void privateMetricFunctionAndBindingStayInPlaceAcrossPackageReplacement() throws Exception {
+        jdbc.update("""
+                INSERT INTO function(id, domain_id, created_by, operation, published, scope)
+                VALUES ('private-function', ?, 'owner', 'OPERATION_READ', FALSE, 'personal')
+                """, DOMAIN);
+        jdbc.update("""
+                INSERT INTO metric_view(id, domain_id, created_by, function_id, status, scope)
+                VALUES ('private-metric', ?, 'owner', 'private-function', 'PUBLISHED', 'personal')
+                """, DOMAIN);
+        jdbc.update("""
+                INSERT INTO metric_view_binding(id, metric_view_id, parameters)
+                VALUES ('private-binding', 'private-metric', '{"warehouse":"A"}'::jsonb)
+                """);
+        insertGrant(DOMAIN, POLICY, "METRIC", "private-metric", "USE", "null");
+        insertGrant(DOMAIN, POLICY, "READ_FUNCTION", "private-function", "USE", "null");
+        var bundle = backup();
+        assertEquals(0, bundle.path("excluded").path("metric_view").intValue());
+        assertTrue(tables(bundle).withArray("object_policy_grant").isEmpty());
+        assertTrue(tables(bundle).withArray("function").isEmpty());
+        assertTrue(tables(bundle).withArray("metric_view").isEmpty());
+        assertTrue(tables(bundle).withArray("metric_view_binding").isEmpty());
+
+        replace(bundle);
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM function WHERE id = 'private-function'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM metric_view WHERE id = 'private-metric'", Integer.class));
+        assertEquals("A", jdbc.queryForObject(
+                "SELECT parameters->>'warehouse' FROM metric_view_binding WHERE id = 'private-binding'", String.class));
+    }
+
+    @Test
     void rejectsAnUnmarkedMissingPackageTarget() throws Exception {
         var bundle = backup();
         tables(bundle).withArray("object_policy_grant").addObject().put("domain_id", DOMAIN).put("policy_id", POLICY)
@@ -781,7 +811,7 @@ class DomainConfigImportServicePostgresTest {
 
     private void seedFullDomainFixture() {
         jdbc.update("INSERT INTO domain_rail_default(domain_id, items) VALUES (?, ?::jsonb)", DOMAIN,
-                "[{\"kind\":\"application\",\"id\":\"dashboards\"}]");
+                "[{\"kind\":\"application\",\"id\":\"schedules\"}]");
         jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", DOMAIN, """
                 {"classDef":[{"className":"Employee","attrs":[
                   {"name":"id","type":"varchar","enable":true,"primaryKey":true},

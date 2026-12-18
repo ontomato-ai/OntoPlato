@@ -211,8 +211,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     export const componentPackageResponseSchema = { parse };
     export const panelAuthoringManifestSchema = { parse, safeParse: ok };
     export const draftReadOperationIds = [];
-    export const panelAuthoringMemberSchema = { safeParse: member => member.sourceCard && member.id
-      ? invalid([{ message: "MetricChart takes its projection definition from the source card" }]) : ok(member) };
+    export const panelAuthoringMemberSchema = { safeParse: ok };
     export const BUILTIN_PRODUCT_ID_PREFIX = "builtin-product-";
     export const domainProductIdSchema = { safeParse: id => id.startsWith(BUILTIN_PRODUCT_ID_PREFIX)
       ? invalid([{ message: "IDs beginning with builtin-product- are reserved for platform products" }]) : ok(id) };
@@ -242,18 +241,9 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     export async function panelModuleImports(source) {
       if (source.includes("element-plus")) throw new Error("A panel's module imports element-plus, which the platform does not give it");
     }
-    export const CHART_PROJECTION_SOURCES_PATH = "/product-projections/chart-sources";
-    export const chartProjectionLookupResponseSchema = { parse };
-    export const registerChartProjectionResponseSchema = { parse };
     export const productProjectionResponseSchema = { parse };
     export const productProjectionUsedBySchema = { parse };
     export const PROJECTION_REUSE_PANEL_HEADER = "X-Ontomato-Projection-Reuse-Panel";
-    export function bindPanelAuthoringChart(key, member, { state, projection }) {
-      if (projection.componentId !== "@ontomato/sdk:MetricChart" || !state[member.state.range]) {
-        throw new Error("member " + key + ": cannot connect chart range");
-      }
-      return { target: { projectionId: projection.id }, inputs: { range: { state: member.state.range } } };
-    }
     export function expandPanelAuthoringMember(key, member, { state, components, typeTable }) {
       if (!components.some(component => component.componentId === member.component)) throw new Error("member " + key + ": component unavailable");
       if (member.component === "AgentChat") {
@@ -330,12 +320,6 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
   const identityPath = "/owner/platform/applications/app-acceptance/identity";
   let identity = { names: { en: "Original" }, descriptions: { en: "Keep the description" }, icon: "settings" };
   const inlinePanelPath = "/api/product-panels/inline-panel";
-  const chartPath = "/api/product-projections/chart-sources";
-  const chartProjection = { id: "source-owned-chart", componentId: "@ontomato/sdk:MetricChart", data: {} };
-  const storedChartPath = "/api/product-projections/" + chartProjection.id;
-  const chartSource = { dashboardId: "dashboard-a", cardId: "card-b" };
-  const chartQuery = chartPath + "?" + new URLSearchParams(chartSource);
-  let registeredChart = false;
   const inlineRecords = new Map();
   const projectionReuseGuards = [];
   let projectionUsage = { panels: [{ id: "inline-panel", name: "Inline" }], hiddenCount: 0 };
@@ -358,14 +342,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     else if (request.url === installedPackagePath) response.end(JSON.stringify(installedPackage));
     else if (request.url === `${sdkPath}/components.json`) response.end(JSON.stringify(catalogue));
     else if (request.url === `${sdkPath}/node/panel-check.mjs`) response.end(checkModule);
-    else if (request.url === chartQuery && request.method === "GET") {
-      response.end(JSON.stringify({ projectionId: registeredChart ? chartProjection.id : null }));
-    } else if (request.url === chartPath && request.method === "POST") {
-      registeredChart = true;
-      response.end(JSON.stringify({ projection: chartProjection }));
-    } else if (request.url === storedChartPath && request.method === "GET" && registeredChart) {
-      response.end(JSON.stringify({ projection: chartProjection }));
-    } else if ([projectionPath, "/api/product-projections/builtin-product-reusable"].includes(request.url)) {
+    else if ([projectionPath, "/api/product-projections/builtin-product-reusable"].includes(request.url)) {
       response.end(JSON.stringify({ projection: { componentId: "@ontomato/sdk:ObjectList", data: {}, inputs: {}, outputs: {}, config: {} } }));
     }
     else if (request.url === "/api/product-projections/unwritten") {
@@ -558,13 +535,6 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     const unchanged = JSON.parse((await run("panel", "check", builtin, "--builtin", "--sdk-dir", offlineSdk)).stdout);
     assert.deepEqual(unchanged.assigned, {});
     assert.equal(JSON.parse(await readFile(builtinFile, "utf8")).manifest.members.renamed.id, builtinId);
-    const chart = JSON.stringify({ manifest: { ...builtinManifest, members: {
-      chart: { component: "MetricChart", sourceCard: { dashboardId: "domain-dashboard", cardId: "card" } },
-    } } });
-    await writeFile(builtinFile, chart);
-    await assert.rejects(run("panel", "check", builtin, "--builtin", "--sdk-dir", offlineSdk), error =>
-      error.stderr.includes("manifest.members.chart.id") && error.stderr.includes("takes its projection definition from the source card"));
-    assert.equal(await readFile(builtinFile, "utf8"), chart);
     await writeFile(builtinFile, JSON.stringify(published));
     await assert.rejects(run("panel", "check", builtin, "--sdk-dir", offlineSdk), error =>
       error.stderr.includes("builtin-product-catalogue") && error.stderr.includes("reserved for platform products"));
@@ -956,37 +926,6 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       error.stderr.includes("Rename the member"));
     assert.equal(requests.splice(0).some(([method]) => method === "PUT"), false);
     inlineRecords.set(inlineProjectionPath, editable);
-
-
-    const chartPanel = JSON.stringify({ manifest: {
-      state: { window: { type: { kind: "scalar", type: "string" } } },
-      members: { chart: { component: "MetricChart", sourceCard: chartSource, state: { range: "window" } } },
-    } });
-    await writeFile(descriptor, chartPanel);
-    await writeFile(layout, '<div id="app"><projection slot="chart"></projection></div>');
-    await writeFile(registration, JSON.stringify({
-      panels: [{ ...item, mode: "update", revision: inlineRecords.get(inlinePanelPath).revision }],
-    }));
-    const unregistered = JSON.parse((await run("panel", "check", directory)).stdout);
-    assert.deepEqual(unregistered.unchecked, [{
-      kind: "chart-source", member: "chart", ...chartSource,
-      reason: "Chart input types can be checked after the owner registers this source card",
-    }]);
-    assert.deepEqual(requests.splice(0).filter(([method, url]) => method !== "GET" || url.includes("/product-"))
-      .map(([method, url]) => [method, url]), [["GET", chartQuery]]);
-
-    await run("panel", "register", directory);
-    assert.deepEqual(requests.splice(0).filter(([method]) => method !== "GET").map(([method, url, body]) =>
-      [method, url, method === "POST" ? body : body.manifest.members.chart]), [
-      ["POST", chartPath, chartSource],
-      ["PUT", inlinePanelPath, { target: { projectionId: chartProjection.id }, inputs: { range: { state: "window" } } }],
-    ]);
-    assert.equal(await readFile(descriptor, "utf8"), chartPanel);
-
-    const registered = JSON.parse((await run("panel", "check", directory)).stdout);
-    assert.deepEqual(registered.unchecked, []);
-    assert.deepEqual(requests.splice(0).filter(([method, url]) => method !== "GET" || url.includes("/product-"))
-      .map(([method, url]) => [method, url]), [["GET", chartQuery], ["GET", storedChartPath]]);
 
     await assert.rejects(run("panel", "delete", "panel", "inline-panel"),
       error => error.stderr.includes("PRODUCT_IN_USE") && error.stderr.includes("Panel is still in use"));

@@ -43,7 +43,7 @@ public class DomainMembershipSvc {
      * locked for the rest of the caller's transaction, always in user-id order. Callers check the memberships
      * after taking the lock, so a removal committed while waiting is seen.
      */
-    static void lockMembers(JdbcTemplate jdbcTemplate, Collection<String> userIds, String domainId) {
+    public static void lockMembers(JdbcTemplate jdbcTemplate, Collection<String> userIds, String domainId) {
         List<String> ordered = userIds.stream().distinct().sorted().toList();
         if (ordered.isEmpty()) return;
         jdbcTemplate.queryForList("SELECT id FROM sys_domain_membership WHERE domain_id = ? AND user_id IN ("

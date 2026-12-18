@@ -378,12 +378,14 @@ public class UserSvcImpl implements UserSvc {
         try {
             if (SystemUtils.isEmpty(userIds)) return;
             transactions.executeWithoutResult(status -> {
+                platformEvents.lockStream();
                 DomainMembershipSvc.lockMembers(jdbcTemplate, userIds, domainId);
                 for (String id : userIds) {
                     SysDomainMembership member = memberships.require(id, domainId);
                     if (Objects.equals(1, member.getIsAdmin())) throw GovernanceRefusals.userBuiltinAdminProtected();
                 }
                 removeFromDomain(userIds, domainId);
+                platformEvents.appendMemberRemoved(domainId, userIds);
             });
         } finally {
             SaTokenSession.invalidateAuthorizationCache();
@@ -391,12 +393,27 @@ public class UserSvcImpl implements UserSvc {
     }
 
     private void removeFromDomain(Set<String> userIds, String domainId) {
+        removeMemberships(userIds, domainId);
+        deletePersonalAssets(userIds, domainId);
+    }
+
+    private void removeMemberships(Set<String> userIds, String domainId) {
         // Revoke admission first so that subsequent requests cannot keep accessing during cleanup.
         membershipDao.deleteByCdt(CSysDomainMembership.builder().domainIdEqual(domainId).userIds(userIds).build());
         // A member who rejoins later starts without Keys, as a new membership always has.
         apiKeyDao.deleteByCdt(CSysApiKey.builder().domainIdEqual(domainId).userIds(userIds).build());
         organizationSvc.deleteUserRelations(userIds, domainId);
         roleSvc.deleteUserRoleByUserIds(userIds, domainId);
+    }
+
+    private void deletePersonalAssets(Set<String> userIds, String domainId) {
+        var sql = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbcTemplate);
+        var parameters = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource("users", userIds)
+                .addValue("domain", domainId);
+        String domain = domainId == null ? "" : " AND domain_id = :domain";
+        sql.update("DELETE FROM governed_product_object WHERE scope = 'personal' AND owner_id IN (:users)" + domain, parameters);
+        sql.update("DELETE FROM metric_view WHERE scope = 'personal' AND created_by IN (:users)" + domain, parameters);
+        sql.update("DELETE FROM function WHERE scope = 'personal' AND created_by IN (:users)" + domain, parameters);
     }
 
     private boolean builtIn(String userId) {
@@ -462,8 +479,9 @@ public class UserSvcImpl implements UserSvc {
                     DomainMembershipSvc.lockMembers(jdbcTemplate, entry.getValue(), entry.getKey());
                 }
                 for (Map.Entry<String, Set<String>> entry : usersByDomain.entrySet()) {
-                    removeFromDomain(entry.getValue(), entry.getKey());
+                    removeMemberships(entry.getValue(), entry.getKey());
                 }
+                deletePersonalAssets(userIds, null);
                 userDao.deleteByIds(userIds);
                 userIds.forEach(scheduledTasks::deleteUser);
                 platformEvents.appendAccountDeleted(userIds);

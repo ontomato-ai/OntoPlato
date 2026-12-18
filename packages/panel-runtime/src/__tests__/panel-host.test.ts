@@ -695,15 +695,15 @@ describe("the panel host", () => {
   });
 
   it("resolves a parent-scoped live patch against the target address consistently", async () => {
-    const dashboardPanel = definePanel({
+    const skillPanel = definePanel({
       state: {
-        dashboardId: { type: { kind: "object", objectType: "platform:Dashboard" }, deepLink: true },
-        cardId: { type: { kind: "object", objectType: "platform:DashboardCard" }, deepLink: true },
+        skillId: { type: { kind: "object", objectType: "platform:Skill" }, deepLink: true },
+        fileId: { type: { kind: "child-object", parentType: "platform:Skill", collection: "files" }, deepLink: true },
       },
       members: {},
     });
-    const panels = new Map([["panel-dashboard", record("panel-dashboard", "Dashboard", dashboardPanel)]]);
-    const port = platform({ panels, uses: [useRelation("use-a", "dashboard", "panel-dashboard", "/a/dashboard")] });
+    const panels = new Map([["panel-skill", record("panel-skill", "Skill", skillPanel)]]);
+    const port = platform({ panels, uses: [useRelation("use-a", "skill", "panel-skill", "/a/skill")] });
     const checkedPatches: Record<string, unknown>[] = [];
     const basePort = port.port("use-a");
     const wrappedPort: PanelHostPort = {
@@ -719,36 +719,35 @@ describe("the panel host", () => {
         };
       },
     };
-    const currentAddress = "/applications/app-a/a/dashboard?dashboardId=dash-1&cardId=card-1";
+    const currentAddress = "/applications/app-a/a/skill?skillId=skill-1&fileId=file-1";
     const scope = effectScope();
     const a = scope.run(() => usePanelInstance(wrappedPort, {
       labels,
-      label: () => "Dashboard",
+      label: () => "Skill",
       address: () => currentAddress,
-      initial: () => panelAddressState(currentAddress, dashboardPanel),
+      initial: () => panelAddressState(currentAddress, skillPanel),
     }))!;
     await a.ready;
 
-    const targetAddress = "/applications/app-a/a/dashboard?dashboardId=dash-2";
-    const normalized = a.validateState({ cardId: "card-2" }, targetAddress);
-    expect(normalized).toEqual({
-      cardId: { className: "platform:DashboardCard", primaryKey: "dash-2/card-2" },
-    });
+    const targetAddress = "/applications/app-a/a/skill?skillId=skill-2";
+    const normalized = a.validateState({ fileId: "file-2" }, targetAddress);
+    const file = { parent: { objectType: "platform:Skill", primaryKey: "skill-2" }, primaryKey: "file-2" };
+    expect(normalized).toEqual({ fileId: file });
 
     port.started("use-a").run.dirty(true);
     const written = a.presentationAddress(targetAddress, normalized);
-    expect(written).toContain("dashboardId=dash-2");
-    expect(written).toContain("cardId=card-2");
-    expect(written).not.toContain("dash-1%2Fcard-2");
+    expect(written).toContain("skillId=skill-2");
+    expect(written).toContain("fileId=file-2");
+    expect(written).not.toContain("skill-1~file-2");
 
     await expect(a.guardAgentPresentation({ address: targetAddress, state: normalized })).resolves.toEqual({ ok: true });
     expect(checkedPatches).toHaveLength(1);
     expect(checkedPatches[0]).toMatchObject({
-      dashboardId: { className: "platform:Dashboard", primaryKey: "dash-2" },
-      cardId: { className: "platform:DashboardCard", primaryKey: "dash-2/card-2" },
+      skillId: { className: "platform:Skill", primaryKey: "skill-2" },
+      fileId: file,
     });
 
-    const rawPatch = { cardId: "card-2" };
+    const rawPatch = { fileId: "file-2" };
     expect(a.presentationAddress(targetAddress, rawPatch)).toBe(written);
     await expect(a.guardAgentPresentation({ address: targetAddress, state: rawPatch })).resolves.toEqual({ ok: true });
     expect(checkedPatches[1]).toEqual(checkedPatches[0]);

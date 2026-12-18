@@ -64,7 +64,11 @@ public final class AuthorizationService {
     }
 
     /** Constructed from the verified identity at the appropriate server boundary. */
-    public record VerifiedIdentity(String domainId, String userId, CredentialLimit limit) {}
+    public record VerifiedIdentity(String domainId, String userId, CredentialLimit limit, boolean interactiveLogin) {
+        public VerifiedIdentity(String domainId, String userId, CredentialLimit limit) {
+            this(domainId, userId, limit, false);
+        }
+    }
 
     /** The resolved identity remains the placement principal. Application catalogue reads use the original Java user ID. */
     public record SubjectContext(VerifiedIdentity identity, RoleResolution roles, Map<String, List<PolicyRef>> policyRefsByRole,
@@ -101,7 +105,7 @@ public final class AuthorizationService {
          */
         public SubjectContext asJavaUser() {
             return identity.userId().equals(javaUserId) ? this
-                    : new SubjectContext(new VerifiedIdentity(identity.domainId(), javaUserId, identity.limit()), roles,
+                    : new SubjectContext(new VerifiedIdentity(identity.domainId(), javaUserId, identity.limit(), identity.interactiveLogin()), roles,
                             policyRefsByRole, objectPolicyIds, managementPolicyIds, liveDataPermission, javaUserId, liveQueryContext);
         }
     }
@@ -267,9 +271,14 @@ public final class AuthorizationService {
                 : policies.objectGrantsForVerbs(target, verbs, ctx.objectPolicyIds());
     }
 
+    public OwnerFacts storedOwnerFacts(ObjectTarget target) {
+        return ownerFacts(target, null);
+    }
+
     OwnerFacts ownerFacts(ObjectTarget target, OwnerFacts beforeCreation) {
         var stored = policies.storedOwnerFacts(target);
-        return stored != null ? stored : beforeCreation;
+        if (stored != null) return stored;
+        return beforeCreation != null && !beforeCreation.personal() ? beforeCreation : null;
     }
 
     /** Evaluates a directory item with the same rules as point admission, using preloaded grants. */
@@ -285,6 +294,12 @@ public final class AuthorizationService {
             java.util.function.Predicate<ObjectTarget> editDenied, boolean registered, java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
         var target = access.target();
         if (!ctx.identity().limit().permits(access)) return limited();
+        if (access.ownerFacts() != null && access.ownerFacts().personal()) {
+            return ctx.identity().interactiveLogin() && ctx.identity().limit() == CredentialLimit.UNRESTRICTED
+                    && ctx.identity().userId().equals(access.ownerFacts().ownerId())
+                    && OwnershipAdmission.authorAllowed(target.kind(), access.verb(), false)
+                    ? Decision.ALLOWED : objectForbidden(target.kind(), access.verb());
+        }
         if (access.verb() == Verb.EDIT && editDenied.test(target)) return unsupportedObjectPermission();
         var ownership = ownership(ctx, target, access.verb(), access.ownerFacts());
         if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
@@ -302,7 +317,11 @@ public final class AuthorizationService {
                 return Decision.ALLOWED;
             }
         }
-        if (target.kind() == Kind.PANEL && isDerivedReadVerb(target.kind(), access.verb()))
+        return objectForbidden(target.kind(), access.verb());
+    }
+
+    private static Decision objectForbidden(Kind kind, Verb verb) {
+        if (kind == Kind.PANEL && isDerivedReadVerb(kind, verb))
             return Decision.denied("PRODUCT_FORBIDDEN", "Product use Grant required");
         return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
     }

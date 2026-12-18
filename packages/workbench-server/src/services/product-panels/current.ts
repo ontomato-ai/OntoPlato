@@ -1,3 +1,4 @@
+import { storedChartFileSchema } from "@ontomato/contracts/chart-data";
 import { themeOverrideProblems } from "@ontomato/design-tokens/theme-overrides";
 import {
   extractPanelReferenceEdges,
@@ -5,7 +6,7 @@ import {
   type ProductReferenceEdge,
 } from "@ontomato/contracts/product-reference-edges";
 import {
-  AGENT_CHAT_COMPONENT, METRIC_CHART_COMPONENT, PLATFORM_CONVERSATION_PANEL_ID, builtinProductPanelInputSchema, chartProjectionSchema, productPanelInputSchema, productPanelSchema, productProjectionSchema,
+  AGENT_CHAT_COMPONENT, METRIC_CHART_COMPONENT, PLATFORM_CONVERSATION_PANEL_ID, builtinProductPanelInputSchema, productPanelInputSchema, productPanelSchema, productProjectionSchema,
   type ApplicationPanelReferencesRequest, type ProductPanel, type ProductProjection,
   type ProductPanelInput, type ProductProjectionInput, type RegisterProductProjectionRequest,
 } from "@ontomato/contracts/product-panels";
@@ -98,10 +99,6 @@ export async function requireCurrentProduct(owner: ProductOwner, credentials: As
   return row;
 }
 
-export function requireOrdinaryProjection(input: Pick<ProductProjectionInput, "componentId">) {
-  if (input.componentId === METRIC_CHART_COMPONENT)
-    throw new HttpError(400, "Register a chart through its source card", "CHART_SOURCE_REGISTRATION_REQUIRED");
-}
 async function readCurrentRecord(
   owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, management: boolean,
 ) {
@@ -235,6 +232,7 @@ export async function validateProjectionForSave(
   id: string,
   input: ProductProjectionInput,
 ) {
+  if (input.componentId === METRIC_CHART_COMPONENT) storedChartFileSchema.parse(input.config?.chartFile);
   await validateProjectionComponent(id, input, undefined, { domainId: owner.domainId, credentials, client });
   for (const { target, field } of declaredProjectionAgents(input)) {
     if (target.kind === "id" && !await assistantStore.findAgent(target.id, owner.domainId)) {
@@ -334,21 +332,8 @@ export async function publishCurrentProductChanges(domainId: string, changes: re
 export async function saveCurrentProjection(
   owner: ProductOwner, credentials: AssistantCredentials, id: string, request: RegisterProductProjectionRequest, solePanelId?: string, client?: PoolClient,
 ) {
-  const existing = await currentForSave(owner, credentials, "projection", id, request.revision);
-  if (!("data" in request)) {
-    if (existing?.definition.componentId !== METRIC_CHART_COMPONENT)
-      throw new HttpError(400, "Register a chart through its source card", "CHART_SOURCE_REGISTRATION_REQUIRED");
-    const { name, description, visibility, revision } = request;
-    const current = chartProjectionSchema.parse(currentProductRecord(existing, true));
-    const { id: _id, domainId: _domainId, ownerId: _ownerId, revision: _revision, editable: _editable,
-      createdAt: _createdAt, updatedAt: _updatedAt, ...definition } = current;
-    return productProjectionSchema.parse(await save(owner, credentials, "projection", id,
-      { ...definition, name, description, visibility }, revision, solePanelId, undefined, client));
-  }
-  if (existing?.definition.componentId === METRIC_CHART_COMPONENT)
-    throw new HttpError(400, "A registered chart cannot change its component, metric or source", "CHART_SOURCE_IMMUTABLE");
   const { revision, publicationAccess, ...input } = request;
-  requireOrdinaryProjection(input);
+  await currentForSave(owner, credentials, "projection", id, revision);
   return productProjectionSchema.parse(await save(owner, credentials, "projection", id, input, revision, solePanelId, publicationAccess, client));
 }
 

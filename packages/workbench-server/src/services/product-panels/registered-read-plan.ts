@@ -1,3 +1,5 @@
+import { METRIC_VIEW } from "@ontomato/contracts/platform-object-identifiers";
+import { previewPanelCredentials, verifiedPanelCredentials } from "../../infrastructure/personal-identity";
 import { customerOntologyReads, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
 import type { ProductPanelReadRequest, ProductPanelReadResponse, ProductPanelReadSource } from "@ontomato/contracts/panel-host";
 import type { PanelRecord, PanelRecordQuery } from "@ontomato/contracts/panel-projection";
@@ -9,7 +11,7 @@ import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { requireFormFieldNames } from "../../utils/form-field-names";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { createLogger } from "../../logging/logger";
-import { personalEntry, withPanelReadRegistration } from "./application-use";
+import { withPanelReadRegistration } from "./application-use";
 import {
   effectiveInputs, panelMemberReadRefusal, panelReadUseCollector, prepareProjectionDataRead, projectionDataReadOutcome, resolveReadMember,
   resolveStagedReadParameters, rowFallbackClassName,
@@ -112,7 +114,11 @@ export async function prepareRegisteredDataReads(
     const ref: JavaPanelLocateRef = { applicationId: source.applicationId, useId: source.useId, ...(source.kind === "frame" && { kind: source.kind }) };
     return [[entryKey(ref), ref] as const];
   })).values()];
-  const located = refs.length ? await locateViaJava(refs, credentials) : undefined;
+  const preview = credentials.executionKind === "preview"
+    || reads.some(({ source }) => source.kind === "candidate" || source.kind === "app-candidate");
+  const scopedCredentials = preview ? previewPanelCredentials(credentials) : credentials;
+  const located = refs.length ? await locateViaJava(refs, scopedCredentials) : undefined;
+  const effectiveCredentials = verifiedPanelCredentials(scopedCredentials, located?.viewer, shared);
   const viewer = located?.viewer ?? owner!;
   const entries = located?.entries ?? [];
   const registrations = new Map(refs.map((ref, index) => [entryKey(ref), entries[index]]));
@@ -121,9 +127,8 @@ export async function prepareRegisteredDataReads(
     if (item.kind === "error") throw new HttpError(item.status, item.error, item.code);
     return item;
   };
-  const cache = new PanelReadBatchCache(viewer, credentials, async source =>
-    personalEntry(withPanelReadRegistration(lookup(source).entry), viewer, credentials),
-    placementPolicy,
+  const cache = new PanelReadBatchCache(viewer, effectiveCredentials, async source => withPanelReadRegistration(lookup(source).entry),
+    placementPolicy, shared,
   );
   const plans = await Promise.all(reads.map(async request => {
     const { source } = request;
@@ -146,7 +151,7 @@ export async function prepareRegisteredDataReads(
     };
     let resolved: Awaited<ReturnType<typeof resolveReadMember>>;
     try {
-      resolved = await resolveReadMember(viewer, credentials, request, cache, collectUse);
+      resolved = await resolveReadMember(viewer, effectiveCredentials, request, cache, collectUse);
       if (direct) {
         // The project/workspace resolver has admitted this source and resolved the actual placement.
         const panelId = "id" in resolved.panel ? resolved.panel.id : null;
@@ -160,7 +165,7 @@ export async function prepareRegisteredDataReads(
       const placement = { ...resolved, slot: request.memberPath.at(-1)!.member };
       if ("operations" in request) {
         const inputs = effectiveInputs(placement.projection, placement.member, resolved.inputs);
-        const { reads, present } = await prepareRegisteredOperationRead(placement, inputs, viewer, credentials);
+        const { reads, present } = await prepareRegisteredOperationRead(placement, inputs, viewer, effectiveCredentials);
         const admittedPath = path();
         return {
           ok: true as const, kind: "operations" as const, presentOperations: present, readCount: reads.length,
@@ -168,10 +173,10 @@ export async function prepareRegisteredDataReads(
           reads: reads.length ? reads.map(item => ({ ...admittedPath, ...javaReadItem(item) })) : [admittedPath],
         };
       }
-      const prepared = await prepareProjectionDataRead(credentials, placement, request.dataName, resolved.inputs,
+      const prepared = await prepareProjectionDataRead(effectiveCredentials, placement, request.dataName, resolved.inputs,
         request.runtimeParams, "component" in resolved ? resolved.component : undefined, shared);
       const { selection, params, inputs, declaration } = prepared;
-      await resolveStagedReadParameters(viewer, credentials, request, placement, declaration, params);
+      await resolveStagedReadParameters(viewer, effectiveCredentials, request, placement, declaration, params);
       const registration = registrationFor(selection);
       const resultShape = platformReadResultShapes.get(declaration.result);
       if (!resultShape) {
@@ -189,15 +194,15 @@ export async function prepareRegisteredDataReads(
       }
       const rows = includeRowOperations && (declaration.result === "panelRecordList" || declaration.result === "panelRecordQuery")
         ? await planRowOperations(boundProjectionOperations(placement.projection), inputs,
-          { owner: viewer, credentials, locale: credentials.locale })
+          { owner: viewer, credentials: effectiveCredentials, locale: effectiveCredentials.locale })
         : undefined;
       const admittedPath = path();
       const application = "entryApplication" in resolved ? resolved.entryApplication : entryApplication;
       const readContext: RegisteredDataReadContext = {
-        owner: viewer, credentials, selection, params, inputs,
+        owner: viewer, credentials: effectiveCredentials, selection, params, inputs,
         ...(shared && { shared: {
           async readFact(call) {
-            const batch = await readViaJava(viewer, [{ ...admittedPath, ...javaReadItem({ call }) }], credentials);
+            const batch = await readViaJava(viewer, [{ ...admittedPath, ...javaReadItem({ call }) }], effectiveCredentials);
             return readyPayload(batch.results[0]).payload;
           },
         } }),
@@ -207,8 +212,16 @@ export async function prepareRegisteredDataReads(
         cache: { read: (key, load) => cache.read(stableJson([application ?? null, admittedPath, key]), load) },
       };
       const dataPlan = await planOwnerDataRead(readContext, declaration, registration);
+      const personalPlacement = !shared && !direct && effectiveCredentials.interactiveLogin === true
+        && selection.typeId === METRIC_VIEW && selection.method === "result" && "scope" in resolved
+        && resolved.scope === "personal" && resolved.rootBoardPanelId !== undefined
+        ? { panelId: resolved.rootBoardPanelId, projectionId: resolved.projection.id } : undefined;
       const readItems = [...withRequestedRowOperations(dataPlan.reads, rows?.requested ?? []), ...rows?.reads ?? []]
-        .map(item => ({ ...admittedPath, ...javaReadItem(item) }));
+        .map(item => {
+          const read = javaReadItem(item);
+          return { ...admittedPath, ...read,
+            ...(personalPlacement && read.call?.type === METRIC_VIEW && read.call.name === "result" && { personalPlacement }) };
+        });
       return {
         ok: true as const, kind: "data" as const, reads: readItems, dataPlan, prepared: { ...prepared, resultShape }, readContext,
         rows: rows && { ...rows, rowType: rowFallbackClassName(placement.projection, request.dataName, declaration) },
@@ -221,7 +234,7 @@ export async function prepareRegisteredDataReads(
       return { ok: false as const, result: preparationFailure(error), ...(direct ? {} : { read: path() }) };
     }
   }));
-  return { viewer, plans, cache };
+  return { viewer, plans, cache, credentials: effectiveCredentials };
 }
 
 function presentationFailure(error: unknown): ProductPanelReadResponse {
@@ -243,9 +256,9 @@ function presentationFailure(error: unknown): ProductPanelReadResponse {
 
 /** Resolve all items from the second Java response without starting a new downstream read for a refused item. */
 export async function runPreparedDataReads(
-  credentials: AssistantCredentials, prepared: Awaited<ReturnType<typeof prepareRegisteredDataReads>>,
+  prepared: Awaited<ReturnType<typeof prepareRegisteredDataReads>>,
 ): Promise<ProductPanelReadResponse[]> {
-  const { viewer, plans } = prepared;
+  const { viewer, plans, credentials } = prepared;
   const reads = plans.flatMap<PanelReadPath>(plan => {
     if (!plan.ok) return plan.read ? [plan.read] : [];
     return plan.reads;
@@ -301,10 +314,9 @@ function defaultJavaAppendRead(plan: SuccessfulPreparedPlan) {
 
 /** Admit the current bindings without asking any owner for the data its continuous source will stream. */
 export async function admitPreparedDataReads(
-  credentials: AssistantCredentials,
   prepared: Awaited<ReturnType<typeof prepareRegisteredDataReads>>,
 ): Promise<ProductPanelReadResponse[]> {
-  const { viewer, plans } = prepared;
+  const { viewer, plans, credentials } = prepared;
   const reads = plans.flatMap<PanelReadPath>(plan => {
     if (!plan.ok) return plan.read ? [plan.read] : [];
     if (plan.kind !== "data") return [];
@@ -312,7 +324,7 @@ export async function admitPreparedDataReads(
     if (!first) return [];
     const defaultAppend = defaultJavaAppendRead(plan);
     if (defaultAppend) return [javaAppendItem(defaultAppend, "admit")];
-    const { call: _call, ...admission } = first;
+    const { call: _call, personalPlacement: _personalPlacement, ...admission } = first;
     return [admission];
   });
   const batch = reads.length ? await readViaJava(viewer, reads, credentials) : undefined;
@@ -388,7 +400,7 @@ export async function readPanelDataBatch(
   location?: RegisteredReadLocation,
 ): Promise<ProductPanelReadResponse[]> {
   const prepared = await prepareRegisteredDataReads(credentials, reads, { owner, ...(location && { location }) });
-  return runPreparedDataReads(credentials, prepared);
+  return runPreparedDataReads(prepared);
 }
 
 export async function readPanelData(
