@@ -113,6 +113,7 @@ class PlatformIdentityIntegrationTest {
         var members = new DomainMemberPolicy(jdbc);
         var postSvc = new io.ontomato.dataengine.service.sys.impl.PostSvcImpl(postDao, null, rolePostDao, members);
         new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), postSvc, rolePostDao).run();
+        io.ontomato.dataengine.productstorage.GovernedProductStorageSchema.ensureTables(jdbc);
         platformEvents.initialize();
         return members;
     }

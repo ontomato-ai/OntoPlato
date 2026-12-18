@@ -89,6 +89,7 @@ class DomainComponentPackagePostgresTest {
         domainMemberPolicy = new DomainMemberPolicy(jdbc);
         var postSvc = new PostSvcImpl(postDao, null, rolePostDao, domainMemberPolicy);
         new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), postSvc, rolePostDao).run();
+        new io.ontomato.dataengine.applications.ApplicationCatalogUpgrade(jdbc).afterPropertiesSet();
         GovernedProductStorageSchema.ensureTables(jdbc);
 
         var auditLogDao = new AuditLogDao();

@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @DependsOn("jdbcInitDb")
-class GovernedProductStorageSchema {
+public class GovernedProductStorageSchema {
     private final JdbcTemplate db;
 
     GovernedProductStorageSchema(JdbcTemplate db) {
