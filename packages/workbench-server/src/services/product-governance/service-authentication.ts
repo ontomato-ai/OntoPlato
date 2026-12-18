@@ -3,7 +3,7 @@ import { environment } from "../../config/environment";
 import { HttpError } from "../../utils/errors";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 
-export interface ProductOwner { domainId: string; userId: string }
+export interface ProductOwner { domainId: string; userId: string; membershipId?: string }
 
 export function productGovernanceServiceHeaders() {
   const token = environment.agentRuntime().queryServiceToken;

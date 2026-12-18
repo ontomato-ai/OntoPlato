@@ -411,20 +411,14 @@ it("plans both policy picker candidate reads with their field, draft and keyword
     });
     mocks.prepare.mockImplementationOnce(prepareProjectionDataRead);
   }
-  mocks.read.mockImplementationOnce(async (_actor, reads: JavaPanelRead[]) => {
-    expect(reads[3]).toMatchObject({
-      source: { kind: "direct" }, previewScope: JSON.stringify([candidate, panelId, "dataClassCandidates"]),
-    });
-    expect(reads.map(({ call }) => call)).toEqual(fixtures.map(({ name, id, field, values, keyword }) => ({
-      type: PERMISSION_POLICY, name,
-      parameters: { primaryKey: id, values, keyword, ...(field && { field, workbenchCatalog: catalog }) },
-    })));
-    return { viewer, results: [
-      ...payloads.map(payload => ({ status: "ready", payload })),
-      { status: "forbidden", error: "Policy read denied" },
-      { status: "ready", payload: payloads[1] },
-    ] };
-  });
+  const calls = fixtures.map(({ name, id, field, values, keyword }) => ({
+    type: PERMISSION_POLICY, name,
+    parameters: { primaryKey: id, values, keyword, ...(field && { field, workbenchCatalog: catalog }) },
+  }));
+  mocks.read.mockResolvedValueOnce({ viewer, results: [
+    ...payloads.map(payload => ({ status: "ready", payload })),
+    { status: "forbidden", error: "Policy read denied" },
+  ] }).mockResolvedValueOnce({ viewer, results: [{ status: "ready", payload: payloads[1] }] });
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
 
@@ -436,7 +430,12 @@ it("plans both policy picker candidate reads with their field, draft and keyword
   ]);
   expect(mocks.policyCatalog).toHaveBeenCalledTimes(1);
   expect(mocks.policyCatalog).toHaveBeenCalledWith(viewer.domainId, credentials.locale, true);
-  expect(mocks.read).toHaveBeenCalledTimes(1);
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+  expect(mocks.read).toHaveBeenNthCalledWith(1, viewer,
+    calls.slice(0, 3).map(call => expect.objectContaining({ call })), expect.objectContaining({ interactiveLogin: false }));
+  expect(mocks.read).toHaveBeenNthCalledWith(2, viewer, [expect.objectContaining({
+    call: calls[3], source: { kind: "direct" }, previewScope: JSON.stringify([candidate, panelId, "dataClassCandidates"]),
+  })], expect.objectContaining({ executionKind: "preview", interactiveLogin: false }));
   expect(fetch).not.toHaveBeenCalled();
 });
 

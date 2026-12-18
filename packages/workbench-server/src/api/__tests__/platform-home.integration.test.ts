@@ -10,6 +10,10 @@ import { config } from "../../config/application";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensurePlatformHomeSchema } from "../../infrastructure/postgres-migrations/20261111-platform-home/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
+import { ensurePersonalBoardsSchema } from "../../infrastructure/postgres-migrations/20261218-personal-boards/schema";
+import { consumePlatformEvents } from "../../services/admin/platform-event-consumer";
+import { cleanupRemovedDomainMember } from "../../services/admin/user-resource-cleanup";
+import { platformHomeStore } from "../../services/platform-home/store";
 import router from "../routes/platform-home";
 
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
@@ -38,6 +42,7 @@ beforeAll(async () => {
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureAssistantSchema(state.pool);
   await ensurePlatformHomeSchema(state.pool);
+  await ensurePersonalBoardsSchema(state.pool);
   await ensureProductPanelsSchema(state.pool);
 
   const app = express();
@@ -92,20 +97,58 @@ it("relays the domain's rail defaults from the ontology service beside the reade
   }
 });
 
-it("removes only the departed member's preferences and usage", async () => {
-  const { cleanupRemovedDomainMember } = await import("../../services/admin/user-resource-cleanup");
-  const memberships = "('removed-domain', 'member'), ('other-domain', 'member'), ('removed-domain', 'another-member')";
-  await state.pool!.query(`INSERT INTO ${table("platform_home_preferences")} (domain_id,user_id) VALUES ${memberships}`);
-  await state.pool!.query(`
-    INSERT INTO ${table("platform_application_usage")} (domain_id,user_id,application_id,last_opened_at)
-    SELECT domain_id,user_id,'home',now() FROM ${table("platform_home_preferences")} WHERE user_id IN ('member','another-member')
-  `);
-  await cleanupRemovedDomainMember("removed-domain", "member");
-  const remaining = [{ domain_id: "other-domain", user_id: "member" }, { domain_id: "removed-domain", user_id: "another-member" }];
-  for (const name of ["platform_home_preferences", "platform_application_usage"]) {
-    const { rows } = await state.pool!.query(`
-      SELECT domain_id,user_id FROM ${table(name)} WHERE user_id IN ('member','another-member') ORDER BY domain_id,user_id
-    `);
-    expect(rows).toEqual(remaining);
+it.each(["M1", null])("removes preferences and usage for a departed member with stored membership %s", async membershipId => {
+  const owner = { domainId: "removed-domain", userId: "member", membershipId: membershipId ?? undefined };
+  const others = [{ ...owner, domainId: "other-domain" }, { ...owner, userId: "another-member" }];
+  for (const member of [owner, ...others]) {
+    await platformHomeStore.saveFavorites(member, [{ kind: "application", id: "home" }]);
+    await platformHomeStore.recordApplicationOpen(member, "home");
   }
+
+  await cleanupRemovedDomainMember(owner.domainId, owner.userId, "M1");
+  expect(await platformHomeStore.preferences(owner)).toEqual({ favorites: [] });
+  expect(await platformHomeStore.recentApplications(owner)).toEqual([]);
+  for (const member of others) {
+    expect(await platformHomeStore.preferences(member)).toEqual({ favorites: [{ kind: "application", id: "home" }] });
+    expect(await platformHomeStore.recentApplications(member)).toMatchObject([{ applicationId: "home" }]);
+  }
+});
+
+it.each(["late", "replayed"])("preserves the new membership's Home state when removal is %s", async mode => {
+  const departed = { domainId: "team", userId: mode, membershipId: "M1" };
+  const rejoined = { ...departed, membershipId: "M2" };
+  const emptyBoards = { panelIds: [], selectedPanelId: null };
+  const newBoards = { panelIds: ["new-board"], selectedPanelId: "new-board" };
+  await platformHomeStore.changePersonalBoards(departed, () => ({ panelIds: ["old-board"], selectedPanelId: "old-board" }));
+  await platformHomeStore.saveFavorites(departed, [{ kind: "application", id: "old-app" }]);
+  await platformHomeStore.recordApplicationOpen(departed, "home");
+  await state.pool!.query(`UPDATE ${table("platform_home_preferences")} SET home_panel_id='old-board' WHERE domain_id=$1 AND user_id=$2`,
+    [departed.domainId, departed.userId]);
+
+  const event = { sequence: "1", type: "member.removed" as const, ...departed, occurredAt: "2026-12-18T00:00:00Z" };
+  const saveCursor = vi.fn().mockResolvedValue(undefined);
+  const deps = { readCursor: async () => "0", saveCursor,
+    readEvents: async () => ({ events: [event], nextCursor: "1", hasMore: false }),
+    cleanupUsers: vi.fn(), cleanupDomain: vi.fn(), cleanupDomainMember: cleanupRemovedDomainMember };
+  if (mode === "replayed") {
+    saveCursor.mockRejectedValueOnce(new Error("cursor unavailable"));
+    await expect(consumePlatformEvents(deps)).rejects.toThrow("cursor unavailable");
+    expect(await platformHomeStore.personalBoards(departed)).toEqual(emptyBoards);
+  }
+  expect(await platformHomeStore.personalBoards(rejoined)).toEqual(emptyBoards);
+  expect(await platformHomeStore.recentApplications(rejoined)).toEqual([]);
+  await platformHomeStore.changePersonalBoards(rejoined, current => {
+    expect(current).toEqual(emptyBoards);
+    return newBoards;
+  });
+  await platformHomeStore.recordApplicationOpen(rejoined, "home");
+
+  await consumePlatformEvents(deps);
+  expect(saveCursor).toHaveBeenLastCalledWith("1");
+  expect(await platformHomeStore.personalBoards(rejoined)).toEqual(newBoards);
+  expect(await platformHomeStore.allFavoriteState(rejoined)).toEqual({ favorites: [], pinnedObjects: [], pinnedSessions: [] });
+  expect(await platformHomeStore.recentApplications(rejoined)).toMatchObject([{ applicationId: "home" }]);
+  const { rows } = await state.pool!.query(`SELECT membership_id, home_panel_id FROM ${table("platform_home_preferences")}
+    WHERE domain_id=$1 AND user_id=$2`, [rejoined.domainId, rejoined.userId]);
+  expect(rows).toEqual([{ membership_id: "M2", home_panel_id: null }]);
 });

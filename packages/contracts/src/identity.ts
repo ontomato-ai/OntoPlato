@@ -4,6 +4,7 @@ export interface RequestIdentity {
   userName: string;
   roles: string[];
   domainId?: string;
+  membershipId?: string;
   domainName?: string;
   interactiveLogin?: boolean;
 }

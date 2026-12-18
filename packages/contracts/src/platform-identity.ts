@@ -121,6 +121,7 @@ export const memberRemovedEventSchema = z.object({
   type: z.literal("member.removed"),
   domainId: z.string().min(1),
   userId: z.string().min(1),
+  membershipId: z.string().min(1),
   occurredAt: z.string().datetime(),
 });
 export type MemberRemovedEvent = z.infer<typeof memberRemovedEventSchema>;

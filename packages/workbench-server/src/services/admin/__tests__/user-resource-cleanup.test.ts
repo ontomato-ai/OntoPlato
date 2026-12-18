@@ -41,12 +41,12 @@ it("waits for already-admitted task creation and holds later admission until cle
   expect(later).toHaveBeenCalledOnce();
 });
 
-it("uses both keys for member cleanup across home preferences, usage and legacy dashboards", async () => {
+it("scopes home cleanup to the removed membership and legacy rows", async () => {
   stages.dashboards.mockReset().mockResolvedValueOnce({ rows: [{ present: true }] });
-  await cleanupRemovedDomainMember("team-a", "alice");
+  await cleanupRemovedDomainMember("team-a", "alice", "M1");
   expect(stages.homeQueries.mock.calls).toEqual([
-    ["DELETE FROM platform_home_preferences WHERE domain_id=$1 AND user_id=$2", ["team-a", "alice"]],
-    ["DELETE FROM platform_application_usage WHERE domain_id=$1 AND user_id=$2", ["team-a", "alice"]],
+    ["DELETE FROM platform_home_preferences WHERE domain_id=$1 AND user_id=$2 AND (membership_id IS NULL OR membership_id=$3)", ["team-a", "alice", "M1"]],
+    ["DELETE FROM platform_application_usage WHERE domain_id=$1 AND user_id=$2 AND (membership_id IS NULL OR membership_id=$3)", ["team-a", "alice", "M1"]],
   ]);
   expect(stages.dashboards).toHaveBeenLastCalledWith("DELETE FROM dashboards WHERE owner_id=$1 AND domain_id=$2", ["alice", "team-a"]);
   expect(stages.home).not.toHaveBeenCalled();

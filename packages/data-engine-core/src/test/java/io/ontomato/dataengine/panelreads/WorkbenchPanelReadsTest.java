@@ -33,6 +33,7 @@ import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.controller.AgentExecutionController;
 import io.ontomato.dataengine.controller.ObserveLogController;
 import io.ontomato.dataengine.dao.SessionRegistryDao;
+import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
 import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
@@ -77,6 +78,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
 import io.ontomato.dataengine.service.identity.AgentExecutionSettings;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -146,6 +148,7 @@ class WorkbenchPanelReadsTest {
     private final SubjectContext subject = new SubjectContext(
         new VerifiedIdentity("d", "u", AuthorizationService.CredentialLimit.UNRESTRICTED), null, Map.of(), Set.of(), Set.of());
     private final User viewer = mock(User.class);
+    private final DomainMembershipSvc memberships = mock(DomainMembershipSvc.class);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private MockMvc http;
     private Logger httpLogger;
@@ -193,7 +196,7 @@ class WorkbenchPanelReadsTest {
                 WorkbenchPanelRead.Query.callerScoped("platform:MetricView", "result", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult),
                 new WorkbenchPanelRead.Query("platform:Application", "builderTestStatus", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult)), null, products);
         http = MockMvcBuilders.standaloneSetup(new WorkbenchPanelReadsController(new WorkbenchServiceAuthentication("service"),
-            identity, authorization, reads, mock(io.ontomato.dataengine.applications.ApplicationShareLinks.class)))
+            identity, authorization, reads, mock(io.ontomato.dataengine.applications.ApplicationShareLinks.class), memberships))
             .addInterceptors(registry.registered()).addFilters(logging).build();
     }
 
@@ -1126,6 +1129,7 @@ class WorkbenchPanelReadsTest {
         authenticated();
         registration();
         when(viewer.getUserName()).thenReturn("Viewer name");
+        when(memberships.get("u", "d")).thenReturn(SysDomainMembership.builder().id("membership-1").build());
         http.perform(request("""
                 {"kind":"locate","entries":[{"applicationId":"missing","useId":"use"},
                 {"applicationId":"app-a","useId":"use"},{"applicationId":"app-a"}]}
@@ -1134,6 +1138,7 @@ class WorkbenchPanelReadsTest {
             .andExpect(jsonPath("$.viewer.userId").value("u"))
             .andExpect(jsonPath("$.viewer.domainId").value("d"))
             .andExpect(jsonPath("$.viewer.userName").value("Viewer name"))
+            .andExpect(jsonPath("$.viewer.membershipId").value("membership-1"))
             .andExpect(jsonPath("$.entries[0].kind").value("error"))
             .andExpect(jsonPath("$.entries[0].status").value(404))
             .andExpect(jsonPath("$.entries[1].kind").value("ready"))

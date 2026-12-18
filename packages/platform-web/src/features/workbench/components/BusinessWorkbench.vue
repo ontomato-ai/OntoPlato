@@ -30,7 +30,8 @@ import { readRememberedAgent, readRememberedSession, rememberAgent, rememberSess
 import { decodeHandoffSkills } from "../handoff-skills";
 import { conversationAgentKey } from "../../../conversation-agent";
 import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
-import { agentArtifactTargetSchema, type AgentArtifactTarget } from "@ontomato/contracts/agent-host";
+import { LayoutTemplate, X } from "lucide-vue-next";
+import { agentArtifactTargetSchema, agentHostRunSnapshotSchema, type AgentArtifactTarget } from "@ontomato/contracts/agent-host";
 import { panelOperationConfirmationResultSchema } from "@ontomato/contracts/panel-agent";
 import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
@@ -51,7 +52,7 @@ import {
   readPersonalBoardSource, readPersonalBoards, uploadBoardSource, type BoardEditTarget,
 } from "../../personal-board";
 import { USER_ATTACHMENT_MAX_COUNT } from "@ontomato/contracts/user-attachments";
-import { ApiRequestError } from "@ontomato/platform-core";
+import { ApiRequestError, nodeApiFetch, nodeApiGet } from "@ontomato/platform-core";
 import DatasetActions from "./DatasetActions.vue";
 import ChartFileActions from "./ChartFileActions.vue";
 import WorkbenchAppearanceDialog from "./WorkbenchAppearanceDialog.vue";
@@ -312,6 +313,7 @@ const inAgentSettings = computed(() => {
   return path === routes.agents.path || path === `${routes.agents.path}/detail`;
 });
 const inPanelApplication = computed(() => display.page.value?.featureId === PANEL_APPLICATION_PAGE_ID);
+const pageFull = computed(() => display.feature.value?.withConversation === true && display.view.value === "full");
 
 /** The open conversation. The address carries it while a page beside it is shown. */
 const conversationId = ref<string | null>(null);
@@ -435,7 +437,7 @@ const conversationServices: Pick<
   },
   async interceptSend(text, attachments, referencedSkills) {
     const preview = await (shell.value?.retryPreviewSend(text, attachments, referencedSkills) ?? Promise.resolve("pass" as const));
-    if (preview === "handled" || !pendingBoardEdit) return preview;
+    if (preview === "handled" || !pendingBoardEdit.value) return preview;
     // The reader's message after an explicit "Edit with an agent" carries the bound board's source, so the host sends
     // it; a failure is shown through the conversation's send error and the text stays in the composer.
     if (await sendInConversation(text, false, attachments, false, referencedSkills) && conversationDraft.value === text) {
@@ -534,25 +536,54 @@ async function saveBoardPanel(input: PersonalBoardSavePanelInput) {
 }
 
 /**
- * The boards each conversation was explicitly given to edit: a candidate a conversation produced is reviewed against its
- * own, bound when the edit message was sent here or, after a reload, read from the source file that conversation holds.
+ * The board each run was explicitly given to edit: a candidate is reviewed strictly against the target its own run
+ * holds, bound when that run's edit message was sent here or, after a reload, verified from the board source file
+ * attached to that run's accepted user message.
  */
-const boardEditTargets = createBoardEditTargets(async (origin, path) => {
-  try {
-    return Boolean(await client.resolveArtifact(origin.sessionId, origin.runId, path));
-  } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 404) return false;
-    throw error;
-  }
+const boardEditTargets = createBoardEditTargets({
+  async readRunAttachments(origin) {
+    try {
+      const snapshot = agentHostRunSnapshotSchema.parse(
+        await nodeApiGet(`/assistant/sessions/${encodeURIComponent(origin.sessionId)}/runs/${encodeURIComponent(origin.runId)}`),
+      );
+      return snapshot.messages.flatMap((record) =>
+        record.runId === origin.runId && record.message.role === "user" && record.message.attachments
+          ? record.message.attachments
+          : [],
+      );
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) return [];
+      throw error;
+    }
+  },
+  async readInputText(origin, path) {
+    try {
+      const response = await nodeApiFetch(
+        `/assistant/sessions/${encodeURIComponent(origin.sessionId)}/inputs/content?${new URLSearchParams({ path })}`,
+        "GET",
+      );
+      return await response.text();
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) return null;
+      throw error;
+    }
+  },
 });
 /**
  * The board the reader explicitly asked an agent to edit ("Edit with an agent" on one of their own board tabs), waiting
  * for the reader's next message: only that message carries the board's source. An ordinary message never carries one.
  */
-let pendingBoardEdit: BoardEditTarget | null = null;
+const pendingBoardEdit = ref<BoardEditTarget | null>(null);
+function clearPendingBoardEdit() {
+  pendingBoardEdit.value = null;
+}
 watch(conversationId, (next, previous) => {
-  // Moving to another conversation (not the one a send is creating) drops the request; the reader asks again there.
-  if (pendingBoardEdit && previous !== null && next !== previous && !sendingFromPane.value) pendingBoardEdit = null;
+  // Moving to another conversation (anything except creating a session during this send) drops the pending edit.
+  if (pendingBoardEdit.value && next !== previous && !sendingFromPane.value) pendingBoardEdit.value = null;
+});
+watch(agentId, (next, previous) => {
+  // Switching away from an already-selected agent drops the pending edit; initial agent resolution keeps it.
+  if (pendingBoardEdit.value && previous !== null && next !== previous) pendingBoardEdit.value = null;
 });
 
 /** Why the bound board could not go with the message, as the send's own visible failure. */
@@ -583,7 +614,7 @@ async function beginBoardEdit(panelId: string, prefill: string | null) {
   }
   await display.navigate(personalBoardPath(panelId), { view: "side", history: "replace" });
   if (unmounted.value) return;
-  pendingBoardEdit = checked.target;
+  pendingBoardEdit.value = checked.target;
   if (prefill) writeConversationDraft(mergeUnsentDraft(conversationDraft.value, prefill));
   ElMessage.info(t("personalBoard.edit.started", { name: checked.target.name }));
 }
@@ -592,6 +623,7 @@ let paneSubmission = 0;
 function resetPaneSubmission() {
   paneSubmission++;
   sendingFromPane.value = false;
+  pendingBoardEdit.value = null;
 }
 
 async function sendInConversation(
@@ -606,7 +638,7 @@ async function sendInConversation(
   if (!agent || !conversationReady.value || sendingFromPane.value) return false;
   const request = ++paneSubmission;
   // Only the reader's own message after an explicit "Edit with an agent" carries the board; a programmatic send never does.
-  const boardEdit = programmaticUnsent ? null : pendingBoardEdit;
+  const boardEdit = programmaticUnsent ? null : pendingBoardEdit.value;
   let session = conversationId.value;
   if (continuation && !session) return false;
   const preserveComposerDraft = programmaticUnsent && !mirroredDraft;
@@ -719,9 +751,11 @@ async function sendInConversation(
       attachments!.clear(submittedIds);
     }
     if (receipt !== null && boardSource) {
-      // The edit message went with its board: the conversation now holds that target, and later messages carry none.
-      boardEditTargets.bind(sessionId, boardSource.target);
-      if (pendingBoardEdit === boardEdit) pendingBoardEdit = null;
+      // The edit message went with its board: bind strictly to the run that accepted it, and clear the one-shot intent.
+      const delivery = receipt && typeof receipt === "object" && "delivery" in receipt ? receipt.delivery : null;
+      const receiptRunId = delivery && typeof delivery === "object" && "runId" in delivery ? queryText(delivery.runId) : null;
+      if (receiptRunId) boardEditTargets.bind(sessionId, receiptRunId, boardSource.target);
+      if (pendingBoardEdit.value === boardEdit) pendingBoardEdit.value = null;
     }
     if (receipt !== null && conversationId.value === session && display.view.value === "full") {
       await display.setView("side");
@@ -1303,16 +1337,63 @@ function appearanceSaved(value: WorkbenchAppearance) {
       <div v-show="!display.pageSkill.value" data-agent-picker-placement><ConversationAgentPicker /></div>
     </template>
     <template v-if="conversationPanel" #conversation>
-      <component
-        :is="conversationPanel"
-        ref="conversationPanelHost"
-        :display="display"
-        :feed="feed"
-        :chat="conversationServices"
-        v-bind="props.conversationPanelProps"
-        @ready="conversationPanelMounted = $event"
-        @state="reportConversationState"
-      />
+      <div class="conversation-host">
+        <component
+          :is="conversationPanel"
+          ref="conversationPanelHost"
+          :display="display"
+          :feed="feed"
+          :chat="conversationServices"
+          v-bind="props.conversationPanelProps"
+          @ready="conversationPanelMounted = $event"
+          @state="reportConversationState"
+        />
+        <div
+          v-if="pendingBoardEdit && !pageFull"
+          class="pending-board-edit"
+          role="status"
+          data-testid="pending-board-edit"
+        >
+          <LayoutTemplate :size="14" class="pending-board-edit-icon" aria-hidden="true" />
+          <span class="pending-board-edit-label">
+            {{ t("personalBoard.edit.pendingBanner", { name: pendingBoardEdit.name }) }}
+          </span>
+          <button
+            type="button"
+            class="pending-board-edit-cancel"
+            :disabled="sendingFromPane"
+            :aria-label="t('personalBoard.edit.cancelPending')"
+            data-testid="cancel-pending-board-edit"
+            @click="clearPendingBoardEdit"
+          >
+            <X :size="14" aria-hidden="true" />
+            <span>{{ t("personalBoard.edit.cancelPending") }}</span>
+          </button>
+        </div>
+      </div>
+    </template>
+    <template v-if="pendingBoardEdit && pageFull" #composer-context>
+      <div
+        class="pending-board-edit inline"
+        role="status"
+        data-testid="pending-board-edit"
+      >
+        <LayoutTemplate :size="14" class="pending-board-edit-icon" aria-hidden="true" />
+        <span class="pending-board-edit-label">
+          {{ t("personalBoard.edit.pendingBanner", { name: pendingBoardEdit.name }) }}
+        </span>
+        <button
+          type="button"
+          class="pending-board-edit-cancel"
+          :disabled="sendingFromPane"
+          :aria-label="t('personalBoard.edit.cancelPending')"
+          data-testid="cancel-pending-board-edit"
+          @click="clearPendingBoardEdit"
+        >
+          <X :size="14" aria-hidden="true" />
+          <span>{{ t("personalBoard.edit.cancelPending") }}</span>
+        </button>
+      </div>
     </template>
     <template #feature="{ featureId: page }">
       <component
@@ -1347,6 +1428,71 @@ function appearanceSaved(value: WorkbenchAppearance) {
 </template>
 
 <style scoped>
+.conversation-host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.pending-board-edit {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm, 8px);
+  width: min(100% - 48px, var(--shell-content-max, 760px));
+  margin: 0 auto var(--spacing-sm, 8px);
+  padding: 6px 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--el-color-primary-light-7, var(--el-border-color));
+  border-radius: var(--radius-md, 8px);
+  background: var(--el-color-primary-light-9, var(--el-fill-color-lighter));
+  color: var(--el-text-color-primary);
+  font-size: var(--text-xs, 12px);
+  line-height: 1.4;
+}
+.pending-board-edit.inline {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 8px;
+}
+.pending-board-edit-icon {
+  flex: none;
+  color: var(--el-color-primary);
+}
+.pending-board-edit-label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pending-board-edit-cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.pending-board-edit-cancel:hover:not(:disabled) {
+  background: var(--el-fill-color);
+  color: var(--el-text-color-primary);
+}
+.pending-board-edit-cancel:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.pending-board-edit-cancel:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .brand {
   display: flex;
   align-items: center;

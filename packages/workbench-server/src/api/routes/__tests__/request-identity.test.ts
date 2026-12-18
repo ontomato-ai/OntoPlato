@@ -4,6 +4,7 @@ import { authenticate } from "../../../identity/authenticate";
 import { requireDeploymentMaintenance } from "../component-packages";
 import { resetLocale } from "../../../i18n";
 import { expectComponentPackageMaintenance } from "../../../__tests__/fixtures/component-packages";
+import { context } from "../../utils/agent-host";
 import type { AuthenticatedRequest } from "../../../utils/request-identity";
 
 function makeRequest(headers: Record<string, string> = {}): AuthenticatedRequest {
@@ -65,9 +66,10 @@ describe("trusted request identity", () => {
         userName: "Trusted User",
         roles: ["admin"],
         domainId: "domain-a",
+        membershipId: "M2",
         domainName: "研发 A 组",
       },
-      { id: "api-user", loginCode: "api-user", roles: [], domainId: "domain-b" },
+      { id: "api-user", loginCode: "api-user", roles: [], domainId: "domain-b", membershipId: null },
     ];
     const fetchMock = vi.fn(async () => Response.json({ success: true, data: users.shift() }));
     vi.stubGlobal("fetch", fetchMock);
@@ -76,6 +78,7 @@ describe("trusted request identity", () => {
       tk: "valid-token",
       "x-user-id": "forged",
       "x-domain-id": "forged",
+      "x-membership-id": "forged",
     });
     const apiKey = await run({ "x-api-key": "valid-api-key", "x-domain-id": "forged" });
 
@@ -87,6 +90,8 @@ describe("trusted request identity", () => {
       domainId: "domain-a",
       domainName: "研发 A 组",
     });
+    expect(context(token.req).owner).toEqual({ userId: "trusted-user", domainId: "domain-a", membershipId: "M2" });
+    expect(apiKey.req.membershipId).toBeUndefined();
     expect(apiKey.req.userId).toBe("api-user");
     expect(apiKey.req.domainId).toBe("domain-b");
     expect(fetchMock).toHaveBeenNthCalledWith(

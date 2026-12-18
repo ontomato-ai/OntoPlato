@@ -139,6 +139,19 @@ describe("BoardCandidateDialog", () => {
     expect(saveDisabled(wrapper)).toBe(true);
   });
 
+  it("refuses a candidate whose expectedRevision disagrees with the turn's bound revision before reading any board", async () => {
+    api.boards = [board({ revision: 3 })];
+    const mismatchedRev = mountDialog(candidate(2, "board-1"), { target: { panelId: "board-1", name: "Weekly", expectedRevision: 3 } });
+    await flushPromises();
+    expect(mismatchedRev.wrapper.get('[data-testid="board-candidate-blocker"]').text()).toBe(
+      en.personalBoard.edit.revisionMismatch.replace("{base}", "2").replace("{expected}", "3"),
+    );
+    expect(api.sourceReads).toEqual([]);
+    expect(saveDisabled(mismatchedRev.wrapper)).toBe(true);
+    await mismatchedRev.wrapper.get('[data-testid="board-candidate-save"]').trigger("click");
+    expect(mismatchedRev.save).not.toHaveBeenCalled();
+  });
+
   it("refuses to save a candidate made from an older revision and says to redo it", async () => {
     api.boards = [board({ revision: 5 })];
     api.revision = 5;

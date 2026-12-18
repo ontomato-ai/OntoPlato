@@ -20,6 +20,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Credent
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -74,9 +76,13 @@ public final class WorkbenchPanelReadsController {
 
     /** Workbench-owned reads use this identity, not a transferable authorization decision. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Viewer(String userId, String domainId, String userName, Boolean interactiveLogin) {
+    public record Viewer(String userId, String domainId, String userName, Boolean interactiveLogin, String membershipId) {
         public Viewer(String userId, String domainId, String userName) {
-            this(userId, domainId, userName, null);
+            this(userId, domainId, userName, null, null);
+        }
+
+        public Viewer(String userId, String domainId, String userName, Boolean interactiveLogin) {
+            this(userId, domainId, userName, interactiveLogin, null);
         }
     }
     public record ViewerKey(String userId, String domainId) {}
@@ -114,13 +120,23 @@ public final class WorkbenchPanelReadsController {
     private final AuthorizationService authorization;
     private final WorkbenchPanelReads reads;
     private final ApplicationShareLinks shares;
+    private final DomainMembershipSvc memberships;
+
     WorkbenchPanelReadsController(WorkbenchServiceAuthentication workbench, SaTokenIdentityService identity,
                                   AuthorizationService authorization, WorkbenchPanelReads reads, ApplicationShareLinks shares) {
+        this(workbench, identity, authorization, reads, shares, null);
+    }
+
+    @Autowired
+    WorkbenchPanelReadsController(WorkbenchServiceAuthentication workbench, SaTokenIdentityService identity,
+                                  AuthorizationService authorization, WorkbenchPanelReads reads,
+                                  ApplicationShareLinks shares, DomainMembershipSvc memberships) {
         this.workbench = workbench;
         this.identity = identity;
         this.authorization = authorization;
         this.reads = reads;
         this.shares = shares;
+        this.memberships = memberships;
     }
 
     @Owned
@@ -132,7 +148,10 @@ public final class WorkbenchPanelReadsController {
         var user = share == null ? verifiedUser(servlet) : share.user();
         ServiceLogContext.user(user);
         boolean interactiveLogin = share == null && identity.interactiveLogin(servlet, user);
-        var viewer = new Viewer(identity.workbenchSubjectId(user), user.getDomainId(), user.getUserName(), interactiveLogin);
+        var membership = share == null && !blank(user.getDomainId()) && memberships != null
+                ? memberships.get(user.getId(), user.getDomainId()) : null;
+        var viewer = new Viewer(identity.workbenchSubjectId(user), user.getDomainId(), user.getUserName(),
+                interactiveLogin, membership == null ? null : membership.getId());
         String caller = servlet.getHeader(AgentExecutionScope.CALLER_HEADER);
         if (caller != null && !(request instanceof Read))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Caller scope requires a panel read batch");

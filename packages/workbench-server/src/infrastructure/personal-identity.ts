@@ -26,7 +26,7 @@ export function requirePersonalBoardLogin(credentials: AssistantCredentials) {
 }
 
 export function previewPanelCredentials(credentials: AssistantCredentials): AssistantCredentials {
-  return { ...credentials, interactiveLogin: false,
+  return { ...credentials, executionKind: "preview", interactiveLogin: false,
     headers: { ...credentials.headers, [EXECUTION_CONTEXT_HEADER]: previewExecutionContextHeader } };
 }
 

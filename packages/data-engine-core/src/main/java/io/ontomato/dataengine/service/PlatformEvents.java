@@ -40,7 +40,8 @@ public class PlatformEvents {
     public record AccountDeleted(String type, String sequence, String occurredAt, String userId)
             implements PlatformEvent {}
 
-    public record MemberRemoved(String type, String sequence, String occurredAt, String domainId, String userId)
+    public record MemberRemoved(String type, String sequence, String occurredAt,
+                                String domainId, String userId, String membershipId)
             implements PlatformEvent {}
 
     public record DomainDeleted(String type, String sequence, String occurredAt,
@@ -88,12 +89,17 @@ public class PlatformEvents {
         }
     }
 
-    public void appendMemberRemoved(String domainId, Collection<String> userIds) {
-        for (String id : userIds.stream().sorted().toList()) {
+    public void appendMemberRemoved(String domainId, Map<String, String> membershipIdsByUser) {
+        for (String userId : membershipIdsByUser.keySet().stream().sorted().toList()) {
+            String membershipId = membershipIdsByUser.get(userId);
+            if (membershipId == null || membershipId.isBlank()) {
+                throw new IllegalArgumentException("Member removal requires a membership ID for user " + userId);
+            }
             jdbc.update(
                     "INSERT INTO sys_platform_event(event_type, payload) VALUES (?, ?::jsonb)",
                     MEMBER_REMOVED,
-                    JSON.toJSONString(JSONObject.of("domainId", domainId, "userId", id), JSONWriter.Feature.WriteMapNullValue));
+                    JSON.toJSONString(JSONObject.of("domainId", domainId, "userId", userId, "membershipId", membershipId),
+                            JSONWriter.Feature.WriteMapNullValue));
         }
     }
 
@@ -109,10 +115,10 @@ public class PlatformEvents {
                 JSON.toJSONString(payload, JSONWriter.Feature.WriteMapNullValue));
     }
 
+    /** The application transaction holds the stream lock from before its first write. */
     public static Map<String, String> appendEntryRootsChanged(
             JdbcTemplate db, List<ApplicationEntryEvents.Event> changes) {
         if (changes.isEmpty()) return Map.of();
-        lockStream(db);
         return db.query("""
                 INSERT INTO sys_platform_event(event_type, payload)
                 SELECT ?, change FROM jsonb_array_elements(?::jsonb) AS changes(change)
@@ -144,7 +150,7 @@ public class PlatformEvents {
                 case MEMBER_REMOVED -> {
                     var payload = JSON.parseObject(rawPayload);
                     yield new MemberRemoved(MEMBER_REMOVED, sequence, occurredAt, payload.getString("domainId"),
-                            payload.getString("userId"));
+                            payload.getString("userId"), payload.getString("membershipId"));
                 }
                 case DOMAIN_DELETED -> {
                     var payload = JSON.parseObject(rawPayload);

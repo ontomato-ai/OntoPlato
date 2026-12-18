@@ -29,6 +29,7 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
+import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.ApiKeyUtil;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -66,21 +67,29 @@ public class SSOController {
     final UserSvc userSvc;
     final io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc;
     final IdentityPluginRegistry pluginRegistry;
+    private final DomainMembershipSvc memberships;
 
     public SSOController(SSOProps props, SSOSvc ssoSvc, UserSvc userSvc,
             io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc) {
         this(props, ssoSvc, userSvc, userPermissionSvc, null);
     }
 
-    @Autowired
     public SSOController(SSOProps props, SSOSvc ssoSvc, UserSvc userSvc,
             io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc,
             IdentityPluginRegistry pluginRegistry) {
+        this(props, ssoSvc, userSvc, userPermissionSvc, pluginRegistry, null);
+    }
+
+    @Autowired
+    public SSOController(SSOProps props, SSOSvc ssoSvc, UserSvc userSvc,
+            io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc,
+            IdentityPluginRegistry pluginRegistry, DomainMembershipSvc memberships) {
         this.props = props;
         this.ssoSvc = ssoSvc;
         this.userSvc = userSvc;
         this.userPermissionSvc = userPermissionSvc;
         this.pluginRegistry = pluginRegistry;
+        this.memberships = memberships;
     }
 
     /**
@@ -169,10 +178,16 @@ public class SSOController {
     public static final class VerifiedUser {
         private final User user;
         private final boolean interactiveLogin;
+        private final String membershipId;
 
         public VerifiedUser(User user, boolean interactiveLogin) {
+            this(user, interactiveLogin, null);
+        }
+
+        public VerifiedUser(User user, boolean interactiveLogin, String membershipId) {
             this.user = user;
             this.interactiveLogin = interactiveLogin;
+            this.membershipId = membershipId;
         }
 
         @JsonUnwrapped
@@ -182,6 +197,11 @@ public class SSOController {
 
         public boolean isInteractiveLogin() {
             return interactiveLogin;
+        }
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public String getMembershipId() {
+            return membershipId;
         }
     }
 
@@ -193,7 +213,10 @@ public class SSOController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new R<>(
                     false, HttpStatus.UNAUTHORIZED.value(), GovernanceRefusals.currentCopy().get("auth.error.credentialExpired")));
         }
-        return ResponseEntity.status(HttpStatus.OK).body(R.of(new VerifiedUser(user, SaTokenSession.isInteractiveToken(rawToken))));
+        var membership = user.getDomainId() != null && memberships != null
+                ? memberships.get(user.getId(), user.getDomainId()) : null;
+        return ResponseEntity.status(HttpStatus.OK).body(R.of(new VerifiedUser(
+                user, SaTokenSession.isInteractiveToken(rawToken), membership == null ? null : membership.getId())));
     }
     @PostMapping("/verifyByApiKey")
     public ResponseEntity<R<User>> verifyByApiKey(@RequestBody(required = false) TokenParam apiKey, HttpServletRequest request) {

@@ -7,5 +7,5 @@ export {
 } from "./api";
 export {
   BOARD_EDIT_PREFILL_QUERY, BOARD_EDIT_QUERY, boardEditTargetOf, createBoardEditTargets, isBoardCandidatePath, uploadBoardSource,
-  type BoardEditTarget, type BoardEditTargets,
+  type BoardEditTarget, type BoardEditTargets, type BoardSourceLookup,
 } from "./board-edit";

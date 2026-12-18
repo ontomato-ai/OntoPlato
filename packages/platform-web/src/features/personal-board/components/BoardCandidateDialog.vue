@@ -50,7 +50,10 @@ const failureSummary = computed(() => (failure.value ? dialogErrorSummary(failur
 const blocker = computed(() => {
   const value = candidate.value;
   if (!value || loading.value) return null;
-  if (!target.value || target.value.panelId !== value.panelId) return t("personalBoard.edit.targetMismatch");
+  if (!target.value) return failure.value ? t("personalBoard.edit.checkUnavailable") : t("personalBoard.edit.targetMismatch");
+  if (target.value.panelId !== value.panelId) return t("personalBoard.edit.targetMismatch");
+  if (target.value.expectedRevision !== value.expectedRevision)
+    return t("personalBoard.edit.revisionMismatch", { base: value.expectedRevision, expected: target.value.expectedRevision });
   if (!boards.value) return t("personalBoard.edit.checkUnavailable");
   if (!board.value || !board.value.available) return t("personalBoard.edit.notYourBoard");
   if (!board.value.editable || board.value.scope !== "personal") return t("personalBoard.edit.notEditable");
@@ -110,9 +113,9 @@ watch(visible, async (open) => {
     }
     const checked = deepFreeze(structuredClone(parsed.candidate));
     candidate.value = checked;
-    // Only the board this conversation was given may be read: a candidate naming another one stops here.
+    // Only the board and revision this turn was given may be read: any other board or base revision stops here.
     target.value = await props.resolveTarget(checked);
-    if (stale() || !target.value || target.value.panelId !== checked.panelId) return;
+    if (stale() || !target.value || target.value.panelId !== checked.panelId || target.value.expectedRevision !== checked.expectedRevision) return;
     const list = (await readPersonalBoards()).boards;
     if (stale()) return;
     boards.value = list;

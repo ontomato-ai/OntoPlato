@@ -88,33 +88,76 @@ export interface BoardCandidateOrigin {
 }
 
 /**
- * Probes whether a conversation holds a source file the host uploaded: resolves true when the input exists, false when
- * the conversation has no such input, and rejects on any other failure.
+ * Looks up the accepted user-message attachments of one run and reads an attached input file's text.
+ * Used after a page reload, when in-memory per-run bindings are gone: only a board source file attached
+ * to that exact run's accepted user message authorizes reviewing a candidate from that run.
  */
-export type BoardSourceProbe = (origin: BoardCandidateOrigin, path: string) => Promise<boolean>;
+export interface BoardSourceLookup {
+  /** Accepted user-message attachments of `origin.runId` inside `origin.sessionId`. */
+  readRunAttachments(origin: BoardCandidateOrigin): Promise<readonly UserAttachment[]>;
+  /** Raw text of an attached input file under `inputs/`; null when the file does not exist. */
+  readInputText(origin: BoardCandidateOrigin, path: string): Promise<string | null>;
+}
+
+const runKey = (sessionId: string, runId: string) => `${sessionId}\n${runId}`;
+
+function parseBoardSourceHeader(raw: string): BoardEditTarget | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const entry = parsed as Record<string, unknown>;
+  if (entry.kind !== BOARD_SOURCE_KIND) return null;
+  if (typeof entry.panelId !== "string" || !entry.panelId) return null;
+  if (typeof entry.revision !== "number" || !Number.isInteger(entry.revision) || entry.revision <= 0) return null;
+  const name = typeof entry.name === "string" && entry.name.trim() ? entry.name : entry.panelId;
+  return { panelId: entry.panelId, name, expectedRevision: entry.revision };
+}
 
 /**
- * The boards each conversation was explicitly given to edit. A candidate is reviewed against the target its own
- * conversation holds: the one bound in this page, or, after a reload, the one whose source file that conversation
- * received (`inputs/personal-board-<panelId>-r<revision>.source.json`). Nothing else authorizes reading a board.
+ * The personal board each run was explicitly given to edit, keyed strictly by `(sessionId, runId)`.
+ * A candidate is reviewed against the target its own run holds: the one bound when that run's edit message
+ * was sent in this page, or, after a reload, the exact board source file attached to that run's accepted
+ * user message (`inputs/personal-board-<panelId>-r<revision>.source.json`, verified by its JSON header).
+ * Another run in the same conversation never authorizes reading or saving a board.
  */
-export function createBoardEditTargets(probe: BoardSourceProbe) {
-  const bound = new Map<string, BoardEditTarget[]>();
-  function bind(sessionId: string, target: BoardEditTarget) {
-    const list = (bound.get(sessionId) ?? []).filter((item) => item.panelId !== target.panelId);
-    bound.set(sessionId, [...list, target]);
+export function createBoardEditTargets(lookup: BoardSourceLookup) {
+  const bound = new Map<string, BoardEditTarget>();
+  function bind(sessionId: string, runId: string, target: BoardEditTarget) {
+    bound.set(runKey(sessionId, runId), target);
   }
   return {
     bind,
-    /** The edit target the candidate's conversation holds for the board it names, or null when it holds none. */
-    async resolve(origin: BoardCandidateOrigin, candidate: Pick<PersonalBoardSavePanelInput, "panelId" | "expectedRevision">): Promise<BoardEditTarget | null> {
-      const known = bound.get(origin.sessionId)?.find((item) => item.panelId === candidate.panelId);
-      if (known) return known;
-      const path = `${USER_ATTACHMENT_DIRECTORY}/${boardSourceFileName(candidate.panelId, candidate.expectedRevision)}`;
-      if (!await probe(origin, path)) return null;
-      const target = { panelId: candidate.panelId, name: candidate.panelId, expectedRevision: candidate.expectedRevision };
-      bind(origin.sessionId, target);
-      return target;
+    /** The edit target `origin.runId` holds for the board `candidate` names, or null when it holds none. */
+    async resolve(
+      origin: BoardCandidateOrigin,
+      candidate: Pick<PersonalBoardSavePanelInput, "panelId" | "expectedRevision">,
+    ): Promise<BoardEditTarget | null> {
+      const known = bound.get(runKey(origin.sessionId, origin.runId));
+      if (known) {
+        return known.panelId === candidate.panelId ? known : null;
+      }
+      const expectedName = boardSourceFileName(candidate.panelId, candidate.expectedRevision);
+      const expectedPath = `${USER_ATTACHMENT_DIRECTORY}/${expectedName}`;
+      const attachments = await lookup.readRunAttachments(origin);
+      const matches = attachments.filter(
+        (attachment) =>
+          attachment.path === expectedPath
+          || (attachment.path.startsWith(`${USER_ATTACHMENT_DIRECTORY}/`) && attachment.name === expectedName),
+      );
+      for (const attachment of matches) {
+        const text = await lookup.readInputText(origin, attachment.path);
+        if (text === null) continue;
+        const header = parseBoardSourceHeader(text);
+        if (header && header.panelId === candidate.panelId && header.expectedRevision === candidate.expectedRevision) {
+          bind(origin.sessionId, origin.runId, header);
+          return header;
+        }
+      }
+      return null;
     },
   };
 }

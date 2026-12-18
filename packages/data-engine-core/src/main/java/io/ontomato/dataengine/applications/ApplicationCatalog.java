@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import io.ontomato.dataengine.service.QueryGrantService;
+import io.ontomato.dataengine.service.PlatformEvents;
 import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
@@ -1852,6 +1853,7 @@ public class ApplicationCatalog {
             var app = require(id);
             requireDomainMaintainer(app, user, writingInstallationId);
             access.requireProductWrite(app, writingInstallationId);
+            lockEntryEventStream();
             access.retire(app);
             access.retireApplicationEntries(user.getDomainId(), id);
             ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(), ApplicationEntryEvents.roots(app), Map.of());
@@ -2231,6 +2233,7 @@ public class ApplicationCatalog {
             if (validation == null) return JSONObject.of("references", references);
             if (!references.equals(validation.references()))
                 throw ApplicationRefusals.registrationChanged();
+            lockEntryEventStream();
             boolean allowStandalone = body.allowStandalone() != null ? body.allowStandalone() : (old == null || allowsStandalone(old));
             String category = body.category() != null ? body.category() : (old == null ? "business" : old.getString("category"));
             JSONObject stored;
@@ -2289,6 +2292,12 @@ public class ApplicationCatalog {
     void lockCatalog() {
         db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", Object.class, CATALOG_LOCK);
     }
+
+    void lockEntryEventStream() {
+        // Domain deletion takes the stream lock before writing the same domain-owned tables.
+        PlatformEvents.lockStream(db);
+    }
+
     public static ResponseStatusException bad(String reason) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason); }
     public static ResponseStatusException denied() { return ApplicationRefusals.forbidden(); }
 }

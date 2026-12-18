@@ -380,12 +380,14 @@ public class UserSvcImpl implements UserSvc {
             transactions.executeWithoutResult(status -> {
                 platformEvents.lockStream();
                 DomainMembershipSvc.lockMembers(jdbcTemplate, userIds, domainId);
+                Map<String, String> membershipIdsByUser = new LinkedHashMap<>();
                 for (String id : userIds) {
                     SysDomainMembership member = memberships.require(id, domainId);
                     if (Objects.equals(1, member.getIsAdmin())) throw GovernanceRefusals.userBuiltinAdminProtected();
+                    membershipIdsByUser.put(id, member.getId());
                 }
                 removeFromDomain(userIds, domainId);
-                platformEvents.appendMemberRemoved(domainId, userIds);
+                platformEvents.appendMemberRemoved(domainId, membershipIdsByUser);
             });
         } finally {
             SaTokenSession.invalidateAuthorizationCache();

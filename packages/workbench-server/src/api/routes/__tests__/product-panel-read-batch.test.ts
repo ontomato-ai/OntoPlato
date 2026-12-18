@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { Request, RequestHandler, Response } from "express";
 import { tmpdir } from "node:os";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
-import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
+import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import type { ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { ATTRIBUTE, DELETE_ATTRIBUTE, EXTERNAL_MCP_SERVICE, METRIC_VIEW, OBJECT_TYPE, RELATIONSHIP } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
@@ -327,7 +327,7 @@ it("restores item order across live and candidate reads in a mixed batch", async
     .filter(([, url]) => !url.endsWith("/internal/product-storage/get"))
     .map(([, , body, options]) => [
       body.kind, new Headers(options.headers).get("x-api-key"), new Headers(options.headers).get(EXECUTION_CONTEXT_HEADER),
-    ])).toEqual([["locate", "live-key", previewExecutionContextHeader], ["read", "live-key", previewExecutionContextHeader]]);
+    ])).toEqual([["locate", "live-key", null], ["read", "live-key", null]]);
 });
 
 it("isolates an unexpected candidate resolution failure in a mixed batch", async () => {

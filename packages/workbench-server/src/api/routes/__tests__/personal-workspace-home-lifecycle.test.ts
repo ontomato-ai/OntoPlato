@@ -13,7 +13,7 @@ import { createProductPanelReadRouter } from "../product-panel-data";
 import { productPanelOpeningRouter, productPanelsRouter } from "../product-panels";
 import { getApiKeyFromRequest, getTokenFromRequest } from "../../../utils/request";
 
-const mocks = vi.hoisted(() => ({ post: vi.fn(), query: vi.fn(), panel: vi.fn(), panels: vi.fn(), storage: vi.fn() }));
+const mocks = vi.hoisted(() => ({ post: vi.fn(), query: vi.fn(), panel: vi.fn(), panels: vi.fn(), storage: vi.fn(), candidate: vi.fn() }));
 vi.mock("../../../utils/backend-client", async original => ({
   ...await original<typeof import("../../../utils/backend-client")>(), backendPost: mocks.post,
 }));
@@ -35,6 +35,8 @@ vi.mock("../../../services/product-panels/access", async original => ({
   ...await original<typeof import("../../../services/product-panels/access")>(), requireCurrentDefinitionUse: async () => {},
 }));
 
+vi.mock("../../../services/workspaces/panel-candidate", () => ({ resolvePanelCandidateMember: mocks.candidate }));
+
 const root = "builtin-product-personal-workspace";
 const boardId = "board-second";
 const defaultBoardId = "board-first";
@@ -52,7 +54,7 @@ const boardRead = { source, memberPath: [boardStep(boardId), { member: "tile" }]
 const time = "2026-12-18T00:00:00Z";
 const metadata = { status: "ACTIVE", storageVersion: "1", ownerId: owner.userId, domainId: owner.domainId,
   revision: 1, createdAt: time, updatedAt: time };
-const savedRow = { home_panel_id: "legacy-override", personal_boards: { panelIds: [defaultBoardId, boardId], selectedPanelId: defaultBoardId } };
+const savedRow = { membership_id: "M2", home_panel_id: "legacy-override", personal_boards: { panelIds: [defaultBoardId, boardId], selectedPanelId: defaultBoardId } };
 const homeDefinition = {
   name: "Personal workspace", visibility: "platform", description: "", content: { html: "<main></main>" },
   manifest: { state: { selectedBoard: { type: { kind: "object", objectType: PRODUCT_PANEL } } }, members: {
@@ -74,7 +76,7 @@ let base: string;
 
 beforeAll(async () => {
   const authenticate: RequestHandler = (req, _res, next) => {
-    Object.assign(req, { ...owner, token: getTokenFromRequest(req), apiKey: getApiKeyFromRequest(req), locale: "en" });
+    Object.assign(req, { ...owner, interactiveLogin: true, token: getTokenFromRequest(req), apiKey: getApiKeyFromRequest(req), locale: "en" });
     next();
   };
   const app = express();
@@ -108,7 +110,7 @@ beforeEach(() => {
   mocks.panels.mockImplementation(async (_domain, _kind, ids: string[]) =>
     new Map(ids.flatMap(id => rows.has(id) ? [[id, rows.get(id)]] : [])));
   mocks.query.mockImplementation(async (sql: string) => {
-    expect(sql).toMatch(/SELECT personal_boards FROM platform_home_preferences/u);
+    expect(sql).toMatch(/SELECT membership_id, personal_boards FROM platform_home_preferences/u);
     return { rows: [savedRow] };
   });
   const personalRows = new Map([defaultBoardId, boardId, tile].map(id => {
@@ -129,9 +131,15 @@ beforeEach(() => {
     expect(path).toMatch(/\/personal\/get$/u);
     return { items: input.keys.map(({ id }: { id: string }) => personalRows.get(id)) };
   });
-  mocks.post.mockImplementation(async (_operation, url: string, body) => {
+  mocks.candidate.mockResolvedValue({
+    panel: { id: "candidate-panel" },
+    member: { target: { projectionId: tile } },
+    projection: { ...metricProjection, id: tile },
+  });
+  mocks.post.mockImplementation(async (_operation, url: string, body, { headers }) => {
     expect(url).toMatch(/\/internal\/workbench-panel-reads$/u);
-    const viewer = { ...owner, interactiveLogin };
+    const preview = headers[EXECUTION_CONTEXT_HEADER] === previewExecutionContextHeader;
+    const viewer = { ...owner, membershipId: "M2", interactiveLogin: interactiveLogin && !preview };
     switch (body.kind) {
       case "open":
         expect(body.entry).toEqual({ path: "/home" });
@@ -142,9 +150,14 @@ beforeEach(() => {
       case "locate":
         return { text: JSON.stringify({ viewer, entries: [{ kind: "ready", entry }] }) };
       case "read":
-        return { text: JSON.stringify({ viewer, results: body.reads.map((item: { call?: unknown }) => ({
-          status: "ready", ...(item.call !== undefined && { payload: metric }),
-        })) }) };
+        return { text: JSON.stringify({ viewer, results: body.reads.map((item: {
+          call?: { type: string }; personalPlacement?: unknown;
+        }) => {
+          if (item.call?.type === METRIC_VIEW && (preview || !item.personalPlacement)) {
+            return { status: "forbidden", error: "Personal metric requires an interactive placement" };
+          }
+          return { status: "ready", ...(item.call !== undefined && { payload: metric }) };
+        }) }) };
       default:
         throw new Error(`Unexpected Java request ${body.kind}`);
     }
@@ -205,5 +218,50 @@ it.each([
   if (kind === "preview") {
     expect(mocks.post.mock.calls.map(([, , , options]) => options.headers[EXECUTION_CONTEXT_HEADER]))
       .toEqual([previewExecutionContextHeader, previewExecutionContextHeader]);
+  }
+});
+
+it("uses the membership returned by Java to hide tabs from a removed membership", async () => {
+  mocks.query.mockResolvedValue({ rows: [{ ...savedRow, membership_id: "M1" }] });
+  const response = await post(PANEL_READ_BATCH_PATH, { reads: [boardList, boardRead] });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ results: [{ status: "empty" }, { status: "forbidden" }] });
+  expect(mocks.storage).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("isolates the candidate in a mixed Home batch with request preview=%s", async requestPreview => {
+  const candidate = {
+    ...boardRead,
+    source: { kind: "candidate", workspace: { id: "11111111-1111-4111-8111-111111111111", ref: "working" } },
+    memberPath: [{ member: "tile" }],
+  };
+  const headers = requestPreview ? { ...login, [EXECUTION_CONTEXT_HEADER]: previewExecutionContextHeader } : login;
+  const response = await post(PANEL_READ_BATCH_PATH, { reads: [boardList, candidate, boardRead] }, headers);
+  expect(response.status).toBe(200);
+  const candidateResult = { status: "forbidden", reason: "Personal metric requires an interactive placement" };
+  expect(await response.json()).toMatchObject({ results: requestPreview
+    ? [{ status: "forbidden" }, candidateResult, { status: "forbidden" }]
+    : [
+      { status: "ready", value: [{ primaryKey: defaultBoardId }, { primaryKey: boardId }] },
+      candidateResult,
+      { status: "ready", value: metric },
+    ] });
+  expect(mocks.candidate).toHaveBeenCalledWith(expect.objectContaining(owner), expect.objectContaining({
+    interactiveLogin: false, executionKind: "preview", headers: expect.objectContaining({
+      [EXECUTION_CONTEXT_HEADER]: previewExecutionContextHeader,
+    }),
+  }), candidate.source.workspace, candidate.memberPath);
+
+  const calls = mocks.post.mock.calls.map(([, , body, options]) => ({ body, preview: options.headers[EXECUTION_CONTEXT_HEADER] }));
+  expect(calls.map(call => [call.body.kind, call.preview])).toEqual(requestPreview
+    ? [["locate", previewExecutionContextHeader], ["read", previewExecutionContextHeader]]
+    : [["locate", undefined], ["read", undefined], ["read", previewExecutionContextHeader]]);
+  const previewBatch = calls.find(call => call.preview && call.body.kind === "read")!.body;
+  expect(previewBatch.reads.filter((read: { source: { kind: string } }) => read.source.kind === "direct")).toEqual([
+    expect.objectContaining({ call: expect.objectContaining({ type: METRIC_VIEW, name: "result" }) }),
+  ]);
+  for (const read of previewBatch.reads) expect(read).not.toHaveProperty("personalPlacement");
+  if (!requestPreview) {
+    expect(calls[1].body.reads).toMatchObject([{ source }, { source, personalPlacement: { panelId: boardId, projectionId: tile } }]);
   }
 });

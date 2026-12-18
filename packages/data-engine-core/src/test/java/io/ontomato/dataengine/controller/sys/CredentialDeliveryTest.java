@@ -10,8 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
+import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
 import io.ontomato.dataengine.util.SaTokenSession;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -85,7 +87,7 @@ class CredentialDeliveryTest {
     }
 
     @Test
-    void verifyTokenReportsWhetherTheSessionIsInteractive() throws Exception {
+    void verifyTokenReportsMembershipAndWhetherTheSessionIsInteractive() throws Exception {
         SSOSvc sso = mock(SSOSvc.class);
         var detail = new io.ontomato.dataengine.service.sys.bean.UserDetail();
         detail.setId("u1");
@@ -93,7 +95,9 @@ class CredentialDeliveryTest {
         detail.setUserName("Alice");
         when(sso.verifyToken("interactive-tk")).thenReturn(detail);
         when(sso.verifyToken("key-session-tk")).thenReturn(detail);
-        var mvc = MockMvcBuilders.standaloneSetup(new SSOController(null, sso, null, null))
+        var memberships = mock(DomainMembershipSvc.class);
+        when(memberships.get("u1", "d1")).thenReturn(SysDomainMembership.builder().id("membership-1").build());
+        var mvc = MockMvcBuilders.standaloneSetup(new SSOController(null, sso, null, null, null, memberships))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var session = Mockito.mockStatic(SaTokenSession.class)) {
@@ -101,10 +105,14 @@ class CredentialDeliveryTest {
             session.when(() -> SaTokenSession.isInteractiveToken("key-session-tk")).thenReturn(false);
             mvc.perform(post("/sso/verify").contentType(MediaType.APPLICATION_JSON).content("{\"tk\":\"interactive-tk\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(content().json("{\"data\":{\"id\":\"u1\",\"domainId\":\"d1\",\"interactiveLogin\":true}}"));
+                    .andExpect(content().json("""
+                            {"data":{"id":"u1","domainId":"d1","membershipId":"membership-1","interactiveLogin":true}}
+                            """));
             mvc.perform(post("/sso/verify").contentType(MediaType.APPLICATION_JSON).content("{\"tk\":\"key-session-tk\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(content().json("{\"data\":{\"id\":\"u1\",\"domainId\":\"d1\",\"interactiveLogin\":false}}"));
+                    .andExpect(content().json("""
+                            {"data":{"id":"u1","domainId":"d1","membershipId":"membership-1","interactiveLogin":false}}
+                            """));
         }
     }
 }

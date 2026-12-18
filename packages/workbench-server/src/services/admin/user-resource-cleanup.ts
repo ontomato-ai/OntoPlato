@@ -46,7 +46,7 @@ export async function cleanupDeletedUsers(
   }
 }
 
-export async function cleanupRemovedDomainMember(domainId: string, userId: string): Promise<void> {
-  await deleteDomainMemberHomeData(domainId, userId);
+export async function cleanupRemovedDomainMember(domainId: string, userId: string, membershipId: string): Promise<void> {
+  await deleteDomainMemberHomeData(domainId, userId, membershipId);
   await deleteUserDashboards(userId, domainId);
 }

@@ -64,6 +64,7 @@ const viewerSchema = z.object({
   userId: z.string().min(1),
   domainId: z.string().min(1),
   userName: z.string().nullish(),
+  membershipId: z.string().min(1).nullish().transform(value => value ?? undefined),
   interactiveLogin: z.boolean().optional(),
 });
 export type JavaPanelViewer = z.infer<typeof viewerSchema>;
