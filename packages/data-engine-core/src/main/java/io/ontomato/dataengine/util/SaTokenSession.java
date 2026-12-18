@@ -146,11 +146,17 @@ public class SaTokenSession {
         var permissions = SpringBeanUtil.getBean(UserPermissionSvc.class);
         String keyHash = (String) session.get(API_KEY_HASH);
         if (keyHash == null) {
-            return permissions.restoreLoginUser(captured.getId(), captured.getDomainId());
+            User restored = permissions.restoreLoginUser(captured.getId(), captured.getDomainId());
+            return sameMembership(captured, restored) ? restored : null;
         }
         var current = SpringBeanUtil.getBean(UserSvc.class).getUserByApiKeyHash(keyHash);
-        if (current == null || !Objects.equals(captured.getId(), current.getId())
+        if (!sameMembership(captured, current) || !Objects.equals(captured.getId(), current.getId())
                 || !Objects.equals(captured.getDomainId(), current.getDomainId())) return null;
         return permissions.populateRoles(current);
+    }
+
+    private static boolean sameMembership(User captured, User current) {
+        return current != null && (captured.getMembershipId() == null
+                || Objects.equals(captured.getMembershipId(), current.getMembershipId()));
     }
 }

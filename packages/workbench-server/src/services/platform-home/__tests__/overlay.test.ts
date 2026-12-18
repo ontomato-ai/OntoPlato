@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 
 it("reads and writes personal favorites directly in platformHomeStore without touching legacy assets", async () => {
-  const owner = { domainId: "domain", userId: "reader" };
+  const owner = { domainId: "domain", userId: "reader", membershipId: "membership-1", membershipSeq: 1 };
   const credentials = { token: "reader" } as Parameters<typeof readHome>[1];
   expect((await readHome(owner, credentials)).favorites).toEqual([{ kind: "application", id: "ontology" }]);
 
@@ -65,7 +65,7 @@ it("reads and writes personal favorites directly in platformHomeStore without to
 });
 
 it("manages pinned objects as reference-only entries deduplicated by className + primaryKey in platformHomeStore", async () => {
-  const owner = { domainId: "domain", userId: "reader" };
+  const owner = { domainId: "domain", userId: "reader", membershipId: "membership-1", membershipSeq: 1 };
   expect(await readPinnedObjects(owner)).toEqual([]);
 
   await addPinnedObject(owner, { className: "Order", primaryKey: "ord-1" });

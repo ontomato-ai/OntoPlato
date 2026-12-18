@@ -70,7 +70,7 @@ import { readViaJava, type JavaPanelReadResult } from "../java-panel-reads";
 import { registeredPanelOperation } from "../server-operations";
 import { PanelReadBatchCache } from "../member-path";
 
-const owner = { domainId: "domain-1", userId: "user-1" };
+const owner = { domainId: "domain-1", userId: "user-1", membershipId: "membership-1", membershipSeq: 1 };
 const credentials = { token: "tok", locale: "en" };
 const actor = { owner, credentials };
 const host: PanelOperationHost = {

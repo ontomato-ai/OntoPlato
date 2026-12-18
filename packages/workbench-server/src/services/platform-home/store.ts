@@ -51,22 +51,23 @@ async function lockMembership(client: PoolClient, domainId: string, userId: stri
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [JSON.stringify(["platform-home", domainId, userId])]);
 }
 
-function withHomeWrite<T>(owner: PlatformHomeOwner, write: (client: PoolClient) => Promise<T>) {
+async function withHomeWrite<T>(owner: PlatformHomeOwner, write: (client: PoolClient) => Promise<T>) {
+  if (owner.membershipSeq === undefined || !Number.isInteger(owner.membershipSeq) || owner.membershipSeq < 1) {
+    throw staleMembershipError();
+  }
   return transaction(async client => {
     await lockMembership(client, owner.domainId, owner.userId);
-    if (owner.membershipSeq !== undefined) {
-      const { rows: [row] } = await client.query<{ stale: boolean }>(
-        `SELECT EXISTS (
-          SELECT 1 FROM ${table("platform_home_removed_memberships")} WHERE domain_id=$1 AND user_id=$2 AND removed_seq >= $3
-          UNION ALL
-          SELECT 1 FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2 AND membership_seq > $3
-          UNION ALL
-          SELECT 1 FROM ${table("platform_application_usage")} WHERE domain_id=$1 AND user_id=$2 AND membership_seq > $3
-        ) AS stale`,
-        [...ownerKey(owner), owner.membershipSeq],
-      );
-      if (row.stale) throw staleMembershipError();
-    }
+    const { rows: [row] } = await client.query<{ stale: boolean }>(
+      `SELECT EXISTS (
+        SELECT 1 FROM ${table("platform_home_removed_memberships")} WHERE domain_id=$1 AND user_id=$2 AND removed_seq >= $3
+        UNION ALL
+        SELECT 1 FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2 AND membership_seq > $3
+        UNION ALL
+        SELECT 1 FROM ${table("platform_application_usage")} WHERE domain_id=$1 AND user_id=$2 AND membership_seq > $3
+      ) AS stale`,
+      [...ownerKey(owner), owner.membershipSeq],
+    );
+    if (row.stale) throw staleMembershipError();
     return write(client);
   });
 }

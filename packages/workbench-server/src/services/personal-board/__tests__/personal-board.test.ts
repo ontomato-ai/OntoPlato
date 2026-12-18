@@ -32,7 +32,7 @@ import { attachPersonalBoard, createPersonalBoard, deletePersonalBoard, detachPe
 import { promotePersonalBoard } from "../promotion";
 import { personalBoardOperations } from "../operations";
 
-const owner = { domainId: "domain", userId: "reader" };
+const owner = { domainId: "domain", userId: "reader", membershipId: "membership-1", membershipSeq: 1 };
 const credentials = { token: "session-token", interactiveLogin: true, locale: "en" };
 const actor = { owner, credentials };
 const run = { sessionId: "session", runId: "run" };

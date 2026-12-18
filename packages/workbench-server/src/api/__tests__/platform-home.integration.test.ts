@@ -14,7 +14,7 @@ import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrati
 import { ensurePersonalBoardsSchema } from "../../infrastructure/postgres-migrations/20261218-personal-boards/schema";
 import { consumePlatformEvents } from "../../services/admin/platform-event-consumer";
 import { cleanupRemovedDomainMember } from "../../services/admin/user-resource-cleanup";
-import { platformHomeStore } from "../../services/platform-home/store";
+import { platformHomeStore, type PlatformHomeOwner } from "../../services/platform-home/store";
 import router from "../routes/platform-home";
 
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
@@ -106,11 +106,22 @@ it("relays the domain's rail defaults from the ontology service beside the reade
 });
 
 it.each(["M1", null])("removes preferences and usage for a departed member with stored membership %s", async membershipId => {
-  const owner = { domainId: "removed-domain", userId: membershipId ?? "legacy", membershipId: membershipId ?? undefined };
+  const owner = { domainId: "removed-domain", userId: membershipId ?? "legacy", membershipId: "M1", membershipSeq: 1 };
   const others = [{ ...owner, domainId: "other-domain" }, { ...owner, userId: "another-member" }];
   for (const member of [owner, ...others]) {
     await platformHomeStore.saveFavorites(member, [{ kind: "application", id: "home" }]);
     await platformHomeStore.recordApplicationOpen(member, "home");
+  }
+
+  if (membershipId === null) {
+    for (const name of ["platform_home_preferences", "platform_application_usage"]) {
+      await state.pool!.query(
+        `UPDATE ${table(name)} SET membership_id=NULL, membership_seq=NULL WHERE domain_id=$1 AND user_id=$2`,
+        [owner.domainId, owner.userId],
+      );
+    }
+    expect(await platformHomeStore.preferences(owner)).toEqual({ favorites: [{ kind: "application", id: "home" }] });
+    expect(await platformHomeStore.recentApplications(owner)).toMatchObject([{ applicationId: "home" }]);
   }
 
   await cleanupRemovedDomainMember(owner.domainId, owner.userId, "M1", 1);
@@ -171,15 +182,33 @@ it.each(["late", "replayed"])("preserves the new membership's Home state when re
   expect(rows).toEqual([{ membership_id: "M2", membership_seq: "2", home_panel_id: null }]);
 });
 
-async function rejectHomeWrites(owner: { domainId: string; userId: string; membershipId: string; membershipSeq: number }) {
+async function rejectHomeWrites(owner: PlatformHomeOwner) {
   const denied = { status: 403, code: "DOMAIN_MEMBER_REQUIRED" };
   const change = vi.fn(current => current);
   await expect(platformHomeStore.changePersonalBoards(owner, change)).rejects.toMatchObject(denied);
   expect(change).not.toHaveBeenCalled();
   await expect(platformHomeStore.saveFavorites(owner, [])).rejects.toMatchObject(denied);
+  await expect(platformHomeStore.savePinnedObjects(owner, [])).rejects.toMatchObject(denied);
+  await expect(platformHomeStore.savePinnedSessions(owner, [])).rejects.toMatchObject(denied);
   await expect(platformHomeStore.recordApplicationOpen(owner, "home")).rejects.toMatchObject(denied);
   await expect(platformHomeStore.recordApplicationOpen(owner, "other-app")).rejects.toMatchObject(denied);
 }
+
+it("rejects Home writes without a membership sequence after member removal", async () => {
+  const owner = { domainId: "team", userId: "unsequenced", membershipId: "M1" };
+  const member = { ...owner, membershipSeq: 1 };
+  await platformHomeStore.saveFavorites(member, [{ kind: "application", id: "home" }]);
+  await platformHomeStore.recordApplicationOpen(member, "home");
+  await cleanupRemovedDomainMember(owner.domainId, owner.userId, owner.membershipId, member.membershipSeq);
+
+  await rejectHomeWrites(owner);
+  for (const name of ["platform_home_preferences", "platform_application_usage"]) {
+    const { rowCount } = await state.pool!.query(
+      `SELECT 1 FROM ${table(name)} WHERE domain_id=$1 AND user_id=$2`, [owner.domainId, owner.userId],
+    );
+    expect(rowCount).toBe(0);
+  }
+});
 
 it("stamps authenticated API key writes and preserves them through late removal", async () => {
   const headers = { "x-api-key": "fixture-key", "Content-Type": "application/json" };

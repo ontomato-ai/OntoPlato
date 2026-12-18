@@ -557,13 +557,14 @@ const boardEditTargets = createBoardEditTargets(async (origin) => {
  */
 const pendingBoardEdit = ref<BoardEditTarget | null>(null);
 let boardEditIntentEpoch = 0;
+let adoptingCreatedSession = false;
 function clearPendingBoardEdit() {
   boardEditIntentEpoch++;
   pendingBoardEdit.value = null;
 }
 watch(conversationId, (next, previous) => {
-  // Moving to another conversation (anything except creating a session during this send) drops any pending or in-flight edit.
-  if (next !== previous && !sendingFromPane.value) clearPendingBoardEdit();
+  // Moving to another conversation (anything except adopting the session created by this send) drops any pending or in-flight edit.
+  if (next !== previous && !adoptingCreatedSession) clearPendingBoardEdit();
 }, { flush: "sync" });
 watch(agentId, (next, previous) => {
   // Switching away from an already-selected agent drops any pending or in-flight edit; initial agent resolution keeps it.
@@ -673,7 +674,12 @@ async function sendInConversation(
       if (!created || request !== paneSubmission || agentId.value !== agent || conversationId.value || unmounted.value) return false;
       const id = queryText(created.sessionId);
       if (!id) throw new Error(t("assistant.loadFailed"));
-      conversationId.value = id;
+      adoptingCreatedSession = true;
+      try {
+        conversationId.value = id;
+      } finally {
+        adoptingCreatedSession = false;
+      }
       session = id;
       void nav.loadSessions();
     }

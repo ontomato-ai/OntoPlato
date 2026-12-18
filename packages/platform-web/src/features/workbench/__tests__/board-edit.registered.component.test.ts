@@ -29,6 +29,7 @@ const row = (extra: Partial<PersonalBoardSummary> = {}): PersonalBoardSummary =>
 type BoardHost = {
   boards?: PersonalBoardSummary[];
   boardsWait?: Promise<void>;
+  sourceWait?: Promise<void>;
   sourceFailure?: string;
   sourcePanelId?: string;
 };
@@ -50,6 +51,7 @@ function serveBoards(host: BoardHost = {}) {
     if (source) {
       const panelId = decodeURIComponent(source[1]!);
       sourceReads.push(panelId);
+      await host.sourceWait;
       if (host.sourceFailure) return Response.json({ success: false, error: { code: "SOURCE_UNAVAILABLE", message: host.sourceFailure } }, { status: 503 });
       return Response.json({
         panelId: host.sourcePanelId ?? panelId, name: "Sales board", revision: 3,
@@ -305,6 +307,38 @@ it("invalidates an in-flight beginBoardEdit when starting a new conversation whi
   } finally {
     removeGuard();
   }
+});
+
+it("clears the pending board-edit intent when switching to another existing session while /source is in flight", async () => {
+  const sourceGate = deferred<void>();
+  const otherSession = sessionRow(sales.id, "Other chat");
+  const { member, sourceReads, uploads, submit, boardEditTargetOf } = await openConversationBesideBoard(
+    { sourceWait: sourceGate.promise },
+    [otherSession],
+  );
+
+  await member.arrive({ editBoard: "board-a", editBoardPrefill: prefill });
+  await eventually(() => expect(member.app.find('[data-testid="pending-board-edit"]').exists(), member.trace()).toBe(true));
+
+  await submit();
+  await eventually(() => expect(sourceReads).toEqual(["board-a"]));
+
+  // Switch to another existing conversation of the same agent while /source is still awaiting.
+  await member.arrive({ sessionId: otherSession.id });
+  await eventually(() => expect(member.publicState()?.sessionId, member.trace()).toBe(otherSession.id));
+  expect(member.app.find('[data-testid="pending-board-edit"]').exists()).toBe(false);
+
+  sourceGate.resolve();
+  await flushPromises();
+
+  expect(member.operations("send")).toEqual([]);
+  expect(member.app.find('[data-testid="pending-board-edit"]').exists()).toBe(false);
+
+  await submit("Ordinary question in switched session");
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  expect(boardEditTargetOf(0)).toBeUndefined();
+  expect(sourceReads).toEqual(["board-a"]);
+  expect(uploads).toEqual([]);
 });
 
 it.each([

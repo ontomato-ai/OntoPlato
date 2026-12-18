@@ -62,3 +62,20 @@ it("rejects all Home writes when the membership fence fails, before invoking a b
   expect(change).not.toHaveBeenCalled();
   expect(query.mock.calls.some(([sql]) => /^(INSERT|UPDATE|DELETE)/u.test(sql))).toBe(false);
 });
+
+it.each([undefined, 0, -1, 1.5])("rejects every Home write with membership sequence %s", async membershipSeq => {
+  const member = { domainId: owner.domainId, userId: owner.userId, membershipId: owner.membershipId };
+  const unsequenced = membershipSeq === undefined ? member : { ...member, membershipSeq };
+  const change = vi.fn();
+  for (const write of [
+    () => platformHomeStore.changePersonalBoards(unsequenced, change),
+    () => platformHomeStore.saveFavorites(unsequenced, []),
+    () => platformHomeStore.savePinnedObjects(unsequenced, []),
+    () => platformHomeStore.savePinnedSessions(unsequenced, []),
+    () => platformHomeStore.recordApplicationOpen(unsequenced, "home"),
+  ]) {
+    await expect(write()).rejects.toMatchObject({ status: 403, code: "DOMAIN_MEMBER_REQUIRED" });
+  }
+  expect(change).not.toHaveBeenCalled();
+  expect(connect).not.toHaveBeenCalled();
+});

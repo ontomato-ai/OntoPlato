@@ -268,6 +268,26 @@ public class DomainIdentityContractTest {
     }
 
     @Test
+    void interactiveSessionRemainsBoundToItsOriginalMembership() throws Exception {
+        Fixture f = new Fixture();
+        var original = f.memberships.get("alice", "A");
+        original.setMembershipSeq(1L);
+        String oldToken = f.login("alice", "A");
+        assertEquals(original.getId(), SaTokenSession.getUserByToken(oldToken).getMembershipId());
+
+        f.memberDao.deleteByCdt(CSysDomainMembership.builder().domainIdEqual("A").userIdEqual("alice").build());
+        var rejoined = f.memberships.add("alice", "A", false);
+        rejoined.setMembershipSeq(2L);
+        f.request(null, "/sso/verify");
+        assertNull(SaTokenSession.getUserByToken(oldToken));
+
+        String newToken = f.login("alice", "A");
+        User current = SaTokenSession.getUserByToken(newToken);
+        assertEquals(rejoined.getId(), current.getMembershipId());
+        assertEquals(Long.valueOf(2), current.getMembershipSeq());
+    }
+
+    @Test
     void deletingRoleRemovesItsPolicyLinks() throws Exception {
         Fixture f = new Fixture();
         f.roleSvc.replaceRoleUserRlt("role-a", Set.of(), "A");

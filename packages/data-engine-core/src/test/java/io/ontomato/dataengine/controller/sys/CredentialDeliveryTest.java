@@ -11,12 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.utils.AuthCrypto;
-import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
-import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
 import io.ontomato.dataengine.util.SaTokenSession;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -96,12 +94,11 @@ class CredentialDeliveryTest {
         detail.setId("u1");
         detail.setDomainId("d1");
         detail.setUserName("Alice");
+        detail.setMembershipId("membership-1");
+        detail.setMembershipSeq(41L);
         when(sso.verifyToken("interactive-tk")).thenReturn(detail);
         when(sso.verifyToken("key-session-tk")).thenReturn(detail);
-        var memberships = mock(DomainMembershipSvc.class);
-        when(memberships.get("u1", "d1"))
-                .thenReturn(SysDomainMembership.builder().id("membership-1").membershipSeq(41L).build());
-        var mvc = MockMvcBuilders.standaloneSetup(new SSOController(null, sso, null, null, null, memberships))
+        var mvc = MockMvcBuilders.standaloneSetup(new SSOController(null, sso, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var session = Mockito.mockStatic(SaTokenSession.class)) {
@@ -119,6 +116,9 @@ class CredentialDeliveryTest {
                             {"data":{"id":"u1","domainId":"d1","membershipId":"membership-1","membershipSeq":41,
                             "interactiveLogin":false}}
                             """));
+            detail.setMembershipId(" ");
+            mvc.perform(post("/sso/verify").header("tk", "interactive-tk"))
+                    .andExpect(status().isUnauthorized());
         }
     }
 
@@ -127,16 +127,15 @@ class CredentialDeliveryTest {
         var crypto = AuthCrypto.createEphemeral("fixture-salt");
         var users = mock(UserSvc.class);
         var permissions = mock(UserPermissionSvc.class);
-        var memberships = mock(DomainMembershipSvc.class);
         var detail = new UserDetail();
         detail.setId("u1");
         detail.setDomainId("d1");
         detail.setUserName("Alice");
+        detail.setMembershipId("membership-1");
+        detail.setMembershipSeq(41L);
         when(users.getUserByApiKeyHash(crypto.hashApiKey("fixture-api-key"))).thenReturn(detail);
         when(permissions.populateRoles(detail)).thenReturn(detail);
-        when(memberships.get("u1", "d1"))
-                .thenReturn(SysDomainMembership.builder().id("membership-1").membershipSeq(41L).build());
-        var mvc = MockMvcBuilders.standaloneSetup(new SSOController(null, null, users, permissions, null, memberships))
+        var mvc = MockMvcBuilders.standaloneSetup(new SSOController(null, null, users, permissions))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var activeCrypto = Mockito.mockStatic(AuthCrypto.class)) {
@@ -147,6 +146,9 @@ class CredentialDeliveryTest {
                             {"data":{"id":"u1","domainId":"d1","userName":"Alice","membershipId":"membership-1",
                             "membershipSeq":41,"interactiveLogin":false}}
                             """));
+            detail.setMembershipSeq(null);
+            mvc.perform(post("/sso/verifyByApiKey").header("x-api-key", "fixture-api-key"))
+                    .andExpect(status().isUnauthorized());
         }
     }
 }

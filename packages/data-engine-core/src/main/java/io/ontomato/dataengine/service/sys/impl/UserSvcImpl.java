@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.ontomato.dataengine.core.bean.Page;
 import io.ontomato.dataengine.core.exception.ServiceException;
@@ -517,16 +518,37 @@ public class UserSvcImpl implements UserSvc {
     @Override
     public UserDetail getUserByApiKeyHash(String hash) {
         if (SystemUtils.isEmpty(hash)) return null;
+        var manager = transactions == null ? null : transactions.getTransactionManager();
+        ApiKeyIdentity resolved;
+        if (manager == null) {
+            resolved = readApiKeyIdentity(hash);
+        } else {
+            var snapshot = new TransactionTemplate(manager);
+            snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+            snapshot.setReadOnly(true);
+            resolved = snapshot.execute(status -> readApiKeyIdentity(hash));
+        }
+        if (resolved == null) return null;
+        if (resolved.externalKey() != null) recordUse(resolved.externalKey());
+        return resolved.user();
+    }
+
+    private record ApiKeyIdentity(UserDetail user, SysApiKey externalKey) {}
+
+    private ApiKeyIdentity readApiKeyIdentity(String hash) {
         // External and internal Keys authenticate alike; a hash must name exactly one of them.
         List<SysApiKey> external = apiKeyDao.queryList(1, 2, CSysApiKey.builder().keyHashEqual(hash).build());
         List<SysDomainMembership> internal = membershipDao.queryList(1, 2,
                 CSysDomainMembership.builder().internalApiKeyHashEqual(hash).build());
         if (external.size() + internal.size() != 1) return null;
-        if (internal.size() == 1) return memberships.identity(internal.getFirst().getUserId(), internal.getFirst().getDomainId());
+        if (internal.size() == 1) {
+            UserDetail member = memberships.identityForMembership(internal.getFirst());
+            return member == null ? null : new ApiKeyIdentity(member, null);
+        }
         SysApiKey key = external.getFirst();
         UserDetail member = memberships.identity(key.getUserId(), key.getDomainId());
-        if (member != null) recordUse(key);
-        return member;
+        return member == null ? null : new ApiKeyIdentity(member, key);
     }
 
     @Override

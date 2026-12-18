@@ -96,13 +96,24 @@ public class DomainMembershipSvc {
     public UserDetail identity(String userId, String domainId) {
         SysUser user = userDao.getById(userId);
         if (!active(user)) return null;
-        UserDetail detail = UserDetailFactory.from(user);
-        if (SystemUtils.SUPER_ADMIN.equals(userId)) return domainId == null ? detail : null;
+        if (SystemUtils.SUPER_ADMIN.equals(userId)) return domainId == null ? UserDetailFactory.from(user) : null;
         SysDomainMembership membership = get(userId, domainId);
-        SysDomain domain = domainId == null ? null : domainDao.getById(domainId);
-        if (membership == null || domain == null) return null;
-        detail.setDomainId(domainId);
+        return membership == null ? null : memberIdentity(user, membership);
+    }
+
+    public UserDetail identityForMembership(SysDomainMembership membership) {
+        SysUser user = userDao.getById(membership.getUserId());
+        return active(user) ? memberIdentity(user, membership) : null;
+    }
+
+    private UserDetail memberIdentity(SysUser user, SysDomainMembership membership) {
+        SysDomain domain = domainDao.getById(membership.getDomainId());
+        if (domain == null) return null;
+        UserDetail detail = UserDetailFactory.from(user);
+        detail.setDomainId(membership.getDomainId());
         detail.setDomainName(domain.getName());
+        detail.setMembershipId(membership.getId());
+        detail.setMembershipSeq(membership.getMembershipSeq());
         detail.setIsAdmin(Objects.equals(1, membership.getIsAdmin()) ? 1 : 0);
         return detail;
     }
