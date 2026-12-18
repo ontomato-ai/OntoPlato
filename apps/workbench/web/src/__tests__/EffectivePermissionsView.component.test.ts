@@ -114,4 +114,59 @@ describe("EffectivePermissionsView", () => {
     expect(wrapper.text()).toContain("Region (region) · Group only");
     expect(wrapper.text()).not.toContain("Secret (secret)");
   });
+
+  it("renders allManagementOperations, wildcardObjectGrants, and wildcardSources badges", async () => {
+    const wrapper = mount(EffectivePermissionsView, {
+      props: {
+        record: {
+          fieldLabels: {
+            allManagementOperations: "All management operations (including future operations)",
+            wildcardObjectGrants: "Granted by a wildcard policy",
+          },
+          fields: {
+            directRoles: [{ label: "Admin" }],
+            allManagementOperations: true,
+            managementOperationCount: 42,
+            wildcardObjectGrants: {
+              kind: "json",
+              value: [
+                { kind: "ENTRY", targetKey: "*", verb: "ENTER" },
+                { kind: "PANEL", targetKey: "*", verb: "EDIT" },
+              ],
+            },
+          },
+        },
+        managementOperations: [
+          {
+            id: "workflow.save",
+            fields: {
+              id: "workflow.save",
+              name: "Save workflow",
+              groupLabel: "Workflow",
+              accessLabel: "Change",
+              sources: ["Admin → Admin Management"],
+              wildcardSources: {
+                kind: "json",
+                value: [
+                  { policyId: "p-admin-mgmt", roleId: "r-admin", targetKey: "*", label: "Granted by a wildcard policy" },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      global: { plugins: [workbenchI18n()] },
+    });
+
+    expect(wrapper.get("[data-wildcard-management]").text()).toContain("All management operations");
+    const wildcardTags = wrapper.findAll("[data-wildcard-object-grant]");
+    expect(wildcardTags.map(tag => tag.text())).toEqual([
+      "ENTRY · * · ENTER",
+      "PANEL · * · EDIT",
+    ]);
+
+    const expandBtn = wrapper.findAll("button").find(btn => btn.text().trim() === "Expand")!;
+    await expandBtn.trigger("click");
+    expect(wrapper.get("[data-api-wildcard-source]").text()).toContain("Granted by a wildcard policy (*)");
+  });
 });

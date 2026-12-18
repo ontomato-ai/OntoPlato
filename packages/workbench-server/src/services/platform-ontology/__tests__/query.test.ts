@@ -3963,4 +3963,30 @@ describe("platform-ontology composite query", () => {
       { node: { className: AGENT_DEFINITION, primaryKey: "agent-1" }, label: "Ops Assistant", detail: "enabled · 本域全员" },
     ]);
   });
+
+  it("filters wildcard keys (* and <appId>/*) out of asset graph policy edges", async () => {
+    const { evaluatePolicyActionGrants, evaluatePolicyEntryGrants, evaluatePolicyObjectGrants } = await import("../query");
+    const policyNode = { className: PERMISSION_POLICY, primaryKey: "p-admin" };
+    const grants = [
+      { policyId: "p-admin", targetKind: "ENTRY", targetKey: "*", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "p-admin", targetKind: "ENTRY", targetKey: "app-1/*", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "p-admin", targetKind: "ENTRY", targetKey: "app-1/home", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "p-admin", targetKind: "PANEL", targetKey: "*", verb: "EDIT", levelLabel: "Edit" },
+      { policyId: "p-admin", targetKind: "PANEL", targetKey: "panel-1", verb: "USE", levelLabel: "Use" },
+      { policyId: "p-admin", targetKind: "ACTION", targetKey: "*", verb: "EXECUTE", levelLabel: "Execute" },
+      { policyId: "p-admin", targetKind: "ACTION", targetKey: "act-1", verb: "EXECUTE", levelLabel: "Execute" },
+    ];
+    const entryRes = evaluatePolicyEntryGrants(policyNode, { ok: true, data: grants });
+    expect(entryRes.edges.map(e => `${e.to.className}:${e.to.primaryKey}:${e.authorization?.entry}`)).toEqual([
+      "platform:Application:app-1:app-1/home",
+    ]);
+    const objRes = evaluatePolicyObjectGrants(policyNode, { ok: true, data: grants });
+    expect(objRes.edges.map(e => `${e.to.className}:${e.to.primaryKey}`)).toEqual([
+      "platform:ProductPanel:panel-1",
+    ]);
+    const actionRes = evaluatePolicyActionGrants(policyNode, { ok: true, data: grants });
+    expect(actionRes.edges.map(e => `${e.to.className}:${e.to.primaryKey}`)).toEqual([
+      "platform:Action:act-1",
+    ]);
+  });
 });

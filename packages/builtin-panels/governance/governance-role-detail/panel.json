@@ -385,6 +385,12 @@
               "kind": "tags",
               "emptyKey": "common.emptyValue",
               "minWidth": 220
+            },
+            {
+              "key": "wildcardSources",
+              "labelKey": "roleDetail.colSummaryWildcardSource",
+              "emptyKey": "common.emptyValue",
+              "minWidth": 180
             }
           ]
         },
@@ -463,7 +469,10 @@
         "roleDetail.colSummaryObject": "Object",
         "roleDetail.colSummaryPermission": "Permission",
         "roleDetail.colSummaryScope": "Scope",
-        "roleDetail.colSummarySource": "Source"
+        "roleDetail.colSummarySource": "Source",
+        "roleDetail.colSummaryWildcardSource": "Wildcard source",
+        "roleDetail.allManagementBadge": "All management operations",
+        "roleDetail.wildcardObjectCount": "{count} wildcard grant(s)"
       },
       "zh-CN": {
         "panel.name": "角色详情",
@@ -533,7 +542,10 @@
         "roleDetail.colSummaryObject": "对象",
         "roleDetail.colSummaryPermission": "权限",
         "roleDetail.colSummaryScope": "范围",
-        "roleDetail.colSummarySource": "来自"
+        "roleDetail.colSummarySource": "来自",
+        "roleDetail.colSummaryWildcardSource": "通配来源",
+        "roleDetail.allManagementBadge": "全部管理操作",
+        "roleDetail.wildcardObjectCount": "{count} 项通配授权"
       },
       "zh-TW": {
         "panel.name": "角色詳情",
@@ -603,7 +615,10 @@
         "roleDetail.colSummaryObject": "物件",
         "roleDetail.colSummaryPermission": "權限",
         "roleDetail.colSummaryScope": "範圍",
-        "roleDetail.colSummarySource": "來自"
+        "roleDetail.colSummarySource": "來自",
+        "roleDetail.colSummaryWildcardSource": "萬用字元來源",
+        "roleDetail.allManagementBadge": "全部管理操作",
+        "roleDetail.wildcardObjectCount": "{count} 項萬用字元授權"
       },
       "ja": {
         "panel.name": "ロール詳細",
@@ -673,7 +688,10 @@
         "roleDetail.colSummaryObject": "オブジェクト",
         "roleDetail.colSummaryPermission": "権限",
         "roleDetail.colSummaryScope": "範囲",
-        "roleDetail.colSummarySource": "付与元"
+        "roleDetail.colSummarySource": "付与元",
+        "roleDetail.colSummaryWildcardSource": "ワイルドカード元",
+        "roleDetail.allManagementBadge": "すべての管理操作",
+        "roleDetail.wildcardObjectCount": "ワイルドカード付与 {count} 件"
       },
       "de": {
         "panel.name": "Rollendetails",
@@ -743,7 +761,10 @@
         "roleDetail.colSummaryObject": "Objekt",
         "roleDetail.colSummaryPermission": "Berechtigung",
         "roleDetail.colSummaryScope": "Bereich",
-        "roleDetail.colSummarySource": "Herkunft"
+        "roleDetail.colSummarySource": "Herkunft",
+        "roleDetail.colSummaryWildcardSource": "Platzhalterquelle",
+        "roleDetail.allManagementBadge": "Alle Verwaltungsoperationen",
+        "roleDetail.wildcardObjectCount": "{count} Platzhalter-Freigabe(n)"
       },
       "fr": {
         "panel.name": "Détails du rôle",
@@ -813,7 +834,10 @@
         "roleDetail.colSummaryObject": "Objet",
         "roleDetail.colSummaryPermission": "Autorisation",
         "roleDetail.colSummaryScope": "Portée",
-        "roleDetail.colSummarySource": "Origine"
+        "roleDetail.colSummarySource": "Origine",
+        "roleDetail.colSummaryWildcardSource": "Source générique",
+        "roleDetail.allManagementBadge": "Toutes les opérations de gestion",
+        "roleDetail.wildcardObjectCount": "{count} autorisation(s) générique(s)"
       },
       "it": {
         "panel.name": "Dettagli ruolo",
@@ -883,7 +907,10 @@
         "roleDetail.colSummaryObject": "Oggetto",
         "roleDetail.colSummaryPermission": "Permesso",
         "roleDetail.colSummaryScope": "Ambito",
-        "roleDetail.colSummarySource": "Origine"
+        "roleDetail.colSummarySource": "Origine",
+        "roleDetail.colSummaryWildcardSource": "Origine jolly",
+        "roleDetail.allManagementBadge": "Tutte le operazioni di gestione",
+        "roleDetail.wildcardObjectCount": "{count} concessioni con carattere jolly"
       },
       "ar": {
         "panel.name": "تفاصيل الدور",
@@ -953,7 +980,10 @@
         "roleDetail.colSummaryObject": "الكائن",
         "roleDetail.colSummaryPermission": "الصلاحية",
         "roleDetail.colSummaryScope": "النطاق",
-        "roleDetail.colSummarySource": "المصدر"
+        "roleDetail.colSummarySource": "المصدر",
+        "roleDetail.colSummaryWildcardSource": "مصدر حرف البدل",
+        "roleDetail.allManagementBadge": "جميع عمليات الإدارة",
+        "roleDetail.wildcardObjectCount": "{count} منح بحرف بدل"
       }
     }
   }

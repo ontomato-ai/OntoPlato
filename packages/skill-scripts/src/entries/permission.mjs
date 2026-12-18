@@ -76,6 +76,9 @@ async function sources(request, input, type) {
 async function subject(request, input, writing) {
   if (input.operation) {
     if (input.action || input.scope || input.edit || input.field) throw new Error(usage);
+    if (input.operation === "*") {
+      return { type: 1, operation: { id: "*", label: "*" } };
+    }
     const operation = (await operations(request)).find(op => op.id === input.operation);
     if (!operation) throw new Error("Unknown operation ID. Search operations first.");
     return { type: 1, operation };
@@ -84,10 +87,15 @@ async function subject(request, input, writing) {
     if (writing || input.scope || input.edit || input.field) throw new Error(usage);
     return {};
   }
-  const action = resolveOne(await request(configuration + "/action-catalog"), input.action, "published Action");
+  const action = input.action === "*"
+    ? { id: "*", name: "*", targetClass: null }
+    : resolveOne(await request(configuration + "/action-catalog"), input.action, "published Action");
   if (input.edit && (input.scope || input.field)) throw new Error(usage);
   if (writing && !input.edit && !input.scope) throw new Error("Choose --edit or specify the execution scope.");
   if (input.field && (!input.scope || input.scope === "all")) throw new Error("A field requires a restricted scope.");
+  if (input.action === "*" && input.scope && input.scope !== "all") {
+    throw new Error("Wildcard action execution only supports --scope all.");
+  }
   if (input.scope && input.scope !== "all" && (!input.field || !action.targetClass)) {
     throw new Error("Restricted execution requires a target class and --field. Use fields --action to see available fields.");
   }
@@ -104,11 +112,19 @@ async function readPolicy(request, policy, target, role) {
   if (!target.type) return { info };
   const grants = await request(configuration + (target.operation ? "/management" : "/objects"), { policyId: policy.id });
   if (target.operation) {
-    info.granted = grants.includes(target.operation.id);
+    info.allManagementOperations = grants.includes("*");
+    info.granted = target.operation.id === "*"
+      ? info.allManagementOperations
+      : grants.includes(target.operation.id) || info.allManagementOperations;
   } else {
-    const rows = grants.filter(g => g.target.kind === "ACTION" && g.target.id === target.action.id);
+    const exactRows = grants.filter(g => g.target.kind === "ACTION" && g.target.id === target.action.id);
+    const wildcardRows = target.action.id === "*"
+      ? []
+      : grants.filter(g => g.target.kind === "ACTION" && g.target.id === "*");
+    const rows = [...exactRows, ...wildcardRows];
     info.scopes = rows.filter(g => g.verb === "EXECUTE").map(g => g.scope);
     info.edit = rows.some(g => g.verb === "EDIT");
+    if (wildcardRows.length > 0) info.wildcard = true;
   }
   return { info, grants };
 }
@@ -125,10 +141,15 @@ function holds(info, input) {
 // The owner replaces only the submitted field. Preserve other Actions and other scopes in that field.
 function change(grants, target, input, add) {
   if (target.operation) {
-    const ids = new Set(grants);
+    if (target.operation.id === "*") {
+      return add
+        ? { allManagementOperations: true }
+        : { allManagementOperations: false, managementOperations: [] };
+    }
+    const ids = new Set(grants.filter(id => id !== "*"));
     if (add) ids.add(target.operation.id);
     else ids.delete(target.operation.id);
-    return { managementOperations: [...ids] };
+    return { allManagementOperations: false, managementOperations: [...ids] };
   }
   const actions = grants.filter(g => g.target.kind === "ACTION");
   const id = target.action.id;

@@ -39,7 +39,7 @@ node <this-skill>/scripts/permission.mjs operations "流程"
 node <this-skill>/scripts/permission.mjs grant --role "流程设计者" --operation workflow.save
 ```
 
-- 只给某角色时传 `--role`。脚本读取角色策略及全域来源，必要时创建并关联独享策略，撤销只改独享来源。用户点名改某策略时才用 `--policy`，注意它会影响全部关联角色。`--everyone` 只用于明确面向本域全员的授权。
+- 只给某角色时传 `--role`。脚本读取角色策略及全域来源，必要时创建并关联独享策略，撤销只改独享来源。用户点名改某策略时才用 `--policy`，注意它会影响全部关联角色。`--everyone` 只用于明确面向本域全员的授权。传 `--operation "*"` 可启停全部管理操作通配；传 `--action "*"` 可配置全部动作执行（仅限 `--scope all`）或全部动作编辑（`--edit`）。
 - 执行权用 `--scope`，编辑权用 `--edit`，互不替代。仅在明确要求全部记录时用 `all`。组织范围 `self_organization`、`self_subtree`、`self_descendants` 和个人范围 `initiated_by_self`、`assigned_to_self` 要从 `fields` 查目标字段。角色经多个组织生效时，不能把本部门解释为固定的单个部门。无法判断按哪个业务字段划分时再问。
 - **看回执即可判断本次变化**。`changedPolicies` 列出实际修改的策略，空数组表示没有修改。`sources` 是所选受众的策略来源，列出关联角色 `audience`、全员标记 `domainWide`、执行范围 `scopes` 和编辑权 `edit`。角色方式会同时列出共享及全域来源。管理员固有接口权限见 `fixedAccess`。
 - 各来源取并集。若仍有 `all`，增加或移除部门范围都不会收窄这项执行授权。只报告查到的授权范围，不能据此承诺实际业务一定能执行。用户只要求配置和判断授权时，无需另写请求、查全域成员或读取实际业务记录。只有核验具体成员或数据时才进一步查对应证据。
@@ -60,9 +60,9 @@ node <this-skill>/scripts/permission.mjs grant --role "流程设计者" --operat
   └── 关联策略（sys_role_post_rlt）
 
 权限策略（sys_post / PolicyTypes）
-  ├── 接口权限策略（postType=1）：逐项授予管理操作，包括新建和保存
-  ├── 业务数据策略（postType=2）：sys_data_permission 行（dataType=1）/ 字段（dataType=2）权限；fullData=1 为全量业务数据
-  └── 入口与对象策略（postType=3）：能进哪些页面、能对哪些具体对象做什么
+  ├── 接口权限策略（postType=1）：逐项授予管理操作，或开启全部管理操作通配（operation_id='*' / allManagementOperations=true）
+  ├── 业务数据策略（postType=2）：sys_data_permission 行（dataType=1）/ 字段（dataType=2）权限，或开启全部业务数据通配（fullData=1，含未来新增类）
+  └── 入口与对象策略（postType=3）：具体入口/对象授权，或配置通配（ENTRY:*、ENTRY:<appId>/* 及各类对象 <KIND>:*）
 ```
 
 关键硬约束：
@@ -99,6 +99,12 @@ node <this-skill>/scripts/permission.mjs grant --role "流程设计者" --operat
 
 - **新建或保存定义**：在[接口权限策略](references/api.md#接口权限策略)里按操作 ID 配置。修改已有对象还要相应的对象编辑权。
 - **对象协作编辑（双轨优先协作者）**：所有 11 类可保存对象（应用、面板、投影、基础组件、智能体、指标视图、读函数、写函数、动作、流程、任务触发）均支持**对象协作者**与**权限策略 `EDIT`** 双轨。**非必要的情况下，编辑权限不要通过权限策略进行授予**——多人协作或交接维护（含应用交接）应优先在对象详情「权限」页签或 `POST /platform/object-coauthors` 添加协作者（对象创建者保持不可修改，凡具备该类保存权且持有当前编辑权者均可增删协作者，无需策略管理权限）；应用专属面板/投影读时继承所属应用的创建者与协作者，引用外部面板不会赋予外部面板的编辑权。仅当存在跨对象的全局维护角色（例如需要编辑全部同类对象的管理员策略）等明确必要场景时，才在入口与对象策略中授予 `EDIT`。
+- **三类策略通配开关与默认边界**：
+  - **接口权限（`postType=1`）**：`/allManagementOperations: true` 保存为 `operation_id = '*'`，覆盖本域全部已登记及未来新增管理操作（不授予管理员身份、超管权或跨域权）；关闭时按最终精确列表保存，不暗中恢复旧项。
+  - **业务数据（`postType=2`）**：`/fullData: true` 保存 `full_data = 1` 并清理旧明细行，覆盖本域全部及未来新增数据类的全行全列；关闭后可按类重新配置。
+  - **入口与对象（`postType=3`）**：入口支持 `"*"`（全部应用入口，含未来新增）与 `"<appId>/*"`（该应用全部入口，含未来新增）；各类对象支持 `targetKey = "*"`（遵循该种类及目标策略既有档位限制，如「本域全员」仅允许使用、不可授查看或编辑；动作通配将「执行（全部数据）」与「编辑」独立开关）。未发布草稿始终仅创建者与协作者可见、内置产品不可经通配获得 `EDIT`，入口通配不绕过 `PANEL:USE`、动作执行或业务数据行列校验。
+  - **新域默认规则**：域管理员（内置 `admin` 角色）默认拥有三类策略完整通配权限；普通用户（`user` 角色）与保留角色「本域全员」默认**不授予任何通配权限**。
+- **目标存在性与类型校验**：保存或导入对象与入口授权时，服务端在写入边界校验新增或变更项须指向当前域内真实已登记目标且读写函数类型匹配（`READ_FUNCTION` / `WRITE_FUNCTION`），仅删除既有悬空项时放行。
 - **业务数据策略（`postType=2`）**：行规则（`dataType=1`）与字段规则（`dataType=2`，`0` 不可见 / `1` 可见 / `2` 仅分组）的 `permission` 为 JSON 字符串，配置入口见 [API 参考](references/api.md#保存行列规则)。
 - **进入页面、使用或编辑具体对象**：动作使用上方命令。其他对象和入口见[入口与对象策略](references/api.md#入口与对象策略)。需要操作页面时由平台按会话设置处理确认，收到 `awaiting_confirmation` 按 `ontoplato-page-operator` 处理。
 - **用户属性行权限**：账号已有字段直接引用 `{{account.*}}`；额外业务值按域保存为用户属性数组（`POST /user/importPermissionAttributes`，仅提交变更键，`[]` 清空，不通过完整账号接口维护单个属性）。按参数目录原样使用单值/数组引用，不固化具体人名或值。缺值按比较未知处理（`or` 中其他成立分支仍有效，`and` 不成立，`not` 不因缺值放行）；名单字符串使用精确名单四分支写法，禁止用 `%姓名%` 误命中重前缀姓名。共享组织数据按覆盖成员各自绑定整条条件再合并，不混配不同人参数。对应关系已在本体类里（如员工类的工号 ↔ 企业微信账号）时，定义派生属性（`POST /user/savePermissionAttributeSource`）由平台按账号现读，不导入副本；同一属性名不能既派生又存储。

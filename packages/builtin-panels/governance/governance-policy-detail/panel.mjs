@@ -35,7 +35,7 @@ const READ_ONLY_VALUE_KEYS = new Set([
   "usageUserCount",
   "entryUsage",
   "dataClassSummaries",
-  "fullData",
+  "wildcardObjectGrants",
 ]);
 
 function escapePointer(segment) {
@@ -114,9 +114,25 @@ await mountPanel({
     // -------------------------------------------------------------------------
     // Interface policy (postType === 1): group-rooted per-operation tree
     // -------------------------------------------------------------------------
-    const hasManagementOperationsField = computed(() => Boolean(findField("/managementOperations")));
+    const hasAllManagementSwitch = computed(() => Boolean(findField("/allManagementOperations")));
+    const hasManagementOperationsField = computed(
+      () => Boolean(findField("/managementOperations")) || hasAllManagementSwitch.value,
+    );
+    const isAllManagementOperations = computed(() => formValues.value.allManagementOperations === true);
     const managementOperationGroups = computed(() => formValues.value.managementOperationCatalog?.groups ?? []);
     const selectedManagementOpSet = computed(() => new Set(formValues.value.managementOperations ?? []));
+
+    function toggleAllManagementOperations(enabled) {
+      const handle = formHandle.value;
+      if (!handle || !canEditField("/allManagementOperations")) return;
+      const next = Boolean(enabled);
+      handle.set("/allManagementOperations", next);
+      if (next) {
+        handle.set("/managementOperations", []);
+      } else {
+        handle.set("/managementOperations", [...(formValues.value.managementOperations ?? [])]);
+      }
+    }
 
     const expandedOpGroups = ref(new Set());
     function toggleOpGroupExpanded(groupId) {
@@ -255,13 +271,18 @@ await mountPanel({
 
     function isObjectSatisfiedInDraft(obj) {
       if (obj.kind === "ACTION") {
-        if (obj.requiredVerb === "EXECUTE") return Boolean(draftActionExecRow(obj));
-        if (obj.requiredVerb === "EDIT") return draftActionEdit(obj);
-        return Boolean(draftActionExecRow(obj)) || draftActionEdit(obj);
+        const wildcardObj = { ...obj, id: "*" };
+        const hasExec = Boolean(draftActionExecRow(obj)) || Boolean(draftActionExecRow(wildcardObj));
+        const hasEdit = draftActionEdit(obj) || draftActionEdit(wildcardObj);
+        if (obj.requiredVerb === "EXECUTE") return hasExec;
+        if (obj.requiredVerb === "EDIT") return hasEdit;
+        return hasExec || hasEdit;
       }
-      const currentRank = TIER_RANK[draftObjectTier(obj)] ?? 0;
+      const exactRank = TIER_RANK[draftObjectTier(obj)] ?? 0;
+      const wildcardTier = draftObjectTier({ ...obj, id: "*" });
+      const wildcardRank = (obj.builtin && wildcardTier === "edit" ? TIER_RANK.use : TIER_RANK[wildcardTier]) ?? 0;
       const requiredRank = TIER_RANK[obj.requiredVerb.toLowerCase()] ?? 1;
-      return currentRank >= requiredRank;
+      return Math.max(exactRank, wildcardRank) >= requiredRank;
     }
 
     function canActionExecute(obj) {
@@ -343,9 +364,23 @@ await mountPanel({
     // Entry tab: Application -> Entry -> Objects file tree
     // -------------------------------------------------------------------------
     const selectedEntrySet = computed(() => new Set(formValues.value.entryIds ?? []));
+    const isGlobalEntryWildcard = computed(() => selectedEntrySet.value.has("*"));
     const collapsedEntryApps = ref(new Set());
     const expandedEntries = ref(new Set());
     const lastEntryRevoke = ref(null);
+
+    function isAppEntryWildcard(appId) {
+      return selectedEntrySet.value.has(`${appId}/*`);
+    }
+
+    function isEntryCoveredByWildcard(entry, appId) {
+      const resolvedAppId = appId ?? entry.appId ?? entry.id.split("/")[0];
+      return isGlobalEntryWildcard.value || Boolean(resolvedAppId && isAppEntryWildcard(resolvedAppId));
+    }
+
+    function isEntryEffectivelyGranted(entry, appId) {
+      return isEntryCoveredByWildcard(entry, appId) || selectedEntrySet.value.has(entry.id);
+    }
 
     function toggleEntryAppExpanded(appId) {
       const next = new Set(collapsedEntryApps.value);
@@ -365,29 +400,31 @@ await mountPanel({
       expandedEntries.value = next;
     }
 
-    function isEntryObjectGap(entry, obj) {
-      return selectedEntrySet.value.has(entry.id)
+    function isEntryObjectGap(entry, obj, appId) {
+      return isEntryEffectivelyGranted(entry, appId)
         && !isObjectSatisfiedInDraft(obj)
         && (obj.grantable || obj.gap);
     }
 
-    function entryGapCount(entry) {
-      if (!selectedEntrySet.value.has(entry.id)) return 0;
-      return entry.objects.filter((obj) => isEntryObjectGap(entry, obj)).length;
+    function entryGapCount(entry, appId) {
+      if (!isEntryEffectivelyGranted(entry, appId)) return 0;
+      return entry.objects.filter((obj) => isEntryObjectGap(entry, obj, appId)).length;
     }
 
     const entryApplications = computed(() => {
       const apps = entryTree.value?.applications ?? [];
-      const selectedSet = selectedEntrySet.value;
       return apps.map((app) => {
         const entryIds = app.entries.map((entry) => entry.id);
-        const selectedCount = entryIds.filter((id) => selectedSet.has(id)).length;
-        const gapCount = app.entries.reduce((sum, entry) => sum + entryGapCount(entry), 0);
+        const appWildcard = isAppEntryWildcard(app.id);
+        const selectedCount = app.entries.filter((entry) => isEntryEffectivelyGranted(entry, app.id)).length;
+        const gapCount = app.entries.reduce((sum, entry) => sum + entryGapCount(entry, app.id), 0);
         return {
           id: app.id,
           label: app.label,
           entries: app.entries,
           entryIds,
+          wildcardSelected: appWildcard,
+          coveredByGlobalWildcard: isGlobalEntryWildcard.value,
           selectedCount,
           totalCount: entryIds.length,
           allSelected: entryIds.length > 0 && selectedCount === entryIds.length,
@@ -401,7 +438,7 @@ await mountPanel({
       const map = new Map();
       for (const app of entryTree.value?.applications ?? []) {
         for (const entry of app.entries) {
-          map.set(entry.id, entry);
+          map.set(entry.id, { ...entry, appId: app.id });
         }
       }
       return map;
@@ -409,10 +446,43 @@ await mountPanel({
 
     const allOrderedEntryIds = computed(() => [...entryById.value.keys()]);
 
-    const entryStats = computed(() => ({
-      selected: selectedEntrySet.value.size,
-      total: allOrderedEntryIds.value.length,
-    }));
+    const entryStats = computed(() => {
+      let selected = 0;
+      for (const entry of entryById.value.values()) {
+        if (isEntryEffectivelyGranted(entry, entry.appId)) selected += 1;
+      }
+      return {
+        selected,
+        total: allOrderedEntryIds.value.length,
+      };
+    });
+
+    function commitEntrySet(nextSet) {
+      const handle = formHandle.value;
+      if (!handle || !canEditField("/entryIds")) return;
+      const orderedNext = allOrderedEntryIds.value.filter((id) => nextSet.has(id));
+      for (const id of nextSet) {
+        if (!orderedNext.includes(id)) orderedNext.push(id);
+      }
+      handle.set("/entryIds", orderedNext);
+    }
+
+    function toggleGlobalEntryWildcard(checked) {
+      if (!canEditField("/entryIds")) return;
+      const nextSet = new Set(selectedEntrySet.value);
+      if (checked) nextSet.add("*");
+      else nextSet.delete("*");
+      commitEntrySet(nextSet);
+    }
+
+    function toggleAppEntryWildcard(appId, checked) {
+      if (!canEditField("/entryIds")) return;
+      const key = `${appId}/*`;
+      const nextSet = new Set(selectedEntrySet.value);
+      if (checked) nextSet.add(key);
+      else nextSet.delete(key);
+      commitEntrySet(nextSet);
+    }
 
     function applyEntrySelection(targetIds, checked) {
       const handle = formHandle.value;
@@ -647,13 +717,41 @@ await mountPanel({
       return grantSearch.value.trim().length > 0 || expandedObjectKinds.value.has(kind);
     }
 
+    const concreteObjectCatalog = computed(() => objectCatalog.value.filter((obj) => obj.id !== "*"));
+    const wildcardObjectByKind = computed(
+      () => new Map(objectCatalog.value.filter((obj) => obj.id === "*").map((obj) => [obj.kind, obj])),
+    );
+
+    function isObjectEffectivelyGrantedInDraft(obj) {
+      if (isObjectGrantedInDraft(obj)) return true;
+      const wildcardObj = wildcardObjectByKind.value.get(obj.kind);
+      if (!wildcardObj) return false;
+      if (obj.kind === "ACTION") {
+        return Boolean(draftActionExecRow(wildcardObj)) || draftActionEdit(wildcardObj);
+      }
+      const tier = draftObjectTier(wildcardObj);
+      if (tier === "none") return false;
+      if (obj.builtin && tier === "edit") return true;
+      return true;
+    }
+
+    function isObjectCoveredByKindWildcard(obj) {
+      const wildcardObj = wildcardObjectByKind.value.get(obj.kind);
+      if (!wildcardObj) return false;
+      return isObjectGrantedInDraft(wildcardObj);
+    }
+
     const grantedObjectCount = computed(() =>
-      objectCatalog.value.filter((obj) => isObjectGrantedInDraft(obj)).length,
+      concreteObjectCatalog.value.filter((obj) => isObjectEffectivelyGrantedInDraft(obj)).length,
+    );
+
+    const grantedWildcardKindCount = computed(() =>
+      [...wildcardObjectByKind.value.values()].filter((obj) => isObjectGrantedInDraft(obj)).length,
     );
 
     const objectCatalogStats = computed(() => ({
       granted: grantedObjectCount.value,
-      total: objectCatalog.value.length,
+      total: concreteObjectCatalog.value.length,
     }));
 
     const objectLayerGroups = computed(() => {
@@ -661,8 +759,41 @@ await mountPanel({
       const filterGranted = onlyGranted.value;
       const byLayer = new Map(LAYER_ORDER.map((layer) => [layer, new Map()]));
 
-      for (const obj of objectCatalog.value) {
-        const granted = isObjectGrantedInDraft(obj);
+      function ensureKindGroup(obj) {
+        const kindMap = byLayer.get(obj.layer);
+        if (!kindMap) return null;
+        let group = kindMap.get(obj.kind);
+        if (!group) {
+          const wildcardObj = wildcardObjectByKind.value.get(obj.kind) ?? null;
+          group = {
+            kind: obj.kind,
+            kindLabel: obj.kindLabel,
+            wildcardObj,
+            wildcardGranted: Boolean(wildcardObj && isObjectGrantedInDraft(wildcardObj)),
+            items: [],
+            grantedCount: 0,
+            totalCount: 0,
+          };
+          kindMap.set(obj.kind, group);
+        }
+        return group;
+      }
+
+      for (const wildcardObj of wildcardObjectByKind.value.values()) {
+        const granted = isObjectGrantedInDraft(wildcardObj);
+        if (filterGranted && !granted) continue;
+        if (
+          keyword
+          && !wildcardObj.label.toLowerCase().includes(keyword)
+          && !wildcardObj.kindLabel.toLowerCase().includes(keyword)
+        ) {
+          continue;
+        }
+        ensureKindGroup(wildcardObj);
+      }
+
+      for (const obj of concreteObjectCatalog.value) {
+        const granted = isObjectEffectivelyGrantedInDraft(obj);
         if (filterGranted && !granted) continue;
         if (
           keyword
@@ -672,13 +803,8 @@ await mountPanel({
         ) {
           continue;
         }
-        const kindMap = byLayer.get(obj.layer);
-        if (!kindMap) continue;
-        let group = kindMap.get(obj.kind);
-        if (!group) {
-          group = { kind: obj.kind, kindLabel: obj.kindLabel, items: [], grantedCount: 0, totalCount: 0 };
-          kindMap.set(obj.kind, group);
-        }
+        const group = ensureKindGroup(obj);
+        if (!group) continue;
         group.items.push(obj);
         group.totalCount += 1;
         if (granted) group.grantedCount += 1;
@@ -845,7 +971,7 @@ await mountPanel({
     }
 
     const tabOptions = computed(() => [
-      { value: "entry", label: t("detail.tabEntries"), grantedCount: selectedEntrySet.value.size },
+      { value: "entry", label: t("detail.tabEntries"), grantedCount: entryStats.value.selected },
       { value: "object", label: t("detail.tabObjects"), grantedCount: grantedObjectCount.value },
     ]);
 
@@ -853,8 +979,20 @@ await mountPanel({
     // Business data policy (postType === 2): data permissions per class
     // -------------------------------------------------------------------------
     const dataPermissionsField = computed(() => findField("/dataPermissions"));
-    const hasDataPermissions = computed(() => Boolean(dataPermissionsField.value));
+    const hasFullDataSwitch = computed(() => Boolean(findField("/fullData")));
+    const hasDataPermissions = computed(() => hasFullDataSwitch.value || Boolean(dataPermissionsField.value));
     const isFullDataPolicy = computed(() => formValues.value.fullData === true);
+
+    function toggleFullData(enabled) {
+      const handle = formHandle.value;
+      if (!handle || !canEditField("/fullData")) return;
+      const next = Boolean(enabled);
+      handle.set("/fullData", next);
+      if (next) {
+        dataDrawerOpen.value = false;
+        selectedDataClass.value = "";
+      }
+    }
 
     const dataClasses = computed(() => {
       const field = dataPermissionsField.value;
@@ -1167,7 +1305,10 @@ await mountPanel({
       usageRoles,
       usageCounts,
       draftDiff,
+      hasAllManagementSwitch,
       hasManagementOperationsField,
+      isAllManagementOperations,
+      toggleAllManagementOperations,
       managementGroupRows,
       managementOperationStats,
       selectedManagementOpSet,
@@ -1185,6 +1326,12 @@ await mountPanel({
       entryApplications,
       entryStats,
       selectedEntrySet,
+      isGlobalEntryWildcard,
+      isAppEntryWildcard,
+      isEntryCoveredByWildcard,
+      isEntryEffectivelyGranted,
+      toggleGlobalEntryWildcard,
+      toggleAppEntryWildcard,
       isEntryAppExpanded,
       toggleEntryAppExpanded,
       expandedEntries,
@@ -1201,6 +1348,7 @@ await mountPanel({
       draftObjectTier,
       draftActionExecRow,
       draftActionEdit,
+      isObjectCoveredByKindWildcard,
       canEditField,
       canActionExecute,
       canActionEdit,
@@ -1218,6 +1366,7 @@ await mountPanel({
       onGrantSearchClear,
       onlyGranted,
       objectCatalogStats,
+      grantedWildcardKindCount,
       objectLayerGroups,
       objectKindBulkLevels,
       canSetObjectKind,
@@ -1228,8 +1377,10 @@ await mountPanel({
       toggleObjectKindExpanded,
       inspectAddress,
       userAttributesAddress,
+      hasFullDataSwitch,
       hasDataPermissions,
       isFullDataPolicy,
+      toggleFullData,
       dataClasses,
       activeClassMeta,
       activeClassParent,

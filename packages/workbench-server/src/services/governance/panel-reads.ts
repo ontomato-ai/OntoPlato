@@ -46,6 +46,7 @@ function governanceOwner(viewer: AssistantCredentials) {
 
 const policyFormFacts = z.object({
   form: panelFormDescriptionSchema,
+  wildcardObjectGrants: z.unknown().optional(),
   entryRoots: z.unknown().optional(),
   entryDependencies: entryDependenciesSchema.optional(),
 }).refine(

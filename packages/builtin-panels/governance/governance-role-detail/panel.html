@@ -192,6 +192,11 @@
       padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md);
     }
   }
+  .role-wildcard-source-tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
 </style>
 
 <div id="app" v-cloak>
@@ -403,6 +408,24 @@
             <span class="role-summary-total">
               <projection slot="effectiveAccessCounts"></projection>
             </span>
+            <sdk-tag
+              v-if="allManagementOperations === true"
+              size="small"
+              type="warning"
+              effect="plain"
+              data-role-all-management
+            >
+              {{ t('roleDetail.allManagementBadge') }}
+            </sdk-tag>
+            <sdk-tag
+              v-if="typeof wildcardObjectGrantCount === 'number' && wildcardObjectGrantCount > 0"
+              size="small"
+              type="warning"
+              effect="plain"
+              data-role-wildcard-objects
+            >
+              {{ t('roleDetail.wildcardObjectCount', { count: wildcardObjectGrantCount }) }}
+            </sdk-tag>
           </div>
           <sdk-select
             :model-value="accessCategory"
@@ -420,7 +443,23 @@
             ></sdk-option>
           </sdk-select>
         </div>
-        <projection slot="roleEffectiveAccessList" @navigate="onListNavigate"></projection>
+        <projection slot="roleEffectiveAccessList" @navigate="onListNavigate">
+          <template #cell-wildcardSources="{ value }">
+            <span v-if="wildcardSourceItems(value).length > 0" class="role-wildcard-source-tags">
+              <sdk-tag
+                v-for="item in wildcardSourceItems(value)"
+                :key="item.key"
+                size="small"
+                type="warning"
+                effect="plain"
+                data-wildcard-source-tag
+              >
+                {{ item.label }} ({{ item.targetKey }})
+              </sdk-tag>
+            </span>
+            <span v-else>{{ t('common.emptyValue') }}</span>
+          </template>
+        </projection>
       </section>
     </div>
 
