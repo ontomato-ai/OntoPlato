@@ -1,14 +1,12 @@
 ---
 name: ontoplato-knowledge-submit
-description: Submit a single durable business scope explicitly requested or agreed to be saved by the user in an OntoPlato platform conversation as pending business knowledge (status=0) for administrator approval. For document extraction, bulk import, review/revision, or external runs, use ontoplato-knowledge-governance.
+description: Use when the user says "remember this definition", "always calculate it this way", or "save this rule" in an OntoPlato platform conversation, or has agreed to save it; submits that one durable business rule for administrator review, after which it is used in later Q&A. Use ontoplato-knowledge-governance to compile knowledge from documents in bulk, review or revise existing knowledge, or import outside the platform.
 compatibility: Available only inside OntoPlato platform-managed conversations (requires Node.js 24+ and host-injected callbacks); outside the platform, use ontoplato-knowledge-governance.
 ---
 
 # Knowledge Submit
 
-This skill is the single authoritative specification across OntoPlato for submitting a single pending business knowledge entry (`status = 0`) from an in-platform conversation.
-
-> **Runtime boundary**: This skill relies on host-injected platform callbacks (`ONTOMATO_KNOWLEDGE_SUBMIT_URL` and `ONTOMATO_EXECUTION_CALLBACK`) and is **only available inside OntoPlato platform-managed conversations**. For document extraction, bulk import, reviewing existing knowledge, or external runs outside the platform, use the `ontoplato-knowledge-governance` skill.
+This skill submits a single pending business knowledge entry (`status = 0`) from a conversation. It relies on host-injected platform callbacks (`ONTOMATO_KNOWLEDGE_SUBMIT_URL` and `ONTOMATO_EXECUTION_CALLBACK`) and works only inside OntoPlato platform-managed conversations; use `ontoplato-knowledge-governance` for document extraction, bulk import, reviewing existing knowledge, or runs outside the platform.
 
 Run commands from the workspace root as `node <this-skill>/scripts/submit.mjs <command>`, where `<this-skill>` is the directory containing this `SKILL.md`; `@file` arguments are relative to the workspace root. When staging the JSON payload in a file, write under a writable workspace directory (such as `outputs/kb-submit.json` or `work/kb-submit.json`, not `/tmp`).
 
@@ -40,4 +38,14 @@ When the `ontoplato-query` skill is available, search existing entries first wit
 | --- | --- |
 | `submit <json\|@file>` | Submits one pending business knowledge entry. Input is a JSON object with non-empty string fields `title`, `text`, and `quote`. Prints `{id,status,created}`: `created: true` with `status: 0` means a new pending entry was created (subsequent questions use it only after administrator approval); when the server matches an existing entry with identical normalized text, it returns that entry with `created: false` without creating a duplicate (use the returned `status` to distinguish pending `0` from approved `1`). |
 
-If the call fails (for example missing callback, insufficient permissions, or the target domain has no Embedding model configured), state the failure reason and confirm nothing was saved rather than bypassing or claiming success. Report back in plain business terms—state which rule was submitted, that it is pending administrator approval (not yet active in Q&A), or that an identical entry already existed; omit internal IDs and status codes unless asked.
+Report back in plain business terms: which rule was submitted, that it awaits administrator review (not yet active in Q&A), or that an identical entry already existed; omit internal IDs, status codes, and field names unless asked.
+
+## When submission fails
+
+A failure means nothing was saved. Say where it stopped, without bypassing or claiming success:
+
+- **Permission refused (403)**: say the user lacks permission to submit business knowledge, name the specific permission from the response, and ask the domain administrator to grant it.
+- **No embedding model configured for the domain**: ask the domain administrator to configure one under the model settings in System Settings, then submit again. This is unfinished domain setup, not a platform defect.
+- **Missing callback** (not a platform-managed conversation): use `ontoplato-knowledge-governance`.
+
+None of these is product feedback; only a recurring server-side error warrants offering feedback through `ontoplato-feedback`.
