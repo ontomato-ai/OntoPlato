@@ -1,6 +1,6 @@
 ---
 name: ontoplato-book-modeling
-description: "通读整本书，为 OntoPlato 构建该书专属本体：属性精确、按属性给出证据、分析有意义；交付本体 Excel、可读 Markdown 设计指南，并按需产出匹配的 OntoPlato 导入交接包。实际建表、写入与部署交由 ontoplato-model-builder；不承担普通书籍摘要。"
+description: "用户想把一整本书（小说、专著、教材等）通读后整理成可查询、可溯源的结构化模型，例如“把这本书的人物、事件和关系建成模型”“让这本书能按人物和情节查询”时使用：属性精确、按属性给出原文证据、分析有意义；交付本体 Excel、可读 Markdown 设计指南，并按需产出匹配的 OntoPlato 导入交接包。实际建表、写入与部署交由 ontoplato-model-builder；不承担普通书籍摘要或读后感。"
 ---
 
 # 文献建模

@@ -1,12 +1,12 @@
 ---
 name: ontoplato-knowledge-governance
-description: Review existing OntoPlato ontology and business knowledge, extract source-backed knowledge from unstructured material or conversation history, import pending business knowledge, and maintain governance work records and reports. For submitting a single business scope settled in a regular platform conversation, use ontoplato-knowledge-submit.
+description: "Systematically compile and review a domain's business knowledge and business model descriptions: use when the user says \"bring the rules in this policy or document into the platform\", \"summarize business rules from past conversations\", \"check existing knowledge for conflicts or outdated entries\", or \"produce a knowledge governance report\". Extracts source-backed knowledge from material or conversation history, imports it as pending, and maintains governance progress and reports. Use ontoplato-knowledge-submit to save a single rule from a conversation and ontoplato-model-builder to change the business model itself."
 compatibility: Requires Node.js 24+, an OntoPlato ontology service URL, and credentials authorized for knowledge governance.
 ---
 
 # Knowledge Governance
 
-This skill governs systematic review of existing ontology and business knowledge, extraction of source-backed knowledge from unstructured material or conversation history, permission-bounded pending imports, and persistent server-side governance work records.
+This skill governs systematic review of the existing business model (ontology) and business knowledge, extraction of source-backed knowledge from unstructured material or conversation history, permission-bounded pending imports, and persistent server-side governance work records.
 
 Run commands from the workspace root as `node <this-skill>/scripts/governance.mjs <command> <json|@file>`, where `<this-skill>` is the directory containing this `SKILL.md`; `@file` paths are relative to the workspace root. Read [commands](references/commands.md) for all command arguments and receipts, and [extraction](references/extraction.md) for the unstructured knowledge extraction and import workflow.
 
@@ -57,4 +57,12 @@ Use the native `agent` tool for human decisions only when a business choice genu
 - `op: "send"`, `session: "parent"`, `needsInput: true`;
 - include descriptive `options` with **exactly one** `isDefault: true`, plus `defaultAssumption`.
 
-If there are too many decisions to ask at once, split them by priority across turns; readers may also reply directly in conversation. When reporting back, use plain business terms to state which entries were imported as pending, which were skipped unchanged, and which proposals remain unapplied—keeping pending review clearly distinct from approved and active rules.
+If there are too many decisions to ask at once, split them by priority across turns; readers may also reply directly in conversation.
+
+## Delivery and blockers
+
+When reporting back, use plain business terms to state which entries were imported as pending, which were skipped unchanged, and which proposals remain unapplied—keeping pending review clearly distinct from approved and active rules. Omit status codes, source IDs, and window files (such as `work/.governance-platform-window.json`) unless asked. When review shows that the business model itself needs changes, hand the proposal to `ontoplato-model-builder` (if the user can model) or to the domain's modeling owner.
+
+- **Permission refused (403)**: state what was already imported or recorded and which step was refused, naming the specific permission from the response: for a missing governance or knowledge management operation, ask the domain administrator; for missing edit access to an existing entry being revised, follow the response to its author or the domain administrator. Never guess or reveal entries or sources hidden by the missing access.
+- **No embedding model configured** (import returns `MODEL_NOT_CONFIGURED`): ask the domain administrator to configure one under the model settings in System Settings first. When the write window has expired or closed (409), start a new round as described above. None of these is a platform defect.
+- Offer feedback through `ontoplato-feedback` only for a verified missing governance capability or a reproducible server-side error.

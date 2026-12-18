@@ -1,6 +1,6 @@
 ---
 name: ontoplato-book-modeling
-description: "Build a book-specific ontology for OntoPlato from full reading, with precise properties, property-specific evidence and meaningful analysis. Deliver an ontology Excel, a readable Markdown guide and, when requested, a matching OntoPlato import handoff package. Hand off table creation, loading and deployment to ontoplato-model-builder; not for ordinary book summaries."
+description: "Use when the user wants a whole book (a novel, monograph, textbook, and so on) read in full and turned into a queryable, traceable structured model, for example \"model the characters, events, and relationships in this book\" or \"make this book queryable by character and plot\": precise properties, property-specific source evidence and meaningful analysis. Deliver an ontology Excel, a readable Markdown guide and, when requested, a matching OntoPlato import handoff package. Hand off table creation, loading and deployment to ontoplato-model-builder; not for ordinary book summaries or reviews."
 ---
 
 # Book Modeling
