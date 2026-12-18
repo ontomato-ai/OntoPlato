@@ -54,7 +54,7 @@ const boardRead = { source, memberPath: [boardStep(boardId), { member: "tile" }]
 const time = "2026-12-18T00:00:00Z";
 const metadata = { status: "ACTIVE", storageVersion: "1", ownerId: owner.userId, domainId: owner.domainId,
   revision: 1, createdAt: time, updatedAt: time };
-const savedRow = { membership_id: "M2", home_panel_id: "legacy-override", personal_boards: { panelIds: [defaultBoardId, boardId], selectedPanelId: defaultBoardId } };
+const savedRow = { membership_seq: 2, home_panel_id: "legacy-override", personal_boards: { panelIds: [defaultBoardId, boardId], selectedPanelId: defaultBoardId } };
 const homeDefinition = {
   name: "Personal workspace", visibility: "platform", description: "", content: { html: "<main></main>" },
   manifest: { state: { selectedBoard: { type: { kind: "object", objectType: PRODUCT_PANEL } } }, members: {
@@ -109,8 +109,9 @@ beforeEach(() => {
   mocks.panel.mockImplementation(async (_domain, _kind, id) => rows.get(id));
   mocks.panels.mockImplementation(async (_domain, _kind, ids: string[]) =>
     new Map(ids.flatMap(id => rows.has(id) ? [[id, rows.get(id)]] : [])));
-  mocks.query.mockImplementation(async (sql: string) => {
-    expect(sql).toMatch(/SELECT membership_id, personal_boards FROM platform_home_preferences/u);
+  mocks.query.mockImplementation(async (sql: string, params: unknown[]) => {
+    expect(sql).toMatch(/SELECT personal_boards FROM platform_home_preferences/u);
+    expect(params).toEqual([owner.domainId, owner.userId, "M2", 2]);
     return { rows: [savedRow] };
   });
   const personalRows = new Map([defaultBoardId, boardId, tile].map(id => {
@@ -139,7 +140,7 @@ beforeEach(() => {
   mocks.post.mockImplementation(async (_operation, url: string, body, { headers }) => {
     expect(url).toMatch(/\/internal\/workbench-panel-reads$/u);
     const preview = headers[EXECUTION_CONTEXT_HEADER] === previewExecutionContextHeader;
-    const viewer = { ...owner, membershipId: "M2", interactiveLogin: interactiveLogin && !preview };
+    const viewer = { ...owner, membershipId: "M2", membershipSeq: 2, interactiveLogin: interactiveLogin && !preview };
     switch (body.kind) {
       case "open":
         expect(body.entry).toEqual({ path: "/home" });
@@ -222,7 +223,11 @@ it.each([
 });
 
 it("uses the membership returned by Java to hide tabs from a removed membership", async () => {
-  mocks.query.mockResolvedValue({ rows: [{ ...savedRow, membership_id: "M1" }] });
+  mocks.query.mockImplementation(async (sql: string, params: unknown[]) => {
+    expect(sql).toMatch(/membership_seq=\$4/u);
+    expect(params).toEqual([owner.domainId, owner.userId, "M2", 2]);
+    return { rows: [] };
+  });
   const response = await post(PANEL_READ_BATCH_PATH, { reads: [boardList, boardRead] });
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ results: [{ status: "empty" }, { status: "forbidden" }] });

@@ -179,15 +179,21 @@ public class SSOController {
         private final User user;
         private final boolean interactiveLogin;
         private final String membershipId;
+        private final Long membershipSeq;
 
         public VerifiedUser(User user, boolean interactiveLogin) {
-            this(user, interactiveLogin, null);
+            this(user, interactiveLogin, null, null);
         }
 
         public VerifiedUser(User user, boolean interactiveLogin, String membershipId) {
+            this(user, interactiveLogin, membershipId, null);
+        }
+
+        public VerifiedUser(User user, boolean interactiveLogin, String membershipId, Long membershipSeq) {
             this.user = user;
             this.interactiveLogin = interactiveLogin;
             this.membershipId = membershipId;
+            this.membershipSeq = membershipSeq;
         }
 
         @JsonUnwrapped
@@ -203,6 +209,11 @@ public class SSOController {
         public String getMembershipId() {
             return membershipId;
         }
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public Long getMembershipSeq() {
+            return membershipSeq;
+        }
     }
 
     @PostMapping("/verify")
@@ -216,16 +227,21 @@ public class SSOController {
         var membership = user.getDomainId() != null && memberships != null
                 ? memberships.get(user.getId(), user.getDomainId()) : null;
         return ResponseEntity.status(HttpStatus.OK).body(R.of(new VerifiedUser(
-                user, SaTokenSession.isInteractiveToken(rawToken), membership == null ? null : membership.getId())));
+                user, SaTokenSession.isInteractiveToken(rawToken), membership == null ? null : membership.getId(),
+                membership == null ? null : membership.getMembershipSeq())));
     }
     @PostMapping("/verifyByApiKey")
-    public ResponseEntity<R<User>> verifyByApiKey(@RequestBody(required = false) TokenParam apiKey, HttpServletRequest request) {
+    public ResponseEntity<R<VerifiedUser>> verifyByApiKey(@RequestBody(required = false) TokenParam apiKey, HttpServletRequest request) {
         UserDetail user = userSvc.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(credential(apiKey, request, "x-api-key")));
         if (user == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new R<>(
                     false, HttpStatus.UNAUTHORIZED.value(), GovernanceRefusals.currentCopy().get("auth.error.apiKeyInvalid")));
         }
-        return ResponseEntity.status(HttpStatus.OK).body(R.of(userPermissionSvc.populateRoles(user)));
+        var membership = user.getDomainId() != null && memberships != null
+                ? memberships.get(user.getId(), user.getDomainId()) : null;
+        return ResponseEntity.status(HttpStatus.OK).body(R.of(new VerifiedUser(
+                userPermissionSvc.populateRoles(user), false, membership == null ? null : membership.getId(),
+                membership == null ? null : membership.getMembershipSeq())));
     }
 
     /**

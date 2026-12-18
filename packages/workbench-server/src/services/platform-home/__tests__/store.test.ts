@@ -9,7 +9,7 @@ vi.mock("../../../infrastructure/postgres", () => ({
   qualifiedTable: (name: string) => name,
 }));
 
-const owner = { domainId: "team", userId: "alice", membershipId: "M2" };
+const owner = { domainId: "team", userId: "alice", membershipId: "M2", membershipSeq: 2 };
 const emptyBoards = { panelIds: [], selectedPanelId: null };
 const oldBoards = { panelIds: ["old-board"], selectedPanelId: "old-board" };
 const newBoards = { panelIds: ["new-board"], selectedPanelId: "new-board" };
@@ -17,41 +17,48 @@ const newBoards = { panelIds: ["new-board"], selectedPanelId: "new-board" };
 beforeEach(() => {
   vi.resetAllMocks();
   connect.mockResolvedValue({ query, release });
+  query.mockImplementation(async (sql: string) => sql.includes("AS stale") ? { rows: [{ stale: false }] } : {});
 });
 
-it("resets stale preferences under the row lock before adding a board for the new membership", async () => {
-  query.mockResolvedValueOnce({}).mockResolvedValueOnce({}).mockResolvedValueOnce({
-    rows: [{ membership_id: "M1", personal_boards: oldBoards }],
+it("resets stale favorites, pins and the Home panel when a newer member changes boards", async () => {
+  query.mockImplementation(async (sql: string) => {
+    if (sql.includes("AS stale")) return { rows: [{ stale: false }] };
+    if (sql.includes("FOR UPDATE")) return { rows: [{ matches: false, value: oldBoards }] };
+    return {};
   });
-  const change = vi.fn(() => {
-    expect(query.mock.calls[3]).toEqual([
-      expect.stringMatching(/SET personal_boards=DEFAULT, favorites=DEFAULT, pinned_objects=DEFAULT,\s+pinned_sessions=DEFAULT, home_panel_id=NULL, membership_id=\$3/u),
-      ["team", "alice", "M2"],
-    ]);
-    return newBoards;
-  });
+  const change = vi.fn(() => newBoards);
   expect(await platformHomeStore.changePersonalBoards(owner, change)).toEqual(newBoards);
   expect(change).toHaveBeenCalledWith(emptyBoards);
-  expect(query.mock.calls[2]).toEqual([
-    expect.stringMatching(/SELECT membership_id, personal_boards .* FOR UPDATE/u), ["team", "alice"],
-  ]);
-  expect(query.mock.calls[4]).toEqual([
-    expect.stringContaining("SET personal_boards=$3::jsonb, membership_id=COALESCE($4,membership_id)"),
-    ["team", "alice", JSON.stringify(newBoards), "M2"],
-  ]);
-  expect(query).toHaveBeenLastCalledWith("COMMIT");
+  expect(query).toHaveBeenCalledWith(
+    expect.stringMatching(/UPDATE platform_home_preferences SET .*favorites=.*pinned_objects=.*pinned_sessions=.*home_panel_id=NULL/u),
+    ["team", "alice", "M2", 2, JSON.stringify(newBoards)],
+  );
 });
 
-it("keeps legacy boards readable and stamps them even when the board selection stays the same", async () => {
-  const row = { membership_id: null, personal_boards: oldBoards };
-  query.mockResolvedValueOnce({ rows: [row] });
-  expect(await platformHomeStore.personalBoards(owner)).toEqual(oldBoards);
-
-  query.mockResolvedValueOnce({}).mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [row] });
+it("stamps matched legacy boards even when the selection stays the same", async () => {
+  query.mockImplementation(async (sql: string) => {
+    if (sql.includes("AS stale")) return { rows: [{ stale: false }] };
+    if (sql.includes("FOR UPDATE")) return { rows: [{ matches: true, needs_stamp: true, value: oldBoards }] };
+    return {};
+  });
   expect(await platformHomeStore.changePersonalBoards(owner, current => current)).toEqual(oldBoards);
-  expect(query.mock.calls.slice(4)).toEqual([
-    [expect.stringContaining("SET personal_boards=$3::jsonb, membership_id=COALESCE($4,membership_id)"),
-      ["team", "alice", JSON.stringify(oldBoards), "M2"]],
-    ["COMMIT"],
-  ]);
+  expect(query).toHaveBeenCalledWith(
+    expect.stringContaining("membership_seq=COALESCE($4,membership_seq)"),
+    ["team", "alice", "M2", 2, JSON.stringify(oldBoards)],
+  );
+});
+
+it("rejects all Home writes when the membership fence fails, before invoking a board mutation", async () => {
+  query.mockResolvedValue({ rows: [{ stale: true }] });
+  const departed = { ...owner, membershipId: "M1", membershipSeq: 1 };
+  const change = vi.fn();
+  for (const write of [
+    () => platformHomeStore.changePersonalBoards(departed, change),
+    () => platformHomeStore.saveFavorites(departed, []),
+    () => platformHomeStore.recordApplicationOpen(departed, "home"),
+  ]) {
+    await expect(write()).rejects.toMatchObject({ status: 403, code: "DOMAIN_MEMBER_REQUIRED" });
+  }
+  expect(change).not.toHaveBeenCalled();
+  expect(query.mock.calls.some(([sql]) => /^(INSERT|UPDATE|DELETE)/u.test(sql))).toBe(false);
 });

@@ -71,6 +71,7 @@ export async function verifyRequestIdentity(req: Request): Promise<Authenticatio
       domainId: user.domainId || undefined,
       domainName: user.domainName ?? undefined,
       membershipId: user.membershipId,
+      membershipSeq: user.membershipSeq,
       interactiveLogin: token ? user.interactiveLogin === true : false,
     },
     token,
@@ -98,6 +99,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
   authReq.domainId = result.identity.domainId;
   authReq.domainName = result.identity.domainName;
   authReq.membershipId = result.identity.membershipId;
+  authReq.membershipSeq = result.identity.membershipSeq;
   authReq.interactiveLogin = result.identity.interactiveLogin;
   authReq.token = result.token;
   authReq.apiKey = result.apiKey;

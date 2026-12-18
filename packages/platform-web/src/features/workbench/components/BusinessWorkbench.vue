@@ -49,10 +49,10 @@ import {
 } from "@ontomato/contracts/platform-home";
 import {
   BOARD_EDIT_PREFILL_QUERY, BOARD_EDIT_QUERY, BoardCandidateActions, boardEditTargetOf, createBoardEditTargets,
-  readPersonalBoardSource, readPersonalBoards, uploadBoardSource, type BoardEditTarget,
+  readPersonalBoardSource, readPersonalBoards, runBoardEditTarget, type BoardEditTarget,
 } from "../../personal-board";
 import { USER_ATTACHMENT_MAX_COUNT } from "@ontomato/contracts/user-attachments";
-import { ApiRequestError, nodeApiFetch, nodeApiGet } from "@ontomato/platform-core";
+import { ApiRequestError, nodeApiGet } from "@ontomato/platform-core";
 import DatasetActions from "./DatasetActions.vue";
 import ChartFileActions from "./ChartFileActions.vue";
 import WorkbenchAppearanceDialog from "./WorkbenchAppearanceDialog.vue";
@@ -537,54 +537,38 @@ async function saveBoardPanel(input: PersonalBoardSavePanelInput) {
 
 /**
  * The board each run was explicitly given to edit: a candidate is reviewed strictly against the target its own run
- * holds, bound when that run's edit message was sent here or, after a reload, verified from the board source file
- * attached to that run's accepted user message.
+ * holds, bound when that run's edit message was sent here or, after a reload, read from the single server-verified
+ * `boardEditTarget` recorded on that run's user message.
  */
-const boardEditTargets = createBoardEditTargets({
-  async readRunAttachments(origin) {
-    try {
-      const snapshot = agentHostRunSnapshotSchema.parse(
-        await nodeApiGet(`/assistant/sessions/${encodeURIComponent(origin.sessionId)}/runs/${encodeURIComponent(origin.runId)}`),
-      );
-      return snapshot.messages.flatMap((record) =>
-        record.runId === origin.runId && record.message.role === "user" && record.message.attachments
-          ? record.message.attachments
-          : [],
-      );
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.status === 404) return [];
-      throw error;
-    }
-  },
-  async readInputText(origin, path) {
-    try {
-      const response = await nodeApiFetch(
-        `/assistant/sessions/${encodeURIComponent(origin.sessionId)}/inputs/content?${new URLSearchParams({ path })}`,
-        "GET",
-      );
-      return await response.text();
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.status === 404) return null;
-      throw error;
-    }
-  },
+const boardEditTargets = createBoardEditTargets(async (origin) => {
+  try {
+    const snapshot = agentHostRunSnapshotSchema.parse(
+      await nodeApiGet(`/assistant/sessions/${encodeURIComponent(origin.sessionId)}/runs/${encodeURIComponent(origin.runId)}`),
+    );
+    return runBoardEditTarget(origin.runId, snapshot.messages);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
+  }
 });
 /**
  * The board the reader explicitly asked an agent to edit ("Edit with an agent" on one of their own board tabs), waiting
- * for the reader's next message: only that message carries the board's source. An ordinary message never carries one.
+ * for the reader's next message: only that message carries `boardEditTarget`. An ordinary message never carries one.
  */
 const pendingBoardEdit = ref<BoardEditTarget | null>(null);
+let boardEditIntentEpoch = 0;
 function clearPendingBoardEdit() {
+  boardEditIntentEpoch++;
   pendingBoardEdit.value = null;
 }
 watch(conversationId, (next, previous) => {
-  // Moving to another conversation (anything except creating a session during this send) drops the pending edit.
-  if (pendingBoardEdit.value && next !== previous && !sendingFromPane.value) pendingBoardEdit.value = null;
-});
+  // Moving to another conversation (anything except creating a session during this send) drops any pending or in-flight edit.
+  if (next !== previous && !sendingFromPane.value) clearPendingBoardEdit();
+}, { flush: "sync" });
 watch(agentId, (next, previous) => {
-  // Switching away from an already-selected agent drops the pending edit; initial agent resolution keeps it.
-  if (pendingBoardEdit.value && previous !== null && next !== previous) pendingBoardEdit.value = null;
-});
+  // Switching away from an already-selected agent drops any pending or in-flight edit; initial agent resolution keeps it.
+  if (previous !== null && next !== previous) clearPendingBoardEdit();
+}, { flush: "sync" });
 
 /** Why the bound board could not go with the message, as the send's own visible failure. */
 function boardSourceFailure(error: unknown) {
@@ -598,22 +582,32 @@ function boardSourceFailure(error: unknown) {
  * opening sentence goes into the composer for the reader to review. Nothing is read from or uploaded for the board yet.
  */
 async function beginBoardEdit(panelId: string, prefill: string | null) {
+  const epoch = ++boardEditIntentEpoch;
+  pendingBoardEdit.value = null;
+  const startAgent = agentId.value;
+  const startSession = conversationId.value;
+  const stillCurrent = () =>
+    !unmounted.value
+    && epoch === boardEditIntentEpoch
+    && (startAgent === null || agentId.value === startAgent)
+    && conversationId.value === startSession;
   const { [BOARD_EDIT_QUERY]: _board, [BOARD_EDIT_PREFILL_QUERY]: _prefill, ...query } = route.query;
   await router.replace({ query, hash: route.hash });
+  if (!stillCurrent()) return;
   let checked: ReturnType<typeof boardEditTargetOf>;
   try {
     checked = boardEditTargetOf((await readPersonalBoards()).boards, panelId);
   } catch (error) {
-    if (!unmounted.value) ElMessage.error(boardSourceFailure(error).message);
+    if (stillCurrent()) ElMessage.error(boardSourceFailure(error).message);
     return;
   }
-  if (unmounted.value) return;
+  if (!stillCurrent()) return;
   if (!checked.ok) {
     ElMessage.error(t(checked.reason === "not-editable" ? "personalBoard.edit.notEditable" : "personalBoard.edit.notYourBoard"));
     return;
   }
   await display.navigate(personalBoardPath(panelId), { view: "side", history: "replace" });
-  if (unmounted.value) return;
+  if (!stillCurrent()) return;
   pendingBoardEdit.value = checked.target;
   if (prefill) writeConversationDraft(mergeUnsentDraft(conversationDraft.value, prefill));
   ElMessage.info(t("personalBoard.edit.started", { name: checked.target.name }));
@@ -623,7 +617,7 @@ let paneSubmission = 0;
 function resetPaneSubmission() {
   paneSubmission++;
   sendingFromPane.value = false;
-  pendingBoardEdit.value = null;
+  clearPendingBoardEdit();
 }
 
 async function sendInConversation(
@@ -703,14 +697,15 @@ async function sendInConversation(
       return false;
     }
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
-    let boardSource: Awaited<ReturnType<typeof uploadBoardSource>> | null = null;
+    let boardTarget: BoardEditTarget | null = null;
     if (boardEdit) {
       try {
         if ((files?.length ?? 0) >= USER_ATTACHMENT_MAX_COUNT) throw new Error(t("personalBoard.edit.sourceNoRoom"));
-        boardSource = await uploadBoardSource({
-          read: readPersonalBoardSource,
-          upload: (id, file, name) => client.uploadInput(id, file, name),
-        }, sessionId, boardEdit);
+        const source = await readPersonalBoardSource(boardEdit.panelId);
+        if (source.panelId !== boardEdit.panelId) {
+          throw new Error(`The board source answered for '${source.panelId}', not '${boardEdit.panelId}'`);
+        }
+        boardTarget = { panelId: source.panelId, name: source.name, expectedRevision: source.revision };
       } catch (error) {
         // The message was meant to carry this board: it is not sent without it, and the reader sees why.
         if (!unmounted.value && request === paneSubmission && agentId.value === agent && conversationId.value === session) {
@@ -726,12 +721,12 @@ async function sendInConversation(
         restoreSubmittedText();
         return false;
       }
-      files = [...(files ?? []), boardSource.attachment];
     }
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
     const sendInput: Record<string, unknown> = {
       message: line ? `${text}\n\n${line}` : text,
       ...(files ? { attachments: files } : {}),
+      ...(boardTarget ? { boardEditTarget: { panelId: boardTarget.panelId, expectedRevision: boardTarget.expectedRevision } } : {}),
       ...(pageSkillContext ? { pageSkillContext } : {}),
       ...(binding ? { presentationBinding: { ...binding, ...(initialPage ? { initialPage } : {}) } } : {}),
       ...(wireSkills ? { referencedSkills: [...wireSkills] } : {}),
@@ -750,12 +745,12 @@ async function sendInConversation(
     if (receipt !== null && submittedIds) {
       attachments!.clear(submittedIds);
     }
-    if (receipt !== null && boardSource) {
+    if (receipt !== null && boardTarget) {
       // The edit message went with its board: bind strictly to the run that accepted it, and clear the one-shot intent.
       const delivery = receipt && typeof receipt === "object" && "delivery" in receipt ? receipt.delivery : null;
       const receiptRunId = delivery && typeof delivery === "object" && "runId" in delivery ? queryText(delivery.runId) : null;
-      if (receiptRunId) boardEditTargets.bind(sessionId, receiptRunId, boardSource.target);
-      if (pendingBoardEdit.value === boardEdit) pendingBoardEdit.value = null;
+      if (receiptRunId) boardEditTargets.bind(sessionId, receiptRunId, boardTarget);
+      if (pendingBoardEdit.value === boardEdit) clearPendingBoardEdit();
     }
     if (receipt !== null && conversationId.value === session && display.view.value === "full") {
       await display.setView("side");

@@ -81,8 +81,7 @@ public class DomainMembershipSvc {
         if (existing != null) return existing;
         SysDomainMembership membership = SysDomainMembership.builder()
                 .userId(userId).domainId(domainId).isAdmin(admin ? 1 : 0).build();
-        membershipDao.insert(membership);
-        return membership;
+        return membershipDao.getById(membershipDao.insert(membership));
     }
 
     public List<DomainOption> domains(String userId) {

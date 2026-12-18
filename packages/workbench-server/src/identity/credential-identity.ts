@@ -10,6 +10,7 @@ const identityData = z.object({
   domainId: z.string().trim().min(1).nullish(),
   domainName: z.string().nullish(),
   membershipId: z.string().min(1).nullish().transform(value => value ?? undefined),
+  membershipSeq: z.number().int().positive().nullish().transform(value => value ?? undefined),
   interactiveLogin: z.boolean().optional(),
 });
 const verifiedIdentity = z.object({ success: z.literal(true), data: identityData });

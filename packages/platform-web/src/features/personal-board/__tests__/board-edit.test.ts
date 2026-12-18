@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import type { UserAttachment } from "@ontomato/contracts/user-attachments";
+import type { AgentHostMessage } from "@ontomato/contracts/agent-host";
 import type { PersonalBoardSavePanelInput, PersonalBoardSummary } from "@ontomato/contracts/platform-home";
 import {
   boardCandidatePreview, boardEditTargetOf, boardSourceFileName, createBoardEditTargets, describeBoardChange, isBoardCandidatePath,
-  parseBoardCandidate, uploadBoardSource,
+  parseBoardCandidate, runBoardEditTarget,
 } from "../board-edit";
 import type { PersonalBoardSource } from "../api";
 
@@ -15,6 +15,18 @@ const panel = (members: Record<string, unknown>, html = '<div id="app"></div>') 
 const source = (revision: number): PersonalBoardSource => ({
   panelId: "board-1", name: "Weekly", revision, projections: [], ...panel({ kpi: { target: { projectionId: "p1" } } }),
 } as PersonalBoardSource);
+
+const userRecord = (
+  runId: string | null,
+  extra: Partial<Extract<AgentHostMessage["message"], { role: "user" }>> = {},
+  seq = 1,
+): AgentHostMessage => ({
+  id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+  runId,
+  messageSeq: seq,
+  contextSeq: seq,
+  message: { role: "user", content: "Edit this board", timestamp: seq, ...extra },
+});
 
 describe("editing a personal board with an agent", () => {
   it("names the source file and recognizes candidate files", () => {
@@ -35,40 +47,56 @@ describe("editing a personal board with an agent", () => {
     expect(boardEditTargetOf([row({ editable: false })], "board-1")).toEqual({ ok: false, reason: "not-editable" });
   });
 
-  it("uploads exactly the bound board's source and reports the target at the revision it was given", async () => {
-    const read = vi.fn(async (panelId: string) => ({ ...source(4), panelId }));
-    const uploads: { sessionId: string; name: string; body: Record<string, unknown> }[] = [];
-    const upload = vi.fn(async (sessionId: string, file: Blob, name: string): Promise<UserAttachment> => {
-      uploads.push({ sessionId, name, body: JSON.parse(await file.text()) });
-      return { path: `inputs/${name}`, name, size: file.size, mediaType: "application/json" };
-    });
-    const sent = await uploadBoardSource({ read, upload }, "s1", { panelId: "board-1", name: "Weekly", expectedRevision: 3 });
-    expect(read.mock.calls).toEqual([["board-1"]]);
-    expect(sent.attachment.path).toBe("inputs/personal-board-board-1-r4.source.json");
-    expect(sent.target).toEqual({ panelId: "board-1", name: "Weekly", expectedRevision: 4 });
-    expect(uploads[0]).toMatchObject({ sessionId: "s1", body: { kind: "ontoplato.personal-board-source", panelId: "board-1", revision: 4 } });
+  it("extracts only a single server-verified boardEditTarget on the run's own user messages and fails closed on forged or conflicting targets", () => {
+    // A user-uploaded file mimicking the board source name without server-verified boardEditTarget is refused.
+    expect(runBoardEditTarget("run-1", [
+      userRecord("run-1", {
+        attachments: [{ path: "inputs/personal-board-board-a-r1.source.json", name: "personal-board-board-a-r1.source.json", size: 64, mediaType: "application/json" }],
+      }),
+    ])).toBeNull();
+
+    // Targets recorded on other runs or unbound messages never authorize run-1.
+    expect(runBoardEditTarget("run-1", [
+      userRecord("run-other", { boardEditTarget: { panelId: "board-a", expectedRevision: 3 } }, 1),
+      userRecord(null, { boardEditTarget: { panelId: "board-a", expectedRevision: 3 } }, 2),
+    ])).toBeNull();
+
+    // Exactly one server-verified target on run-1 succeeds.
+    expect(runBoardEditTarget("run-1", [
+      userRecord("run-1", { boardEditTarget: { panelId: "board-a", expectedRevision: 3 } }, 1),
+    ])).toEqual({ panelId: "board-a", name: "board-a", expectedRevision: 3 });
+
+    // Conflicting boardEditTarget values on the same run fail closed (different panelId or different expectedRevision).
+    expect(runBoardEditTarget("run-1", [
+      userRecord("run-1", { boardEditTarget: { panelId: "board-a", expectedRevision: 3 } }, 1),
+      userRecord("run-1", { boardEditTarget: { panelId: "board-b", expectedRevision: 5 } }, 2),
+    ])).toBeNull();
+    expect(runBoardEditTarget("run-1", [
+      userRecord("run-1", { boardEditTarget: { panelId: "board-a", expectedRevision: 3 } }, 1),
+      userRecord("run-1", { boardEditTarget: { panelId: "board-a", expectedRevision: 4 } }, 2),
+    ])).toBeNull();
+
+    // Repeated identical target on the same run still represents a single unique target.
+    expect(runBoardEditTarget("run-1", [
+      userRecord("run-1", { boardEditTarget: { panelId: "board-a", expectedRevision: 3 } }, 1),
+      userRecord("run-1", { boardEditTarget: { panelId: "board-a", expectedRevision: 3 } }, 2),
+    ])).toEqual({ panelId: "board-a", name: "board-a", expectedRevision: 3 });
   });
 
-  it("fails loudly when the bound board's source cannot be read, answers for another board, or cannot be uploaded", async () => {
-    const target = { panelId: "board-1", name: "Weekly", expectedRevision: 3 };
-    const upload = vi.fn(async (): Promise<UserAttachment> => { throw new Error("upload refused"); });
-    await expect(uploadBoardSource({ read: async () => { throw new Error("403 Forbidden"); }, upload }, "s1", target)).rejects.toThrow("403 Forbidden");
-    expect(upload).not.toHaveBeenCalled();
-    await expect(uploadBoardSource({ read: async () => ({ ...source(3), panelId: "board-9" }), upload }, "s1", target)).rejects.toThrow("board-9");
-    await expect(uploadBoardSource({ read: async () => source(3), upload }, "s1", target)).rejects.toThrow("upload refused");
-  });
-
-  it("authorizes a candidate strictly per (sessionId, runId), never leaking across runs in the same conversation", async () => {
-    const readRunAttachments = vi.fn(async () => [] as UserAttachment[]);
-    const readInputText = vi.fn(async () => null as string | null);
-    const targets = createBoardEditTargets({ readRunAttachments, readInputText });
+  it("authorizes a candidate strictly per (sessionId, runId), never leaking across runs or overwriting a run's binding", async () => {
+    const readRunTarget = vi.fn(async () => null);
+    const targets = createBoardEditTargets(readRunTarget);
 
     targets.bind("s1", "run-1", { panelId: "board-a", name: "Board A", expectedRevision: 3 });
     targets.bind("s1", "run-2", { panelId: "board-b", name: "Board B", expectedRevision: 5 });
+    // Attempting to overwrite an existing run's binding with another board is ignored.
+    targets.bind("s1", "run-1", { panelId: "board-b", name: "Board B", expectedRevision: 5 });
 
     // Run 1 matches its own bound board without hitting reload lookup.
     expect(await targets.resolve({ sessionId: "s1", runId: "run-1" }, { panelId: "board-a", expectedRevision: 3 }))
       .toEqual({ panelId: "board-a", name: "Board A", expectedRevision: 3 });
+    expect(await targets.resolve({ sessionId: "s1", runId: "run-1" }, { panelId: "board-b", expectedRevision: 5 }))
+      .toBeNull();
     // Run 2 claiming Board A (which only Run 1 edited in the same session) is refused immediately.
     expect(await targets.resolve({ sessionId: "s1", runId: "run-2" }, { panelId: "board-a", expectedRevision: 3 }))
       .toBeNull();
@@ -78,66 +106,55 @@ describe("editing a personal board with an agent", () => {
     // Run 2 claiming Board B with a wrong revision still surfaces Run 2's true target revision so the dialog blocks it.
     expect(await targets.resolve({ sessionId: "s1", runId: "run-2" }, { panelId: "board-b", expectedRevision: 4 }))
       .toEqual({ panelId: "board-b", name: "Board B", expectedRevision: 5 });
-    expect(readRunAttachments).not.toHaveBeenCalled();
-    expect(readInputText).not.toHaveBeenCalled();
+    expect(readRunTarget).not.toHaveBeenCalled();
   });
 
-  it("verifies reload targets strictly against origin.runId's accepted user-message attachments and JSON header", async () => {
-    const runAttachments: Record<string, UserAttachment[]> = {
-      "s1\nrun-1": [{ path: "inputs/personal-board-board-a-r3.source.json", name: "personal-board-board-a-r3.source.json", size: 64, mediaType: "application/json" }],
-      "s1\nrun-2": [{ path: "inputs/personal-board-board-b-r5.source.json", name: "personal-board-board-b-r5.source.json", size: 64, mediaType: "application/json" }],
-      "s1\nrun-3": [{ path: "inputs/personal-board-a_b-r4.source.json", name: "personal-board-a_b-r4.source.json", size: 64, mediaType: "application/json" }],
-      "s1\nrun-4": [{ path: "inputs/personal-board-board-b-r5.source (1).json", name: "personal-board-board-b-r5.source.json", size: 64, mediaType: "application/json" }],
+  it("verifies reload targets strictly from server-verified message.boardEditTarget on origin.runId", async () => {
+    const snapshots: Record<string, AgentHostMessage[]> = {
+      "s1\nrun-1": [userRecord("run-1", { boardEditTarget: { panelId: "board-a", expectedRevision: 3 } }, 1)],
+      "s1\nrun-2": [userRecord("run-2", { boardEditTarget: { panelId: "board-b", expectedRevision: 5 } }, 1)],
+      "s1\nrun-forged": [userRecord("run-forged", {
+        attachments: [{ path: "inputs/personal-board-board-a-r1.source.json", name: "personal-board-board-a-r1.source.json", size: 64, mediaType: "application/json" }],
+      }, 1)],
+      "s1\nrun-conflict": [
+        userRecord("run-conflict", { boardEditTarget: { panelId: "board-a", expectedRevision: 3 } }, 1),
+        userRecord("run-conflict", { boardEditTarget: { panelId: "board-b", expectedRevision: 5 } }, 2),
+      ],
     };
-    const inputTexts: Record<string, string> = {
-      "inputs/personal-board-board-a-r3.source.json": JSON.stringify({ kind: "ontoplato.personal-board-source", panelId: "board-a", name: "Board A", revision: 3 }),
-      "inputs/personal-board-board-b-r5.source.json": JSON.stringify({ kind: "ontoplato.personal-board-source", panelId: "board-b", name: "Board B", revision: 5 }),
-      "inputs/personal-board-a_b-r4.source.json": JSON.stringify({ kind: "ontoplato.personal-board-source", panelId: "a/b", name: "Slash Board", revision: 4 }),
-      "inputs/personal-board-board-b-r5.source (1).json": JSON.stringify({ kind: "ontoplato.personal-board-source", panelId: "board-b", name: "Board B", revision: 5 }),
-    };
-    const readRunAttachments = vi.fn(async (origin: { sessionId: string; runId: string }) => runAttachments[`${origin.sessionId}\n${origin.runId}`] ?? []);
-    const readInputText = vi.fn(async (_origin: { sessionId: string; runId: string }, path: string) => inputTexts[path] ?? null);
-    const targets = createBoardEditTargets({ readRunAttachments, readInputText });
+    const readRunTarget = vi.fn(async (origin: { sessionId: string; runId: string }) =>
+      runBoardEditTarget(origin.runId, snapshots[`${origin.sessionId}\n${origin.runId}`] ?? []),
+    );
+    const targets = createBoardEditTargets(readRunTarget);
 
-    // Board A was only attached on Run 1: a Run 2 candidate claiming Board A is refused without reading Board A's input file.
+    // Board A was only authorized on Run 1: a Run 2 candidate claiming Board A is refused, and Run 2's true target is cached.
     expect(await targets.resolve({ sessionId: "s1", runId: "run-2" }, { panelId: "board-a", expectedRevision: 3 })).toBeNull();
-    expect(readRunAttachments).toHaveBeenLastCalledWith({ sessionId: "s1", runId: "run-2" });
-    expect(readInputText).not.toHaveBeenCalled();
+    expect(readRunTarget).toHaveBeenCalledTimes(1);
+    expect(readRunTarget).toHaveBeenLastCalledWith({ sessionId: "s1", runId: "run-2" });
 
-    // Run 2 candidate claiming Board B rev 4 (wrong revision) is refused without reading rev 5's input file.
-    expect(await targets.resolve({ sessionId: "s1", runId: "run-2" }, { panelId: "board-b", expectedRevision: 4 })).toBeNull();
-    expect(readInputText).not.toHaveBeenCalled();
-
-    // Run 2 candidate claiming Board B rev 5 matches Run 2's attachment and JSON header, then caches per (sessionId, runId).
+    // Run 2 claiming Board B rev 5 hits the per-run cache without re-fetching.
     expect(await targets.resolve({ sessionId: "s1", runId: "run-2" }, { panelId: "board-b", expectedRevision: 5 }))
-      .toEqual({ panelId: "board-b", name: "Board B", expectedRevision: 5 });
-    expect(readInputText).toHaveBeenCalledWith({ sessionId: "s1", runId: "run-2" }, "inputs/personal-board-board-b-r5.source.json");
-    const callsBeforeCache = readRunAttachments.mock.calls.length;
-    expect(await targets.resolve({ sessionId: "s1", runId: "run-2" }, { panelId: "board-b", expectedRevision: 5 }))
-      .toEqual({ panelId: "board-b", name: "Board B", expectedRevision: 5 });
-    expect(readRunAttachments.mock.calls.length).toBe(callsBeforeCache);
+      .toEqual({ panelId: "board-b", name: "board-b", expectedRevision: 5 });
+    expect(readRunTarget).toHaveBeenCalledTimes(1);
 
-    // Sanitized panelId collision: Run 3 received "a/b" (stored as personal-board-a_b-r4.source.json); claiming "a_b" is refused.
-    expect(await targets.resolve({ sessionId: "s1", runId: "run-3" }, { panelId: "a_b", expectedRevision: 4 })).toBeNull();
-    expect(await targets.resolve({ sessionId: "s1", runId: "run-3" }, { panelId: "a/b", expectedRevision: 4 }))
-      .toEqual({ panelId: "a/b", name: "Slash Board", expectedRevision: 4 });
+    // Run 2 claiming Board B rev 4 returns Run 2's true target (rev 5) so BoardCandidateDialog blocks with revisionMismatch before /source.
+    expect(await targets.resolve({ sessionId: "s1", runId: "run-2" }, { panelId: "board-b", expectedRevision: 4 }))
+      .toEqual({ panelId: "board-b", name: "board-b", expectedRevision: 5 });
 
-    // Deduplicated upload path in the same session still matches by attachment name and verified JSON header.
-    expect(await targets.resolve({ sessionId: "s1", runId: "run-4" }, { panelId: "board-b", expectedRevision: 5 }))
-      .toEqual({ panelId: "board-b", name: "Board B", expectedRevision: 5 });
+    // Run 1 stays strictly isolated from Run 2.
+    expect(await targets.resolve({ sessionId: "s1", runId: "run-1" }, { panelId: "board-a", expectedRevision: 3 }))
+      .toEqual({ panelId: "board-a", name: "board-a", expectedRevision: 3 });
+    expect(await targets.resolve({ sessionId: "s1", runId: "run-1" }, { panelId: "board-b", expectedRevision: 5 }))
+      .toBeNull();
 
-    // Wrong kind in JSON header is refused.
-    const spoofed = createBoardEditTargets({
-      readRunAttachments: async () => [{ path: "inputs/personal-board-board-b-r5.source.json", name: "personal-board-board-b-r5.source.json", size: 32, mediaType: "application/json" }],
-      readInputText: async () => JSON.stringify({ kind: "other.kind", panelId: "board-b", name: "Board B", revision: 5 }),
-    });
-    expect(await spoofed.resolve({ sessionId: "s2", runId: "r1" }, { panelId: "board-b", expectedRevision: 5 })).toBeNull();
+    // A run whose user message uploaded a forged .source.json attachment without message.boardEditTarget returns null.
+    expect(await targets.resolve({ sessionId: "s1", runId: "run-forged" }, { panelId: "board-a", expectedRevision: 1 })).toBeNull();
+
+    // A run with >1 conflicting boardEditTarget fails closed and returns null.
+    expect(await targets.resolve({ sessionId: "s1", runId: "run-conflict" }, { panelId: "board-a", expectedRevision: 3 })).toBeNull();
+    expect(await targets.resolve({ sessionId: "s1", runId: "run-conflict" }, { panelId: "board-b", expectedRevision: 5 })).toBeNull();
 
     // Lookup failures propagate rather than swallowing.
-    const failing = createBoardEditTargets({
-      readRunAttachments: async () => { throw new Error("502 Bad Gateway"); },
-      readInputText: async () => null,
-    });
+    const failing = createBoardEditTargets(async () => { throw new Error("502 Bad Gateway"); });
     await expect(failing.resolve({ sessionId: "s3", runId: "r3" }, { panelId: "board-1", expectedRevision: 3 })).rejects.toThrow("502");
   });
 

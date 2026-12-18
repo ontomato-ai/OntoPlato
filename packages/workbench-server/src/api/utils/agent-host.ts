@@ -9,7 +9,8 @@ const uuid = z.string().uuid();
 export function context(req: Request) {
   const r = req as AuthenticatedRequest;
   return {
-    owner: { domainId: requireDomainId(r), userId: r.userId, ...(r.membershipId !== undefined && { membershipId: r.membershipId }) },
+    owner: { domainId: requireDomainId(r), userId: r.userId, ...(r.membershipId !== undefined && { membershipId: r.membershipId }),
+      ...(r.membershipSeq !== undefined && { membershipSeq: r.membershipSeq }) },
     credentials: credentialsFromRequest(r),
   };
 }

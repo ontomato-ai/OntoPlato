@@ -3,6 +3,7 @@ package io.ontomato.dataengine.service;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.ontomato.dataengine.applications.ApplicationEntryEvents;
 import jakarta.annotation.PostConstruct;
 import java.time.OffsetDateTime;
@@ -41,8 +42,11 @@ public class PlatformEvents {
             implements PlatformEvent {}
 
     public record MemberRemoved(String type, String sequence, String occurredAt,
-                                String domainId, String userId, String membershipId)
+                                String domainId, String userId, String membershipId,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) Long membershipSeq)
             implements PlatformEvent {}
+
+    public record MembershipInstance(String membershipId, Long membershipSeq) {}
 
     public record DomainDeleted(String type, String sequence, String occurredAt,
                                 String domainId, String domainName, String actorId, String actorLoginCode)
@@ -89,16 +93,18 @@ public class PlatformEvents {
         }
     }
 
-    public void appendMemberRemoved(String domainId, Map<String, String> membershipIdsByUser) {
-        for (String userId : membershipIdsByUser.keySet().stream().sorted().toList()) {
-            String membershipId = membershipIdsByUser.get(userId);
-            if (membershipId == null || membershipId.isBlank()) {
-                throw new IllegalArgumentException("Member removal requires a membership ID for user " + userId);
+    public void appendMemberRemoved(String domainId, Map<String, MembershipInstance> membershipsByUser) {
+        for (String userId : membershipsByUser.keySet().stream().sorted().toList()) {
+            var membership = membershipsByUser.get(userId);
+            if (membership.membershipId() == null || membership.membershipId().isBlank()
+                    || membership.membershipSeq() == null || membership.membershipSeq() <= 0) {
+                throw new IllegalArgumentException("Member removal requires a membership ID and sequence for user " + userId);
             }
             jdbc.update(
                     "INSERT INTO sys_platform_event(event_type, payload) VALUES (?, ?::jsonb)",
                     MEMBER_REMOVED,
-                    JSON.toJSONString(JSONObject.of("domainId", domainId, "userId", userId, "membershipId", membershipId),
+                    JSON.toJSONString(JSONObject.of("domainId", domainId, "userId", userId,
+                            "membershipId", membership.membershipId(), "membershipSeq", membership.membershipSeq()),
                             JSONWriter.Feature.WriteMapNullValue));
         }
     }
@@ -150,7 +156,7 @@ public class PlatformEvents {
                 case MEMBER_REMOVED -> {
                     var payload = JSON.parseObject(rawPayload);
                     yield new MemberRemoved(MEMBER_REMOVED, sequence, occurredAt, payload.getString("domainId"),
-                            payload.getString("userId"), payload.getString("membershipId"));
+                            payload.getString("userId"), payload.getString("membershipId"), payload.getLong("membershipSeq"));
                 }
                 case DOMAIN_DELETED -> {
                     var payload = JSON.parseObject(rawPayload);

@@ -76,13 +76,18 @@ public final class WorkbenchPanelReadsController {
 
     /** Workbench-owned reads use this identity, not a transferable authorization decision. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Viewer(String userId, String domainId, String userName, Boolean interactiveLogin, String membershipId) {
+    public record Viewer(String userId, String domainId, String userName, Boolean interactiveLogin, String membershipId,
+                         Long membershipSeq) {
         public Viewer(String userId, String domainId, String userName) {
             this(userId, domainId, userName, null, null);
         }
 
         public Viewer(String userId, String domainId, String userName, Boolean interactiveLogin) {
             this(userId, domainId, userName, interactiveLogin, null);
+        }
+
+        public Viewer(String userId, String domainId, String userName, Boolean interactiveLogin, String membershipId) {
+            this(userId, domainId, userName, interactiveLogin, membershipId, null);
         }
     }
     public record ViewerKey(String userId, String domainId) {}
@@ -151,7 +156,8 @@ public final class WorkbenchPanelReadsController {
         var membership = share == null && !blank(user.getDomainId()) && memberships != null
                 ? memberships.get(user.getId(), user.getDomainId()) : null;
         var viewer = new Viewer(identity.workbenchSubjectId(user), user.getDomainId(), user.getUserName(),
-                interactiveLogin, membership == null ? null : membership.getId());
+                interactiveLogin, membership == null ? null : membership.getId(),
+                membership == null ? null : membership.getMembershipSeq());
         String caller = servlet.getHeader(AgentExecutionScope.CALLER_HEADER);
         if (caller != null && !(request instanceof Read))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Caller scope requires a panel read batch");

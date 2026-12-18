@@ -165,7 +165,7 @@ const inspectDelete: PanelImpactInspector["inspect"] = async (host, [call]) => {
 
 const emptyInputSchema = z.object({}).strict();
 const sendMessageInputSchema = messageInput.omit({ replyTo: true, selectedOption: true });
-const answerMessageInputSchema = messageInput.omit({ referencedSkills: true }).required({ replyTo: true });
+const answerMessageInputSchema = messageInput.omit({ referencedSkills: true, boardEditTarget: true }).required({ replyTo: true });
 const stageFileInputSchema = z.object({ file: panelFileInputSchema }).strict();
 const deleteSessionResultSchema = renameResultSchema.pick({ sessionId: true });
 

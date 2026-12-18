@@ -6,6 +6,6 @@ export {
   type PinToBoard, type SavePersonalBoardPanel,
 } from "./api";
 export {
-  BOARD_EDIT_PREFILL_QUERY, BOARD_EDIT_QUERY, boardEditTargetOf, createBoardEditTargets, isBoardCandidatePath, uploadBoardSource,
-  type BoardEditTarget, type BoardEditTargets, type BoardSourceLookup,
+  BOARD_EDIT_PREFILL_QUERY, BOARD_EDIT_QUERY, boardEditTargetOf, createBoardEditTargets, isBoardCandidatePath, runBoardEditTarget,
+  type BoardEditTarget, type BoardEditTargets, type ReadRunBoardEditTarget,
 } from "./board-edit";

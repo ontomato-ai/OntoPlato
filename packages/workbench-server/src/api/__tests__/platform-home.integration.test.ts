@@ -6,6 +6,7 @@ import express from "express";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { homeStateSchema } from "@ontomato/contracts/platform-home";
+import { authenticate } from "../../identity/authenticate";
 import { config } from "../../config/application";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensurePlatformHomeSchema } from "../../infrastructure/postgres-migrations/20261111-platform-home/schema";
@@ -51,7 +52,14 @@ beforeAll(async () => {
     if (railDefaultsFail) res.status(500).json({ success: false, message: "rail defaults unavailable" });
     else res.json({ success: true, data: { items: railDefaults } });
   });
-  app.use("/api/platform/home", (req, _res, next) => {
+  app.post("/java/sso/verifyByApiKey", (_req, res) => {
+    res.json({ success: true, data: { id: "api-member", domainId: "team", roles: [], membershipId: "M2", membershipSeq: 2 } });
+  });
+  app.use("/api/platform/home", (req, res, next) => {
+    if (req.header("x-api-key")) {
+      void authenticate(req, res, next);
+      return;
+    }
     const userId = req.header("test-user") ?? "owner";
     Object.assign(req, { userId, domainId: req.header("test-domain") ?? "domain-a", token: userId });
     next();
@@ -98,14 +106,14 @@ it("relays the domain's rail defaults from the ontology service beside the reade
 });
 
 it.each(["M1", null])("removes preferences and usage for a departed member with stored membership %s", async membershipId => {
-  const owner = { domainId: "removed-domain", userId: "member", membershipId: membershipId ?? undefined };
+  const owner = { domainId: "removed-domain", userId: membershipId ?? "legacy", membershipId: membershipId ?? undefined };
   const others = [{ ...owner, domainId: "other-domain" }, { ...owner, userId: "another-member" }];
   for (const member of [owner, ...others]) {
     await platformHomeStore.saveFavorites(member, [{ kind: "application", id: "home" }]);
     await platformHomeStore.recordApplicationOpen(member, "home");
   }
 
-  await cleanupRemovedDomainMember(owner.domainId, owner.userId, "M1");
+  await cleanupRemovedDomainMember(owner.domainId, owner.userId, "M1", 1);
   expect(await platformHomeStore.preferences(owner)).toEqual({ favorites: [] });
   expect(await platformHomeStore.recentApplications(owner)).toEqual([]);
   for (const member of others) {
@@ -115,8 +123,8 @@ it.each(["M1", null])("removes preferences and usage for a departed member with 
 });
 
 it.each(["late", "replayed"])("preserves the new membership's Home state when removal is %s", async mode => {
-  const departed = { domainId: "team", userId: mode, membershipId: "M1" };
-  const rejoined = { ...departed, membershipId: "M2" };
+  const departed = { domainId: "team", userId: mode, membershipId: "M1", membershipSeq: 1 };
+  const rejoined = { ...departed, membershipId: "M2", membershipSeq: 2 };
   const emptyBoards = { panelIds: [], selectedPanelId: null };
   const newBoards = { panelIds: ["new-board"], selectedPanelId: "new-board" };
   await platformHomeStore.changePersonalBoards(departed, () => ({ panelIds: ["old-board"], selectedPanelId: "old-board" }));
@@ -134,6 +142,12 @@ it.each(["late", "replayed"])("preserves the new membership's Home state when re
     saveCursor.mockRejectedValueOnce(new Error("cursor unavailable"));
     await expect(consumePlatformEvents(deps)).rejects.toThrow("cursor unavailable");
     expect(await platformHomeStore.personalBoards(departed)).toEqual(emptyBoards);
+    await rejectHomeWrites(departed);
+    for (const name of ["platform_home_preferences", "platform_application_usage"]) {
+      const { rowCount } = await state.pool!.query(`SELECT 1 FROM ${table(name)} WHERE domain_id=$1 AND user_id=$2`,
+        [departed.domainId, departed.userId]);
+      expect(rowCount).toBe(0);
+    }
   }
   expect(await platformHomeStore.personalBoards(rejoined)).toEqual(emptyBoards);
   expect(await platformHomeStore.recentApplications(rejoined)).toEqual([]);
@@ -141,14 +155,50 @@ it.each(["late", "replayed"])("preserves the new membership's Home state when re
     expect(current).toEqual(emptyBoards);
     return newBoards;
   });
-  await platformHomeStore.recordApplicationOpen(rejoined, "home");
+  const opened = await platformHomeStore.recordApplicationOpen(rejoined, "home");
+  const favorites = [{ kind: "application" as const, id: "new-app" }];
+  expect(await platformHomeStore.allFavoriteState(rejoined)).toEqual({ favorites: [], pinnedObjects: [], pinnedSessions: [] });
+  await platformHomeStore.saveFavorites(rejoined, favorites);
+  await rejectHomeWrites(departed);
 
   await consumePlatformEvents(deps);
   expect(saveCursor).toHaveBeenLastCalledWith("1");
   expect(await platformHomeStore.personalBoards(rejoined)).toEqual(newBoards);
-  expect(await platformHomeStore.allFavoriteState(rejoined)).toEqual({ favorites: [], pinnedObjects: [], pinnedSessions: [] });
-  expect(await platformHomeStore.recentApplications(rejoined)).toMatchObject([{ applicationId: "home" }]);
-  const { rows } = await state.pool!.query(`SELECT membership_id, home_panel_id FROM ${table("platform_home_preferences")}
+  expect(await platformHomeStore.allFavoriteState(rejoined)).toEqual({ favorites, pinnedObjects: [], pinnedSessions: [] });
+  expect(await platformHomeStore.recentApplications(rejoined)).toEqual([opened]);
+  const { rows } = await state.pool!.query(`SELECT membership_id, membership_seq, home_panel_id FROM ${table("platform_home_preferences")}
     WHERE domain_id=$1 AND user_id=$2`, [rejoined.domainId, rejoined.userId]);
-  expect(rows).toEqual([{ membership_id: "M2", home_panel_id: null }]);
+  expect(rows).toEqual([{ membership_id: "M2", membership_seq: "2", home_panel_id: null }]);
+});
+
+async function rejectHomeWrites(owner: { domainId: string; userId: string; membershipId: string; membershipSeq: number }) {
+  const denied = { status: 403, code: "DOMAIN_MEMBER_REQUIRED" };
+  const change = vi.fn(current => current);
+  await expect(platformHomeStore.changePersonalBoards(owner, change)).rejects.toMatchObject(denied);
+  expect(change).not.toHaveBeenCalled();
+  await expect(platformHomeStore.saveFavorites(owner, [])).rejects.toMatchObject(denied);
+  await expect(platformHomeStore.recordApplicationOpen(owner, "home")).rejects.toMatchObject(denied);
+  await expect(platformHomeStore.recordApplicationOpen(owner, "other-app")).rejects.toMatchObject(denied);
+}
+
+it("stamps authenticated API key writes and preserves them through late removal", async () => {
+  const headers = { "x-api-key": "fixture-key", "Content-Type": "application/json" };
+  const favorites = [{ kind: "application", id: "dashboards" }];
+  const save = await fetch(base + "/api/platform/home/favorites", {
+    method: "PUT", headers, body: JSON.stringify({ items: favorites }),
+  });
+  expect(save.status).toBe(200);
+  const open = await fetch(base + "/api/platform/home/applications/dashboards/open", { method: "POST", headers });
+  expect(open.status).toBe(200);
+  await cleanupRemovedDomainMember("team", "api-member", "M1", 1);
+
+  for (const name of ["platform_home_preferences", "platform_application_usage"]) {
+    const { rows } = await state.pool!.query(
+      `SELECT membership_id, membership_seq FROM ${table(name)} WHERE domain_id='team' AND user_id='api-member'`,
+    );
+    expect(rows).toEqual([{ membership_id: "M2", membership_seq: "2" }]);
+  }
+  const home = homeStateSchema.parse(await (await fetch(base + "/api/platform/home", { headers })).json());
+  expect(home.favorites).toEqual(favorites);
+  expect(home.recentApplications).toMatchObject([{ applicationId: "dashboards" }]);
 });

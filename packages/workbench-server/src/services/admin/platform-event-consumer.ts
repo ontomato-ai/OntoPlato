@@ -14,7 +14,7 @@ export interface PlatformEventConsumerDependencies {
   readEvents(after: string): Promise<PlatformEventPage>;
   cleanupUsers(userIds: readonly string[]): Promise<void>;
   cleanupDomain(domainId: string): Promise<void>;
-  cleanupDomainMember(domainId: string, userId: string, membershipId: string): Promise<void>;
+  cleanupDomainMember(domainId: string, userId: string, membershipId: string, membershipSeq?: number): Promise<void>;
 }
 
 /** Advance the durable cursor only after the entire event has been handled. */
@@ -38,7 +38,7 @@ export async function consumePlatformEvents(deps: PlatformEventConsumerDependenc
         } else if (event.type === "domain.deleted") {
           await deps.cleanupDomain(event.domainId);
         } else if (event.type === "member.removed") {
-          await deps.cleanupDomainMember(event.domainId, event.userId, event.membershipId);
+          await deps.cleanupDomainMember(event.domainId, event.userId, event.membershipId, event.membershipSeq);
         }
         await deps.saveCursor(event.sequence);
       } catch (error) {
@@ -89,9 +89,9 @@ export function startWorkbenchPlatformEvents() {
       const { cleanupDeletedUsers } = await import("./user-resource-cleanup");
       await cleanupDeletedUsers(userIds);
     },
-    async cleanupDomainMember(domainId, userId, membershipId) {
+    async cleanupDomainMember(domainId, userId, membershipId, membershipSeq) {
       const { cleanupRemovedDomainMember } = await import("./user-resource-cleanup");
-      await cleanupRemovedDomainMember(domainId, userId, membershipId);
+      await cleanupRemovedDomainMember(domainId, userId, membershipId, membershipSeq);
     },
     async cleanupDomain(domainId) {
       const { cleanupDeletedDomain } = await import("./workbench-domain-data");

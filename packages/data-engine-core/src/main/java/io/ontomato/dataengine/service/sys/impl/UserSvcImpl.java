@@ -19,6 +19,7 @@ import io.ontomato.dataengine.core.bean.Page;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.dao.sys.*;
+import io.ontomato.dataengine.service.PlatformEvents.MembershipInstance;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
@@ -380,14 +381,14 @@ public class UserSvcImpl implements UserSvc {
             transactions.executeWithoutResult(status -> {
                 platformEvents.lockStream();
                 DomainMembershipSvc.lockMembers(jdbcTemplate, userIds, domainId);
-                Map<String, String> membershipIdsByUser = new LinkedHashMap<>();
+                Map<String, MembershipInstance> membershipsByUser = new LinkedHashMap<>();
                 for (String id : userIds) {
                     SysDomainMembership member = memberships.require(id, domainId);
                     if (Objects.equals(1, member.getIsAdmin())) throw GovernanceRefusals.userBuiltinAdminProtected();
-                    membershipIdsByUser.put(id, member.getId());
+                    membershipsByUser.put(id, new MembershipInstance(member.getId(), member.getMembershipSeq()));
                 }
                 removeFromDomain(userIds, domainId);
-                platformEvents.appendMemberRemoved(domainId, membershipIdsByUser);
+                platformEvents.appendMemberRemoved(domainId, membershipsByUser);
             });
         } finally {
             SaTokenSession.invalidateAuthorizationCache();

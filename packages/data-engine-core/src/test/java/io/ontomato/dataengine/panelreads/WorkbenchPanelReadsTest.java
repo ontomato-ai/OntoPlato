@@ -1129,7 +1129,8 @@ class WorkbenchPanelReadsTest {
         authenticated();
         registration();
         when(viewer.getUserName()).thenReturn("Viewer name");
-        when(memberships.get("u", "d")).thenReturn(SysDomainMembership.builder().id("membership-1").build());
+        when(memberships.get("u", "d"))
+            .thenReturn(SysDomainMembership.builder().id("membership-1").membershipSeq(41L).build());
         http.perform(request("""
                 {"kind":"locate","entries":[{"applicationId":"missing","useId":"use"},
                 {"applicationId":"app-a","useId":"use"},{"applicationId":"app-a"}]}
@@ -1139,6 +1140,7 @@ class WorkbenchPanelReadsTest {
             .andExpect(jsonPath("$.viewer.domainId").value("d"))
             .andExpect(jsonPath("$.viewer.userName").value("Viewer name"))
             .andExpect(jsonPath("$.viewer.membershipId").value("membership-1"))
+            .andExpect(jsonPath("$.viewer.membershipSeq").value(41))
             .andExpect(jsonPath("$.entries[0].kind").value("error"))
             .andExpect(jsonPath("$.entries[0].status").value(404))
             .andExpect(jsonPath("$.entries[1].kind").value("ready"))

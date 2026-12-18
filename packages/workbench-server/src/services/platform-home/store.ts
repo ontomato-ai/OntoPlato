@@ -11,12 +11,15 @@ import {
   getPostgresPool,
   qualifiedTable as table,
 } from "../../infrastructure/postgres";
+import type { PoolClient } from "pg";
+import { HttpError } from "../../utils/errors";
 import { transaction } from "../../infrastructure/postgres-transaction";
 
 export interface PlatformHomeOwner {
   domainId: string;
   userId: string;
   membershipId?: string;
+  membershipSeq?: number;
 }
 
 const db = () => getPostgresPool();
@@ -32,36 +35,87 @@ const preferenceDefaults = {
 
 type PreferenceColumn = keyof typeof preferenceDefaults;
 
-function staleMembership(owner: PlatformHomeOwner, membershipId: string | null) {
-  return owner.membershipId !== undefined && membershipId !== null && membershipId !== owner.membershipId;
+const ownerKey = (owner: PlatformHomeOwner) => [owner.domainId, owner.userId];
+const membershipKey = (owner: PlatformHomeOwner) => [...ownerKey(owner), owner.membershipId ?? null, owner.membershipSeq ?? null];
+const removedMembership = () => `SELECT 1 FROM ${table("platform_home_removed_memberships")}
+  WHERE domain_id=$1 AND user_id=$2 AND removed_seq >= $4::bigint`;
+const membershipMatches = `CASE WHEN $4::bigint IS NOT NULL AND membership_seq IS NOT NULL
+  THEN membership_seq=$4 ELSE ($3::text IS NULL OR membership_id IS NULL OR membership_id=$3) END`;
+
+function staleMembershipError() {
+  return new HttpError(403, "Domain membership is no longer active", "DOMAIN_MEMBER_REQUIRED");
+}
+
+// Serialize writes and removals for this member, including when no Home rows exist yet.
+async function lockMembership(client: PoolClient, domainId: string, userId: string) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [JSON.stringify(["platform-home", domainId, userId])]);
+}
+
+function withHomeWrite<T>(owner: PlatformHomeOwner, write: (client: PoolClient) => Promise<T>) {
+  return transaction(async client => {
+    await lockMembership(client, owner.domainId, owner.userId);
+    if (owner.membershipSeq !== undefined) {
+      const { rows: [row] } = await client.query<{ stale: boolean }>(
+        `SELECT EXISTS (
+          SELECT 1 FROM ${table("platform_home_removed_memberships")} WHERE domain_id=$1 AND user_id=$2 AND removed_seq >= $3
+          UNION ALL
+          SELECT 1 FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2 AND membership_seq > $3
+          UNION ALL
+          SELECT 1 FROM ${table("platform_application_usage")} WHERE domain_id=$1 AND user_id=$2 AND membership_seq > $3
+        ) AS stale`,
+        [...ownerKey(owner), owner.membershipSeq],
+      );
+      if (row.stale) throw staleMembershipError();
+    }
+    return write(client);
+  });
 }
 
 async function readPreferences<Column extends PreferenceColumn>(owner: PlatformHomeOwner, columns: readonly Column[]) {
-  const { rows: [row] } = await db().query<Record<Column, unknown> & { membership_id: string | null }>(
-    `SELECT membership_id, ${columns.join(", ")} FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`,
-    [owner.domainId, owner.userId],
+  const { rows: [row] } = await db().query<Record<Column, unknown>>(
+    `SELECT ${columns.join(", ")} FROM ${table("platform_home_preferences")}
+     WHERE domain_id=$1 AND user_id=$2 AND ${membershipMatches} AND NOT EXISTS (${removedMembership()})`,
+    membershipKey(owner),
   );
-  return row && !staleMembership(owner, row.membership_id) ? row : undefined;
+  return row;
+}
+
+async function changePreference<T>(
+  owner: PlatformHomeOwner, column: Exclude<PreferenceColumn, "home_panel_id">,
+  change: (current: unknown) => Promise<{ value: T; changed: boolean }> | { value: T; changed: boolean },
+): Promise<T> {
+  return withHomeWrite(owner, async client => {
+    const preferences = table("platform_home_preferences");
+    const key = membershipKey(owner);
+    await client.query(
+      `INSERT INTO ${preferences} (domain_id, user_id, membership_id, membership_seq) VALUES ($1, $2, $3, $4)
+       ON CONFLICT DO NOTHING`, key,
+    );
+    const { rows: [row] } = await client.query<{ value: unknown; matches: boolean; needs_stamp: boolean }>(
+      `SELECT ${column} AS value, ${membershipMatches} AS matches,
+         (membership_id IS NULL AND $3::text IS NOT NULL OR membership_seq IS NULL AND $4::bigint IS NOT NULL) AS needs_stamp
+       FROM ${preferences} WHERE domain_id=$1 AND user_id=$2 FOR UPDATE`, key,
+    );
+    const { value, changed } = await change(row.matches ? row.value : undefined);
+    if (changed || !row.matches || row.needs_stamp) {
+      const reset = row.matches ? [] : Object.entries(preferenceDefaults)
+        .filter(([other]) => other !== column)
+        .map(([other, empty]) => `${other}=${empty}`);
+      await client.query(
+        `UPDATE ${preferences} SET ${[
+          `${column}=$5::jsonb`, "membership_id=COALESCE($3,membership_id)", "membership_seq=COALESCE($4,membership_seq)", ...reset,
+        ].join(", ")} WHERE domain_id=$1 AND user_id=$2`,
+        [...key, JSON.stringify(value)],
+      );
+    }
+    return value;
+  });
 }
 
 async function savePreference(
   owner: PlatformHomeOwner, column: "favorites" | "pinned_objects" | "pinned_sessions", value: unknown,
 ) {
-  const storedMembership = "stored.membership_id";
-  const stale = `EXCLUDED.membership_id IS NOT NULL AND ${storedMembership} IS NOT NULL
-         AND ${storedMembership} <> EXCLUDED.membership_id`;
-  const preserveOrReset = Object.entries(preferenceDefaults)
-    .filter(([other]) => other !== column)
-    .map(([other, empty]) => `${other}=CASE WHEN ${stale} THEN ${empty} ELSE stored.${other} END`);
-  await db().query(
-    `INSERT INTO ${table("platform_home_preferences")} AS stored (domain_id, user_id, membership_id, ${column})
-     VALUES ($1, $2, $3, $4::jsonb)
-     ON CONFLICT (domain_id, user_id) DO UPDATE SET
-       ${column}=EXCLUDED.${column},
-       ${preserveOrReset.join(", ")},
-       membership_id=COALESCE(EXCLUDED.membership_id, ${storedMembership})`,
-    [owner.domainId, owner.userId, owner.membershipId ?? null, JSON.stringify(value)],
-  );
+  await changePreference(owner, column, () => ({ value, changed: true }));
 }
 
 function usageRow(row: {
@@ -82,35 +136,11 @@ export const platformHomeStore = {
   async changePersonalBoards(
     owner: PlatformHomeOwner, change: (current: PersonalBoardPreferences) => PersonalBoardPreferences | Promise<PersonalBoardPreferences>,
   ): Promise<PersonalBoardPreferences> {
-    return transaction(async client => {
-      const preferences = table("platform_home_preferences");
-      const key = [owner.domainId, owner.userId];
-      const membershipId = owner.membershipId ?? null;
-      await client.query(
-        `INSERT INTO ${preferences} (domain_id,user_id,membership_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
-        [...key, membershipId],
-      );
-      const { rows: [row] } = await client.query<{ membership_id: string | null; personal_boards: unknown }>(
-        `SELECT membership_id, personal_boards FROM ${preferences} WHERE domain_id=$1 AND user_id=$2 FOR UPDATE`, key);
-      const stale = staleMembership(owner, row.membership_id);
-      if (stale) {
-        await client.query(
-          `UPDATE ${preferences} SET personal_boards=DEFAULT, favorites=DEFAULT, pinned_objects=DEFAULT,
-             pinned_sessions=DEFAULT, home_panel_id=NULL, membership_id=$3 WHERE domain_id=$1 AND user_id=$2`,
-          [...key, membershipId],
-        );
-      }
-      const current = stale ? emptyBoards() : personalBoardPreferencesSchema.parse(row.personal_boards);
+    return changePreference(owner, "personal_boards", async value => {
+      const current = value === undefined ? emptyBoards() : personalBoardPreferencesSchema.parse(value);
       const update = await change(current);
-      const next = update === current ? current : personalBoardPreferencesSchema.parse(update);
-      if (update !== current || (membershipId !== null && row.membership_id === null)) {
-        await client.query(
-          `UPDATE ${preferences} SET personal_boards=$3::jsonb, membership_id=COALESCE($4,membership_id)
-           WHERE domain_id=$1 AND user_id=$2`,
-          [...key, JSON.stringify(next), membershipId],
-        );
-      }
-      return next;
+      const changed = update !== current;
+      return { value: changed ? personalBoardPreferencesSchema.parse(update) : current, changed };
     });
   },
   /** Missing preferences are an empty selection; only a first save creates the row. */
@@ -153,9 +183,9 @@ export const platformHomeStore = {
     const result = await db().query(
       `SELECT application_id AS "applicationId", last_opened_at AS "lastOpenedAt"
        FROM ${table("platform_application_usage")}
-       WHERE domain_id=$1 AND user_id=$2${owner.membershipId !== undefined ? " AND (membership_id IS NULL OR membership_id=$3)" : ""}
+       WHERE domain_id=$1 AND user_id=$2 AND ${membershipMatches} AND NOT EXISTS (${removedMembership()})
        ORDER BY last_opened_at DESC, application_id`,
-      [owner.domainId, owner.userId, ...(owner.membershipId !== undefined ? [owner.membershipId] : [])],
+      membershipKey(owner),
     );
     return result.rows.map(usageRow);
   },
@@ -163,21 +193,27 @@ export const platformHomeStore = {
     owner: PlatformHomeOwner,
     applicationId: string,
   ): Promise<HomeState["recentApplications"][number]> {
-    const result = await db().query(
-      `INSERT INTO ${table("platform_application_usage")} AS stored (domain_id, user_id, application_id, last_opened_at, membership_id)
-       VALUES ($1, $2, $3, now(), $4)
-       ON CONFLICT (domain_id, user_id, application_id) DO UPDATE SET
-         last_opened_at=EXCLUDED.last_opened_at, membership_id=COALESCE(EXCLUDED.membership_id, stored.membership_id)
-       RETURNING application_id AS "applicationId", last_opened_at AS "lastOpenedAt"`,
-      [owner.domainId, owner.userId, applicationId, owner.membershipId ?? null],
-    );
-    return usageRow(result.rows[0]);
+    return withHomeWrite(owner, async client => {
+      const result = await client.query(
+        `INSERT INTO ${table("platform_application_usage")} AS stored
+           (domain_id, user_id, membership_id, membership_seq, application_id, last_opened_at)
+         VALUES ($1, $2, $3, $4, $5, now())
+         ON CONFLICT (domain_id, user_id, application_id) DO UPDATE SET
+           last_opened_at=EXCLUDED.last_opened_at,
+           membership_id=COALESCE(EXCLUDED.membership_id, stored.membership_id),
+           membership_seq=COALESCE(EXCLUDED.membership_seq, stored.membership_seq)
+         RETURNING application_id AS "applicationId", last_opened_at AS "lastOpenedAt"`,
+        [...membershipKey(owner), applicationId],
+      );
+      return usageRow(result.rows[0]);
+    });
   },
 };
 
 /** A deleted global account loses its home data in every domain. */
 export async function deleteUserHomeData(userId: string): Promise<void> {
   await transaction(async (client) => {
+    await client.query(`DELETE FROM ${table("platform_home_removed_memberships")} WHERE user_id=$1`, [userId]);
     await client.query(
       `DELETE FROM ${table("platform_home_preferences")} WHERE user_id=$1`,
       [userId],
@@ -189,11 +225,26 @@ export async function deleteUserHomeData(userId: string): Promise<void> {
   });
 }
 
-export async function deleteDomainMemberHomeData(domainId: string, userId: string, membershipId: string): Promise<void> {
+export async function deleteDomainMemberHomeData(
+  domainId: string, userId: string, membershipId: string, membershipSeq?: number,
+): Promise<void> {
   await transaction(async client => {
-    const key = [domainId, userId, membershipId];
-    const where = "domain_id=$1 AND user_id=$2 AND (membership_id IS NULL OR membership_id=$3)";
-    await client.query(`DELETE FROM ${table("platform_home_preferences")} WHERE ${where}`, key);
-    await client.query(`DELETE FROM ${table("platform_application_usage")} WHERE ${where}`, key);
+    await lockMembership(client, domainId, userId);
+    const key = [domainId, userId];
+    if (membershipSeq !== undefined) {
+      await client.query(
+        `INSERT INTO ${table("platform_home_removed_memberships")} AS stored (domain_id, user_id, removed_seq)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (domain_id, user_id) DO UPDATE SET removed_seq=GREATEST(stored.removed_seq, EXCLUDED.removed_seq)`,
+        [...key, membershipSeq],
+      );
+    }
+    const where = membershipSeq === undefined
+      ? "domain_id=$1 AND user_id=$2 AND (membership_id IS NULL OR membership_id=$3)"
+      : `domain_id=$1 AND user_id=$2 AND ((membership_seq IS NOT NULL AND membership_seq <= $3)
+        OR (membership_seq IS NULL AND (membership_id IS NULL OR membership_id=$4)))`;
+    const values = membershipSeq === undefined ? [...key, membershipId] : [...key, membershipSeq, membershipId];
+    await client.query(`DELETE FROM ${table("platform_home_preferences")} WHERE ${where}`, values);
+    await client.query(`DELETE FROM ${table("platform_application_usage")} WHERE ${where}`, values);
   });
 }

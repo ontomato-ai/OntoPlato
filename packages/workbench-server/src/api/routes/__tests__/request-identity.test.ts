@@ -66,10 +66,10 @@ describe("trusted request identity", () => {
         userName: "Trusted User",
         roles: ["admin"],
         domainId: "domain-a",
-        membershipId: "M2",
+        membershipId: "M1", membershipSeq: 1,
         domainName: "研发 A 组",
       },
-      { id: "api-user", loginCode: "api-user", roles: [], domainId: "domain-b", membershipId: null },
+      { id: "api-user", loginCode: "api-user", roles: [], domainId: "domain-b", membershipId: "M2", membershipSeq: 2 },
     ];
     const fetchMock = vi.fn(async () => Response.json({ success: true, data: users.shift() }));
     vi.stubGlobal("fetch", fetchMock);
@@ -90,8 +90,8 @@ describe("trusted request identity", () => {
       domainId: "domain-a",
       domainName: "研发 A 组",
     });
-    expect(context(token.req).owner).toEqual({ userId: "trusted-user", domainId: "domain-a", membershipId: "M2" });
-    expect(apiKey.req.membershipId).toBeUndefined();
+    expect(context(token.req).owner).toEqual({ userId: "trusted-user", domainId: "domain-a", membershipId: "M1", membershipSeq: 1 });
+    expect(context(apiKey.req).owner).toEqual({ userId: "api-user", domainId: "domain-b", membershipId: "M2", membershipSeq: 2 });
     expect(apiKey.req.userId).toBe("api-user");
     expect(apiKey.req.domainId).toBe("domain-b");
     expect(fetchMock).toHaveBeenNthCalledWith(

@@ -1,26 +1,27 @@
+import type { AgentHostMessage, BoardEditTargetRef } from "@ontomato/contracts/agent-host";
 import {
   personalBoardSavePanelInputSchema,
   type PersonalBoardSavePanelInput,
   type PersonalBoardSummary,
 } from "@ontomato/contracts/platform-home";
-import { USER_ATTACHMENT_DIRECTORY, type UserAttachment } from "@ontomato/contracts/user-attachments";
 import type { PersonalBoardSource } from "./api";
 
 /**
  * Editing a personal board with an agent, as the signed-in host sees it:
  *
  * 1. The reader explicitly asks for it: **Edit with an agent** on one of their own personal board tabs opens the
- *    workbench conversation at `boardEditAddress(panelId)`. The host checks that tab against the reader's boards and
- *    binds that one board as the edit target of the conversation's next message. An ordinary message never carries a
- *    board, whatever page is beside it.
- * 2. Only that bound message carries the board's current source as an input file
- *    (`personal-board-<panelId>-r<revision>.source.json`). Only the signed-in host can read it
- *    (`GET /platform/home/boards/:panelId/source`); the agent's own run never reads or saves a personal board.
+ *    workbench conversation at `?editBoard=<panelId>`. The host checks that tab against the reader's boards and binds
+ *    that one board as the edit target of the conversation's next message. An ordinary message never carries a board,
+ *    whatever page is beside it.
+ * 2. Only that bound message sends `boardEditTarget: { panelId, expectedRevision }` to the host; the server verifies
+ *    ownership and revision, attaches the authoritative source file (`personal-board-<panelId>-r<revision>.source.json`)
+ *    into the session's inputs, persists the server-verified `boardEditTarget` on the user message, and starts an
+ *    independent run for it. The agent's own run never reads or saves a personal board.
  * 3. The agent edits it in its workspace, runs `panel check`, and writes the candidate as `outputs/…/<name>.board.json`:
  *    exactly the input of `personalBoards.savePanel`, with the revision it started from.
- * 4. The reader opens that result, which is checked against the board the conversation was given, previews it and what
- *    changes, and only their confirmation saves it through the registered operation. Until then the candidate is a
- *    draft in the conversation and nothing is saved.
+ * 4. The reader opens that result, which is checked against the server-verified target its own run holds, previews it
+ *    and what changes, and only their confirmation saves it through the registered operation. Until then the candidate
+ *    is a draft in the conversation and nothing is saved.
  */
 
 /** The file name ending of a candidate board an agent turn produced. */
@@ -64,70 +65,52 @@ export function boardEditTargetOf(boards: readonly PersonalBoardSummary[], panel
   return { ok: true, target: { panelId: board.panelId, name: board.name, expectedRevision: board.revision } };
 }
 
-export interface BoardSourceUploadDeps {
-  read(panelId: string): Promise<PersonalBoardSource>;
-  upload(sessionId: string, file: Blob, name: string): Promise<UserAttachment>;
-}
-
-/**
- * Reads the bound board's current source and puts it into the conversation's inputs, for the one message the reader
- * explicitly bound to editing it. Any failure rejects: the message must not go without the board it was meant to carry.
- */
-export async function uploadBoardSource(deps: BoardSourceUploadDeps, sessionId: string, target: BoardEditTarget) {
-  const source = await deps.read(target.panelId);
-  if (source.panelId !== target.panelId) throw new Error(`The board source answered for '${source.panelId}', not '${target.panelId}'`);
-  const body = JSON.stringify({ kind: BOARD_SOURCE_KIND, ...source }, null, 2);
-  const attachment = await deps.upload(sessionId, new Blob([body], { type: "application/json" }), boardSourceFileName(target.panelId, source.revision));
-  return { attachment, target: { panelId: target.panelId, name: source.name, expectedRevision: source.revision } satisfies BoardEditTarget };
-}
-
 /** The conversation (and the run in it) a candidate came from. */
 export interface BoardCandidateOrigin {
   sessionId: string;
   runId: string;
 }
 
-/**
- * Looks up the accepted user-message attachments of one run and reads an attached input file's text.
- * Used after a page reload, when in-memory per-run bindings are gone: only a board source file attached
- * to that exact run's accepted user message authorizes reviewing a candidate from that run.
- */
-export interface BoardSourceLookup {
-  /** Accepted user-message attachments of `origin.runId` inside `origin.sessionId`. */
-  readRunAttachments(origin: BoardCandidateOrigin): Promise<readonly UserAttachment[]>;
-  /** Raw text of an attached input file under `inputs/`; null when the file does not exist. */
-  readInputText(origin: BoardCandidateOrigin, path: string): Promise<string | null>;
-}
+/** Reads the single server-verified edit target recorded on `origin.runId`, or null when the run holds none. */
+export type ReadRunBoardEditTarget = (origin: BoardCandidateOrigin) => Promise<BoardEditTarget | null>;
 
 const runKey = (sessionId: string, runId: string) => `${sessionId}\n${runId}`;
 
-function parseBoardSourceHeader(raw: string): BoardEditTarget | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
+/**
+ * Extracts the single server-verified `boardEditTarget` recorded on `runId`'s user messages.
+ * User-uploaded attachment files never authorize a board edit; if the run carries zero or more
+ * than one distinct `boardEditTarget`, fails closed by returning `null`.
+ */
+export function runBoardEditTarget(
+  runId: string,
+  messages: readonly AgentHostMessage[],
+): BoardEditTarget | null {
+  let matched: BoardEditTargetRef | null = null;
+  for (const record of messages) {
+    if (record.runId !== runId || record.message.role !== "user" || record.message.boardEditTarget === undefined) {
+      continue;
+    }
+    const target = record.message.boardEditTarget;
+    if (!matched) {
+      matched = target;
+    } else if (matched.panelId !== target.panelId || matched.expectedRevision !== target.expectedRevision) {
+      return null;
+    }
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  const entry = parsed as Record<string, unknown>;
-  if (entry.kind !== BOARD_SOURCE_KIND) return null;
-  if (typeof entry.panelId !== "string" || !entry.panelId) return null;
-  if (typeof entry.revision !== "number" || !Number.isInteger(entry.revision) || entry.revision <= 0) return null;
-  const name = typeof entry.name === "string" && entry.name.trim() ? entry.name : entry.panelId;
-  return { panelId: entry.panelId, name, expectedRevision: entry.revision };
+  return matched ? { panelId: matched.panelId, name: matched.panelId, expectedRevision: matched.expectedRevision } : null;
 }
 
 /**
  * The personal board each run was explicitly given to edit, keyed strictly by `(sessionId, runId)`.
  * A candidate is reviewed against the target its own run holds: the one bound when that run's edit message
- * was sent in this page, or, after a reload, the exact board source file attached to that run's accepted
- * user message (`inputs/personal-board-<panelId>-r<revision>.source.json`, verified by its JSON header).
- * Another run in the same conversation never authorizes reading or saving a board.
+ * was sent in this page, or, after a reload, the single server-verified `boardEditTarget` recorded on that
+ * run's user message. Another run in the same conversation never authorizes reading or saving a board.
  */
-export function createBoardEditTargets(lookup: BoardSourceLookup) {
+export function createBoardEditTargets(readRunTarget: ReadRunBoardEditTarget) {
   const bound = new Map<string, BoardEditTarget>();
   function bind(sessionId: string, runId: string, target: BoardEditTarget) {
-    bound.set(runKey(sessionId, runId), target);
+    const key = runKey(sessionId, runId);
+    if (!bound.has(key)) bound.set(key, target);
   }
   return {
     bind,
@@ -136,28 +119,14 @@ export function createBoardEditTargets(lookup: BoardSourceLookup) {
       origin: BoardCandidateOrigin,
       candidate: Pick<PersonalBoardSavePanelInput, "panelId" | "expectedRevision">,
     ): Promise<BoardEditTarget | null> {
-      const known = bound.get(runKey(origin.sessionId, origin.runId));
-      if (known) {
-        return known.panelId === candidate.panelId ? known : null;
+      const key = runKey(origin.sessionId, origin.runId);
+      let target = bound.get(key) ?? null;
+      if (!target) {
+        target = await readRunTarget(origin);
+        if (target) bind(origin.sessionId, origin.runId, target);
       }
-      const expectedName = boardSourceFileName(candidate.panelId, candidate.expectedRevision);
-      const expectedPath = `${USER_ATTACHMENT_DIRECTORY}/${expectedName}`;
-      const attachments = await lookup.readRunAttachments(origin);
-      const matches = attachments.filter(
-        (attachment) =>
-          attachment.path === expectedPath
-          || (attachment.path.startsWith(`${USER_ATTACHMENT_DIRECTORY}/`) && attachment.name === expectedName),
-      );
-      for (const attachment of matches) {
-        const text = await lookup.readInputText(origin, attachment.path);
-        if (text === null) continue;
-        const header = parseBoardSourceHeader(text);
-        if (header && header.panelId === candidate.panelId && header.expectedRevision === candidate.expectedRevision) {
-          bind(origin.sessionId, origin.runId, header);
-          return header;
-        }
-      }
-      return null;
+      if (!target || target.panelId !== candidate.panelId) return null;
+      return target;
     },
   };
 }
