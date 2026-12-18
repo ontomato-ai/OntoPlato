@@ -106,6 +106,11 @@ public class JdbcAuthorizationStore {
         };
     }
 
+    boolean registeredProductFunction(ObjectTarget target) {
+        return registeredRow(target, "function", " AND operation = '"
+                + io.ontomato.dataengine.bean.function.Function.OPERATION_PRODUCT + "'");
+    }
+
     private boolean registeredRow(ObjectTarget target, String table, String qualifier) {
         return jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM " + table
                         + " WHERE domain_id = :domain AND id = :id" + qualifier + ")",
@@ -128,6 +133,11 @@ public class JdbcAuthorizationStore {
                 || installations.blocksProductWrite(domain, kind.name(), id, installationId);
         var productKind = io.ontomato.dataengine.productstorage.GovernedProductOwnership.toStorageKind(kind);
         return productKind != null && products.authorizationReadOnly(domain, productKind, id, installationId);
+    }
+
+    boolean deniesPackageMemberEdit(ObjectTarget target, java.util.UUID installationId) {
+        return AuthorizationPolicies.builtinProduct(target.kind(), target.id())
+                || installations.blocksProductWrite(target.domainId(), target.kind().name(), target.id(), installationId);
     }
 
     public OwnerFacts storedOwnerFacts(ObjectTarget target) {

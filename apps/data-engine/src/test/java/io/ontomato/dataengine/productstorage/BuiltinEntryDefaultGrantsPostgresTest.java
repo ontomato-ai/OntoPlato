@@ -107,6 +107,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
                 new ApplicationIconCatalog(json), mock(SaTokenIdentityService.class),
                 mock(MemberPrincipalDirectory.class), null,
                 new GovernedPanelLookup(productStore, builtinProducts));
+        AuthorizationStoreTestWiring.connectRegistry(authStore, jdbc, transactions, json, applicationCatalog, builtinProducts);
         var dependencies = new GovernedEntryDependencies(applicationCatalog, productStore, builtinProducts,
                 platformPackages, mock(ActionDao.class), mock(MetricViewDao.class),
                 mock(FunctionDao.class), mock(WorkflowDao.class), json);
@@ -245,7 +246,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
                 "SELECT count(*) FROM sys_role_post_rlt WHERE role_id = ? AND post_type = ?",
                 Integer.class, userRoleStripped, PolicyTypes.OBJECT));
 
-        // 5. Newly created domain has the exact same default policies & entries as the reconciled existing domain.
+        // 5. New administrators receive a wildcard; builtin reconciliation leaves old exact grants intact.
         String domNew = "dom-new";
         insertDomain(domNew);
         String adminRoleNew = createRole(domNew, "admin", 1);
@@ -267,7 +268,10 @@ class BuiltinEntryDefaultGrantsPostgresTest {
                 WHERE p.domain_id = ? AND rp.role_id = ? AND p.post_type = ?
                 """, String.class, domNew, userRoleNew, PolicyTypes.MANAGEMENT);
 
-        assertEquals(policyEntries(domNew, adminPolicyNew), policyEntries(domStandard, adminPolicyStd));
+        assertEquals(Set.of("*"), policyEntries(domNew, adminPolicyNew));
+        assertFalse(policyEntries(domStandard, adminPolicyStd).contains("*"));
+        assertTrue(hasEntry(domStandard, adminPolicyStd, RAIL_DEFAULTS));
+        assertTrue(hasEntry(domStandard, adminPolicyStd, SANDBOX_EGRESS));
         assertEquals(policyEntries(domNew, userPolicyNew), policyEntries(domStandard, userPolicyStd));
         assertEquals(
                 policyEntries(domNew, domainMemberPolicy.require(domNew).policyId()),

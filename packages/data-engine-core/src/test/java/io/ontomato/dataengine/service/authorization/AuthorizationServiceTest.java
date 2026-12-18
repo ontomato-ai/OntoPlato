@@ -138,6 +138,23 @@ class AuthorizationServiceTest {
     }
 
     @Test
+    void packageMemberMaintenanceUsesEditGrantsWithoutAllowingStandaloneWrites() {
+        var subject = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
+        var target = new ObjectTarget("domain", Kind.COMPONENT, "domain-package:charts:Bar");
+        when(store.deniesRequestedVerb(target, Verb.EDIT)).thenReturn(true);
+        assertFalse(authorization.decidePackageMemberEdit(subject, target, published, null).allowed());
+
+        when(store.objectGrants(target, Verb.EDIT, Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", target, Verb.EDIT, null)));
+        assertTrue(authorization.decidePackageMemberEdit(subject, target, published, null).allowed());
+        assertFalse(authorization.decide(subject, new ObjectAccess(target, Verb.EDIT, published)).allowed());
+
+        when(store.deniesPackageMemberEdit(target, null)).thenReturn(true);
+        assertFalse(authorization.decidePackageMemberEdit(subject, target, published, null).allowed());
+        assertTrue(authorization.decidePackageMemberEdit(subject, target, published, java.util.UUID.randomUUID()).allowed());
+    }
+
+    @Test
     void onlyMatchingServerInstallationCanUseAnEditGrantOnManagedProducts() {
         var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
         var installation = java.util.UUID.randomUUID();

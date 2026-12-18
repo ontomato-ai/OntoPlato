@@ -155,6 +155,9 @@ class JdbcAuthorizationStoreTest {
                     domain_id text, policy_id text, operation_id text,
                     PRIMARY KEY (domain_id, policy_id, operation_id))
                 """);
+        jdbc.execute("CREATE TABLE sys_domain (id text PRIMARY KEY)");
+        jdbc.update("INSERT INTO sys_domain VALUES ('domain')");
+        jdbc.update("INSERT INTO sys_role VALUES ('superAdmin', NULL, 1), ('old-admin', 'deleted-domain', 1)");
         jdbc.update("INSERT INTO sys_role VALUES ('admin', 'domain', 1)");
         jdbc.update("""
                 INSERT INTO sys_post (id, domain_id, post_type, post_name) VALUES
@@ -190,6 +193,8 @@ class JdbcAuthorizationStoreTest {
                 new ManagementOperations(List.of(new AuthorizationPolicies.Operations())), null, null, null);
         new AdminDefaultWildcardGrantsMigration(jdbc, posts, links, store, authorizationPolicies).run();
 
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM sys_role_post_rlt WHERE role_id IN ('superAdmin', 'old-admin')", Integer.class));
         assertEquals(List.of(exact), store.policyObjectGrants("domain", "custom-object"));
         assertEquals(Set.of(AuthorizationPolicies.READ), store.managementOperations("domain", Set.of("custom-management")));
         assertEquals(0, jdbc.queryForObject("SELECT full_data FROM sys_post WHERE id = 'custom-data'", Integer.class));
@@ -294,6 +299,21 @@ class JdbcAuthorizationStoreTest {
         assertEquals(new OwnerFacts("workflow-author", DefinitionState.PUBLISHED), store.storedOwnerFacts(generated));
         assertEquals(DefinitionState.DRAFT, store.storedOwnerFacts(new ObjectTarget("domain", Kind.METRIC, "pending")).state());
         assertFalse(store.registeredTarget(new ObjectTarget("another-domain", Kind.METRIC, "generated")));
+    }
+
+    @Test
+    void retainedProductFunctionIsRestoredAsAReadGrantWithoutChangingWriteValidation() {
+        jdbc.execute("CREATE TABLE function (id text, domain_id text, operation text)");
+        jdbc.update("INSERT INTO function VALUES ('product', 'domain', 'OPERATION_PRODUCT')");
+        var policies = new AuthorizationPolicies(store, null, null, null, null);
+        var legacy = new ObjectGrant("editors", new ObjectTarget("domain", Kind.READ_FUNCTION, "product"), Verb.USE, null);
+        var write = new ObjectGrant("editors", new ObjectTarget("domain", Kind.WRITE_FUNCTION, "product"), Verb.EDIT, null);
+
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class, () -> policies.prepareObjectGrantRestore(legacy, false));
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class, () -> policies.prepareObjectGrantRestore(write, true));
+        policies.restoreObjectGrants("domain", "editors", List.of(policies.prepareObjectGrantRestore(legacy, true)));
+        assertEquals(List.of(legacy), store.policyObjectGrants("domain", "editors"));
+        assertTrue(store.effectivePolicyObjectGrants("domain", "editors").isEmpty());
     }
 
     @Test

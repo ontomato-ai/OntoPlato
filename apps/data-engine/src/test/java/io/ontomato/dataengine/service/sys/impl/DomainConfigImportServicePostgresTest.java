@@ -111,6 +111,8 @@ class DomainConfigImportServicePostgresTest {
         jdbc.execute("CREATE TABLE business_config (id varchar PRIMARY KEY, content text)");
         jdbc.execute("CREATE TABLE sys_application (id varchar(128) PRIMARY KEY, domain_id varchar(128), kind varchar(16))");
         RailDefaults.ensureTable(jdbc);
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("triggers.sql")).execute(database.dataSource());
 
         var jsonRuleDao = new JSONRuleDao();
         ReflectionTestUtils.setField(jsonRuleDao, "jdbcTemplate", jdbc);

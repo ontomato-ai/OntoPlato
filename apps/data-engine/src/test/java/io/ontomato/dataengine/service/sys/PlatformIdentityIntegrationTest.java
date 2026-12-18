@@ -40,6 +40,8 @@ import io.ontomato.dataengine.applications.ApplicationController;
 import io.ontomato.dataengine.applications.ApplicationPanelUse;
 import io.ontomato.dataengine.applications.ApplicationIconCatalog;
 import io.ontomato.dataengine.applications.ApplicationPanelReferences;
+import io.ontomato.dataengine.productstorage.AuthorizationStoreTestWiring;
+import io.ontomato.dataengine.productstorage.BuiltinProductCatalog;
 import io.ontomato.dataengine.productstorage.PanelLookup;
 import io.ontomato.dataengine.productstorage.PanelLookup.PanelFacts;
 import io.ontomato.dataengine.service.BuiltinProductIds;
@@ -155,8 +157,20 @@ class PlatformIdentityIntegrationTest {
             JdbcAuthorizationStore store, AuthorizationService authorization) {
         var entryGrants = new AuthorizationPolicies(store, null, authorization, null, null);
         var access = new ApplicationAccess(mock(UserSvc.class), registry, store, entryGrants, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
-        return new ApplicationCatalog(jdbc, transactions, access, "{}", mock(ApplicationIconCatalog.class), registrant,
+        var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", mock(ApplicationIconCatalog.class), registrant,
             principals, authorization, allPanelsPresent());
+        wireProductRegistry(store, catalog);
+        return catalog;
+    }
+
+    private void wireProductRegistry(JdbcAuthorizationStore store, ApplicationCatalog catalog) {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(
+                new BuiltinProductCatalog.Item(io.ontomato.dataengine.productstorage.ProductStorageTypes.Kind.PANEL,
+                        "builtin-product-browser", "Browser", null, List.of(), null),
+                new BuiltinProductCatalog.Item(io.ontomato.dataengine.productstorage.ProductStorageTypes.Kind.PANEL,
+                        ApplicationCatalog.DEFAULT_FRAME_PANEL_ID, "Frame", null, List.of(), null))));
+        AuthorizationStoreTestWiring.connectRegistry(store, jdbc, transactions, json, catalog, builtins);
     }
 
     @Test void builtinPanelUsesEntryPolicy() throws Exception {
@@ -235,6 +249,10 @@ class PlatformIdentityIntegrationTest {
         var retriever = OntologyAgentStore.RETRIEVER;
         var target = new ObjectTarget("domain", Kind.AGENT, retriever);
         var webIds = List.of(UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        for (String id : java.util.stream.Stream.concat(java.util.stream.Stream.of(retriever), webIds.stream()).toList()) {
+            jdbc.update("INSERT INTO governed_product_object (domain_id, kind, id, definition) VALUES ('domain', 'AGENT', ?, '{}'::jsonb)", id);
+        }
+        wireProductRegistry(store, mock(ApplicationCatalog.class));
         defaults.initialize("domain", List.of(retriever));
         defaults.initialize("domain", webIds);
 
@@ -272,7 +290,9 @@ class PlatformIdentityIntegrationTest {
 
         var adminPolicy = store.policies("domain", Set.of("admin-role")).getFirst().policyId();
         store.replaceObjectLevel(adminPolicy, target, null);
-        var restarted = new AuthorizationService(subjects, new JdbcAuthorizationStore(jdbc, members), null, null, null);
+        var restartedStore = new JdbcAuthorizationStore(jdbc, members);
+        wireProductRegistry(restartedStore, mock(ApplicationCatalog.class));
+        var restarted = new AuthorizationService(subjects, restartedStore, null, null, null);
         assertFalse(new RetrieverAccess(restarted).decide(restarted.resolveSubject(admin), Verb.VIEW).allowed());
         assertFalse(restarted.readObjectRanges(restarted.resolveSubject(admin), Kind.AGENT, Set.of(Verb.VIEW))
                 .get(Verb.VIEW).objectIds().contains(retriever));
@@ -309,6 +329,7 @@ class PlatformIdentityIntegrationTest {
                 new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.EXECUTE, scope, null, "Run report"));
         var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", mock(ApplicationIconCatalog.class),
             registrant, new MemberPrincipalDirectory(jdbc), authorization, allPanelsPresent());
+        wireProductRegistry(store, catalog);
         var use = new ApplicationPanelUse("home", "policy-tree-home", "builtin-product-browser",
                 "/applications/app-policy-tree/home", null, Map.of("en", "Home"), null, null, null, null, null, null, false);
         var registration = new ApplicationController.PanelRegistration(

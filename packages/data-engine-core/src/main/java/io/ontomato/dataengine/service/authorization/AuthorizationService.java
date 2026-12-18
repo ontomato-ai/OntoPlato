@@ -227,22 +227,30 @@ public final class AuthorizationService {
     record ObjectDecision(Decision decision, OwnerFacts ownerFacts) {}
 
     ObjectDecision inspectObjectAccess(SubjectContext ctx, ObjectAccess access) {
-        return inspectObjectAccess(ctx, access, null);
+        return inspectObjectAccess(ctx, access, target -> policies.deniesRequestedVerb(target, Verb.EDIT));
     }
 
     /** Edit request from a Java owner that resolved its installation from the scoped market records. */
     public Decision decideEdit(SubjectContext ctx, ObjectTarget target, OwnerFacts facts, java.util.UUID installationId) {
         var access = new ObjectAccess(target, Verb.EDIT, facts);
-        return installationId == null ? decide(ctx, access) : inspectObjectAccess(ctx, access, installationId).decision();
+        return installationId == null ? decide(ctx, access)
+                : inspectObjectAccess(ctx, access, object -> policies.deniesInstallationEdit(object, installationId)).decision();
     }
 
-    private ObjectDecision inspectObjectAccess(SubjectContext ctx, ObjectAccess access, java.util.UUID installationId) {
+    /** For a component package owner that has read the member from its package in the current domain. */
+    public Decision decidePackageMemberEdit(SubjectContext ctx, ObjectTarget target, OwnerFacts facts, java.util.UUID installationId) {
+        return inspectObjectAccess(ctx, new ObjectAccess(target, Verb.EDIT, facts),
+                object -> policies.deniesPackageMemberEdit(object, installationId)).decision();
+    }
+
+    private ObjectDecision inspectObjectAccess(SubjectContext ctx, ObjectAccess access,
+            java.util.function.Predicate<ObjectTarget> editDenied) {
         var target = access.target();
         if (!sameDomain(ctx, target)) return new ObjectDecision(differentDomain(), null);
         if (invalidObjectTarget(target)) return new ObjectDecision(unsupportedObjectPermission(), null);
         var facts = ownerFacts(target, access.ownerFacts());
         var current = new ObjectAccess(target, access.verb(), facts);
-        var decision = decideObject(ctx, current, installationId, false, verbs -> objectGrants(ctx, target, verbs));
+        var decision = decideObject(ctx, current, editDenied, false, verbs -> objectGrants(ctx, target, verbs));
         return new ObjectDecision(decision, facts);
     }
 
@@ -250,7 +258,7 @@ public final class AuthorizationService {
     Decision decideStoredDefinitionRead(SubjectContext ctx, ObjectAccess definition) {
         var target = definition.target();
         if (!sameDomain(ctx, target)) return differentDomain();
-        return decideObject(ctx, new ObjectAccess(target, Verb.VIEW, definition.ownerFacts()), null, true,
+        return decideObject(ctx, new ObjectAccess(target, Verb.VIEW, definition.ownerFacts()), object -> false, true,
                 verbs -> objectGrants(ctx, target, verbs));
     }
 
@@ -270,15 +278,14 @@ public final class AuthorizationService {
         if (!sameDomain(ctx, target)) return differentDomain();
         if (invalidObjectTarget(target)) return unsupportedObjectPermission();
         var current = new ObjectAccess(target, access.verb(), ownerFacts(target, access.ownerFacts()));
-        return decideObject(ctx, current, null, false, ignored -> preloadedGrants);
+        return decideObject(ctx, current, object -> policies.deniesRequestedVerb(object, Verb.EDIT), false, ignored -> preloadedGrants);
     }
 
-    private Decision decideObject(SubjectContext ctx, ObjectAccess access, java.util.UUID installationId,
-            boolean registered, java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
+    private Decision decideObject(SubjectContext ctx, ObjectAccess access,
+            java.util.function.Predicate<ObjectTarget> editDenied, boolean registered, java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
         var target = access.target();
         if (!ctx.identity().limit().permits(access)) return limited();
-        if (access.verb() == Verb.EDIT && (installationId == null ? policies.deniesRequestedVerb(target, Verb.EDIT)
-                : policies.deniesInstallationEdit(target, installationId))) return unsupportedObjectPermission();
+        if (access.verb() == Verb.EDIT && editDenied.test(target)) return unsupportedObjectPermission();
         var ownership = ownership(ctx, target, access.verb(), access.ownerFacts());
         if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
         if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;

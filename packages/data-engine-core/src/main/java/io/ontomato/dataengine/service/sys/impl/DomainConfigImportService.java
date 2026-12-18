@@ -1082,7 +1082,7 @@ public class DomainConfigImportService {
 
     private List<SkippedGrant> restoreGrants(List<GrantRow> grants, String domain,
             Map<DomainDataTable, Map<String, String>> ids, DomainConfigPackage bundle) {
-        Map<String, List<ObjectGrant>> desired = new HashMap<>();
+        Map<String, List<AuthorizationPolicies.ValidatedRestoreGrant>> desired = new HashMap<>();
         List<SkippedGrant> skipped = new ArrayList<>();
         for (var input : grants) {
             var source = input.grant();
@@ -1099,7 +1099,8 @@ public class DomainConfigImportService {
                         target.kind(), key, source.verb(), row.node("scope")));
                 continue;
             }
-            desired.computeIfAbsent(policy, ignored -> new ArrayList<>()).add(mapped);
+            var validated = row.save(() -> policies.prepareObjectGrantRestore(mapped, input.retained()));
+            desired.computeIfAbsent(policy, ignored -> new ArrayList<>()).add(validated);
         }
         for (Row policy : bundle.tables().get(SYS_POST)) {
             if (!Objects.equals(policy.intValue("post_type"), PolicyTypes.OBJECT)) continue;

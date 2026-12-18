@@ -139,7 +139,7 @@ public class DomainComponentPackageService {
         if ("delete".equals(input.operation())) {
             if (existing == null) throw packageNotFound(input.name());
             var members = packages.findMembersByPackage(input.domainId(), input.name());
-            requireEditAll(subject, members);
+            requireEditAll(subject, members, null);
             return new PrepareResult(existing.release());
         }
 
@@ -147,7 +147,7 @@ public class DomainComponentPackageService {
         validateFirstPublication(subject, selection);
         if (existing != null) {
             var members = packages.findMembersByPackage(input.domainId(), input.name());
-            requireEditAll(subject, members);
+            requireEditAll(subject, members, null);
         }
         return new PrepareResult(existing == null ? null : existing.release());
     }
@@ -166,7 +166,7 @@ public class DomainComponentPackageService {
             String domainId = metadata.domainId();
             products.lockDomain(domainId);
             var summary = persistPackage(domainId, metadata.expectedDigest(), metadata.release(),
-                    validated, validatedFiles, selection, subject, null);
+                    validated, validatedFiles, selection, subject, null, null);
             installations.deleteByProduct(domainId, PRODUCT_KIND, packageProductId(validated.name()));
             return summary;
         });
@@ -213,7 +213,7 @@ public class DomainComponentPackageService {
 
             var createdGrants = new ArrayList<Grant>();
             var summary = persistPackage(domainId, metadata.expectedDigest(), metadata.release(),
-                    validated, validatedFiles, selection, subject, createdGrants);
+                    validated, validatedFiles, selection, subject, createdGrants, prior == null ? null : prior.instanceId());
             if (prior != null && grants != null) {
                 var currentIds = new LinkedHashSet<>(summary.componentIds());
                 for (var grant : prior.facts().grants()) {
@@ -243,7 +243,7 @@ public class DomainComponentPackageService {
         transactions.executeWithoutResult(tx -> {
             String domainId = input.domainId();
             products.lockDomain(domainId);
-            removePackage(domainId, input.name(), input.expectedDigest(), subject);
+            removePackage(domainId, input.name(), input.expectedDigest(), subject, null);
             installations.deleteByProduct(domainId, PRODUCT_KIND, packageProductId(input.name()));
         });
     }
@@ -270,7 +270,7 @@ public class DomainComponentPackageService {
                 throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_UPGRADE_MISMATCH",
                         "Installation does not own domain component package: " + input.name());
             }
-            removePackage(domainId, input.name(), input.expectedDigest(), subject);
+            removePackage(domainId, input.name(), input.expectedDigest(), subject, prior.instanceId());
             installations.delete(domainId, input.instanceId());
         });
     }
@@ -283,7 +283,8 @@ public class DomainComponentPackageService {
             Map<String, byte[]> validatedFiles,
             AuthorizationPolicies.Selection selection,
             SubjectContext subject,
-            List<Grant> createdGrants) {
+            List<Grant> createdGrants,
+            UUID installationId) {
         requireAllowed(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.COMPONENT)));
         var existing = packages.findPackage(domainId, validated.name());
         var existingMembers = existing == null
@@ -291,7 +292,7 @@ public class DomainComponentPackageService {
                 : packages.findMembersByPackage(domainId, validated.name());
 
         if (existing != null) {
-            requireEditAll(subject, existingMembers);
+            requireEditAll(subject, existingMembers, installationId);
         }
         if (existing == null) {
             if (expectedDigest != null) {
@@ -383,7 +384,7 @@ public class DomainComponentPackageService {
             packages.upsertMember(domainId, validated.name(), member.fullId(), member.declarationId(),
                     writeJson(validated.memberFiles().get(member.fullId())));
             if (selection != null && selection.kind() != AuthorizationPolicies.Audience.self) {
-                applyFirstPublication(subject, componentTarget(domainId, member.fullId()), actorId, selection);
+                applyFirstPublication(subject, componentTarget(domainId, member.fullId()), selection);
             }
             audit(key, subject, AuditLog.OPERATION_ADD);
         }
@@ -400,12 +401,12 @@ public class DomainComponentPackageService {
         return new PackageSummary(validated.name(), validated.version(), validated.digest(), componentIds);
     }
 
-    private void removePackage(String domainId, String name, String expectedDigest, SubjectContext subject) {
+    private void removePackage(String domainId, String name, String expectedDigest, SubjectContext subject, UUID installationId) {
         var existing = packages.findPackage(domainId, name);
         if (existing == null) throw packageNotFound(name);
 
         var members = packages.findMembersByPackage(domainId, name);
-        requireEditAll(subject, members);
+        requireEditAll(subject, members, installationId);
 
         if (!expectedDigest.equals(existing.digest())) {
             throw revisionConflict("Package digest has changed: " + name);
@@ -802,11 +803,10 @@ public class DomainComponentPackageService {
     }
 
     private void applyFirstPublication(SubjectContext subject, AuthorizationTypes.ObjectTarget target,
-            String ownerId, AuthorizationPolicies.Selection selection) {
+            AuthorizationPolicies.Selection selection) {
         try {
-            policies.firstPublication(subject, target,
-                    new AuthorizationTypes.OwnerFacts(ownerId, AuthorizationTypes.DefinitionState.DRAFT),
-                    selection);
+            // Package persistence has created this member for the acting author in the current transaction.
+            policies.grantUse(subject, target, selection);
         } catch (ResponseStatusException e) {
             throw translatePolicyError(e);
         }
@@ -821,18 +821,13 @@ public class DomainComponentPackageService {
         return new Failure(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", message, null);
     }
 
-    private void requireEditAll(SubjectContext subject, List<DomainComponentPackageStore.MemberRecord> members) {
+    private void requireEditAll(SubjectContext subject, List<DomainComponentPackageStore.MemberRecord> members,
+            UUID installationId) {
         for (var member : members) {
-            requireAllowed(edit(subject, member));
+            requireAllowed(authorization.decidePackageMemberEdit(subject, componentTarget(member.domainId(), member.componentId()),
+                    new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED,
+                            member.coauthorIds()), installationId));
         }
-    }
-
-    private AuthorizationService.Decision edit(SubjectContext subject, DomainComponentPackageStore.MemberRecord member) {
-        return authorization.decide(subject, new AuthorizationService.ObjectAccess(
-                componentTarget(member.domainId(), member.componentId()),
-                AuthorizationTypes.Verb.EDIT,
-                new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED,
-                        member.coauthorIds())));
     }
 
     private AuthorizationService.Decision use(SubjectContext subject, DomainComponentPackageStore.MemberRecord member) {

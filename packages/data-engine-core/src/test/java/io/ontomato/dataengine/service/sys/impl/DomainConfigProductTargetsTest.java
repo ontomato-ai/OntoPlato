@@ -16,6 +16,25 @@ import org.junit.jupiter.api.Test;
 
 class DomainConfigProductTargetsTest {
     @Test
+    void stagedTargetValidationUsesThePackageRowForAnUnpublishedActionRefusal() {
+        var actions = mock(io.ontomato.dataengine.dao.ActionDao.class);
+        var action = new io.ontomato.dataengine.bean.action.Action();
+        action.setDomainId("target");
+        action.setStatus(io.ontomato.dataengine.bean.action.Action.STATUS_PENDING_REVIEW);
+        when(actions.queryById("staged")).thenReturn(new Object[] {action});
+        var policies = new AuthorizationPolicies(mock(JdbcAuthorizationStore.class), null, null, actions, null);
+        var grant = new io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant("policy",
+                new io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget("target", Kind.ACTION, "staged"),
+                io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb.EXECUTE,
+                io.ontomato.dataengine.bean.workflow.GrantScope.ALL);
+        var row = new DomainConfigPackage.Row(DomainDataTable.OBJECT_POLICY_GRANT, 3, Map.of(), Map.of());
+        var refusal = assertThrows(DomainConfigPackage.Refusal.class, () -> row.save(
+                () -> policies.prepareObjectGrantRestore(grant, false)));
+        assertTrue(refusal.getMessage().contains("object_policy_grant row 3"));
+        assertTrue(refusal.getMessage().contains("The action must be published."));
+    }
+
+    @Test
     void productGrantsUseTheJavaOwnersInTheTargetDomain() {
         var products = mock(GovernedProductStorageService.class);
         var store = new JdbcAuthorizationStore(mock(JdbcTemplate.class), null);

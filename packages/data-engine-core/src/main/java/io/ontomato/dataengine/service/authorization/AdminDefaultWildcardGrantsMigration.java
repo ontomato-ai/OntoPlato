@@ -28,7 +28,9 @@ public class AdminDefaultWildcardGrantsMigration implements DataEngineMigration 
     @Override
     public void run() {
         var administrators = jdbc.query("""
-                SELECT domain_id, id FROM sys_role WHERE role_type = 1 ORDER BY domain_id, id
+                SELECT r.domain_id, r.id FROM sys_role r
+                JOIN sys_domain d ON d.id = r.domain_id
+                WHERE r.role_type = 1 ORDER BY r.domain_id, r.id
                 """, (rs, index) -> new Administrator(rs.getString("domain_id"), rs.getString("id")));
         for (var admin : administrators) {
             // Legacy policies carry no provenance that distinguishes a default from a customized policy.

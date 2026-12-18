@@ -563,20 +563,35 @@ public class AuthorizationPolicies {
         validateTarget(grant, GovernancePanelCopy.of("en"));
     }
 
-    /**
-     * Restores a policy's complete accepted grant set in the caller's transaction.
-     * Preflight checks package references; restore also checks the resulting targets after the definitions are written.
-     */
-    public void restoreObjectGrants(String domainId, String policyId, List<ObjectGrant> grants) {
+    public static final class ValidatedRestoreGrant {
+        private final ObjectGrant grant;
+
+        private ValidatedRestoreGrant(ObjectGrant grant) {
+            this.grant = grant;
+        }
+    }
+
+    /** Validates after the package definitions are staged, with the incoming row still available to report refusals. */
+    public ValidatedRestoreGrant prepareObjectGrantRestore(ObjectGrant grant, boolean retained) {
+        requireObjectGrantShape(grant);
+        var target = grant.target();
+        // Same-domain backups can preserve an existing read grant on a retained product function.
+        if (!(retained && target.kind() == Kind.READ_FUNCTION && grant.verb() == Verb.USE
+                && store.registeredProductFunction(target))) {
+            validateRestoredObjectTarget(grant);
+        }
+        return new ValidatedRestoreGrant(grant);
+    }
+
+    public void restoreObjectGrants(String domainId, String policyId, List<ValidatedRestoreGrant> grants) {
         store.requireObjectPolicy(domainId, policyId);
         var desired = new LinkedHashSet<ObjectGrant>();
-        for (ObjectGrant grant : grants) {
+        for (var validated : grants) {
+            var grant = validated.grant;
             if (!domainId.equals(grant.target().domainId()) || !policyId.equals(grant.policyId()))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid domain_id or policy_id in " + grant);
             if (!desired.add(grant))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate object grant: " + grant);
-            requireObjectGrantShape(grant);
-            validateRestoredObjectTarget(grant);
         }
         applyObjectGrants(domainId, policyId, normalizeLadderGrants(List.copyOf(desired)), store::removeObjectGrantForRestore);
     }
