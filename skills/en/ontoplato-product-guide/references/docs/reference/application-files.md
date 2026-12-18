@@ -6,7 +6,7 @@ This reference describes the panel SDK for saving personal files, importing conv
 
 `useApplicationFiles` obtains a file space from the current registered application entry, isolated by domain, stable application ID, and current user. The server verifies authentication and entry admission; callers cannot select a file owner. Previews and agent execution credentials cannot access this API. Standard panels and trusted components execute in the platform document; this API does not isolate malicious same-origin browser scripts.
 
-Files reside in Workbench PostgreSQL; metadata, content, revisions and quota usage commit together, without an additional file service or 3D backend. Conversation deletion, staged-upload expiry, component upgrades and application source publication do not remove files. Removing an application registration retains files, but its deleted entry can no longer access them. Creating another application with the same name does not inherit files; restoring access requires restoring the original stable application identity. Source-package exports do not include personal files. Deleting an entire domain removes its files, quotas and resource accesses through the existing domain cleanup process.
+Files reside in Workbench PostgreSQL; metadata, content, revisions and quota usage commit together, without an additional file service or 3D backend. Conversation deletion, staged-upload expiry, component upgrades and application source publication do not remove files; keep page state that belongs to one conversation and should go away with it in [agent session state](agent-session-state.md). Removing an application registration retains files, but its deleted entry can no longer access them. Creating another application with the same name does not inherit files; restoring access requires restoring the original stable application identity. Source-package exports do not include personal files. Deleting an entire domain removes its files, quotas and resource accesses through the existing domain cleanup process.
 
 ## SDK
 
@@ -92,5 +92,6 @@ Quotas are positive integer byte counts no smaller than the single-file limit; r
 
 ## Related documentation
 
+- [Agent session state](agent-session-state.md)
 - [Apps and workbench](../capabilities/apps-and-workbench.md)
 - [Interface entrypoints](interfaces.md)

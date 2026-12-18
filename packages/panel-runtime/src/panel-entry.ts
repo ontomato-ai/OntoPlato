@@ -86,3 +86,4 @@ export {
   storedAgentAvatar,
 } from "@ontomato/agent-shell-ui/avatar";
 export { useApplicationFiles } from "./core/application-files";
+export { useAgentSessionState } from "./core/agent-session-state";

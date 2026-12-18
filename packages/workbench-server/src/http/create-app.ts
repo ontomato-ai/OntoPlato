@@ -6,6 +6,8 @@ import { APPLICATION_ASSETS_API_PATH } from "@ontomato/contracts/application-ass
 import { applicationAssetsRouter } from "../api/routes/application-assets";
 import { applicationFilesRouter, applicationFileResourcesRouter } from "../api/routes/application-files";
 import { APPLICATION_FILES_PATH, APPLICATION_FILE_RESOURCES_PATH } from "@ontomato/contracts/application-files";
+import { AGENT_SESSION_STATE_PATH } from "@ontomato/contracts/agent-session-state";
+import { agentSessionStateRouter } from "../api/routes/agent-session-state";
 import { DOMAIN_COMPONENTS_PATH } from "@ontomato/contracts/domain-components";
 import { domainComponentsRouter } from "../api/routes/domain-components";
 import { governanceStatusRouter, governanceWindowsRouter } from "../api/routes/governance";
@@ -281,6 +283,7 @@ export function createWorkbenchApp(): Express {
   app.use(DOMAIN_COMPONENTS_PATH, domainComponentsRouter);
   app.use(APPLICATION_ASSETS_API_PATH, applicationAssetsRouter);
   app.use(APPLICATION_FILES_PATH, applicationFilesRouter);
+  app.use(AGENT_SESSION_STATE_PATH, agentSessionStateRouter);
   app.use("/api/product-panels", productPanelsRouter);
   app.use("/api/product-projections", createChartProjectionsRouter(createChartProjectionService(dashboardChartSources)));
   app.use("/api/product-projections", productProjectionsRouter);
