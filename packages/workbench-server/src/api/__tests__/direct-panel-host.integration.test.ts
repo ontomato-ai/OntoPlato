@@ -899,12 +899,12 @@ it("preserves a code panel's ID and revision rules and describes its member oper
     body: Omit<Parameters<typeof validateApplicationPanelReferences>[0], "registrant"> & { domainId: string },
     tk = "host-reader",
   ) => validateApplicationPanelReferences({ ...body, registrant: { token: tk } });
-  await expect(validate(application, "host-no-entry")).rejects.toMatchObject({
-    status: 403, code: "OBJECT_FORBIDDEN", details: { panelId: codePanelId },
-  });
-  await expect(validate(application, "another-domain-reader")).rejects.toMatchObject({
-    status: 403, code: "OBJECT_FORBIDDEN", details: { panelId: codePanelId },
-  });
+  for (const token of ["host-no-entry", "another-domain-reader"]) {
+    const denied = await validate(application, token).catch((error: unknown) => error);
+    expect(denied).toMatchObject({ status: 403, code: "OBJECT_FORBIDDEN" });
+    expect(denied).not.toMatchObject({ details: { panelId: codePanelId } });
+    expect(JSON.stringify(denied)).not.toContain(codePanelId);
+  }
   await expect(validate(application)).resolves.toBeUndefined();
   await expect(validate({ ...application, delivery: { panels: [], projections: [] } })).resolves.toBeUndefined();
   const framePanelId = "panel-app-frame";
@@ -1006,7 +1006,11 @@ it("uses the authorized frame root for its record, snapshot, member reads, neste
   readerUseGrants.delete(frameHostPanelId);
   expect((await getFrame()).status).toBe(403);
   expect((await getSnapshot()).status).toBe(403);
-  expect(await (await read("components")).json()).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
+  expect(await (await read("components")).json()).toEqual({
+    status: "forbidden",
+    reason: expect.stringMatching(/\S/u),
+    error: { code: "OBJECT_FORBIDDEN", message: "Access denied" },
+  });
 });
 
 it("freezes the frame of a human operation and rechecks it before dispatch", async () => {
