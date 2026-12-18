@@ -18,6 +18,7 @@ type DecisionCheck = { ok: boolean; reason?: string };
 export class MemoryWorkflowLedger {
   private readonly runs = new Map<string, RunRecord>();
   private readonly runLocks = new Map<string, Promise<void>>();
+  private readonly startLocks = new Map<string, Promise<void>>();
   private readonly agentRequests = new Map<string, AgentExecutionRequest & {
     nodeInstanceId: string;
     workItemId: string;
@@ -33,19 +34,43 @@ export class MemoryWorkflowLedger {
   };
 
   async withRunLock<T>(runId: string, work: () => Promise<T>): Promise<T> {
-    const previous = this.runLocks.get(runId) ?? Promise.resolve();
+    return this.withLock(this.runLocks, runId, work);
+  }
+
+  async withRunStartLock<T>(
+    domainId: string,
+    workflowId: string,
+    target: { targetClass: string; targetId: string },
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const key = JSON.stringify([
+      "run-start",
+      domainId,
+      workflowId,
+      target.targetClass,
+      target.targetId,
+    ]);
+    return this.withLock(this.startLocks, key, work);
+  }
+
+  private async withLock<T>(
+    locks: Map<string, Promise<void>>,
+    key: string,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const previous = locks.get(key) ?? Promise.resolve();
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
     const tail = previous.then(() => gate);
-    this.runLocks.set(runId, tail);
+    locks.set(key, tail);
     await previous;
     try {
       return await work();
     } finally {
       release();
-      if (this.runLocks.get(runId) === tail) this.runLocks.delete(runId);
+      if (locks.get(key) === tail) locks.delete(key);
     }
   }
 
