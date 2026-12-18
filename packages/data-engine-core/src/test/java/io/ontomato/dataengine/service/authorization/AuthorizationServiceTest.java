@@ -39,6 +39,11 @@ class AuthorizationServiceTest {
         when(subjects.resolveRoles("domain", "user")).thenReturn(
                 new RoleResolution(Set.of("role"), Set.of("role"), List.of(), Set.of(), Map.of(), true));
         when(store.policies("domain", Set.of("role"))).thenReturn(List.of(new PolicyRef("role", "policy", PolicyKind.OBJECT)));
+        when(store.registeredTarget(any())).thenReturn(true);
+        when(store.deniesRequestedVerb(any(), any())).thenAnswer(call -> {
+            ObjectTarget target = call.getArgument(0);
+            return call.getArgument(1) == Verb.EDIT && AuthorizationPolicies.builtinProduct(target.kind(), target.id());
+        });
     }
 
     @Test
@@ -67,7 +72,7 @@ class AuthorizationServiceTest {
     void wildcardRangeAndPointDecisionsShareDraftBuiltinAndCredentialGuards() {
         var draft = new OwnerFacts("another-author", DefinitionState.DRAFT);
         var targets = Map.of("panel", published, "draft", draft, "credential-blocked", published,
-                "builtin-product-frame", new OwnerFacts(null, DefinitionState.PUBLISHED));
+                "builtin-product-frame", new OwnerFacts(null, DefinitionState.PUBLISHED), "market", published);
         var actor = new VerifiedIdentity("domain", "user", request ->
                 !(request instanceof ObjectAccess access) || !"credential-blocked".equals(access.target().id()));
         var ctx = authorization.resolveSubject(actor);
@@ -75,6 +80,7 @@ class AuthorizationServiceTest {
         when(store.objectKeysByVerb("domain", Kind.PANEL, Set.of(Verb.EDIT), Set.of("policy")))
                 .thenReturn(Map.of(Verb.EDIT, Set.of("*")));
         when(store.publishedObjectFacts("domain", Kind.PANEL)).thenReturn(targets);
+        when(store.deniesRequestedVerb(new ObjectTarget("domain", Kind.PANEL, "market"), Verb.EDIT)).thenReturn(true);
         var requests = targets.entrySet().stream().map(entry -> new ObjectAccess(
                 new ObjectTarget("domain", Kind.PANEL, entry.getKey()), Verb.EDIT, entry.getValue())).toList();
         for (var request : requests) {
@@ -92,9 +98,42 @@ class AuthorizationServiceTest {
             assertEquals(inList, decisions.get(i).allowed());
             assertEquals(inList, authorization.decideObjectWithGrants(ctx, request, List.of(wildcard)).allowed());
         }
+        when(store.objectKeysByVerb("domain", Kind.PANEL, Set.of(Verb.USE, Verb.EDIT), Set.of("policy")))
+                .thenReturn(Map.of(Verb.EDIT, Set.of("*")));
+        var useRange = authorization.readObjectRanges(ctx, Kind.PANEL, Set.of(Verb.USE)).get(Verb.USE);
+        assertEquals(Set.of("panel", "market", "builtin-product-frame"), useRange.objectIds());
+        for (String id : List.of("market", "builtin-product-frame")) {
+            var target = new ObjectTarget("domain", Kind.PANEL, id);
+            when(store.objectGrantsForVerbs(target, Set.of(Verb.USE, Verb.EDIT), Set.of("policy"))).thenReturn(List.of(wildcard));
+            var use = new ObjectAccess(target, Verb.USE, targets.get(id));
+            assertTrue(authorization.decide(ctx, use).allowed());
+            assertTrue(authorization.decideObjectWithGrants(ctx, use, List.of(wildcard)).allowed());
+            assertEquals(List.of(wildcard), authorization.effectivePolicySources(ctx, target, Verb.USE));
+            assertTrue(authorization.effectivePolicySources(ctx, target, Verb.EDIT).isEmpty());
+        }
         var absent = new ObjectTarget("domain", Kind.PANEL, "absent");
+        when(store.registeredTarget(absent)).thenReturn(false);
         when(store.objectGrants(absent, Verb.EDIT, Set.of("policy"))).thenReturn(List.of(wildcard));
         assertFalse(authorization.decide(ctx, new ObjectAccess(absent, Verb.EDIT, published)).allowed());
+    }
+
+    @Test
+    void historicalExactRowsCannotAuthorizeMissingEntriesOrWrongFunctionKinds() {
+        var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
+        var entry = new ObjectTarget("domain", Kind.ENTRY, "app/deleted");
+        var fn = new ObjectTarget("domain", Kind.WRITE_FUNCTION, "read-only-function");
+        var entryGrant = new ObjectGrant("policy", entry, Verb.ENTER, null);
+        var fnGrant = new ObjectGrant("policy", fn, Verb.EDIT, null);
+        when(store.registeredTarget(entry)).thenReturn(false);
+        when(store.registeredTarget(fn)).thenReturn(false);
+        when(store.objectGrants(entry, Verb.ENTER, Set.of("policy"))).thenReturn(List.of(entryGrant));
+        when(store.objectGrants(fn, Verb.EDIT, Set.of("policy"))).thenReturn(List.of(fnGrant));
+        var request = new ObjectAccess(fn, Verb.EDIT, published);
+        assertTrue(authorization.decideBatch(ctx, List.of(new Entry(entry, null), request)).stream()
+                .noneMatch(Decision::allowed));
+        assertFalse(authorization.decideObjectWithGrants(ctx, request, List.of(fnGrant)).allowed());
+        assertTrue(authorization.effectivePolicySources(ctx, entry, Verb.ENTER).isEmpty());
+        assertTrue(authorization.effectivePolicySources(ctx, fn, Verb.EDIT).isEmpty());
     }
 
     @Test
@@ -216,7 +255,7 @@ class AuthorizationServiceTest {
         var author = new OwnerFacts("user", DefinitionState.PUBLISHED);
         var verbs = Set.of(Verb.USE, Verb.EDIT);
         when(store.objectKeysByVerb("domain", Kind.PROJECTION, verbs, Set.of("policy")))
-                .thenReturn(Map.of(Verb.USE, Set.of(use.id()), Verb.EDIT, Set.of(edit.id())));
+                .thenReturn(Map.of(Verb.USE, Set.of(use.id(), "deleted"), Verb.EDIT, Set.of(edit.id())));
         when(store.objectGrantsForVerbs(use, Set.of(Verb.USE, Verb.EDIT), Set.of("policy")))
                 .thenReturn(List.of(new ObjectGrant("policy", use, Verb.USE, null)));
         when(store.objectGrantsForVerbs(edit, Set.of(Verb.USE, Verb.EDIT), Set.of("policy")))
@@ -224,10 +263,12 @@ class AuthorizationServiceTest {
         when(store.objectGrants(edit, Verb.EDIT, Set.of("policy")))
                 .thenReturn(List.of(new ObjectGrant("policy", edit, Verb.EDIT, null)));
 
+        when(store.publishedObjectFacts("domain", Kind.PROJECTION)).thenReturn(Map.of(
+                "use", published, "edit", published, "owned", author));
         var ranges = authorization.readObjectRanges(ctx, Kind.PROJECTION, verbs);
         // EDIT satisfies USE on read through ladder expansion.
-        assertEquals(new ObjectVisibilityRange("user", Set.of("use", "edit"), false), ranges.get(Verb.USE));
-        assertEquals(new ObjectVisibilityRange("user", Set.of("edit"), false), ranges.get(Verb.EDIT));
+        assertEquals(new ObjectVisibilityRange(null, Set.of("use", "edit", "owned"), false), ranges.get(Verb.USE));
+        assertEquals(new ObjectVisibilityRange(null, Set.of("edit", "owned"), false), ranges.get(Verb.EDIT));
         verify(store).objectKeysByVerb("domain", Kind.PROJECTION, verbs, Set.of("policy"));
         verify(store, never()).objectGrants(any(), any(), any());
         assertTrue(authorization.decide(ctx, new ObjectAccess(use, Verb.USE, published)).allowed());
@@ -326,8 +367,9 @@ class AuthorizationServiceTest {
         assertFalse(empty.admits("domain-1", null));
 
         var allDomain = new ObjectVisibilityRange(null, Set.of(), true);
-        assertTrue(allDomain.admits("builtin-product-any", null));
-        assertTrue(allDomain.admits("any-domain-object", "other"));
+        assertFalse(allDomain.all());
+        assertFalse(allDomain.admits("builtin-product-any", null));
+        assertFalse(allDomain.admits("any-domain-object", "other"));
     }
 
     @Test

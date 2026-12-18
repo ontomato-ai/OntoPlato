@@ -27,6 +27,7 @@ public final class AuthorizationWildcards {
     public static String appIdOfEntryWildcard(String key) {
         int slash = key.indexOf('/');
         return slash > 0 && slash == key.length() - 2 && key.endsWith("/*") && key.indexOf('*') == slash + 1
+                && !"object-detail".equals(key.substring(0, slash))
                 ? key.substring(0, slash) : null;
     }
 
@@ -38,8 +39,13 @@ public final class AuthorizationWildcards {
         return selection.contains(operationId) || selection.contains(ALL);
     }
 
+    static boolean isObjectDetailEntry(ObjectTarget target) {
+        return target.kind() == Kind.ENTRY && target.id().startsWith(
+                io.ontomato.dataengine.productstorage.GovernedEntryDependencies.OBJECT_DETAIL_PREFIX);
+    }
+
     public static Set<String> matchingKeys(ObjectTarget target) {
-        if (isWildcardKey(target.kind(), target.id())) return Set.of(target.id());
+        if (isWildcardKey(target.kind(), target.id()) || isObjectDetailEntry(target)) return Set.of(target.id());
         int slash = target.id().indexOf('/');
         return target.kind() == Kind.ENTRY && slash > 0 && slash < target.id().length() - 1
                 ? Set.of(target.id(), ALL, appEntryWildcard(target.id().substring(0, slash)))
@@ -50,8 +56,7 @@ public final class AuthorizationWildcards {
         var source = grant.target();
         return source.domainId().equals(target.domainId()) && source.kind() == target.kind()
                 && matchingKeys(target).contains(source.id())
-                && validScope(source, grant.verb(), grant.scope())
-                && !(grant.verb() == Verb.EDIT && AuthorizationPolicies.builtinProduct(target.kind(), target.id()));
+                && validScope(source, grant.verb(), grant.scope());
     }
 
     static boolean covers(ObjectGrant wildcard, ObjectGrant exact) {

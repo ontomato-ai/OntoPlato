@@ -82,18 +82,22 @@ public class GovernedProductStorageService {
         var published = AuthorizationTypes.DefinitionState.PUBLISHED;
         var result = new LinkedHashMap<String, AuthorizationTypes.OwnerFacts>();
         for (var row : store.list(new ListInput(domain, false, kind, null, null, null, false, false, null)).items()) {
-            var state = "DRAFT".equalsIgnoreCase(row.status()) ? AuthorizationTypes.DefinitionState.DRAFT : published;
-            result.put(row.id(), new AuthorizationTypes.OwnerFacts(row.ownerId(), state, row.effectiveCoauthorIds()));
+            result.put(row.id(), authorizationFacts(row));
         }
         for (var item : builtins.list(kind)) {
             result.put(item.id(), new AuthorizationTypes.OwnerFacts(null, published));
         }
         if (kind == Kind.COMPONENT) {
-            for (var item : componentPolicyCatalog(domain, null, true)) {
-                result.putIfAbsent(item.id(), new AuthorizationTypes.OwnerFacts(null, published));
+            for (String id : platformPackages.listComponentIds()) {
+                result.putIfAbsent(id, new AuthorizationTypes.OwnerFacts(null, published));
             }
         }
         return result;
+    }
+
+    public boolean authorizationReadOnly(String domain, Kind kind, String id) {
+        return marketInstallations.isManagedProduct(domain, kind.name(), id)
+                || kind == Kind.COMPONENT && componentPackageManaged(new Key(domain, kind, id));
     }
 
     public boolean registered(String domain, Kind kind, String id) {
@@ -778,12 +782,21 @@ public class GovernedProductStorageService {
     private void requireStandaloneComponentWrite(Key key, com.fasterxml.jackson.databind.JsonNode definition) {
         if (key.kind() != Kind.COMPONENT) return;
         boolean packageDefinition = definition != null && "domain-package".equals(definition.path("delivery").asText());
-        if (ComponentReferences.isDomainPackageComponentId(key.id())
-                || packageDefinition
-                || store.isDomainComponentPackageMember(key.domainId(), key.id())) {
+        if (packageDefinition || componentPackageManaged(key)) {
             throw new Conflict(HttpStatus.CONFLICT, "COMPONENT_PACKAGE_MANAGED",
                     "Domain package component must be updated or deleted as a whole package: " + key.id(), null);
         }
+    }
+
+    private boolean componentPackageManaged(Key key) {
+        return ComponentReferences.isDomainPackageComponentId(key.id())
+                || store.isDomainComponentPackageMember(key.domainId(), key.id());
+    }
+
+    static AuthorizationTypes.OwnerFacts authorizationFacts(StoredRecord row) {
+        var state = "DRAFT".equalsIgnoreCase(row.status())
+                ? AuthorizationTypes.DefinitionState.DRAFT : AuthorizationTypes.DefinitionState.PUBLISHED;
+        return new AuthorizationTypes.OwnerFacts(row.ownerId(), state, row.effectiveCoauthorIds());
     }
 
     private static Conflict idConflict(Key key) {
@@ -797,9 +810,7 @@ public class GovernedProductStorageService {
     private AuthorizationService.Decision edit(SubjectContext subject, StoredRecord row) {
         return authorization.decide(subject, new AuthorizationService.ObjectAccess(authorizationTarget(row.key()),
                 AuthorizationTypes.Verb.EDIT,
-                new AuthorizationTypes.OwnerFacts(row.ownerId(), "DRAFT".equalsIgnoreCase(row.status())
-                        ? AuthorizationTypes.DefinitionState.DRAFT : AuthorizationTypes.DefinitionState.PUBLISHED,
-                        row.effectiveCoauthorIds())));
+                authorizationFacts(row)));
     }
 
     private static AuthorizationTypes.Kind authorizationKind(Kind kind) {

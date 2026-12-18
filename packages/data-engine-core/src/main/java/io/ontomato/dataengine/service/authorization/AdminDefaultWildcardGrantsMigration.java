@@ -30,18 +30,16 @@ public class AdminDefaultWildcardGrantsMigration implements DataEngineMigration 
                 SELECT domain_id, id FROM sys_role WHERE role_type = 1 ORDER BY domain_id, id
                 """, (rs, index) -> new Administrator(rs.getString("domain_id"), rs.getString("id")));
         for (var admin : administrators) {
-            String data = exclusiveDefault(admin, DomainDefaultPolicies.ADMIN_DATA_POLICY_NAME, PolicyTypes.BUSINESS_DATA);
-            jdbc.update("UPDATE sys_post SET full_data = 1 WHERE id = ? AND domain_id = ?", data, admin.domain());
-            String management = exclusiveDefault(admin, DomainDefaultPolicies.ADMIN_MANAGEMENT_POLICY_NAME, PolicyTypes.MANAGEMENT);
+            // Legacy policies carry no provenance that distinguishes a default from a customized policy.
+            createDefault(admin, DomainDefaultPolicies.ADMIN_DATA_POLICY_NAME, PolicyTypes.BUSINESS_DATA);
+            String management = createDefault(admin, DomainDefaultPolicies.ADMIN_MANAGEMENT_POLICY_NAME, PolicyTypes.MANAGEMENT);
             store.grantManagementOperation(admin.domain(), management, AuthorizationWildcards.ALL);
-            String objects = exclusiveDefault(admin, DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME, PolicyTypes.OBJECT);
+            String objects = createDefault(admin, DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME, PolicyTypes.OBJECT);
             DomainDefaultPolicies.grantAdministratorObjects(store, admin.domain(), objects);
         }
     }
 
-    private String exclusiveDefault(Administrator admin, String name, int type) {
-        String existing = DomainDefaultPolicies.findExclusiveDefault(jdbc, admin.domain(), admin.role(), name, type);
-        return existing != null ? existing
-                : DomainDefaultPolicies.createPolicy(admin.domain(), admin.role(), name, type, policies, rolePolicies);
+    private String createDefault(Administrator admin, String name, int type) {
+        return DomainDefaultPolicies.createPolicy(admin.domain(), admin.role(), name, type, policies, rolePolicies);
     }
 }

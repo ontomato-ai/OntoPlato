@@ -70,19 +70,25 @@ class GovernedProductStorageServiceTest {
     @Test
     void ordinaryProductWritesAndDeletesCannotBypassMarketAdmission() {
         var key = key(Kind.PANEL, "panel");
-        var managed = new io.ontomato.dataengine.config.PlatformRefusalException(
-                org.springframework.http.HttpStatus.CONFLICT, "MARKET_INSTALLATION_MANAGED", "Managed");
-        doThrow(managed).when(marketInstallations).requireProductWrite(DOMAIN, "PANEL", "panel", null);
+        var instanceId = java.util.UUID.randomUUID();
+        var installation = mock(MarketInstallationStore.Installation.class);
+        when(installation.instanceId()).thenReturn(instanceId);
+        when(marketInstallations.findByProduct(DOMAIN, "PANEL", "panel")).thenReturn(List.of(installation));
+        when(marketInstallations.isManagedProduct(DOMAIN, "PANEL", "panel")).thenCallRealMethod();
+        doCallRealMethod().when(marketInstallations).requireProductWrite(eq(DOMAIN), eq("PANEL"), eq("panel"),
+                nullable(java.util.UUID.class));
         var input = write(Kind.PANEL, "panel", 7, null, false);
 
-        assertSame(managed, assertThrows(ResponseStatusException.class, () -> storage.upsert(input, null)));
-        assertSame(managed, assertThrows(ResponseStatusException.class,
-                () -> storage.batchUpsert(new BatchInput(DOMAIN, List.of(input), false), null)));
-        var deletion = new DeleteInput(DOMAIN, Kind.PANEL, "panel", 7, false, null, null, List.of(), false);
-        assertSame(managed, assertThrows(ResponseStatusException.class, () -> storage.delete(deletion, null)));
+        assertTrue(storage.authorizationReadOnly(DOMAIN, Kind.PANEL, "panel"));
+        for (var write : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> storage.upsert(input, null),
+                () -> storage.batchUpsert(new BatchInput(DOMAIN, List.of(input), false), null),
+                () -> storage.delete(new DeleteInput(DOMAIN, Kind.PANEL, "panel", 7, false, null, null, List.of(), false), null))) {
+            assertEquals(org.springframework.http.HttpStatus.CONFLICT,
+                    assertThrows(ResponseStatusException.class, write).getStatusCode());
+        }
         verify(store, never()).find(eq(key), anyBoolean(), anyBoolean());
 
-        var instanceId = java.util.UUID.randomUUID();
         when(store.find(key, false, false)).thenReturn(row(Kind.PANEL, "panel", 7));
         when(store.find(key, true, true)).thenReturn(row(Kind.PANEL, "panel", 8));
         var updated = storage.batchUpsertForMarket(new BatchInput(DOMAIN, List.of(input), false), null, instanceId);

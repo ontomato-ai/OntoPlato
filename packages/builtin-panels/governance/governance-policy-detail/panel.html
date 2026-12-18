@@ -1228,7 +1228,7 @@
                           >
                             <span class="policy-entry-group-title">{{ app.label }}</span>
                           </sdk-checkbox>
-                          <label class="policy-entry-app-wildcard">
+                          <label v-if="app.supportsWildcard" class="policy-entry-app-wildcard">
                             <span>{{ t("detail.wildcardAppEntries") }}</span>
                             <sdk-switch
                               size="small"

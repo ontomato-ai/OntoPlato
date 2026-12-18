@@ -476,6 +476,10 @@ public class PermissionPolicyGovernancePanelSvc {
             boolean all = booleanField(patch, "allManagementOperations", false, errors, copy);
             managementOperations = all ? List.of(AuthorizationWildcards.ALL) : objectForm.parseManagementOperations(
                     patch.getOrDefault(PermissionPolicyObjectForm.MANAGEMENT_OPERATIONS_FIELD, List.of()), errors, copy);
+            if (Boolean.FALSE.equals(patch.get("allManagementOperations"))
+                    && managementOperations.contains(AuthorizationWildcards.ALL)) {
+                errors.add(fieldError(MANAGEMENT_OPERATION_POINTER, "invalid_option", copy.get("policy.error.invalidField")));
+            }
         }
 
         boolean hasObjectGrantChanges = PermissionPolicyObjectForm.OBJECT_GRANT_FIELDS.stream().anyMatch(patch::containsKey)

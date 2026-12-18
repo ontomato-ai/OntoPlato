@@ -102,54 +102,63 @@ async function subject(request, input, writing) {
   return { type: 3, action };
 }
 
-async function readPolicy(request, policy, target, role) {
+export async function readPolicy(request, policy, target, role) {
   const { fields } = await request(panel + "/policies/record", { id: policy.id });
   const audience = fields.sharedRoles.map(r => ({ id: r.primaryKey, name: r.label }));
   const domainWide = fields.isDomainMemberDefault;
   const withinAudience = !role || (role.type === 2 ? domainWide
     : !domainWide && audience.length === 1 && audience[0].id === role.id);
   const info = { id: policy.id, name: policy.name, type: policy.type, domainWide, audience, withinAudience };
-  if (!target.type) return { info };
+  if (!target.type) return { info, raw: {} };
   const grants = await request(configuration + (target.operation ? "/management" : "/objects"), { policyId: policy.id });
   if (target.operation) {
-    info.allManagementOperations = grants.includes("*");
-    info.granted = target.operation.id === "*"
-      ? info.allManagementOperations
-      : grants.includes(target.operation.id) || info.allManagementOperations;
-  } else {
-    const exactRows = grants.filter(g => g.target.kind === "ACTION" && g.target.id === target.action.id);
-    const wildcardRows = target.action.id === "*"
-      ? []
-      : grants.filter(g => g.target.kind === "ACTION" && g.target.id === "*");
-    const rows = [...exactRows, ...wildcardRows];
-    info.scopes = rows.filter(g => g.verb === "EXECUTE").map(g => g.scope);
-    info.edit = rows.some(g => g.verb === "EDIT");
-    if (wildcardRows.length > 0) info.wildcard = true;
+    const hasWildcard = grants.includes("*");
+    const hasExact = grants.includes(target.operation.id);
+    info.allManagementOperations = hasWildcard;
+    info.granted = hasExact || hasWildcard;
+    if (target.operation.id !== "*" && hasWildcard) info.coveredByWildcard = true;
+    return { info, raw: { granted: hasExact }, grants };
   }
-  return { info, grants };
+  const exactRows = grants.filter(g => g.target.kind === "ACTION" && g.target.id === target.action.id);
+  const wildcardRows = target.action.id === "*"
+    ? []
+    : grants.filter(g => g.target.kind === "ACTION" && g.target.id === "*");
+  const rawScopes = exactRows.filter(g => g.verb === "EXECUTE").map(g => g.scope);
+  const rawEdit = exactRows.some(g => g.verb === "EDIT");
+  const wildcardScopes = wildcardRows.filter(g => g.verb === "EXECUTE").map(g => g.scope);
+  const wildcardEdit = wildcardRows.some(g => g.verb === "EDIT");
+  info.scopes = [...rawScopes, ...wildcardScopes];
+  info.edit = rawEdit || wildcardEdit;
+  if (wildcardRows.length > 0) info.wildcard = true;
+  return { info, raw: { scopes: rawScopes, edit: rawEdit }, grants };
 }
 
 function matches(scope, input) {
   return scope.kind === input.scope && (input.scope === "all" || scope.field === input.field);
 }
 
-function holds(info, input) {
-  if (input.operation) return info.granted;
-  return input.edit ? info.edit : info.scopes.some(scope => matches(scope, input));
+function holdsEffective(info, input) {
+  if (input.operation) return Boolean(info.granted);
+  return input.edit ? Boolean(info.edit) : (info.scopes ?? []).some(scope => matches(scope, input));
+}
+
+function holdsRaw(raw, input) {
+  if (input.operation) return Boolean(raw.granted);
+  return input.edit ? Boolean(raw.edit) : (raw.scopes ?? []).some(scope => matches(scope, input));
 }
 
 // The owner replaces only the submitted field. Preserve other Actions and other scopes in that field.
-function change(grants, target, input, add) {
+export function change(grants, target, input, add) {
   if (target.operation) {
     if (target.operation.id === "*") {
       return add
         ? { allManagementOperations: true }
         : { allManagementOperations: false, managementOperations: [] };
     }
-    const ids = new Set(grants.filter(id => id !== "*"));
+    const ids = new Set(grants);
     if (add) ids.add(target.operation.id);
     else ids.delete(target.operation.id);
-    return { allManagementOperations: false, managementOperations: [...ids] };
+    return { managementOperations: [...ids] };
   }
   const actions = grants.filter(g => g.target.kind === "ACTION");
   const id = target.action.id;
@@ -181,7 +190,7 @@ async function createForRole(request, role, type, names) {
   return { id, name, type };
 }
 
-async function apply(request, command, input) {
+export async function apply(request, command, input) {
   const writing = command !== "inspect";
   if ([input.role, input.policy, input.everyone].filter(Boolean).length !== 1) throw new Error(usage);
   const target = await subject(request, input, writing);
@@ -197,24 +206,34 @@ async function apply(request, command, input) {
   if (!writing || fixed) return result;
   const adding = command === "grant";
   const owned = items.filter(item => item.info.withinAudience);
-  if (adding && items.some(item => holds(item.info, input))) return result;
+  if (adding && items.some(item => holdsEffective(item.info, input))) return result;
   if (adding && !owned.length) {
     if (role.type === 2) throw new Error("No matching domain default policy found");
     const created = await createForRole(request, role, target.type, names);
     const item = await readPolicy(request, created, target, role);
     if (!item.info.withinAudience) throw new Error(`Check the audience of policy ${created.id} before granting access.`);
     owned.push(item);
+    items.push(item);
     result.sources.push(item.info);
   }
 
-  const preferred = owned.find(item => item.info.edit || item.info.scopes?.length) ?? owned[0];
-  const selected = adding ? [preferred] : owned.filter(item => holds(item.info, input));
-  for (const { info, grants } of selected) {
-    await request(panel + "/policies/save", { id: info.id, ...change(grants, target, input, adding) });
-    const saved = await readPolicy(request, info, target, role);
-    if (holds(saved.info, input) !== adding) throw new Error(`Grant read-back mismatch for ${info.id}`);
-    Object.assign(info, saved.info);
-    result.changedPolicies.push(info.id);
+  const preferred = owned.find(item => item.raw.edit || item.raw.scopes?.length) ?? owned[0];
+  // Decide revocation targets strictly from raw policy rows so revoking a concrete target never clears a wildcard (*).
+  const selected = adding ? [preferred] : owned.filter(item => holdsRaw(item.raw, input));
+  for (const item of selected) {
+    await request(panel + "/policies/save", { id: item.info.id, ...change(item.grants, target, input, adding) });
+    const saved = await readPolicy(request, item.info, target, role);
+    if (holdsRaw(saved.raw, input) !== adding) throw new Error(`Grant read-back mismatch for ${item.info.id}`);
+    Object.assign(item.info, saved.info);
+    item.raw = saved.raw;
+    item.grants = saved.grants;
+    result.changedPolicies.push(item.info.id);
+  }
+  if (!adding && items.some(item => holdsEffective(item.info, input) && !holdsRaw(item.raw, input))) {
+    result.stillEffective = true;
+    result.wildcardNotice = target.operation
+      ? "Wildcard management grant (*) remains active and still covers this operation. Pass --operation \"*\" explicitly to revoke it."
+      : "Wildcard Action grant (*) remains active and still covers this Action. Pass --action \"*\" explicitly to revoke it.";
   }
   return result;
 }
@@ -244,5 +263,10 @@ async function main() {
   return apply(request, command, values);
 }
 
-main().then(result => console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2)))
-  .catch(error => { console.error(error.message); process.exitCode = 1; });
+const isEntrypoint =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isEntrypoint) {
+  main().then(result => console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2)))
+    .catch(error => { console.error(error.message); process.exitCode = 1; });
+}

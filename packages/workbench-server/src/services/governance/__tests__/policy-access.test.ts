@@ -899,4 +899,57 @@ describe("wildcard entry and object gap analysis", () => {
       requireGrantedEntryId: newEntry.entryId,
     }, expect.anything());
   });
+
+  it("never pulls virtual object-detail entries into ENTRY:* or object-detail/* wildcards or companion grants", async () => {
+    const { computePolicyEntryCompanionChanges } = await import("../policy-access");
+    const appEntry = {
+      entryId: "Shop/orders", appId: "Shop", appLabel: "Shop", useId: "orders", label: "Orders",
+      panelIds: ["orders-panel"], agentIds: [], entryEntitlement: true,
+    };
+    const deps = [
+      {
+        entryKey: appEntry.entryId,
+        dependencies: [{ objectType: "PANEL" as const, objectKey: "orders-panel", verb: "USE" as const }],
+      },
+      {
+        entryKey: "object-detail:Order",
+        dependencies: [{ objectType: "PANEL" as const, objectKey: "order-detail-panel", verb: "USE" as const }],
+      },
+    ];
+    const catalog = [
+      {
+        layer: "PRODUCT" as const, kind: "PANEL" as const, kindLabel: "Panel", id: "orders-panel", label: "Orders panel",
+        builtin: false, field: "/panelGrants", levels: [{ id: "none", label: "None" }, { id: "use", label: "Use" }],
+      },
+      {
+        layer: "PRODUCT" as const, kind: "PANEL" as const, kindLabel: "Panel", id: "order-detail-panel", label: "Order detail panel",
+        builtin: false, field: "/panelGrants", levels: [{ id: "none", label: "None" }, { id: "use", label: "Use" }],
+      },
+    ];
+
+    const facts = policyFormEntryFacts(
+      {
+        ...rootFacts,
+        entries: [appEntry],
+        existingGrants: [
+          { policyId, kind: "ENTRY", id: "*", verb: "ENTER", scope: null },
+          { policyId, kind: "ENTRY", id: "object-detail/*", verb: "ENTER", scope: null },
+        ],
+      },
+      deps,
+      catalog,
+    );
+    const shopEntry = facts.entryAccess.entries.find(e => e.entryId === "Shop/orders")!;
+    const detailEntry = facts.entryAccess.entries.find(e => e.entryId === "object-detail:Order")!;
+    expect(shopEntry.granted).toBe(true);
+    expect(detailEntry.granted).toBe(false);
+
+    const readEntryDeps = vi.mocked((await import("../../product-panels/entry-dependencies")).readRegisteredEntryDependencies);
+    readEntryDeps.mockResolvedValueOnce(deps);
+    post.mockReset().mockResolvedValueOnce(json({ ...rootFacts, entries: [appEntry], existingGrants: [] }));
+
+    const companion = await computePolicyEntryCompanionChanges(viewer, domainId, policyId, ["*"]);
+    expect(companion.add).toEqual([{ kind: "PANEL", id: "orders-panel", verb: "USE" }]);
+    expect(companion.remove).toEqual([]);
+  });
 });

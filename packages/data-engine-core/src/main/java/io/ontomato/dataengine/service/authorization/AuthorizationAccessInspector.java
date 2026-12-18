@@ -273,19 +273,15 @@ public class AuthorizationAccessInspector {
 
     private List<Source> policySources(SubjectContext subject, ObjectTarget target, Verb verb, InspectionLabels labels) {
         var sources = new ArrayList<Source>();
-        var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(target.kind(), verb);
-        var grants = satisfying.size() == 1
-                ? store.objectGrants(target, satisfying.iterator().next(), subject.objectPolicyIds())
-                : store.objectGrantsForVerbs(target, satisfying, subject.objectPolicyIds());
-        for (var grant : grants) {
+        for (var grant : authorization.effectivePolicySources(subject, target, verb)) {
             var roles = subject.policyRefsByRole().entrySet().stream()
                     .filter(edge -> edge.getValue().stream().anyMatch(ref -> ref.kind() == PolicyKind.OBJECT
                             && ref.policyId().equals(grant.policyId())))
                     .map(Map.Entry::getKey)
-                    .filter(role -> verb != Verb.EXECUTE || grant.scope().kind() == GrantScope.Kind.all
+                    .filter(role -> grant.verb() != Verb.EXECUTE || grant.scope().kind() == GrantScope.Kind.all
                             || !authorization.standaloneScopeValues(subject, target, grant.scope(), role).isEmpty())
                     .sorted().toList();
-            if (verb != Verb.EXECUTE || !roles.isEmpty()) {
+            if (grant.verb() != Verb.EXECUTE || !roles.isEmpty()) {
                 String sourceLabel;
                 if (labels.domainPolicyId() != null && labels.domainPolicyId().equals(grant.policyId())) {
                     sourceLabel = labels.copy().get("objectPerm.domainWide");

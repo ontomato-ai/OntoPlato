@@ -112,7 +112,7 @@ public class ObjectCoauthorService {
         if (product.builtin() || product.readOnly()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Coauthors cannot be changed on a read-only object.");
         }
-        var facts = new OwnerFacts(product.ownerId(), DefinitionState.PUBLISHED, product.effectiveCoauthorIds());
+        var facts = new OwnerFacts(product.ownerId(), product.state(), product.effectiveCoauthorIds());
         requirePreMutationEdit(ctx, new ObjectTarget(domainId, kind, id), facts);
         List<String> normalized = validator.normalizeAndValidate(domainId, product.ownerId(), product.directCoauthorIds(), requested);
         productOwnership.updateCoauthors(domainId, kind, id, normalized);

@@ -341,6 +341,13 @@ class ApplicationCatalogEntryOpenabilityTest {
         when(store.objectKeysByVerb(DOMAIN, Kind.PANEL, Set.of(Verb.USE, Verb.EDIT), Set.of(memberPolicy)))
                 .thenReturn(Map.of(Verb.USE, Set.of(ApplicationCatalog.DEFAULT_FRAME_PANEL_ID, "panel-shared")));
 
+        when(store.publishedObjectFacts(DOMAIN, Kind.PANEL)).thenReturn(panels.entrySet().stream()
+                .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,
+                        item -> new io.ontomato.dataengine.service.authorization.AuthorizationTypes.OwnerFacts(
+                                item.getValue().ownerId(),
+                                io.ontomato.dataengine.service.authorization.AuthorizationTypes.DefinitionState.PUBLISHED,
+                                item.getValue().effectiveCoauthorIds()))));
+
         var realAuthorization = new AuthorizationService(subjects, store, new ManagementOperations(List.of()),
                 mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
         PanelLookup lookup = (domainId, ids) -> {

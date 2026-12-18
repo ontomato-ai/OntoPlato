@@ -462,17 +462,21 @@ public class AuthorizationPolicies {
     @Transactional
     public void replaceManagementOperations(SubjectContext ctx, String policyId, List<String> operationIds) {
         requireManagement(ctx, CHANGE);
-        restoreManagementOperations(ctx.identity().domainId(), policyId, operationIds);
+        writeManagementOperations(ctx.identity().domainId(), policyId, operationIds, true);
     }
 
     /** Restores the full operation selection in the caller's transaction. */
     public void restoreManagementOperations(String domainId, String policyId, List<String> operationIds) {
+        writeManagementOperations(domainId, policyId, operationIds, false);
+    }
+
+    private void writeManagementOperations(String domainId, String policyId, List<String> operationIds, boolean normalizeWildcard) {
         store.requireManagementPolicy(domainId, policyId);
         var desired = new LinkedHashSet<>(operationIds);
         if (desired.size() != operationIds.size())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate management operation.");
         desired.forEach(this::validateManagementOperation);
-        if (desired.contains(AuthorizationWildcards.ALL)) {
+        if (normalizeWildcard && desired.contains(AuthorizationWildcards.ALL)) {
             desired.retainAll(Set.of(AuthorizationWildcards.ALL));
         }
         var current = store.managementOperations(domainId, Set.of(policyId));

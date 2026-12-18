@@ -2,6 +2,12 @@ package io.ontomato.dataengine.service.authorization;
 
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes;
+import java.util.Map;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Set;
@@ -18,6 +24,7 @@ class JdbcAuthorizationStoreTest {
     private final ObjectTarget agent = new ObjectTarget("domain", Kind.AGENT, "agent");
     private JdbcAuthorizationStore store;
     private JdbcTemplate jdbc;
+    private GovernedProductStorageService products;
     private TransactionTemplate transactions;
 
     @BeforeEach
@@ -45,6 +52,8 @@ class JdbcAuthorizationStoreTest {
                 + "('reviewers', 'data', ?), ('reviewers', 'foreign', ?)",
                 PolicyTypes.OBJECT, PolicyTypes.MANAGEMENT, PolicyTypes.BUSINESS_DATA, PolicyTypes.OBJECT);
         store = new JdbcAuthorizationStore(jdbc, new DomainMemberPolicy(jdbc));
+        products = mock(GovernedProductStorageService.class);
+        ReflectionTestUtils.setField(store, "products", products);
     }
 
     @Test
@@ -92,6 +101,8 @@ class JdbcAuthorizationStoreTest {
         var functionKinds = Set.of(Kind.READ_FUNCTION, Kind.WRITE_FUNCTION);
         assertEquals(List.of(readFn, otherFn, writeFn), store.policyObjectGrants("domain", "editors", functionKinds));
         assertEquals(List.of(otherPolicy, readFn, writeFn), store.targetObjectGrants("domain", "fn", functionKinds));
+        when(products.publishedAuthorizationFacts("domain", ProductStorageTypes.Kind.PANEL))
+                .thenReturn(Map.of("panel", new OwnerFacts(null, DefinitionState.PUBLISHED)));
         assertEquals(Set.of("panel"), store.policyUseKeys("domain", "default", Kind.PANEL, Set.of("panel", "missing")));
     }
 
@@ -136,17 +147,97 @@ class JdbcAuthorizationStoreTest {
     }
 
     @Test
-    void aSharedCanonicalPolicyAndAnExclusiveCustomPolicyAreNotDefaultMigrationTargets() {
-        String name = DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME;
+    void migrationLeavesCustomizedPoliciesWithCanonicalNamesAndCreatesCleanAdministratorDefaults() {
+        jdbc.execute("ALTER TABLE sys_post ADD full_data int DEFAULT 0");
+        jdbc.execute("CREATE TABLE sys_data_permission (post_id text, class_name text)");
+        jdbc.execute("""
+                CREATE TABLE management_policy_operation (
+                    domain_id text, policy_id text, operation_id text,
+                    PRIMARY KEY (domain_id, policy_id, operation_id))
+                """);
         jdbc.update("INSERT INTO sys_role VALUES ('admin', 'domain', 1)");
-        jdbc.update("INSERT INTO sys_post VALUES ('canonical', 'domain', ?, ?), ('custom', 'domain', ?, 'Customized')",
-                PolicyTypes.OBJECT, name, PolicyTypes.OBJECT);
-        jdbc.update("INSERT INTO sys_role_post_rlt VALUES ('admin', 'canonical', ?), ('reviewers', 'canonical', ?), ('admin', 'custom', ?)",
-                PolicyTypes.OBJECT, PolicyTypes.OBJECT, PolicyTypes.OBJECT);
-        assertNull(DomainDefaultPolicies.findExclusiveDefault(jdbc, "domain", "admin", name, PolicyTypes.OBJECT));
+        jdbc.update("""
+                INSERT INTO sys_post (id, domain_id, post_type, post_name) VALUES
+                    ('custom-data', 'domain', ?, ?), ('custom-management', 'domain', ?, ?), ('custom-object', 'domain', ?, ?)
+                """, PolicyTypes.BUSINESS_DATA, DomainDefaultPolicies.ADMIN_DATA_POLICY_NAME,
+                PolicyTypes.MANAGEMENT, DomainDefaultPolicies.ADMIN_MANAGEMENT_POLICY_NAME,
+                PolicyTypes.OBJECT, DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME);
+        jdbc.update("""
+                INSERT INTO sys_role_post_rlt VALUES
+                    ('admin', 'custom-data', ?), ('admin', 'custom-management', ?), ('admin', 'custom-object', ?)
+                """, PolicyTypes.BUSINESS_DATA, PolicyTypes.MANAGEMENT, PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_data_permission VALUES ('custom-data', 'Customer')");
+        store.grantManagementOperation("domain", "custom-management", AuthorizationPolicies.READ);
+        var exact = new ObjectGrant("custom-object", agent, Verb.USE, null);
+        store.grantObject(exact);
 
-        jdbc.update("DELETE FROM sys_role_post_rlt WHERE role_id = 'reviewers' AND post_id = 'canonical'");
-        assertEquals("canonical", DomainDefaultPolicies.findExclusiveDefault(jdbc, "domain", "admin", name, PolicyTypes.OBJECT));
+        var posts = mock(io.ontomato.dataengine.service.sys.PostSvc.class);
+        when(posts.createPresetPolicy(any())).thenAnswer(call -> {
+            io.ontomato.dataengine.dao.sys.SysPost post = call.getArgument(0);
+            String id = "default-" + post.getPostType();
+            jdbc.update("INSERT INTO sys_post VALUES (?, ?, ?, ?, ?)", id, post.getDomainId(), post.getPostType(),
+                    post.getPostName() + " 2", post.getFullData());
+            return id;
+        });
+        var links = mock(io.ontomato.dataengine.dao.sys.SysRolePostRltDao.class);
+        when(links.insert(any())).thenAnswer(call -> {
+            io.ontomato.dataengine.dao.sys.SysRolePostRlt link = call.getArgument(0);
+            jdbc.update("INSERT INTO sys_role_post_rlt VALUES (?, ?, ?)", link.getRoleId(), link.getPostId(), link.getPostType());
+            return link.getPostId();
+        });
+
+        new AdminDefaultWildcardGrantsMigration(jdbc, posts, links, store).run();
+
+        assertEquals(List.of(exact), store.policyObjectGrants("domain", "custom-object"));
+        assertEquals(Set.of(AuthorizationPolicies.READ), store.managementOperations("domain", Set.of("custom-management")));
+        assertEquals(0, jdbc.queryForObject("SELECT full_data FROM sys_post WHERE id = 'custom-data'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT full_data FROM sys_post WHERE id = ?", Integer.class,
+                "default-" + PolicyTypes.BUSINESS_DATA));
+        assertEquals(List.of("custom-data"), jdbc.queryForList("SELECT post_id FROM sys_data_permission", String.class));
+        assertEquals(Set.of("*"), store.managementOperations("domain", Set.of("default-" + PolicyTypes.MANAGEMENT)));
+        assertEquals(Set.of("admin"), store.policyRoleIds("domain", "default-" + PolicyTypes.OBJECT));
+        assertTrue(store.policyObjectGrants("domain", "default-" + PolicyTypes.OBJECT, Set.of(Kind.AGENT)).stream()
+                .anyMatch(grant -> grant.target().kind() == Kind.AGENT && grant.target().id().equals("*") && grant.verb() == Verb.EDIT));
+    }
+
+    @Test
+    void sameDomainManagementRestorePreservesWildcardAndExplicitRows() {
+        jdbc.execute("""
+                CREATE TABLE management_policy_operation (
+                    domain_id text, policy_id text, operation_id text,
+                    PRIMARY KEY (domain_id, policy_id, operation_id))
+                """);
+        String operation = AuthorizationPolicies.READ;
+        store.grantManagementOperation("domain", "management", "*");
+        store.grantManagementOperation("domain", "management", operation);
+        var backup = store.managementOperations("domain", Set.of("management"));
+        var authorization = mock(AuthorizationService.class);
+        var policies = new AuthorizationPolicies(store, new ManagementOperations(List.of(new AuthorizationPolicies.Operations())),
+                authorization, null, null);
+        policies.restoreManagementOperations("domain", "management", List.of());
+        policies.restoreManagementOperations("domain", "management", List.copyOf(backup));
+        assertEquals(Set.of("*", operation), store.managementOperations("domain", Set.of("management")));
+
+        var subject = mock(AuthorizationService.SubjectContext.class);
+        when(subject.identity()).thenReturn(new AuthorizationService.VerifiedIdentity(
+                "domain", "admin", AuthorizationService.CredentialLimit.UNRESTRICTED));
+        when(authorization.decide(eq(subject), any())).thenReturn(AuthorizationService.Decision.ALLOWED);
+        policies.replaceManagementOperations(subject, "management", List.copyOf(backup));
+        assertEquals(Set.of("*"), store.managementOperations("domain", Set.of("management")));
+    }
+
+    @Test
+    void wildcardSharingExpandsLiveAndBuiltinIdsAndUsesTheSameFilteredDirectory() {
+        var wildcard = new ObjectGrant("default", new ObjectTarget("domain", Kind.PANEL, "*"), Verb.USE, null);
+        store.grantObject(wildcard);
+        var published = new OwnerFacts(null, DefinitionState.PUBLISHED);
+        when(products.publishedAuthorizationFacts("domain", ProductStorageTypes.Kind.PANEL)).thenReturn(Map.of(
+                "panel-new", published, "builtin-product-frame", published,
+                "draft", new OwnerFacts("owner", DefinitionState.DRAFT)));
+        var all = store.policyUseKeys("domain", "default", Kind.PANEL, null);
+        assertEquals(Set.of("panel-new", "builtin-product-frame"), all);
+        assertEquals(Set.of("builtin-product-frame"), store.policyUseKeys("domain", "default", Kind.PANEL,
+                Set.of("builtin-product-frame", "draft", "*", "deleted")));
     }
 
     @Test

@@ -173,7 +173,7 @@ public class MarketInstallationStore {
     }
 
     public boolean isManagedProduct(String domainId, String kind, String id) {
-        return !findByProduct(domainId, kind, id).isEmpty();
+        return blocksProductWrite(domainId, kind, id, null);
     }
 
     public static String managedMessage(Locale locale) {
@@ -182,11 +182,15 @@ public class MarketInstallationStore {
 
     /** A market writer can change its own products only. Ordinary writes have no installation identity. */
     public void requireProductWrite(String domainId, String kind, String id, UUID writingInstallationId) {
-        if (findByProduct(domainId, kind, id).stream()
-                .anyMatch(installation -> !installation.instanceId().equals(writingInstallationId))) {
+        if (blocksProductWrite(domainId, kind, id, writingInstallationId)) {
             throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_INSTALLATION_MANAGED",
                     managedMessage(LocaleContextHolder.getLocale()));
         }
+    }
+
+    private boolean blocksProductWrite(String domainId, String kind, String id, UUID writingInstallationId) {
+        return findByProduct(domainId, kind, id).stream()
+                .anyMatch(installation -> !installation.instanceId().equals(writingInstallationId));
     }
 
     public static boolean declaresUnmappedInputs(JsonNode definition) {

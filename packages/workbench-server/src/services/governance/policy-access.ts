@@ -167,8 +167,14 @@ export function isWildcardGrantKey(kind: string, key: string): boolean {
   return key === WILDCARD_ALL || (kind === "ENTRY" && appIdOfEntryWildcard(key) !== null);
 }
 
+export function isVirtualObjectDetailEntry(entryId: string): boolean {
+  return entryId.startsWith(objectDetailPrefix);
+}
+
 export function entryKeyMatchesGrant(entryId: string, grantKey: string): boolean {
-  if (grantKey === entryId || grantKey === WILDCARD_ALL) return true;
+  if (grantKey === entryId) return true;
+  if (isVirtualObjectDetailEntry(entryId)) return false;
+  if (grantKey === WILDCARD_ALL) return true;
   const appId = appIdOfEntryWildcard(grantKey);
   if (!appId) return false;
   const slash = entryId.indexOf("/");

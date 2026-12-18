@@ -1284,6 +1284,16 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
+    void explicitManagementOffRejectsWildcardInsideTheExactSelection() {
+        post.setPostType(PolicyTypes.MANAGEMENT);
+        store.grantManagementOperation(DOMAIN, POST, AuthorizationPolicies.READ);
+        var failure = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "allManagementOperations", false, "managementOperations", List.of("*")), COPY));
+        assertEquals("/managementOperations", field(failure));
+        assertEquals(Set.of(AuthorizationPolicies.READ), store.managementOperations(DOMAIN, Set.of(POST)));
+    }
+
+    @Test
     void editingOneMatrixCellKeepsWildcardAndExactRowsIndependent() {
         post.setPostType(PolicyTypes.OBJECT);
         var exact = new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.EDIT, null);

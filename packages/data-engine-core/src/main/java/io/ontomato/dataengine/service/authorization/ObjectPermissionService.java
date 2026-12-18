@@ -203,7 +203,10 @@ public class ObjectPermissionService {
             var kind = target.kind();
             var grants = grantsByKind.getOrDefault(kind, List.of()).stream()
                     .filter(grant -> AuthorizationWildcards.matches(target, grant)).toList();
-            var domainGrants = grants.stream().filter(g -> domainPolicyId.equals(g.policyId())).toList();
+            var domainGrants = grants.stream().filter(g -> domainPolicyId.equals(g.policyId()))
+                    .filter(g -> store.registeredTarget(target))
+                    .map(g -> new ObjectGrant(g.policyId(), g.target(), store.effectiveVerb(target, g.verb()), g.scope()))
+                    .filter(g -> g.verb() != null).toList();
             var domainSummary = buildDomainWideSummary(kind, domainGrants, copy);
             var mySummary = buildMyPermissionSummary(ctx, item, grants, copy);
             result.add(new ObjectPermissionSummary(
@@ -262,7 +265,7 @@ public class ObjectPermissionService {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         var usersByRole = effectiveUsersByRole(domainId, allRoleIds);
 
-        var domainRow = buildDomainWideRow(kind, domainGrants, store.activeDomainMemberCount(domainId), copy);
+        var domainRow = buildDomainWideRow(target, domainGrants, store.activeDomainMemberCount(domainId), copy);
         boolean canEditCoauthors = !item.coauthorReadOnly()
                 && ObjectCoauthorService.supports(kind)
                 && canEdit
@@ -288,7 +291,7 @@ public class ObjectPermissionService {
                         .distinct()
                         .toList();
                 boolean hasExecute = !execScopes.isEmpty();
-                boolean hasEdit = grants.stream().anyMatch(g -> g.verb() == Verb.EDIT);
+                boolean hasEdit = grants.stream().anyMatch(g -> store.effectiveVerb(target, g.verb()) == Verb.EDIT);
                 if (!hasExecute && !hasEdit) continue;
                 var verbs = new LinkedHashSet<Verb>();
                 if (hasExecute) verbs.add(Verb.EXECUTE);
@@ -304,7 +307,8 @@ public class ObjectPermissionService {
                         scopeLabel,
                         hasEdit, roles, affectedUsers, usedEntries, grantSources(grants)));
             } else {
-                var verbs = grants.stream().map(NamedObjectGrant::verb).collect(Collectors.toSet());
+                var verbs = grants.stream().map(g -> store.effectiveVerb(target, g.verb()))
+                        .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
                 var highest = ObjectPermissionVocabulary.highestLevel(kind, verbs);
                 if (highest == null) continue;
                 policyRows.add(new PolicyGrantRow(
@@ -670,8 +674,9 @@ public class ObjectPermissionService {
         }).toList();
     }
 
-    private DomainWideRow buildDomainWideRow(Kind kind, List<NamedObjectGrant> domainGrants,
+    private DomainWideRow buildDomainWideRow(ObjectTarget target, List<NamedObjectGrant> domainGrants,
             int domainMembers, GovernancePanelCopy copy) {
+        Kind kind = target.kind();
         boolean supported = ObjectPermissionVocabulary.supportsDomainWide(kind);
         if (!supported) {
             return new DomainWideRow(false, false, null, copy.get("objectPerm.notOpen"), null, null, null, 0,
@@ -695,7 +700,8 @@ public class ObjectPermissionService {
                     firstScope, execScopes, scopeLabel,
                     domainMembers, null, grantSources(domainGrants));
         }
-        var verbs = domainGrants.stream().map(NamedObjectGrant::verb).collect(Collectors.toSet());
+        var verbs = domainGrants.stream().map(g -> store.effectiveVerb(target, g.verb()))
+                .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         var level = ObjectPermissionVocabulary.highestLevel(kind, verbs);
         if (level == null) {
             return new DomainWideRow(true, false, null, copy.get("objectPerm.notOpen"), null, null, null, 0, null, List.of());
@@ -792,7 +798,7 @@ public class ObjectPermissionService {
             var product = productOwnership.find(domainId, kind, trimmedId).orElse(null);
             if (product != null) {
                 String name = providedName == null || providedName.isBlank() ? product.name() : providedName.trim();
-                var facts = new OwnerFacts(product.ownerId(), DefinitionState.PUBLISHED, product.effectiveCoauthorIds());
+                var facts = new OwnerFacts(product.ownerId(), product.state(), product.effectiveCoauthorIds());
                 return new ResolvedObject(new ObjectTarget(domainId, kind, trimmedId), name, facts,
                         product.directCoauthorIds(), product.ownerAppId(), product.readOnly(), null);
             }
@@ -844,17 +850,16 @@ public class ObjectPermissionService {
             }
             case READ_FUNCTION, WRITE_FUNCTION -> {
                 var fn = functions.queryById(id);
-                if (fn == null || !domainId.equals(fn.getDomainId())) {
+                if (fn == null || !domainId.equals(fn.getDomainId()) || !AuthorizationPolicies.functionOperation(kind).equals(fn.getOperation())) {
                     if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Function not found.");
                     yield new ResolvedObject(new ObjectTarget(domainId, kind, id), id,
                             new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
                 }
-                var actualKind = CapabilityDefinitions.functionKind(fn.getOperation());
                 var facts = CapabilityDefinitions.access(fn, Verb.EDIT).ownerFacts();
                 boolean readOnly = Function.ORIGIN_SYSTEM.equals(fn.getOrigin())
                         || Function.OPERATION_PRODUCT.equals(fn.getOperation())
                         || fn.getSourceArtifact() != null;
-                yield new ResolvedObject(new ObjectTarget(domainId, actualKind, id),
+                yield new ResolvedObject(new ObjectTarget(domainId, kind, id),
                         nonBlank(fn.getName(), id), facts, facts.coauthorIds(), null, readOnly, null);
             }
             case WORKFLOW -> {

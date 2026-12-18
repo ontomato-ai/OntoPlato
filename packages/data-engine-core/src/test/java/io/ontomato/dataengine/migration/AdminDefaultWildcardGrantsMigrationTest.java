@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class AdminDefaultWildcardGrantsMigrationTest {
     @Test
-    void onlyExclusiveNamedDefaultsAreEligibleAndRestartDoesNotRegrantRevokedWildcard() throws Exception {
+    void namedCustomizedPoliciesStayUntouchedAndOnlyNewDefaultsReceiveWildcardsOnce() throws Exception {
         var jdbc = mock(JdbcTemplate.class);
         var posts = mock(PostSvc.class);
         var links = mock(SysRolePostRltDao.class);
@@ -42,14 +42,12 @@ class AdminDefaultWildcardGrantsMigrationTest {
         when(admin.getString("id")).thenReturn("admin");
         when(jdbc.query(contains("role_type = 1"), any(RowMapper.class))).thenAnswer(call ->
                 List.of(call.<RowMapper<?>>getArgument(1).mapRow(admin, 0)));
-        when(jdbc.queryForList(contains("NOT EXISTS"), eq(String.class), eq("d"), eq("admin"),
-                eq("All Management Operations (Administrator)"), eq(PolicyTypes.MANAGEMENT)))
-                .thenReturn(List.of("exclusive-management"));
-        when(jdbc.queryForList(contains("NOT EXISTS"), eq(String.class), eq("d"), eq("admin"),
-                eq("All Data Permissions"), eq(PolicyTypes.BUSINESS_DATA))).thenReturn(List.of());
-        when(jdbc.queryForList(contains("NOT EXISTS"), eq(String.class), eq("d"), eq("admin"),
-                eq("Application entries (Administrator)"), eq(PolicyTypes.OBJECT))).thenReturn(List.of());
-        when(posts.createPresetPolicy(any())).thenAnswer(call -> "new-" + call.<SysPost>getArgument(0).getPostType());
+        var created = new java.util.ArrayList<SysPost>();
+        when(posts.createPresetPolicy(any())).thenAnswer(call -> {
+            SysPost post = call.getArgument(0);
+            created.add(post);
+            return "new-" + post.getPostType();
+        });
 
         var granted = new LinkedHashSet<ObjectGrant>();
         doAnswer(call -> granted.add(call.getArgument(0))).when(store).grantObject(any());
@@ -68,7 +66,13 @@ class AdminDefaultWildcardGrantsMigrationTest {
                 && ("new-" + PolicyTypes.OBJECT).equals(link.getPostId())));
         verify(links).insert(argThat(link -> "admin".equals(link.getRoleId())
                 && ("new-" + PolicyTypes.BUSINESS_DATA).equals(link.getPostId())));
-        verify(store).grantManagementOperation("d", "exclusive-management", "*");
+        verify(links).insert(argThat(link -> "admin".equals(link.getRoleId())
+                && ("new-" + PolicyTypes.MANAGEMENT).equals(link.getPostId())));
+        verify(store).grantManagementOperation("d", "new-" + PolicyTypes.MANAGEMENT, "*");
+        verify(store, never()).grantManagementOperation(eq("d"), eq("custom-management"), anyString());
+        verify(jdbc, never()).update(startsWith("UPDATE sys_post"), any(), any());
+        assertTrue(created.stream().anyMatch(post -> "All Data Permissions".equals(post.getPostName())
+                && PolicyTypes.isFullData(post.getPostType(), post.getFullData())));
         assertTrue(granted.stream().allMatch(grant -> ("new-" + PolicyTypes.OBJECT).equals(grant.policyId())));
         var revoked = new ObjectGrant("new-" + PolicyTypes.OBJECT, new ObjectTarget("d", Kind.AGENT, "*"), Verb.EDIT, null);
         assertTrue(granted.remove(revoked));

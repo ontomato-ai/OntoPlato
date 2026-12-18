@@ -25,6 +25,8 @@ import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.OwnerFacts;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.DefinitionState;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.NamedObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
@@ -110,9 +112,97 @@ public class JdbcAuthorizationStore {
                 Map.of("domain", target.domainId(), "id", target.id()), Boolean.class);
     }
 
-    Map<String, AuthorizationTypes.OwnerFacts> publishedObjectFacts(String domain, Kind kind) {
-        return products.publishedAuthorizationFacts(domain,
-                io.ontomato.dataengine.productstorage.ProductStorageTypes.Kind.valueOf(kind.name()));
+    @org.springframework.beans.factory.annotation.Autowired
+    private io.ontomato.dataengine.productstorage.MarketInstallationStore installations;
+
+    public boolean deniesRequestedVerb(ObjectTarget target, Verb requested) {
+        if (requested != Verb.EDIT) return false;
+        var kind = target.kind();
+        if (AuthorizationPolicies.builtinProduct(kind, target.id())) return true;
+        if (kind == Kind.APPLICATION) {
+            return isPlatformApplication(target.id())
+                    || installations.isManagedProduct(target.domainId(), kind.name(), target.id());
+        }
+        var productKind = io.ontomato.dataengine.productstorage.GovernedProductOwnership.toStorageKind(kind);
+        return productKind != null && products.authorizationReadOnly(target.domainId(), productKind, target.id());
+    }
+
+    public Verb effectiveVerb(ObjectTarget target, Verb stored) {
+        if (!deniesRequestedVerb(target, stored)) return stored;
+        if (ObjectPermissionVocabulary.isLadderKind(target.kind())) {
+            return ObjectPermissionVocabulary.spec(target.kind()).ladder().reversed().stream()
+                    .filter(verb -> !deniesRequestedVerb(target, verb)).findFirst().orElse(null);
+        }
+        return null;
+    }
+
+    public Map<String, OwnerFacts> publishedObjectFacts(String domain, Kind kind) {
+        var productKind = io.ontomato.dataengine.productstorage.GovernedProductOwnership.toStorageKind(kind);
+        if (productKind != null) return products.publishedAuthorizationFacts(domain, productKind);
+        if (kind == Kind.APPLICATION || kind == Kind.ENTRY) {
+            var result = new java.util.LinkedHashMap<String, OwnerFacts>();
+            for (var item : applications.entriesInDomain(domain)) {
+                var app = item.application();
+                String id = app.getString("id");
+                var ownership = io.ontomato.dataengine.applications.ApplicationCatalog.ownerFacts(app);
+                var facts = ownership == null ? new OwnerFacts(null, DefinitionState.PUBLISHED) : ownership;
+                if (kind == Kind.APPLICATION) result.put(id, facts);
+                else item.entries().forEach(entry -> result.put(id + "/" + entry.id(), facts));
+            }
+            return result;
+        }
+
+        return switch (kind) {
+            case ACTION -> capabilityFacts(domain, "action", "created_by",
+                    "status = '" + io.ontomato.dataengine.bean.action.Action.STATUS_PENDING_REVIEW + "'", "");
+            case METRIC -> capabilityFacts(domain, "metric_view", "created_by",
+                    "status IS NULL OR status = '" + io.ontomato.dataengine.bean.metricView.MetricView.STATUS_PENDING_REVIEW + "'", "");
+            case READ_FUNCTION, WRITE_FUNCTION -> capabilityFacts(domain, "function", "created_by", "NOT published",
+                    " AND operation = '" + AuthorizationPolicies.functionOperation(kind) + "'");
+            case WORKFLOW -> capabilityFacts(domain, "workflow", "created_by",
+                    "status = '" + io.ontomato.dataengine.bean.workflow.Workflow.STATUS_DRAFT + "'", "");
+            case TRIGGER -> capabilityFacts(domain, "trigger_def", "creator_id",
+                    "status = '" + io.ontomato.dataengine.bean.trigger.Trigger.PENDING_REVIEW + "'", "");
+            default -> throw new IllegalArgumentException("No authorization directory for " + kind);
+        };
+    }
+
+    private Map<String, OwnerFacts> capabilityFacts(String domain, String table, String author, String draft, String filter) {
+        return jdbc.query("SELECT id, " + author + " AS author_id, coauthor_ids, (" + draft + ") AS draft FROM " + table
+                + " WHERE domain_id = :domain" + filter, Map.of("domain", domain), rs -> {
+            var facts = new java.util.LinkedHashMap<String, OwnerFacts>();
+            while (rs.next()) {
+                facts.put(rs.getString("id"), new OwnerFacts(rs.getString("author_id"),
+                        rs.getBoolean("draft") ? DefinitionState.DRAFT : DefinitionState.PUBLISHED,
+                        JSON.parseArray(rs.getString("coauthor_ids"), String.class)));
+            }
+            return facts;
+        });
+    }
+
+    public record EffectiveObjectGrant(ObjectTarget target, Verb verb, ObjectGrant source) {}
+
+    public List<EffectiveObjectGrant> expandObjectGrants(String domain, String userId, List<ObjectGrant> grants) {
+        var directories = new EnumMap<Kind, Map<String, OwnerFacts>>(Kind.class);
+        var result = new java.util.ArrayList<EffectiveObjectGrant>();
+        for (var grant : grants) {
+            var source = grant.target();
+            var directory = directories.computeIfAbsent(source.kind(), kind -> publishedObjectFacts(domain, kind));
+            var ids = AuthorizationWildcards.isWildcardKey(source.kind(), source.id())
+                    ? directory.keySet() : Set.of(source.id());
+            for (var id : ids) {
+                var target = new ObjectTarget(domain, source.kind(), id);
+                var facts = directory.get(id);
+                if (facts == null || !AuthorizationWildcards.matches(target, grant)) continue;
+                var verb = effectiveVerb(target, grant.verb());
+                if (verb == null || (facts.state() == DefinitionState.DRAFT
+                        && (verb == Verb.EXECUTE || userId == null
+                            || OwnershipAdmission.decide(userId, target.kind(), verb, facts, false)
+                                == OwnershipAdmission.Result.PRIVATE_DRAFT))) continue;
+                result.add(new EffectiveObjectGrant(target, verb, grant));
+            }
+        }
+        return List.copyOf(result);
     }
 
     public JdbcAuthorizationStore(JdbcTemplate jdbc, DomainMemberPolicy members) {
@@ -295,8 +385,7 @@ public class JdbcAuthorizationStore {
                         AuthorizationWildcards.appIdOfEntryWildcard(target.id())));
             }
             if (wildcards.stream().anyMatch(wildcard -> AuthorizationWildcards.covers(wildcard, grant))) return false;
-            if (grant.verb() == Verb.EDIT && (AuthorizationPolicies.builtinProduct(target.kind(), target.id())
-                    || target.kind() == Kind.APPLICATION && isPlatformApplication(target.id()))) return false;
+            if (effectiveVerb(target, grant.verb()) == null) return false;
             return targetKeys.contains(target.id()) && target.kind() == Kind.ENTRY
                     ? entries.contains(target.id()) : registeredTarget(target);
         }).toList();
@@ -370,17 +459,16 @@ public class JdbcAuthorizationStore {
     }
 
     public Set<String> policyUseKeys(String domainId, String policyId, Kind kind, Set<String> targetIds) {
-        if (targetIds.isEmpty() || !ObjectPermissionVocabulary.supportsDomainWide(kind)) return Set.of();
+        if (!ObjectPermissionVocabulary.supportsDomainWide(kind)) return Set.of();
         var verbs = kind == Kind.ACTION
                 ? Set.of(Verb.EXECUTE.name())
                 : ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, Verb.USE).stream()
                         .map(Verb::name).collect(Collectors.toSet());
         if (verbs.isEmpty()) return Set.of();
-        return objectGrantsForTargets(domainId, kind, targetIds, Set.of(policyId)).stream()
-                .filter(grant -> verbs.contains(grant.verb().name()))
-                .flatMap(grant -> targetIds.stream().filter(id ->
-                        AuthorizationWildcards.matches(new ObjectTarget(domainId, kind, id), grant)))
-                .collect(Collectors.toUnmodifiableSet());
+        var grants = policyObjectGrants(domainId, policyId, Set.of(kind)).stream()
+                .filter(grant -> verbs.contains(grant.verb().name())).toList();
+        return expandObjectGrants(domainId, null, grants).stream().map(hit -> hit.target().id())
+                .filter(id -> targetIds == null || targetIds.contains(id)).collect(Collectors.toUnmodifiableSet());
     }
 
     public List<PolicyRef> domainRolePolicies(String domainId) {

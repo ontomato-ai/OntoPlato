@@ -24,6 +24,16 @@ const TIER_RANK = {
 };
 
 const LAYER_ORDER = ["PRODUCT", "CAPABILITY"];
+const VIRTUAL_OBJECT_DETAIL_APP_ID = "object-detail";
+const VIRTUAL_OBJECT_DETAIL_PREFIX = "object-detail:";
+
+function isVirtualEntryApp(appId) {
+  return appId === VIRTUAL_OBJECT_DETAIL_APP_ID;
+}
+
+function isVirtualEntryId(entryId) {
+  return typeof entryId === "string" && entryId.startsWith(VIRTUAL_OBJECT_DETAIL_PREFIX);
+}
 
 const READ_ONLY_VALUE_KEYS = new Set([
   "managementOperationCatalog",
@@ -370,12 +380,14 @@ await mountPanel({
     const lastEntryRevoke = ref(null);
 
     function isAppEntryWildcard(appId) {
-      return selectedEntrySet.value.has(`${appId}/*`);
+      return !isVirtualEntryApp(appId) && selectedEntrySet.value.has(`${appId}/*`);
     }
 
     function isEntryCoveredByWildcard(entry, appId) {
+      if (isVirtualEntryId(entry.id)) return false;
       const resolvedAppId = appId ?? entry.appId ?? entry.id.split("/")[0];
-      return isGlobalEntryWildcard.value || Boolean(resolvedAppId && isAppEntryWildcard(resolvedAppId));
+      if (!resolvedAppId || isVirtualEntryApp(resolvedAppId)) return false;
+      return isGlobalEntryWildcard.value || isAppEntryWildcard(resolvedAppId);
     }
 
     function isEntryEffectivelyGranted(entry, appId) {
@@ -415,7 +427,8 @@ await mountPanel({
       const apps = entryTree.value?.applications ?? [];
       return apps.map((app) => {
         const entryIds = app.entries.map((entry) => entry.id);
-        const appWildcard = isAppEntryWildcard(app.id);
+        const supportsWildcard = !isVirtualEntryApp(app.id);
+        const appWildcard = supportsWildcard && isAppEntryWildcard(app.id);
         const selectedCount = app.entries.filter((entry) => isEntryEffectivelyGranted(entry, app.id)).length;
         const gapCount = app.entries.reduce((sum, entry) => sum + entryGapCount(entry, app.id), 0);
         return {
@@ -423,8 +436,9 @@ await mountPanel({
           label: app.label,
           entries: app.entries,
           entryIds,
+          supportsWildcard,
           wildcardSelected: appWildcard,
-          coveredByGlobalWildcard: isGlobalEntryWildcard.value,
+          coveredByGlobalWildcard: supportsWildcard && isGlobalEntryWildcard.value,
           selectedCount,
           totalCount: entryIds.length,
           allSelected: entryIds.length > 0 && selectedCount === entryIds.length,
@@ -476,7 +490,7 @@ await mountPanel({
     }
 
     function toggleAppEntryWildcard(appId, checked) {
-      if (!canEditField("/entryIds")) return;
+      if (!canEditField("/entryIds") || isVirtualEntryApp(appId)) return;
       const key = `${appId}/*`;
       const nextSet = new Set(selectedEntrySet.value);
       if (checked) nextSet.add(key);
@@ -729,10 +743,7 @@ await mountPanel({
       if (obj.kind === "ACTION") {
         return Boolean(draftActionExecRow(wildcardObj)) || draftActionEdit(wildcardObj);
       }
-      const tier = draftObjectTier(wildcardObj);
-      if (tier === "none") return false;
-      if (obj.builtin && tier === "edit") return true;
-      return true;
+      return draftObjectTier(wildcardObj) !== "none";
     }
 
     function isObjectCoveredByKindWildcard(obj) {

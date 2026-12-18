@@ -181,6 +181,7 @@ class ManagementRequestAccessTest {
         when(subjects.resolveRoles(anyString(), anyString())).thenAnswer(invocation -> new RoleResolution(
                 Set.of("role"), Set.of("role"), List.of(), Set.of(), Map.of(), administrator));
         var policies = mock(JdbcAuthorizationStore.class);
+        when(policies.registeredTarget(new ObjectTarget("d1", Kind.WORKFLOW, "wf"))).thenReturn(true);
         when(policies.policies("d1", Set.of("role"))).thenReturn(List.of(
                 new PolicyRef("role", "policy", PolicyKind.MANAGEMENT),
                 new PolicyRef("role", "objects", PolicyKind.OBJECT)));

@@ -45,6 +45,7 @@ class AuthorizationAccessInspectorTest {
 
     @BeforeEach
     void setUp() {
+        when(store.registeredTarget(any())).thenReturn(true);
         when(subjects.resolveRoles("domain", "subject")).thenReturn(roles(Set.of("approver", "reviewer", "viewer"), false));
         when(store.policies("domain", Set.of("approver", "reviewer", "viewer"))).thenReturn(List.of(
                 new PolicyRef("approver", "shared", PolicyKind.OBJECT),
@@ -130,7 +131,9 @@ class AuthorizationAccessInspectorTest {
         // An unregistered or deleted entry is denied even for the application's author.
         var deletedEntry = new ObjectTarget("domain", Kind.ENTRY, "app/deleted");
         when(applications.entryOwnerFacts("domain", "app/deleted")).thenReturn(null);
-        when(store.objectGrants(deletedEntry, Verb.ENTER, Set.of("shared"))).thenReturn(List.of());
+        when(store.registeredTarget(deletedEntry)).thenReturn(false);
+        when(store.objectGrants(deletedEntry, Verb.ENTER, Set.of("shared")))
+                .thenReturn(List.of(grant(deletedEntry, Verb.ENTER, null)));
         var deletedResult = inspector.inspectAccess(caller(true),
                 new InspectRequest("subject", "app/deleted", null, List.of(), null), GovernancePanelCopy.of("en"));
         assertFalse(deletedResult.entry().allowed());

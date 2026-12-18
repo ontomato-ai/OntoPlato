@@ -32,14 +32,17 @@ public final class AuthorizationService {
     public record ObjectVisibilityRange(String authorId, Set<String> objectIds, boolean all) {
         private static final ObjectVisibilityRange EMPTY = new ObjectVisibilityRange(null, Set.of(), false);
 
+        public ObjectVisibilityRange {
+            all = false;
+        }
+
         /** Single owner rule for whether an object or built-in product falls inside this visibility range. */
         public boolean admits(String objectId, String ownerId) {
             return admits(objectId, ownerId, null);
         }
 
         public boolean admits(String objectId, String ownerId, Collection<String> coauthorIds) {
-            return all
-                    || (objectId != null && objectIds != null && objectIds.contains(objectId))
+            return (objectId != null && objectIds != null && objectIds.contains(objectId))
                     || (authorId != null && (authorId.equals(ownerId)
                             || (coauthorIds != null && coauthorIds.contains(authorId))));
         }
@@ -162,46 +165,37 @@ public final class AuthorizationService {
 
     public Map<Verb, ObjectVisibilityRange> readObjectRanges(SubjectContext ctx, Kind kind, Set<Verb> verbs) {
         var ranges = new EnumMap<Verb, ObjectVisibilityRange>(Verb.class);
+        var verbsByRequest = new EnumMap<Verb, Set<Verb>>(Verb.class);
         var queryVerbs = new LinkedHashSet<Verb>();
-        var allowedVerbs = new LinkedHashSet<Verb>();
         for (var verb : verbs) {
             if (!decide(ctx, new PublishedObjectRead(kind, verb)).allowed()) {
                 ranges.put(verb, ObjectVisibilityRange.EMPTY);
                 continue;
             }
-            var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, verb);
-            var author = OwnershipAdmission.authorAllowed(kind, verb, false) ? ctx.identity().userId() : null;
-            ranges.put(verb, new ObjectVisibilityRange(author, Set.of(), false));
-            allowedVerbs.add(verb);
-            queryVerbs.addAll(satisfying);
+            var storedVerbs = ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, verb);
+            verbsByRequest.put(verb, storedVerbs);
+            queryVerbs.addAll(storedVerbs);
         }
-        if (!queryVerbs.isEmpty()) {
-            var keysByVerb = policies.objectKeysByVerb(ctx.identity().domainId(), kind, queryVerbs, ctx.objectPolicyIds());
-            var domain = ctx.identity().domainId();
-            boolean hasWildcard = keysByVerb.values().stream().anyMatch(keys -> keys.contains(AuthorizationWildcards.ALL));
-            var published = hasWildcard ? policies.publishedObjectFacts(domain, kind) : Map.<String, OwnerFacts>of();
-            for (var verb : allowedVerbs) {
-                var ids = new LinkedHashSet<String>();
-                for (var stored : ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, verb)) {
-                    ids.addAll(keysByVerb.getOrDefault(stored, Set.of()));
+        if (verbsByRequest.isEmpty()) return ranges;
+        var domain = ctx.identity().domainId();
+        var keys = policies.objectKeysByVerb(domain, kind, queryVerbs, ctx.objectPolicyIds());
+        var targets = policies.publishedObjectFacts(domain, kind);
+        for (var request : verbsByRequest.entrySet()) {
+            var verb = request.getKey();
+            var granted = new LinkedHashSet<String>();
+            for (var stored : request.getValue()) granted.addAll(keys.getOrDefault(stored, Set.of()));
+            var ids = new LinkedHashSet<String>();
+            targets.forEach((id, facts) -> {
+                var target = new ObjectTarget(domain, kind, id);
+                if (ctx.identity().limit().permits(new ObjectAccess(target, verb, facts))
+                        && !deniesObjectVerb(target, verb)) {
+                    var ownership = ownership(ctx, target, verb, facts);
+                    if (ownership == OwnershipAdmission.Result.ALLOWED
+                            || ownership == OwnershipAdmission.Result.PASS_TO_POLICY
+                                && AuthorizationWildcards.matchingKeys(target).stream().anyMatch(granted::contains)) ids.add(id);
                 }
-                var range = ranges.get(verb);
-                if (ids.remove(AuthorizationWildcards.ALL)) {
-                    ids.clear();
-                    published.forEach((id, facts) -> {
-                        var request = new ObjectAccess(new ObjectTarget(domain, kind, id), verb, facts);
-                        if (ctx.identity().limit().permits(request)
-                                && OwnershipAdmission.decide(ctx.identity().userId(), kind, verb, facts, false)
-                                        != OwnershipAdmission.Result.PRIVATE_DRAFT
-                                && !(verb == Verb.EDIT && AuthorizationPolicies.builtinProduct(kind, id))) {
-                            ids.add(id);
-                        }
-                    });
-                    ranges.put(verb, new ObjectVisibilityRange(null, Set.copyOf(ids), false));
-                } else {
-                    ranges.put(verb, new ObjectVisibilityRange(range.authorId(), Set.copyOf(ids), false));
-                }
-            }
+            });
+            ranges.put(verb, new ObjectVisibilityRange(null, Set.copyOf(ids), false));
         }
         return ranges;
     }
@@ -237,13 +231,9 @@ public final class AuthorizationService {
             java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
         var target = access.target();
         if (!sameDomain(ctx, target)) return differentDomain();
-        if (target.kind() == Kind.SKILL || AuthorizationWildcards.isWildcardKey(target.kind(), target.id())
-                || (access.verb() == Verb.EDIT && (AuthorizationPolicies.builtinProduct(target.kind(), target.id())
-                    || target.kind() == Kind.APPLICATION && policies.isPlatformApplication(target.id()))))
+        if (deniesObjectVerb(target, access.verb()))
             return Decision.denied("OBJECT_FORBIDDEN", "This object does not support the requested permission.");
-        var ownership = access.ownerFacts() == null ? OwnershipAdmission.Result.PASS_TO_POLICY
-                : OwnershipAdmission.decide(ctx.identity().userId(), target.kind(), access.verb(),
-                        access.ownerFacts(), false);
+        var ownership = ownership(ctx, target, access.verb(), access.ownerFacts());
         if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
         if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
 
@@ -405,9 +395,29 @@ public final class AuthorizationService {
     }
 
     private boolean matchesRegistered(ObjectTarget target, ObjectGrant grant) {
-        return AuthorizationWildcards.matches(target, grant)
-                && (!AuthorizationWildcards.isWildcardKey(grant.target().kind(), grant.target().id())
-                    || policies.registeredTarget(target));
+        return AuthorizationWildcards.matches(target, grant) && policies.registeredTarget(target);
+    }
+
+    List<ObjectGrant> effectivePolicySources(SubjectContext ctx, ObjectTarget target, Verb requested) {
+        if (!sameDomain(ctx, target) || deniesObjectVerb(target, requested) || !policies.registeredTarget(target)) {
+            return List.of();
+        }
+        var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(target.kind(), requested);
+        var grants = satisfying.size() == 1
+                ? policies.objectGrants(target, satisfying.iterator().next(), ctx.objectPolicyIds())
+                : policies.objectGrantsForVerbs(target, satisfying, ctx.objectPolicyIds());
+        return grants.stream().filter(grant -> satisfying.contains(grant.verb())
+                && AuthorizationWildcards.matches(target, grant)).toList();
+    }
+
+    private boolean deniesObjectVerb(ObjectTarget target, Verb requested) {
+        return target.kind() == Kind.SKILL || AuthorizationWildcards.isWildcardKey(target.kind(), target.id())
+                || policies.deniesRequestedVerb(target, requested);
+    }
+
+    private static OwnershipAdmission.Result ownership(SubjectContext ctx, ObjectTarget target, Verb verb, OwnerFacts facts) {
+        return facts == null ? OwnershipAdmission.Result.PASS_TO_POLICY
+                : OwnershipAdmission.decide(ctx.identity().userId(), target.kind(), verb, facts, false);
     }
 
     private static Decision privateDraft() {

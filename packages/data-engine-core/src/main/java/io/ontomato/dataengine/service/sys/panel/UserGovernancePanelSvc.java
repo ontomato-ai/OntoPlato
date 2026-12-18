@@ -475,16 +475,13 @@ public class UserGovernancePanelSvc {
         EffectivePermissionView view = userPermissionSvc.getEffectivePermissionView(userId, domainId);
         var grants = authorizationPolicies.subjectPolicyGrants(domainId, userId);
         var entries = rolePanelSvc.effectiveEntryIds(domainId, userId, grants.objectGrants());
-        var objects = grants.objectGrants().stream().filter(grant -> grant.target().kind() != Kind.ENTRY)
-                .map(grant -> {
-                    String label = ObjectPermissionVocabulary.kindLabel(grant.target().kind(), copy)
-                            + " · " + ObjectPermissionVocabulary.verbLabel(grant.verb(), copy);
-                    if (AuthorizationWildcards.isGlobalWildcard(grant.target().id())) {
-                        label += " · " + copy.get("policy.wildcard.objects");
-                    } else if (!grant.target().id().isEmpty()) {
-                        label += " · " + grant.target().id();
+        var objects = rolePanelSvc.effectiveObjectHits(domainId, userId, grants.objectGrants()).stream()
+                .map(hit -> {
+                    String label = ObjectPermissionVocabulary.kindLabel(hit.target().kind(), copy)
+                            + " · " + ObjectPermissionVocabulary.verbLabel(hit.verb(), copy) + " · " + hit.target().id();
+                    if (hit.source().scope() != null) {
+                        label += " · " + ObjectPermissionVocabulary.scopeLabel(hit.source().scope(), copy);
                     }
-                    if (grant.scope() != null) label += " · " + ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy);
                     return label;
                 })
                 .distinct().sorted().toList();

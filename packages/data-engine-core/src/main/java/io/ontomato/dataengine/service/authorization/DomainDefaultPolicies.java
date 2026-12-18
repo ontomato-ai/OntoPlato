@@ -52,17 +52,6 @@ final class DomainDefaultPolicies {
         return policyId;
     }
 
-    static String findExclusiveDefault(JdbcTemplate jdbc, String domain, String roleId, String name, int type) {
-        return jdbc.queryForList("""
-                SELECT p.id FROM sys_post p
-                JOIN sys_role_post_rlt link ON link.post_id = p.id AND link.post_type = p.post_type
-                WHERE p.domain_id = ? AND link.role_id = ? AND p.post_name = ? AND p.post_type = ?
-                  AND NOT EXISTS (SELECT 1 FROM sys_role_post_rlt shared
-                                  WHERE shared.post_id = p.id AND shared.role_id IS DISTINCT FROM link.role_id)
-                ORDER BY p.id LIMIT 1
-                """, String.class, domain, roleId, name, type).stream().findFirst().orElse(null);
-    }
-
     static void grantAdministratorObjects(JdbcAuthorizationStore store, String domain, String policy) {
         store.grantObject(new ObjectGrant(policy, new ObjectTarget(domain, Kind.ENTRY, AuthorizationWildcards.ALL),
                 Verb.ENTER, null));

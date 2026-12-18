@@ -39,7 +39,7 @@ node <this-skill>/scripts/permission.mjs operations "流程"
 node <this-skill>/scripts/permission.mjs grant --role "流程设计者" --operation workflow.save
 ```
 
-- 只给某角色时传 `--role`。脚本读取角色策略及全域来源，必要时创建并关联独享策略，撤销只改独享来源。用户点名改某策略时才用 `--policy`，注意它会影响全部关联角色。`--everyone` 只用于明确面向本域全员的授权。传 `--operation "*"` 可启停全部管理操作通配；传 `--action "*"` 可配置全部动作执行（仅限 `--scope all`）或全部动作编辑（`--edit`）。
+- 只给某角色时传 `--role`。脚本读取角色策略及全域来源，必要时创建并关联独享策略，撤销只改独享来源。用户点名改某策略时才用 `--policy`，注意它会影响全部关联角色。`--everyone` 只用于明确面向本域全员的授权。传 `--operation "*"` 可启停全部管理操作通配；传 `--action "*"` 可配置全部动作执行（仅限 `--scope all`）或全部动作编辑（`--edit`）。撤销具体接口或具体动作只删除对应的原始精确行，绝不改动或清空 `*` 通配行；若策略或并集来源仍存在通配覆盖，回执会返回 `stillEffective: true` 与 `wildcardNotice` 提示，需明确传 `--operation "*"` 或 `--action "*"` 才能撤销通配。
 - 执行权用 `--scope`，编辑权用 `--edit`，互不替代。仅在明确要求全部记录时用 `all`。组织范围 `self_organization`、`self_subtree`、`self_descendants` 和个人范围 `initiated_by_self`、`assigned_to_self` 要从 `fields` 查目标字段。角色经多个组织生效时，不能把本部门解释为固定的单个部门。无法判断按哪个业务字段划分时再问。
 - **看回执即可判断本次变化**。`changedPolicies` 列出实际修改的策略，空数组表示没有修改。`sources` 是所选受众的策略来源，列出关联角色 `audience`、全员标记 `domainWide`、执行范围 `scopes` 和编辑权 `edit`。角色方式会同时列出共享及全域来源。管理员固有接口权限见 `fixedAccess`。
 - 各来源取并集。若仍有 `all`，增加或移除部门范围都不会收窄这项执行授权。只报告查到的授权范围，不能据此承诺实际业务一定能执行。用户只要求配置和判断授权时，无需另写请求、查全域成员或读取实际业务记录。只有核验具体成员或数据时才进一步查对应证据。

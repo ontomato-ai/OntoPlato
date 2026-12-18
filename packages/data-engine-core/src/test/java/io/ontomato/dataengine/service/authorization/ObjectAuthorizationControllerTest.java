@@ -100,10 +100,11 @@ class ObjectAuthorizationControllerTest {
         http.perform(rpc(READ_RANGES, input.replace("PANEL", "METRIC"))).andExpect(status().isBadRequest());
         verifyNoInteractions(subjects, store);
 
+        when(store.publishedObjectFacts("domain", Kind.PANEL)).thenReturn(Map.of(
+                "editable", new OwnerFacts("someone", DefinitionState.PUBLISHED)));
         when(store.objectKeysByVerb("domain", Kind.PANEL, Set.of(Verb.USE, Verb.EDIT), Set.of()))
                 .thenReturn(Map.of(Verb.EDIT, Set.of("editable")));
         http.perform(rpc(READ_RANGES, input)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.ranges.VIEW.authorId").value("user"))
                 .andExpect(jsonPath("$.ranges.VIEW.objectIds[0]").value("editable"))
                 .andExpect(jsonPath("$.ranges.VIEW.all").value(false))
                 .andExpect(jsonPath("$.ranges.EDIT.objectIds[0]").value("editable"));
@@ -182,6 +183,8 @@ class ObjectAuthorizationControllerTest {
 
     @Test
     void unifiedObjectPermissionEndpointsEnforceManageAndReadGates() throws Exception {
+        when(store.effectiveVerb(any(), any())).thenCallRealMethod();
+        when(store.registeredTarget(any())).thenReturn(true);
         when(store.domainPolicy("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
         when(store.activeDomainMemberCount("domain")).thenReturn(5);
         when(principals.principalNames(eq("domain"), anyList())).thenReturn(Map.of("user", "Alice"));
@@ -309,6 +312,8 @@ class ObjectAuthorizationControllerTest {
 
     @Test
     void catalogueRecordsOmitSharingWithoutEditAndExpandLadderForView() {
+        when(store.effectiveVerb(any(), any())).thenCallRealMethod();
+        when(store.registeredTarget(any())).thenReturn(true);
         objectPolicy();
         var operations = new ManagementOperations(List.of(new io.ontomato.dataengine.service.authorization.ObjectSave(), new AuthorizationPolicies.Operations()));
         var authorization = new AuthorizationService(subjects, store, operations,
@@ -495,6 +500,7 @@ class ObjectAuthorizationControllerTest {
     }
 
     private void grant(ObjectTarget target, Verb verb, boolean allowed) {
+        when(store.registeredTarget(target)).thenReturn(true);
         when(store.objectGrants(target, verb, Set.of("test-object-policy")))
                 .thenReturn(allowed ? List.of(new ObjectGrant("test-object-policy", target, verb, null)) : List.of());
     }

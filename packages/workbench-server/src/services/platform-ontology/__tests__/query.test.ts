@@ -3989,4 +3989,56 @@ describe("platform-ontology composite query", () => {
       "platform:Action:act-1",
     ]);
   });
+
+  it("marks every concrete object returned by domainSharedUse as domain-shared without dropping or leaking wildcard ids", async () => {
+    const selection = { kind: "platform", typeId: ONTOLOGY_TYPE, method: "instanceSearch" } as const;
+    const plan = (await prepareRegisteredOntologyRead(selection, owner, credentials, {
+      className: PRODUCT_PANEL, page: { number: 1, size: 20 },
+    }))!;
+    const range = { all: true, authorId: null, objectIds: [] };
+    storageListMock.mockResolvedValue({
+      items: [
+        toStoredRecord("PANEL", {
+          id: "panel-a",
+          definition: {
+            name: "Panel A",
+            description: "Shared panel",
+            visibility: "domain",
+            content: { html: "<div/>" },
+            manifest: { state: {}, members: {} },
+          },
+        }),
+        toStoredRecord("PANEL", {
+          id: "panel-b",
+          definition: {
+            name: "Panel B",
+            description: "Other panel",
+            visibility: "domain",
+            content: { html: "<div/>" },
+            manifest: { state: {}, members: {} },
+          },
+        }),
+      ],
+      total: 2,
+      nextCursor: null,
+    });
+
+    const partialShared = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, [
+      { status: "ready", visibility: { PANEL: { USE: range } } },
+      { status: "ready", payload: ["panel-a"] },
+    ]));
+    expect(partialShared.rows.map(r => ({ pk: r.primaryKey, detail: r.fields.detail }))).toEqual([
+      { pk: "panel-a", detail: "Shared panel · 本域全员" },
+      { pk: "panel-b", detail: "Other panel" },
+    ]);
+
+    const expandedAllShared = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, [
+      { status: "ready", visibility: { PANEL: { USE: range } } },
+      { status: "ready", payload: ["panel-a", "panel-b"] },
+    ]));
+    expect(expandedAllShared.rows.map(r => ({ pk: r.primaryKey, detail: r.fields.detail }))).toEqual([
+      { pk: "panel-a", detail: "Shared panel · 本域全员" },
+      { pk: "panel-b", detail: "Other panel · 本域全员" },
+    ]);
+  });
 });

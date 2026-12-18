@@ -889,24 +889,17 @@ public class RoleGovernancePanelSvc {
     }
 
     List<String> effectiveEntryIds(String domainId, String memberUserId, Collection<AuthorizationTypes.ObjectGrant> grants) {
-        var entryGrants = grants.stream().filter(grant -> grant.target().kind() == Kind.ENTRY).toList();
-        Set<String> entryIds = new LinkedHashSet<>();
-        if (entryGrants.stream().anyMatch(grant -> AuthorizationWildcards.isWildcardKey(Kind.ENTRY, grant.target().id()))) {
-            if (memberUserId != null && objectPermissionService != null) {
-                entryIds.addAll(objectPermissionService.openableMemberEntries(domainId, memberUserId));
-            } else {
-                for (var item : objectForm.entryCatalog(domainId, GovernancePanelCopy.of("en"))) {
-                    var target = new AuthorizationTypes.ObjectTarget(domainId, Kind.ENTRY, item.id());
-                    if (entryGrants.stream().anyMatch(grant -> AuthorizationWildcards.matches(target, grant))) entryIds.add(item.id());
-                }
-            }
-        } else {
-            for (var grant : entryGrants) entryIds.add(grant.target().id());
-            if (memberUserId != null && objectPermissionService != null) {
-                entryIds.addAll(objectPermissionService.authoredJavaEntries(domainId, memberUserId));
-            }
+        if (memberUserId != null) {
+            return objectPermissionService.openableMemberEntries(domainId, memberUserId).stream().sorted().toList();
         }
-        return entryIds.stream().sorted().toList();
+        var entryGrants = grants.stream().filter(grant -> grant.target().kind() == Kind.ENTRY).toList();
+        if (entryGrants.isEmpty()) return List.of();
+        return objectForm.entryCatalog(domainId, GovernancePanelCopy.of("en")).stream()
+                .map(PermissionPolicyObjectForm.EntryItem::id)
+                .filter(id -> {
+                    var target = new AuthorizationTypes.ObjectTarget(domainId, Kind.ENTRY, id);
+                    return entryGrants.stream().anyMatch(grant -> AuthorizationWildcards.matches(target, grant));
+                }).distinct().sorted().toList();
     }
 
     private long countEntryGrants(String domainId, SubjectAttribution attribution, String memberUserId) {
@@ -928,22 +921,9 @@ public class RoleGovernancePanelSvc {
 
     private long countObjectTargets(String domainId, SubjectAttribution attribution,
             String memberUserId, String memberLoginCode, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
-        Set<Kind> objectKinds = PermissionPolicyGrantVocabulary.inTab(PermissionPolicyGrantVocabulary.Tab.OBJECT).stream()
-                .map(PermissionPolicyGrantVocabulary.KindGrant::kind).collect(Collectors.toSet());
-        SubjectContext memberSubject = memberUserId != null && objectPermissionService != null
-                ? objectPermissionService.resolveMemberSubject(domainId, memberUserId) : null;
         Set<String> targets = new LinkedHashSet<>();
-        for (PolicyAttribution policy : attribution.policies()) {
-            for (var grant : policy.objectGrants()) {
-                Kind kind = grant.target().kind();
-                if (!objectKinds.contains(kind)) continue;
-                if (!ObjectPermissionVocabulary.validGrantVerb(kind, grant.verb())) continue;
-                if (memberSubject != null && kind == Kind.ACTION && grant.verb() == Verb.EXECUTE
-                        && !objectPermissionService.isActionScopeApplicable(memberSubject, grant.target(), policy.policyId(), grant.scope())) {
-                    continue;
-                }
-                targets.add(kind.name() + ":" + grant.target().id());
-            }
+        for (var hit : effectiveObjectHits(domainId, attribution, memberUserId)) {
+            targets.add(hit.target().kind().name() + ":" + hit.target().id());
         }
         if (memberUserId != null) {
             if (objectPermissionService != null) {
@@ -952,7 +932,7 @@ public class RoleGovernancePanelSvc {
                 }
             }
             for (var wbItem : workbenchSpecialItems(workbenchCatalog, memberUserId, memberLoginCode)) {
-                targets.add(wbItem.kind().name() + ":" + wbItem.id());
+                if (wbItem.authored()) targets.add(wbItem.kind().name() + ":" + wbItem.id());
             }
         }
         return targets.size();
@@ -1060,11 +1040,28 @@ public class RoleGovernancePanelSvc {
         return items;
     }
 
+    private List<JdbcAuthorizationStore.EffectiveObjectGrant> effectiveObjectHits(
+            String domain, SubjectAttribution attribution, String memberUserId) {
+        return effectiveObjectHits(domain, memberUserId, attribution.policies().stream()
+                .flatMap(policy -> policy.objectGrants().stream()).toList());
+    }
+
+    List<JdbcAuthorizationStore.EffectiveObjectGrant> effectiveObjectHits(
+            String domain, String memberUserId, List<AuthorizationTypes.ObjectGrant> rules) {
+        Set<Kind> kinds = PermissionPolicyGrantVocabulary.inTab(PermissionPolicyGrantVocabulary.Tab.OBJECT).stream()
+                .map(PermissionPolicyGrantVocabulary.KindGrant::kind).collect(Collectors.toSet());
+        var grants = rules.stream().filter(grant -> kinds.contains(grant.target().kind())
+                        && ObjectPermissionVocabulary.validGrantVerb(grant.target().kind(), grant.verb())).toList();
+        var hits = authorizationStore.expandObjectGrants(domain, memberUserId, grants);
+        if (memberUserId == null) return hits;
+        var member = objectPermissionService.resolveMemberSubject(domain, memberUserId);
+        return hits.stream().filter(hit -> hit.verb() != Verb.EXECUTE || objectPermissionService.isActionScopeApplicable(
+                member, hit.target(), hit.source().policyId(), hit.source().scope())).toList();
+    }
+
     private List<AccessRow> objectRows(SubjectAttribution attribution, Map<String, SysRole> rolesById,
             Map<String, SysPost> policiesById, Set<String> reservedPolicyIds, SubjectContext viewer, JSONObject workbenchCatalog,
             String memberUserId, String memberLoginCode, GovernancePanelCopy copy) {
-        Set<Kind> objectKinds = PermissionPolicyGrantVocabulary.inTab(PermissionPolicyGrantVocabulary.Tab.OBJECT).stream()
-                .map(PermissionPolicyGrantVocabulary.KindGrant::kind).collect(Collectors.toSet());
         Map<String, Kind> kindByTarget = new LinkedHashMap<>();
         Map<String, String> nameByTarget = new LinkedHashMap<>();
         Map<String, Set<Verb>> verbsByTarget = new LinkedHashMap<>();
@@ -1072,31 +1069,22 @@ public class RoleGovernancePanelSvc {
         Map<String, List<AccessSource>> sourcesByTarget = new LinkedHashMap<>();
         Set<String> authoredTargets = new LinkedHashSet<>();
 
-        SubjectContext memberSubject = memberUserId != null && objectPermissionService != null
-                ? objectPermissionService.resolveMemberSubject(viewer.identity().domainId(), memberUserId) : null;
-
-        for (PolicyAttribution policy : attribution.policies()) {
-            List<AccessSource> policySources = sourcesOf(policy, rolesById, policiesById, reservedPolicyIds, copy);
-            for (var grant : policy.objectGrants()) {
-                Kind kind = grant.target().kind();
-                if (!objectKinds.contains(kind)) continue;
-                if (!ObjectPermissionVocabulary.validGrantVerb(kind, grant.verb())) continue;
-                if (memberSubject != null && kind == Kind.ACTION && grant.verb() == Verb.EXECUTE
-                        && !objectPermissionService.isActionScopeApplicable(memberSubject, grant.target(), policy.policyId(), grant.scope())) {
-                    continue;
-                }
-                String targetKey = kind.name() + ":" + grant.target().id();
-                kindByTarget.put(targetKey, kind);
-                verbsByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>()).add(grant.verb());
-                if (grant.scope() != null) {
-                    scopesByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>())
-                            .add(ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy));
-                }
-                var sources = AuthorizationWildcards.isGlobalWildcard(grant.target().id())
-                        ? policySources.stream().map(source -> source.wildcard(grant.target().id())).toList()
-                        : policySources;
-                sourcesByTarget.computeIfAbsent(targetKey, key -> new ArrayList<>()).addAll(sources);
+        var policies = attribution.policies().stream().collect(Collectors.toMap(PolicyAttribution::policyId, policy -> policy));
+        for (var hit : effectiveObjectHits(viewer.identity().domainId(), attribution, memberUserId)) {
+            var grant = hit.source();
+            var kind = hit.target().kind();
+            String targetKey = kind.name() + ":" + hit.target().id();
+            kindByTarget.put(targetKey, kind);
+            verbsByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>()).add(hit.verb());
+            if (grant.scope() != null) {
+                scopesByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>())
+                        .add(ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy));
             }
+            var sources = sourcesOf(policies.get(grant.policyId()), rolesById, policiesById, reservedPolicyIds, copy);
+            if (AuthorizationWildcards.isWildcardKey(kind, grant.target().id())) {
+                sources = sources.stream().map(source -> source.wildcard(grant.target().id())).toList();
+            }
+            sourcesByTarget.computeIfAbsent(targetKey, key -> new ArrayList<>()).addAll(sources);
         }
 
         if (memberUserId != null) {

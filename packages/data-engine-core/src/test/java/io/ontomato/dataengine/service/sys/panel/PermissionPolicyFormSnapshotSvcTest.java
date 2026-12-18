@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.sys.panel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -110,7 +111,8 @@ class PermissionPolicyFormSnapshotSvcTest {
 
         assertEquals(roots, result.get("entryRoots"));
         assertEquals(deps, result.get("entryDependencies"));
-        assertEquals(wildcards, result.get("wildcardObjectGrants"));
+        assertFalse(result.containsKey("wildcardObjectGrants"));
+        assertEquals(wildcards, ((JSONObject) result.get("form")).getJSONObject("values").get("wildcardObjectGrants"));
         assertEquals(JSONArray.of(JSONObject.of("id", "panel-fresh", "label", "新面板", "description", "说明", "ownerId", "owner-1")),
                 capturedCatalog[0].getJSONArray("panels"));
         assertEquals(JSONArray.of(JSONObject.of("id", "proj-fresh", "label", "新投影")),

@@ -218,6 +218,24 @@ class AuthorizationPoliciesTest {
     }
 
     @Test
+    void onlyApplicationEntriesCanMatchEntryWildcards() {
+        var global = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "*"), Verb.ENTER, null);
+        var perApp = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "app/*"), Verb.ENTER, null);
+        var valid = new ObjectTarget(DOMAIN, Kind.ENTRY, "app/future");
+        var detail = new ObjectTarget(DOMAIN, Kind.ENTRY, "object-detail:Customer");
+        assertTrue(AuthorizationWildcards.matches(valid, global));
+        assertTrue(AuthorizationWildcards.matches(valid, perApp));
+        assertFalse(AuthorizationWildcards.matches(detail, global));
+        assertFalse(AuthorizationWildcards.matches(detail, perApp));
+        assertThrows(ResponseStatusException.class, () -> policies.grantObject(adminCtx,
+                new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "object-detail/*"), Verb.ENTER, null)));
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class, () -> policies.grantObject(adminCtx, perApp));
+        when(store.registeredTarget(new ObjectTarget(DOMAIN, Kind.APPLICATION, "app"))).thenReturn(true);
+        policies.grantObject(adminCtx, perApp);
+        verify(store).grantObject(perApp);
+    }
+
+    @Test
     void fillGapRejectsWhenEntryIsNotGrantedOnPolicy() {
         when(store.policyObjectGrants(DOMAIN, POLICY)).thenReturn(List.of());
         var panelGrant = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null);
