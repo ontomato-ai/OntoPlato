@@ -14,7 +14,6 @@ import { createI18n } from "vue-i18n";
 import { AgentShell, servePageComposerKey, useConversationDisplay, type PageComposerExpand } from "@ontomato/agent-shell-ui";
 import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
 import { PanelHost } from "@ontomato/panel-runtime";
-import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
 import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-agent";
 import type { ProductPanelLiveReadItem } from "@ontomato/contracts/panel-host";
 import ElementPlus, { ElMessageBox } from "element-plus";
@@ -213,7 +212,7 @@ it("mounts the chat panel from the navigation's admitted content without reopeni
   }
 });
 
-async function conversationFixture(wholeWorkbench = false) {
+async function conversationFixture(wholeWorkbench = false, options: { withAvailableSkill?: boolean } = {}) {
   const date = "2026-11-30T00:00:00Z";
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
   function readContent(name: string) {
@@ -266,6 +265,12 @@ async function conversationFixture(wholeWorkbench = false) {
     if (request.path === "/api/assistant/agents") return Response.json({ agents: [
       { id: agent.primaryKey, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular", attachments: { files: true, images: true } },
     ] });
+    if (request.path === `/api/assistant/agents/${encodeURIComponent(agent.primaryKey)}/available-skills`) {
+      return Response.json({ skills: options.withAvailableSkill ? [{
+        skill: { namespace: { kind: "provider", provider: "platform" }, name: "deep-analysis" },
+        title: "Deep analysis", description: "Analyze deeply", preload: false, surface: "intent",
+      }] : [] });
+    }
     if (request.path === "/api/assistant/sessions") return Response.json({ sessions: [], nextCursor: null });
     if (request.path === "/api/assistant/sessions/status") return Response.json({ sessions: [] });
     if (request.path.startsWith("/api/panel-operation-settings/"))
@@ -435,8 +440,8 @@ it("invokes the four published operations on the mounted chat and reports its no
   }
 });
 
-async function openConversationWorkbench(options: { withPageSkill?: boolean } = {}) {
-  const fixture = await conversationFixture(true);
+async function openConversationWorkbench(options: { withPageSkill?: boolean; withAvailableSkill?: boolean } = {}) {
+  const fixture = await conversationFixture(true, options);
   const { router, sent, preparations, prefill } = fixture;
   const served: PageComposerExpand[] = [];
   const sidePage = defineComponent({
@@ -662,7 +667,7 @@ it("stops exactly the selected run from the full paired page and removes Stop wh
 });
 
 it("keeps full-page upload failures on the single conversation owner across state updates, side view, and retry start", async () => {
-  const { app, sent, dispatched, publishQueued, sendCentral, send, close, router } = await openConversationWorkbench({ withPageSkill: true });
+  const { app, dispatched, publishQueued, sendCentral, send, close, router } = await openConversationWorkbench({ withPageSkill: true, withAvailableSkill: true });
   let releaseRetryUpload!: () => void;
   try {
     await sendCentral();
@@ -672,6 +677,12 @@ it("keeps full-page upload failures on the single conversation owner across stat
     const box = await vi.waitFor(() => app.get<HTMLTextAreaElement>(region + " textarea"));
     await vi.waitFor(() => expect(app.element.querySelector(region + " .composer-attach:not(.off)")).not.toBeNull());
     await box.setValue("Analyze the attached CSV");
+    await vi.waitFor(() => expect(app.element.querySelector(region + " .composer-skill-trigger")).not.toBeNull());
+    await app.get(region + " .composer-skill-trigger").trigger("click");
+    const skillOption = await vi.waitFor(() => app.get(region + " .skill-menu-option"));
+    expect(skillOption.text()).toContain("Deep analysis");
+    await skillOption.trigger("click");
+    expect(app.get(region + " .composer-skill-chips").text()).toContain("Deep analysis");
 
     const fileInput = app.get<HTMLInputElement>(region + ' input[type="file"]');
     const file = new File(["a,b"], "report.csv", { type: "text/csv" });
@@ -682,6 +693,8 @@ it("keeps full-page upload failures on the single conversation owner across stat
     send.uploadBadGateway = true;
     await app.get(region + " button[type=submit]").trigger("click");
     await vi.waitFor(() => expect(app.element.querySelector(region + ' [data-error-code="UPSTREAM_UNAVAILABLE"]')).not.toBeNull());
+    expect(box.element.value).toBe("Analyze the attached CSV");
+    expect(app.get(region + " .composer-skill-chips").text()).toContain("Deep analysis");
 
     // Subsequent conversation state updates (e.g. a prior run finishing) must NOT erase the upload failure.
     publishQueued(true);
@@ -696,6 +709,7 @@ it("keeps full-page upload failures on the single conversation owner across stat
     // Letting the retry fail again restores the failure on the single owner, which remains visible after switching to side view.
     releaseRetryUpload();
     await vi.waitFor(() => expect(app.element.querySelector(region + ' [data-error-code="UPSTREAM_UNAVAILABLE"]')).not.toBeNull());
+    expect(app.get(region + " .composer-skill-chips").text()).toContain("Deep analysis");
     await app.get(".page-pane.paired.full .pane-layout").trigger("click");
     await vi.waitFor(() => app.get(".page-pane.paired.side .pane-layout"));
     expect(app.getComponent(NativeConversationPanel).isVisible()).toBe(true);

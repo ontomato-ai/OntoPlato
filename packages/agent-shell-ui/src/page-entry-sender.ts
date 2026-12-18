@@ -4,6 +4,8 @@ import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { AttachmentTray } from "./composer-attachments";
 import type { PageComposerRequest } from "./page-composer-entry";
 import type { PageCounter } from "./page-counter";
+import type { AgentReferencedSkills, RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { displayRuntimeSkillRefs } from "./referenced-skills";
 
 /**
  * Parameters captured from a panel's conversation entry. They belong strictly to that entry's text and
@@ -90,6 +92,7 @@ export interface UsePageEntrySenderOptions {
  */
 export function usePageEntrySender(options: UsePageEntrySenderOptions) {
   const draft = ref("");
+  const referencedSkills = ref<AgentReferencedSkills>([]);
   const asking = ref(false);
   const sendError = shallowRef<PlatformErrorBody | null>(null);
   let entryParams: BoundEntryParams | null = null;
@@ -118,6 +121,17 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
     asking.value = false;
     sendError.value = null;
     entryParams = null;
+    referencedSkills.value = [];
+  }
+
+  /**
+   * Gives a failed submission back to the box only while the reader has not begun another one: the box still shows the
+   * submitted text (or nothing) and holds no chips. Text typed or chips picked while the message was on its way stay.
+   */
+  function restoreSubmission(text: string, draftBeforeSend: string, skills: AgentReferencedSkills | undefined) {
+    if ((draft.value && draft.value !== text) || referencedSkills.value.length) return;
+    draft.value = draftBeforeSend || text;
+    if (skills?.length) referencedSkills.value = [...skills];
   }
 
   function bindEntry(request: PageComposerRequest, agentId: string) {
@@ -132,13 +146,15 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
 
   async function submit(
     text: string,
-    submitOptions: { entryAutoSubmit?: boolean; tray?: AttachmentTray } = {},
+    submitOptions: { entryAutoSubmit?: boolean; tray?: AttachmentTray; referencedSkills?: RuntimeSkillRef[] } = {},
   ): Promise<boolean> {
     const counter = options.counter();
     const targetAgent = options.agentId.value;
     if (options.disabled?.() || !counter || !targetAgent || asking.value) return false;
     const entryAutoSubmit = submitOptions.entryAutoSubmit === true;
     const attachments = submitOptions.tray?.items.length ? submitOptions.tray : undefined;
+    const wireSkills = submitOptions.referencedSkills?.length ? [...submitOptions.referencedSkills] : undefined;
+    const sentSkills = wireSkills ? displayRuntimeSkillRefs(wireSkills, undefined, referencedSkills.value) : undefined;
     const seq = ++sendSeq;
     const stillCurrent = () => seq === sendSeq && options.agentId.value === targetAgent;
     const draftBeforeSend = draft.value;
@@ -159,19 +175,23 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
         entryParams = null;
       }
       const page = options.page();
-      const accepted = attachments
-        ? await counter.ask(targetAgent, text, page, entryOptions, attachments)
-        : entryOptions
-          ? await counter.ask(targetAgent, text, page, entryOptions)
-          : await counter.ask(targetAgent, text, page);
+      // Keep the host callback's long-standing argument shape unchanged unless the new reference list is present.
+      const accepted = await (wireSkills
+        ? counter.ask(targetAgent, text, page, entryOptions, attachments, wireSkills)
+        : attachments
+          ? counter.ask(targetAgent, text, page, entryOptions, attachments)
+          : entryOptions
+            ? counter.ask(targetAgent, text, page, entryOptions)
+            : counter.ask(targetAgent, text, page));
       if (!stillCurrent()) return false;
       if (accepted === false) {
         if (entryAutoSubmit) {
-          const merged = mergeUnsentDraft(draftBeforeSend, text);
+          // Programmatic text joins the draft as it stands now, never the one from before the send.
+          const merged = mergeUnsentDraft(draft.value, text);
           draft.value = merged;
           if (entryParams) entryParams = { ...entryParams, draftText: merged.trim() };
         } else {
-          draft.value = draftBeforeSend || text;
+          restoreSubmission(text, draftBeforeSend, sentSkills);
         }
         return false;
       }
@@ -182,11 +202,12 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
       if (stillCurrent()) {
         sendError.value = platformErrorBodyFromCaught(reason, "SEND_FAILED");
         if (entryAutoSubmit) {
-          const merged = mergeUnsentDraft(draftBeforeSend, text);
+          // Programmatic text joins the draft as it stands now, never the one from before the send.
+          const merged = mergeUnsentDraft(draft.value, text);
           draft.value = merged;
           if (entryParams) entryParams = { ...entryParams, draftText: merged.trim() };
         } else {
-          draft.value = draftBeforeSend || text;
+          restoreSubmission(text, draftBeforeSend, sentSkills);
         }
       }
       return false;
@@ -197,6 +218,7 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
 
   return {
     draft,
+    referencedSkills,
     asking,
     sendError,
     reset,

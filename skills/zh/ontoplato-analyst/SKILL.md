@@ -11,6 +11,7 @@ compatibility: 需要 Node.js 24+；平台内使用宿主注入上下文与凭�
 - **解释概念**。用 `ontoplato-query` 的 `dataset-desc` 查数据集说明，`classes` 看可见类，`schema <class>...` 查字段，`relationships <class>...` 查关系，`knowledge <question>` 查业务术语。只选能回答问题的命令。
 - **追问已有结果**。已有数据集的人群、时间、粒度和完整性足以回答时，直接用原表。换一种图或解释一个数字无需重新取数。
 - **需要新数据**。补全对话里已明确的条件，按下文同时查找指标和委派取数。根据实际交付回答，别猜过滤、去重和分组规则。
+- **深入分析或出报告**。用户要求归因分析、多角度对比、异常深挖或撰写正式分析报告时，读取 `ontoplato-report` 按其方法执行，优先复用本会话已有数据集。简单查数和短追问仍按本技能直接回答。
 - **办理业务**。分析本身不改变记录。用户另有明确办理要求时，用 `ontoplato-workflow-operator` 区分待办与独立动作。
 
 ## 连接与工具约定
@@ -20,7 +21,7 @@ compatibility: 需要 Node.js 24+；平台内使用宿主注入上下文与凭�
 - **连接适配**：平台内由宿主自动注入服务地址、凭据、语言与运行上下文，切勿向用户索要配置或打印凭据；平台外调用 `node <this-skill>/scripts/ontomato.mjs <command>` 时，脚本按「环境变量（`ONTOMATO_ONTOLOGY_URL`/`ONTOMATO_URL` + `ONTOMATO_API_KEY`/`ONTOMATO_TK`）→ 当前目录或技能目录 `application.yml`（支持 `user`/`password`/`domainId` SSO 登录）」自动适配。
 - **跨技能分工**：
   - 本体结构、业务知识检索与已发布指标查询/执行，统一遵循 `ontoplato-query` 技能（`node <ontoplato-query>/scripts/ontomato.mjs <command>`），本技能不重复其参数与 DSL 细节；
-  - 图表制作使用 `ontoplato-chart`，分析报告撰写使用 `ontoplato-report`。
+  - 图表制作使用 `ontoplato-chart`，深度分析与报告使用 `ontoplato-report`。
 
 ## 需要新数据时
 

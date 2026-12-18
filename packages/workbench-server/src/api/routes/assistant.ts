@@ -6,7 +6,7 @@ import { asyncHandler } from "../utils/http";
 import { describeAgentDefinitionForm } from "../../services/assistant/definition-form";
 import { AgentDefinitionFieldError } from "../../services/assistant/definition-form-schema";
 import { assistantAgentsQuerySchema } from "@ontomato/contracts/page-context";
-import { assistantSkillCatalog } from "../../services/assistant/skills";
+import { assistantSkillCatalog, availableAssistantSkills } from "../../services/assistant/skills";
 import { readAnalysisScope } from "../../services/assistant/analysis-scope";
 import {
   readAgentDefinition,
@@ -22,6 +22,8 @@ import { platformService } from "../middleware/platform-service";
 import { z } from "zod";
 import { agentSkillTargetSchema } from "@ontomato/contracts/skills";
 import {
+  agentAvailableSkillsRequestSchema,
+  agentAvailableSkillsResponseSchema,
   assistantAgentDefinitionPageQuerySchema,
   assistantAgentInputSchema,
   assistantAgentUpdateInputSchema,
@@ -56,6 +58,14 @@ function wrapDefinitionWrite(write: (req: Request, res: Response) => Promise<voi
 router.get("/agents", wrap(async (req, res) => {
   const c = context(req);
   res.json(await assistantService.agents(c.owner, c.credentials, assistantAgentsQuerySchema.parse(req.query)));
+}));
+/** AGENT/USE on the agent in the authenticated caller's domain. */
+router.get("/agents/:agentId/available-skills", wrap(async (req, res) => {
+  const { agentId } = agentAvailableSkillsRequestSchema.parse(req.params);
+  const { owner, credentials } = context(req);
+  const { agent } = await assistantService.admitAgent(agentId, owner, credentials);
+  const skills = await availableAssistantSkills(owner.domainId, agent, credentials, owner.userId);
+  res.json(agentAvailableSkillsResponseSchema.parse({ skills }));
 }));
 router.use(createAgentHostRouter(assistantService, true));
 router.get("/sessions/:sessionId/runs/:runId/chain", wrap(async (req, res) => {

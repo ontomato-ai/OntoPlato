@@ -1462,6 +1462,7 @@ export const zhTW = {
   "panels.dashboard.metricSource.noParameters": "無參數",
   "assistant.default.knowledge-governance.description": "根據可追溯的證據審核業務知識",
   "assistant.default.knowledge-governance.name": "知識治理",
+  "assistant.skills.invalidReference": "請選擇目前智慧體可用的技能。",
   "assistant.skills.systemRestricted.reason": "此技能專供系統智慧體使用，其他智慧體無法選用。",
   "assistant.skills.systemBuiltIn.reason": "平台內建技能，隨產品版本更新，不可移除。",
   "assistant.skills.unsupportedCallback.reason": "目前智慧體不支援該技能宣告的平台能力。",

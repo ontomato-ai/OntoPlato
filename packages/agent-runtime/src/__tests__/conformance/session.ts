@@ -43,11 +43,15 @@ export async function sessionFixture(
   const workspace = join(root, "workspace");
   const state = join(root, "native");
   let engineRef: string | null = null;
+  let contextDigest: string | null = null;
   const stderr: string[] = [];
   const store = {
     session: async () => ({ workspaceId: null }),
-    sessionEngine: async () => ({ engineRef }),
-    async saveEngineRef(_scope: unknown, _id: string, ref: string) { engineRef = ref; },
+    sessionEngine: async () => ({ engineRef, contextDigest }),
+    async saveEngineRef(_scope: unknown, _id: string, ref: string | null, digest: string | null) {
+      engineRef = ref;
+      contextDigest = digest;
+    },
   } as unknown as RuntimeStore;
   const unexpected = () => { throw new Error("Unexpected skill callback"); };
   const owner = new SessionEngines(store, root, gateway, new HarnessRegistry([plugin]), async ({ gatewayUrl, callback }) => {
