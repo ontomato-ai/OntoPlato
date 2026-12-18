@@ -65,9 +65,9 @@ compatibility: 需要 Node.js 24+；平台内使用宿主注入上下文与凭�
 
 说明进度、限制和卡点时用业务语言，不提字段键、表名或查询参数。按事实区分卡点：
 
-- **数据为空或必要字段不可查**：按上文说明能统计和不能统计的部分。这是数据事实，不是平台缺少能力。
+- **数据为空或缺少业务模型**：按上文说明能统计和不能统计的部分。空数据是数据事实，不是平台缺少能力；若已确认本域缺少所需业务对象、字段或关联，按 `ontoplato-query` 转 `ontoplato-model-builder` 补齐（无建模权限时请本域建模负责人补）。
 - **工具返回 403**：转述返回的具体权限名，按 `ontoplato-permission` 指明找谁开通，不自行绕过或改派其他智能体。
-- **经相关技能或 `ontoplato-product-guide` 核实确属平台能力缺口**：按 `ontoplato-feedback` 草拟反馈，用户确认一次后提交。
+- **已核实的平台能力缺口或可复现缺陷**：经相关技能或 `ontoplato-product-guide` 确认当前平台办不到，或按 `ontoplato-feedback` 确认可复现产品缺陷（单次 5xx、超时除外）时，用 `ontoplato-feedback` 草拟反馈，用户确认一次后提交。
 
 查完数后，用户想把这次口径沉淀为长期指标或新建业务动作时，读取 `ontoplato-capability-builder` 接着办；想设定时或异常提醒、审批流程时读取 `ontoplato-workflow-admin`。
 

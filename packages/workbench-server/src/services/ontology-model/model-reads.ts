@@ -56,6 +56,7 @@ const interfaceTypeViewSchema = z.object({
   desc: z.string(),
   attrs: z.array(z.unknown()).optional(),
   relationships: z.array(z.unknown()).optional(),
+  actionDefs: z.array(z.unknown()).optional(),
   implementations: z.array(z.string().min(1)).optional(),
 }).strict();
 type InterfaceTypeView = z.infer<typeof interfaceTypeViewSchema>;

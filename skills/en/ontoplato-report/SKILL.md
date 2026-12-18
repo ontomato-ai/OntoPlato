@@ -37,8 +37,8 @@ Let the user's wording decide the endpoint, without redundant questions or scope
 
 ## When Blocked (A and B)
 
-- When some dimensions are not accessible, data is empty or an upstream call fails once, still deliver the completed analysis and state the specific gap beside each affected finding; for a 403, relay the exact permission it names and follow `ontoplato-permission` for who can grant it. Never invent or estimate missing data.
-- Empty data, restricted access and one-off errors are not missing platform capabilities and do not warrant product feedback; turn to `ontoplato-feedback` only for a confirmed platform gap.
+- When some dimensions are not accessible, data is empty or an upstream call fails once, still deliver the completed analysis and state the specific gap beside each affected finding; for a 403, relay the exact permission it names and follow `ontoplato-permission` for who can grant it; when the domain is confirmed to lack a required business object, field or relationship, follow `ontoplato-query` and hand off to `ontoplato-model-builder` (or the domain's modeling owner if the user lacks modeling rights). Never invent or estimate missing data.
+- Empty data, restricted access and one-off errors are not missing platform capabilities and do not warrant product feedback; turn to `ontoplato-feedback` only for a confirmed platform gap or a reproducible product defect verified per `ontoplato-feedback`.
 
 ## A. Deliver in Chat
 

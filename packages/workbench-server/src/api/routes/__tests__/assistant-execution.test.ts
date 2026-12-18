@@ -8,7 +8,7 @@ vi.mock('../../../services/episteme/agent-tools',()=>({agentKnowledgeTools:mocks
 vi.mock('../../../services/assistant/store',()=>({
  assistantStore:{session:mocks.session,agent:mocks.agent},
 }));
-vi.mock('../../../services/assistant/authoring',()=>({executeAuthoring:mocks.authoring,adoptAppBuilderDefinition:mocks.adopt}));
+vi.mock('../../../services/assistant/authoring',()=>({executeAuthoring:mocks.authoring,adoptAuthoringCallbackDefinition:mocks.adopt}));
 vi.mock('../../../services/skills/registry-manager',()=>({skillRegistryManager:{}}));
 vi.mock('../../../services/assistant/execution',()=>({credentialsForRun:mocks.restore,runForOwner:mocks.run,ownedRun:mocks.ownedRun}));
 vi.mock('../../../infrastructure/agent-runtime/client',()=>({RuntimeClient:class {run=mocks.runtimeRun;}}));

@@ -292,11 +292,24 @@ beforeAll(async () => {
     })));
   });
   app.get("/ontology/model/interface-types", (req, res) => {
-    if (!callerDomains.has(req.header("tk")!)) {
+    const token = req.header("tk")!;
+    if (!callerDomains.has(token)) {
       res.sendStatus(401);
       return;
     }
-    res.json([]);
+    if (state.denyCustomerTypes) {
+      res.status(403).json({ success: false, code: "ONTOLOGY_FORBIDDEN", message: "The author may not read the domain's object types" });
+      return;
+    }
+    res.json([{
+      name: "Billable",
+      showName: "Billable",
+      desc: "Billable contract",
+      attrs: [{ name: "amount", type: "double" }],
+      relationships: [],
+      actionDefs: [{ name: "approve" }],
+      implementations: token === "host-reader" ? ["expense", "CostCenter"] : ["expense"],
+    }]);
   });
   app.post("/action/queryList", (req, res) => {
     const token = req.header("tk")!;

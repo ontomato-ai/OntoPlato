@@ -7,7 +7,7 @@ import { overrideContentPaths } from "../../../content/layout";
 import { APP_BUILDER_SKILL } from "../../app-builder/definition";
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "authoring-"));
 overrideContentPaths({ runtimeRoot: root, prompts: [], skillsRoot: root, knowledgeRoot: process.cwd(), runtimeResources: [] });
-const { adoptAppBuilderDefinition, adoptAuthoringDefinition, executeAuthoring } = await import("../authoring");
+const { adoptAuthoringCallbackDefinition, adoptAuthoringDefinition, executeAuthoring } = await import("../authoring");
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const mocks = vi.hoisted(() => ({
@@ -74,14 +74,14 @@ it("keeps authoring evidence reads available to the App Builder skill", async ()
 it("keeps active adoption available to the App Builder skill", async () => {
   const definition = { name: "Current authored definition" };
   loaded(otherSkill);
-  await expect(adoptAppBuilderDefinition(owner, credentials, runId, "action", definition))
+  await expect(adoptAuthoringCallbackDefinition(owner, credentials, runId, "action", definition))
     .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
   expect(mocks.post).not.toHaveBeenCalled();
 
   loaded();
   const accepted = { definition, executionId: input.executionId, digest: "b".repeat(64) };
   mocks.post.mockResolvedValue({ text: JSON.stringify(accepted) });
-  await expect(adoptAppBuilderDefinition(owner, credentials, runId, "action", definition)).resolves.toEqual(accepted);
+  await expect(adoptAuthoringCallbackDefinition(owner, credentials, runId, "action", definition)).resolves.toEqual(accepted);
 });
 
 it.each(["action", "metric-view"] as const)("allows the platform Capability Builder to author and adopt a %s", async kind => {
@@ -98,7 +98,7 @@ it.each(["action", "metric-view"] as const)("allows the platform Capability Buil
   const definition = { name: "Authored definition" };
   const accepted = { definition, executionId: input.executionId, digest: "b".repeat(64) };
   mocks.post.mockResolvedValue({ text: JSON.stringify(accepted) });
-  await expect(adoptAppBuilderDefinition(owner, credentials, runId, kind, definition)).resolves.toEqual(accepted);
+  await expect(adoptAuthoringCallbackDefinition(owner, credentials, runId, kind, definition)).resolves.toEqual(accepted);
   await expect(adoptAuthoringDefinition(owner, credentials, { sessionId, runId, kind, definition })).resolves.toEqual(accepted);
   expect(mocks.post).toHaveBeenLastCalledWith(
     "ontology-authoring", `http://ontology.test/ontology/ai/generation/platform/${kind}/adopt`,
@@ -114,7 +114,7 @@ it.each([otherSkill, {
   const definition = { name: "Authored definition" };
   const forbidden = { status: 403, code: "FORBIDDEN" };
   await expect(executeAuthoring(owner, credentials, runId, "metric-view", "context", {})).rejects.toMatchObject(forbidden);
-  await expect(adoptAppBuilderDefinition(owner, credentials, runId, "metric-view", definition)).rejects.toMatchObject(forbidden);
+  await expect(adoptAuthoringCallbackDefinition(owner, credentials, runId, "metric-view", definition)).rejects.toMatchObject(forbidden);
   await expect(adoptAuthoringDefinition(owner, credentials, { sessionId, runId, kind: "action", definition }))
     .rejects.toMatchObject(forbidden);
   expect(mocks.post).not.toHaveBeenCalled();

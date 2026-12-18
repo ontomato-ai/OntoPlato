@@ -117,7 +117,7 @@ export async function adoptAuthoringDefinition(
 }
 
 /** The active authoring callback submits the exact definition it is about to deliver. */
-export async function adoptAppBuilderDefinition(
+export async function adoptAuthoringCallbackDefinition(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   runId: string,

@@ -8,10 +8,17 @@ const orderType = {
   attributeCount: 2, businessKeyCount: 1, relationshipCount: 0,
   primaryKey: { status: "present", count: 1, name: "order_id", showName: "order_id" },
 };
+const payableInterface = {
+  name: "Payable", showName: "Payable", desc: "Payable contract",
+  attrs: [{ name: "amount", type: "double" }],
+  relationships: [],
+  actionDefs: [{ name: "approve", desc: "Approve payment" }],
+  implementations: ["Order"],
+};
 
 beforeEach(() => {
   mocks.backendGet.mockImplementation(async (_name, url) => ({
-    text: JSON.stringify(String(url).endsWith("/object-types") ? [orderType] : []),
+    text: JSON.stringify(String(url).endsWith("/object-types") ? [orderType] : [payableInterface]),
   }));
   mocks.backendPost.mockResolvedValue({ text: JSON.stringify({ success: true, data: [] }) });
 });
@@ -21,6 +28,7 @@ it("presents only the types and published executable actions the owners return f
   const table = await readPanelTypeTable(owner, viewer);
   expect(table.objectTypes.Order.reads?.query).toBeDefined();
   expect(table.objectTypes.Order.operations).toBeUndefined();
+  expect(table.objectTypes.Payable.reads?.query).toBeDefined();
   expect(table.objectTypes.PrivateOrder).toBeUndefined();
   expect(table.operations).toBeUndefined();
   const options = expect.objectContaining({ headers: expect.objectContaining({

@@ -112,9 +112,9 @@ function fieldDefaults(
     defaults.name = presetName;
     defaults.description = presetDescription;
     if (presetPrompt !== null) defaults.systemPrompt = presetPrompt;
-    const rawPresetSkills = agentKind === "regular" && skillView?.registry
+    const rawPresetSkills = agentKind === "regular"
       ? regularPresetSkillsFromCatalogue(
-        skillView.registry.getSkills()
+        skillView!.registry.getSkills()
           .filter(entry => entry.source.kind === "public")
           .map(entry => ({ id: entry.skill.name, config: entry.config })),
       )
@@ -239,10 +239,15 @@ export function prepareAgentDefinitionFormFromFacts(
     skillView?: AssistantSkillView,
     catalog?: RuntimeEngineCatalog,
   ) => {
-    const engineCatalog = catalog ?? (await readEngineCatalog(owner.domainId));
+    const [resolvedSkillView, engineCatalog] = await Promise.all([
+      skillView ?? (agentKind && isPresetAgentKind(agentKind)
+        ? readAssistantSkillView(owner.domainId, credentials, undefined, agentKind)
+        : undefined),
+      catalog ?? readEngineCatalog(owner.domainId),
+    ]);
     return presentAgentDefinitionForm(
       target, values, errors, facts.editable, facts.canSetExecutionUser, engineCatalog, facts.modelChoices, facts.knowledgeSpaceOptions,
-      credentials.locale, agentKind, skillView, facts.firstPublicationOptions);
+      credentials.locale, agentKind, resolvedSkillView, facts.firstPublicationOptions);
   };
   const shown = { modelSelection: submitted?.modelSelection ?? current.modelSelection };
 

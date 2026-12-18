@@ -23,6 +23,33 @@ vi.mock("../../../platform/agent-runtime/engine-selection", async (importOrigina
   };
 });
 
+const mockPublicSkill = (name: string, config: { selectionScope: "all" | "system-only"; callbacks: readonly string[] }) => ({
+  skill: platformSkillRef(name),
+  source: { kind: "public" as const, path: `/skills/${name}` },
+  config,
+});
+
+const defaultMockRegistryEntries = [
+  mockPublicSkill("ontoplato-chart", { selectionScope: "all", callbacks: [] }),
+  mockPublicSkill("ontoplato-analyst", { selectionScope: "all", callbacks: [] }),
+  mockPublicSkill("ontoplato-capability-builder", { selectionScope: "all", callbacks: [] }),
+  mockPublicSkill("ontoplato-ops-diagnosis", { selectionScope: "all", callbacks: ["diagnosis-evidence"] }),
+  mockPublicSkill("ontoplato-app-builder", { selectionScope: "system-only", callbacks: [] }),
+  mockPublicSkill("ontoplato-data-retrieval", { selectionScope: "all", callbacks: ["retrieval-session"] }),
+  {
+    skill: { namespace: { scope: "domain", domainId: "domain-a" }, name: "custom-domain-skill" },
+    source: { kind: "domain" as const, revision: 1 },
+    config: { selectionScope: "all" as const, callbacks: [] as const },
+  },
+];
+
+const expectedRegularDefaultSkills = [
+  { ...platformSkillRef("ontoplato-analyst"), preload: true },
+  platformSkillRef("ontoplato-capability-builder"),
+  platformSkillRef("ontoplato-chart"),
+  platformSkillRef("ontoplato-ops-diagnosis"),
+];
+
 vi.mock("../skills", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../skills")>();
   return {
@@ -31,6 +58,7 @@ vi.mock("../skills", async (importOriginal) => {
       options: [],
       hasSkill: () => true,
       isSkillSelectable: () => true,
+      registry: { getSkills: () => defaultMockRegistryEntries },
     })),
   };
 });
@@ -248,7 +276,9 @@ describe("agent definition form defaultValue rules", () => {
       expect(byPath.get("/description")?.defaultValue).toBe(assistantDescription({ kind, description: preset.description }, "zh-CN"));
       expect(byPath.get("/modelSelection")?.defaultValue).toEqual({ modelId: null });
       expect(byPath.get("/systemPrompt")?.defaultValue).toBe(defaultSystemPrompt(kind, "zh-CN"));
-      expect(byPath.get("/skills")?.defaultValue).toEqual(preset.skills);
+      expect(byPath.get("/skills")?.defaultValue).toEqual(
+        kind === "regular" ? expectedRegularDefaultSkills : preset.skills,
+      );
       expect(form.values.skills).toEqual([]);
 
       if (preset.delegationTargets.length > 0) {
@@ -269,43 +299,44 @@ describe("agent definition form defaultValue rules", () => {
     },
   );
 
-  it("keeps a saved regular preset's custom skill selection and derives its /skills defaultValue from public eligible platform skills", async () => {
-    const publicSkill = (name: string, config: { selectionScope: "all" | "system-only"; callbacks: readonly string[] }) => ({
-      skill: platformSkillRef(name),
-      source: { kind: "public" as const, path: `/skills/${name}` },
-      config,
-    });
-    vi.mocked(readAssistantSkillView).mockResolvedValueOnce({
-      options: [],
-      hasSkill: () => true,
-      isSkillSelectable: () => true,
-      registry: {
-        getSkills: () => [
-          publicSkill("ontoplato-chart", { selectionScope: "all", callbacks: [] }),
-          publicSkill("ontoplato-analyst", { selectionScope: "all", callbacks: [] }),
-          publicSkill("ontoplato-ops-diagnosis", { selectionScope: "all", callbacks: ["diagnosis-evidence"] }),
-          publicSkill("ontoplato-app-builder", { selectionScope: "system-only", callbacks: [] }),
-          publicSkill("ontoplato-data-retrieval", { selectionScope: "all", callbacks: ["retrieval-session"] }),
-          {
-            skill: { namespace: { scope: "domain", domainId: owner.domainId }, name: "custom-domain-skill" },
-            source: { kind: "domain" as const, revision: 1 },
-            config: { selectionScope: "all", callbacks: [] },
-          },
-        ],
-      },
-    } as never);
+  it("keeps a saved regular preset's custom skill selection and derives the same /skills defaultValue on open and model refresh", async () => {
     const skills = [platformSkillRef("ontoplato-chart")];
     const definition = storedDefinition({ skills });
-    const prepared = prepareAgentDefinitionFormFromFacts(
+    const opened = await prepareAgentDefinitionFormFromFacts(
       { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id }, changedField: null },
       definition, owner, credentials, "regular",
-    );
-    const form = await prepared.present(facts);
-    expect(form.values.skills).toEqual(skills);
-    expect(form.fields.find((field) => field.path === "/skills")?.defaultValue).toEqual([
+    ).present(facts);
+    expect(opened.values.skills).toEqual(skills);
+    expect(opened.fields.find((field) => field.path === "/skills")?.defaultValue).toEqual(expectedRegularDefaultSkills);
+
+    const refreshed = await prepareAgentDefinitionFormFromFacts(
+      {
+        target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id },
+        values: { ...opened.values, modelSelection: { modelId: "deepseek-chat" } },
+        changedField: "/modelSelection",
+      },
+      definition, owner, credentials, "regular",
+    ).present(facts);
+    expect(refreshed.fields.find((field) => field.path === "/skills")?.defaultValue).toEqual(expectedRegularDefaultSkills);
+
+    vi.mocked(readAssistantSkillView).mockResolvedValueOnce({
+      options: [],
+      hasSkill: (ref: { name: string }) => ref.name !== "ontoplato-ops-diagnosis",
+      isSkillSelectable: () => true,
+      registry: { getSkills: () => defaultMockRegistryEntries },
+    } as never);
+    const restrictedRefresh = await prepareAgentDefinitionFormFromFacts(
+      {
+        target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id },
+        values: { ...opened.values, modelSelection: { modelId: "deepseek-chat" } },
+        changedField: "/modelSelection",
+      },
+      definition, owner, credentials, "regular",
+    ).present(facts);
+    expect(restrictedRefresh.fields.find((field) => field.path === "/skills")?.defaultValue).toEqual([
       { ...platformSkillRef("ontoplato-analyst"), preload: true },
+      platformSkillRef("ontoplato-capability-builder"),
       platformSkillRef("ontoplato-chart"),
-      platformSkillRef("ontoplato-ops-diagnosis"),
     ]);
   });
 

@@ -5,6 +5,7 @@ import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 import org.apache.logging.log4j.ThreadContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -238,25 +239,28 @@ public class OntologyModelController {
 	@ManagementEndpoint(Operations.READ)
 	@GetMapping("/interface-types")
 	public List<Map<String, Object>> interfaceTypes(
-			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
+			HttpServletRequest executionRequest) {
 		User user = SystemUtils.getCurUser();
+		var scope = new OntologyModelReadScope(executionTarget(executionRequest, user));
 		Map<String, Object> rule = adminService.getJSONRule(user.getDomainId());
 		return OntologyInterfaceRegistry.definitions(rule).stream()
-				.filter(definition -> !OntologyInterfaceRegistry.implementations(
-						rule, Objects.toString(definition.get("name"), "")).isEmpty())
-				.<Map<String, Object>>map(definition -> {
+				.<Map<String, Object>>flatMap(definition -> {
 					String name = Objects.toString(definition.get("name"), "");
-					return Map.of(
+					List<Object> implementations = OntologyInterfaceRegistry.implementations(rule, name).stream()
+							.map(implementation -> implementation.get("className"))
+							.filter(className -> !scope.applies()
+									|| (className instanceof String text && scope.target().classNames().contains(text)))
+							.toList();
+					if (implementations.isEmpty()) return Stream.empty();
+					return Stream.of(Map.of(
 							"name", name,
 							"showName", Objects.toString(definition.get("showName"), name),
 							"desc", Objects.toString(definition.get("desc"), ""),
 							"attrs", definition.getOrDefault("attrs", List.of()),
 							"relationships", definition.getOrDefault("relationships", List.of()),
 							"actionDefs", definition.getOrDefault("actionDefs", List.of()),
-							"implementations", OntologyInterfaceRegistry.implementations(rule, name)
-									.stream()
-									.map(implementation -> implementation.get("className"))
-									.toList());
+							"implementations", implementations));
 				})
 				.toList();
 	}

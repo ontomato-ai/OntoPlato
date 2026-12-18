@@ -65,9 +65,9 @@ This section is the single authoritative evidence-citation policy across OntoPla
 
 Describe progress, limits and blockers in business terms, without field keys, table names or query parameters. Classify a blocker by its facts:
 
-- **Empty data or an unavailable required field**: Explain what can and cannot be measured as above. This is a fact about the data, not a missing platform capability.
+- **Empty data or a missing business model**: Explain what can and cannot be measured as above. Empty data is a fact about the data, not a missing platform capability; when the domain is confirmed to lack a required business object, field or relationship, follow `ontoplato-query` and hand off to `ontoplato-model-builder` (or direct the user to the domain's modeling owner if they lack modeling rights).
 - **A 403 from a tool**: Relay the exact permission it names and follow `ontoplato-permission` to say who can grant it. Do not work around it or delegate to another agent.
-- **A platform gap confirmed through the relevant skill or `ontoplato-product-guide`**: Draft feedback with `ontoplato-feedback` and submit it once the user confirms.
+- **A confirmed platform gap or reproducible product defect**: After the relevant skill or `ontoplato-product-guide` confirms the platform cannot do it, or `ontoplato-feedback` confirms a reproducible product defect (excluding a single 5xx or timeout), draft feedback with `ontoplato-feedback` and submit it once the user confirms.
 
 After the lookup, when the user wants to keep this definition as a lasting metric or create a business action, read `ontoplato-capability-builder` and carry on; for a scheduled or anomaly reminder or an approval workflow, read `ontoplato-workflow-admin`.
 
