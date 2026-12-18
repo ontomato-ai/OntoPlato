@@ -136,4 +136,71 @@ describe("ObjectPermissions wildcard grant sources", () => {
       { kind: "PANEL", id: "panel-sales", action: "removePolicyGrant", policyId: "p-exact" },
     ]);
   });
+
+  it("updates only the toggled action verb without wiping inactive exact EXECUTE and allows revoking inactive exact domain-wide EXECUTE", async () => {
+    const wrapper = mount(ObjectPermissions, {
+      props: {
+        detail: baseDetail({
+          kind: "ACTION",
+          kindLabel: "Action",
+          id: "act-unused",
+          name: "Unused Action",
+          kindDescriptor: {
+            kind: "ACTION",
+            label: "Action",
+            levels: [],
+            action: true,
+            supportsDomainWide: true,
+          },
+          labels: {
+            ...baseDetail().labels,
+            actionExecuteLabel: "Execute",
+            actionEditLabel: "Edit",
+          },
+          domainWide: {
+            supported: true,
+            enabled: false,
+            levelLabel: "Not open",
+            affectedUserCount: 0,
+            grantSources: [{ targetKey: "act-unused", verb: "EXECUTE", scope: { kind: "all" }, readOnly: false, covered: false }],
+          },
+          policies: [
+            {
+              policyId: "p-unused-action",
+              policyName: "Action Editors",
+              level: null,
+              levelLabel: "Edit",
+              execute: false,
+              edit: true,
+              roles: [{ id: "r-ed", name: "Editor" }],
+              affectedUserCount: 1,
+              entries: [],
+              grantSources: [
+                { targetKey: "act-unused", verb: "EXECUTE", scope: { kind: "all" }, readOnly: false, covered: false },
+                { targetKey: "act-unused", verb: "EDIT", readOnly: false, covered: false },
+              ],
+            },
+          ],
+        }),
+      },
+      global: { plugins: [workbenchI18n()] },
+    });
+
+    const rows = wrapper.findAll("tbody tr");
+    // Row 0: domainWide — clicking Not open still dispatches setDomainWide(false) because an exact grantSource remains.
+    const notOpenBtn = rows[0]!.findAll("button").find((btn) => btn.text().trim() === "Not open");
+    expect(notOpenBtn).toBeDefined();
+    await notOpenBtn!.trigger("click");
+    expect(wrapper.emitted("change")?.[0]).toEqual([
+      { kind: "ACTION", id: "act-unused", action: "setDomainWide", enabled: false },
+    ]);
+
+    // Row 2: policy — unchecking Edit dispatches setPolicyGrant({ edit: false }) rather than removePolicyGrant.
+    const checkboxes = rows[2]!.findAll("input[type='checkbox']");
+    expect(checkboxes).toHaveLength(2);
+    await checkboxes[1]!.setValue(false);
+    expect(wrapper.emitted("change")?.[1]).toEqual([
+      { kind: "ACTION", id: "act-unused", action: "setPolicyGrant", policyId: "p-unused-action", edit: false },
+    ]);
+  });
 });

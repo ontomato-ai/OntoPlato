@@ -304,7 +304,9 @@ async function dispatchChange(payload: ObjectPermissionChangeInput, successKey: 
 
 async function setDomainWide(enabled: boolean) {
   const current = resolvedDetail.value;
-  if (!current || !canManage.value || busy.value || current.domainWide.enabled === enabled) return;
+  if (!current || !canManage.value || busy.value) return;
+  if (enabled && current.domainWide.enabled) return;
+  if (!enabled && !current.domainWide.enabled && !hasExactSource(current.domainWide.grantSources)) return;
   if (!enabled && isWildcardOnly(current.domainWide.grantSources)) return;
   if (isAction.value) {
     if (!enabled) {
@@ -359,11 +361,6 @@ async function toggleActionEdit(row: ObjectPermissionPolicyGrantRow, nextEdit: b
   const current = resolvedDetail.value;
   if (!current || !canManage.value || busy.value) return;
   if (!nextEdit && isActionVerbWildcardLocked(row, "EDIT")) return;
-  if (!nextEdit && !row.execute) {
-    if (isWildcardOnly(row.grantSources)) return;
-    await removePolicy(row);
-    return;
-  }
   await dispatchChange(
     {
       kind: current.kind,
@@ -380,11 +377,6 @@ async function toggleActionExecute(row: ObjectPermissionPolicyGrantRow, nextExec
   const current = resolvedDetail.value;
   if (!current || !canManage.value || busy.value) return;
   if (!nextExecute && isActionVerbWildcardLocked(row, "EXECUTE")) return;
-  if (!nextExecute && !row.edit) {
-    if (isWildcardOnly(row.grantSources)) return;
-    await removePolicy(row);
-    return;
-  }
   if (!nextExecute) {
     await dispatchChange(
       {
