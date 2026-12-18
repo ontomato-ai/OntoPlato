@@ -1,6 +1,6 @@
 ---
 name: ontoplato-panel-builder
-description: "Author and validate OntoPlato product-layer panels, projections, and custom domain components: pick SDK base components, write projections and panels, scaffold pages, and run panel check."
+description: "Build or adjust business pages and UI components: lists, details, create and edit forms, operation buttons, metric charts and board cards, relationship graphs, conversation entries, and more. Reuse existing components first, write or package custom components when needed, and validate the page before delivery. Use ontoplato-app-builder for whole-application entries, who can enter, preview, and publishing, and ontoplato-model-builder or ontoplato-capability-builder for the data model, metrics, and actions behind a page."
 compatibility: Requires Node.js 24+. Inside the platform, URLs and credentials are provided automatically; outside the platform, set ONTOMATO_URL and ONTOMATO_TK or ONTOMATO_API_KEY (or configure application.yml).
 ---
 
@@ -76,6 +76,17 @@ To share components with other domains or deployments, they must be made into a 
 - **`provides`**: list only component IDs declared in the package that you want to offer; component packages cannot declare inputs.
 - **The installer chooses where it goes**: the same package can be installed as a platform-shared package (by a super admin in **Super Admin Console → Market**) or a domain component package (**Application gallery → Market**), and the component ID prefix in panels differs accordingly; keep copying IDs verbatim from `component list`.
 - **Completion evidence**: `market-cli stage` exits with 0 and lists the package; after **Install from file** with the generated package on a test instance, `component list` finds the package's components. When submitting to a source, deliver the pull request link and state that the market catalog will not show the package until it is merged and published.
+
+## Explaining Results and Blockers
+
+Tell the user what the page shows, which operations it offers, which business objects or metrics its data comes from, where the change is saved, and that others can use it only after application preview and publishing. Leave out projections, `panelUses`, `componentId`, `panel.json`, `resultSchema`, `governed_product_object`, and internal IDs unless the user explicitly asks for technical details.
+
+When something cannot be done, first report what is finished, then classify the failure by command output, `panel check` errors, or the HTTP status, `code`, `message`, and `params` an API returns. Do not guess, and do not pass along `detail`, HTML, or stack traces:
+
+- **Needed data or operation missing from the type table**: `panel type` lists only the actions the current identity can execute. A business object or read absent from the type table is a model or metric gap; hand off to `ontoplato-model-builder` or `ontoplato-capability-builder`. When an action is missing or `panel check` reports `not declared in the type table`, do not hand-write the binding: first confirm with `ontoplato-capability-builder` that the action is published. If it is published and still not listed, the current identity lacks execution rights; ask the domain administrator to grant them to the roles that use the page (`ontoplato-permission`).
+- **Insufficient permission (403)**: Name the missing permission from the operation or object names in `params` (such as `operationLabel`, `objectKindLabel`, and `verbLabel`). For missing edit rights on someone else's existing page, component, or data view (`OBJECT_FORBIDDEN` with `verb` `EDIT`) or another author's private draft (`PRIVATE_DRAFT`), ask that object's author or someone with edit rights to add the user as a collaborator. For a missing management operation such as registering components (`MANAGEMENT_FORBIDDEN`) or a missing object use right, ask the domain administrator to grant it.
+- **No existing component produces the desired result**: Try official components, installed component packages, style overrides, `config`, and slots in turn, then register a custom domain component. These are existing extension paths, not platform gaps. Only after the SDK component catalog and `ontoplato-product-guide` confirm a platform change is needed, use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
+- A 5xx, timeout, expired credential, or bad argument means only that this attempt failed; fix it and retry, and do not call it a platform limitation.
 
 ## Check the result
 

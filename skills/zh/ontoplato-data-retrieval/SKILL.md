@@ -1,6 +1,6 @@
 ---
 name: ontoplato-data-retrieval
-description: 从 OntoPlato 本体查询交付可复现的数据表，记录业务口径，通过当前用户权限执行 DSL 或 Python 逻辑包并取得数据集与回执。
+description: 把要回答的业务问题落成可复现、可追溯的正式结果表：写明统计口径，以当前用户权限执行查询或补充计算，取得数据集与回执。供问数分析在需要新数据时调用；查结构与写查询见 ontoplato-query。
 compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据。
 ---
 
@@ -9,6 +9,8 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 需要交付新数据时，先根据问题、已明确的口径和业务知识确定每行代表什么、覆盖哪些对象。只在剩余歧义会影响结论时提出业务问题。查询结构和 DSL 见 `ontoplato-query`，指标匹配和面向用户的解读由 `ontoplato-analyst` 负责。
 
 先核对分组和计算所需的字段。若当前可查范围内缺少必要字段或等价依据，向主助手说明哪项无法计算，只交付有证据支持的部分。例如查不到性别字段时，不能用常量“未填写”给所有人员分组，也不能把总人数当作性别为空的人数。
+
+`deliver` 失败时，向主助手交回已交付的表、未完成的表，以及报错中的 HTTP 状态、`code`、`message` 和 `params`，不附 `detail`、HTML 或堆栈。查询成功但没有行（数据为空）、缺字段或关联（模型缺口）、权限不足（403）与一次性故障（5xx、超时、参数错误）是不同结论，不要互相替代，也不要把一次失败说成平台不支持。
 
 准备查询逻辑和表的说明，按表调用 `deliver`。服务端以当前用户身份执行并记录列级血缘与回执。从工作区根目录运行 `node <this-skill>/scripts/dataset.mjs <command>`。`<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 相对于工作区根目录。
 
@@ -45,12 +47,12 @@ Interface 查询同样使用纯 DSL 或 Python + DSL：对象节点 `class` 写 
 {
   "title": "在职员工人数",
   "columnLabels": {"headcount": "在职员工人数"},
-  "assumptions": ["按业务知识默认口径，仅统计 status = active 的在职员工。"],
+  "assumptions": ["按业务知识默认口径，仅统计在职状态的员工。"],
   "selfCheck": {"scope": "", "filters": "", "grain": "", "denominator": "", "nullGroups": ""}
 }
 ```
 
-- `title`：结果表标题。
+- `title`：结果表标题。`title`、`columnLabels`、`assumptions` 与 `selfCheck` 都面向业务读者，用业务名称和口径书写，不写类技术名、DSL 字段名或 `__ontomato_*`。
 - `columnLabels`：为每个输出列键提供用户语言的列标签。
 - `assumptions`：列出你所做的每一项口径选择（过滤、去重、分组）及其依据。
 - `selfCheck`：每一项均为简短文本，分别说明覆盖人群（`scope`）、生效过滤条件（`filters`）、单行粒度（`grain`）、占比分母口径（`denominator`）以及空值/未知分组处理（`nullGroups`）；不适用时填写“不适用”。

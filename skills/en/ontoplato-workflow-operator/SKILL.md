@@ -1,6 +1,6 @@
 ---
 name: ontoplato-workflow-operator
-description: Inspect personal tasks and workflow progress, make requested decisions, assign or answer items, start workflows, execute standalone Actions and handle temporary Cases as the current user.
+description: "View and handle my to-do items and requests: see what is waiting for me and how far my requests have progressed, approve, reject, reassign, or answer items as asked, submit requests such as leave or expenses, run single business operations, handle one-off temporary matters, and report the actual result. Use ontoplato-workflow-admin to design or change processes."
 compatibility: Node.js 24+
 ---
 
@@ -8,7 +8,7 @@ compatibility: Node.js 24+
 
 Act as the signed-in user. When the target, decision and inputs are clear, proceed directly. Ask only for missing business information, an unresolved choice between candidates or a decision the user has yet to make.
 
-Run `node scripts/client.mjs <command>` from the skill directory. The host supplies the in-platform identity. See the [operations reference](references/operations.md) for external connections, examples and errors. A local `--dry-run` shows the request without establishing eligibility or completion.
+Run `node <this-skill>/scripts/client.mjs <command>` from the workspace root, where `<this-skill>` is this skill's directory; resolve `@file` from the workspace root. The host supplies the in-platform identity. See the [operations reference](references/operations.md) for external connections, examples and errors. A local `--dry-run` shows the request without establishing eligibility or completion.
 
 ## Choose the operation the user requested
 
@@ -28,5 +28,17 @@ Run `node scripts/client.mjs <command>` from the skill directory. The host suppl
 - **Identifiers.** Use the current item's `runId` and `workItemId`. The approval Action's `run_id` parameter identifies the business object. Use `decide` or `assign` only for legacy fixed steps without WorkItems.
 - **Requested step.** Report the item's result after one decision. Read `run-status` if overall progress matters. The engine advances automatic nodes. Distinguish waiting for an assignee, waiting for input and completion. Never act for the next assignee, change roles or edit the ledger directly.
 - **Refusals.** Check the Action definition for missing parameters and ask only for unresolved business values. Explain the actual restriction without switching identity. Use `org-graph` only to identify a potential assignee.
+
+## Explaining Results and Blockers
+
+Use process names, step names, requesters, and business object names to say what was done, the result, and whom the next step waits for. Leave out `runId`, `workItemId`, `actionId`, WorkItem, Praxis, Case, `caseScoped`, and JSON field names unless the user explicitly asks for technical details.
+
+When something cannot be done, first report what was already handled, then classify the failure by the receipt's HTTP status, `code`, and explanation. Do not guess, and do not pass along `detail`, HTML, or stack traces. See the full table in the [operations reference](references/operations.md#errors-and-next-steps):
+
+- **Conditions not yet met**: A failed precondition means the business state is not yet at this step or does not qualify. Check the current state with `run-status` or `dsl` and tell the user; this is not a permission problem. Fill in missing parameters first.
+- **Insufficient permission or out of scope (403)**: When the current role lacks a grant for the action, the target is outside the data scope the user may handle, or object data permission is missing, name the missing grant and ask the domain administrator to adjust it. For a workflow to-do, first check in `inbox` whether it is the user's turn. Items the user is not eligible for (not the current assignee, or pinned to someone else) go to the current assignee or requester.
+- **Beyond what the agent can do**: When the action needs a file upload, ask the user to upload it on the application page and handle it there. When refused inside an application or conversation preview (`PREVIEW_WRITE_FORBIDDEN`), explain that previews perform no real handling and ask the user to use the published page or a regular conversation. When the action is unpublished or retired, refer the user to the action's maintainer.
+- **Process service unreachable**: To-do items, submissions, and approvals are unavailable for now, while standalone actions still work. Confirm with `praxis-health`, ask an administrator to investigate, and do not call it a platform limitation.
+- **One-off failure or platform gap**: A 5xx, timeout, or expired credential means only that this attempt failed; retry later or sign in again. Only after `ontoplato-product-guide` confirms the current version truly lacks the needed way of handling, use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
 
 Use `ontoplato-workflow-admin` for workflow design and `ontoplato-permission` for organizations and permissions.

@@ -1,16 +1,16 @@
 ---
 name: ontoplato-chart
-description: Choose a chart or map type, build and revise OntoPlato charts and maps from existing query results or datasets, and explain takeaways and scope limits in plain language. Covers single charts or maps only; use ontoplato-analyst or ontoplato-data-retrieval for querying and calculations, ontoplato-dashboard for dashboards and cards, and ontoplato-report for analysis reports or PPTX exports.
+description: Turn data you already have into a chart to see trends, comparisons, composition, distribution, or relationships, or into a map of points or province-level values; switch chart type, sorting, or styling on request and explain the takeaways and scope limits in plain language. Covers single charts or maps only; use ontoplato-analyst or ontoplato-data-retrieval to query and calculate, ontoplato-panel-builder or ontoplato-app-builder to put charts into business pages or team applications, and ontoplato-report for analysis reports or PPTX exports.
 compatibility: Requires Node.js 24+; runs locally with no server credentials.
 ---
 
 # Chart
 
-This skill is the single authoritative `.chart.json` specification across OntoPlato. Use it whenever a user wants to visualize existing data as a chart or map, adjust chart type or display settings, or embed a chart in a report or dashboard. Schema validation, source binding persistence, theming, and unified rendering are handled by the bundled script and the platform.
+This skill is the single authoritative `.chart.json` specification across OntoPlato. Use it whenever a user wants to visualize existing data as a chart or map, adjust chart type or display settings, or reference a chart in a report. Schema validation, source binding persistence, theming, and unified rendering are handled by the bundled script and the platform.
 
 ## Scope and Stopping Rules
 
-- **Stop after delivering and explaining the chart**: When the user only asks to draw a chart, switch chart types, sort, or adjust display formatting, produce and show the chart with a concise plain-language explanation and stop—**do not create a dashboard or write an analysis report**. Hand off to `ontoplato-dashboard` only when the user asks to save to or manage a dashboard, and to `ontoplato-report` only when the user asks for a report or PPTX.
+- **Stop after delivering and explaining the chart**: When the user only asks to draw a chart, switch chart types, sort, or adjust display formatting, produce and show the chart with a concise plain-language explanation and stop—**do not build a page or write an analysis report**. Hand off to `ontoplato-panel-builder` when the user explicitly asks to put the chart into a business page or board component, to `ontoplato-app-builder` to build a whole team application, and to `ontoplato-report` only when the user asks for a report or PPTX.
 - **Input rows must already be at final display grain**: Counts, aggregations, shares, and filtering belong to MetricView, `ontoplato-analyst`, or `ontoplato-data-retrieval`. Retrieve or aggregate missing data first rather than calculating or inventing figures inside chart inputs; this skill handles column mapping, sorting, formatting, and display limits only.
 - **Choose the chart directly without asking technical questions**: When the user's question and data shape make the chart choice clear, pick a suitable type from the table below and generate it directly—do not ask non-technical users to pick chart type codes, column names, or format parameters. Ask only when there is genuine business ambiguity about what to compare.
 
@@ -24,9 +24,10 @@ node <this-skill>/scripts/index.mjs work/input.json
 
 After validating field mappings, display formats, map regions, and row drawability, the script writes `outputs/<name>.chart.json` (overridable via `ONTOMATO_OUTPUT_DIR`) and prints its relative path.
 
-- **Display and title**: Reference the printed relative path as a Markdown image `![Chart title](outputs/<name>.chart.json)` in chat or reports. The image alt text is the title displayed in chat and becomes the card name if later added to a dashboard. **Do not put titles inside the chart file**, invent custom palettes, or hand-edit `.chart.json`.
+- **Display and title**: Reference the printed relative path as a Markdown image `![Chart title](outputs/<name>.chart.json)` in chat or reports. The image alt text is the title displayed in chat. **Do not put titles inside the chart file**, invent custom palettes, or hand-edit `.chart.json`.
 - **Plain-language explanation and evidence**: Present the key takeaway alongside the chart in plain language, stating scope, units, and the distinction between null and zero values. Distinguish chart display sorting/limits (`sort` / `displayLimit`) from upstream dataset or MetricView truncation, and state only the returned scope when truncated.
-- **Revising and troubleshooting**: To change chart type, sorting, limits, axes, or formats, update the input JSON and rerun with the same `name` to overwrite the file. If the script reports `MISSING_FIELDS`, `MISSING_QUARTILE_COLUMNS`, `PERCENT_SCALE_REQUIRED`, unmatched map regions, or validation errors, fix the named role or source data and rerun.
+- **Revising and troubleshooting**: To change chart type, sorting, limits, axes, or formats, update the input JSON and rerun with the same `name` to overwrite the file. If the script reports `MISSING_FIELDS`, `MISSING_QUARTILE_COLUMNS`, `PERCENT_SCALE_REQUIRED`, unmatched map regions, or validation errors, fix the named role or source data and rerun; these are input problems, not platform limitations.
+- **Plain language for the user**: Explain charts with business names and units, without chart type codes, column names, field roles, `.chart.json`, or metric IDs. When the data lacks the business data the chart needs, say what is missing and retrieve it first. When the requested chart or map type is truly absent from the table below and `ontoplato-product-guide` confirms the current version does not support it, first meet the need with the closest chart type and explain the difference, then use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
 
 ## Input Schema
 

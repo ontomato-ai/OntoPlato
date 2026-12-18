@@ -1,16 +1,16 @@
 ---
 name: ontoplato-chart
-description: 根据已有查询结果或数据集选图、制作并修订 OntoPlato 图表与地图，并用日常语言讲解结果与口径限制。仅负责单张图表或地图；查数与口径计算见 ontoplato-analyst / ontoplato-data-retrieval，建仪表盘或管卡片见 ontoplato-dashboard，写分析报告或导出 PPT 见 ontoplato-report。
+description: 把已查到的数据画成图看趋势、对比、构成、分布或关系，在地图上看点位或各省分布；按要求换图型、排序或调样式，并用日常语言讲清看点与口径限制。只管单张图或地图：查数和算口径用 ontoplato-analyst / ontoplato-data-retrieval，把图做进业务页面或团队应用用 ontoplato-panel-builder / ontoplato-app-builder，写分析报告或导出 PPT 用 ontoplato-report。
 compatibility: 需要 Node.js 24+；纯本地执行，无需服务端凭据。
 ---
 
 # 图表制作
 
-本技能是 OntoPlato 全平台唯一的 `.chart.json` 图表与地图生成规范。当用户想把已有数据画成图或地图、调整图型与展示样式，或在报告与看板中嵌入图表时使用本技能；数据格式校验、来源绑定记录、主题配色与统一渲染交由随包脚本和平台完成。
+本技能是 OntoPlato 全平台唯一的 `.chart.json` 图表与地图生成规范。当用户想把已有数据画成图或地图、调整图型与展示样式，或在报告中引用图表时使用本技能；数据格式校验、来源绑定记录、主题配色与统一渲染交由随包脚本和平台完成。
 
 ## 边界与止步条件
 
-- **只做到画图并讲解为止**：用户只想画图、换图型、改排序或微调样式时，生成并展示图表、用日常语言说明看点与限制后即完成，**不要顺带建仪表盘或写分析报告**。用户明确要求加入仪表盘转 `ontoplato-dashboard`，明确要求出报告或 PPT 转 `ontoplato-report`。
+- **只做到画图并讲解为止**：用户只想画图、换图型、改排序或微调样式时，生成并展示图表、用日常语言说明看点与限制后即完成，**不要顺带做页面或写分析报告**。用户明确要求把图放进业务页面或看板组件转 `ontoplato-panel-builder`，要搭整个团队应用转 `ontoplato-app-builder`，明确要求出报告或 PPT 转 `ontoplato-report`。
 - **数据须已是最终展示粒度**：计数、汇总、占比、筛选等业务计算归属 MetricView、`ontoplato-analyst` 或 `ontoplato-data-retrieval`。数据未取回或粒度不符时先取数，不要在制图阶段手工算口径或编造数字；本技能只负责列映射、排序、格式化与显示限量。
 - **直接选图，少问技术细节**：业务问题和数据形态明确时，按下方对照表直接选定合适图型并生成，不要让用户挑选图型名称、列名或格式参数；仅在比较口径或要画哪组业务指标存在真实歧义时再询问。
 
@@ -24,9 +24,10 @@ node <this-skill>/scripts/index.mjs work/input.json
 
 脚本校验字段映射、展示格式、地图区域和行数据可绘制性后，写出 `outputs/<name>.chart.json`（可通过 `ONTOMATO_OUTPUT_DIR` 覆盖输出目录）并打印相对路径。
 
-- **展示与命名**：在对话或报告中用 Markdown 图片语法 `![图标题](outputs/<name>.chart.json)` 引用输出的相对路径。图片说明文本即对话中的图标题，加入看板时自动成为卡片名称。**不要把标题写进图表文件**，也不要自造配色或手工修改 `.chart.json`。
+- **展示与命名**：在对话或报告中用 Markdown 图片语法 `![图标题](outputs/<name>.chart.json)` 引用输出的相对路径。图片说明文本即对话中的图标题。**不要把标题写进图表文件**，也不要自造配色或手工修改 `.chart.json`。
 - **讲解与证据说明**：给出图表的同时，用日常语言点明主要结论，并交代数据覆盖范围、单位、空值与零值的区别；区分图的显示排序/限量（`sort` / `displayLimit`）与上游数据集或 MetricView 截断，存在截断时只陈述已返回范围内的数据。
-- **修订与排错**：调整图型、排序、限量、坐标轴或格式时，修改输入 JSON 并用相同 `name` 重跑覆盖。若脚本报 `MISSING_FIELDS`、`MISSING_QUARTILE_COLUMNS`、`PERCENT_SCALE_REQUIRED`、边界地区缺失或数据校验错误，按报错修正字段或源数据后重跑。
+- **修订与排错**：调整图型、排序、限量、坐标轴或格式时，修改输入 JSON 并用相同 `name` 重跑覆盖。若脚本报 `MISSING_FIELDS`、`MISSING_QUARTILE_COLUMNS`、`PERCENT_SCALE_REQUIRED`、边界地区缺失或数据校验错误，按报错修正字段或源数据后重跑；这些是输入问题，不是平台不支持。
+- **对用户说人话**：讲图时用业务名称和单位，不提图型代码、列名、字段角色、`.chart.json` 或指标编号。数据里缺少画图所需的业务数据时，说明缺什么并先取数。用户要的图型或地图确实不在下方对照表内，且核对 `ontoplato-product-guide` 后确认当前版本不支持时，先用最接近的图型满足需要并说明差别，再用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 
 ## 输入结构
 

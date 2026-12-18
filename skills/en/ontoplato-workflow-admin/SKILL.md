@@ -1,6 +1,6 @@
 ---
 name: ontoplato-workflow-admin
-description: Design, edit or activate OntoPlato workflows with approvers, branches, multi-actor completion, temporary Cases and scheduled or event triggers. For existing work items use ontoplato-workflow-operator.
+description: "Set up approval processes and automatic reminders: design, edit, or activate multi-step approval and handling processes such as leave, expense, or purchase requests; configure who approves, where a rejection returns, all-must-sign or any-one-approves steps, one-off temporary processes, and tasks triggered on a schedule or by data changes. Use ontoplato-workflow-operator to view or handle existing to-do items, and ontoplato-capability-builder when a single business operation is enough."
 compatibility: Node.js 24+
 ---
 
@@ -31,7 +31,18 @@ Delegate other layers and routine execution to their owning atomic skills—do n
 | Maintaining and searching business knowledge | `ontoplato-knowledge-governance` |
 | Routine initiation, inbox approvals, WorkItem handling, and business Action execution | `ontoplato-workflow-operator` |
 
-In hosted sessions keep temporary payloads in `tmp/` relative to the workspace root. For an inspection or draft save, report the business name and status without internal fields and IDs.
+In hosted sessions keep temporary payloads in `tmp/` relative to the workspace root.
+
+## Explaining Results and Blockers
+
+Tell the user what steps the process has, who handles each, which situation takes which branch, where a rejection returns, when it triggers automatically, whether it is a draft or active, and who will receive to-do items once active. Leave out Praxis, Workflow, WorkItem, Case, `runContract`, `roleCode`, `scope` values, performer, `caseScoped`, and internal IDs unless the user explicitly asks for technical details.
+
+When something cannot be done, first report the completed steps (such as a saved draft), then classify the failure by the HTTP status, `code`, `message`, and `params` in the error, or by `activationNotes`. Do not guess, and do not pass along `detail`, HTML, or stack traces:
+
+- **Missing data, action, or staffing**: When the run record lacks a field or organization field, hand off to `ontoplato-model-builder`; when a step's action is missing or unpublished, to `ontoplato-capability-builder`; when a step role has no members or handlers are outside the required organization, to `ontoplato-permission`. Say which step cannot take effect as a result.
+- **Insufficient permission (403)**: Name the missing permission from the operation or object names in `params` (such as `operationLabel`, `objectKindLabel`, and `verbLabel`). For a missing management operation such as saving or activating workflows or maintaining triggers (`MANAGEMENT_FORBIDDEN`), ask the domain administrator to grant it. For missing edit rights on someone else's workflow (`OBJECT_FORBIDDEN` with `verb` `EDIT`) or another author's private draft (`PRIVATE_DRAFT`), ask its author or someone with edit rights to add the user as a collaborator.
+- **Process service unreachable or not provisioned**: When a command reports the process service unreachable, or `domain-praxis-check` shows the domain is not yet provisioned, say how far the definition got, that activation or runs cannot proceed for now, and ask an administrator to check the service. This is not a platform limitation.
+- **One-off failure or platform gap**: A 5xx, timeout, expired credential, or bad argument means only that this attempt failed; fix it and retry. Only after this skill's references and `ontoplato-product-guide` confirm the current version truly lacks the needed routing, use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
 
 ## Design the workflow
 
