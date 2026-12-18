@@ -124,7 +124,7 @@ export async function migrateOwnedResourcesToJava(deps?: {
 
 function isTransientStartupError(error: unknown): boolean {
   if (error instanceof BackendUnavailableError) return true;
-  if (error instanceof HttpError) return error.status >= 500;
+  if (error instanceof HttpError) return error.status === 502 || error.status === 503 || error.status === 504;
   return false;
 }
 

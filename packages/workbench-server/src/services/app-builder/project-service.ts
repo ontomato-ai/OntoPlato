@@ -1040,7 +1040,6 @@ async function applyPanelSourceToPlatform(
   projections: Array<{ id: string; input: ProductProjectionInput }>,
   assets: readonly ApplicationAssetRecord[],
   overrides?: { name?: string; icon?: string; initialOpenEntryIds?: string[] },
-  draftOwnership?: { draftOwnerUserId: string; draftCoauthorIds: string[] },
 ): Promise<BuilderPublication> {
   const { initialOpenEntryIds: manifestOpenEntries, ...definition } = manifest;
   const initialOpenEntryIds = isPublished ? null : (overrides?.initialOpenEntryIds ?? manifestOpenEntries);
@@ -1069,15 +1068,29 @@ async function applyPanelSourceToPlatform(
     panels,
     projections,
   });
-  const prepared = await java.prepareSourcePublication(appId, registration, !isPublished, isPublished ? undefined : draftOwnership);
-  const references = applicationPanelReferencesRequestSchema.parse(prepared.references);
   const { domainId } = owner;
-  if (references.domainId !== domainId || references.applicationId !== appId) {
-    throw new HttpError(502, "Prepared registration belongs to a different application or domain", "APPLICATION_REGISTRATION_MISMATCH");
-  }
   const changes: { kind: CurrentProductKind; id: string }[] = [];
   const publication = await transaction(async client => {
     await lockProducts(client, owner);
+    let draftOwnership: { draftOwnerUserId: string; draftCoauthorIds: string[] } | undefined;
+    if (!isPublished) {
+      const latestDraft = await appBuilderProjectStore.findByAppIdForUpdate(domainId, appId, client);
+      if (!latestDraft?.draftMeta) {
+        throw new HttpError(404, "Draft project not found", "NOT_FOUND");
+      }
+      if (latestDraft.createdBy !== owner.userId && !latestDraft.coauthorIds.includes(owner.userId)) {
+        throw new HttpError(403, "Draft publication requires author or coauthor access", "FORBIDDEN");
+      }
+      draftOwnership = {
+        draftOwnerUserId: latestDraft.createdBy,
+        draftCoauthorIds: latestDraft.coauthorIds,
+      };
+    }
+    const prepared = await java.prepareSourcePublication(appId, registration, !isPublished, draftOwnership);
+    const references = applicationPanelReferencesRequestSchema.parse(prepared.references);
+    if (references.domainId !== domainId || references.applicationId !== appId) {
+      throw new HttpError(502, "Prepared registration belongs to a different application or domain", "APPLICATION_REGISTRATION_MISMATCH");
+    }
     await validateCommitPanelAssetReferences(domainId, manifest, panels, assets, credentials.locale);
 
     // Prepare, validate, and collect all changed projections & panels before writing atomically in Java.
@@ -1308,21 +1321,6 @@ export async function publishApplicationBuilderSource(
     throw new HttpError(400, "This commit has no publishable application files", "COMMIT_NOT_PUBLISHABLE");
   }
 
-  let draftOwnership: { draftOwnerUserId: string; draftCoauthorIds: string[] } | undefined;
-  if (!ctx.published) {
-    const latestDraft = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
-    if (!latestDraft?.draftMeta) {
-      throw new HttpError(404, "Draft project not found", "NOT_FOUND");
-    }
-    if (latestDraft.createdBy !== owner.userId && !latestDraft.coauthorIds.includes(owner.userId)) {
-      throw new HttpError(403, "Draft publication requires author or coauthor access", "FORBIDDEN");
-    }
-    draftOwnership = {
-      draftOwnerUserId: latestDraft.createdBy,
-      draftCoauthorIds: latestDraft.coauthorIds,
-    };
-  }
-
   return applyPanelSourceToPlatform(
     owner,
     credentials,
@@ -1338,7 +1336,6 @@ export async function publishApplicationBuilderSource(
       icon: input.icon,
       ...(input.initialOpenEntryIds !== undefined && { initialOpenEntryIds: input.initialOpenEntryIds }),
     },
-    draftOwnership,
   );
 }
 

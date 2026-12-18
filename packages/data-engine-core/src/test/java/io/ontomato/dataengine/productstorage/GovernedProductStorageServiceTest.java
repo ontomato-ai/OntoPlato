@@ -558,6 +558,8 @@ class GovernedProductStorageServiceTest {
         });
         when(apps.productPublicationSubject(user)).thenReturn(subject);
         when(apps.canEditDomainApp(DOMAIN, "app-a", subject)).thenReturn(true);
+        when(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.PANEL)))
+                .thenReturn(new Decision(true, null, null));
         var panel = key(Kind.PANEL, "new-panel");
         when(store.insert(eq(panel), eq("editor"), eq("app-a"), anyString(), anyString(), eq(1),
                 anyString(), isNull(), isNull(), eq(false))).thenAnswer(call -> {
@@ -602,6 +604,38 @@ class GovernedProductStorageServiceTest {
 
         storage.requireDeleteAuthorized(DOMAIN, target, subject, instanceId);
         verify(marketInstallations).requireProductWrite(DOMAIN, "PANEL", target.id(), instanceId);
+    }
+
+    @Test
+    void publishApplicationProductsAlwaysEnforcesProductAuthorizationEvenWhenRequestFlagIsFalse() {
+        var panel = new UpsertInput(DOMAIN, Kind.PANEL, "new-panel", "editor", "app-a",
+                "Panel", "ACTIVE", 0, JSON.createObjectNode(), List.of(), null, false);
+        when(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.PANEL)))
+                .thenReturn(new Decision(false, "FORBIDDEN", "panels.save required"));
+
+        var error = assertThrows(ResponseStatusException.class, () ->
+                storage.publishApplicationProducts(DOMAIN, "app-a", List.of(panel), List.of(new Target(Kind.PANEL, "new-panel")), subject));
+        assertEquals(403, error.getStatusCode().value());
+        verify(store, never()).insert(any(), any(), any(), any(), any(), anyInt(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void deletePreauthorizedPreservesRealActorInAuditLog() {
+        var target = new Target(Kind.PANEL, "upgraded-panel");
+        var row = new StoredRecord(DOMAIN, Kind.PANEL, target.id(), "upgrading-maintainer", List.of(),
+                List.of(), null, "Panel", "ACTIVE", 1, "101", TIME, TIME, null, List.of());
+        when(store.find(key(Kind.PANEL, target.id()), false, false)).thenReturn(row);
+        when(store.referring(any())).thenReturn(List.of());
+        when(apps.panelUsesByPanel(DOMAIN, target.id())).thenReturn(new ApplicationCatalog.PanelUsers(List.of(), List.of()));
+        var instanceId = java.util.UUID.randomUUID();
+
+        storage.deletePreauthorized(new DeleteInput(DOMAIN, Kind.PANEL, target.id(), null, false, null, null, List.of(target), false),
+                subject, instanceId);
+
+        verify(authorization, never()).decide(eq(subject), any(ObjectAccess.class));
+        var auditCaptor = org.mockito.ArgumentCaptor.forClass(io.ontomato.dataengine.bean.AuditLog.class);
+        verify(audit).save(auditCaptor.capture(), eq(DOMAIN));
+        assertEquals("editor", auditCaptor.getValue().getUserId());
     }
 
     @Test

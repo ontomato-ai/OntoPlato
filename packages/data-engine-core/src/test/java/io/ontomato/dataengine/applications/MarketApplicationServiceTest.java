@@ -118,7 +118,7 @@ class MarketApplicationServiceTest {
         var writes = inOrder(products, catalog, installations);
         writes.verify(products).requireDeleteAuthorized(domain, panel, subject, installationId);
         writes.verify(catalog).deleteDomainApplication(appId, user, installationId);
-        writes.verify(products).delete(new DeleteInput(domain, Kind.PANEL, panel.id(), null, false,
+        writes.verify(products).deletePreauthorized(new DeleteInput(domain, Kind.PANEL, panel.id(), null, false,
                 null, null, List.of(panel), false), subject, installationId);
         writes.verify(installations).delete(domain, installationId);
     }

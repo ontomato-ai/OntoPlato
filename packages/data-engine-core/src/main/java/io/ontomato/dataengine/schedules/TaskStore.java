@@ -251,7 +251,7 @@ public class TaskStore {
 
   public void updateCoauthors(String id, String domainId, List<String> coauthors) {
     db.update("""
-        UPDATE trigger_def SET coauthor_ids=?::jsonb, updated_at=now() WHERE id=? AND domain_id=?
+        UPDATE trigger_def SET coauthor_ids=?::jsonb, revision=revision+1, updated_at=now() WHERE id=? AND domain_id=?
         """, JSON.valueToTree(coauthors == null ? List.of() : coauthors).toString(), id, domainId);
   }
 

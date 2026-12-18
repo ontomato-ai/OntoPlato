@@ -304,6 +304,7 @@ beforeEach(() => {
     domainId: null, ownerId: null, revision: 1, createdAt: date, updatedAt: date,
   });
   vi.spyOn(appBuilderProjectStore, "findByAppId").mockImplementation(async (_domain, id) => projects.get(id) ?? null);
+  vi.spyOn(appBuilderProjectStore, "findByAppIdForUpdate").mockImplementation(async (_domain, id) => projects.get(id) ?? null);
   vi.spyOn(appBuilderProjectStore, "listByAppIds").mockImplementation(async (_domain, ids) =>
     new Map([...projects].filter(([id]) => ids.includes(id))));
   vi.spyOn(appBuilderProjectStore, "listDraftsForAuthor").mockImplementation(async (_domain, userId) =>
@@ -2029,27 +2030,19 @@ it("enforces applications.save and atomic author/coauthor checks on draft meta u
     projections: [{ id: freshProjId, revision: 0, input: projection }],
   }));
 
-  const baseFindByAppId = vi.mocked(appBuilderProjectStore.findByAppId).getMockImplementation()!;
-  let readCount = 0;
-  vi.mocked(appBuilderProjectStore.findByAppId).mockImplementation(async (domain, id) => {
-    const row = await baseFindByAppId(domain, id);
-    if (id === draft.appId && ++readCount === 2 && row) {
-      // Simulate bob being removed between authorizeBuilderProject and applyPanelSourceToPlatform.
-      return { ...row, coauthorIds: [] };
-    }
-    return row;
+  const baseFindForUpdate = vi.mocked(appBuilderProjectStore.findByAppIdForUpdate).getMockImplementation()!;
+  vi.mocked(appBuilderProjectStore.findByAppIdForUpdate).mockImplementationOnce(async (domain, id, client) => {
+    const row = await baseFindForUpdate(domain, id, client);
+    // Simulate bob being removed before the publish transaction acquires the FOR UPDATE row lock.
+    return row ? { ...row, coauthorIds: [] } : null;
   });
   await expect(publishApplicationBuilderSource(coauthor, coauthorCreds, draft.appId, { commit: workspace.head }))
     .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
 
-  readCount = 0;
-  vi.mocked(appBuilderProjectStore.findByAppId).mockImplementation(async (domain, id) => {
-    const row = await baseFindByAppId(domain, id);
-    if (id === draft.appId && ++readCount === 2 && row) {
-      // Simulate carol being added concurrently while bob remains a coauthor.
-      return { ...row, coauthorIds: ["bob", "carol"] };
-    }
-    return row;
+  vi.mocked(appBuilderProjectStore.findByAppIdForUpdate).mockImplementationOnce(async (domain, id, client) => {
+    const row = await baseFindForUpdate(domain, id, client);
+    // Simulate carol being added concurrently before the publish transaction locks the draft row.
+    return row ? { ...row, coauthorIds: ["bob", "carol"] } : null;
   });
   await publishApplicationBuilderSource(coauthor, coauthorCreds, draft.appId, { commit: workspace.head });
   expect(backendPut).toHaveBeenLastCalledWith(
@@ -2067,5 +2060,5 @@ it("enforces applications.save and atomic author/coauthor checks on draft meta u
     }),
     expect.anything(),
   );
-  vi.mocked(appBuilderProjectStore.findByAppId).mockImplementation(baseFindByAppId);
+  vi.mocked(appBuilderProjectStore.findByAppIdForUpdate).mockImplementation(baseFindForUpdate);
 });

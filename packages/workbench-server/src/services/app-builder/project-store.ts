@@ -103,6 +103,17 @@ export const appBuilderProjectStore = {
     return rows[0] ? mapProjectRow(rows[0]) : null;
   },
 
+  async findByAppIdForUpdate(domainId: string, appId: string, client: PoolClient): Promise<AppBuilderProjectRow | null> {
+    const { rows } = await client.query<RawProjectRow>(
+      `SELECT ${PROJECT_COLUMNS}
+       FROM ${t("app_builder_projects")}
+       WHERE domain_id = $1 AND app_id = $2
+       FOR UPDATE`,
+      [domainId, appId],
+    );
+    return rows[0] ? mapProjectRow(rows[0]) : null;
+  },
+
   async findByWorkspaceId(domainId: string, workspaceId: string, client?: PoolClient): Promise<AppBuilderProjectRow | null> {
     const { rows } = await queryable(client).query<RawProjectRow>(
       `SELECT ${PROJECT_COLUMNS}

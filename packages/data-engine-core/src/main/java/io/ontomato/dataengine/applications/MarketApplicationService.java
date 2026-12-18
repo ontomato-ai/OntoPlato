@@ -266,8 +266,13 @@ class MarketApplicationService {
     private void removeProducts(String domain, Installation installation, List<Target> removed,
             SubjectContext subject, boolean enforceUserAuthorization) {
         for (var item : removed) {
-            products.delete(new DeleteInput(domain, item.kind(), item.id(), null, false, null, null,
-                    removed, enforceUserAuthorization), subject, installation.instanceId());
+            var deleteInput = new DeleteInput(domain, item.kind(), item.id(), null, false, null, null,
+                    removed, enforceUserAuthorization);
+            if (enforceUserAuthorization) {
+                products.delete(deleteInput, subject, installation.instanceId());
+            } else {
+                products.deletePreauthorized(deleteInput, subject, installation.instanceId());
+            }
         }
     }
 

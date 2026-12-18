@@ -246,7 +246,7 @@ public class GovernedProductStorageService {
         store.lockDomain(domain);
         var written = new LinkedHashSet<Target>();
         for (var item : products) {
-            write(domain, item, item.enforceUserAuthorization(), subject, null, false);
+            write(domain, item, true, subject, null, false);
             written.add(new Target(item.kind(), item.id()));
         }
         for (var target : declaredOwnedTargets) {
@@ -485,6 +485,19 @@ public class GovernedProductStorageService {
 
     /** Only Java owners pass an installation ID here, resolved from their own scoped installation. */
     public DeleteResult delete(DeleteInput input, SubjectContext subject, UUID writingInstallationId) {
+        return deleteInternal(input, subject, writingInstallationId, false);
+    }
+
+    /**
+     * Deletes a product whose edit authority was already verified inside the same transaction
+     * (e.g. market uninstall before the owning application row is deleted), while preserving the
+     * acting user's identity for reference visibility and audit logging.
+     */
+    public DeleteResult deletePreauthorized(DeleteInput input, SubjectContext subject, UUID writingInstallationId) {
+        return deleteInternal(input, subject, writingInstallationId, true);
+    }
+
+    private DeleteResult deleteInternal(DeleteInput input, SubjectContext subject, UUID writingInstallationId, boolean preauthorized) {
         return transactions.execute(tx -> {
             var key = new Key(input.domainId(), input.kind(), input.id());
             store.lockDomain(key.domainId());
@@ -494,8 +507,8 @@ public class GovernedProductStorageService {
             if (input.expectedRevision() != null && row.revision() != input.expectedRevision())
                 throw revisionConflict(key);
 
-            var editor = input.enforceUserAuthorization() ? subject : null;
-            if (editor != null) requireDeleteEdit(key, row, editor);
+            var editor = preauthorized || input.enforceUserAuthorization() ? subject : null;
+            if (!preauthorized && editor != null) requireDeleteEdit(key, row, editor);
 
             if (key.kind() != Kind.OBJECT_DETAIL) {
                 var target = new UsedByInput(key.domainId(), TargetKind.valueOf(key.kind().name()), key.id(), false);
