@@ -135,14 +135,16 @@ class PlatformComponentDefaultGrantsPostgresTest {
         builtinProducts = new BuiltinProductCatalog(json);
         productStore = new GovernedProductStore(jdbc, json);
         platformPackages = new PlatformComponentPackageStore(jdbc, json);
-        var access = new ApplicationAccess(null, new ApplicationRegistry(), authStore, null, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
+        var installations = new MarketInstallationStore(jdbc, json);
+        var access = new ApplicationAccess(null, new ApplicationRegistry(), authStore, null, installations);
         applicationCatalog = new ApplicationCatalog(jdbc, transactions, access, "{}",
                 new ApplicationIconCatalog(json), mock(SaTokenIdentityService.class),
                 mock(MemberPrincipalDirectory.class), authorization,
                 new GovernedPanelLookup(productStore, builtinProducts));
         productStorage = new GovernedProductStorageService(
                 productStore, transactions, builtinProducts, platformPackages,
-                authorization, policies, applicationCatalog, auditLogDao, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
+                authorization, policies, applicationCatalog, auditLogDao, installations);
+        AuthorizationStoreTestWiring.connect(authStore, applicationCatalog, productStorage, installations);
 
         var dependencies = new GovernedEntryDependencies(applicationCatalog, productStore, builtinProducts,
                 platformPackages, mock(ActionDao.class), mock(MetricViewDao.class),

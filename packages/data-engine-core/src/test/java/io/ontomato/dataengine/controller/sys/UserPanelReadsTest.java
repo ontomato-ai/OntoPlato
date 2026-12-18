@@ -204,7 +204,7 @@ class UserPanelReadsTest {
         var group = new AuthorizationPolicies.ManagementGroupItem("members", "Members", null, List.of(operation));
         when(policies.managementOperationCatalog(any())).thenReturn(new AuthorizationPolicies.ManagementOperationCatalog(List.of(group)));
         when(policies.subjectPolicyGrants("d1", "u1")).thenReturn(new AuthorizationPolicies.SubjectPolicyGrants(
-                List.of(operation.id()), List.of()));
+                List.of(operation.id()), List.of(), false));
 
         var read = panel.memberEffectiveManagementGroups();
         assertEquals("platform:User", read.type());

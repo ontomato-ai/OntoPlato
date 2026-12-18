@@ -1,6 +1,5 @@
 package io.ontomato.dataengine.controller;
 
-import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
@@ -10,7 +9,6 @@ import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.UserDefinitionProvenance;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import java.util.List;
@@ -63,7 +61,7 @@ class OntologyUserProvenanceReads {
     @Bean
     WorkbenchPanelRead metricViewUserProvenance() {
         return read("platform:MetricView", (viewer, ids) -> metrics.provenanceCandidates(viewer.identity().domainId(), ids)
-            .stream().filter(metric -> definitions.canRead(viewer, access(metric, Verb.USE)))
+            .stream().filter(metric -> definitions.canReadStored(viewer, metric))
             .map(metric -> new UserDefinitionProvenance(metric.getId(), metric.getName(),
                 metric.getCreatedBy(), metric.getReviewedBy())));
     }

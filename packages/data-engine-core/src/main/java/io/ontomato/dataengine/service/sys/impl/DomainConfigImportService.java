@@ -17,8 +17,6 @@ import io.ontomato.dataengine.productstorage.RailDefaults;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
-import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
-import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationRequest;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationTarget;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.episteme.EpistemeStartupReconciler;
@@ -29,6 +27,7 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import io.ontomato.dataengine.service.sys.UserSvc;
@@ -84,8 +83,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class DomainConfigImportService {
     private static final String EXTERNAL_REFERENCE =
             "Target Actions or Functions are referenced by platform schedules outside the package. Resolve those task references before replacing configuration.";
-    private static final Set<Kind> JAVA_KINDS = Set.of(Kind.ENTRY, Kind.APPLICATION, Kind.WORKFLOW, Kind.TRIGGER);
-    private static final Set<Kind> PRODUCT_STORAGE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT, Kind.SKILL);
 
     private static final List<DomainDataTable> TABLES = DomainDataTable.CONFIG_PACKAGE_TABLES;
     private static final List<DomainDataTable> DELETES = DomainDataTable.CONFIG_PACKAGE_DELETES;
@@ -166,7 +163,7 @@ public class DomainConfigImportService {
                         WHEN g.verb <> 'CREATE' AND g.target_kind = 'METRIC'
                             AND g.target_key IN (SELECT id FROM metric_view WHERE %s AND status IS DISTINCT FROM 'PUBLISHED')
                             THEN '%s'
-                        WHEN g.verb <> 'CREATE' AND (
+                        WHEN g.verb <> 'CREATE' AND g.target_key <> '%s' AND (
                             (g.target_kind = 'AGENT' AND g.target_key <> '%s')
                             OR g.target_kind IN ('TRIGGER', 'WORKFLOW', 'COMPONENT', 'SKILL')
                             OR (g.target_kind IN ('PANEL', 'PROJECTION') AND NOT starts_with(g.target_key, '%s'))
@@ -188,6 +185,7 @@ public class DomainConfigImportService {
                     REASON_RETAINED_ASSET,
                     METRIC_VIEW.packageWhere(),
                     REASON_UNPUBLISHED_METRIC,
+                    AuthorizationWildcards.ALL,
                     OntologyAgentStore.RETRIEVER,
                     BuiltinProductIds.PREFIX,
                     REASON_NON_MIGRATED_OBJECT_TYPE);
@@ -291,7 +289,6 @@ public class DomainConfigImportService {
     private final MetricViewService metrics;
     private final VectorRebuildService vectors;
     private final OntologyScheduleReferences schedules;
-    private final AuthorizationPolicyGovernanceController registrations;
     private final AuthorizationPolicies policies;
     private final AdminService admin;
     private final ActionService actions;
@@ -310,7 +307,7 @@ public class DomainConfigImportService {
     @org.springframework.beans.factory.annotation.Autowired
     public DomainConfigImportService(JdbcTemplate jdbc, TransactionTemplate transactions, ObjectMapper json, UserSvc users,
             FunctionService functions, MetricViewService metrics, VectorRebuildService vectors,
-            OntologyScheduleReferences schedules, AuthorizationPolicyGovernanceController registrations,
+            OntologyScheduleReferences schedules,
             AuthorizationPolicies policies, AdminService admin, ActionService actions, KnowledgeService knowledge,
             OrganizationSvc organizations, PostSvc posts, RoleSvc roles, PostPermissionSvc permissions,
             GovernedProductStorageService products, EpistemeStartupReconciler episteme, AgentRuntimeClient runtime, MarketInstallationStore installations) {
@@ -322,7 +319,6 @@ public class DomainConfigImportService {
         this.metrics = metrics;
         this.vectors = vectors;
         this.schedules = schedules;
-        this.registrations = registrations;
         this.policies = policies;
         this.admin = admin;
         this.actions = actions;
@@ -621,6 +617,21 @@ public class DomainConfigImportService {
                 default -> null;
             };
             String key = grant.target().id();
+            if (AuthorizationWildcards.isGlobalWildcard(key)) {
+                if (retained) throw row.invalid("a wildcard is not a retained asset target");
+                grants.add(new GrantRow(row, grant, false, null));
+                continue;
+            }
+            if (AuthorizationWildcards.isAppEntryWildcard(kind, key)) {
+                String app = AuthorizationWildcards.appIdOfEntryWildcard(key);
+                if (retained || !bundle.sourceDomain().equals(domain)
+                        && !jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM sys_application WHERE domain_id IS NULL AND kind IS NOT NULL AND id = ?)", Boolean.class, app)) {
+                    throw row.invalid("an application entry wildcard requires the original domain or a built-in application");
+                }
+                external.putIfAbsent(new RegistrationTarget(Kind.APPLICATION, app), row);
+                grants.add(new GrantRow(row, grant, false, null));
+                continue;
+            }
             if (retained && owner == null)
                 throw row.invalid("invalid retained asset target " + kind + "/" + key);
             if (retained && byId.get(owner).containsKey(key))
@@ -631,8 +642,7 @@ public class DomainConfigImportService {
                 } else {
                     Row target = byId.get(owner).get(key);
                     if (target == null || (owner == FUNCTION
-                            && !(kind == Kind.READ_FUNCTION ? Function.OPERATION_READ : Function.OPERATION_WRITE)
-                                    .equals(target.text("operation"))))
+                            && !AuthorizationPolicies.functionOperation(kind).equals(target.text("operation"))))
                         throw row.invalid("no matching package definition for " + kind + ", key " + key);
                 }
             }
@@ -643,34 +653,11 @@ public class DomainConfigImportService {
     }
 
     void requireExternalTargets(String domain, Map<RegistrationTarget, Row> external) {
-        var javaTargets = external.keySet().stream().filter(target -> JAVA_KINDS.contains(target.kind()))
-                .filter(target -> !isObjectDetailEntry(target))
-                .toList();
-        Map<RegistrationTarget, Integer> matches = new HashMap<>();
-        if (!javaTargets.isEmpty()) {
-            registrations.registeredTargets(new RegistrationRequest(javaTargets)).getData()
-                    .forEach(target -> matches.merge(target, 1, Integer::sum));
-        }
-        external.keySet().stream().filter(target -> PRODUCT_STORAGE_KINDS.contains(target.kind()))
-                .filter(target -> products.registered(domain, ProductStorageTypes.Kind.valueOf(target.kind().name()), target.key()))
-                .forEach(target -> matches.put(target, 1));
-        external.keySet().stream().filter(DomainConfigImportService::isObjectDetailEntry)
-                .filter(target -> {
-                    String detailId = target.key().substring(GovernedEntryDependencies.OBJECT_DETAIL_PREFIX.length());
-                    return !detailId.isEmpty()
-                            && products.registered(domain, ProductStorageTypes.Kind.OBJECT_DETAIL, detailId);
-                })
-                .forEach(target -> matches.put(target, 1));
         external.forEach((target, row) -> {
-            int count = matches.getOrDefault(target, 0);
-            if (count != 1) throw row.invalid((count == 0 ? "no owner registration" : "multiple owner registrations")
-                    + " for " + target.kind() + ", key " + target.key());
+            if (!policies.registeredObjectTarget(new ObjectTarget(domain, target.kind(), target.key()))) {
+                throw row.invalid("no owner registration for " + target.kind() + ", key " + target.key());
+            }
         });
-    }
-
-    private static boolean isObjectDetailEntry(RegistrationTarget target) {
-        return target.kind() == Kind.ENTRY
-                && target.key().startsWith(GovernedEntryDependencies.OBJECT_DETAIL_PREFIX);
     }
 
     public ImportResult replace(ImportRequest request, User actor, Locale locale) {
@@ -1095,7 +1082,7 @@ public class DomainConfigImportService {
 
     private List<SkippedGrant> restoreGrants(List<GrantRow> grants, String domain,
             Map<DomainDataTable, Map<String, String>> ids, DomainConfigPackage bundle) {
-        Map<String, List<ObjectGrant>> desired = new HashMap<>();
+        Map<String, List<AuthorizationPolicies.ValidatedRestoreGrant>> desired = new HashMap<>();
         List<SkippedGrant> skipped = new ArrayList<>();
         for (var input : grants) {
             var source = input.grant();
@@ -1112,8 +1099,8 @@ public class DomainConfigImportService {
                         target.kind(), key, source.verb(), row.node("scope")));
                 continue;
             }
-            row.save(() -> { policies.validateRestoredObjectTarget(mapped); return null; });
-            desired.computeIfAbsent(policy, ignored -> new ArrayList<>()).add(mapped);
+            var validated = row.save(() -> policies.prepareObjectGrantRestore(mapped, input.retained()));
+            desired.computeIfAbsent(policy, ignored -> new ArrayList<>()).add(validated);
         }
         for (Row policy : bundle.tables().get(SYS_POST)) {
             if (!Objects.equals(policy.intValue("post_type"), PolicyTypes.OBJECT)) continue;

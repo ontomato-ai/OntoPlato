@@ -8,6 +8,8 @@ import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryContentCandidates;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -88,6 +90,10 @@ public class ApplicationAccess {
         return policies.grantInitialEntries(publisher, targetKeys, candidates);
     }
 
+    public void retireApplicationEntries(String domainId, String appId) {
+        authorizationStore.retireApplicationEntries(domainId, appId);
+    }
+
     public void retireEntries(String domainId, Set<String> targetKeys) {
         authorizationStore.retireEntries(domainId, targetKeys);
     }
@@ -120,17 +126,15 @@ public class ApplicationAccess {
         if (domainId == null || domainId.isBlank() || uses.isEmpty()) return Map.of();
         var domainPolicy = authorizationStore.domainPolicy(domainId);
         String domainPolicyId = domainPolicy == null ? null : domainPolicy.policyId();
-        var grants = authorizationStore.applicationEntryGrants(domainId, applicationId);
+        var grants = authorizationStore.effectiveApplicationEntryGrants(domainId, applicationId);
         var policyNamesById = authorizationStore.domainObjectPolicyNames(domainId);
-        var policiesByEntry = new LinkedHashMap<String, Set<String>>();
-        for (var grant : grants) {
-            if (grant.verb() != Verb.ENTER) continue;
-            policiesByEntry.computeIfAbsent(grant.target().id(), ignored -> new LinkedHashSet<>()).add(grant.policyId());
-        }
         var result = new LinkedHashMap<String, EntryAdmission>();
         for (var use : uses) {
             String targetKey = ApplicationEntryEvents.entryId(applicationId, use.id());
-            var grantedPolicies = policiesByEntry.getOrDefault(targetKey, Set.of());
+            var target = new ObjectTarget(domainId, Kind.ENTRY, targetKey);
+            var grantedPolicies = grants.stream()
+                    .filter(grant -> grant.verb() == Verb.ENTER && AuthorizationWildcards.matches(target, grant))
+                    .map(grant -> grant.policyId()).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
             boolean domainWide = domainPolicyId != null && grantedPolicies.contains(domainPolicyId);
             var namedPolicies = new ArrayList<String>();
             for (String policyId : grantedPolicies) {

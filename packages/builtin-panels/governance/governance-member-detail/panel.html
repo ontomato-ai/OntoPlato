@@ -229,6 +229,11 @@
       padding: var(--spacing-md);
     }
   }
+  .member-wildcard-source-tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
 </style>
 
 <div id="app" v-cloak>
@@ -614,6 +619,24 @@
               <span class="member-section-count">
                 <projection slot="effectiveAccessCounts"></projection>
               </span>
+              <sdk-tag
+                v-if="allManagementOperations === true"
+                size="small"
+                type="warning"
+                effect="plain"
+                data-member-all-management
+              >
+                {{ t('permissions.allManagementBadge') }}
+              </sdk-tag>
+              <sdk-tag
+                v-if="typeof wildcardObjectGrantCount === 'number' && wildcardObjectGrantCount > 0"
+                size="small"
+                type="warning"
+                effect="plain"
+                data-member-wildcard-objects
+              >
+                {{ t('permissions.wildcardObjectCount', { count: wildcardObjectGrantCount }) }}
+              </sdk-tag>
             </div>
             <sdk-select
               :model-value="accessCategory"
@@ -632,7 +655,23 @@
             </sdk-select>
           </div>
 
-          <projection slot="effectiveAccessList" @navigate="onAccessNavigate"></projection>
+          <projection slot="effectiveAccessList" @navigate="onAccessNavigate">
+            <template #cell-wildcardSources="{ value }">
+              <span v-if="wildcardSourceItems(value).length > 0" class="member-wildcard-source-tags">
+                <sdk-tag
+                  v-for="item in wildcardSourceItems(value)"
+                  :key="item.key"
+                  size="small"
+                  type="warning"
+                  effect="plain"
+                  data-wildcard-source-tag
+                >
+                  {{ item.label }} ({{ item.targetKey }})
+                </sdk-tag>
+              </span>
+              <span v-else>{{ t('panel.dash') }}</span>
+            </template>
+          </projection>
         </section>
 
         <section class="member-section-card">

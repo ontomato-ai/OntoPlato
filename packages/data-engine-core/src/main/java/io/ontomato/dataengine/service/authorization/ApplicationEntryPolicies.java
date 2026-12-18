@@ -118,11 +118,16 @@ public class ApplicationEntryPolicies {
                 domainId, userRoleId, DomainDefaultPolicies.USER_OBJECT_POLICY_NAME, policies, rolePolicies);
         String administratorPolicy = DomainDefaultPolicies.createObjectPolicy(
                 domainId, adminRoleId, DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME, policies, rolePolicies);
+        DomainDefaultPolicies.createPolicy(domainId, adminRoleId, DomainDefaultPolicies.ADMIN_DATA_POLICY_NAME,
+                PolicyTypes.BUSINESS_DATA, policies, rolePolicies);
+        String administratorManagement = DomainDefaultPolicies.createManagementPolicy(
+                domainId, adminRoleId, DomainDefaultPolicies.ADMIN_MANAGEMENT_POLICY_NAME, policies, rolePolicies);
+        store.grantManagementOperation(domainId, administratorManagement, AuthorizationWildcards.ALL);
+        DomainDefaultPolicies.grantAdministratorObjects(store, domainId, administratorPolicy);
         grantUserReadManagementOperations(domainId, userRoleId, defaultGrants.userManagementOperationIds());
         presetAgents.initializeDomain(domainId);
         initializeDomainMemberDefaults(domainId);
         grantEntries(domainId, userPolicy, defaultGrants.userEntryKeys());
-        grantEntries(domainId, administratorPolicy, defaultGrants.administratorRoleEntryKeys());
     }
 
     /** Creates the dedicated read-only management policy for the default user role and grants the given operations. */

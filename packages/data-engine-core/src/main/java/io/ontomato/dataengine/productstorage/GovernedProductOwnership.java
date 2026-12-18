@@ -23,7 +23,8 @@ public class GovernedProductOwnership {
             List<String> effectiveCoauthorIds,
             String ownerAppId,
             boolean builtin,
-            boolean readOnly) {}
+            boolean readOnly,
+            AuthorizationTypes.DefinitionState state) {}
 
     private final GovernedProductStore store;
     private final BuiltinProductCatalog builtins;
@@ -49,11 +50,11 @@ public class GovernedProductOwnership {
             return Optional.of(new ProductOwnershipFacts(
                     builtin.id(),
                     builtin.name() == null || builtin.name().isBlank() ? builtin.id() : builtin.name(),
-                    null, List.of(), List.of(), null, true, true));
+                    null, List.of(), List.of(), null, true, true, AuthorizationTypes.DefinitionState.PUBLISHED));
         }
         if (storageKind == Kind.COMPONENT && ComponentReferences.isPlatformComponent(id)
                 && platformPackages.existsComponent(id)) {
-            return Optional.of(new ProductOwnershipFacts(id, id, null, List.of(), List.of(), null, true, true));
+            return Optional.of(new ProductOwnershipFacts(id, id, null, List.of(), List.of(), null, true, true, AuthorizationTypes.DefinitionState.PUBLISHED));
         }
         var row = store.find(new Key(domainId, storageKind, id), false, false);
         if (row == null) return Optional.empty();
@@ -61,7 +62,7 @@ public class GovernedProductOwnership {
         String name = row.name() == null || row.name().isBlank() ? row.id() : row.name();
         return Optional.of(new ProductOwnershipFacts(
                 row.id(), name, row.ownerId(), row.coauthorIds(), row.effectiveCoauthorIds(),
-                row.ownerAppId(), false, readOnly));
+                row.ownerAppId(), false, readOnly, GovernedProductStorageService.authorizationFacts(row).state()));
     }
 
     public void updateCoauthors(String domainId, AuthorizationTypes.Kind kind, String id, List<String> coauthorIds) {

@@ -1,6 +1,5 @@
 package io.ontomato.dataengine.controller;
 
-import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
@@ -13,7 +12,6 @@ import io.ontomato.dataengine.service.OntologyNeighborFacts.Name;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import java.util.List;
@@ -99,7 +97,7 @@ class OntologyFunctionDependencyReads {
             var scope = dependencyScope(parameters, METRIC_VIEW);
             var viewer = subject.asJavaUser();
             var rows = metrics.functionDependencies(viewer.identity().domainId(), scope.centerId(), scope.outgoing()).stream()
-                .filter(ref -> definitions.canRead(viewer, access(ref.definition(), Verb.USE)))
+                .filter(ref -> definitions.canReadStored(viewer, ref.definition()))
                 .map(ref -> {
                     var metric = ref.definition();
                     return new Dependency(metric.getId(), metric.getName(), metric.getStatus(), ref.functionId());
