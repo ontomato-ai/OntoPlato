@@ -257,7 +257,11 @@ const panelReadResults = [
     status: z.literal("error"),
     error: platformErrorBodySchema,
   }).strict(),
-  z.object({ status: z.literal("forbidden"), reason: z.string().min(1).optional() }).strict(),
+  z.object({
+    status: z.literal("forbidden"),
+    reason: z.string().min(1).optional(),
+    error: platformErrorBodySchema.optional(),
+  }).strict(),
 ] as const;
 export const productPanelReadResponseSchema = z.discriminatedUnion("status", panelReadResults);
 export type ProductPanelReadResponse = z.infer<typeof productPanelReadResponseSchema>;

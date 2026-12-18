@@ -390,7 +390,7 @@ public final class AuthorizationService {
         var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
         return new Decision(false, "MANAGEMENT_FORBIDDEN", copy.get("authorization.managementForbidden"),
                 Map.of("operation", operation.id(),
-                        "operationLabel", copy.getOrDefault("policy.op." + operation.id(), operation.name())));
+                        "operationLabel", AuthorizationPolicies.managementOperationLabel(operation, copy)));
     }
 
     public ActionDecision decideAction(SubjectContext ctx, Action action) {
@@ -486,10 +486,8 @@ public final class AuthorizationService {
     }
 
     private static Decision objectForbidden(String code, String reason, Kind kind, Verb verb) {
-        var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
         return new Decision(false, code, reason,
-                Map.of("objectKind", kind.name(), "objectKindLabel", ObjectPermissionVocabulary.kindLabel(kind, copy),
-                        "verb", verb.name(), "verbLabel", ObjectPermissionVocabulary.verbLabel(verb, copy)));
+                ObjectPermissionVocabulary.permissionParams(kind, verb, LocaleContextHolder.getLocale()));
     }
 
     private static OwnershipAdmission.Result ownership(SubjectContext ctx, ObjectTarget target, Verb verb, OwnerFacts facts) {

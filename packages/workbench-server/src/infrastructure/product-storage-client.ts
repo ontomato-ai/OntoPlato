@@ -123,18 +123,10 @@ export async function postStorage(
     return response.text.length ? JSON.parse(response.text) : undefined;
   } catch (error) {
     if (error instanceof BackendResponseError && error.status === 403) {
-      let message = error.message;
-      let code = "OBJECT_FORBIDDEN";
-      try {
-        const parsed = error.detail ? JSON.parse(error.detail) as Record<string, unknown> : undefined;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          if (typeof parsed.message === "string" && parsed.message.trim()) message = parsed.message;
-          if (typeof parsed.code === "string" && parsed.code.trim()) code = parsed.code;
-        }
-      } catch {
-        // Keep BackendResponseError message when detail is not JSON.
-      }
-      throw new HttpError(403, message, code);
+      const { problem, source } = error;
+      throw new HttpError(403, error.message, problem?.code ?? "OBJECT_FORBIDDEN", undefined, {
+        problem, params: problem?.params, source,
+      });
     }
     throw error;
   }

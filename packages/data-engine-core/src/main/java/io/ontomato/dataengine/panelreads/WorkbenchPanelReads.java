@@ -120,7 +120,7 @@ final class WorkbenchPanelReads {
         var locations = new ArrayList<LocatedEntry>();
         for (var key : request.entries()) {
             if (key == null || blank(key.applicationId()) || blank(key.useId())) {
-                locations.add(new LocatedEntry("error", null, 400, null, "An applicationId and useId are required"));
+                locations.add(new LocatedEntry("error", null, 400, null, "An applicationId and useId are required", null));
                 continue;
             }
             PanelReadRegistration entry;
@@ -133,16 +133,20 @@ final class WorkbenchPanelReads {
                     var decision = admission.decision();
                     if (!decision.allowed()) {
                         locations.add(new LocatedEntry("error", null, decision.unavailable() ? 404 : 403,
-                                decision.code(), decision.reason()));
+                                decision.code(), decision.reason(), responseParams(decision.params())));
                         continue;
                     }
                     entry = admission.registration();
                 }
+            } catch (PlatformRefusalException e) {
+                locations.add(new LocatedEntry("error", null, e.getStatusCode().value(), e.code(), e.getReason(),
+                    responseParams(e.params())));
+                continue;
             } catch (ResponseStatusException e) {
-                locations.add(new LocatedEntry("error", null, e.getStatusCode().value(), null, e.getReason()));
+                locations.add(new LocatedEntry("error", null, e.getStatusCode().value(), null, e.getReason(), null));
                 continue;
             }
-            locations.add(new LocatedEntry("ready", entry, null, null, null));
+            locations.add(new LocatedEntry("ready", entry, null, null, null, null));
         }
         return new LocateResult(viewer, locations);
     }
@@ -160,9 +164,10 @@ final class WorkbenchPanelReads {
                 viewer,
                 decision.unavailable() ? Status.EMPTY : Status.FORBIDDEN,
                 decision.code(),
-                decision.reason());
+                decision.reason(),
+                responseParams(decision.params()));
         }
-        return new AdmitEntryResult(viewer, Status.READY, null, null);
+        return new AdmitEntryResult(viewer, Status.READY, null, null, null);
     }
 
     private WorkbenchReadRegistration registeredHandler(Call call, SubjectContext subject) {
@@ -359,10 +364,10 @@ final class WorkbenchPanelReads {
         if (result == ADMITTED) return new ItemResult(Status.READY, null, null, null, admission.visibility());
         if (result instanceof WorkbenchPanelRead.AppendBatch append)
             return new ItemResult(Status.READY, null, null, null, admission.visibility(), null,
-                append.items(), append.next(), append.position(), append.gap(), append.readAfterMs(), null, null);
+                append.items(), append.next(), append.position(), append.gap(), append.readAfterMs(), null, null, null);
         if (result instanceof WorkbenchPanelRead.ValueResult value)
             return new ItemResult(Status.READY, null, null, value.payload(), admission.visibility(), null,
-                null, null, null, null, null, value.rereadAfterMs(), value.sourceObjectTypes());
+                null, null, null, null, null, value.rereadAfterMs(), value.sourceObjectTypes(), null);
         Object payload = result;
         Object rowOperations = null;
         if (result instanceof WorkbenchPanelRead.RowOperationsResult rowResult) {
@@ -436,7 +441,8 @@ final class WorkbenchPanelReads {
             return failed(
                 entryAdmission.decision().unavailable() ? Status.EMPTY : Status.FORBIDDEN,
                 entryAdmission.decision().code(),
-                entryAdmission.decision().reason());
+                entryAdmission.decision().reason(),
+                entryAdmission.decision().params());
         }
         var current = entryAdmission.registration();
         if (!Objects.equals(prepared.panelId(), admittedPanelId(current))
@@ -449,7 +455,7 @@ final class WorkbenchPanelReads {
                 throw badRequest("A USE target and its owner facts are required");
             AuthorizationPolicies.requireObjectDecision(use.target().kind(), use.target().id(), Verb.USE);
             var decision = authorization.decide(subject, new ObjectAccess(use.target(), Verb.USE, use.ownerFacts()));
-            if (!decision.allowed()) return failed(Status.FORBIDDEN, decision.code(), decision.reason());
+            if (!decision.allowed()) return failed(Status.FORBIDDEN, decision.code(), decision.reason(), decision.params());
         }
         return null;
     }
@@ -494,9 +500,9 @@ final class WorkbenchPanelReads {
                 || cause instanceof QueryTimeoutException || postgresTimedOut(cause))
             return failed(Status.ERROR, "PANEL_READ_TIMEOUT", "The panel read deadline expired");
         if (cause instanceof ActionAuthorization.Denied denied)
-            return failed(Status.FORBIDDEN, denied.code(), denied.getMessage());
+            return failed(Status.FORBIDDEN, denied.code(), denied.getMessage(), denied.params());
         if (cause instanceof PlatformRefusalException failure)
-            return rejected(failure.getStatusCode().value(), failure.code(), failure.getReason());
+            return rejected(failure.getStatusCode().value(), failure.code(), failure.getReason(), failure.params());
         if (cause instanceof OwnerRefusal refusal)
             return failed(Status.ERROR, refusal.code(), refusal.getMessage());
         if (cause instanceof DataAdapterUpstreamAuthException failure) {
@@ -538,10 +544,14 @@ final class WorkbenchPanelReads {
     }
 
     private static ItemResult rejected(int status, String code, String reason) {
+        return rejected(status, code, reason, Map.of());
+    }
+
+    private static ItemResult rejected(int status, String code, String reason, Map<String, Object> params) {
         var message = reason != null ? reason : "Owner read returned HTTP " + status;
-        if (status == 401 || status == 403) return failed(Status.FORBIDDEN, code, message);
-        if (status == 404) return failed(Status.EMPTY, code, message);
-        return failed(Status.ERROR, code, message);
+        if (status == 401 || status == 403) return failed(Status.FORBIDDEN, code, message, params);
+        if (status == 404) return failed(Status.EMPTY, code, message, params);
+        return failed(Status.ERROR, code, message, params);
     }
 
     private static ItemResult changed() {
@@ -549,7 +559,16 @@ final class WorkbenchPanelReads {
     }
 
     private static ItemResult failed(Status status, String code, String reason) {
-        return new ItemResult(status, code, reason, null, null);
+        return failed(status, code, reason, Map.of());
+    }
+
+    private static ItemResult failed(Status status, String code, String reason, Map<String, Object> params) {
+        return new ItemResult(status, code, reason, null, null, null, null, null, null, null, null, null, null,
+            responseParams(params));
+    }
+
+    private static Map<String, Object> responseParams(Map<String, Object> params) {
+        return params.isEmpty() ? null : params;
     }
 
     private static ResponseStatusException badRequest(String reason) {

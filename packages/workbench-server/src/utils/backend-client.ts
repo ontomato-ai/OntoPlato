@@ -61,7 +61,7 @@ export class BackendResponseError extends HttpError {
       backendErrorMessage(problem, tApp("foundation.backend.httpError", { status, detail: "" })),
       problem?.code ?? (status === 403 ? "FORBIDDEN" : undefined),
       undefined,
-      { source: "java", problem },
+      { source: "java", problem, params: problem?.params },
     );
     this.detail = detail.slice(0, detailLimit);
     this.problem = problem;

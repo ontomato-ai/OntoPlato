@@ -300,6 +300,21 @@ describe("executing an action on a customer object", () => {
     expect(JSON.parse(String(body.get("param")))).toEqual({ order_id: "00123", amount: 12.5 });
   });
 
+  it("accepts the structured Java execution refusal without a success field", async () => {
+    const error = {
+      code: "OBJECT_FORBIDDEN", message: "Action use denied",
+      params: { objectKind: "ACTION", verb: "EXECUTE" },
+    };
+    const { host } = hostWith({
+      "/api/data-query/action/form": ok({ ...openedForm, parameters: { order_id: "00123" } }),
+      "/api/data-query/action/execute": () => Response.json(error, { status: 403 }),
+    });
+
+    expect(await operation.execute(host, target, { values: {} }, "intent-1")).toEqual({
+      kind: "refusal", code: error.code, message: error.message, error,
+    });
+  });
+
   it("keeps the owner's preview refusal of /action/execute as it answered", async () => {
     const { host } = hostWith({
       "/api/data-query/action/form": ok({ ...openedForm, parameters: { order_id: "00123" } }),

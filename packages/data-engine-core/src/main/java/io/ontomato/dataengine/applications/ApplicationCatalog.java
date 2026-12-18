@@ -52,6 +52,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 @Service
 public class ApplicationCatalog {
@@ -1195,8 +1196,19 @@ public class ApplicationCatalog {
         }
 
         private boolean canEdit(JSONObject app) {
-            if (app.getString("domainId") == null || !inDomainId(app, actor.domainId())) return false;
-            return authorization.decide(context(), new ObjectAccess(applicationTarget(app), Verb.EDIT, ownerFacts(app))).allowed();
+            return editableInDomain(app) && editDecision(app, null).allowed();
+        }
+
+        private boolean editableInDomain(JSONObject app) {
+            return app.getString("domainId") != null && inDomainId(app, actor.domainId());
+        }
+
+        private Decision editDecision(JSONObject app, UUID installationId) {
+            var target = applicationTarget(app);
+            var facts = ownerFacts(app);
+            return installationId == null
+                ? authorization.decide(context(), new ObjectAccess(target, Verb.EDIT, facts))
+                : authorization.decideEdit(context(), target, facts, installationId);
         }
 
         private void requireSave() {
@@ -1205,16 +1217,13 @@ public class ApplicationCatalog {
         }
 
         private void requireEdit(JSONObject app) {
-            if (!canEdit(app)) throw denied();
+            requireEdit(app, null);
         }
 
         private void requireEdit(JSONObject app, UUID installationId) {
-            if (installationId == null) {
-                requireEdit(app);
-            } else if (app.getString("domainId") == null || !inDomainId(app, actor.domainId())
-                    || !authorization.decideEdit(context(), applicationTarget(app), ownerFacts(app), installationId).allowed()) {
-                throw denied();
-            }
+            if (!editableInDomain(app)) throw denied();
+            var decision = editDecision(app, installationId);
+            if (!decision.allowed()) throw ApplicationRefusals.forbidden(decision.params());
         }
 
         private Decision decision(JSONObject app, ApplicationPanelUse entry) {
@@ -1326,7 +1335,8 @@ public class ApplicationCatalog {
             if (decision != PanelDecision.ALLOWED) {
                 return decision == PanelDecision.UNAVAILABLE
                     ? EntryOpenDecision.unavailable("PRODUCT_UNAVAILABLE", "Current product definition not found")
-                    : EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used");
+                    : new EntryOpenDecision(false, false, "OBJECT_FORBIDDEN", "The panel cannot be used",
+                        ObjectPermissionVocabulary.permissionParams(Kind.PANEL, Verb.USE, LocaleContextHolder.getLocale()));
             }
         }
         return EntryOpenDecision.ALLOWED;

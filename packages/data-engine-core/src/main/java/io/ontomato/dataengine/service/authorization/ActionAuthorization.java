@@ -49,8 +49,7 @@ public class ActionAuthorization {
     }
 
     public void requireDefinition(SubjectContext subject, Action action) {
-        if (!allowsDefinition(subject, action))
-            throw new Denied("OBJECT_FORBIDDEN", "You do not have permission to read this action definition.");
+        require(decide(subject, object(action, Verb.VIEW)));
     }
 
     public Admission standalone(SubjectContext subject, Action action, ExecutionTarget target) {

@@ -109,6 +109,16 @@ class DraftAuthorIdentityTest {
     }
 
     @Test
+    void readingAnotherAuthorsActionDefinitionCarriesTheViewPermission() {
+        var denied = assertThrows(ActionAuthorization.Denied.class,
+            () -> actions.requireDefinition(rest, action("someone-else")));
+        assertEquals("PRIVATE_DRAFT", denied.code());
+        assertEquals(Set.of("objectKind", "objectKindLabel", "verb", "verbLabel"), denied.params().keySet());
+        assertEquals("ACTION", denied.params().get("objectKind"));
+        assertEquals("VIEW", denied.params().get("verb"));
+    }
+
+    @Test
     void workbenchOwnedDraftsKeepThePlacementPrincipalAsTheirAuthor() {
         var draftPanel = new ObjectTarget("1", Kind.PANEL, "placement");
         assertTrue(authorization.decide(panel, new ObjectAccess(draftPanel, Verb.USE,

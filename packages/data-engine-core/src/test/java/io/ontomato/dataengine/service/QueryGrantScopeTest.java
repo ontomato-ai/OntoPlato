@@ -9,6 +9,7 @@ import static org.mockito.Mockito.*;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.controller.QueryGrantFilter;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.agent.AgentExecutionAccess;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
@@ -169,8 +170,14 @@ class QueryGrantScopeTest {
         .when(executions).requireMember("domain", "user");
     assertBlocked(filter, request(token));
     doAnswer(call -> null).when(executions).requireMember("domain", "user");
-    doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Query permission revoked")).when(identity).requireQueryAccess("user", "domain");
-    assertBlocked(filter, request(token));
+    doThrow(new PlatformRefusalException(HttpStatus.FORBIDDEN, "DOMAIN_MEMBER_REQUIRED", "Query permission revoked"))
+        .when(identity).requireQueryAccess("user", "domain");
+    var denied = new MockHttpServletResponse();
+    var blocked = mock(jakarta.servlet.FilterChain.class);
+    filter.doFilter(request(token), denied, blocked);
+    assertEquals(403, denied.getStatus());
+    assertEquals("DOMAIN_MEMBER_REQUIRED", JSON.parseObject(denied.getContentAsByteArray()).getJSONObject("error").getString("code"));
+    verifyNoInteractions(blocked);
     doAnswer(call -> null).when(identity).requireQueryAccess("user", "domain");
 
     var override = request(token);

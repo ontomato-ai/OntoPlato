@@ -139,19 +139,28 @@ class DomainComponentPackageServiceTest {
         // Unauthorized policy publication rolls back transaction
         when(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.COMPONENT)))
                 .thenReturn(new Decision(true, null, null));
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Missing authorization.policies.change"))
-                .when(policies).validateFirstPublication(eq(subject), any());
-
-        var policyDenied = assertThrows(Failure.class, () -> service.save(
-                new SaveMetadata(DOMAIN, null, release,
-                        Map.of("domain-package:charts:Pie", List.of("dist/pie.js", "dist/style.css"),
-                                "domain-package:charts:Bar", List.of("dist/bar.js", "dist/style.css")),
-                        new PublicationAccess("policy", "pol-1")),
-                files, subject));
-        assertEquals(HttpStatus.FORBIDDEN, policyDenied.status);
-        assertEquals("MANAGEMENT_FORBIDDEN", policyDenied.code);
+        var metadata = new SaveMetadata(DOMAIN, null, release,
+            Map.of("domain-package:charts:Pie", List.of("dist/pie.js", "dist/style.css"),
+                   "domain-package:charts:Bar", List.of("dist/bar.js", "dist/style.css")),
+            new PublicationAccess("policy", "pol-1"));
+        var management = new PlatformRefusalException(HttpStatus.FORBIDDEN, "MANAGEMENT_FORBIDDEN",
+            "Missing authorization.policies.change", Map.of("operation", "authorization.policies.change", "operationLabel", "Change policies"));
+        doThrow(management).when(policies).validateFirstPublication(eq(subject), any());
+        assertSame(management, assertThrows(PlatformRefusalException.class, () -> service.save(metadata, files, subject)));
         verify(txManager).rollback(txStatus);
         verify(packages, never()).upsertPackage(any(), any(), any(), any(), any());
+
+        doThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid policy"))
+            .when(policies).validateFirstPublication(eq(subject), any());
+        var invalid = assertThrows(Failure.class, () -> service.save(metadata, files, subject));
+        assertEquals(HttpStatus.BAD_REQUEST, invalid.status);
+        assertEquals("INVALID_REQUEST", invalid.code);
+
+        doNothing().when(policies).validateFirstPublication(eq(subject), any());
+        var scope = new PlatformRefusalException(HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "Outside credential scope");
+        doThrow(scope).when(policies).grantUse(eq(subject), any(), any());
+        assertSame(scope, assertThrows(PlatformRefusalException.class, () -> service.save(metadata, files, subject)));
+        verify(txManager, times(3)).rollback(txStatus);
     }
 
     @Test

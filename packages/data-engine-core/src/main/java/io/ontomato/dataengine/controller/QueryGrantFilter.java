@@ -3,6 +3,7 @@ package io.ontomato.dataengine.controller;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.service.ActionRuntimeGrant;
@@ -100,6 +101,12 @@ public class QueryGrantFilter extends OncePerRequestFilter {
         return;
       } catch (AgentHttpException e) {
         reject(response, e.status(), e.code(), e.getMessage());
+        return;
+      } catch (PlatformRefusalException e) {
+        response.setStatus(e.getStatusCode().value());
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write(JSON.toJSONString(Map.of("error", BaseControllerAdvice.platformRefusalBody(e))));
         return;
       } catch (ResponseStatusException e) {
         reject(response, e.getStatusCode().value(), "QUERY_GRANT_REJECTED", e.getReason());

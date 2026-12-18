@@ -307,9 +307,13 @@ describe("applicationPanelWrite special panel operations", () => {
     const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-orders" };
     const refusal = {
       kind: "refusal" as const,
-      code: "APPLICATION_ENTRY_INVALID",
-      message: "Invalid entry",
-      errors: [{ field: "/panelUses/0/path", code: "invalid_format", message: "Invalid path" }],
+      code: "APPLICATION_FORBIDDEN",
+      message: "Edit denied",
+      error: {
+        code: "APPLICATION_FORBIDDEN", message: "Edit denied",
+        params: { objectKind: "APPLICATION", objectKindLabel: "Application", verb: "EDIT", verbLabel: "Edit" },
+        correlationId: "corr-edit",
+      },
     };
     mocks.request.mockResolvedValueOnce(Response.json({ kind: "completed", receipt: refusal }));
     expect(await saveOperation.execute(createHost(), target as never, { values: {} }, "intent-refusal")).toEqual(refusal);
@@ -323,6 +327,15 @@ describe("applicationPanelWrite special panel operations", () => {
         createOnly: false,
         registration,
         references,
+      }))
+      .mockResolvedValueOnce(Response.json(refusal));
+
+    await expect(saveOperation.execute(createHost(), target as never, { values: registration }, "intent-commit-refused"))
+      .resolves.toEqual(refusal);
+
+    mocks.request
+      .mockResolvedValueOnce(Response.json({
+        kind: "needsValidation", applicationId: "app-orders", createOnly: false, registration, references,
       }))
       .mockResolvedValueOnce(new Response("<html>Bad gateway</html>", { status: 409 }));
 

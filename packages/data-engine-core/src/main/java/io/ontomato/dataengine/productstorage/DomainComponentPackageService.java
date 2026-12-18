@@ -813,7 +813,8 @@ public class DomainComponentPackageService {
         }
     }
 
-    private static Failure translatePolicyError(ResponseStatusException e) {
+    private static RuntimeException translatePolicyError(ResponseStatusException e) {
+        if (e instanceof PlatformRefusalException refusal) return refusal;
         int status = e.getStatusCode().value();
         String message = e.getReason() != null ? e.getReason() : e.getMessage();
         if (status == HttpStatus.FORBIDDEN.value()) {

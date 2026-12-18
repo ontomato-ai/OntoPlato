@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.panelreads;
 
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -33,6 +34,7 @@ import io.ontomato.dataengine.controller.AgentExecutionController;
 import io.ontomato.dataengine.controller.ObserveLogController;
 import io.ontomato.dataengine.dao.SessionRegistryDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.logging.ServiceLogFilter;
 import io.ontomato.dataengine.logging.ServiceLogFormat;
@@ -102,6 +104,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 
 class WorkbenchPanelReadsTest {
+    private static final Map<String, Object> PANEL_USE_PARAMS = Map.of(
+        "objectKind", "PANEL", "objectKindLabel", "Panel", "verb", "USE", "verbLabel", "Use");
     private static final String FACT = """
         {"target":{"domainId":"d","kind":"PANEL","id":"panel"},"ownerFacts":{"state":"PUBLISHED"}}
         """;
@@ -1067,6 +1071,37 @@ class WorkbenchPanelReadsTest {
     }
 
     @Test
+    void locateKeepsRefusalParamsWithoutReturningRegistrationFacts() throws Exception {
+        authenticated();
+        when(applications.panelReadRegistrations("d")).thenReturn((applicationId, useId) -> {
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS);
+        });
+        http.perform(request("""
+                {"kind":"locate","entries":[{"applicationId":"app-a","useId":"use"}]}
+                """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.entries[0].status").value(403))
+            .andExpect(jsonPath("$.entries[0].code").value("OBJECT_FORBIDDEN"))
+            .andExpect(jsonPath("$.entries[0].params", is(PANEL_USE_PARAMS)))
+            .andExpect(jsonPath("$.entries[0].entry").doesNotExist());
+    }
+
+    @Test
+    void readItemKeepsStructuredErrorsThrownByItsOwner() throws Exception {
+        authenticated();
+        registration();
+        when(authorization.decide(same(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
+        when(handler.read(same(subject), any())).thenThrow(
+            new PlatformRefusalException(HttpStatus.FORBIDDEN, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS));
+        http.perform(request(batch(read("registered", "panel", "frame", "registered"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("forbidden"))
+            .andExpect(jsonPath("$.results[0].code").value("OBJECT_FORBIDDEN"))
+            .andExpect(jsonPath("$.results[0].params", is(PANEL_USE_PARAMS)))
+            .andExpect(jsonPath("$.results[0].payload").doesNotExist());
+    }
+
+    @Test
     void changedRegistrationNeverCallsUseOrOwnerAndResultsKeepInputOrder() throws Exception {
         authenticated();
         registration();
@@ -1324,12 +1359,12 @@ class WorkbenchPanelReadsTest {
         when(applications.admitOpenableEntry("app-a", "use", subject))
             .thenReturn(ApplicationCatalog.EntryOpenDecision.ALLOWED)
             .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "No access to entry"))
-            .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used"));
+            .thenReturn(new EntryOpenDecision(false, false, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS));
         when(applications.admitOpenableEntry("other-app", "use", subject))
             .thenReturn(ApplicationCatalog.EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found"));
         when(applications.admitOpenableEntry("home", "home", "custom-home", subject))
             .thenReturn(ApplicationCatalog.EntryOpenDecision.ALLOWED)
-            .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used"));
+            .thenReturn(new EntryOpenDecision(false, false, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS));
 
         http.perform(request("""
                 {"kind":"admit-entry","applicationId":"app-a","useId":"use"}
@@ -1352,7 +1387,8 @@ class WorkbenchPanelReadsTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("forbidden"))
             .andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"))
-            .andExpect(jsonPath("$.reason").value("The panel cannot be used"));
+            .andExpect(jsonPath("$.reason").value("The panel cannot be used"))
+            .andExpect(jsonPath("$.params", is(PANEL_USE_PARAMS)));
 
         http.perform(request("""
                 {"kind":"admit-entry","applicationId":"other-app","useId":"use"}
@@ -1390,7 +1426,7 @@ class WorkbenchPanelReadsTest {
             "frame", false);
         when(applications.panelPlacementAdmissions(same(subject)))
             .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.ALLOWED))
-            .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "List entry denied")))
+            .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, new EntryOpenDecision(false, false, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS)))
             .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.unavailable("PRODUCT_UNAVAILABLE", "Current product definition not found")))
             .thenReturn((appId, useId) -> new PanelPlacementAdmission(null, EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found")));
         when(authorization.decide(same(subject), any(ObjectAccess.class)))
@@ -1406,7 +1442,8 @@ class WorkbenchPanelReadsTest {
         http.perform(request(batch(item)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.results[0].status").value("forbidden"))
-            .andExpect(jsonPath("$.results[0].code").value("ENTRY_FORBIDDEN"));
+            .andExpect(jsonPath("$.results[0].code").value("OBJECT_FORBIDDEN"))
+            .andExpect(jsonPath("$.results[0].params", is(PANEL_USE_PARAMS)));
 
         http.perform(request(batch(item)))
             .andExpect(status().isOk())

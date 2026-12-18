@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { productPanelReadResponseSchema } from "@ontomato/contracts/panel-host";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), headers: vi.fn((...args: unknown[]) => args[4] ?? {}) }));
@@ -62,6 +63,39 @@ it("reuses equal row-operation sets and keeps different sets separate", async ()
   mocks.post.mockResolvedValueOnce({ text: JSON.stringify({ viewer, results: [ready, ready] }) });
   await readViaJava(viewer, [operationRead(["roles.delete"]), operationRead(["roles.other"])], { token: "token" });
   expect(mocks.post.mock.calls[1][2].reads).toHaveLength(2);
+});
+
+it("preserves safe refusal params through Java schemas and the strict browser read response", async () => {
+  const { admitEntryViaJava, locateViaJava, readViaJava } = await import("../java-panel-reads");
+  const { readyPayload, RegisteredDataReadFailure } = await import("../registered-data-read");
+  const params = { objectKind: "PANEL", objectKindLabel: "Panel", verb: "USE", verbLabel: "Use" };
+  const code = "OBJECT_FORBIDDEN";
+  const message = "The panel cannot be used";
+  const credentials = { token: "token" };
+  const ref = { applicationId: "app", useId: "use" };
+  const admission = { viewer, status: "forbidden", code, reason: message, params };
+  const located = { kind: "error", status: 403, code, error: message, params };
+  const forbidden = { status: "forbidden", code, error: message, params };
+  mocks.post
+    .mockResolvedValueOnce({ text: JSON.stringify(admission) })
+    .mockResolvedValueOnce({ text: JSON.stringify({ viewer, entries: [located] }) })
+    .mockResolvedValueOnce({ text: JSON.stringify({ viewer, results: [forbidden] }) });
+
+  await expect(admitEntryViaJava(ref, credentials)).resolves.toEqual(admission);
+  await expect(locateViaJava([ref], credentials)).resolves.toEqual({ viewer, entries: [located] });
+  const { results } = await readViaJava(viewer, [read], credentials);
+  expect(results).toEqual([forbidden]);
+  const error = { code, message, params };
+  const refusal = { status: "forbidden", reason: message, error };
+  let failure: unknown;
+  try {
+    readyPayload(results[0]);
+  } catch (caught) {
+    failure = caught;
+  }
+  expect(failure).toBeInstanceOf(RegisteredDataReadFailure);
+  expect(failure).toMatchObject({ status: 403, code, params, problem: error, response: refusal });
+  expect(productPanelReadResponseSchema.parse(refusal)).toEqual(refusal);
 });
 
 it("forwards caller-scope and agent-execution narrowing headers on admitEntryViaJava just like readViaJava", async () => {

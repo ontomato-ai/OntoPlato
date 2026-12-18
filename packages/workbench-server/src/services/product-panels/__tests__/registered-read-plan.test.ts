@@ -387,6 +387,23 @@ it("uses one authenticated registration lookup and one batch, without reading a 
   }], credentials);
 });
 
+it("returns the owner's structured refusal for a denied registration lookup", async () => {
+  const problem = {
+    code: "ENTRY_FORBIDDEN", message: "Entry denied",
+    params: { objectKind: "ENTRY", objectKindLabel: "Application entry", verb: "ENTER", verbLabel: "Enter" },
+  };
+  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{
+    kind: "error", status: 403, code: problem.code, error: problem.message, params: problem.params,
+  }] });
+
+  const prepared = await prepareRegisteredDataReads(credentials, [request]);
+  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
+    { status: "forbidden", reason: problem.message, error: problem },
+  ]);
+  expect(mocks.resolve).not.toHaveBeenCalled();
+  expect(mocks.read).not.toHaveBeenCalled();
+});
+
 it("plans both policy picker candidate reads with their field, draft and keyword", async () => {
   const { prepareProjectionDataRead } = await vi.importActual<typeof import("../data-reads")>("../data-reads");
   const catalog = { panels: [{ id: "p-new", label: "North panel" }], projections: [], components: [], agents: [] };

@@ -435,11 +435,15 @@ public class AuthorizationPolicies {
                         var paths = new LinkedHashSet<>(operation.endpoints());
                         paths.addAll(endpoints.getOrDefault(operation.id(), Set.of()));
                         return new ManagementOperationItem(operation.id(),
-                                copy.getOrDefault("policy.op." + operation.id(), operation.name()), operation.access(),
+                                managementOperationLabel(operation, copy), operation.access(),
                                 copy.get(operation.access() == ManagementOperations.Access.READ
                                         ? "policy.access.read" : "policy.access.change"), paths.stream().sorted().toList());
                     }).toList());
         }).toList());
+    }
+
+    static String managementOperationLabel(ManagementOperations.Operation operation, GovernancePanelCopy copy) {
+        return copy.getOrDefault("policy.op." + operation.id(), operation.name());
     }
 
     public int managementOperationCount() {
