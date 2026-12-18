@@ -24,7 +24,7 @@ compatibility: Node.js 24+
 
 ### 权限与限制
 
-- `action context`、`metric-view context` 和 `metric-view generate`（含加 `--save` 时的试跑）只按当前身份读取数据并试跑。平台内对话中它们经应用构建通道执行，当前对话未挂载应用构建技能时返回 403“The App Builder skill is required”：这是当前对话入口的限制，不是账号缺权限，请用户到应用构建中办理。
+- `action context`、`metric-view context` 和 `metric-view generate`（含加 `--save` 时的试跑）只按当前身份读取数据并试跑。普通工作台对话即可直接使用，按用户的业务意图起草、试跑、解释并保存指标与动作，无需转到应用构建。
 - `save`、`publish`、`retire`、`delete` 等写入由服务端按当前身份裁决：需要对应的管理操作权限，修改他人已有定义还需该定义的编辑权。指标首次发布的使用范围见[指标命令](references/metrics.md)；动作的执行权另按 `ontoplato-permission` 授给使用它的角色。
 
 ## 何时可以交付
@@ -39,7 +39,7 @@ compatibility: Node.js 24+
 
 - **试跑未通过或发布被挡**：是定义、样例或业务条件的问题，按 `publishBlockedReason` 或报错修正后重跑，不是平台不支持。
 - **缺业务对象、字段或关联**：说明缺哪项；能建模的用户转 `ontoplato-model-builder`，否则请其联系本域数据建模负责人。
-- **权限不足（403，上述应用构建通道限制除外）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
+- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
 - **一次性故障或运行限制**：5xx、超时、凭据过期、参数错误或沙箱出网受限时，如实说明本次没成功及具体限制，不说成平台不支持。核对本技能说明与 `ontoplato-product-guide` 后确认当前版本确实不具备所需能力（例如跨动作共用事务），才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 
 ## 编写函数包

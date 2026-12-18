@@ -24,7 +24,7 @@ Identify the question, business change and requested stage. Look for a reusable 
 
 ### Permissions and limits
 
-- `action context`, `metric-view context`, and `metric-view generate` (including the trial part of `--save`) only read data and trial under the current identity. In platform conversations they run through the application-building channel; a conversation without the App Builder skill mounted gets 403 "The App Builder skill is required". That is a limit of the current conversation entry, not a missing account permission: ask the user to do this in application building.
+- `action context`, `metric-view context`, and `metric-view generate` (including the trial part of `--save`) only read data and trial under the current identity. They work directly in an ordinary workbench conversation, so draft, trial, explain and save metrics and actions from the user's business intent without moving to application building.
 - The service decides writes such as `save`, `publish`, `retire`, and `delete` under the current identity: they need the matching management operation permission, and changing someone else's existing definition also needs edit rights on it. For a metric's first-publication audience see [MetricView commands](references/metrics.md); grant an Action's execution right to the roles that use it with `ontoplato-permission`.
 
 ## Check the requested outcome
@@ -39,7 +39,7 @@ When something cannot be done, first report the completed steps (such as a saved
 
 - **Trial failed or publication blocked**: The definition, sample, or business condition needs fixing; correct it from `publishBlockedReason` or the error and rerun. This is not a platform limitation.
 - **Missing business object, field, or link**: Say what is missing. A user who can model continues with `ontoplato-model-builder`; otherwise ask them to contact the domain's data modeling owner.
-- **Insufficient permission (403, apart from the application-building channel limit above)**: Name the missing permission from the structured 403 and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator.
+- **Insufficient permission (403)**: Name the missing permission from the structured 403 and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator.
 - **One-off failure or runtime limit**: For a 5xx, timeout, expired credential, bad argument, or restricted sandbox network access, say plainly that this attempt failed and what limited it; do not call it a platform limitation. Only after this skill and `ontoplato-product-guide` confirm the current version truly lacks the capability (for example, a transaction shared across actions) use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
 
 ## Authoring function packages
