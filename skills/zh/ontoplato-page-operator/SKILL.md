@@ -113,5 +113,5 @@ node <this-skill>/scripts/client.mjs read @work/request.json
 
 ## 办不成时
 
-- **被拒（403）**：说清已完成到哪一步、哪一步被拒。缺这个页面所操作对象的编辑权（`OBJECT_FORBIDDEN` 编辑或 `PRIVATE_DRAFT`）找该对象的作者或协作者把用户加为协作者；进不了应用入口、不能使用某个面板或对象、缺管理操作或看不到某些数据，找本域管理员。报出返回中的具体权限名称，不猜测，也不透露因无权而隐藏的页面、对象或字段。
+- **被拒（403）**：先交代已完成的步骤，按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员，不猜测，不转贴原始 `detail`、HTML 或堆栈。
 - **页面没有用户要的东西**：要新建或改造面板与页面转 `ontoplato-panel-builder`，搭建应用转 `ontoplato-app-builder`，缺数据或业务模型转 `ontoplato-model-builder`。确认平台确实做不到时，按 `ontoplato-feedback` 征询用户后反馈；本轮缺少页面工具、操作待确认不属于平台缺口。

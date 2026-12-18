@@ -19,7 +19,7 @@ When explaining to the user, use business names (display names of objects and fi
 When something cannot be done, first report what was already found, then classify the failure by the HTTP status, `code`, `message`, and `params` in the error. Do not guess the cause, and do not pass `detail`, HTML, or stack traces through to the user:
 
 - **Empty data or missing model**: A successful query with no rows means there are no records within the current visible scope and conditions. A missing object, field, or link means the queryable business model lacks it. Check whether it really is undefined with `ontoplato-model-builder` as described above; a user who can model may go on to add it, otherwise ask them to contact the domain's data modeling owner.
-- **Insufficient permission (403)**: Name the missing permission from the names in `params` (such as `operationLabel`, `objectKindLabel`, and `verbLabel`). For missing access to business data, a metric, or row or column scope, ask the domain administrator to grant it.
+- **Insufficient permission (403)**: Name the missing permission from the structured 403 and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator.
 - **One-off failure or usage error**: For a 5xx, timeout, gateway error, expired credential, or bad argument, say that this attempt returned no result, then fix the argument or retry later. Do not call it a platform limitation. Only after confirming that the current version truly lacks the capability (check this page and `ontoplato-product-guide`) use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
 
 ## Connection

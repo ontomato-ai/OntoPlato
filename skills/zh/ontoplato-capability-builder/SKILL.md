@@ -39,7 +39,7 @@ compatibility: Node.js 24+
 
 - **试跑未通过或发布被挡**：是定义、样例或业务条件的问题，按 `publishBlockedReason` 或报错修正后重跑，不是平台不支持。
 - **缺业务对象、字段或关联**：说明缺哪项；能建模的用户转 `ontoplato-model-builder`，否则请其联系本域数据建模负责人。
-- **权限不足（403，上述应用构建通道限制除外）**：按 `params` 里的操作或对象名称（如 `operationLabel`、`objectKindLabel`、`verbLabel`）说明缺哪项。缺管理操作（`MANAGEMENT_FORBIDDEN`）、对象使用权或业务数据行列权限，请本域管理员授权；缺某个已有指标或动作的编辑权（`OBJECT_FORBIDDEN` 且 `verb` 为 `EDIT`）或它仍是他人私有草稿（`PRIVATE_DRAFT`），请该定义的作者或有编辑权的人添加协作者。
+- **权限不足（403，上述应用构建通道限制除外）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
 - **一次性故障或运行限制**：5xx、超时、凭据过期、参数错误或沙箱出网受限时，如实说明本次没成功及具体限制，不说成平台不支持。核对本技能说明与 `ontoplato-product-guide` 后确认当前版本确实不具备所需能力（例如跨动作共用事务），才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 
 ## 编写函数包

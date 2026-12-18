@@ -83,8 +83,8 @@ component read <id> | register <dir> [--revision <n>]                      # 读
 
 办不成时先交代已完成的部分，再按命令输出、`panel check` 报错或接口返回的 HTTP 状态、`code`、`message`、`params` 分流，不猜，也不转贴 `detail`、HTML 或堆栈：
 
-- **类型目录里找不到需要的数据或操作**：`panel type` 只列当前身份有执行权的动作。需要的业务对象或读法在类型目录中不存在，属于模型或指标缺口，转 `ontoplato-model-builder` 或 `ontoplato-capability-builder`。动作没有列出、`panel check` 报 `not declared in the type table` 时，不要手写绑定：先用 `ontoplato-capability-builder` 核对动作已发布；已发布仍不列出，说明当前身份没有执行权，请本域管理员把执行权授给使用页面的角色（`ontoplato-permission`）。
-- **权限不足（403）**：按 `params` 里的操作或对象名称（如 `operationLabel`、`objectKindLabel`、`verbLabel`）说明缺哪项。要改他人已有的页面、组件或数据视图而缺编辑权（`OBJECT_FORBIDDEN` 且 `verb` 为 `EDIT`），或对象是他人私有草稿（`PRIVATE_DRAFT`），请该对象作者或有编辑权的人添加协作者；缺登记组件等管理操作（`MANAGEMENT_FORBIDDEN`）或对象使用权，请本域管理员授权。
+- **类型目录里找不到需要的数据或操作**：不要手写绑定，先看类型表返回的提示。有 `customerTypesUnavailable`（输出 “Customer type catalogue is unavailable”）表示当前身份读取本域业务对象目录被拒，按下条权限被拒处理，不要说成缺业务模型。动作没有列出或 `panel check` 报 `not declared in the type table` 时，先查 `unavailableActions`（输出 “Action … is unavailable”）：列在其中表示动作的函数缺失或定义不合法，转 `ontoplato-capability-builder` 修正后重新发布。不在其中时，再用 `ontoplato-capability-builder` 核对动作已发布；已发布仍不列出，才是当前身份没有执行权（`panel type` 只列当前身份有执行权的动作），请本域管理员把执行权授给使用页面的角色（`ontoplato-permission`）。目录可读且无上述提示，却仍没有需要的业务对象或读法，属于模型或指标缺口，转 `ontoplato-model-builder` 或 `ontoplato-capability-builder`。
+- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
 - **现成组件做不到想要的效果**：依次尝试官方组件、已安装组件包、样式复写、`config` 与插槽，仍不行再登记自定义域组件；这些都是现有扩展方式，不算平台缺口。核对 SDK 组件目录与 `ontoplato-product-guide` 后确认需要平台改动，才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 - 5xx、超时、凭据过期或参数错误只说明本次没成功，修正后重试，不说成平台不支持。
 

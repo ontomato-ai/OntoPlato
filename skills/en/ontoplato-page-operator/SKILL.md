@@ -113,5 +113,5 @@ Write platform links as site-relative paths beginning with `/`. Page access, pan
 
 ## When it cannot be done
 
-- **Refused (403)**: state how far it got and which step was refused. For missing edit access to the object behind the page (`OBJECT_FORBIDDEN` for edit, or `PRIVATE_DRAFT`), ask its author or a co-author to add the user as a co-author; for an inaccessible application entry, an unusable panel or object, a missing management operation, or hidden data, ask the domain administrator. Name the specific permission from the response, never guess, and never reveal pages, objects, or fields hidden by the missing access.
+- **Refused (403)**: State the steps already completed, name the missing permission from the structured 403, and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator. Do not guess, and do not relay the raw `detail`, HTML, or stack trace.
 - **The page lacks what the user needs**: use `ontoplato-panel-builder` to create or change panels and pages, `ontoplato-app-builder` to build an application, and `ontoplato-model-builder` for missing data or business models. When the platform truly cannot do it, offer feedback through `ontoplato-feedback`; a missing page tool in this turn or a pending confirmation is not a platform gap.
