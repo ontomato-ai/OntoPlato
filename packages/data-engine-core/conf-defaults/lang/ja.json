@@ -3015,6 +3015,10 @@
     "value": "Interface name"
   },
   {
+    "key": "Admin.interface.attributeName",
+    "value": "属性名"
+  },
+  {
     "key": "Admin.interface.desc",
     "value": "Description"
   },

@@ -582,7 +582,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
         List<ObjectNode> fields = new ArrayList<>();
         fields.add(field("/interfaceName", msg(lang, "Admin.interface.interface"), true,
                 PanelFormFields.text(false), PanelFormFields.schema("string"), true));
-        fields.add(field("/name", msg(lang, "Admin.form.name"), true,
+        fields.add(field("/name", msg(lang, "Admin.interface.attributeName"), true,
                 PanelFormFields.text(false, 80), PanelFormFields.stringSchema(80), edit));
         fields.add(field("/type", msg(lang, "Admin.form.type"), true,
                 PanelFormFields.select(typeOptions(lang)), PanelFormFields.schema("string"), edit));

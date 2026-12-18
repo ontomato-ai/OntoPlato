@@ -958,6 +958,10 @@
     "value": "Interface name"
   },
   {
+    "key": "Admin.interface.attributeName",
+    "value": "Attribute name"
+  },
+  {
     "key": "Admin.interface.desc",
     "value": "Description"
   },

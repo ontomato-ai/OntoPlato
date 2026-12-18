@@ -1906,6 +1906,10 @@
     "value": "接口名称"
   },
   {
+    "key": "Admin.interface.attributeName",
+    "value": "属性名称"
+  },
+  {
     "key": "Admin.interface.desc",
     "value": "说明"
   },

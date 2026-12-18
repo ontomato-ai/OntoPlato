@@ -287,6 +287,27 @@ class OntologyInterfaceServiceImplTest {
     }
 
     @Test
+    void attributeFormsUseTheAttributeNameLabel() {
+        interfaces.createInterface(new InterfaceCreate(
+                "Facility", "Facility", "", "name", "Name", "varchar", true), user, "en");
+        var create = interfaces.interfaceAttributeForm(new FormRequest(
+                new FormTarget("draft", null, null), Map.of("interfaceName", "Facility"), null), "d1", "en");
+        var createName = create.fields().stream()
+                .filter(field -> "/name".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Admin.interface.attributeName", createName.path("label").asText());
+
+        var edit = interfaces.interfaceAttributeForm(new FormRequest(
+                new FormTarget("object", null, "[\"Facility\",\"name\"]"), Map.of(), null), "d1", "en");
+        var editName = edit.fields().stream()
+                .filter(field -> "/name".equals(field.path("path").asText()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Admin.interface.attributeName", editName.path("label").asText());
+    }
+
+    @Test
     void relationshipFormOptionsCarryTheCompletePlatformSelectShape() {
         interfaces.createInterface(new InterfaceCreate(
                 "Facility", "Facility", "", "name", "Name", "varchar", true), user, "en");
