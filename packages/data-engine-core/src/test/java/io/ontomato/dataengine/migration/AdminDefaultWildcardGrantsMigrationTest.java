@@ -58,7 +58,8 @@ class AdminDefaultWildcardGrantsMigrationTest {
         when(jdbc.update("INSERT INTO data_engine_migration (id) VALUES (?)", id))
                 .thenAnswer(call -> applied.incrementAndGet());
 
-        var migration = new AdminDefaultWildcardGrantsMigration(jdbc, posts, links, store);
+        var authorizationPolicies = mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class);
+        var migration = new AdminDefaultWildcardGrantsMigration(jdbc, posts, links, store, authorizationPolicies);
         var selection = List.of(new DataEngineMigrationRunner.Selection(id, () -> migration));
         runner.runSelected(selection);
 
@@ -68,8 +69,8 @@ class AdminDefaultWildcardGrantsMigrationTest {
                 && ("new-" + PolicyTypes.BUSINESS_DATA).equals(link.getPostId())));
         verify(links).insert(argThat(link -> "admin".equals(link.getRoleId())
                 && ("new-" + PolicyTypes.MANAGEMENT).equals(link.getPostId())));
-        verify(store).grantManagementOperation("d", "new-" + PolicyTypes.MANAGEMENT, "*");
-        verify(store, never()).grantManagementOperation(eq("d"), eq("custom-management"), anyString());
+        verify(authorizationPolicies).restoreManagementOperations("d", "new-" + PolicyTypes.MANAGEMENT, List.of("*"));
+        verify(authorizationPolicies, never()).restoreManagementOperations(eq("d"), eq("custom-management"), anyList());
         verify(jdbc, never()).update(startsWith("UPDATE sys_post"), any(), any());
         assertTrue(created.stream().anyMatch(post -> "All Data Permissions".equals(post.getPostName())
                 && PolicyTypes.isFullData(post.getPostType(), post.getFullData())));

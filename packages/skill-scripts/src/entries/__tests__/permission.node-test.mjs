@@ -131,3 +131,47 @@ test("explicitly revoking --operation '*' clears the management wildcard", async
   assert.deepEqual(result.changedPolicies, ["p-mgmt-wildcard"]);
   assert.equal(result.stillEffective, undefined);
 });
+
+test("revoking one concrete operation from a mixed management policy [*, opA, opB] preserves * and opB and reports stillEffective", async () => {
+  const state = {
+    policies: [{ id: "p-mgmt-mixed", name: "Mixed Mgmt", type: 1, roles: [{ primaryKey: "r-ops", label: "Ops" }] }],
+    managementByPolicy: { "p-mgmt-mixed": ["*", "workflow.save", "workflow.read"] },
+    objectsByPolicy: {},
+  };
+  const { request, saves } = createMockRequest(state);
+
+  const result = await apply(request, "revoke", { policy: "p-mgmt-mixed", operation: "workflow.save" });
+  assert.deepEqual(saves, [{ id: "p-mgmt-mixed", managementOperations: ["*", "workflow.read"] }]);
+  assert.deepEqual(state.managementByPolicy["p-mgmt-mixed"], ["*", "workflow.read"]);
+  assert.deepEqual(result.changedPolicies, ["p-mgmt-mixed"]);
+  assert.equal(result.stillEffective, true);
+  assert.match(result.wildcardNotice, /--operation "\*"/);
+});
+
+test("revoking a narrower self_organization Action grant while ACTION:* EXECUTE(ALL) remains active removes only the exact row and reports stillEffective", async () => {
+  const state = {
+    policies: [{ id: "p-obj-narrow", name: "Ops Obj Narrow", type: 3, roles: [{ primaryKey: "r-ops", label: "Ops" }] }],
+    managementByPolicy: {},
+    objectsByPolicy: {
+      "p-obj-narrow": [
+        { target: { kind: "ACTION", id: "*" }, verb: "EXECUTE", scope: { kind: "all" } },
+        { target: { kind: "ACTION", id: "act-approve" }, verb: "EXECUTE", scope: { kind: "self_organization", field: "department" } },
+      ],
+    },
+  };
+  const { request, saves } = createMockRequest(state);
+
+  const result = await apply(request, "revoke", {
+    policy: "p-obj-narrow",
+    action: "act-approve",
+    scope: "self_organization",
+    field: "department",
+  });
+  assert.equal(saves.length, 1);
+  assert.deepEqual(result.changedPolicies, ["p-obj-narrow"]);
+  assert.deepEqual(state.objectsByPolicy["p-obj-narrow"], [
+    { target: { kind: "ACTION", id: "*" }, verb: "EXECUTE", scope: { kind: "all" } },
+  ]);
+  assert.equal(result.stillEffective, true);
+  assert.match(result.wildcardNotice, /--action "\*"/);
+});

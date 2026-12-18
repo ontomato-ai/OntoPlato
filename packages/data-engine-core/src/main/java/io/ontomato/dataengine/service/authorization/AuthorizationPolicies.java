@@ -462,23 +462,14 @@ public class AuthorizationPolicies {
     @Transactional
     public void replaceManagementOperations(SubjectContext ctx, String policyId, List<String> operationIds) {
         requireManagement(ctx, CHANGE);
-        writeManagementOperations(ctx.identity().domainId(), policyId, operationIds, true);
+        restoreManagementOperations(ctx.identity().domainId(), policyId, operationIds);
     }
 
     /** Restores the full operation selection in the caller's transaction. */
     public void restoreManagementOperations(String domainId, String policyId, List<String> operationIds) {
-        writeManagementOperations(domainId, policyId, operationIds, false);
-    }
-
-    private void writeManagementOperations(String domainId, String policyId, List<String> operationIds, boolean normalizeWildcard) {
         store.requireManagementPolicy(domainId, policyId);
         var desired = new LinkedHashSet<>(operationIds);
-        if (desired.size() != operationIds.size())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate management operation.");
         desired.forEach(this::validateManagementOperation);
-        if (normalizeWildcard && desired.contains(AuthorizationWildcards.ALL)) {
-            desired.retainAll(Set.of(AuthorizationWildcards.ALL));
-        }
         var current = store.managementOperations(domainId, Set.of(policyId));
         for (var operation : current) {
             if (!desired.contains(operation)) store.revokeManagementOperation(domainId, policyId, operation);
@@ -627,6 +618,10 @@ public class AuthorizationPolicies {
         var domainId = ctx.identity().domainId();
         if (requireGrantedEntryId != null && !requireGrantedEntryId.isBlank()) {
             var expectedEntry = new ObjectTarget(domainId, Kind.ENTRY, requireGrantedEntryId);
+            if (!store.registeredTarget(expectedEntry)) {
+                throw new InvalidGrantTarget(expectedEntry, copy.format("policy.error.targetMissing",
+                        Map.of("kind", Kind.ENTRY.name(), "id", requireGrantedEntryId)));
+            }
             boolean granted = store.policyObjectGrants(domainId, policyId).stream()
                     .anyMatch(g -> AuthorizationWildcards.matches(expectedEntry, g) && g.verb() == Verb.ENTER);
             if (!granted) {

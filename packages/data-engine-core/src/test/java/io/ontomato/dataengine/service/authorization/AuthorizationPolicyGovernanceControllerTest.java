@@ -357,6 +357,7 @@ class AuthorizationPolicyGovernanceControllerTest {
     @Test
     void accessInspectionUsesAuthenticatedDomainAndBindsActionTargets() throws Exception {
         when(store.registeredTarget(ACTION)).thenReturn(true);
+        when(store.isPublishedAction(ACTION)).thenReturn(true);
         permissions(true, false);
         when(subjects.resolveRoles("domain", "inspected")).thenReturn(roles(Set.of("reviewer")));
         when(store.policies("domain", Set.of("reviewer"))).thenReturn(List.of(new PolicyRef("reviewer", "selected", PolicyKind.OBJECT)));

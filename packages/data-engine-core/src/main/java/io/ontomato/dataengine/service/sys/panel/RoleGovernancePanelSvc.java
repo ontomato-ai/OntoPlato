@@ -925,15 +925,8 @@ public class RoleGovernancePanelSvc {
         for (var hit : effectiveObjectHits(domainId, attribution, memberUserId)) {
             targets.add(hit.target().kind().name() + ":" + hit.target().id());
         }
-        if (memberUserId != null) {
-            if (objectPermissionService != null) {
-                for (var authored : objectPermissionService.authoredJavaObjects(domainId, memberUserId, copy)) {
-                    targets.add(authored.kind().name() + ":" + authored.id());
-                }
-            }
-            for (var wbItem : workbenchSpecialItems(workbenchCatalog, memberUserId, memberLoginCode)) {
-                if (wbItem.authored()) targets.add(wbItem.kind().name() + ":" + wbItem.id());
-            }
+        for (var authored : authoredAccess(domainId, memberUserId, memberLoginCode, workbenchCatalog, copy)) {
+            targets.add(authored.target().kind().name() + ":" + authored.target().id());
         }
         return targets.size();
     }
@@ -1059,6 +1052,28 @@ public class RoleGovernancePanelSvc {
                 member, hit.target(), hit.source().policyId(), hit.source().scope())).toList();
     }
 
+    private record AuthoredAccess(AuthorizationTypes.ObjectTarget target, String name, Verb verb) {}
+
+    private List<AuthoredAccess> authoredAccess(String domain, String memberId, String memberLoginCode,
+            JSONObject workbenchCatalog, GovernancePanelCopy copy) {
+        if (memberId == null) return List.of();
+        var authored = new LinkedHashMap<AuthorizationTypes.ObjectTarget, String>();
+        for (var item : objectPermissionService.authoredJavaObjects(domain, memberId, copy)) {
+            authored.put(new AuthorizationTypes.ObjectTarget(domain, item.kind(), item.id()), item.name());
+        }
+        for (var item : workbenchSpecialItems(workbenchCatalog, memberId, memberLoginCode)) {
+            var target = new AuthorizationTypes.ObjectTarget(domain, item.kind(), item.id());
+            var facts = authorizationStore.storedOwnerFacts(target);
+            if (facts == null || memberId.equals(facts.ownerId()) || memberLoginCode != null && memberLoginCode.equals(facts.ownerId())
+                    || facts.coauthorIds().contains(memberId) || memberLoginCode != null && facts.coauthorIds().contains(memberLoginCode)) {
+                authored.putIfAbsent(target, item.label());
+            }
+        }
+        return authored.entrySet().stream()
+                .map(item -> new AuthoredAccess(item.getKey(), item.getValue(), authorizationStore.effectiveVerb(item.getKey(), Verb.EDIT)))
+                .filter(item -> item.verb() != null).toList();
+    }
+
     private List<AccessRow> objectRows(SubjectAttribution attribution, Map<String, SysRole> rolesById,
             Map<String, SysPost> policiesById, Set<String> reservedPolicyIds, SubjectContext viewer, JSONObject workbenchCatalog,
             String memberUserId, String memberLoginCode, GovernancePanelCopy copy) {
@@ -1087,29 +1102,15 @@ public class RoleGovernancePanelSvc {
             sourcesByTarget.computeIfAbsent(targetKey, key -> new ArrayList<>()).addAll(sources);
         }
 
-        if (memberUserId != null) {
-            if (objectPermissionService != null) {
-                for (var authored : objectPermissionService.authoredJavaObjects(viewer.identity().domainId(), memberUserId, copy)) {
-                    String targetKey = authored.kind().name() + ":" + authored.id();
-                    kindByTarget.put(targetKey, authored.kind());
-                    nameByTarget.putIfAbsent(targetKey, authored.name());
-                    authoredTargets.add(targetKey);
-                    verbsByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>()).add(Verb.EDIT);
-                    sourcesByTarget.computeIfAbsent(targetKey, key -> new ArrayList<>())
-                            .add(AccessSource.plain(copy.get("objectPerm.author")));
-                }
-            }
-            for (var wbItem : workbenchSpecialItems(workbenchCatalog, memberUserId, memberLoginCode)) {
-                String targetKey = wbItem.kind().name() + ":" + wbItem.id();
-                kindByTarget.put(targetKey, wbItem.kind());
-                nameByTarget.putIfAbsent(targetKey, wbItem.label());
-                if (wbItem.authored()) {
-                    authoredTargets.add(targetKey);
-                    verbsByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>()).add(Verb.EDIT);
-                    sourcesByTarget.computeIfAbsent(targetKey, key -> new ArrayList<>())
-                            .add(AccessSource.plain(copy.get("objectPerm.author")));
-                }
-            }
+        for (var authored : authoredAccess(viewer.identity().domainId(), memberUserId, memberLoginCode, workbenchCatalog, copy)) {
+            var target = authored.target();
+            String targetKey = target.kind().name() + ":" + target.id();
+            kindByTarget.put(targetKey, target.kind());
+            nameByTarget.putIfAbsent(targetKey, authored.name());
+            if (authored.verb() == Verb.EDIT) authoredTargets.add(targetKey);
+            verbsByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>()).add(authored.verb());
+            sourcesByTarget.computeIfAbsent(targetKey, key -> new ArrayList<>())
+                    .add(AccessSource.plain(copy.get("objectPerm.author")));
         }
 
         List<AccessRow> rows = new ArrayList<>();

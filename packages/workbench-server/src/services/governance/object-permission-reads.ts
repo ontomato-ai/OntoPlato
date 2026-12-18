@@ -20,6 +20,7 @@ import { isDomainOwnedComponent } from "@ontomato/contracts/component-reference"
 import { config } from "../../config/application";
 import { backendPost } from "../../utils/backend-client";
 import { findDomainComponent } from "../domain-components/store";
+import { definitionState } from "../product-panels/access";
 import { loadCurrentProduct } from "../product-panels/current";
 import { HttpError } from "../../utils/errors";
 import { validateAgentDefinitionId } from "../assistant/definition-target";
@@ -71,7 +72,7 @@ async function resolveWorkbenchTargetForDomain(
       name: localizedProductName(def, primaryKey, locale),
       ownerFacts: {
         ownerId: row.ownerId,
-        state: "PUBLISHED",
+        state: definitionState(row.status),
         ...(coauthorIds?.length ? { coauthorIds } : {}),
       },
     };
@@ -94,7 +95,7 @@ async function resolveWorkbenchTargetForDomain(
       name: localizedProductName(row.definition ?? {}, primaryKey, locale),
       ownerFacts: {
         ownerId: row.ownerId,
-        state: "PUBLISHED",
+        state: definitionState(row.status),
         ...(coauthorIds?.length ? { coauthorIds } : {}),
       },
     };

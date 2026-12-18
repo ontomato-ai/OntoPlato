@@ -186,7 +186,9 @@ class JdbcAuthorizationStoreTest {
             return link.getPostId();
         });
 
-        new AdminDefaultWildcardGrantsMigration(jdbc, posts, links, store).run();
+        var authorizationPolicies = new AuthorizationPolicies(store,
+                new ManagementOperations(List.of(new AuthorizationPolicies.Operations())), null, null, null);
+        new AdminDefaultWildcardGrantsMigration(jdbc, posts, links, store, authorizationPolicies).run();
 
         assertEquals(List.of(exact), store.policyObjectGrants("domain", "custom-object"));
         assertEquals(Set.of(AuthorizationPolicies.READ), store.managementOperations("domain", Set.of("custom-management")));
@@ -207,23 +209,44 @@ class JdbcAuthorizationStoreTest {
                     domain_id text, policy_id text, operation_id text,
                     PRIMARY KEY (domain_id, policy_id, operation_id))
                 """);
-        String operation = AuthorizationPolicies.READ;
-        store.grantManagementOperation("domain", "management", "*");
-        store.grantManagementOperation("domain", "management", operation);
+        String removed = AuthorizationPolicies.READ;
+        String retained = AuthorizationPolicies.CHANGE;
+        for (String id : List.of("*", removed, retained)) store.grantManagementOperation("domain", "management", id);
         var backup = store.managementOperations("domain", Set.of("management"));
         var authorization = mock(AuthorizationService.class);
         var policies = new AuthorizationPolicies(store, new ManagementOperations(List.of(new AuthorizationPolicies.Operations())),
                 authorization, null, null);
         policies.restoreManagementOperations("domain", "management", List.of());
         policies.restoreManagementOperations("domain", "management", List.copyOf(backup));
-        assertEquals(Set.of("*", operation), store.managementOperations("domain", Set.of("management")));
+        assertEquals(Set.of("*", removed, retained), store.managementOperations("domain", Set.of("management")));
 
         var subject = mock(AuthorizationService.SubjectContext.class);
         when(subject.identity()).thenReturn(new AuthorizationService.VerifiedIdentity(
                 "domain", "admin", AuthorizationService.CredentialLimit.UNRESTRICTED));
         when(authorization.decide(eq(subject), any())).thenReturn(AuthorizationService.Decision.ALLOWED);
-        policies.replaceManagementOperations(subject, "management", List.copyOf(backup));
-        assertEquals(Set.of("*"), store.managementOperations("domain", Set.of("management")));
+        policies.replaceManagementOperations(subject, "management", List.of("*", retained, retained));
+        assertEquals(Set.of("*", retained), store.managementOperations("domain", Set.of("management")));
+    }
+
+    @Test
+    void executeWildcardProjectsOnlyPublishedActionsIntoRowsAndSharedIds() {
+        jdbc.execute("CREATE TABLE action (id text, domain_id text, status text, created_by text, coauthor_ids text)");
+        for (String status : List.of("PUBLISHED", "UNUSED", "PENDING_REVIEW")) {
+            jdbc.update("INSERT INTO action VALUES (?, 'domain', ?, 'owner', '[]')", status, status);
+        }
+        jdbc.update("""
+                INSERT INTO object_policy_grant VALUES ('domain', 'default', 'ACTION', '*', 'EXECUTE', '{"kind":"all"}' FORMAT JSON)
+                """);
+        var wildcard = new ObjectGrant("default", new ObjectTarget("domain", Kind.ACTION, "*"), Verb.EXECUTE,
+                io.ontomato.dataengine.bean.workflow.GrantScope.ALL);
+        var rows = store.expandObjectGrants("domain", "owner", List.of(wildcard));
+        assertEquals(List.of("PUBLISHED"), rows.stream().map(row -> row.target().id()).toList());
+        assertEquals(Set.of("PUBLISHED"), store.policyUseKeys("domain", "default", Kind.ACTION, null));
+        assertTrue(store.policyUseKeys("domain", "default", Kind.ACTION, Set.of("UNUSED")).isEmpty());
+
+        var edit = new ObjectGrant("editors", wildcard.target(), Verb.EDIT, null);
+        assertTrue(store.expandObjectGrants("domain", "owner", List.of(edit)).stream()
+                .anyMatch(row -> row.target().id().equals("UNUSED") && row.verb() == Verb.EDIT));
     }
 
     @Test

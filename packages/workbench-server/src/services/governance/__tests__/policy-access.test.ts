@@ -573,12 +573,15 @@ describe("policy access", () => {
     expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/access:inspect$/), {
       subjectId: "subject", entryId, targetPolicyId: policyId, optionalActionTargets: actionTargets,
       items: expect.arrayContaining([
-        { kind: "AGENT", id: "custom-agent", verb: "USE", ownerFacts: { ownerId: "agent-owner", state: "PUBLISHED" } },
-        { kind: "PANEL", id: "orders-panel", verb: "USE", ownerFacts: { ownerId: "panel-owner", state: "PUBLISHED" } },
+        { kind: "AGENT", id: "custom-agent", verb: "USE" },
+        { kind: "PANEL", id: "orders-panel", verb: "USE" },
         { kind: "PANEL", id: "builtin-product-orders", verb: "USE" },
       ]),
     }, expect.anything());
-    const inspectBody = post.mock.calls.find(([, url]) => url.endsWith("/access:inspect"))?.[2] as { items: Array<{ kind: string; id: string }> };
+    const inspectBody = post.mock.calls.find(([, url]) => url.endsWith("/access:inspect"))?.[2] as {
+      items: Array<{ kind: string; id: string; ownerFacts?: unknown }>;
+    };
+    expect(inspectBody.items.every(item => item.ownerFacts === undefined)).toBe(true);
     expect(inspectBody.items.some(item => item.kind === "COMPONENT" && item.id === "@ontomato/sdk:ObjectList")).toBe(true);
     expect(inspectBody.items.some(item => ["approval", "m-def-only", "fn-def-only"].includes(item.id))).toBe(false);
     expect(structuredField(record, "entry")).toMatchObject({ id: entryId, label: "Orders", allowed: false });

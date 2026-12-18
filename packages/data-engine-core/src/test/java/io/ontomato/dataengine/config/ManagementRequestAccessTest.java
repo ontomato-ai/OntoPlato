@@ -421,10 +421,10 @@ class ManagementRequestAccessTest {
         body(withJson(post(path), "{\"policyId\":\"data\"}"), 200);
         verify(dataRules).queryList(any());
 
-        // The management replace endpoint rejects duplicate and unknown operation IDs.
-        body(withJson(post("/platform/governance/policy-configuration/management/replace"), """
+        // Repeated known IDs select the same operation once.
+        mvc.perform(withJson(post("/platform/governance/policy-configuration/management/replace"), """
                 {"policyId":"policy","managementOperations":["authorization.policies.read","authorization.policies.read"]}
-                """), 400);
+                """)).andExpect(status().isOk());
         body(withJson(post("/platform/governance/policy-configuration/management/replace"), """
                 {"policyId":"policy","managementOperations":["unknown.operation"]}
                 """), 400);

@@ -1206,6 +1206,15 @@ public class ApplicationCatalog {
             if (!canEdit(app)) throw denied();
         }
 
+        private void requireEdit(JSONObject app, UUID installationId) {
+            if (installationId == null) {
+                requireEdit(app);
+            } else if (app.getString("domainId") == null || !inDomainId(app, actor.domainId())
+                    || !authorization.decideEdit(context(), applicationTarget(app), ownerFacts(app), installationId).allowed()) {
+                throw denied();
+            }
+        }
+
         private Decision decision(JSONObject app, String entryKey) {
             var subject = context();
             var target = entryTarget(actor.domainId(), app.getString("id"), entryKey);
@@ -1822,7 +1831,7 @@ public class ApplicationCatalog {
         transactions.executeWithoutResult(tx -> {
             lockCatalog();
             var app = require(id);
-            requireDomainMaintainer(app, user);
+            requireDomainMaintainer(app, user, writingInstallationId);
             access.requireProductWrite(app, writingInstallationId);
             access.retire(app);
             access.retireApplicationEntries(user.getDomainId(), id);
@@ -1840,6 +1849,10 @@ public class ApplicationCatalog {
 
     void requireDomainMaintainer(JSONObject app, User user) {
         new ApplicationSubject(user).requireEdit(app);
+    }
+
+    void requireDomainMaintainer(JSONObject app, User user, UUID installationId) {
+        new ApplicationSubject(user).requireEdit(app, installationId);
     }
 
     void requireAppBuilderAccess(User user) {
@@ -2148,7 +2161,7 @@ public class ApplicationCatalog {
         validatePanelSettings(settings);
         var subject = new ApplicationSubject(user);
         subject.requireSave();
-        existing.ifPresent(subject::requireEdit);
+        existing.ifPresent(app -> subject.requireEdit(app, writingInstallationId));
         return transactions.execute(tx -> {
             lockCatalog();
             var current = all().stream().filter(app -> id.equals(app.getString("id"))).findFirst();
@@ -2156,7 +2169,7 @@ public class ApplicationCatalog {
             if (current.isPresent() && current.get().getString("domainId") == null) throw denied();
             if (current.isPresent() && !panelManaged(current.get())) throw bad("Use registration cannot take over an existing application");
             current.ifPresent(app -> {
-                subject.requireEdit(app);
+                subject.requireEdit(app, writingInstallationId);
                 access.requireProductWrite(app, writingInstallationId);
             });
             var old = current.orElse(null);

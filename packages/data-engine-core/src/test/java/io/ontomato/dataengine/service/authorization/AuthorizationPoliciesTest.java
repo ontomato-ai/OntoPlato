@@ -117,8 +117,8 @@ class AuthorizationPoliciesTest {
         verify(store).grantManagementOperation(DOMAIN, POLICY, AuthorizationPolicies.CHANGE);
         assertThrows(ResponseStatusException.class, () -> policies.replaceManagementOperations(adminCtx, POLICY,
                 List.of("unknown.operation")));
-        assertThrows(ResponseStatusException.class, () -> policies.replaceManagementOperations(adminCtx, POLICY,
-                List.of(AuthorizationPolicies.READ, AuthorizationPolicies.READ)));
+        policies.replaceManagementOperations(adminCtx, POLICY, List.of(AuthorizationPolicies.READ, AuthorizationPolicies.READ));
+        verify(store, never()).grantManagementOperation(DOMAIN, POLICY, AuthorizationPolicies.READ);
     }
 
     @Test
@@ -233,6 +233,19 @@ class AuthorizationPoliciesTest {
         when(store.registeredTarget(new ObjectTarget(DOMAIN, Kind.APPLICATION, "app"))).thenReturn(true);
         policies.grantObject(adminCtx, perApp);
         verify(store).grantObject(perApp);
+    }
+
+    @Test
+    void wildcardCannotApplyDependencyGrantsToADeletedEntry() {
+        var globalEntry = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "*"), Verb.ENTER, null);
+        when(store.policyObjectGrants(DOMAIN, POLICY)).thenReturn(List.of(globalEntry));
+        var deleted = new ObjectTarget(DOMAIN, Kind.ENTRY, "app/deleted");
+        when(store.registeredTarget(deleted)).thenReturn(false);
+        var dependent = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel"), Verb.USE, null);
+
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class, () -> policies.grantEntries(adminCtx, POLICY,
+                List.of(), List.of(dependent), deleted.id(), GovernancePanelCopy.of("en")));
+        verify(store, never()).grantObject(any());
     }
 
     @Test

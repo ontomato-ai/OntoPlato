@@ -45,6 +45,7 @@ class AuthorizationAccessInspectorTest {
 
     @BeforeEach
     void setUp() {
+        when(store.isPublishedAction(any())).thenReturn(true);
         when(store.registeredTarget(any())).thenReturn(true);
         when(subjects.resolveRoles("domain", "subject")).thenReturn(roles(Set.of("approver", "reviewer", "viewer"), false));
         when(store.policies("domain", Set.of("approver", "reviewer", "viewer"))).thenReturn(List.of(
@@ -54,6 +55,37 @@ class AuthorizationAccessInspectorTest {
         when(store.domainObjectPolicyNames("domain")).thenReturn(Map.of("shared", "Shared Policy"));
         when(store.domainRoleNames("domain")).thenReturn(Map.of("approver", "Approver", "reviewer", "Reviewer"));
         when(applications.admitRegisteredEntry(eq("app/use"), any())).thenReturn(ApplicationCatalog.EntryOpenDecision.ALLOWED);
+    }
+
+    @Test
+    void suppliedPublishedFactsCannotOpenStoredPrivatePanelsOrProjections() {
+        var supplied = new OwnerFacts("subject", DefinitionState.PUBLISHED);
+        var stored = new OwnerFacts("real-author", DefinitionState.DRAFT, List.of("coauthor"));
+        var inspected = new java.util.ArrayList<InspectItem>();
+        var requests = new java.util.ArrayList<ObjectAccess>();
+        var subject = authorization.resolveSubject(new VerifiedIdentity("domain", "subject", CredentialLimit.UNRESTRICTED));
+        for (var kind : List.of(Kind.PANEL, Kind.PROJECTION)) {
+            var target = new ObjectTarget("domain", kind, "stored-draft");
+            var wildcard = grant(new ObjectTarget("domain", kind, "*"), Verb.USE, null);
+            when(store.storedOwnerFacts(target)).thenReturn(stored);
+            when(store.publishedObjectFacts("domain", kind)).thenReturn(Map.of(target.id(), stored));
+            when(store.objectKeysByVerb("domain", kind, Set.of(Verb.USE, Verb.EDIT), Set.of("shared")))
+                    .thenReturn(Map.of(Verb.USE, Set.of("*")));
+            when(store.objectGrantsForVerbs(target, Set.of(Verb.USE, Verb.EDIT), Set.of("shared"))).thenReturn(List.of(wildcard));
+            var access = new ObjectAccess(target, Verb.USE, supplied);
+            assertEquals("PRIVATE_DRAFT", authorization.decide(subject, access).code());
+            assertEquals("PRIVATE_DRAFT", authorization.decideObjectWithGrants(subject, access, List.of(wildcard)).code());
+            assertFalse(authorization.readObjectRanges(subject, kind, Set.of(Verb.USE)).get(Verb.USE)
+                    .admits(target.id(), stored.ownerId()));
+            requests.add(access);
+            inspected.add(new InspectItem(kind, target.id(), Verb.USE, supplied));
+        }
+        assertTrue(authorization.decideBatch(subject, requests).stream()
+                .allMatch(result -> "PRIVATE_DRAFT".equals(result.code())));
+        var results = inspector.inspectAccess(caller(true), request(inspected, null), GovernancePanelCopy.of("en")).items();
+        assertEquals(2, results.size());
+        assertTrue(results.stream().allMatch(result -> !result.allowed() && "PRIVATE_DRAFT".equals(result.code())
+                && result.sources().isEmpty()));
     }
 
     @Test

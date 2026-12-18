@@ -116,15 +116,37 @@ public class JdbcAuthorizationStore {
     private io.ontomato.dataengine.productstorage.MarketInstallationStore installations;
 
     public boolean deniesRequestedVerb(ObjectTarget target, Verb requested) {
-        if (requested != Verb.EDIT) return false;
+        return requested == Verb.EDIT && deniesInstallationEdit(target, null);
+    }
+
+    boolean deniesInstallationEdit(ObjectTarget target, java.util.UUID installationId) {
         var kind = target.kind();
-        if (AuthorizationPolicies.builtinProduct(kind, target.id())) return true;
-        if (kind == Kind.APPLICATION) {
-            return isPlatformApplication(target.id())
-                    || installations.isManagedProduct(target.domainId(), kind.name(), target.id());
-        }
+        var id = target.id();
+        var domain = target.domainId();
+        if (AuthorizationPolicies.builtinProduct(kind, id)) return true;
+        if (kind == Kind.APPLICATION) return isPlatformApplication(id)
+                || installations.blocksProductWrite(domain, kind.name(), id, installationId);
         var productKind = io.ontomato.dataengine.productstorage.GovernedProductOwnership.toStorageKind(kind);
-        return productKind != null && products.authorizationReadOnly(target.domainId(), productKind, target.id());
+        return productKind != null && products.authorizationReadOnly(domain, productKind, id, installationId);
+    }
+
+    public OwnerFacts storedOwnerFacts(ObjectTarget target) {
+        var kind = target.kind();
+        var domain = target.domainId();
+        var id = target.id();
+        var productKind = io.ontomato.dataengine.productstorage.GovernedProductOwnership.toStorageKind(kind);
+        if (productKind != null) return products.storedAuthorizationFacts(domain, productKind, id);
+        if (kind == Kind.ENTRY) return applications.entryOwnerFacts(domain, id);
+        if (kind == Kind.APPLICATION) {
+            return applications.find(id).filter(app -> app.getString("domainId") == null || domain.equals(app.getString("domainId")))
+                    .map(JdbcAuthorizationStore::applicationOwnerFacts).orElse(null);
+        }
+        return kind == Kind.SKILL ? null : capabilityFacts(domain, kind, id).get(id);
+    }
+
+    private static OwnerFacts applicationOwnerFacts(com.alibaba.fastjson2.JSONObject app) {
+        var owner = io.ontomato.dataengine.applications.ApplicationCatalog.ownerFacts(app);
+        return owner == null ? new OwnerFacts(null, DefinitionState.PUBLISHED) : owner;
     }
 
     public Verb effectiveVerb(ObjectTarget target, Verb stored) {
@@ -144,32 +166,37 @@ public class JdbcAuthorizationStore {
             for (var item : applications.entriesInDomain(domain)) {
                 var app = item.application();
                 String id = app.getString("id");
-                var ownership = io.ontomato.dataengine.applications.ApplicationCatalog.ownerFacts(app);
-                var facts = ownership == null ? new OwnerFacts(null, DefinitionState.PUBLISHED) : ownership;
+                var facts = applicationOwnerFacts(app);
                 if (kind == Kind.APPLICATION) result.put(id, facts);
                 else item.entries().forEach(entry -> result.put(id + "/" + entry.id(), facts));
             }
             return result;
         }
 
+        return capabilityFacts(domain, kind, null);
+    }
+
+    private Map<String, OwnerFacts> capabilityFacts(String domain, Kind kind, String id) {
         return switch (kind) {
-            case ACTION -> capabilityFacts(domain, "action", "created_by",
+            case ACTION -> capabilityFacts(domain, id, "action", "created_by",
                     "status = '" + io.ontomato.dataengine.bean.action.Action.STATUS_PENDING_REVIEW + "'", "");
-            case METRIC -> capabilityFacts(domain, "metric_view", "created_by",
+            case METRIC -> capabilityFacts(domain, id, "metric_view", "created_by",
                     "status IS NULL OR status = '" + io.ontomato.dataengine.bean.metricView.MetricView.STATUS_PENDING_REVIEW + "'", "");
-            case READ_FUNCTION, WRITE_FUNCTION -> capabilityFacts(domain, "function", "created_by", "NOT published",
+            case READ_FUNCTION, WRITE_FUNCTION -> capabilityFacts(domain, id, "function", "created_by", "NOT published",
                     " AND operation = '" + AuthorizationPolicies.functionOperation(kind) + "'");
-            case WORKFLOW -> capabilityFacts(domain, "workflow", "created_by",
+            case WORKFLOW -> capabilityFacts(domain, id, "workflow", "created_by",
                     "status = '" + io.ontomato.dataengine.bean.workflow.Workflow.STATUS_DRAFT + "'", "");
-            case TRIGGER -> capabilityFacts(domain, "trigger_def", "creator_id",
+            case TRIGGER -> capabilityFacts(domain, id, "trigger_def", "creator_id",
                     "status = '" + io.ontomato.dataengine.bean.trigger.Trigger.PENDING_REVIEW + "'", "");
             default -> throw new IllegalArgumentException("No authorization directory for " + kind);
         };
     }
 
-    private Map<String, OwnerFacts> capabilityFacts(String domain, String table, String author, String draft, String filter) {
+    private Map<String, OwnerFacts> capabilityFacts(String domain, String id, String table, String author, String draft, String filter) {
+        var parameters = id == null ? Map.of("domain", domain) : Map.of("domain", domain, "id", id);
+        String point = id == null ? "" : " AND id = :id";
         return jdbc.query("SELECT id, " + author + " AS author_id, coauthor_ids, (" + draft + ") AS draft FROM " + table
-                + " WHERE domain_id = :domain" + filter, Map.of("domain", domain), rs -> {
+                + " WHERE domain_id = :domain" + filter + point, parameters, rs -> {
             var facts = new java.util.LinkedHashMap<String, OwnerFacts>();
             while (rs.next()) {
                 facts.put(rs.getString("id"), new OwnerFacts(rs.getString("author_id"),
@@ -180,11 +207,26 @@ public class JdbcAuthorizationStore {
         });
     }
 
+    private static final String PUBLISHED_ACTION_IDS = "SELECT id FROM action WHERE domain_id = :domain AND status = :published";
+
+    private static Map<String, String> publishedActionParameters(String domain) {
+        return Map.of("domain", domain, "published", io.ontomato.dataengine.bean.action.Action.STATUS_PUBLISHED);
+    }
+
+    boolean isPublishedAction(ObjectTarget target) {
+        var parameters = new HashMap<>(publishedActionParameters(target.domainId()));
+        parameters.put("id", target.id());
+        return jdbc.queryForObject("SELECT EXISTS (" + PUBLISHED_ACTION_IDS + " AND id = :id)", parameters, Boolean.class);
+    }
+
     public record EffectiveObjectGrant(ObjectTarget target, Verb verb, ObjectGrant source) {}
 
     public List<EffectiveObjectGrant> expandObjectGrants(String domain, String userId, List<ObjectGrant> grants) {
         var directories = new EnumMap<Kind, Map<String, OwnerFacts>>(Kind.class);
         var result = new java.util.ArrayList<EffectiveObjectGrant>();
+        var publishedActions = grants.stream().anyMatch(grant -> grant.verb() == Verb.EXECUTE)
+                ? Set.copyOf(jdbc.queryForList(PUBLISHED_ACTION_IDS, publishedActionParameters(domain), String.class))
+                : Set.<String>of();
         for (var grant : grants) {
             var source = grant.target();
             var directory = directories.computeIfAbsent(source.kind(), kind -> publishedObjectFacts(domain, kind));
@@ -194,6 +236,7 @@ public class JdbcAuthorizationStore {
                 var target = new ObjectTarget(domain, source.kind(), id);
                 var facts = directory.get(id);
                 if (facts == null || !AuthorizationWildcards.matches(target, grant)) continue;
+                if (grant.verb() == Verb.EXECUTE && !publishedActions.contains(id)) continue;
                 var verb = effectiveVerb(target, grant.verb());
                 if (verb == null || (facts.state() == DefinitionState.DRAFT
                         && (verb == Verb.EXECUTE || userId == null

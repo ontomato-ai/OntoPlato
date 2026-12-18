@@ -18,6 +18,7 @@ public class AdminDefaultWildcardGrantsMigration implements DataEngineMigration 
     private final PostSvc policies;
     private final SysRolePostRltDao rolePolicies;
     private final JdbcAuthorizationStore store;
+    private final AuthorizationPolicies authorizationPolicies;
 
     @Override
     public String id() {
@@ -33,7 +34,7 @@ public class AdminDefaultWildcardGrantsMigration implements DataEngineMigration 
             // Legacy policies carry no provenance that distinguishes a default from a customized policy.
             createDefault(admin, DomainDefaultPolicies.ADMIN_DATA_POLICY_NAME, PolicyTypes.BUSINESS_DATA);
             String management = createDefault(admin, DomainDefaultPolicies.ADMIN_MANAGEMENT_POLICY_NAME, PolicyTypes.MANAGEMENT);
-            store.grantManagementOperation(admin.domain(), management, AuthorizationWildcards.ALL);
+            authorizationPolicies.restoreManagementOperations(admin.domain(), management, java.util.List.of(AuthorizationWildcards.ALL));
             String objects = createDefault(admin, DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME, PolicyTypes.OBJECT);
             DomainDefaultPolicies.grantAdministratorObjects(store, admin.domain(), objects);
         }

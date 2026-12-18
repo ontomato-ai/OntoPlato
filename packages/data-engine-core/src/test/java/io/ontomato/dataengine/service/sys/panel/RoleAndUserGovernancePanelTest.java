@@ -142,6 +142,7 @@ class RoleAndUserGovernancePanelTest {
 
     @BeforeEach
     void setUp() {
+        when(authorizationStore.effectiveVerb(any(), any())).thenCallRealMethod();
         when(authorizationStore.expandObjectGrants(eq(DOMAIN), org.mockito.ArgumentMatchers.nullable(String.class), any()))
                 .thenAnswer(call -> call.<List<AuthorizationTypes.ObjectGrant>>getArgument(2).stream()
                         .map(grant -> new JdbcAuthorizationStore.EffectiveObjectGrant(grant.target(), grant.verb(), grant)).toList());
@@ -915,6 +916,29 @@ class RoleAndUserGovernancePanelTest {
         assertEquals(1, counts.getLongValue("wildcardObjectGrantCount"));
         assertEquals("*", rows.getJSONObject(0).getJSONObject("fields").getJSONObject("wildcardSources").getJSONArray("value")
                 .getJSONObject(0).getString("targetKey"));
+    }
+
+    @Test
+    void marketPanelAuthorHasUseInBothEffectiveRowsAndCounts() {
+        String member = "u-alice";
+        when(userDao.getById(member)).thenReturn(user(member, "alice", "Alice"));
+        when(membershipDao.queryList(any())).thenReturn(List.of(membership(member)));
+        var dataPermission = new UserDataPermission();
+        when(userPermissionSvc.getEffectivePermissionView(member, DOMAIN)).thenReturn(new EffectivePermissionView(
+                List.of(), List.of(), List.of(), dataPermission, dataPermission, dataPermission,
+                List.of(), Map.of(), Map.of(), Map.of()));
+        when(authorizationPolicies.subjectAttribution(DOMAIN, member))
+                .thenReturn(new AuthorizationTypes.SubjectAttribution(false, List.of()));
+        var target = new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, "installed-panel");
+        when(authorizationStore.storedOwnerFacts(target)).thenReturn(
+                new AuthorizationTypes.OwnerFacts(member, AuthorizationTypes.DefinitionState.PUBLISHED));
+        when(authorizationStore.deniesRequestedVerb(target, AuthorizationTypes.Verb.EDIT)).thenReturn(true);
+        var catalog = JSONObject.of("panels", List.of(Map.of("id", target.id(), "label", "Installed", "ownerId", member)));
+        var rows = userPanelSvc.effectiveAccess(VIEWER, member, "object", catalog, COPY);
+        assertEquals(1, rows.size());
+        assertEquals(COPY.get("policy.verb.use"), rows.getJSONObject(0).getJSONObject("fields").getString("permission"));
+        var counts = userPanelSvc.effectiveAccessCounts(DOMAIN, member, catalog, COPY).getJSONObject("outputs");
+        assertEquals(rows.size(), counts.getLongValue("objectCount"));
     }
 
     @Test

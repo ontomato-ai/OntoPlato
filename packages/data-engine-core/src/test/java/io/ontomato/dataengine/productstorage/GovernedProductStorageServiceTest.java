@@ -65,6 +65,7 @@ class GovernedProductStorageServiceTest {
 
     GovernedProductStorageServiceTest() {
         when(manager.getTransaction(any())).thenReturn(tx);
+        when(authorization.decideEdit(any(), any(), any(), isNull())).thenCallRealMethod();
     }
 
     @Test
@@ -74,12 +75,13 @@ class GovernedProductStorageServiceTest {
         var installation = mock(MarketInstallationStore.Installation.class);
         when(installation.instanceId()).thenReturn(instanceId);
         when(marketInstallations.findByProduct(DOMAIN, "PANEL", "panel")).thenReturn(List.of(installation));
-        when(marketInstallations.isManagedProduct(DOMAIN, "PANEL", "panel")).thenCallRealMethod();
+        when(marketInstallations.blocksProductWrite(eq(DOMAIN), eq("PANEL"), eq("panel"), nullable(java.util.UUID.class)))
+                .thenCallRealMethod();
         doCallRealMethod().when(marketInstallations).requireProductWrite(eq(DOMAIN), eq("PANEL"), eq("panel"),
                 nullable(java.util.UUID.class));
         var input = write(Kind.PANEL, "panel", 7, null, false);
 
-        assertTrue(storage.authorizationReadOnly(DOMAIN, Kind.PANEL, "panel"));
+        assertTrue(storage.authorizationReadOnly(DOMAIN, Kind.PANEL, "panel", null));
         for (var write : List.<org.junit.jupiter.api.function.Executable>of(
                 () -> storage.upsert(input, null),
                 () -> storage.batchUpsert(new BatchInput(DOMAIN, List.of(input), false), null),
@@ -94,6 +96,51 @@ class GovernedProductStorageServiceTest {
         var updated = storage.batchUpsertForMarket(new BatchInput(DOMAIN, List.of(input), false), null, instanceId);
         assertEquals(8, updated.records().getFirst().revision());
         verify(marketInstallations).requireProductWrite(DOMAIN, "PANEL", "panel", instanceId);
+    }
+
+    @Test
+    void aMarketOwnerCanUpgradeAndDeleteItsPanelWhileOrdinaryAndForeignWritesAreDenied() {
+        var instanceId = java.util.UUID.randomUUID();
+        String id = "panel-managed";
+        var installation = mock(MarketInstallationStore.Installation.class);
+        when(installation.instanceId()).thenReturn(instanceId);
+        when(marketInstallations.findByProduct(DOMAIN, "PANEL", id)).thenReturn(List.of(installation));
+        when(marketInstallations.blocksProductWrite(eq(DOMAIN), eq("PANEL"), eq(id), nullable(java.util.UUID.class)))
+                .thenCallRealMethod();
+        doCallRealMethod().when(marketInstallations).requireProductWrite(eq(DOMAIN), eq("PANEL"), eq(id),
+                nullable(java.util.UUID.class));
+        var key = key(Kind.PANEL, id);
+        var previous = row(Kind.PANEL, id, 7);
+        when(store.find(key, false, false)).thenReturn(previous);
+        when(store.find(key, true, true)).thenReturn(row(Kind.PANEL, id, 8));
+
+        var authorizationStore = new io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore(
+                mock(org.springframework.jdbc.core.JdbcTemplate.class), null);
+        var realAuthorization = new AuthorizationService(null, authorizationStore,
+                new io.ontomato.dataengine.service.authorization.ManagementOperations(List.of(new ObjectSave())), null, null);
+        var realStorage = new GovernedProductStorageService(store, new TransactionTemplate(manager), builtins,
+                platformPackages, realAuthorization, policies, apps, audit, marketInstallations);
+        org.springframework.test.util.ReflectionTestUtils.setField(authorizationStore, "products", realStorage);
+        org.springframework.test.util.ReflectionTestUtils.setField(authorizationStore, "installations", marketInstallations);
+        when(apps.panelUsesByPanel(DOMAIN, id)).thenReturn(new ApplicationCatalog.PanelUsers(List.of(), List.of()));
+        var actor = new SubjectContext(new VerifiedIdentity(DOMAIN, previous.ownerId(), CredentialLimit.UNRESTRICTED),
+                new AuthorizationTypes.RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true),
+                Map.of(), Set.of(), Set.of());
+        var target = new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, id);
+        assertFalse(realAuthorization.decide(actor, new ObjectAccess(target, AuthorizationTypes.Verb.EDIT,
+                GovernedProductStorageService.authorizationFacts(previous))).allowed());
+
+        var input = write(Kind.PANEL, id, 7, null, true);
+        var removal = new DeleteInput(DOMAIN, Kind.PANEL, id, 7, false, null, null, List.of(), true);
+        assertThrows(ResponseStatusException.class, () -> realStorage.upsert(input, actor));
+        assertThrows(ResponseStatusException.class, () -> realStorage.delete(removal, actor));
+        assertThrows(ResponseStatusException.class, () -> realStorage.batchUpsertForMarket(
+                new BatchInput(DOMAIN, List.of(input), true), actor, java.util.UUID.randomUUID()));
+
+        assertEquals(8, realStorage.batchUpsertForMarket(new BatchInput(DOMAIN, List.of(input), true), actor, instanceId)
+                .records().getFirst().revision());
+        realStorage.requireDeleteAuthorized(DOMAIN, new Target(Kind.PANEL, id), actor, instanceId);
+        assertEquals(id, realStorage.delete(removal, actor, instanceId).deleted().getFirst().id());
     }
 
     @Test
@@ -605,8 +652,8 @@ class GovernedProductStorageServiceTest {
         var edit = new ObjectAccess(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, target.id()),
                 AuthorizationTypes.Verb.EDIT, new AuthorizationTypes.OwnerFacts("upgrading-maintainer",
                         AuthorizationTypes.DefinitionState.PUBLISHED, List.of("editor")));
-        when(authorization.decide(subject, edit)).thenReturn(new Decision(true, null, null));
         var instanceId = java.util.UUID.randomUUID();
+        when(authorization.decideEdit(subject, edit.target(), edit.ownerFacts(), instanceId)).thenReturn(new Decision(true, null, null));
 
         storage.requireDeleteAuthorized(DOMAIN, target, subject, instanceId);
         verify(marketInstallations).requireProductWrite(DOMAIN, "PANEL", target.id(), instanceId);

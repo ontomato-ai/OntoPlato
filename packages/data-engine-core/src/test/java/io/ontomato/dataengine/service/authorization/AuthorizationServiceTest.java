@@ -39,6 +39,7 @@ class AuthorizationServiceTest {
         when(subjects.resolveRoles("domain", "user")).thenReturn(
                 new RoleResolution(Set.of("role"), Set.of("role"), List.of(), Set.of(), Map.of(), true));
         when(store.policies("domain", Set.of("role"))).thenReturn(List.of(new PolicyRef("role", "policy", PolicyKind.OBJECT)));
+        when(store.isPublishedAction(any())).thenReturn(true);
         when(store.registeredTarget(any())).thenReturn(true);
         when(store.deniesRequestedVerb(any(), any())).thenAnswer(call -> {
             ObjectTarget target = call.getArgument(0);
@@ -134,6 +135,25 @@ class AuthorizationServiceTest {
         assertFalse(authorization.decideObjectWithGrants(ctx, request, List.of(fnGrant)).allowed());
         assertTrue(authorization.effectivePolicySources(ctx, entry, Verb.ENTER).isEmpty());
         assertTrue(authorization.effectivePolicySources(ctx, fn, Verb.EDIT).isEmpty());
+    }
+
+    @Test
+    void onlyMatchingServerInstallationCanUseAnEditGrantOnManagedProducts() {
+        var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
+        var installation = java.util.UUID.randomUUID();
+        var foreign = java.util.UUID.randomUUID();
+        for (var kind : List.of(Kind.APPLICATION, Kind.PANEL)) {
+            var target = new ObjectTarget("domain", kind, "installed");
+            var wildcard = new ObjectGrant("policy", new ObjectTarget("domain", kind, "*"), Verb.EDIT, null);
+            when(store.deniesRequestedVerb(target, Verb.EDIT)).thenReturn(true);
+            when(store.deniesInstallationEdit(target, foreign)).thenReturn(true);
+            when(store.storedOwnerFacts(target)).thenReturn(published);
+            when(store.objectGrants(target, Verb.EDIT, Set.of("policy"))).thenReturn(List.of(wildcard));
+
+            assertFalse(authorization.decide(ctx, new ObjectAccess(target, Verb.EDIT, published)).allowed());
+            assertFalse(authorization.decideEdit(ctx, target, published, foreign).allowed());
+            assertTrue(authorization.decideEdit(ctx, target, published, installation).allowed());
+        }
     }
 
     @Test

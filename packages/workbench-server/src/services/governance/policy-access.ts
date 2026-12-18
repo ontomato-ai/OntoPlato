@@ -775,25 +775,16 @@ export async function computePolicyEntryCompanionChanges(
   return { add: [...addByKey.values()], remove: [...removeByGrant.values()] };
 }
 
-function ownerIdFor(item: ItemKey, { ownerIds }: WorkbenchObjects) {
-  switch (item.kind) {
-    case "PANEL": case "PROJECTION": case "COMPONENT": case "AGENT":
-      return ownerIds[item.kind].get(item.id);
-  }
-}
-
 export async function inspectPolicyAccessPayload(
   viewer: AssistantCredentials, domainId: string, targetPolicyId: string | null | undefined,
   { subjectId, entryId, actionTargets }: InspectionInput,
 ): Promise<RuntimeJsonObject> {
   const context = await loadEntryContext(viewer, domainId, targetPolicyId ?? undefined, [entryId]);
   const objects = await readPolicyWorkbenchObjects(domainId, viewer.locale, true);
+  // Java resolves authoritative ownerId, coauthors and DRAFT/PUBLISHED state from storage for persisted objects.
   const result = await policyPost(viewer, "access:inspect", {
     subjectId, entryId, targetPolicyId, optionalActionTargets: actionTargets,
-    items: [...context.items.values()].filter(item => !item.missingTarget).map(item => {
-      const ownerId = ownerIdFor(item, objects);
-      return ownerId ? { ...item, ownerFacts: { ownerId, state: "PUBLISHED" } } : item;
-    }),
+    items: [...context.items.values()].filter(item => !item.missingTarget),
   }, inspectResultSchema);
 
   const label = labelFor(objects.catalog, context.publishedActions, context.objectNames);

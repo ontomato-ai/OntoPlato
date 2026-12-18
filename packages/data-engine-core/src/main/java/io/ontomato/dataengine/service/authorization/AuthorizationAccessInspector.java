@@ -99,12 +99,10 @@ public class AuthorizationAccessInspector {
 
         var domainId = caller.identity().domainId();
         var items = request.items() == null ? List.<InspectItem>of() : request.items();
-        var objectRequests = new ArrayList<Request>();
         var actionIds = new LinkedHashSet<String>();
         for (var item : items) {
             validateItem(item, copy);
             if (isActionExecution(item)) actionIds.add(item.id());
-            else objectRequests.add(objectRequest(domainId, item));
         }
         var targetChecks = actionTargets(request.optionalActionTargets(), actionIds, copy);
 
@@ -116,7 +114,6 @@ public class AuthorizationAccessInspector {
                 store.domainRoleNames(domainId),
                 copy);
         var entry = inspectEntry(subject, new ObjectTarget(domainId, Kind.ENTRY, request.entryId()), labelCtx);
-        var decisions = authorization.decideBatch(subject, objectRequests).iterator();
         var steps = actionIds.isEmpty() ? Map.<String, List<ActiveStep>>of() :
                 activeSteps(domainId).stream().filter(step -> actionIds.contains(step.action().actionId()))
                         .collect(Collectors.groupingBy(step -> step.action().actionId()));
@@ -128,7 +125,7 @@ public class AuthorizationAccessInspector {
                 results.add(actionResults.computeIfAbsent(item.id(), id -> inspectAction(subject, item,
                         steps.getOrDefault(id, List.of()), targetChecks.getOrDefault(id, List.of()), workflowAdmissions, labelCtx)));
             } else {
-                results.add(inspectObject(subject, item, decisions.next(), labelCtx));
+                results.add(inspectObject(subject, item, labelCtx));
             }
         }
         var policyId = blank(request.targetPolicyId()) ? null : request.targetPolicyId();
@@ -175,11 +172,13 @@ public class AuthorizationAccessInspector {
         return itemResult(new InspectItem(Kind.ENTRY, target.id(), Verb.ENTER, owner), decision, sources, null, null, labels.copy());
     }
 
-    private ItemResult inspectObject(SubjectContext subject, InspectItem item, Decision decision, InspectionLabels labels) {
+    private ItemResult inspectObject(SubjectContext subject, InspectItem item, InspectionLabels labels) {
+        var target = objectTarget(subject.identity().domainId(), item);
+        var answer = authorization.inspectObjectAccess(subject, new ObjectAccess(target, item.verb(), item.ownerFacts()));
+        var decision = answer.decision();
         var sources = new ArrayList<Source>();
         if (decision.allowed()) {
-            var target = objectTarget(subject.identity().domainId(), item);
-            addOwnership(sources, subject, target, item.verb(), item.ownerFacts(), labels);
+            addOwnership(sources, subject, target, item.verb(), answer.ownerFacts(), labels);
             sources.addAll(policySources(subject, target, item.verb(), labels));
         }
         return itemResult(item, decision, sources, null, null, labels.copy());
@@ -200,7 +199,7 @@ public class AuthorizationAccessInspector {
                         ? DefinitionState.DRAFT : DefinitionState.PUBLISHED, action.getCoauthorIds());
         var standalone = authorization.decideAction(subject,
                 new AuthorizationService.Action(target, new Standalone(), ExecutionTarget.LIVE, owner));
-        if ("PRIVATE_DRAFT".equals(standalone.decision().code())) {
+        if ("PRIVATE_DRAFT".equals(standalone.decision().code()) || "ACTION_NOT_EXECUTABLE".equals(standalone.decision().code())) {
             return itemResult(item, standalone.decision(), List.of(), null,
                     actionTargetResults(targets, standalone.decision(), Admission.DENIED), labels.copy());
         }
@@ -322,10 +321,6 @@ public class AuthorizationAccessInspector {
             byAction.computeIfAbsent(target.actionId(), id -> new ArrayList<>()).add(target);
         }
         return byAction;
-    }
-
-    private static Request objectRequest(String domainId, InspectItem item) {
-        return new ObjectAccess(objectTarget(domainId, item), item.verb(), item.ownerFacts());
     }
 
     private static ObjectTarget objectTarget(String domainId, InspectItem item) {

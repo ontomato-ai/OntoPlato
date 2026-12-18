@@ -148,10 +148,11 @@ public final class AuthorizationService {
     public Decision decide(SubjectContext ctx, Request request) {
         if (request instanceof Action action) return decideAction(ctx, action).decision();
         if (request instanceof Management management) return decideManagement(ctx, management.operationId());
+        if (request instanceof ObjectAccess access) return inspectObjectAccess(ctx, access).decision();
         if (!ctx.identity().limit().permits(request)) return limited();
         return switch (request) {
             case Entry entry -> decideEntry(ctx, entry);
-            case ObjectAccess access -> decideObject(ctx, access);
+            case ObjectAccess ignored -> throw new AssertionError();
             case PublishedObjectRead ignored -> Decision.ALLOWED;
             case Management ignored -> throw new AssertionError();
             case Data ignored -> Decision.ALLOWED;
@@ -205,9 +206,9 @@ public final class AuthorizationService {
         if (!sameDomain(ctx, target)) return differentDomain();
         if (AuthorizationWildcards.isWildcardKey(target.kind(), target.id()))
             return Decision.denied("ENTRY_FORBIDDEN", "A real application entry is required.");
-        if (entry.ownerFacts() != null) {
-            var ownership = OwnershipAdmission.decide(ctx.identity().userId(), Kind.ENTRY, Verb.ENTER,
-                    entry.ownerFacts(), false);
+        var facts = ownerFacts(target, entry.ownerFacts());
+        if (facts != null) {
+            var ownership = OwnershipAdmission.decide(ctx.identity().userId(), Kind.ENTRY, Verb.ENTER, facts, false);
             if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
             if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
         }
@@ -215,31 +216,58 @@ public final class AuthorizationService {
                 : Decision.denied("ENTRY_FORBIDDEN", "You are not allowed to enter this application entry.");
     }
 
-    private Decision decideObject(SubjectContext ctx, ObjectAccess access) {
-        return decideObject(ctx, access, verbs -> verbs.size() == 1
-                ? policies.objectGrants(access.target(), verbs.iterator().next(), ctx.objectPolicyIds())
-                : policies.objectGrantsForVerbs(access.target(), verbs, ctx.objectPolicyIds()));
+    record ObjectDecision(Decision decision, OwnerFacts ownerFacts) {}
+
+    ObjectDecision inspectObjectAccess(SubjectContext ctx, ObjectAccess access) {
+        return inspectObjectAccess(ctx, access, null);
+    }
+
+    /** Edit request from a Java owner that resolved its installation from the scoped market records. */
+    public Decision decideEdit(SubjectContext ctx, ObjectTarget target, OwnerFacts facts, java.util.UUID installationId) {
+        var access = new ObjectAccess(target, Verb.EDIT, facts);
+        return installationId == null ? decide(ctx, access) : inspectObjectAccess(ctx, access, installationId).decision();
+    }
+
+    private ObjectDecision inspectObjectAccess(SubjectContext ctx, ObjectAccess access, java.util.UUID installationId) {
+        var target = access.target();
+        if (!sameDomain(ctx, target)) return new ObjectDecision(differentDomain(), null);
+        if (invalidObjectTarget(target)) return new ObjectDecision(unsupportedObjectPermission(), null);
+        var facts = ownerFacts(target, access.ownerFacts());
+        var current = new ObjectAccess(target, access.verb(), facts);
+        var decision = decideObject(ctx, current, installationId, verbs -> verbs.size() == 1
+                ? policies.objectGrants(target, verbs.iterator().next(), ctx.objectPolicyIds())
+                : policies.objectGrantsForVerbs(target, verbs, ctx.objectPolicyIds()));
+        return new ObjectDecision(decision, facts);
+    }
+
+    OwnerFacts ownerFacts(ObjectTarget target, OwnerFacts beforeCreation) {
+        var stored = policies.storedOwnerFacts(target);
+        return stored != null ? stored : beforeCreation;
     }
 
     /** Evaluates a directory item with the same rules as point admission, using preloaded grants. */
     Decision decideObjectWithGrants(SubjectContext ctx, ObjectAccess access, List<ObjectGrant> preloadedGrants) {
-        if (!ctx.identity().limit().permits(access)) return limited();
-        return decideObject(ctx, access, ignored -> preloadedGrants);
-    }
-
-    private Decision decideObject(SubjectContext ctx, ObjectAccess access,
-            java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
         var target = access.target();
         if (!sameDomain(ctx, target)) return differentDomain();
-        if (deniesObjectVerb(target, access.verb()))
-            return Decision.denied("OBJECT_FORBIDDEN", "This object does not support the requested permission.");
+        if (invalidObjectTarget(target)) return unsupportedObjectPermission();
+        var current = new ObjectAccess(target, access.verb(), ownerFacts(target, access.ownerFacts()));
+        return decideObject(ctx, current, null, ignored -> preloadedGrants);
+    }
+
+    private Decision decideObject(SubjectContext ctx, ObjectAccess access, java.util.UUID installationId,
+            java.util.function.Function<Set<Verb>, List<ObjectGrant>> loadGrants) {
+        var target = access.target();
+        if (!ctx.identity().limit().permits(access)) return limited();
+        if (installationId == null ? deniesObjectVerb(target, access.verb())
+                : policies.deniesInstallationEdit(target, installationId)) return unsupportedObjectPermission();
         var ownership = ownership(ctx, target, access.verb(), access.ownerFacts());
         if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
         if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
 
         if (target.kind() == Kind.ACTION && access.verb() == Verb.VIEW) {
             if (hasApplicableGrant(ctx, target, Set.of(Verb.EDIT), loadGrants.apply(Set.of(Verb.EDIT)))
-                    || standaloneAdmissionFromGrants(ctx, target, loadGrants.apply(Set.of(Verb.EXECUTE))).admitted()) {
+                    || policies.isPublishedAction(target)
+                        && standaloneAdmissionFromGrants(ctx, target, loadGrants.apply(Set.of(Verb.EXECUTE))).admitted()) {
                 return Decision.ALLOWED;
             }
         } else {
@@ -266,7 +294,8 @@ public final class AuthorizationService {
             OwnerFacts ownerFacts) {
         var actionReq = new Action(target, new Standalone(), ExecutionTarget.LIVE, ownerFacts);
         if (!ctx.identity().limit().permits(actionReq) || !sameDomain(ctx, target)
-                || ownerFacts != null && ownerFacts.state() == DefinitionState.DRAFT) return List.of();
+                || !policies.isPublishedAction(target)) return List.of();
+        ownerFacts = ownerFacts(target, ownerFacts);
         var owner = ownerFacts == null ? OwnershipAdmission.Result.PASS_TO_POLICY
                 : OwnershipAdmission.decide(ctx.identity().userId(), Kind.ACTION, Verb.EXECUTE, ownerFacts, false);
         if (owner == OwnershipAdmission.Result.PRIVATE_DRAFT) return List.of();
@@ -332,12 +361,13 @@ public final class AuthorizationService {
         if (!ctx.identity().limit().permits(action)) return new ActionDecision(limited(), Admission.DENIED);
         if (!sameDomain(ctx, action.target())) return new ActionDecision(differentDomain(), Admission.DENIED);
         var identity = ctx.identity();
-        var owner = OwnershipAdmission.decide(identity.userId(), Kind.ACTION, Verb.EXECUTE, action.ownerFacts(),
+        var facts = ownerFacts(action.target(), action.ownerFacts());
+        var owner = OwnershipAdmission.decide(identity.userId(), Kind.ACTION, Verb.EXECUTE, facts,
                 action.execution().testing());
         if (owner == OwnershipAdmission.Result.PRIVATE_DRAFT)
             return new ActionDecision(privateDraft(), Admission.DENIED);
-        if (!action.execution().testing() && action.ownerFacts().state() == DefinitionState.DRAFT)
-            return new ActionDecision(Decision.denied("ACTION_NOT_GRANTED", "Publish this action before running it on live data."),
+        if (!action.execution().testing() && !policies.isPublishedAction(action.target()))
+            return new ActionDecision(Decision.denied("ACTION_NOT_EXECUTABLE", "Publish this action before running it on live data."),
                     Admission.DENIED);
 
         Admission admission = switch (action.path()) {
@@ -406,13 +436,22 @@ public final class AuthorizationService {
         var grants = satisfying.size() == 1
                 ? policies.objectGrants(target, satisfying.iterator().next(), ctx.objectPolicyIds())
                 : policies.objectGrantsForVerbs(target, satisfying, ctx.objectPolicyIds());
+        boolean published = target.kind() != Kind.ACTION || policies.isPublishedAction(target);
         return grants.stream().filter(grant -> satisfying.contains(grant.verb())
+                && (grant.verb() != Verb.EXECUTE || published)
                 && AuthorizationWildcards.matches(target, grant)).toList();
     }
 
     private boolean deniesObjectVerb(ObjectTarget target, Verb requested) {
-        return target.kind() == Kind.SKILL || AuthorizationWildcards.isWildcardKey(target.kind(), target.id())
-                || policies.deniesRequestedVerb(target, requested);
+        return invalidObjectTarget(target) || policies.deniesRequestedVerb(target, requested);
+    }
+
+    private static boolean invalidObjectTarget(ObjectTarget target) {
+        return target.kind() == Kind.SKILL || AuthorizationWildcards.isWildcardKey(target.kind(), target.id());
+    }
+
+    private static Decision unsupportedObjectPermission() {
+        return Decision.denied("OBJECT_FORBIDDEN", "This object does not support the requested permission.");
     }
 
     private static OwnershipAdmission.Result ownership(SubjectContext ctx, ObjectTarget target, Verb verb, OwnerFacts facts) {

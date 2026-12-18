@@ -130,21 +130,35 @@ export async function readPolicy(request, policy, target, role) {
   info.scopes = [...rawScopes, ...wildcardScopes];
   info.edit = rawEdit || wildcardEdit;
   if (wildcardRows.length > 0) info.wildcard = true;
-  return { info, raw: { scopes: rawScopes, edit: rawEdit }, grants };
+  return {
+    info,
+    raw: { scopes: rawScopes, edit: rawEdit },
+    wildcard: { scopes: wildcardScopes, edit: wildcardEdit },
+    grants,
+  };
 }
 
 function matches(scope, input) {
   return scope.kind === input.scope && (input.scope === "all" || scope.field === input.field);
 }
 
+function covers(scope, input) {
+  return scope.kind === "all" || matches(scope, input);
+}
+
 function holdsEffective(info, input) {
   if (input.operation) return Boolean(info.granted);
-  return input.edit ? Boolean(info.edit) : (info.scopes ?? []).some(scope => matches(scope, input));
+  return input.edit ? Boolean(info.edit) : (info.scopes ?? []).some(scope => covers(scope, input));
 }
 
 function holdsRaw(raw, input) {
   if (input.operation) return Boolean(raw.granted);
   return input.edit ? Boolean(raw.edit) : (raw.scopes ?? []).some(scope => matches(scope, input));
+}
+
+function holdsWildcardEffective(item, input) {
+  if (input.operation) return Boolean(item.info.coveredByWildcard);
+  return input.edit ? Boolean(item.wildcard?.edit) : (item.wildcard?.scopes ?? []).some(scope => covers(scope, input));
 }
 
 // The owner replaces only the submitted field. Preserve other Actions and other scopes in that field.
@@ -153,7 +167,7 @@ export function change(grants, target, input, add) {
     if (target.operation.id === "*") {
       return add
         ? { allManagementOperations: true }
-        : { allManagementOperations: false, managementOperations: [] };
+        : { allManagementOperations: false, managementOperations: grants.filter(id => id !== "*") };
     }
     const ids = new Set(grants);
     if (add) ids.add(target.operation.id);
@@ -226,14 +240,18 @@ export async function apply(request, command, input) {
     if (holdsRaw(saved.raw, input) !== adding) throw new Error(`Grant read-back mismatch for ${item.info.id}`);
     Object.assign(item.info, saved.info);
     item.raw = saved.raw;
+    item.wildcard = saved.wildcard;
     item.grants = saved.grants;
     result.changedPolicies.push(item.info.id);
   }
   if (!adding && items.some(item => holdsEffective(item.info, input) && !holdsRaw(item.raw, input))) {
     result.stillEffective = true;
+    const byWildcard = items.some(item => holdsWildcardEffective(item, input));
     result.wildcardNotice = target.operation
       ? "Wildcard management grant (*) remains active and still covers this operation. Pass --operation \"*\" explicitly to revoke it."
-      : "Wildcard Action grant (*) remains active and still covers this Action. Pass --action \"*\" explicitly to revoke it.";
+      : byWildcard
+        ? "Wildcard Action grant (*) remains active and still covers this Action. Pass --action \"*\" explicitly to revoke it."
+        : "A broader Action grant (scope: all) remains active and still covers this scope. Pass --scope all explicitly to revoke it.";
   }
   return result;
 }

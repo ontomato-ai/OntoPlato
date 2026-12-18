@@ -188,7 +188,7 @@ public class MarketInstallationStore {
         }
     }
 
-    private boolean blocksProductWrite(String domainId, String kind, String id, UUID writingInstallationId) {
+    public boolean blocksProductWrite(String domainId, String kind, String id, UUID writingInstallationId) {
         return findByProduct(domainId, kind, id).stream()
                 .anyMatch(installation -> !installation.instanceId().equals(writingInstallationId));
     }
