@@ -55,6 +55,10 @@ class PermissionPolicyDataForm {
             GovernancePanelCopy copy,
             JSONArray fields,
             JSONObject values) {
+        values.put("fullData", fullData);
+        fields.add(PanelFormFields.field("/fullData", copy.get("policy.wildcard.businessData"),
+                JSONObject.of("kind", "switch"), PanelFormFields.schema("boolean"),
+                false, false, null, null, true));
         if (fullData) {
             values.put(DATA, new JSONObject());
             values.put("dataClassSummaries", new JSONArray());
@@ -248,7 +252,7 @@ class PermissionPolicyDataForm {
         return changes;
     }
 
-    void save(String domainId, List<RuleChange> changes, GovernancePanelCopy copy) {
+    void save(String domainId, String policyId, List<RuleChange> changes, GovernancePanelCopy copy) {
         for (RuleChange change : changes) {
             if (change.rule() == null) {
                 for (String id : change.deleteIds()) postPermissionSvc.deleteDataPermissionById(id, domainId);
@@ -256,6 +260,7 @@ class PermissionPolicyDataForm {
             }
             // The persistence owner validates the expression with the same DSL used to read it.
             try {
+                change.rule().setPostId(policyId);
                 postPermissionSvc.saveOrUpdateDataPermission(change.rule(), domainId);
             } catch (ServiceException | IllegalArgumentException error) {
                 throw invalidForm(List.of(fieldError(change.path(), "invalid_value",
@@ -265,6 +270,7 @@ class PermissionPolicyDataForm {
     }
 
     private Map<String, List<SysDataPermission>> savedRules(String domainId, String postId) {
+        if (postId == null) return Map.of();
         Map<String, List<SysDataPermission>> saved = new LinkedHashMap<>();
         for (SysDataPermission rule : postPermissionSvc.getAllDataPermissionByPostId(postId, domainId)) {
             saved.computeIfAbsent(rule.getClassName(), key -> new ArrayList<>()).add(rule);

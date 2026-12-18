@@ -28,7 +28,9 @@ public class PresetAgentRolePolicies {
                 jdbc, policies, rolePolicies, domainId)) {
             for (String id : ids) {
                 var target = new ObjectTarget(domainId, Kind.AGENT, id);
-                store.grantObject(new ObjectGrant(policyId, target, Verb.EDIT, null));
+                if (store.objectGrants(target, Verb.EDIT, java.util.Set.of(policyId)).isEmpty()) {
+                    store.grantObject(new ObjectGrant(policyId, target, Verb.EDIT, null));
+                }
             }
         }
     }

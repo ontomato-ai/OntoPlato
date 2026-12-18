@@ -15,7 +15,11 @@ import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import java.util.Set;
@@ -57,7 +61,7 @@ class MemberCapabilityGrantLookupTest {
     private MemberCapabilityGrantLookup lookup;
     private WorkflowStepGrantDao stepGrants;
     private MemberWorkflowGrantSink sink;
-    private final JdbcAuthorizationStore policies = mock(JdbcAuthorizationStore.class);
+    private JdbcAuthorizationStore policies;
     private AuthorizationService authorization;
     private final OrganizationSvc organizations = mock(OrganizationSvc.class);
 
@@ -83,7 +87,14 @@ class MemberCapabilityGrantLookupTest {
         var subjects = mock(AuthorizationSubjects.class);
         when(subjects.resolveRoles(DOMAIN, "u1")).thenReturn(
                 new RoleResolution(Set.of(ROLE), Set.of(ROLE), List.of(), Set.of(), Map.of(), false));
-        when(policies.policies(DOMAIN, Set.of(ROLE))).thenReturn(List.of(new PolicyRef(ROLE, "p", PolicyKind.OBJECT)));
+        jdbc.execute("CREATE TABLE action (id text PRIMARY KEY, domain_id text, status text, created_by text, coauthor_ids text)");
+        for (String actionId : List.of(ACTION, "transition-action")) {
+            jdbc.update("INSERT INTO action VALUES (?, ?, ?, 'author', '[]')", actionId, DOMAIN,
+                    io.ontomato.dataengine.bean.action.Action.STATUS_PUBLISHED);
+        }
+        policies = spy(new JdbcAuthorizationStore(jdbc, null));
+        doReturn(List.of(new PolicyRef(ROLE, "p", PolicyKind.OBJECT))).when(policies).policies(DOMAIN, Set.of(ROLE));
+        doReturn(List.of()).when(policies).objectGrants(any(), eq(Verb.EXECUTE), eq(Set.of("p")));
         authorization = new AuthorizationService(subjects, policies, new ManagementOperations(List.of()), lookup, null);
         sink.grant(DOMAIN, WORKFLOW, "LEADER", MemberCapabilityGrantLookup.ACTION, ACTION, 1, 1, GrantScope.ALL);
     }
@@ -144,8 +155,8 @@ class MemberCapabilityGrantLookupTest {
     @Test
     void stoppingTheWorkflowLeavesAnOrdinaryActionGrantInForce() {
         var action = new ObjectTarget(DOMAIN, Kind.ACTION, ACTION);
-        when(policies.objectGrants(action, Verb.EXECUTE, Set.of("p")))
-                .thenReturn(List.of(new ObjectGrant("p", action, Verb.EXECUTE, GrantScope.ALL)));
+        doReturn(List.of(new ObjectGrant("p", action, Verb.EXECUTE, GrantScope.ALL)))
+                .when(policies).objectGrants(action, Verb.EXECUTE, Set.of("p"));
         publish(WORKFLOW, 1, Workflow.STATUS_ACTIVE);
         assertTrue(standalone(ACTION));
         publish(WORKFLOW, 1, Workflow.STATUS_INACTIVE);

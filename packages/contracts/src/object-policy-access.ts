@@ -15,6 +15,36 @@ export const objectPermissionKindSchema = z.enum([
 ]);
 export type ObjectPermissionKind = z.infer<typeof objectPermissionKindSchema>;
 
+export const objectPermissionWildcardKindSchema = z.enum([
+  "ENTRY",
+  ...objectPermissionKindSchema.options,
+]);
+export type ObjectPermissionWildcardKind = z.infer<typeof objectPermissionWildcardKindSchema>;
+
+export const objectPermissionVerbSchema = z.enum([
+  "ENTER",
+  "USE",
+  "VIEW",
+  "EDIT",
+  "EXECUTE",
+]);
+export type ObjectPermissionVerb = z.infer<typeof objectPermissionVerbSchema>;
+
+export const wildcardObjectGrantSchema = z.object({
+  kind: objectPermissionWildcardKindSchema,
+  targetKey: z.string().min(1),
+  verb: objectPermissionVerbSchema,
+}).strict();
+export type WildcardObjectGrant = z.infer<typeof wildcardObjectGrantSchema>;
+
+export const wildcardSourceRowSchema = z.object({
+  policyId: z.string().min(1),
+  roleId: z.string().nullable().optional(),
+  targetKey: z.string().min(1),
+  label: z.string(),
+}).strict();
+export type WildcardSourceRow = z.infer<typeof wildcardSourceRowSchema>;
+
 export const objectPermissionGrantScopeKindSchema = z.enum([
   "all",
   "initiated_by_self",
@@ -113,6 +143,15 @@ const objectPermissionApplicationRefSchema = z.object({
   name: z.string(),
 }).strict();
 
+export const objectPermissionGrantSourceRowSchema = z.object({
+  targetKey: z.string().min(1),
+  verb: objectPermissionVerbSchema,
+  scope: objectPermissionGrantScopeSchema.nullable().optional(),
+  readOnly: z.boolean(),
+  covered: z.boolean(),
+}).strict();
+export type ObjectPermissionGrantSourceRow = z.infer<typeof objectPermissionGrantSourceRowSchema>;
+
 export const objectPermissionDomainWideRowSchema = z.object({
   supported: z.boolean(),
   enabled: z.boolean(),
@@ -123,6 +162,7 @@ export const objectPermissionDomainWideRowSchema = z.object({
   scopeLabel: z.string().nullable().optional(),
   affectedUserCount: z.number().int().min(0),
   hint: z.string().nullable().optional(),
+  grantSources: z.array(objectPermissionGrantSourceRowSchema).optional(),
 }).strict();
 
 export const objectPermissionAuthorRowSchema = z.object({
@@ -149,6 +189,7 @@ export const objectPermissionPolicyGrantRowSchema = z.object({
   roles: z.array(objectPermissionRoleRefSchema),
   affectedUserCount: z.number().int().min(0),
   entries: z.array(objectPermissionEntryRefSchema),
+  grantSources: z.array(objectPermissionGrantSourceRowSchema).optional(),
 }).strict();
 
 export const objectPermissionCandidatePolicySchema = z.object({

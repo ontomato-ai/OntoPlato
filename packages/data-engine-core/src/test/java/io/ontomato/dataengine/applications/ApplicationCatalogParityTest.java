@@ -170,6 +170,8 @@ class ApplicationCatalogParityTest {
         when(store.policies("1", Set.of("reader"))).thenReturn(List.of(new PolicyRef("reader", "entry", PolicyKind.OBJECT)));
         when(store.objectGrants(any(), eq(Verb.ENTER), eq(Set.of("entry"))))
                 .thenAnswer(call -> List.of(new ObjectGrant("entry", call.getArgument(0), Verb.ENTER, null)));
+        when(store.registeredTarget(any())).thenReturn(true);
+        when(store.publishedObjectFacts("1", Kind.PANEL)).thenReturn(Map.of());
         var authorization = spy(new AuthorizationService(subjects, store, null, null, null));
 
         var mine = domainApp("app-java-owner", "1", "admin", "Java-owned app");
@@ -197,7 +199,7 @@ class ApplicationCatalogParityTest {
         assertFalse(sharedRow.getBooleanValue("canMaintain"));
 
         var entrySubjects = ArgumentCaptor.forClass(SubjectContext.class);
-        verify(authorization, atLeastOnce()).decide(entrySubjects.capture(), any(Entry.class));
+        verify(authorization, atLeastOnce()).decideRegisteredApplicationEntry(entrySubjects.capture(), any(Entry.class));
         for (var entrySubject : entrySubjects.getAllValues()) {
             assertEquals("admin", entrySubject.identity().userId());
             assertSame(subject.identity().limit(), entrySubject.identity().limit());

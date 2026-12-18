@@ -48,7 +48,7 @@
 - `interfaceImplementations[].actions` 是 `interface actionDef name -> 具体 Action ID` 的映射，不是内联代码。映射的 Action 必须在同一域、为写 Action、`approvalMode` 为自动执行、无 `TYPE_FILE` 参数，且参数名称、类型和顺序与 `actionDefs` 完全一致。必填动作在每个实现类上必须有映射。
 - `contractHash` 是服务端根据契约生成的只读校验值，回读结果会带有它；不要把它当作业务配置字段手工维护。
 
-当前内置适配器中，启用 Interface 读能力的包括 PostgreSQL、MySQL、SQL Server、ClickHouse、GaussDB、DuckDB、MongoDB、Neo4j 和 ArangoDB；M3、Elasticsearch 和 OpenSearch 尚未支持，保存实现映射或切换数据源时会被拒绝。其他适配器以数据源能力标记为准。
+当前内置适配器中，启用 Interface 读能力的包括 PostgreSQL、MySQL、SQL Server、ClickHouse、GaussDB、DuckDB、MongoDB、Neo4j、ArangoDB 和 TDengine；M3、Elasticsearch 和 OpenSearch 尚未支持，保存实现映射或切换数据源时会被拒绝。其他适配器以数据源能力标记为准。
 
 Interface 定义与实现映射示例（追加到同一 ontomap；`<actionId>` 替换为当前域中已保存的具体 Action ID）：
 

@@ -117,8 +117,8 @@ class AuthorizationPoliciesTest {
         verify(store).grantManagementOperation(DOMAIN, POLICY, AuthorizationPolicies.CHANGE);
         assertThrows(ResponseStatusException.class, () -> policies.replaceManagementOperations(adminCtx, POLICY,
                 List.of("unknown.operation")));
-        assertThrows(ResponseStatusException.class, () -> policies.replaceManagementOperations(adminCtx, POLICY,
-                List.of(AuthorizationPolicies.READ, AuthorizationPolicies.READ)));
+        policies.replaceManagementOperations(adminCtx, POLICY, List.of(AuthorizationPolicies.READ, AuthorizationPolicies.READ));
+        verify(store, never()).grantManagementOperation(DOMAIN, POLICY, AuthorizationPolicies.READ);
     }
 
     @Test
@@ -149,6 +149,8 @@ class AuthorizationPoliciesTest {
         var scopedAction = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ACTION, "approve"), Verb.EXECUTE,
                 new GrantScope(GrantScope.Kind.assigned_to_self, "Ticket", "assignee"));
 
+        when(store.registeredTarget(newEntry.target())).thenReturn(true);
+        when(store.registeredTarget(agentView.target())).thenReturn(true);
         policies.replaceObjectGrants(adminCtx, POLICY, List.of(keptAgentUse, newEntry, agentView, scopedAction));
 
         // Ladder normalization keeps only the highest explicit tier (VIEW) for agent-1, revoking the lower USE.
@@ -185,10 +187,65 @@ class AuthorizationPoliciesTest {
         var entry = new ObjectTarget(DOMAIN, Kind.ENTRY, "app-a/approval");
         var panelGrant = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null);
 
+        when(store.registeredTarget(entry)).thenReturn(true);
+        when(store.registeredTarget(panelGrant.target())).thenReturn(true);
         policies.grantEntries(adminCtx, POLICY, List.of(entry), List.of(panelGrant), GovernancePanelCopy.of("en"));
 
         verify(store).grantObject(new ObjectGrant(POLICY, entry, Verb.ENTER, null));
         verify(store).grantObject(panelGrant);
+    }
+
+    @Test
+    void directWritesCannotPromoteStaleTargetsOrGrantScopedActionWildcards() {
+        var stale = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.WRITE_FUNCTION, "missing"), Verb.EDIT, null);
+        var wrongDirection = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.WRITE_FUNCTION, "reader"), Verb.EDIT, null);
+        when(store.policyObjectGrants(DOMAIN, POLICY)).thenReturn(List.of(stale));
+        policies.replaceObjectGrants(adminCtx, POLICY, List.of(stale));
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class, () -> policies.grantObject(adminCtx, wrongDirection));
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class,
+                () -> policies.applyObjectGrantChanges(adminCtx, POLICY, Set.of(stale), List.of(wrongDirection)));
+
+        var scoped = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ACTION, "*"), Verb.EXECUTE,
+                new GrantScope(GrantScope.Kind.assigned_to_self, "Ticket", "assignee"));
+        var glob = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-*"), Verb.USE, null);
+        assertThrows(ResponseStatusException.class, () -> policies.grantObject(adminCtx, scoped));
+        assertThrows(ResponseStatusException.class, () -> policies.grantObject(adminCtx, glob));
+        verify(store, never()).grantObject(any());
+        verify(store, never()).replaceObjectLevel(any(), any(), any());
+
+        policies.replaceObjectGrants(adminCtx, POLICY, List.of());
+        verify(store).revokeObject(stale);
+    }
+
+    @Test
+    void onlyApplicationEntriesCanMatchEntryWildcards() {
+        var global = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "*"), Verb.ENTER, null);
+        var perApp = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "app/*"), Verb.ENTER, null);
+        var valid = new ObjectTarget(DOMAIN, Kind.ENTRY, "app/future");
+        var detail = new ObjectTarget(DOMAIN, Kind.ENTRY, "object-detail:Customer");
+        assertTrue(AuthorizationWildcards.matches(valid, global));
+        assertTrue(AuthorizationWildcards.matches(valid, perApp));
+        assertFalse(AuthorizationWildcards.matches(detail, global));
+        assertFalse(AuthorizationWildcards.matches(detail, perApp));
+        assertThrows(ResponseStatusException.class, () -> policies.grantObject(adminCtx,
+                new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "object-detail/*"), Verb.ENTER, null)));
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class, () -> policies.grantObject(adminCtx, perApp));
+        when(store.registeredTarget(new ObjectTarget(DOMAIN, Kind.APPLICATION, "app"))).thenReturn(true);
+        policies.grantObject(adminCtx, perApp);
+        verify(store).grantObject(perApp);
+    }
+
+    @Test
+    void wildcardCannotApplyDependencyGrantsToADeletedEntry() {
+        var globalEntry = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "*"), Verb.ENTER, null);
+        when(store.policyObjectGrants(DOMAIN, POLICY)).thenReturn(List.of(globalEntry));
+        var deleted = new ObjectTarget(DOMAIN, Kind.ENTRY, "app/deleted");
+        when(store.registeredTarget(deleted)).thenReturn(false);
+        var dependent = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel"), Verb.USE, null);
+
+        assertThrows(AuthorizationPolicies.InvalidGrantTarget.class, () -> policies.grantEntries(adminCtx, POLICY,
+                List.of(), List.of(dependent), deleted.id(), GovernancePanelCopy.of("en")));
+        verify(store, never()).grantObject(any());
     }
 
     @Test

@@ -93,7 +93,7 @@ class MarketApplicationService {
         var prior = managedInDomain(user, appId);
         requireVersion(prior, request.previousVersion());
         var app = catalog.require(appId);
-        catalog.requireDomainMaintainer(app, user);
+        catalog.requireDomainMaintainer(app, user, prior.instanceId());
         var entries = app.getList("panelUses", ApplicationPanelUse.class);
         var existing = new ApplicationRelocation.Existing(entries, ids(prior, Kind.PANEL), ids(prior, Kind.PROJECTION));
         return ApplicationRelocation.relocate(appId, source.entry().path(), source.panelUses(), source.framePanelId(),
@@ -163,7 +163,7 @@ class MarketApplicationService {
 
     List<Use> uninstallReferences(String appId, User user) {
         var installation = managedInDomain(user, appId);
-        catalog.requireDomainMaintainer(catalog.require(appId), user);
+        catalog.requireDomainMaintainer(catalog.require(appId), user, installation.instanceId());
         return installation.facts().products().stream().filter(MarketApplicationService::ownedDefinition)
                 .map(product -> new Use(product.id(), products.usedBy(new UsedByInput(user.getDomainId(),
                         TargetKind.valueOf(product.kind()), product.id(), false, false), null))).toList();
@@ -188,8 +188,8 @@ class MarketApplicationService {
     void transfer(String appId, User user) {
         transactions.executeWithoutResult(tx -> {
             catalog.lockCatalog();
-            catalog.requireDomainMaintainer(catalog.require(appId), user);
             var installation = managedInDomain(user, appId);
+            catalog.requireDomainMaintainer(catalog.require(appId), user, installation.instanceId());
             installations.delete(user.getDomainId(), installation.instanceId());
         });
     }

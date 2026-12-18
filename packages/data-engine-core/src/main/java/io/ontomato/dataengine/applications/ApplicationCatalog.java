@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import io.ontomato.dataengine.service.QueryGrantService;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
@@ -306,9 +307,25 @@ public class ApplicationCatalog {
             var appId = app.getString("id");
             var entries = actualEntries(app, pageKeys);
             boolean maintain = subject.canEdit(app);
-            return entries.stream().filter(entry -> maintain || subject.decision(app, entry.id()).allowed())
+            return entries.stream().filter(entry -> maintain || subject.decision(app, entry).allowed())
                     .map(entry -> visibleEntry(appId, entry));
         }).toList();
+    }
+
+    public Set<String> openableEntryIds(SubjectContext context) {
+        var subject = catalogueSubject(context);
+        var apps = applicationsInDomain(subject.actor.domainId());
+        var pageKeys = new BuiltinPageKeys(apps);
+        subject.preloadPanels(apps, pageKeys);
+        var keys = new LinkedHashSet<String>();
+        for (var app : apps) {
+            for (var entry : actualEntries(app, pageKeys)) {
+                if (openEntryDecision(app, entry, subject).allowed()) {
+                    keys.add(ApplicationEntryEvents.entryId(app.getString("id"), entry.id()));
+                }
+            }
+        }
+        return keys;
     }
 
     private static VisibleEntry visibleEntry(String appId, ApplicationPanelUse entry) {
@@ -846,9 +863,10 @@ public class ApplicationCatalog {
         int openCount = 0;
         var visibleEntries = new ArrayList<JSONObject>();
         for (var entry : all) {
-            boolean open = domainOpenEntries.contains(ApplicationEntryEvents.entryId(appId, entry.id()));
+            var target = entryTarget(subject.actor.domainId(), appId, entry.id());
+            boolean open = AuthorizationWildcards.matchingKeys(target).stream().anyMatch(domainOpenEntries::contains);
             if (open) openCount++;
-            if (maintain || subject.decision(app, entry.id()).allowed()) {
+            if (maintain || subject.decision(app, entry).allowed()) {
                 String label = localizedText(entry.names(), locale);
                 visibleEntries.add(JSONObject.of("id", entry.id(), "label", label != null ? label : entry.id(), "open", open));
             }
@@ -1188,15 +1206,23 @@ public class ApplicationCatalog {
             if (!canEdit(app)) throw denied();
         }
 
-        private Decision decision(JSONObject app, String entryKey) {
-            var subject = context();
-            var target = entryTarget(actor.domainId(), app.getString("id"), entryKey);
-            var facts = ownerFacts(app);
-            return decisions.computeIfAbsent(target.id(), key -> authorization.decide(subject, new Entry(target, facts)));
+        private void requireEdit(JSONObject app, UUID installationId) {
+            if (installationId == null) {
+                requireEdit(app);
+            } else if (app.getString("domainId") == null || !inDomainId(app, actor.domainId())
+                    || !authorization.decideEdit(context(), applicationTarget(app), ownerFacts(app), installationId).allowed()) {
+                throw denied();
+            }
         }
 
-        private void require(JSONObject app, String entryKey) {
-            var result = decision(app, entryKey);
+        private Decision decision(JSONObject app, ApplicationPanelUse entry) {
+            var target = entryTarget(actor.domainId(), app.getString("id"), entry.id());
+            return decisions.computeIfAbsent(target.id(),
+                    key -> authorization.decideRegisteredApplicationEntry(context(), new Entry(target, ownerFacts(app))));
+        }
+
+        private void require(JSONObject app, ApplicationPanelUse entry) {
+            var result = decision(app, entry);
             if (!result.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, result.reason());
         }
     }
@@ -1289,7 +1315,7 @@ public class ApplicationCatalog {
         if (subject.actor.domainId() == null || !inDomainId(app, subject.actor.domainId())) {
             return EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "Application access denied");
         }
-        var enter = subject.decision(app, use.id());
+        var enter = subject.decision(app, use);
         if (!enter.allowed()) {
             return EntryOpenDecision.forbidden(enter.code(), enter.reason());
         }
@@ -1302,6 +1328,20 @@ public class ApplicationCatalog {
             }
         }
         return EntryOpenDecision.ALLOWED;
+    }
+
+    public EntryOpenDecision admitRegisteredEntry(String entryId, SubjectContext context) {
+        var subject = catalogueSubject(context);
+        var apps = applicationsInDomain(subject.actor.domainId());
+        var pageKeys = new BuiltinPageKeys(apps);
+        for (var app : apps) {
+            for (var use : actualEntries(app, pageKeys)) {
+                if (ApplicationEntryEvents.entryId(app.getString("id"), use.id()).equals(entryId)) {
+                    return openEntryDecision(app, use, subject);
+                }
+            }
+        }
+        return EntryOpenDecision.unavailable("ENTRY_NOT_FOUND", "Application entry not found");
     }
 
     /** Admits a registered panel entry with the same openability rule used by navigation, menus, and entry opening. */
@@ -1411,7 +1451,7 @@ public class ApplicationCatalog {
         if (!List.of("hosted", "connected").contains(app.getString("kind"))) throw denied();
         var entries = actualEntries(app, new BuiltinPageKeys(apps));
         if (entries.size() != 1 || user.getDomainId() == null) throw denied();
-        new ApplicationSubject(user).require(app, entries.getFirst().id());
+        new ApplicationSubject(user).require(app, entries.getFirst());
         return app;
     }
 
@@ -1790,15 +1830,10 @@ public class ApplicationCatalog {
         transactions.executeWithoutResult(tx -> {
             lockCatalog();
             var app = require(id);
-            requireDomainMaintainer(app, user);
+            requireDomainMaintainer(app, user, writingInstallationId);
             access.requireProductWrite(app, writingInstallationId);
             access.retire(app);
-            var entries = app.getList("panelUses", ApplicationPanelUse.class);
-            var entryKey = app.getJSONObject("entry").getString("entryKey");
-            var keys = entryTargets(id, entries.stream().map(ApplicationPanelUse::id).toList());
-            if (!hasPanelUseRegistration(app) && entryKey != null)
-                keys = Set.of(ApplicationEntryEvents.entryId(id, entryKey));
-            if (!keys.isEmpty()) access.retireEntries(user.getDomainId(), keys);
+            access.retireApplicationEntries(user.getDomainId(), id);
             ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(), ApplicationEntryEvents.roots(app), Map.of());
             db.update("UPDATE governed_product_object SET owner_app_id = NULL, updated_at = now() WHERE domain_id = ? AND owner_app_id = ?",
                 user.getDomainId(), id);
@@ -1813,6 +1848,10 @@ public class ApplicationCatalog {
 
     void requireDomainMaintainer(JSONObject app, User user) {
         new ApplicationSubject(user).requireEdit(app);
+    }
+
+    void requireDomainMaintainer(JSONObject app, User user, UUID installationId) {
+        new ApplicationSubject(user).requireEdit(app, installationId);
     }
 
     void requireAppBuilderAccess(User user) {
@@ -2121,7 +2160,7 @@ public class ApplicationCatalog {
         validatePanelSettings(settings);
         var subject = new ApplicationSubject(user);
         subject.requireSave();
-        existing.ifPresent(subject::requireEdit);
+        existing.ifPresent(app -> subject.requireEdit(app, writingInstallationId));
         return transactions.execute(tx -> {
             lockCatalog();
             var current = all().stream().filter(app -> id.equals(app.getString("id"))).findFirst();
@@ -2129,7 +2168,7 @@ public class ApplicationCatalog {
             if (current.isPresent() && current.get().getString("domainId") == null) throw denied();
             if (current.isPresent() && !panelManaged(current.get())) throw bad("Use registration cannot take over an existing application");
             current.ifPresent(app -> {
-                subject.requireEdit(app);
+                subject.requireEdit(app, writingInstallationId);
                 access.requireProductWrite(app, writingInstallationId);
             });
             var old = current.orElse(null);

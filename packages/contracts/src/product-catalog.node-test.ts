@@ -805,3 +805,79 @@ test("a component selected from a package keeps its source without changing the 
   assert.equal(domainPackageAssetRequestSchema.safeParse({ ...file, componentId: items[0]!.componentId }).success, false);
   assert.equal(domainPackageAssetRequestSchema.safeParse({ ...file, path: "../other.js" }).success, false);
 });
+
+test("wildcard grant sources, policy configuration values, and effectiveAccessCounts outputs match the governance contract", async () => {
+  const {
+    objectPermissionDetailSchema,
+    wildcardObjectGrantSchema,
+    wildcardSourceRowSchema,
+  } = await import("./object-policy-access");
+  const { policyConfigurationValuesSchema } = await import("./policy-configuration");
+  const { ROLE, USER, platformObjectTypes } = await import("./platform-object-types");
+
+  const detail = {
+    kind: "PANEL",
+    kindLabel: "Panel",
+    id: "sales",
+    name: "Sales",
+    canManage: true,
+    kindDescriptor: {
+      kind: "PANEL",
+      label: "Panel",
+      levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
+      action: false,
+      supportsDomainWide: true,
+    },
+    scopes: [{ id: "all", label: "All" }],
+    labels: { tabTitle: "Permissions", wildcardSource: "Granted by a wildcard policy" },
+    domainWide: {
+      supported: true,
+      enabled: true,
+      level: "USE",
+      levelLabel: "Use",
+      affectedUserCount: 5,
+      grantSources: [{ targetKey: "*", verb: "USE", readOnly: true, covered: false }],
+    },
+    policies: [{
+      policyId: "p-admin",
+      policyName: "Admin Object Policy",
+      level: "EDIT",
+      levelLabel: "Edit",
+      roles: [{ id: "r-admin", name: "Admin" }],
+      affectedUserCount: 2,
+      entries: [],
+      grantSources: [
+        { targetKey: "*", verb: "EDIT", readOnly: true, covered: false },
+        { targetKey: "sales", verb: "USE", readOnly: false, covered: true },
+      ],
+    }],
+    candidatePolicies: [],
+  };
+  assert.deepEqual(objectPermissionDetailSchema.parse(detail), detail);
+  assert.equal(wildcardObjectGrantSchema.safeParse({ kind: "ENTRY", targetKey: "app-1/*", verb: "ENTER" }).success, true);
+  assert.equal(wildcardObjectGrantSchema.safeParse({ kind: "UNKNOWN", targetKey: "*", verb: "USE" }).success, false);
+  assert.deepEqual(
+    wildcardSourceRowSchema.parse({ policyId: "p-admin", roleId: "r-admin", targetKey: "*", label: "Wildcard" }),
+    { policyId: "p-admin", roleId: "r-admin", targetKey: "*", label: "Wildcard" },
+  );
+
+  const formValues = policyConfigurationValuesSchema.parse({
+    fullData: true,
+    allManagementOperations: false,
+    wildcardObjectGrants: [{ kind: "PANEL", targetKey: "*", verb: "EDIT" }],
+  });
+  assert.equal(formValues.fullData, true);
+  assert.equal(formValues.allManagementOperations, false);
+  assert.equal(formValues.wildcardObjectGrants?.length, 1);
+
+  for (const type of [ROLE, USER]) {
+    assert.deepEqual(platformObjectTypes[type].reads?.effectiveAccessCounts?.outputs?.allManagementOperations, {
+      kind: "scalar",
+      type: "boolean",
+    });
+    assert.deepEqual(platformObjectTypes[type].reads?.effectiveAccessCounts?.outputs?.wildcardObjectGrantCount, {
+      kind: "scalar",
+      type: "number",
+    });
+  }
+});

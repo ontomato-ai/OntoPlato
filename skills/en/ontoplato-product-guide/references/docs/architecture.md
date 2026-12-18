@@ -75,10 +75,10 @@ Data Q&A splits **exploration** from **formal delivery** into two stages so fina
 
 Each object type binds a single enabled text primary key, mapping classes, attributes, and relationships to physical tables, collections, or graph structures; ontology edits modify metadata only and never alter underlying physical schemas. Queries are protected by working-set and output row limits and return explicit truncation flags when clipped. Business knowledge, metrics, and actions all support vector retrieval isolated by domain and embedding dimension (changing the embedding model or dimension requires rebuilding the domain's vector index).
 
-The platform ships with 12 built-in adapters (PostgreSQL, MySQL, SQL Server, GaussDB, ClickHouse, DuckDB, MongoDB, Elasticsearch, OpenSearch, Neo4j, ArangoDB, M3) and supports external plugins, with distinct conditions for **connecting, querying, and writing back**:
+The platform ships with 13 built-in adapters (PostgreSQL, MySQL, SQL Server, GaussDB, ClickHouse, DuckDB, MongoDB, Elasticsearch, OpenSearch, Neo4j, ArangoDB, M3, TDengine) and supports external plugins, with distinct conditions for **connecting, querying, and writing back**:
 
 - **Multi-source routing**: a single domain can configure multiple data sources routed by object class, but a single step cannot implicitly span sources, and **M3 cannot participate in a multi-source configuration**; each source must be connectivity-tested separately.
-- **Write-back and action sandboxes**: most built-in adapters support business write-backs and action sandboxes, but not all—for example, built-in **GaussDB** currently supports queries only and does not support write-backs or action sandboxes; sources marked read-only in a multi-source setup likewise provide no write sandbox.
+- **Write-back and action sandboxes**: most built-in adapters support business write-backs and action sandboxes, but not all—built-in **GaussDB** and **TDengine** currently support queries only and do not support write-backs or action sandboxes; sources marked read-only in a multi-source setup likewise provide no write sandbox.
 - **Full-text and time-series conditions**: native full-text search is supported only on Elasticsearch, OpenSearch, MongoDB, Neo4j, and ArangoDB (relational databases rewrite it into substring matching over authorized text columns); time-series conditions are supported only on **M3**; unsupported conditions fail with explicit errors.
 
 ### Multi-Domain Isolation, Permission Boundaries, and Runtime Security

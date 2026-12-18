@@ -236,6 +236,43 @@ describe("built-in data sources", () => {
     expect(form.sections?.[0]?.hint).toBe(en["panels.dataAdapters.multiSourceSingleFallback"].replace("{id}", "crm"));
   });
 
+  it("shows the built-in TDengine adapter with its configurable connection fields", () => {
+    installedAdapters = [
+      ...installedAdapters,
+      {
+        type: "tdengine",
+        label: "TDengine",
+        requiresJoinFields: true,
+        fields: ["url", "user", "password"],
+        examples: { url: "jdbc:TAOS-WS://host:6041/db", user: "root" },
+      },
+    ];
+    storedConfig.dataAdapter = "tdengine";
+
+    const form = presenter().form(facts(), { primaryKey: "domain" });
+    const mode = form.fields.find((entry) => entry.path === "/adapterMode");
+    if (mode?.control.kind !== "select") throw new Error("expected select");
+    expect(mode.control.options).toContainEqual({
+      value: "tdengine",
+      label: "TDengine",
+      description: null,
+      disabled: false,
+      disabledReason: null,
+    });
+    expect(form.fields
+      .filter((entry) => entry.path.startsWith("/connection/"))
+      .map((entry) => entry.path)).toEqual([
+      "/connection/url",
+      "/connection/user",
+      "/connection/password",
+    ]);
+    const url = form.fields.find((entry) => entry.path === "/connection/url");
+    expect(url?.control).toMatchObject({
+      kind: "text",
+      placeholder: "jdbc:TAOS-WS://host:6041/db",
+    });
+  });
+
 });
 
 describe("data adapter owner operations", () => {

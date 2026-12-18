@@ -9,7 +9,6 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.dao.sys.CSysDomainMembership;
 import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
@@ -20,10 +19,8 @@ import io.ontomato.dataengine.dao.sys.CSysDomain;
 import io.ontomato.dataengine.dao.sys.CSysUser;
 import io.ontomato.dataengine.dao.sys.SysDomain;
 import io.ontomato.dataengine.dao.sys.SysDomainDao;
-import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysRole;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
-import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
@@ -131,32 +128,17 @@ public class DomainSvcImpl {
                 adminRole.setDomainId(id);
                 String adminRoleId = roleDao.insert(adminRole);
 
-                SysPost dataPost = new SysPost();
-                dataPost.setPostName("All Data Permissions");
-                dataPost.setPostType(PolicyTypes.BUSINESS_DATA);
-                dataPost.setFullData(1);
-                dataPost.setParentId(SystemUtils.ROOT_PARENT_ID);
-                dataPost.setDomainId(id);
-                String dataPostId = postSvc.createPresetPolicy(dataPost);
-
-                rolePostRltDao.insert(SysRolePostRlt.builder()
-                        .roleId(adminRoleId).postId(dataPostId).postType(PolicyTypes.BUSINESS_DATA).build());
-
                 SysRoleUserRlt ruRlt = new SysRoleUserRlt();
                 ruRlt.setUserId(adminId);
                 ruRlt.setRoleId(adminRoleId);
                 roleUserRltDao.insert(ruRlt);
 
-                // The regular frontend role reuses the same full-data policy of this domain; no user account is created.
                 SysRole userRole = new SysRole();
                 userRole.setRoleName("user");
                 userRole.setRoleType(0);
                 userRole.setRoleDesc("普通业务用户");
                 userRole.setDomainId(id);
                 String userRoleId = roleDao.insert(userRole);
-                rolePostRltDao.insert(SysRolePostRlt.builder()
-                        .roleId(userRoleId).postId(dataPostId).postType(PolicyTypes.BUSINESS_DATA).build());
-
                 entryPolicies.initializeDomain(id, userRoleId, adminRoleId);
                 return id;
             });

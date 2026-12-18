@@ -3,6 +3,7 @@ import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/ag
 import { entryDependencySchema, entryRootsSchema, initialEntryCandidatesSchema, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { panelRecordSchema, type PanelRecord, type PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
 import type { PolicyObjectCatalog } from "@ontomato/contracts/policy-configuration";
+import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import { tForLocale } from "../../i18n";
 import { config } from "../../config/application";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -61,6 +62,7 @@ const inspectedItemSchema = itemKeySchema.extend({
     version: z.number().int().nullish(),
     stepNo: z.number().int().nullish(),
     label: z.string().nullish(),
+    wildcardKey: z.string().nullish(),
   })),
   effectiveScopes: z.array(scope).optional(),
   effectiveScopeLabels: z.array(z.string()).optional(),
@@ -151,6 +153,48 @@ const objectDetailPrefix = "object-detail:";
 const itemKey = ({ kind, id, verb }: ItemKey) => JSON.stringify([kind, id, verb]);
 const executeAction = ({ kind, verb }: ItemKey) => kind === "ACTION" && verb === "EXECUTE";
 const defaultActionGrantScope = { kind: "all" } as const;
+
+export const WILDCARD_ALL = "*";
+
+export function appIdOfEntryWildcard(key: string): string | null {
+  const slash = key.indexOf("/");
+  return slash > 0 && slash === key.length - 2 && key.endsWith("/*") && key.indexOf("*") === slash + 1
+    ? key.slice(0, slash)
+    : null;
+}
+
+export function isWildcardGrantKey(kind: string, key: string): boolean {
+  return key === WILDCARD_ALL || (kind === "ENTRY" && appIdOfEntryWildcard(key) !== null);
+}
+
+export function isVirtualObjectDetailEntry(entryId: string): boolean {
+  return entryId.startsWith(objectDetailPrefix);
+}
+
+export function entryKeyMatchesGrant(entryId: string, grantKey: string): boolean {
+  if (grantKey === entryId) return true;
+  if (isVirtualObjectDetailEntry(entryId)) return false;
+  if (grantKey === WILDCARD_ALL) return true;
+  const appId = appIdOfEntryWildcard(grantKey);
+  if (!appId) return false;
+  const slash = entryId.indexOf("/");
+  return slash > 0 && entryId.slice(0, slash) === appId;
+}
+
+function grantMatchesTarget(
+  kind: string,
+  targetId: string,
+  requiredVerb: string | null,
+  grant: Pick<PolicyGrant, "kind" | "id" | "verb" | "scope">,
+): boolean {
+  if (grant.kind !== kind) return false;
+  if (kind === "ENTRY") return entryKeyMatchesGrant(targetId, grant.id);
+  if (grant.id === targetId) return true;
+  if (grant.id !== WILDCARD_ALL) return false;
+  if (kind === "ACTION" && grant.verb === "EXECUTE" && grant.scope?.kind !== "all") return false;
+  if (requiredVerb === "EDIT" && grant.verb === "EDIT" && isBuiltinProductId(targetId)) return false;
+  return true;
+}
 
 export const entryDependenciesSchema = z.array(z.object({
   entryKey: z.string(),
@@ -268,7 +312,8 @@ function satisfiesRequiredVerb(kind: string, requiredVerb: string, grantedVerb: 
 
 function matchingExistingGrants(existingGrants: readonly PolicyGrant[], item: ItemKey): PolicyGrant[] {
   return existingGrants.filter(grant =>
-    grant.kind === item.kind && grant.id === item.id && satisfiesRequiredVerb(item.kind, item.verb, grant.verb),
+    grantMatchesTarget(item.kind, item.id, item.verb, grant)
+    && satisfiesRequiredVerb(item.kind, item.verb, grant.verb),
   );
 }
 
@@ -329,9 +374,10 @@ function computePolicyEntryAccess(
   manageRefusal: string | null,
 ): PolicyEntryAccess {
   const actions = new Map(context.publishedActions.map(action => [action.id, action]));
-  const grantedEntries = new Set(
-    existingGrants.filter(grant => grant.kind === "ENTRY" && grant.verb === "ENTER").map(grant => grant.id),
-  );
+  const entryGrantKeys = existingGrants
+    .filter(grant => grant.kind === "ENTRY" && grant.verb === "ENTER")
+    .map(grant => grant.id);
+  const isEntryGranted = (entryId: string) => entryGrantKeys.some(key => entryKeyMatchesGrant(entryId, key));
 
   const entries: PolicyEntryAccessItem[] = context.entries.map(entry => {
     const direct = context.entryObjects.get(entry.entryId) ?? new Map<string, ItemKey>();
@@ -340,7 +386,8 @@ function computePolicyEntryAccess(
       const alreadyGranted = existing.length > 0;
       const tiers = ["EDIT", "VIEW", "USE", "EXECUTE"] as const;
       const grantedTier = item.missingTarget ? null : tiers.find(verb => existingGrants.some(grant =>
-        grant.kind === item.kind && grant.id === item.id && grant.verb === verb
+        grantMatchesTarget(item.kind, item.id, verb, grant)
+          && grant.verb === verb
           && (item.kind !== "ACTION" || verb === "EXECUTE"),
       )) ?? null;
       const restriction = grantRestrictions[item.verb];
@@ -373,7 +420,7 @@ function computePolicyEntryAccess(
       appLabel: entry.appLabel,
       useId: entry.useId,
       label: entry.label,
-      granted: grantedEntries.has(entry.entryId),
+      granted: isEntryGranted(entry.entryId),
       usedCount,
       missingCount: missingObjects.length,
       objects: entryObjects,
@@ -419,17 +466,17 @@ function objectUsageKey(kind: string, objectId: string) {
   return JSON.stringify([kind, objectId]);
 }
 
-function grantedEntryIds(context: EntryRootsResult) {
-  return new Set(context.existingGrants
+function grantedEntryGrantKeys(context: EntryRootsResult) {
+  return context.existingGrants
     .filter(grant => grant.kind === "ENTRY" && grant.verb === "ENTER")
-    .map(grant => grant.id));
+    .map(grant => grant.id);
 }
 
 function entryUsageByObject(context: Awaited<ReturnType<typeof entryContext>>) {
-  const grantedEntries = grantedEntryIds(context);
+  const grantedKeys = grantedEntryGrantKeys(context);
   const usage = new Map<string, Array<{ id: string; label: string }>>();
   for (const [entryId, objects] of context.entryObjects) {
-    if (!grantedEntries.has(entryId)) continue;
+    if (!grantedKeys.some(key => entryKeyMatchesGrant(entryId, key))) continue;
     const label = context.entries.find(entry => entry.entryId === entryId)!.label;
     for (const item of objects.values()) {
       const key = objectUsageKey(item.kind, item.id);
@@ -469,11 +516,12 @@ export async function loadObjectEntriesByPolicy(
   const allowedPolicies = new Set(policyIds);
   for (const grant of facts.policyGrants) {
     if (grant.targetKind !== "ENTRY" || grant.verb !== "ENTER" || !allowedPolicies.has(grant.policyId)) continue;
-    const label = entriesUsingObject.get(grant.targetKey);
-    if (!label) continue;
-    const list = result.get(grant.policyId) ?? [];
-    if (!list.some(entry => entry.id === grant.targetKey)) list.push({ id: grant.targetKey, label });
-    result.set(grant.policyId, list);
+    for (const [entryId, label] of entriesUsingObject) {
+      if (!entryKeyMatchesGrant(entryId, grant.targetKey)) continue;
+      const list = result.get(grant.policyId) ?? [];
+      if (!list.some(entry => entry.id === entryId)) list.push({ id: entryId, label });
+      result.set(grant.policyId, list);
+    }
   }
   return result;
 }
@@ -491,7 +539,7 @@ export function policyFormEntryFacts(
   const seen = new Set<string>();
   const entryUsage = [];
   for (const grant of context.existingGrants) {
-    if (grant.kind === "ENTRY") continue;
+    if (grant.kind === "ENTRY" || isWildcardGrantKey(grant.kind, grant.id)) continue;
     const key = objectUsageKey(grant.kind, grant.id);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -642,12 +690,21 @@ export async function computePolicyEntryCompanionChanges(
     policyId, context.existingGrants, context.grantRestrictions,
     context.canManage, context.manageRefusal ?? null,
   );
-  const savedEntries = new Set(
-    context.existingGrants.filter(g => g.kind === "ENTRY" && g.verb === "ENTER").map(g => g.id),
+  const savedGrantKeys = context.existingGrants
+    .filter(g => g.kind === "ENTRY" && g.verb === "ENTER")
+    .map(g => g.id);
+  const savedConcrete = new Set(
+    access.entries
+      .filter(entry => savedGrantKeys.some(key => entryKeyMatchesGrant(entry.entryId, key)))
+      .map(entry => entry.entryId),
   );
-  const finalSet = new Set(finalEntryIds);
-  const addedEntries = [...finalSet].filter(entryId => !savedEntries.has(entryId));
-  const removedEntries = [...savedEntries].filter(entryId => !finalSet.has(entryId));
+  const finalConcrete = new Set(
+    access.entries
+      .filter(entry => finalEntryIds.some(key => entryKeyMatchesGrant(entry.entryId, key)))
+      .map(entry => entry.entryId),
+  );
+  const addedEntries = [...finalConcrete].filter(entryId => !savedConcrete.has(entryId));
+  const removedEntries = [...savedConcrete].filter(entryId => !finalConcrete.has(entryId));
   if (!addedEntries.length && !removedEntries.length) {
     return { add: [], remove: [] };
   }
@@ -674,7 +731,7 @@ export async function computePolicyEntryCompanionChanges(
   }
 
   const remainingUsedKeys = new Set<string>();
-  for (const entryId of finalSet) {
+  for (const entryId of finalConcrete) {
     const entry = accessByEntry.get(entryId);
     if (!entry) continue;
     for (const obj of entry.objects) {
@@ -691,6 +748,7 @@ export async function computePolicyEntryCompanionChanges(
       const key = itemKey(obj);
       if (remainingUsedKeys.has(key)) continue;
       for (const existing of context.existingGrants) {
+        if (isWildcardGrantKey(existing.kind, existing.id)) continue;
         if (existing.kind !== obj.kind || existing.id !== obj.id) continue;
         if (executeAction(obj)) {
           if (existing.verb !== "EXECUTE") continue;
@@ -717,25 +775,16 @@ export async function computePolicyEntryCompanionChanges(
   return { add: [...addByKey.values()], remove: [...removeByGrant.values()] };
 }
 
-function ownerIdFor(item: ItemKey, { ownerIds }: WorkbenchObjects) {
-  switch (item.kind) {
-    case "PANEL": case "PROJECTION": case "COMPONENT": case "AGENT":
-      return ownerIds[item.kind].get(item.id);
-  }
-}
-
 export async function inspectPolicyAccessPayload(
   viewer: AssistantCredentials, domainId: string, targetPolicyId: string | null | undefined,
   { subjectId, entryId, actionTargets }: InspectionInput,
 ): Promise<RuntimeJsonObject> {
   const context = await loadEntryContext(viewer, domainId, targetPolicyId ?? undefined, [entryId]);
   const objects = await readPolicyWorkbenchObjects(domainId, viewer.locale, true);
+  // Java resolves authoritative ownerId, coauthors and DRAFT/PUBLISHED state from storage for persisted objects.
   const result = await policyPost(viewer, "access:inspect", {
     subjectId, entryId, targetPolicyId, optionalActionTargets: actionTargets,
-    items: [...context.items.values()].filter(item => !item.missingTarget).map(item => {
-      const ownerId = ownerIdFor(item, objects);
-      return ownerId ? { ...item, ownerFacts: { ownerId, state: "PUBLISHED" } } : item;
-    }),
+    items: [...context.items.values()].filter(item => !item.missingTarget),
   }, inspectResultSchema);
 
   const label = labelFor(objects.catalog, context.publishedActions, context.objectNames);

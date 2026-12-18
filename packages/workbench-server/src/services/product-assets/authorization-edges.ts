@@ -1,6 +1,6 @@
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import type { ProductGraph } from "@ontomato/contracts/product-graph";
-import type { AuthorizationGraphFacts } from "../governance/policy-access";
+import { isWildcardGrantKey, type AuthorizationGraphFacts } from "../governance/policy-access";
 
 export interface EditableGraphTarget {
   kind: string;
@@ -50,6 +50,7 @@ export function appendProductGraphAuthorization(
   const roleLabel = (roleId: string) => facts.roleNames?.[roleId] ?? roleId;
 
   for (const grant of facts.policyGrants) {
+    if (isWildcardGrantKey(grant.targetKind, grant.targetKey)) continue;
     const relation = verbs.get(grant.verb);
     if (!relation || (grant.targetKind === "APPLICATION" && grant.verb !== "EDIT")) continue;
     let target = targets.get(targetKey(grant.targetKind, grant.targetKey))?.nodeId;
