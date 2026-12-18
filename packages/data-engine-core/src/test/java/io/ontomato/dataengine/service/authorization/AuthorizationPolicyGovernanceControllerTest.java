@@ -388,8 +388,10 @@ class AuthorizationPolicyGovernanceControllerTest {
         ReflectionTestUtils.setField(catalog, "authorization", entryAuthorization);
         when(entryAuthorization.resolveSubject(any())).thenReturn(mock(AuthorizationService.SubjectContext.class));
         when(entryAuthorization.decide(any(), any())).thenReturn(Decision.denied("FORBIDDEN", "Access denied"));
-        when(entryAuthorization.decide(any(), argThat(req -> req instanceof AuthorizationService.Entry entry
-                && ENTRY.equals(entry.target())))).thenReturn(Decision.ALLOWED);
+        when(entryAuthorization.decideRegisteredApplicationEntry(any(), any())).thenAnswer(call -> {
+            AuthorizationService.Entry entry = call.getArgument(1);
+            return ENTRY.equals(entry.target()) ? Decision.ALLOWED : Decision.denied("FORBIDDEN", "Access denied");
+        });
         var app = application("app", "domain", "panel", "frame", null);
         app.put("panelUses", List.of(
                 new ApplicationPanelUse("main", "landing", "panel", "/applications/app", null, Map.of("en", "Landing")),

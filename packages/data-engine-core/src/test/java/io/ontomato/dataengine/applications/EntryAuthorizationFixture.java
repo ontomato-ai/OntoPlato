@@ -32,7 +32,7 @@ final class EntryAuthorizationFixture {
         var authorization = mock(AuthorizationService.class);
         when(authorization.resolveSubject(any())).thenAnswer(call ->
             new SubjectContext(call.getArgument(0), null, Map.of(), Set.of(), Set.of()));
-        when(authorization.decide(any(), any(Entry.class))).thenAnswer(call -> {
+        when(authorization.decideRegisteredApplicationEntry(any(), any(Entry.class))).thenAnswer(call -> {
             SubjectContext subject = call.getArgument(0);
             Entry entry = call.getArgument(1);
             boolean admitted = subject.identity().limit().permits(entry)

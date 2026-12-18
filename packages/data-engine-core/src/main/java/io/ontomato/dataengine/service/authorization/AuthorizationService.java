@@ -151,7 +151,7 @@ public final class AuthorizationService {
         if (request instanceof ObjectAccess access) return inspectObjectAccess(ctx, access).decision();
         if (!ctx.identity().limit().permits(request)) return limited();
         return switch (request) {
-            case Entry entry -> decideEntry(ctx, entry);
+            case Entry entry -> decideEntry(ctx, entry, false);
             case ObjectAccess ignored -> throw new AssertionError();
             case PublishedObjectRead ignored -> Decision.ALLOWED;
             case Management ignored -> throw new AssertionError();
@@ -201,18 +201,26 @@ public final class AuthorizationService {
         return ranges;
     }
 
-    private Decision decideEntry(SubjectContext ctx, Entry entry) {
+    /** Called by the application catalogue with an entry from the current registered app and its owner facts. */
+    public Decision decideRegisteredApplicationEntry(SubjectContext ctx, Entry entry) {
+        return ctx.identity().limit().permits(entry) ? decideEntry(ctx, entry, true) : limited();
+    }
+
+    private Decision decideEntry(SubjectContext ctx, Entry entry, boolean registered) {
         var target = entry.target();
         if (!sameDomain(ctx, target)) return differentDomain();
         if (AuthorizationWildcards.isWildcardKey(target.kind(), target.id()))
             return Decision.denied("ENTRY_FORBIDDEN", "A real application entry is required.");
-        var facts = ownerFacts(target, entry.ownerFacts());
+        var facts = registered ? entry.ownerFacts() : ownerFacts(target, entry.ownerFacts());
         if (facts != null) {
             var ownership = OwnershipAdmission.decide(ctx.identity().userId(), Kind.ENTRY, Verb.ENTER, facts, false);
             if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT) return privateDraft();
             if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
         }
-        return has(ctx, target, Verb.ENTER) ? Decision.ALLOWED
+        boolean granted = policies.objectGrants(target, Verb.ENTER, ctx.objectPolicyIds()).stream()
+                .anyMatch(grant -> AuthorizationWildcards.matches(target, grant)
+                        && (registered || policies.registeredTarget(target)));
+        return granted ? Decision.ALLOWED
                 : Decision.denied("ENTRY_FORBIDDEN", "You are not allowed to enter this application entry.");
     }
 
@@ -418,10 +426,6 @@ public final class AuthorizationService {
         if (!decision.allowed()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.FORBIDDEN, decision.reason());
         return data.getDataPermission(ctx.identity().userId(), ctx.identity().domainId());
-    }
-
-    private boolean has(SubjectContext ctx, ObjectTarget target, Verb verb) {
-        return policies.objectGrants(target, verb, ctx.objectPolicyIds()).stream().anyMatch(g -> matchesRegistered(target, g));
     }
 
     private boolean matchesRegistered(ObjectTarget target, ObjectGrant grant) {

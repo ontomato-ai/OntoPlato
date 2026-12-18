@@ -199,7 +199,7 @@ class ApplicationCatalogParityTest {
         assertFalse(sharedRow.getBooleanValue("canMaintain"));
 
         var entrySubjects = ArgumentCaptor.forClass(SubjectContext.class);
-        verify(authorization, atLeastOnce()).decide(entrySubjects.capture(), any(Entry.class));
+        verify(authorization, atLeastOnce()).decideRegisteredApplicationEntry(entrySubjects.capture(), any(Entry.class));
         for (var entrySubject : entrySubjects.getAllValues()) {
             assertEquals("admin", entrySubject.identity().userId());
             assertSame(subject.identity().limit(), entrySubject.identity().limit());

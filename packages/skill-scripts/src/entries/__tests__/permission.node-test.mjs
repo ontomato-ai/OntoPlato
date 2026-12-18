@@ -25,6 +25,12 @@ function createMockRequest(state) {
     if (route === "/platform/governance/policies") {
       return { policies: state.policies };
     }
+    if (route === "/role/getRoleInfoPage") {
+      return { data: state.roles ?? [], totalPages: 1 };
+    }
+    if (route === "/platform/governance/role-policies") {
+      return { rolePolicies: state.rolePolicies ?? [] };
+    }
     if (route === "/panel/governance/policies/record") {
       const p = state.policies.find(item => item.id === body.id);
       return {
@@ -174,4 +180,43 @@ test("revoking a narrower self_organization Action grant while ACTION:* EXECUTE(
   ]);
   assert.equal(result.stillEffective, true);
   assert.match(result.wildcardNotice, /--action "\*"/);
+});
+
+test("revoking by role removes only the exclusive policy grant while reporting stillEffective when a skipped shared policy still holds [*, opA]", async () => {
+  const state = {
+    roles: [
+      { id: "r-everyone", roleName: "Everyone", roleType: 2 },
+      { id: "r-ops", roleName: "Ops", roleType: 3 },
+      { id: "r-sales", roleName: "Sales", roleType: 3 },
+    ],
+    rolePolicies: [
+      { roleId: "r-ops", policyId: "p-ops-only" },
+      { roleId: "r-ops", policyId: "p-shared-mixed" },
+      { roleId: "r-sales", policyId: "p-shared-mixed" },
+    ],
+    policies: [
+      { id: "p-ops-only", name: "Ops Only", type: 1, roles: [{ primaryKey: "r-ops", label: "Ops" }] },
+      {
+        id: "p-shared-mixed",
+        name: "Shared Mixed",
+        type: 1,
+        roles: [{ primaryKey: "r-ops", label: "Ops" }, { primaryKey: "r-sales", label: "Sales" }],
+      },
+    ],
+    managementByPolicy: {
+      "p-ops-only": ["workflow.save"],
+      "p-shared-mixed": ["*", "workflow.save"],
+    },
+    objectsByPolicy: {},
+  };
+  const { request, saves } = createMockRequest(state);
+
+  const result = await apply(request, "revoke", { role: "Ops", operation: "workflow.save" });
+  assert.deepEqual(saves, [{ id: "p-ops-only", managementOperations: [] }]);
+  assert.deepEqual(state.managementByPolicy["p-ops-only"], []);
+  assert.deepEqual(state.managementByPolicy["p-shared-mixed"], ["*", "workflow.save"]);
+  assert.deepEqual(result.changedPolicies, ["p-ops-only"]);
+  assert.equal(result.stillEffective, true);
+  assert.match(result.wildcardNotice, /--operation "\*"/);
+  assert.match(result.wildcardNotice, /p-shared-mixed/);
 });

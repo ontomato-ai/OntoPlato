@@ -150,6 +150,11 @@ public class JdbcAuthorizationStore {
     }
 
     public Verb effectiveVerb(ObjectTarget target, Verb stored) {
+        if (stored == Verb.EXECUTE) return isPublishedAction(target) ? Verb.EXECUTE : null;
+        return effectiveObjectTier(target, stored);
+    }
+
+    private Verb effectiveObjectTier(ObjectTarget target, Verb stored) {
         if (!deniesRequestedVerb(target, stored)) return stored;
         if (ObjectPermissionVocabulary.isLadderKind(target.kind())) {
             return ObjectPermissionVocabulary.spec(target.kind()).ladder().reversed().stream()
@@ -237,7 +242,7 @@ public class JdbcAuthorizationStore {
                 var facts = directory.get(id);
                 if (facts == null || !AuthorizationWildcards.matches(target, grant)) continue;
                 if (grant.verb() == Verb.EXECUTE && !publishedActions.contains(id)) continue;
-                var verb = effectiveVerb(target, grant.verb());
+                var verb = effectiveObjectTier(target, grant.verb());
                 if (verb == null || (facts.state() == DefinitionState.DRAFT
                         && (verb == Verb.EXECUTE || userId == null
                             || OwnershipAdmission.decide(userId, target.kind(), verb, facts, false)
@@ -428,7 +433,7 @@ public class JdbcAuthorizationStore {
                         AuthorizationWildcards.appIdOfEntryWildcard(target.id())));
             }
             if (wildcards.stream().anyMatch(wildcard -> AuthorizationWildcards.covers(wildcard, grant))) return false;
-            if (effectiveVerb(target, grant.verb()) == null) return false;
+            if (effectiveObjectTier(target, grant.verb()) == null) return false;
             return targetKeys.contains(target.id()) && target.kind() == Kind.ENTRY
                     ? entries.contains(target.id()) : registeredTarget(target);
         }).toList();

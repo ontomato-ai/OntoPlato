@@ -307,7 +307,7 @@ public class ApplicationCatalog {
             var appId = app.getString("id");
             var entries = actualEntries(app, pageKeys);
             boolean maintain = subject.canEdit(app);
-            return entries.stream().filter(entry -> maintain || subject.decision(app, entry.id()).allowed())
+            return entries.stream().filter(entry -> maintain || subject.decision(app, entry).allowed())
                     .map(entry -> visibleEntry(appId, entry));
         }).toList();
     }
@@ -866,7 +866,7 @@ public class ApplicationCatalog {
             var target = entryTarget(subject.actor.domainId(), appId, entry.id());
             boolean open = AuthorizationWildcards.matchingKeys(target).stream().anyMatch(domainOpenEntries::contains);
             if (open) openCount++;
-            if (maintain || subject.decision(app, entry.id()).allowed()) {
+            if (maintain || subject.decision(app, entry).allowed()) {
                 String label = localizedText(entry.names(), locale);
                 visibleEntries.add(JSONObject.of("id", entry.id(), "label", label != null ? label : entry.id(), "open", open));
             }
@@ -1215,15 +1215,14 @@ public class ApplicationCatalog {
             }
         }
 
-        private Decision decision(JSONObject app, String entryKey) {
-            var subject = context();
-            var target = entryTarget(actor.domainId(), app.getString("id"), entryKey);
-            var facts = ownerFacts(app);
-            return decisions.computeIfAbsent(target.id(), key -> authorization.decide(subject, new Entry(target, facts)));
+        private Decision decision(JSONObject app, ApplicationPanelUse entry) {
+            var target = entryTarget(actor.domainId(), app.getString("id"), entry.id());
+            return decisions.computeIfAbsent(target.id(),
+                    key -> authorization.decideRegisteredApplicationEntry(context(), new Entry(target, ownerFacts(app))));
         }
 
-        private void require(JSONObject app, String entryKey) {
-            var result = decision(app, entryKey);
+        private void require(JSONObject app, ApplicationPanelUse entry) {
+            var result = decision(app, entry);
             if (!result.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, result.reason());
         }
     }
@@ -1316,7 +1315,7 @@ public class ApplicationCatalog {
         if (subject.actor.domainId() == null || !inDomainId(app, subject.actor.domainId())) {
             return EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "Application access denied");
         }
-        var enter = subject.decision(app, use.id());
+        var enter = subject.decision(app, use);
         if (!enter.allowed()) {
             return EntryOpenDecision.forbidden(enter.code(), enter.reason());
         }
@@ -1452,7 +1451,7 @@ public class ApplicationCatalog {
         if (!List.of("hosted", "connected").contains(app.getString("kind"))) throw denied();
         var entries = actualEntries(app, new BuiltinPageKeys(apps));
         if (entries.size() != 1 || user.getDomainId() == null) throw denied();
-        new ApplicationSubject(user).require(app, entries.getFirst().id());
+        new ApplicationSubject(user).require(app, entries.getFirst());
         return app;
     }
 

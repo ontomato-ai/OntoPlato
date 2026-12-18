@@ -638,10 +638,22 @@ async function apply(request, command, input) {
     item.grants = saved.grants;
     result.changedPolicies.push(item.info.id);
   }
-  if (!adding && items.some((item) => holdsEffective(item.info, input) && !holdsRaw(item.raw, input))) {
+  const remainingEffective = !adding ? items.filter((item) => holdsEffective(item.info, input)) : [];
+  if (remainingEffective.length > 0) {
     result.stillEffective = true;
-    const byWildcard = items.some((item) => holdsWildcardEffective(item, input));
-    result.wildcardNotice = target.operation ? 'Wildcard management grant (*) remains active and still covers this operation. Pass --operation "*" explicitly to revoke it.' : byWildcard ? 'Wildcard Action grant (*) remains active and still covers this Action. Pass --action "*" explicitly to revoke it.' : "A broader Action grant (scope: all) remains active and still covers this scope. Pass --scope all explicitly to revoke it.";
+    const byWildcard = remainingEffective.some((item) => holdsWildcardEffective(item, input));
+    const skippedShared = remainingEffective.filter((item) => !item.info.withinAudience).map((item) => item.info.id);
+    const notices = [];
+    if (byWildcard) {
+      notices.push(target.operation ? 'Wildcard management grant (*) remains active and still covers this operation. Pass --operation "*" explicitly to revoke it.' : 'Wildcard Action grant (*) remains active and still covers this Action. Pass --action "*" explicitly to revoke it.');
+    }
+    if (skippedShared.length > 0) {
+      notices.push(`Shared or domain-wide policies were not modified and still cover this access: ${skippedShared.join(", ")}. Pass --policy <id> explicitly to edit them.`);
+    }
+    if (notices.length === 0) {
+      notices.push("A broader Action grant (scope: all) remains active and still covers this scope. Pass --scope all explicitly to revoke it.");
+    }
+    result.wildcardNotice = notices.join(" ");
   }
   return result;
 }

@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSON;
@@ -95,6 +96,10 @@ class ApplicationCatalogEntryOpenabilityTest {
                 new ObjectVisibilityRange(READER, Set.of("frame-ok", "panel-ok"), false), auth);
         var subject = new SubjectContext(new VerifiedIdentity(DOMAIN, READER, AuthorizationService.CredentialLimit.UNRESTRICTED),
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false), Map.of(), Set.of("p"), Set.of());
+        when(store.storedOwnerFacts(any())).thenAnswer(call -> {
+            ObjectTarget target = call.getArgument(0);
+            return catalog.entryOwnerFacts(DOMAIN, target.id());
+        });
         when(store.registeredTarget(any())).thenAnswer(call -> {
             ObjectTarget target = call.getArgument(0);
             return catalog.registeredEntryIds(DOMAIN, Set.of(target.id())).contains(target.id());
@@ -107,6 +112,7 @@ class ApplicationCatalogEntryOpenabilityTest {
         });
 
         assertEquals(Set.of("app-one/new"), catalog.openableEntryIds(subject));
+        verify(catalog).all();
         assertEquals("OBJECT_FORBIDDEN", catalog.admitOpenableEntry("app-one", "blocked", subject).code());
         assertFalse(catalog.admitOpenableEntry("app-two", "new", subject).allowed());
 

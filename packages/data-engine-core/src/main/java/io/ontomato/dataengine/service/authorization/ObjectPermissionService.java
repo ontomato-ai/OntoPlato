@@ -285,14 +285,9 @@ public class ObjectPermissionService {
             var usedEntries = entriesMap.getOrDefault(policyId, List.of());
 
             if (kind == Kind.ACTION) {
-                var execScopes = grants.stream()
-                        .filter(g -> g.verb() == Verb.EXECUTE && g.scope() != null)
-                        .map(NamedObjectGrant::scope)
-                        .distinct()
-                        .toList();
+                var execScopes = effectiveExecuteScopes(target, grants);
                 boolean hasExecute = !execScopes.isEmpty();
                 boolean hasEdit = grants.stream().anyMatch(g -> store.effectiveVerb(target, g.verb()) == Verb.EDIT);
-                if (!hasExecute && !hasEdit) continue;
                 var verbs = new LinkedHashSet<Verb>();
                 if (hasExecute) verbs.add(Verb.EXECUTE);
                 if (hasEdit) verbs.add(Verb.EDIT);
@@ -302,7 +297,8 @@ public class ObjectPermissionService {
                         .collect(Collectors.joining(copy.get("objectPerm.listSeparator")));
                 policyRows.add(new PolicyGrantRow(
                         policyId, policyName,
-                        null, ObjectPermissionVocabulary.grantLevelLabel(kind, verbs, execScopes, copy),
+                        null, verbs.isEmpty() ? copy.get("objectPerm.none")
+                                : ObjectPermissionVocabulary.grantLevelLabel(kind, verbs, execScopes, copy),
                         hasExecute, firstScope, hasExecute ? execScopes : null,
                         scopeLabel,
                         hasEdit, roles, affectedUsers, usedEntries, grantSources(grants)));
@@ -674,6 +670,12 @@ public class ObjectPermissionService {
         }).toList();
     }
 
+    private List<GrantScope> effectiveExecuteScopes(ObjectTarget target, List<NamedObjectGrant> grants) {
+        return grants.stream()
+                .filter(grant -> grant.scope() != null && store.effectiveVerb(target, grant.verb()) == Verb.EXECUTE)
+                .map(NamedObjectGrant::scope).distinct().toList();
+    }
+
     private DomainWideRow buildDomainWideRow(ObjectTarget target, List<NamedObjectGrant> domainGrants,
             int domainMembers, GovernancePanelCopy copy) {
         Kind kind = target.kind();
@@ -683,13 +685,10 @@ public class ObjectPermissionService {
                     copy.get("objectPerm.editOnlyDomainHint"), List.of());
         }
         if (kind == Kind.ACTION) {
-            var execScopes = domainGrants.stream()
-                    .filter(g -> g.verb() == Verb.EXECUTE && g.scope() != null)
-                    .map(NamedObjectGrant::scope)
-                    .distinct()
-                    .toList();
+            var execScopes = effectiveExecuteScopes(target, domainGrants);
             if (execScopes.isEmpty()) {
-                return new DomainWideRow(true, false, null, copy.get("objectPerm.notOpen"), null, null, null, 0, null, List.of());
+                return new DomainWideRow(true, false, null, copy.get("objectPerm.notOpen"), null, null, null, 0,
+                        null, grantSources(domainGrants));
             }
             var firstScope = execScopes.getFirst();
             var scopeLabel = execScopes.stream()
@@ -774,6 +773,12 @@ public class ObjectPermissionService {
         var authors = allIds.stream()
                 .map(id -> new AuthorRef(id, names.getOrDefault(id, id)))
                 .toList();
+        var authorVerb = store.effectiveVerb(item.target(), Verb.EDIT);
+        var levelLabel = switch (authorVerb) {
+            case null -> copy.get("objectPerm.none");
+            case EDIT -> ObjectPermissionVocabulary.authorLevelLabel(kind, copy);
+            default -> ObjectPermissionVocabulary.verbLabel(authorVerb, copy);
+        };
         return new AuthorRow(
                 authors,
                 ownerRef,
@@ -781,7 +786,7 @@ public class ObjectPermissionService {
                 canEditCoauthors,
                 inheritedApp,
                 inheritedRefs,
-                ObjectPermissionVocabulary.authorLevelLabel(kind, copy),
+                levelLabel,
                 authors.size());
     }
 
