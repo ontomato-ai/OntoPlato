@@ -41,7 +41,7 @@ node <this-skill>/scripts/ontomato.mjs update-model relationship '{"relationship
 办不成时先交代已完成的步骤，再按报错中的 HTTP 状态、`code`、`message`、`params` 说明卡点，不猜，也不转贴 `detail`、HTML 或堆栈：
 
 - **托管会话不能直连业务库**：建表和导入停在提案，交付提案与 SQL/CSV，说明哪些步骤还没执行、需由能审阅并操作业务库的人在平台外完成。这是运行环境的写入边界，不是平台缺能力。
-- **权限不足（403）**：按 `params` 里的操作或对象名称（如 `operationLabel`、`objectKindLabel`、`verbLabel`）说明缺哪项。缺模型保存等管理操作（`MANAGEMENT_FORBIDDEN`）或数据读取范围，请本域管理员授权；缺某个已有对象的编辑权（`OBJECT_FORBIDDEN` 且 `verb` 为 `EDIT`）或对象是他人私有草稿（`PRIVATE_DRAFT`），请该对象作者或有编辑权的人添加协作者。
+- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
 - **数据源连不上或适配器不支持**：连接测试失败、凭据过期属于连接问题，请用户在系统设置的数据适配器页核对。`list-datasources` 没有所需类型，或适配器拒绝某项能力（如共享契约查询）时，按[连接与适配器](references/data-sources.md)核对：部署未安装的适配器请管理员安装或用 `ontoplato-adapter-builder` 开发；核对 `ontoplato-product-guide` 后确认当前版本确实不支持，才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 - 5xx、超时或参数错误只说明本次未成功，修正后重试，不说成平台不支持。
 

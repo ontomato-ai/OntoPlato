@@ -127,7 +127,8 @@ Treat a non-2xx response, `success: false` or a refused operation as a failure. 
 
 Interpret any 403 on the platform by its reason code and parameters (such as the operation name, object kind, and verb); other skills follow this guidance too:
 
-- **Missing edit access to a specific object** (`OBJECT_FORBIDDEN` with an edit verb, or a private draft, `PRIVATE_DRAFT`): ask the object's author or an existing co-author to add the user as a co-author; the domain administrator changes a policy only when a role must maintain the whole object kind.
+- **Missing edit access to a specific object** (`OBJECT_FORBIDDEN` with an edit verb), or **viewing or editing someone else's private draft** (`PRIVATE_DRAFT`): ask the object's author or an existing co-author to add the user as a co-author; the domain administrator changes a policy only when a role must maintain the whole object kind.
+- **Executing an unpublished action for real** (also returns `PRIVATE_DRAFT`): an unpublished action cannot run in the live environment, even for a co-author. Its author must pass a trial run and publish it before it can be executed.
 - **Missing a management operation** (`MANAGEMENT_FORBIDDEN`, such as saving a kind of definition), **an application entry** (`ENTRY_FORBIDDEN`), **use of an object or application** (`OBJECT_FORBIDDEN` for use or view, `PRODUCT_FORBIDDEN`), or **business data row or column access**: ask the domain administrator. If the current user can manage permissions, handle it directly with this skill.
 - State the steps already completed, the blocked step, the specific missing permission, and whom to ask. Do not guess what the response does not say, and never reveal resource names, paths, member identities, or fields hidden by the missing access. A permission refusal is not a platform defect and is not product feedback.
 

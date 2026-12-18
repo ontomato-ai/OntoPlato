@@ -45,7 +45,7 @@ See [pages](references/pages.md) for read commands and page addresses, [forms](r
 
 ## When it cannot be done
 
-- **Permission refused (403)**: state the completed steps and where it stopped. For a missing management operation such as saving agents (`MANAGEMENT_FORBIDDEN`), ask the domain administrator; for missing edit access to the target agent (`OBJECT_FORBIDDEN` for edit, or `PRIVATE_DRAFT`), ask its author or a co-author to add the user as a co-author; only a domain governance administrator can change the automation identity. Name the specific missing permission from the response, never guess, and never reveal skill, member, or data names hidden by the missing access. See "Read a refusal and point to the right person" in `ontoplato-permission`.
+- **Permission refused (403)**: State the steps already completed, name the missing permission from the structured 403, and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator. Do not guess, and do not relay the raw `detail`, HTML, or stack trace. Only a domain governance administrator can change the automation identity.
 - Correct parameter or field validation errors as indicated and save again; when a needed capability is confirmed missing from the platform, offer feedback through `ontoplato-feedback`.
 
 ## Identify the target and report the result

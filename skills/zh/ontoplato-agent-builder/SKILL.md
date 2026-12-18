@@ -45,7 +45,7 @@ node <this-skill>/scripts/page.mjs execution-users [keyword]
 
 ## 办不成时
 
-- **权限不足（403）**：说清已完成的步骤和卡在哪一步。缺智能体保存这类管理操作（`MANAGEMENT_FORBIDDEN`）找本域管理员；缺目标智能体的编辑权（`OBJECT_FORBIDDEN` 编辑或 `PRIVATE_DRAFT`）找该智能体的作者或协作者把用户加为协作者；改自动化执行身份只能由域治理管理员办理。报出返回中的具体权限名称，不猜测，不透露因无权而隐藏的技能、成员或数据名称。详见 `ontoplato-permission`「看懂被拒并指路」。
+- **权限不足（403）**：先交代已完成的步骤，按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员，不猜测，不转贴原始 `detail`、HTML 或堆栈。改自动化执行身份只能由域治理管理员办理。
 - 参数或字段校验失败时按提示修正后再保存；确认需要的能力当前平台确实没有时，按 `ontoplato-feedback` 征询用户后提交反馈。
 
 ## 定位与交付

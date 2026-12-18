@@ -40,7 +40,7 @@ compatibility: Node.js 24+
 办不成时先交代已完成的步骤（如草稿已保存），再按报错中的 HTTP 状态、`code`、`message`、`params` 或 `activationNotes` 分流，不猜，也不转贴 `detail`、HTML 或堆栈：
 
 - **缺数据、动作或人员配置**：运行单据缺字段或组织字段，转 `ontoplato-model-builder`；步骤要用的动作不存在或未发布，转 `ontoplato-capability-builder`；步骤角色没有成员或办理人不在对应组织中，转 `ontoplato-permission`。说明哪一步因此不能生效。
-- **权限不足（403）**：按 `params` 里的操作或对象名称（如 `operationLabel`、`objectKindLabel`、`verbLabel`）说明缺哪项。缺流程保存、启用或触发器维护等管理操作（`MANAGEMENT_FORBIDDEN`），请本域管理员授权；要改他人流程而缺编辑权（`OBJECT_FORBIDDEN` 且 `verb` 为 `EDIT`），或流程是他人私有草稿（`PRIVATE_DRAFT`），请该流程作者或有编辑权的人添加协作者。
+- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
 - **流程服务连不上或未开通**：命令报流程服务不可达，或 `domain-praxis-check` 显示本域尚未开通时，说明定义已保存到哪一步、启用或运行暂时做不了，请管理员核对服务状态；这不是平台不支持。
 - **一次性故障或平台缺口**：5xx、超时、凭据过期或参数错误只说明本次没成功，修正后重试。核对本技能参考与 `ontoplato-product-guide` 后确认当前版本确实不支持所需的流转方式，才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 
