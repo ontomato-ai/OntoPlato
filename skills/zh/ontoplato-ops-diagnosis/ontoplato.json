@@ -1,6 +1,5 @@
 {
-  "callbacks": [
-    "diagnosis-evidence"
-  ],
-  "selectionScope": "system-only"
+  "callbacks": ["diagnosis-evidence"],
+  "selectionScope": "all",
+  "surface": "internal"
 }

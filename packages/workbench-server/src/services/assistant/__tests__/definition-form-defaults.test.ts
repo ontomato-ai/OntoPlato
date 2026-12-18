@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantAgentDefinition } from "@ontomato/contracts/assistant-chat";
+import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { AGENT_DEFINITION } from "@ontomato/contracts/panel-client-requests";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { prepareAgentDefinitionFormFromFacts } from "../definition-form";
@@ -247,6 +248,7 @@ describe("agent definition form defaultValue rules", () => {
       expect(byPath.get("/modelSelection")?.defaultValue).toEqual({ modelId: null });
       expect(byPath.get("/systemPrompt")?.defaultValue).toBe(defaultSystemPrompt(kind, "zh-CN"));
       expect(byPath.get("/skills")?.defaultValue).toEqual(preset.skills);
+      expect(form.values.skills).toEqual([]);
 
       if (preset.delegationTargets.length > 0) {
         expect(byPath.get("/delegationTargets")?.defaultValue).toEqual([{ providerId: "ontology", agentId: RETRIEVAL_AGENT_ID }]);
@@ -265,6 +267,16 @@ describe("agent definition form defaultValue rules", () => {
       });
     },
   );
+
+  it("keeps a saved regular preset's custom skill selection when the editor opens", async () => {
+    const skills = [platformSkillRef("ontoplato-chart")];
+    const definition = storedDefinition({ skills });
+    const prepared = prepareAgentDefinitionFormFromFacts(
+      { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id }, changedField: null },
+      definition, owner, credentials, "regular",
+    );
+    expect((await prepared.present(facts)).values.skills).toEqual(skills);
+  });
 
   it.each(["regular", "analysis", "knowledge-governance"] as const)(
     "stores the shipped name and description when a renamed preset %s is reset and saved, so they follow the reader's language",
