@@ -2,12 +2,13 @@ import {
   parsePlatformErrorBody,
   platformErrorBodyFromPayload,
   platformErrorBodyFromText,
-} from "@ontomato/contracts/error-body";
+} from "@ontomato/contracts/error-body-core";
 
 class ResponseError extends Error {
   constructor(problem, status) {
     const code = status === undefined ? problem.code : `HTTP ${status} ${problem.code}`;
     super(problem.message ? `${code}: ${problem.message}` : code);
+    this.code = problem.code;
     this.problem = problem;
     this.status = status;
   }

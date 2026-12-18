@@ -25,6 +25,7 @@ const denial = { status: 403, ...problem, correlationId: headers["X-Correlation-
 test("decodes direct and enveloped platform errors without losing fields", async () => {
   for (const payload of [problem, { success: false, error: problem }]) {
     await assert.rejects(readJsonResponse(Response.json(payload, { status: 403, headers })), error => {
+      assert.equal(error.code, problem.code);
       assert.deepEqual(errorBody(error), denial);
       return true;
     });
@@ -153,6 +154,24 @@ for (const [script, ...args] of cases) {
     });
   });
 }
+
+test("JSON commands with owner error envelopes reject 2xx responses carrying only an error", async t => {
+  const response = `return Response.json({ error: ${JSON.stringify(problem)} }, { headers: ${JSON.stringify(headers)} });`;
+  for (const [script, ...args] of [
+    ["ontoplato-analyst/scripts/ontomato.mjs", "actions"],
+    ["ontoplato-capability-builder/scripts/generation.mjs", "helpers"],
+    ["ontoplato-query/scripts/ontomato.mjs", "recall-metrics", "Example question"],
+    ["ontoplato-knowledge-submit/scripts/submit.mjs", "submit", "{}"],
+  ]) {
+    const run = await fixture(t, script, { response });
+    await assert.rejects(run(...args), error => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, "");
+      assert.deepEqual(JSON.parse(error.stderr), { ...denial, status: 200 });
+      return true;
+    });
+  }
+});
 
 test("workflow GET and POST reject a non-success status even when Java reports success", async t => {
   const response = `return Response.json({ success: true, data: [] }, { status: 502 });`;
