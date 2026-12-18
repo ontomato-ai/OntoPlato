@@ -105,9 +105,11 @@ public class GenerationOperations {
     if (requestAccess.expiresAt() != null) deadline = Math.min(deadline, requestAccess.expiresAt());
     if (requestAccess.target().testing() && requestAccess.target().expiresAt() != null)
       deadline = Math.min(deadline, requestAccess.target().expiresAt());
-    var access = new QueryAccessService.Access(requestAccess.user(), requestAccess.permission(), null, null,
+    var access = new QueryAccessService.Access(requestAccess.user(), requestAccess.permission(),
+        requestAccess.grant(), requestAccess.credential(),
         deadline, QueryAccessService.classScope(requestAccess.permission(), requestAccess.classNames()),
-        requestAccess.target());
+        requestAccess.target(), requestAccess.executionUserId(), requestAccess.initiatorUserId(),
+        requestAccess.originSessionToken());
     return new Window(run, owner, kind, () -> gate(run, owner), access,
         () -> {
           if (access.expiresAt() <= System.currentTimeMillis()) throw closed();
@@ -384,7 +386,9 @@ public class GenerationOperations {
       String sandboxId = sandbox(gate);
       var authority = PythonAuthority.write(access.user().getId(), domain, sandboxId)
           .withAuthorSandbox(sandboxId).withClasses(access.classNames()).withTarget(access.target())
-          .withExecution(access.executionUserId(), window.owner().userId()).forExecution(execution);
+          .withExecution(access.executionUserId(), window.owner().userId())
+          .withOriginSessionToken(access.originSessionToken())
+          .forExecution(execution);
       long testExpiresAt = testDeadline(access.expiresAt());
       String token = startTest(window, execution, digest, authority, testExpiresAt);
       var executionAuthority = authority.withParent(new PythonAuthority.ParentGrant(token, window.run(), testExpiresAt));
@@ -458,7 +462,10 @@ public class GenerationOperations {
       window.gate().get();
       var access = window.access();
       var target = access.target();
-      String grant = grants.issueAuthoringParent(authority, window.run(), testExpiresAt);
+      String parentJti = access.grant() == null ? null : access.grant().getString("jti");
+      String grant = parentJti == null
+          ? grants.issueAuthoringParent(authority, window.run(), testExpiresAt)
+          : grants.issueAuthoringParent(authority, window.run(), testExpiresAt, parentJti);
       store.update("INSERT INTO ontology_generation_tests(run_id,digest,execution_id,result,kind,evidence_scope,target_context)"
               + " VALUES(?,?,?,NULL,?,?,?)", uuid(window.run()), digest, uuid(execution), window.kind(),
           window.evidenceScope(), target.contextId());

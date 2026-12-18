@@ -2,11 +2,10 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { builtinPanelDir, listBuiltinPanels } from "@ontomato/builtin-panels";
-import type { PoolClient } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 import * as panelCheck from "@ontomato/contracts/panel-check";
-import { PERMISSION_POLICY, SERVICE_LOG } from "@ontomato/contracts/platform-object-types";
+import { SERVICE_LOG } from "@ontomato/contracts/platform-object-types";
 import { readBuiltinApplication } from "../../applications/__tests__/fixtures";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn<[sql: string, params?: unknown[]], void>() }));
@@ -210,19 +209,6 @@ describe("readBuiltinProducts", () => {
       expect(panels.size).toBe(entries.length);
       expect(projections.size).toBeGreaterThan(0);
 
-      // Compile every shipped builtin panel through the startup dependency compiler so CI
-      // catches broken builtin references before startup can fail on them.
-      const compiledDependencies = new Map<string, unknown[]>();
-      const builtinClient = {
-        query: async (sql: string, params?: unknown[]) => {
-          if (sql.includes("product_panel_entry_dependencies")) {
-            const [, panelId, serialized] = params as [string, string, string];
-            compiledDependencies.set(panelId, JSON.parse(serialized) as unknown[]);
-            return { rows: [] };
-          }
-          throw new Error(`Unexpected query in builtin panel compilation check: ${sql}`);
-        },
-      } as unknown as PoolClient;
       expect(panels.has("builtin-product-ontology-actions")).toBe(true);
       expect(panels.has("builtin-product-ontology-action-detail")).toBe(true);
       expect(panels.has("builtin-product-ontology-metric-views")).toBe(true);
@@ -542,6 +528,24 @@ describe("readBuiltinProducts", () => {
         leadingIconField: "icon",
         skeletonCount: 6,
         actionErrorPlacement: "top",
+      });
+      const maintainableMember = applicationGallery!.manifest.members.maintainableApps;
+      const maintainableProjection = maintainableMember && "projectionId" in maintainableMember.target
+        ? projections.get(maintainableMember.target.projectionId)
+        : undefined;
+      expect(maintainableProjection?.config.rowActions).toMatchObject({
+        items: expect.arrayContaining([
+          expect.objectContaining({
+            kind: "local",
+            id: "export",
+            when: { field: "canEditEntries", equals: true },
+          }),
+          expect.objectContaining({
+            kind: "operation",
+            operation: "localMaintenance",
+            when: { field: "managed", equals: true },
+          }),
+        ]),
       });
 
       const repoRoot = path.resolve(packagesRoot, "..");

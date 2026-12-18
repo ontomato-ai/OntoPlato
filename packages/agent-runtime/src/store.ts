@@ -27,6 +27,10 @@ export interface Scope {
   hostId: string;
   domainId: string;
 }
+export interface EngineUsageSummary {
+  blockingRunCount: number;
+  historicalSessionCount: number;
+}
 export interface MessageRow {
   id: string;
   runId: string | null;
@@ -83,6 +87,8 @@ export class RuntimeStore {
     }
   }
   async initialize() {
+    // Allow callers to claim the runtime-owner advisory lock before AgentRuntime.initialize() runs.
+    if (this.lease) return;
     await this.transaction(async (c) => {
       await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
         `${this.schema}:migrations`,
@@ -1355,6 +1361,58 @@ export class RuntimeStore {
       answerMessageId: answerMessageId(stopReason, rows),
     });
     return envelope;
+  }
+  async engineUsage(engineId: string): Promise<EngineUsageSummary> {
+    const runs = this.table("runs");
+    const sessions = this.table("sessions");
+    const admissions = this.table("admissions");
+    // Already-admitted runs are authoritative in `runs` (crash recovery stops `runs` without rewriting `running`
+    // intents); `admissions` only tracks uncancelled `starting` intents that have not yet created a `runs` row.
+    const blockingResult = await this.pool.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM (
+         SELECT r.host_id, r.domain_id, r.id AS run_id
+         FROM ${runs} r
+         LEFT JOIN ${sessions} s
+           ON s.host_id = r.host_id AND s.domain_id = r.domain_id AND s.id = r.session_id
+         WHERE r.run->>'status' IS DISTINCT FROM 'stopped'
+           AND COALESCE(s.engine, r.run->'definition'->>'engine', $2) = $1
+         UNION
+         SELECT a.host_id, a.domain_id, a.key AS run_id
+         FROM ${admissions} a
+         LEFT JOIN ${sessions} s
+           ON s.host_id = a.host_id AND s.domain_id = a.domain_id AND s.id = a.session_id
+         WHERE NOT a.deleted
+           AND a.intent IS NOT NULL
+           AND a.intent->>'status' = 'starting'
+           AND COALESCE((a.intent->>'cancelled')::boolean, false) = false
+           AND COALESCE(s.engine, CASE WHEN s.latest_run_id IS NOT NULL THEN $2 ELSE NULL END) = $1
+       ) blocking`,
+      [engineId, defaultEngineId],
+    );
+    const historicalResult = await this.pool.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count
+       FROM ${sessions} s
+       WHERE COALESCE(s.engine, CASE WHEN s.latest_run_id IS NOT NULL THEN $2 ELSE NULL END) = $1
+         AND s.active_run_id IS NULL
+         AND s.preparing_run_id IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM ${runs} r
+           WHERE r.host_id = s.host_id AND r.domain_id = s.domain_id AND r.session_id = s.id
+             AND r.run->>'status' IS DISTINCT FROM 'stopped'
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM ${admissions} a
+           WHERE a.host_id = s.host_id AND a.domain_id = s.domain_id AND a.session_id = s.id
+             AND NOT a.deleted AND a.intent IS NOT NULL
+             AND a.intent->>'status' = 'starting'
+             AND COALESCE((a.intent->>'cancelled')::boolean, false) = false
+         )`,
+      [engineId, defaultEngineId],
+    );
+    return {
+      blockingRunCount: blockingResult.rows[0]?.count ?? 0,
+      historicalSessionCount: historicalResult.rows[0]?.count ?? 0,
+    };
   }
   async deleteSession(scope: Scope, id: string, release?: () => Promise<void>) {
     await this.transaction(async (c) => {

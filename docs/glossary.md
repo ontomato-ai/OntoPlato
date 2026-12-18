@@ -98,6 +98,8 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 域 | Domains | `platform-admin` (`en.ts`: `superAdmin.accountDomains`) | Isolated data and governance space; singular: `domain`. |
 | 账号（全局账号） | Accounts / Global accounts | `platform-admin` (`en.ts`: `superAdmin.accountsSection`) | Platform-wide user accounts managed in Super Admin Console. |
 | 身份插件 | Identity Plugins | `platform-admin` (`en.ts`: `superAdmin.identityPluginsSection`) | Use lowercase `identity plugin` in running prose. |
+| 预览同步 | Preview Sync | `platform-admin` (`en.ts`: `superAdmin.identityPlugins.previewSync`) | Read-only directory sync preview on **Super Admin Console → Identity Plugins**. |
+| 立即同步 | Sync Now | `platform-admin` (`en.ts`: `superAdmin.identityPlugins.syncNow`) | Runs directory sync on **Super Admin Console → Identity Plugins**. |
 | Turn 取证 | Turn evidence | `workbench-server` (`builtins.ts`) | Evidence inspection view in Quality diagnosis. |
 | 发现问题 | Find issues | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **User feedback** (`用户反馈`), **Test results** (`测试结果`). |
 | 查原因 | Find the cause | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **Turn evidence**, **Operations knowledge**, **Live logs**, **DSL execution**. |
@@ -220,12 +222,22 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 展开分组 | Expand groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Expand source document groups. |
 | 市场 | Market | `builtin-panels/workspace/application-gallery/panel.json` | Secondary view in Application gallery combining the merged installable catalog and installed package management. |
 | 可安装 / 已安装 | Installable / Installed | `builtin-panels/workspace/application-gallery/panel.json` | Switch inside the Market view between browsing configured source catalogs and managing installed market instances. |
-| 我维护的 | Maintained by me | `builtin-panels/workspace/application-gallery/panel.json` | Filter in the Gallery view listing applications the current user has maintenance permission for, with export and local-maintenance actions. |
+| 我维护的 | Maintained by me | `builtin-panels/workspace/application-gallery/panel.json` | Switch in the Gallery view that replaces the cards with a table of applications the current user has maintenance permission for; each row has export and local-maintenance buttons. |
+| 导出 | Export | `builtin-panels/workspace/application-gallery/panel.json` (`market.export`) | Row button in the Maintained by me table that opens the export form. |
 | 导出安装包 | Export package | `builtin-panels/workspace/application-gallery/panel.json` | Export a maintainable application as a market package ZIP archive. |
 | 市场包 | Market package | `builtin-panels/workspace/application-gallery/panel.json` | Portable ZIP archive distributed for market installation and upgrade. |
+| 统一清单 | Unified manifest | Docs convention (`ontoplato-market.json`) | Market manifest every market package carries next to its original format. |
+| 包标识 | Package ID | `workbench-server` (`en.ts`: `panels.market.packageId`) | Market identifier in `publisher:kind:name` form, without source level. |
+| 公开来源 / 私有来源 | Public source / Private source | `builtin-panels/workspace/application-gallery/panel.json` | Market sources a deployment reads its catalog from. |
+| 来源仓 | Source repository | Docs convention | Reviewed repository whose pipeline runs `market-cli stage` and publishes a market source. |
 | 从文件安装 | Install from file | `builtin-panels/workspace/application-gallery/panel.json` | Upload market package ZIP archive(s), review preflight, map inputs, and publish directly. |
 | 转为本地维护 | Transfer to local maintenance | `builtin-panels/workspace/application-gallery/panel.json` | Irreversibly detach a market-managed application so the current domain maintains it locally. |
 | 市场托管（受管） | Managed by market | `builtin-panels/workspace/application-gallery/panel.json` | Managed state of an application installed from the market; prevents direct local edits until transferred to local maintenance. |
+| 执行引擎 | Execution engine | `workbench-server` (`en.ts`: `panels.agentForm.engine`) | Agent field selecting the engine that runs the model-and-tool loop for new sessions. |
+| 执行引擎适配器 | Execution engine adapter | `platform-admin` (`en.ts`: `kindExecutionEngineAdapter`) | Market kind `execution-engine-adapter`; deployment-level plugin loaded by `agent-runtime`. Lowercase in running prose. |
+| 本次启动运行态 / 磁盘待生效变更 | Runtime this startup / Pending disk changes | `platform-admin` (`en.ts`: `runtimeLoadedColumn`, `pendingChangesColumn`) | Installed deployment plugin columns in Super Admin Console → Market. |
+| 已加载 / 失败 | Loaded / Failed | `platform-admin` (`en.ts`: `runtimeStatusLoaded`, `runtimeStatusFailed`) | Runtime state of an installed deployment plugin at this startup. |
+| 待启用 / 待替换 / 待移除 | Pending enable / Pending replacement / Pending removal | `platform-admin` (`en.ts`: `pendingEnable`, `pendingReplace`, `pendingRemove`) | Disk changes that take effect after the owning service restarts. |
 | 任一等价来源即可 | Accept any equivalent source | `apps/workbench/web/src/episteme/KnowledgeRecordsPanel.vue` | Curator-confirmed alternative evidence. |
 | 失败环节 | Failure stage | `apps/workbench/web/src/episteme/KnowledgeRecordsPanel.vue` | Retrieval, citation, or answer-status failure. |
 | 受策略限制的片段 | Policy-restricted chunks | `apps/workbench/web/src/episteme/EpistemePage.vue` | Chunks blocked from embedding by label policy. |

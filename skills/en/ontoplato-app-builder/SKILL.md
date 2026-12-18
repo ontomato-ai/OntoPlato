@@ -69,6 +69,17 @@ For a preview, show the candidate without activating live workflows, granting re
 
 Report only verified results relevant to this request. For a simple action such as opening a page or changing a label, one sentence with the result and any essential limitation is enough. When handing over a complete application, explain where to look, what works, and what remains simulated or disconnected. Distinguish draft, preview, and publication. Opening a preview does not establish that its controls work. Report missing grants from the publication receipt and distinguish publication, role access, and verified use by a member.
 
+## Put it in the market
+
+When the user wants to share the application with other domains or deployments, or have the market maintain it, pack it as a market package. Follow the documentation page *Make and submit market packages* for packing, validation, and submission: when `ontoplato-product-guide` is installed alongside this skill (the in-platform App builder agent always carries it), read `<this-skill>/../ontoplato-product-guide/references/docs/capabilities/market-packages.md`; otherwise read `docs/en/capabilities/market-packages.md` in the OntoPlato source at the target version. This section covers only the decisions specific to applications:
+
+- **The user exports from Application gallery**: this skill has no export command. Export takes the latest workspace commit and leaves uncommitted changes out, so commit first, then ask a user with maintenance permission to export following the documentation.
+- **Required or optional inputs**: the export form lists the external inputs the application actually references. Mark an input optional only when the application's main purpose still holds without it, and state which use points are disabled when it is missing; when unsure, mark it required.
+- **List dependencies first**: when component packages, skills, or other applications the application references become required dependency packages, publish them in the same source first or submit them in the same batch; an application in the public source cannot depend on a private package.
+- **Keep the ID across versions**: later versions of the same application keep the original package ID and raise the version number so installed deployments can upgrade; a changed ID is a different package.
+- **Choose the source**: an application carrying a customer's business objects, definitions, or data goes only to a private source; when unsure, ask the user instead of defaulting to public.
+- **Completion evidence**: `market-cli stage` exits with 0 and lists the package; in another test domain, install it with **Install from file** in the **Application gallery** header, map the inputs, and open its entries. When submitting to a source, deliver the pull request link and state that the market catalog will not show the package until it is merged and published.
+
 ## Common commands and references
 
 Run application-layer commands via `node <this-skill>/scripts/ontomato.mjs` (see [GUIDE.md](GUIDE.md#connection-and-workspace) for connection setup):

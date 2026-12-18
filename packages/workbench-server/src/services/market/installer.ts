@@ -2,10 +2,11 @@ import { localizedApplicationText } from "@ontomato/contracts/application-metada
 import { resolveLocale } from "../../i18n";
 import { marketText } from "./text";
 import { randomUUID } from "node:crypto";
-import type {
-  MarketAcquisition, MarketApplyRequest, MarketApplyResponse, MarketInputPreflight, MarketInputTarget,
-  MarketInstallation, MarketInstallReceipt, MarketIssue, MarketPlanStep, MarketUninstallPreflight,
-  MarketUninstallReceipt,
+import {
+  marketKindSupportsScope,
+  type MarketAcquisition, type MarketApplyRequest, type MarketApplyResponse, type MarketInputPreflight,
+  type MarketInputTarget, type MarketInstallation, type MarketInstallReceipt, type MarketIssue, type MarketPlanStep,
+  type MarketUninstallPreflight, type MarketUninstallReceipt,
 } from "@ontomato/contracts/market";
 import { HttpError } from "../../utils/errors";
 import { marketRequirementRefusal, matchesMarketRequirement, resolveMarketDependencies, type MarketRequirement } from "./dependencies";
@@ -89,7 +90,7 @@ export class MarketInstaller {
         }
       }
       const installation = {
-        instanceId: context.previous?.instanceId ?? randomUUID(),
+        instanceId: context.previous?.instanceId ?? owner.instanceIdFor?.(context.package) ?? randomUUID(),
         id, title, version, platformRange, checksum, sourceLevel, acquisition,
         scope: actor.scope, inputs: Object.fromEntries(inputs),
       };
@@ -98,8 +99,9 @@ export class MarketInstaller {
         const { restartRequired, guidance, ...facts } = await owner.installOrReplace({ ...context, prepared, installation, dependencies });
         ownerApplied = true;
         const record = { ...installation, ...facts };
-        const saved = owner.recording === "transactional" ? record :
-          await this.storage.save(actor.credentials, record, context.previous !== undefined);
+        const saved = owner.recording === "after-owner"
+          ? await this.storage.save(actor.credentials, record, context.previous !== undefined)
+          : record;
         installed.set(id, saved);
         completed.push({ installation: saved, restartRequired, ...(guidance && { guidance }) });
       } catch (cause) {
@@ -150,17 +152,25 @@ export class MarketInstaller {
     const { locale } = actor.credentials;
     const root = packages.find(({ manifest }) => manifest.id === request.artifact.id && manifest.version === request.artifact.version);
     if (!root) throw new HttpError(400, marketText(locale, "rootMissing"), "MARKET_PACKAGE_MISSING");
-    const previous = request.operation === "upgrade" ? await this.storage.get(actor.credentials, request.instanceId) : undefined;
+    const previous = request.operation === "upgrade"
+      ? await this.storage.get(actor.credentials, request.instanceId, { kind: root.manifest.kind, scope: actor.scope.kind })
+      : undefined;
     if (previous && (previous.id !== root.manifest.id || (previous.version === root.manifest.version && previous.checksum !== root.manifest.checksum))) {
       throw new HttpError(409, marketText(locale, "upgradeMismatch"), "MARKET_UPGRADE_MISMATCH");
     }
     const available = packages.map(item => item.manifest);
     const drafts = new Map<MarketPackage, PlannedPackage>();
-    let scopedInstallations: readonly MarketInstallation[] | undefined;
+    const scopedByKind = new Map<MarketKind, readonly MarketInstallation[]>();
     const findSingleInstancePrevious = async (packageFile: MarketPackage): Promise<MarketInstallation | undefined> => {
       if (packageFile === root && previous) return previous;
-      if (packageFile.manifest.kind === "application") return undefined;
-      scopedInstallations ??= (await this.storage.list(actor.credentials))?.installations ?? [];
+      const kind = packageFile.manifest.kind;
+      if (kind === "application") return undefined;
+      if (!marketKindSupportsScope(kind, actor.scope.kind)) return undefined;
+      let scopedInstallations = scopedByKind.get(kind);
+      if (!scopedInstallations) {
+        scopedInstallations = (await this.storage.list(actor.credentials, { kind, scope: actor.scope.kind }))?.installations ?? [];
+        scopedByKind.set(kind, scopedInstallations);
+      }
       const existing = scopedInstallations.find(item => item.id === packageFile.manifest.id);
       if (existing && existing.version === packageFile.manifest.version
           && existing.checksum !== packageFile.manifest.checksum) {

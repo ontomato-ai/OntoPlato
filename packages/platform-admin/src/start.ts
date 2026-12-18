@@ -107,8 +107,15 @@ export function installPlatformAdmin(app: App, router: Router, options: Platform
         }
         await auth.signOut();
       },
-      // Keys belong to a member of a domain; a domain-less super admin holds none.
-      ...(userInfo?.domainId ? { openApiKeys: () => openApiKeysDialog(app) } : {}),
+      // Keys and share links belong to a member of a domain; a domain-less super admin holds none.
+      ...(userInfo?.domainId
+        ? {
+            openApiKeys: () => openApiKeysDialog(app),
+            openShareLinks: () => {
+              void router.push("/home/share-links");
+            },
+          }
+        : {}),
     },
     links: [],
     separators: { detail: "：" },

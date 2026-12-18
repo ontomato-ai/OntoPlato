@@ -51,6 +51,7 @@ import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.security.CaseExecutionGuard;
 import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.ActionExecutionFiles;
@@ -73,6 +74,7 @@ import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.WorkflowStep;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -1098,6 +1100,8 @@ public class ActionController {
 					param.getJSONObject("values"), readOnly == null ? List.of() : readOnly.toJavaList(String.class),
 					lang, user, permission, target));
 			ret.put("success", true);
+		} catch (DataAdapterUpstreamAuthException e) {
+			throw e;
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			e.writeTo(ret);
@@ -1130,6 +1134,8 @@ public class ActionController {
 					identityService.getCurrentUserDataPermission(), executionTimeout(user),
 					callerCredential(executionRequest)));
 			ret.put("success", true);
+		} catch (DataAdapterUpstreamAuthException e) {
+			throw e;
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			e.writeTo(ret);
@@ -1172,6 +1178,8 @@ public class ActionController {
 							identityService.getCurrentUserDataPermission(), executionTimeout(user),
 							callerCredential(executionRequest), prepared.files()));
 			ret.put("success", true);
+		} catch (DataAdapterUpstreamAuthException e) {
+			throw e;
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			e.writeTo(ret);
@@ -1269,7 +1277,7 @@ public class ActionController {
 			}
 			int timeoutMinutes = executionTimeout(user);
 			var target = agentExecutionScope.target(executionRequest, user, curUserDataPermission, ExecutionTarget.LIVE);
-			var credential = callerCredential(executionRequest);
+			var credential = callerCredential(executionRequest, path);
 			PythonExecuteResult result = uploadedFiles.isEmpty()
 					? actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, credential)
 					: actionService.execute(id, p, lang, user, curUserDataPermission, timeoutMinutes, target, path, credential, uploadedFiles);
@@ -1278,6 +1286,8 @@ public class ActionController {
 			}
 			ret.put("success", true);
 			ret.put("data", result);
+		} catch (DataAdapterUpstreamAuthException e) {
+			throw e;
 		} catch (OwnerRefusal e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			e.writeTo(ret);
@@ -1306,14 +1316,22 @@ public class ActionController {
 
 	/**
 	 * Preserve the credential kind that authenticated this request. API-key requests are bound by
-	 * the HTTP authentication filter, while interactive calls keep using a login token.
+	 * the HTTP authentication filter, while interactive standalone calls keep using a login token;
+	 * workflow steps are non-interactive and never forward an interactive session token.
 	 */
 	private ActionCallerCredential callerCredential(jakarta.servlet.http.HttpServletRequest request) {
+		return callerCredential(request, new Standalone());
+	}
+
+	private ActionCallerCredential callerCredential(jakarta.servlet.http.HttpServletRequest request, ActionPath path) {
 		if (ApiKeyRequest.from(request) != null) {
 			String header = ssoProps == null || !StringUtils.hasText(ssoProps.getApiKeyHeaderName())
 					? "X-API-Key"
 					: ssoProps.getApiKeyHeaderName();
 			return ActionCallerCredential.ofApiKey(request.getHeader(header));
+		}
+		if (path instanceof WorkflowStep) {
+			return ActionCallerCredential.none();
 		}
 		return ActionCallerCredential.ofToken(callerToken(request));
 	}

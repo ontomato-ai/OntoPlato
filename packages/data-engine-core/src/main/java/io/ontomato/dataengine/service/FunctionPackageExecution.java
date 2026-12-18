@@ -349,6 +349,8 @@ public final class FunctionPackageExecution {
                   access.credential(),
                   access.grant().getString("runId"),
                   access.grant().getLongValue("expiresAt")));
+    } else if (access.originSessionToken() != null) {
+      authority = authority.withOriginSessionToken(access.originSessionToken());
     }
     return authority;
   }

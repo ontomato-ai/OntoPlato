@@ -1,6 +1,6 @@
 ---
 name: ontoplato-agent-builder
-description: Create or update an OntoPlato agent for a business task, including prompts, conversation starters, model, skills, data scope, external MCP services and automation identity.
+description: Create or update an OntoPlato agent for a business task, including prompts, conversation starters, execution engine, model, skills, data scope, external MCP services and automation identity.
 compatibility: Requires Node.js 24+. Inside the platform the runtime injects service URLs and credentials; outside it, set ONTOMATO_URL with ONTOMATO_TK or ONTOMATO_API_KEY.
 ---
 

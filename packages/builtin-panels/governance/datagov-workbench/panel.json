@@ -1,0 +1,106 @@
+{
+  "manifest": {
+    "state": {},
+    "members": {}
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.name": "Metron workbench",
+        "panel.description": "Ontology data governance workspace",
+        "status.loading": "Loading Metron workbench…",
+        "status.unavailable": "Metron data governance service is not enabled or is currently unavailable.",
+        "status.timeout": "Metron workbench timed out while loading. Confirm the governance service is enabled and try again.",
+        "action.reload": "Reload",
+        "frame.title": "Metron workbench",
+        "chat.title": "Governance chat",
+        "chat.note": "Answered by the platform agent and recorded in platform sessions",
+        "chat.back": "Back to workbench"
+      },
+      "zh-CN": {
+        "panel.name": "格物工作台",
+        "panel.description": "本体数据治理工作台",
+        "status.loading": "正在加载格物工作台…",
+        "status.unavailable": "格物数据治理服务未启用或当前不可用。",
+        "status.timeout": "格物工作台加载超时，请确认治理服务已启用后重试。",
+        "action.reload": "重新加载",
+        "frame.title": "格物工作台",
+        "chat.title": "治理对话",
+        "chat.note": "此对话由平台智能体回答，记录在平台会话里",
+        "chat.back": "返回工作台"
+      },
+      "zh-TW": {
+        "panel.name": "格物工作台",
+        "panel.description": "本體資料治理工作台",
+        "status.loading": "正在載入格物工作台…",
+        "status.unavailable": "格物資料治理服務未啟用或目前不可用。",
+        "status.timeout": "格物工作台載入逾時，請確認治理服務已啟用後重試。",
+        "action.reload": "重新載入",
+        "frame.title": "格物工作台",
+        "chat.title": "治理對話",
+        "chat.note": "此對話由平台智慧體回答，記錄於平台工作階段中",
+        "chat.back": "返回工作台"
+      },
+      "ja": {
+        "panel.name": "Metron ワークベンチ",
+        "panel.description": "オントロジーデータガバナンスワークスペース",
+        "status.loading": "Metron ワークベンチを読み込んでいます…",
+        "status.unavailable": "Metron データガバナンスサービスが有効になっていないか、現在利用できません。",
+        "status.timeout": "Metron ワークベンチの読み込みがタイムアウトしました。サービスが有効か確認して再試行してください。",
+        "action.reload": "再読み込み",
+        "frame.title": "Metron ワークベンチ",
+        "chat.title": "ガバナンスチャット",
+        "chat.note": "プラットフォームエージェントが回答し、プラットフォームセッションに記録されます",
+        "chat.back": "ワークベンチに戻る"
+      },
+      "ar": {
+        "panel.name": "مساحة عمل Metron",
+        "panel.description": "مساحة عمل حوكمة بيانات الأنطولوجيا",
+        "status.loading": "جارٍ تحميل مساحة عمل Metron…",
+        "status.unavailable": "خدمة حوكمة البيانات Metron غير مفعّلة أو غير متاحة حاليًا.",
+        "status.timeout": "انتهت مهلة تحميل مساحة عمل Metron. تأكد من تفعيل خدمة الحوكمة ثم حاول مرة أخرى.",
+        "action.reload": "إعادة التحميل",
+        "frame.title": "مساحة عمل Metron",
+        "chat.title": "محادثة الحوكمة",
+        "chat.note": "يجيب عنها وكيل المنصة وتُسجَّل في جلسات المنصة",
+        "chat.back": "العودة إلى مساحة العمل"
+      },
+      "fr": {
+        "panel.name": "Espace de travail Metron",
+        "panel.description": "Espace de gouvernance des données ontologiques",
+        "status.loading": "Chargement de l'espace de travail Metron…",
+        "status.unavailable": "Le service de gouvernance des données Metron n'est pas activé ou est actuellement indisponible.",
+        "status.timeout": "Le chargement de l'espace de travail Metron a expiré. Vérifiez que le service est activé puis réessayez.",
+        "action.reload": "Recharger",
+        "frame.title": "Espace de travail Metron",
+        "chat.title": "Discussion de gouvernance",
+        "chat.note": "Répondu par l'agent de la plateforme et enregistré dans les sessions de la plateforme",
+        "chat.back": "Retour à l'espace de travail"
+      },
+      "de": {
+        "panel.name": "Metron-Workbench",
+        "panel.description": "Arbeitsbereich für ontologische Daten-Governance",
+        "status.loading": "Metron-Workbench wird geladen…",
+        "status.unavailable": "Der Metron-Daten-Governance-Dienst ist nicht aktiviert oder derzeit nicht verfügbar.",
+        "status.timeout": "Zeitüberschreitung beim Laden der Metron-Workbench. Prüfen Sie, ob der Dienst aktiviert ist, und versuchen Sie es erneut.",
+        "action.reload": "Neu laden",
+        "frame.title": "Metron-Workbench",
+        "chat.title": "Governance-Chat",
+        "chat.note": "Wird vom Plattform-Agenten beantwortet und in Plattformsitzungen gespeichert",
+        "chat.back": "Zurück zur Workbench"
+      },
+      "it": {
+        "panel.name": "Workbench Metron",
+        "panel.description": "Spazio di lavoro per la governance dei dati ontologici",
+        "status.loading": "Caricamento della workbench Metron…",
+        "status.unavailable": "Il servizio di governance dei dati Metron non è abilitato o non è attualmente disponibile.",
+        "status.timeout": "Timeout durante il caricamento della workbench Metron. Verifica che il servizio sia abilitato e riprova.",
+        "action.reload": "Ricarica",
+        "frame.title": "Workbench Metron",
+        "chat.title": "Chat di governance",
+        "chat.note": "Risposta dall'agente della piattaforma e salvata nelle sessioni della piattaforma",
+        "chat.back": "Torna alla workbench"
+      }
+    }
+  }
+}

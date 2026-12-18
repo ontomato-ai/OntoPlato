@@ -181,7 +181,7 @@ class WorkbenchPanelReadsTest {
                 WorkbenchPanelRead.Query.callerScoped("platform:MetricView", "result", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult),
                 new WorkbenchPanelRead.Query("platform:Application", "builderTestStatus", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult)));
         http = MockMvcBuilders.standaloneSetup(new WorkbenchPanelReadsController(new WorkbenchServiceAuthentication("service"),
-            identity, authorization, reads))
+            identity, authorization, reads, mock(io.ontomato.dataengine.applications.ApplicationShareLinks.class)))
             .addInterceptors(registry.registered()).addFilters(logging).build();
     }
 

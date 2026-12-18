@@ -1,8 +1,12 @@
+import semver from "semver";
 import { z } from "zod";
 import type { PlatformErrorBody } from "./error-body";
 import { firstPublicationAccessSchema, firstPublicationOptionsSchema } from "./object-publication";
 
 export const MARKET = "platform:Market";
+export const MARKET_MANIFEST_NAME = "ontoplato-market.json";
+export const MARKET_PACKAGE_BYTE_LIMIT = 512 * 1024 * 1024;
+export const MARKET_PACKAGE_EXTRACTED_BYTE_LIMIT = 768 * 1024 * 1024;
 export const MARKET_OPERATIONS = {
   apply: "market.apply",
   applySource: "market.applySource",
@@ -10,8 +14,6 @@ export const MARKET_OPERATIONS = {
   uninstall: "market.uninstall",
   exportApplication: "market.exportApplication",
   localMaintenance: "market.localMaintenance",
-  adopt: "market.adopt",
-  adoptSource: "market.adoptSource",
 } as const;
 
 export const MARKET_PATH = "/api/market";
@@ -45,9 +47,6 @@ export const MARKET_DEPLOYMENT_ROUTES = {
   upgradeCandidates: "/installations/:instanceId/upgrade-candidates",
   uninstallPreflight: "/installations/:instanceId/uninstall-preflight",
   uninstall: "/installations/:instanceId",
-  adoptable: "/adoptable",
-  adoptPreflight: "/adopt/preflight",
-  adopt: "/adopt",
 } as const;
 
 const name = z.string().min(1);
@@ -61,6 +60,18 @@ export const marketIdSchema = z.string().regex(
   "Expected a market identifier in publisher:kind:name format",
 );
 export const marketScopeKindSchema = z.enum(["deployment", "domain"]);
+export type MarketScopeKind = z.infer<typeof marketScopeKindSchema>;
+export const MARKET_KIND_SCOPES: Readonly<Record<MarketKind, readonly [MarketScopeKind, ...MarketScopeKind[]]>> = {
+  application: ["domain"],
+  skill: ["domain"],
+  "component-package": ["domain", "deployment"],
+  "identity-plugin": ["deployment"],
+  "data-adapter": ["deployment"],
+  "execution-engine-adapter": ["deployment"],
+};
+export function marketKindSupportsScope(kind: MarketKind, scope: MarketScopeKind): boolean {
+  return MARKET_KIND_SCOPES[kind].includes(scope);
+}
 export const marketScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("deployment") }).strict(),
   z.object({ kind: z.literal("domain"), domainId: name }).strict(),
@@ -96,6 +107,26 @@ export const marketCatalogPlanRequestSchema = z.object({
 }).strict();
 
 const trimmedText = z.string().min(1).refine(value => value.trim() === value && value.length > 0);
+
+/** Return true iff `value` is a canonical SemVer version (`major.minor.patch[-pre][+build]`). */
+export function isCanonicalMarketSemver(value: string): boolean {
+  const parsed = semver.parse(value);
+  return parsed !== null && value === parsed.version + (parsed.build.length ? `+${parsed.build.join(".")}` : "");
+}
+
+/** Return true iff `value` is a non-empty trimmed valid SemVer range. */
+export function isValidMarketSemverRange(value: string): boolean {
+  return value.trim() === value && value.length > 0 && semver.validRange(value) !== null;
+}
+
+export const marketSemverSchema = z.string().refine(
+  isCanonicalMarketSemver,
+  "Expected a canonical SemVer version",
+);
+export const marketSemverRangeSchema = trimmedText.refine(
+  isValidMarketSemverRange,
+  "Expected a SemVer range",
+);
 export const marketBuiltinDeclarationSchema = z.object({
   id: marketIdSchema,
   handoff: trimmedText,
@@ -113,8 +144,18 @@ export const marketBuiltinEntrySchema = z.object({
   value => value.id.split(":")[1] === value.kind,
   { path: ["kind"], message: "Builtin kind must match its market identifier" },
 );
+export const marketArchitectureSchema = z.enum(["amd64", "arm64"]);
+export const marketPluginRestartServiceSchema = z.enum(["data-engine", "agent-runtime"]);
+export const marketTargetPluginSpiSchema = z.object({
+  identityApiVersion: z.number().int().positive().optional(),
+  adapterApiVersion: z.number().int().positive().optional(),
+  executionEngineApiVersion: z.number().int().positive().optional(),
+}).strict();
+
 export const marketBuiltinsFileSchema = z.object({
   builtins: z.array(marketBuiltinEntrySchema),
+  targetPluginSpi: marketTargetPluginSpiSchema.optional(),
+  builtinExecutionEngines: z.array(name).optional(),
 }).strict();
 
 const FLOATING_RELEASE_CHANNELS = new Set(["dev", "rc", "latest", "develop", "main"]);
@@ -145,16 +186,12 @@ export const marketTargetVersionSchema = trimmedText.refine(
   "Target version must be an exact SemVer version (bare dev, rc, and latest are rejected)",
 );
 
-export const marketTargetPluginSpiSchema = z.object({
-  identityApiVersion: z.number().int().positive().optional(),
-  adapterApiVersion: z.number().int().positive().optional(),
-}).strict();
-
 export const marketPlatformUpgradePreflightRequestSchema = z.object({
   targetRelease: marketTargetReleaseSchema,
   targetVersion: marketTargetVersionSchema,
   targetBuiltins: marketBuiltinsFileSchema,
   targetPluginSpi: marketTargetPluginSpiSchema.optional(),
+  targetArchitecture: marketArchitectureSchema.optional(),
 }).strict().superRefine(({ targetBuiltins }, context) => {
   const seen = new Set<string>();
   targetBuiltins.builtins.forEach((entry, index) => {
@@ -298,31 +335,6 @@ export const marketSourcePreflightRequestSchema = z.discriminatedUnion("operatio
   }).strict(),
 ]);
 
-export const marketAdoptableKindSchema = z.enum([
-  "component-package", "skill", "application", "identity-plugin", "data-adapter",
-]);
-export const marketAdoptableAssetSchema = z.object({
-  kind: marketAdoptableKindSchema,
-  assetId: name,
-  label: name,
-  version: name.optional(),
-  revision: z.number().int().positive().optional(),
-  digest: name.optional(),
-  members: z.array(name).optional(),
-  marketId: marketIdSchema.optional(),
-  jarName: name.optional(),
-  declaredApiVersion: name.optional(),
-  expectedApiVersion: z.number().int().positive().optional(),
-  spiCompatible: z.boolean().optional(),
-}).strict();
-
-export const marketAdoptRequestSchema = z.object({
-  kind: marketAdoptableKindSchema,
-  assetId: name,
-  source: marketCatalogCoordinateSchema.optional(),
-  inputs: z.record(z.string(), marketInputTargetSchema.nullable()).optional(),
-}).strict();
-
 export const marketPluginRuntimeStatusSchema = z.enum([
   "loaded",
   "unconfigured",
@@ -339,8 +351,9 @@ export const marketPluginPendingStatusSchema = z.enum([
 ]);
 
 export const marketPluginRuntimeFactSchema = z.object({
-  kind: z.enum(["identity-plugin", "data-adapter"]),
+  kind: z.enum(["identity-plugin", "data-adapter", "execution-engine-adapter"]),
   pluginId: name,
+  displayName: name.optional(),
   instanceId: z.string().uuid().optional(),
   marketId: marketIdSchema.optional(),
   runtimeStatus: marketPluginRuntimeStatusSchema,
@@ -359,12 +372,23 @@ export const marketPluginRuntimeFactSchema = z.object({
   diskMarketId: marketIdSchema.optional(),
   diskVersion: name.optional(),
   diskChecksum: name.optional(),
+  diskDeclaredApiVersion: name.optional(),
+  diskDeclaredApiVersions: z.array(name).optional(),
+  diskMissingApiVersionHeader: z.boolean().optional(),
+  diskArchitectures: z.array(marketArchitectureSchema).optional(),
+  diskProblem: name.optional(),
   restartRequired: z.boolean(),
+  restartService: marketPluginRestartServiceSchema.optional(),
+  architectures: z.array(marketArchitectureSchema).optional(),
+  runtimeArchitecture: marketArchitectureSchema.optional(),
 }).strict();
 
 export const marketPluginRuntimeReportSchema = z.object({
   readable: z.boolean(),
   error: name.optional(),
+  executionEngineReadable: z.boolean().optional(),
+  executionEngineError: name.optional(),
+  runtimeArchitecture: marketArchitectureSchema.optional(),
   plugins: z.array(marketPluginRuntimeFactSchema),
 }).strict();
 
@@ -408,7 +432,7 @@ export const marketInstallationSchema = marketFactsSchema.extend({
   platformRange: name,
   checksum: name,
   sourceLevel: marketSourceLevelSchema,
-  acquisition: marketAcquisitionSchema,
+  acquisition: marketAcquisitionSchema.optional(),
   scope: marketScopeSchema,
   inputs: z.record(z.string(), marketInputTargetSchema.extend({
     inputType: name.optional(),
@@ -436,9 +460,9 @@ export const marketApplicationExportRequestSchema = z.object({
 export type MarketApplyRequest = z.infer<typeof marketApplyRequestSchema>;
 export type MarketApplySourceRequest = z.infer<typeof marketApplySourceRequestSchema>;
 export type MarketSourcePreflightRequest = z.infer<typeof marketSourcePreflightRequestSchema>;
-export type MarketAdoptableKind = z.infer<typeof marketAdoptableKindSchema>;
-export type MarketAdoptableAsset = z.infer<typeof marketAdoptableAssetSchema>;
-export type MarketAdoptRequest = z.infer<typeof marketAdoptRequestSchema>;
+export type MarketArchitecture = z.infer<typeof marketArchitectureSchema>;
+export type MarketPluginRestartService = z.infer<typeof marketPluginRestartServiceSchema>;
+export type MarketTargetPluginSpi = z.infer<typeof marketTargetPluginSpiSchema>;
 export type MarketPluginRuntimeStatus = z.infer<typeof marketPluginRuntimeStatusSchema>;
 export type MarketPluginPendingStatus = z.infer<typeof marketPluginPendingStatusSchema>;
 export type MarketPluginRuntimeFact = z.infer<typeof marketPluginRuntimeFactSchema>;
@@ -584,23 +608,12 @@ export interface MarketInstallReceipt {
   guidance?: MarketPostInstallGuidance;
 }
 
-export interface MarketAdoptPreflightResponse {
-  ok: boolean;
-  asset: MarketAdoptableAsset;
-  artifact?: MarketPackageSummary;
-  issues: readonly MarketIssue[];
-  impacts: readonly MarketIssue[];
-}
-
-export interface MarketAdoptResponse {
-  installation: MarketInstallation;
-}
-
 export interface MarketDeploymentSourcesResponse {
   publicConfigured: boolean;
   privateConfigured: boolean;
   platformVersion: string;
   platformCoreVersion: string | null;
+  canChange?: boolean;
 }
 
 export interface MarketUpgradeCandidateSummary {

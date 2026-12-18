@@ -2,7 +2,9 @@ package io.ontomato.dataengine.controller;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.service.ActionRuntimeGrant;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import org.springframework.beans.factory.ObjectProvider;
@@ -56,6 +58,14 @@ public class QueryGrantFilter extends OncePerRequestFilter {
     response.getWriter().write(JSON.toJSONString(Map.of("error", Map.of("code", code, "message", reason))));
   }
 
+  private static void rejectUpstreamAuth(HttpServletResponse response, DataAdapterUpstreamAuthException exception)
+      throws IOException {
+    response.setStatus(BaseControllerAdvice.upstreamAuthStatus(exception).value());
+    response.setContentType("application/json");
+    response.setCharacterEncoding("UTF-8");
+    response.getWriter().write(JSON.toJSONString(BaseControllerAdvice.upstreamAuthBody(exception)));
+  }
+
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -82,6 +92,9 @@ public class QueryGrantFilter extends OncePerRequestFilter {
         if (claims.getBooleanValue("requiresQueryAccess"))
           identity.requireQueryAccess(actor, domain);
         request.setAttribute(QueryGrantService.ATTRIBUTE, claims);
+      } catch (DataAdapterUpstreamAuthException e) {
+        rejectUpstreamAuth(response, e);
+        return;
       } catch (OwnerRefusal e) {
         reject(response, HttpStatus.FORBIDDEN.value(), e.code(), e.getMessage());
         return;

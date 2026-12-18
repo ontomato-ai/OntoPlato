@@ -346,6 +346,7 @@ export const panelReadParameterSchemas = {
   productProjectionStandalone: productProjectionCatalogQuerySchema.shape.standaloneOnly.unwrap(),
   applicationScope: applicationCatalogueScopeSchema,
   applicationSort: applicationCatalogueSortSchema,
+  applicationShareScope: z.enum(["mine", "domain"]),
   applicationGalleryCategory: z.enum(["all", "business", "agents", "build", "admin"]),
   favoriteTargetGroup: z.enum(["all", "apps", "applications", "agents", "dashboards", "dashboardCards", "sessions", "objects"]),
   favoritesOnly: z.boolean(),

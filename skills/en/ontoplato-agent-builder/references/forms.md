@@ -10,6 +10,7 @@ Example of a complete agent definition:
   "enabled": true,
   "publicationAccess": {"kind":"self"},
   "systemPrompt": "Answer follow-up questions from customer records. Include the latest contact date and flag missing records.",
+  "engine": null,
   "modelSelection": {"modelId":null},
   "starterPrompts": ["Find customers we contacted recently"],
   "skills": [{"namespace": {"kind": "provider", "provider": "platform"}, "name": "ontoplato-query"}],
@@ -28,6 +29,7 @@ Example of a complete agent definition:
 | `publicationAccess` | object | Creation only. Defaults to `{"kind":"self"}`. For explicit sharing use `{"kind":"domain"}` or `{"kind":"policy","policyId":"POLICY_ID"}` subject to caller permissions. |
 | `enabled` | boolean | Whether available in conversations. |
 | `systemPrompt` | string | The agent's own prompt. |
+| `engine` | string or `null` | Execution engine ID. `null` follows the runtime's default engine (PI); defaults to `null` on create and stays unchanged when omitted on update. Only engines loaded by this deployment at its current startup can be chosen: the built-in `pi`, `codex`, `dsh`, and `claude-code` (loaded only when the site mounted its program), plus the `engineId` of execution engine adapters installed from the market; an ID that is not loaded is rejected (`The selected execution engine is not available in this deployment`). A changed engine applies only to conversations started afterwards; existing conversations keep their engine. |
 | `modelSelection` | `{"modelId": string\|null, "reasoningLevel"?: string}` | A `ref` from `models`; `{"modelId":null}` follows the domain default model and reasoning level and takes no `reasoningLevel`. With a named model, `reasoningLevel` must be one of that model's `levels` (omit to send no reasoning parameters). |
 | `skills` | array of `{namespace, name}` | Complete skill selection: copy entries verbatim from `skills`, send `[]` to clear, or omit on update to preserve stored skills. |
 | `classNames` | string array | Ontology object classes it may query (data scope); empty means unrestricted. |
@@ -57,4 +59,4 @@ node <this-skill>/scripts/page.mjs update <id> @tmp/changes.json # PUT /api/assi
 node <this-skill>/scripts/page.mjs delete <id>                    # DELETE /api/assistant/agent-definitions/<id>
 ```
 
-`create` supplies an idempotency key. `update` reads the stored definition and fills in fields required by the save API. To change only conversation starters, put `{"starterPrompts":["Which customers need a follow-up?"]}` in `changes.json`. The service keeps existing skills if omitted. Both commands print the saved definition. `delete` removes by ID and prints `ok` on success.
+`create` supplies a fresh UUID as the idempotency key (the `Idempotency-Key` request header) on every call. When calling `POST /api/assistant/agent-definitions` directly instead of through the script, that header must be a UUID; a missing or non-UUID value is rejected with only `400 INVALID_REQUEST` (`Invalid request`), without saying which part is wrong. `update` reads the stored definition and fills in fields required by the save API. To change only conversation starters, put `{"starterPrompts":["Which customers need a follow-up?"]}` in `changes.json`. The service keeps existing skills if omitted. Both commands print the saved definition. `delete` removes by ID and prints `ok` on success.

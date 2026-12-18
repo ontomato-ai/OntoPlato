@@ -59,10 +59,14 @@ test("top-level directories stay inside the documented set", () => {
 
 test("every application declares itself and its UI follows the shape", () => {
   const applications = path.join(root, "applications");
+  const builtinApps = path.join(root, "packages/data-engine-core/src/main/resources/applications");
   for (const name of readdirSync(applications)) {
     const directory = path.join(applications, name);
     if (!statSync(directory).isDirectory()) continue;
-    assert.ok(existsSync(path.join(directory, "application.json")), `${name} needs application.json`);
+    const hasLocalDeclaration = existsSync(path.join(directory, "application.json"));
+    const hasBuiltinDeclaration = name === "data-governance"
+      && existsSync(path.join(builtinApps, "app-datagov-workbench.json"));
+    assert.ok(hasLocalDeclaration || hasBuiltinDeclaration, `${name} needs application.json or a built-in application declaration`);
     const ui = path.join(directory, "ui");
     if (!existsSync(ui)) continue;
     assert.ok(existsSync(path.join(ui, "package.json")), `${name}/ui needs package.json`);

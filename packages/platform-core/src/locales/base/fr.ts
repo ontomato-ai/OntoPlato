@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "Journal de service",
+      "applicationShareLink": "Lien de partage d'application",
     },
   },
   "platform": {
@@ -1235,5 +1236,30 @@ export default {
       "add": "Ajouter",
       "remove": "Retirer de l’espace personnel"
     }
+  },
+  "share": {
+    "action": "Partager",
+    "myShares": "Mes partages",
+    "dialogTitle": "Partager l’application",
+    "identityLabel": "Voir en tant que",
+    "identitySelf": "Moi-même",
+    "identitySelfWithName": "Moi-même ({name})",
+    "identityOther": "Un autre membre",
+    "memberPlaceholder": "Rechercher des membres du domaine",
+    "memberFallback": "le membre sélectionné",
+    "noEligibleMembers": "Aucun membre éligible",
+    "expirationLabel": "Expiration",
+    "expiration7Days": "7 jours",
+    "expiration30Days": "30 jours",
+    "expirationCustom": "Date personnalisée",
+    "expirationPermanent": "Sans expiration",
+    "customDatePlaceholder": "Sélectionner la date et l’heure d’expiration",
+    "expirationFutureRequired": "Veuillez sélectionner une date et une heure futures",
+    "scopeNotice": "Toute personne disposant de ce lien peut consulter tout ce que {member} peut voir dans cette application, y compris les pages non accessibles depuis la page de départ ; le contenu et les autorisations évoluent en temps réel.",
+    "create": "Créer le lien",
+    "shownOnce": "Ce lien n’est affiché qu’une seule fois. Vous ne pourrez plus le consulter après la fermeture de cette fenêtre.",
+    "done": "Terminé",
+    "unavailable": "Ce lien de partage est indisponible ou a expiré",
+    "rateLimited": "Trop de requêtes. Veuillez réessayer plus tard."
   },
 };

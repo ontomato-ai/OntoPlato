@@ -270,7 +270,7 @@ class IdentityPluginAdminControllerTest {
             IdentityPluginTestJar.install(root, "fresh-wecom", IdentityPluginApi.VERSION, IdentityPluginTestJar.Provider.class);
             String checksum = MarketPluginDirectory.computePayloadChecksum(root.resolve("fresh-wecom"));
             Files.writeString(root.resolve("fresh-wecom/ontoplato-market.json"), """
-                    {"id":"example:identity-plugin:fresh-wecom","version":"1.4.0","checksum":"%s"}
+                    {"id":"example:identity-plugin:fresh-wecom","version":"1.4.0","platformRange":"^5.0.0","sourceLevel":"public","checksum":"%s"}
                     """.formatted(checksum));
 
             var resp = controller.listPlugins();

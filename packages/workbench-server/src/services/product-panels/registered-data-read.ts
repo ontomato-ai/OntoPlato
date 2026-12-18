@@ -31,6 +31,8 @@ export interface RegisteredDataReadContext {
   /** Application facts from the located entrance or the authorized application preview. */
   entryApplication?: Pick<JavaRegisteredPanelEntry, "applicationId" | "includePlatformAgentsInChat">;
   credentials: AssistantCredentials;
+  /** Reads an owner fact through this same published placement and share authorization. */
+  shared?: { readFact(call: RegisteredJavaCall): Promise<unknown> };
   selection: PanelReadSelection;
   params: Record<string, unknown>;
   inputs: Readonly<Record<string, unknown>>;

@@ -33,6 +33,13 @@ export interface RuntimeHost {
   /** May read the restricted history projection of other hosts in the same domain. */
   domainHistory?: boolean;
   channelGateway?: boolean;
+  /** May manage deployment-scoped external execution engine plugins. */
+  enginePlugins?: boolean;
+}
+
+/** Only hosts explicitly granted `enginePlugins: true` may inspect or mutate external execution engine plugins. */
+export function canManageEnginePlugins(host: RuntimeHost): boolean {
+  return host.enginePlugins === true;
 }
 export type InstalledSkill = RuntimeRegisteredSkill & { directory: string; skillDocument: string };
 

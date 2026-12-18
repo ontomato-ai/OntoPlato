@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-datagov-workbench",
+      "input": {
+        "name": "Metron workbench",
+        "description": "Ontology data governance workspace"
+      }
+    }
+  ]
+}

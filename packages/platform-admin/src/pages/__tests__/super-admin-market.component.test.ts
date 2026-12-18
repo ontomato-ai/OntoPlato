@@ -5,6 +5,7 @@ import { ElMessage } from "element-plus";
 import { createMemoryHistory, createRouter, RouterLink } from "vue-router";
 import { providePageActions } from "@ontomato/platform-shell";
 import SuperAdminMarket from "../SuperAdminMarket.vue";
+import { formatProduct, installedJavaPluginId } from "../../components/market-format";
 import { PlatformHttpError } from "../../api";
 import { platformAdminGlobal, platformAdminI18n } from "../../__tests__/harness";
 
@@ -35,9 +36,6 @@ const adminApi = {
   getMarketDeploymentUpgradeCandidates: vi.fn(),
   preflightMarketDeploymentUninstall: vi.fn(),
   uninstallMarketDeploymentInstallation: vi.fn(),
-  getMarketDeploymentAdoptable: vi.fn(),
-  preflightMarketDeploymentAdopt: vi.fn(),
-  applyMarketDeploymentAdopt: vi.fn(),
 };
 
 
@@ -134,7 +132,7 @@ const identityInstallation = {
   id: "example:identity-plugin:cas-sso",
   title: "CAS sign-in",
   version: "1.0.0",
-  products: [{ kind: "IDENTITY_PLUGIN", id: "campus-cas", version: "1", ownership: "installed" }],
+  products: [{ kind: "identity-plugin", id: "campus-cas", version: "1", ownership: "installed" }],
 };
 
 const adapterInstallation = {
@@ -143,7 +141,7 @@ const adapterInstallation = {
   id: "example:data-adapter:warehouse-connectors",
   title: "Warehouse connectors",
   version: "1.0.0",
-  products: [{ kind: "DATA_ADAPTER", id: "warehouse-connectors", version: "1", ownership: "installed" }],
+  products: [{ kind: "data-adapter", id: "warehouse-connectors", version: "1", ownership: "installed" }],
 };
 
 function runtimeFact(overrides: Record<string, unknown> = {}) {
@@ -343,17 +341,6 @@ function resetDefaults() {
   });
   adminApi.preflightMarketDeploymentUninstall.mockResolvedValue({ installation, issues: [], impacts: [] });
   adminApi.uninstallMarketDeploymentInstallation.mockResolvedValue({ instanceId, restartRequired: false });
-  adminApi.getMarketDeploymentAdoptable.mockResolvedValue({
-    assets: [{ kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0", members: ["alpha"] }],
-  });
-  adminApi.preflightMarketDeploymentAdopt.mockResolvedValue({
-    ok: true,
-    asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-    artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
-    issues: [],
-    impacts: [],
-  });
-  adminApi.applyMarketDeploymentAdopt.mockResolvedValue({ installation });
   adminApi.downloadMarketDeploymentBundle.mockResolvedValue({ blob: new Blob(["zip"], { type: "application/zip" }), filename: "bundle.zip" });
 }
 
@@ -390,35 +377,6 @@ async function clickInstalledTab(): Promise<void> {
 function setInputFiles(input: HTMLInputElement, files: File[]): void {
   Object.defineProperty(input, "files", { value: files, configurable: true });
   input.dispatchEvent(new Event("change", { bubbles: true }));
-}
-
-async function chooseAdoptCoordinate(labelPart: string): Promise<void> {
-  document.querySelector<HTMLElement>(".adopt-form .el-select")!.click();
-  await flushPromises();
-  const option = [...document.querySelectorAll<HTMLElement>(".el-select-dropdown__item")]
-    .find(item => item.textContent?.includes(labelPart));
-  expect(option).toBeTruthy();
-  option!.click();
-  await flushPromises();
-}
-
-async function chooseAdoptKind(label: string): Promise<void> {
-  document.querySelector<HTMLElement>(".adopt-toolbar .el-select")!.click();
-  await flushPromises();
-  const option = [...document.querySelectorAll<HTMLElement>(".el-select-dropdown__item")]
-    .reverse()
-    .find(item => item.textContent?.trim() === label);
-  expect(option).toBeTruthy();
-  option!.click();
-  await flushPromises();
-}
-
-async function clickAdoptAsset(labelPart: string): Promise<void> {
-  const row = [...document.querySelectorAll<HTMLElement>(".adopt-asset-table .el-table__row")]
-    .find(item => item.textContent?.includes(labelPart));
-  expect(row).toBeTruthy();
-  row!.click();
-  await flushPromises();
 }
 
 function javaPluginGuidance(message: string) {
@@ -566,6 +524,29 @@ describe("super admin deployment market", () => {
     expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(2);
   });
 
+  it("disables the catalog install cancel button while applying", async () => {
+    let resolveApply: ((value: unknown) => void) | undefined;
+    adminApi.applyMarketDeploymentSource.mockImplementationOnce(() => new Promise(resolve => {
+      resolveApply = resolve;
+    }));
+    await mountPage();
+    document.querySelector<HTMLElement>(".market-catalog-table .el-table__row")!.click();
+    await flushPromises();
+    await clickButton(t("superAdmin.market.install"));
+
+    const dialog = document.querySelector<HTMLElement>(".market-source-install-dialog")!;
+    const cancelButton = [...dialog.querySelectorAll<HTMLButtonElement>("button")]
+      .find(button => button.textContent?.trim() === t("common.cancel"))!;
+    expect(cancelButton.disabled).toBe(false);
+
+    await clickButton(t("superAdmin.market.confirmInstall"));
+    expect(cancelButton.disabled).toBe(true);
+
+    resolveApply?.({ completed: [{ installation, restartRequired: false }] });
+    await flushPromises();
+    expect(cancelButton.disabled).toBe(false);
+  });
+
   it("uploads a market ZIP, inspects and preflights it, then applies the file install", async () => {
     await mountPage();
     document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.click();
@@ -671,7 +652,8 @@ describe("super admin deployment market", () => {
 
     expectPartialApplyDetailsVisible(true);
     expect(document.querySelector(".market-upgrade-dialog [data-test='apply-failure-details']")).toBeTruthy();
-    await vi.waitFor(() => expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(2));
+    // 1 on mount + 1 on switching to the Installed tab + 1 after partial failure refresh.
+    await vi.waitFor(() => expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(3));
   });
 
   it("keeps server-rechecked uninstall blockers visible after confirmation is refused", async () => {
@@ -738,156 +720,6 @@ describe("super admin deployment market", () => {
     await mountPage();
 
     expect(ElMessage.error).toHaveBeenCalledWith(t("admin.requestFailedWithStatus", { status: 502 }));
-  });
-
-  it("adopts a local component package after catalog-entry verification", async () => {
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    expect(adminApi.getMarketDeploymentAdoptable).toHaveBeenCalledOnce();
-
-    document.querySelector<HTMLElement>(".adopt-asset-table .el-table__row")!.click();
-    await flushPromises();
-    await chooseAdoptCoordinate("Charts 1.1.0");
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "component-package",
-      assetId: "@example/charts",
-      source: { source: "public", id: packageId, version: "1.1.0" },
-    }, undefined);
-    await clickButton(t("superAdmin.market.confirmAdopt"));
-    expect(adminApi.applyMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "component-package",
-      assetId: "@example/charts",
-      source: { source: "public", id: packageId, version: "1.1.0" },
-    }, undefined);
-  });
-
-  it("ignores a stale adoption verification after the catalog coordinate changes", async () => {
-    let resolvePreflight: ((value: unknown) => void) | undefined;
-    adminApi.preflightMarketDeploymentAdopt.mockImplementationOnce(() => new Promise(resolve => {
-      resolvePreflight = resolve;
-    }));
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    document.querySelector<HTMLElement>(".adopt-asset-table .el-table__row")!.click();
-    await flushPromises();
-    await chooseAdoptCoordinate("Charts 1.1.0");
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    await chooseAdoptCoordinate("Charts 1.0.0");
-    resolvePreflight?.({
-      ok: true,
-      asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-      artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
-      issues: [],
-      impacts: [],
-    });
-    await flushPromises();
-
-    expect(elementByButtonText(t("superAdmin.market.confirmAdopt")).disabled).toBe(true);
-    expect(adminApi.applyMarketDeploymentAdopt).not.toHaveBeenCalled();
-  });
-
-  it("restores the adoption verification button and discards the stale result when the asset changes", async () => {
-    let resolvePreflight: ((value: unknown) => void) | undefined;
-    adminApi.preflightMarketDeploymentAdopt.mockImplementationOnce(() => new Promise(resolve => {
-      resolvePreflight = resolve;
-    }));
-    adminApi.getMarketDeploymentAdoptable.mockResolvedValue({
-      assets: [
-        { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-        { kind: "component-package", assetId: "@example/charts-copy", label: "Second charts", version: "1.0.0" },
-      ],
-    });
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    await clickAdoptAsset("Local charts");
-    await chooseAdoptCoordinate("Charts 1.1.0");
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(true);
-    await clickAdoptAsset("Second charts");
-    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(false);
-
-    resolvePreflight?.({
-      ok: true,
-      asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-      artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
-      issues: [],
-      impacts: [],
-    });
-    await flushPromises();
-    expect(document.body.textContent).not.toContain(t("superAdmin.market.adoptVerified"));
-
-    await chooseAdoptCoordinate("Charts 1.1.0");
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledTimes(2);
-    expect(document.body.textContent).toContain(t("superAdmin.market.adoptVerified"));
-  });
-
-  it("restores the adoption verification button and discards the stale result when the verification method changes", async () => {
-    let resolvePreflight: ((value: unknown) => void) | undefined;
-    adminApi.preflightMarketDeploymentAdopt.mockImplementationOnce(() => new Promise(resolve => {
-      resolvePreflight = resolve;
-    }));
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    await clickAdoptAsset("Local charts");
-    await chooseAdoptCoordinate("Charts 1.1.0");
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(true);
-    const fileMode = [...document.querySelectorAll<HTMLElement>(".adopt-form .el-radio-button")]
-      .find(item => item.textContent?.trim() === t("superAdmin.market.verifyFromFile"));
-    fileMode!.click();
-    await flushPromises();
-    expect(elementByButtonText(t("superAdmin.market.verifyAdoption")).classList.contains("is-loading")).toBe(false);
-
-    resolvePreflight?.({
-      ok: true,
-      asset: { kind: "component-package", assetId: "@example/charts", label: "Local charts", version: "1.0.0" },
-      artifact: { id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "" },
-      issues: [],
-      impacts: [],
-    });
-    await flushPromises();
-    expect(document.body.textContent).not.toContain(t("superAdmin.market.adoptVerified"));
-    expect(elementByButtonText(t("superAdmin.market.confirmAdopt")).disabled).toBe(true);
-  });
-
-  it("adopts a local component package after uploaded ZIP verification", async () => {
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    document.querySelector<HTMLElement>(".adopt-asset-table .el-table__row")!.click();
-    await flushPromises();
-
-    const fileMode = [...document.querySelectorAll<HTMLElement>(".adopt-form .el-radio-button")]
-      .find(item => item.textContent?.trim() === t("superAdmin.market.verifyFromFile"));
-    expect(fileMode).toBeTruthy();
-    fileMode!.click();
-    await flushPromises();
-    const input = document.querySelector<HTMLInputElement>(".market-adopt-dialog input[type='file']");
-    expect(input).toBeTruthy();
-    const zip = new File([new Uint8Array([1])], "local-charts.zip", { type: "application/zip" });
-    setInputFiles(input!, [zip]);
-    await flushPromises();
-
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "component-package",
-      assetId: "@example/charts",
-    }, zip);
-    await clickButton(t("superAdmin.market.confirmAdopt"));
-    expect(adminApi.applyMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "component-package",
-      assetId: "@example/charts",
-    }, zip);
   });
 
   it("matches runtime facts by plugin identity and shows a failed runtime without restart copy", async () => {
@@ -1264,116 +1096,560 @@ describe("super admin deployment market", () => {
     expect(document.querySelector('[data-test="post-install-guidance"]')).toBeNull();
   });
 
-  it("filters adoptable assets by kind and adopts an identity plugin after catalog verification", async () => {
-    const identityAsset = {
-      kind: "identity-plugin",
-      assetId: "campus-cas",
-      label: "Campus CAS directory",
-      version: "1.2.0",
-      digest: "sha256:cas",
-      marketId: "example:identity-plugin:cas-sso",
-      jarName: "campus-cas-1.2.0.jar",
-      declaredApiVersion: "1",
-      expectedApiVersion: 1,
-      spiCompatible: true,
-    };
-    adminApi.getMarketDeploymentAdoptable.mockResolvedValue({
-      assets: [
-        { kind: "component-package", assetId: "campus-cas", label: "Local charts", version: "1.0.0", members: ["alpha"] },
-        identityAsset,
-        { kind: "data-adapter", assetId: "warehouse-connectors", label: "Warehouse connectors", version: "2.1.0" },
-      ],
-    });
-    adminApi.getMarketDeploymentCatalog.mockResolvedValue({
-      canChange: true,
-      items: [componentItem, pluginItem, adapterItem],
-      diagnostics: [],
-    });
-    adminApi.preflightMarketDeploymentAdopt.mockResolvedValue({
-      ok: true,
-      asset: identityAsset,
-      artifact: { id: pluginId, version: "2.0.0", kind: "identity-plugin", title: "CAS sign-in", description: "" },
-      issues: [],
-      impacts: [],
-    });
-
-    await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
-    await flushPromises();
-    await chooseAdoptKind(t("superAdmin.market.kindIdentityPlugin"));
-
-    const rows = [...document.querySelectorAll<HTMLElement>(".adopt-asset-table .el-table__row")];
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.textContent).toContain("Campus CAS directory");
-    await clickAdoptAsset("Campus CAS directory");
-    const table = document.querySelector(".adopt-asset-table");
-    expect(table!.textContent).toContain("campus-cas-1.2.0.jar");
-    expect(table!.textContent).toContain("example:identity-plugin:cas-sso");
-    expect(table!.textContent).toContain(t("superAdmin.market.spiCompatible"));
-
-    await chooseAdoptCoordinate("CAS sign-in 2.0.0");
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "identity-plugin",
-      assetId: "campus-cas",
-      source: { source: "public", id: pluginId, version: "2.0.0" },
-    }, undefined);
-    await clickButton(t("superAdmin.market.confirmAdopt"));
-    expect(adminApi.applyMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "identity-plugin",
-      assetId: "campus-cas",
-      source: { source: "public", id: pluginId, version: "2.0.0" },
-    }, undefined);
+  it("resolves disk-synthesized and legacy plugin product kinds including execution-engine-adapter", () => {
+    expect(installedJavaPluginId({
+      ...identityInstallation,
+      products: [{ kind: "identity-plugin", id: "campus-cas", version: "1.0.0", ownership: "installed" }],
+    } as never)).toBe("campus-cas");
+    expect(installedJavaPluginId({
+      ...identityInstallation,
+      products: [{ kind: "IDENTITY_PLUGIN", id: "campus-cas", version: "1.0.0", ownership: "installed" }],
+    } as never)).toBe("campus-cas");
+    expect(installedJavaPluginId({
+      ...adapterInstallation,
+      products: [{ kind: "DATA_ADAPTER_TYPE", id: "dm", version: "1.0.0", ownership: "installed" }],
+    } as never)).toBe("dm");
+    expect(formatProduct({ kind: "identity-plugin", id: "campus-cas", version: "1.0.0", ownership: "installed" })).toBe("identity-plugin:campus-cas");
+    expect(formatProduct({ kind: "DATA_ADAPTER_TYPE", id: "dm", version: "1.0.0", ownership: "installed" })).toBe("data-adapter:dm");
+    expect(formatProduct({ kind: "execution-engine-adapter", id: "spark-sql", version: "1.0.0", ownership: "installed" })).toBe("execution-engine-adapter:spark-sql");
   });
 
-  it("adopts a data adapter after uploaded market ZIP verification and shows SPI diagnostics", async () => {
-    const adapterAsset = {
-      kind: "data-adapter",
-      assetId: "warehouse-connectors",
-      label: "Warehouse connectors",
-      version: "2.1.0",
-      digest: "sha256:warehouse",
-      marketId: adapterId,
-      jarName: "warehouse-connectors-2.1.0.jar",
-      expectedApiVersion: 1,
-      spiCompatible: false,
+  it("renders execution engine two-column runtime, architectures, and agent-runtime restart copy", async () => {
+    const engineInstanceId = "00000000-4000-8000-8000-000000000005";
+    const engineInstallation = {
+      ...installation,
+      instanceId: engineInstanceId,
+      id: "example:execution-engine-adapter:spark-agent",
+      title: "Spark Agent",
+      version: "2.0.0",
+      products: [{ kind: "execution-engine-adapter", id: "spark-agent", version: "2.0.0", ownership: "installed" }],
     };
-    adminApi.getMarketDeploymentAdoptable.mockResolvedValue({ assets: [adapterAsset] });
-    adminApi.preflightMarketDeploymentAdopt.mockResolvedValue({
-      ok: true,
-      asset: adapterAsset,
-      artifact: { id: adapterId, version: "2.1.0", kind: "data-adapter", title: "Warehouse connectors", description: "" },
-      issues: [],
-      impacts: [],
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [engineInstallation],
+        [{
+          kind: "execution-engine-adapter",
+          pluginId: "spark-agent",
+          displayName: "Spark Agent",
+          instanceId: engineInstanceId,
+          runtimeStatus: "loaded",
+          loadedMarketId: "example:execution-engine-adapter:spark-agent",
+          loadedVersion: "1.0.0",
+          loadedChecksum: "sha256:old-engine",
+          declaredApiVersion: "1",
+          expectedApiVersion: 1,
+          architectures: ["amd64"],
+          runtimeArchitecture: "amd64",
+          pendingStatus: "pending_replace",
+          diskPresent: true,
+          diskMarketId: "example:execution-engine-adapter:spark-agent",
+          diskVersion: "2.0.0",
+          diskChecksum: "sha256:new-engine",
+          diskDeclaredApiVersion: "1",
+          diskArchitectures: ["amd64", "arm64"],
+          restartRequired: true,
+          restartService: "agent-runtime",
+        }],
+        { executionEngineReadable: true, runtimeArchitecture: "amd64" },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    const runtimeCell = document.querySelector(`[data-test="runtime-fact-${engineInstanceId}"]`);
+    const pendingCell = document.querySelector(`[data-test="pending-fact-${engineInstanceId}"]`);
+    expect(runtimeCell).toBeTruthy();
+    expect(pendingCell).toBeTruthy();
+    expect(runtimeCell!.textContent).toContain(t("superAdmin.market.runtimeStatusLoaded"));
+    expect(runtimeCell!.textContent).toContain("1.0.0");
+    expect(runtimeCell!.textContent).toContain("amd64");
+    expect(runtimeCell!.textContent).toContain(t("superAdmin.market.runtimeHostArchitecture", { arch: "amd64" }));
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingStatusPendingReplace"));
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskVersion", { version: "2.0.0" }));
+    expect(pendingCell!.textContent).toContain("arm64");
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.restartRequiredForService", { service: "agent-runtime" }));
+  });
+
+  it("shows executionEngineReadable: false independently without obscuring Java plugins", async () => {
+    const engineInstanceId = "00000000-4000-8000-8000-000000000006";
+    const engineInstallation = {
+      ...installation,
+      instanceId: engineInstanceId,
+      id: "example:execution-engine-adapter:spark-agent",
+      title: "Spark Agent",
+      version: "1.0.0",
+      products: [{ kind: "execution-engine-adapter", id: "spark-agent", version: "1.0.0", ownership: "installed" }],
+    };
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [identityInstallation, engineInstallation],
+        [runtimeFact({ instanceId: identityInstanceId })],
+        {
+          readable: true,
+          executionEngineReadable: false,
+          executionEngineError: "agent-runtime connection refused",
+        },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    expect(document.querySelector('[data-test="runtime-unreadable"]')).toBeNull();
+    const engineWarning = document.querySelector('[data-test="execution-engine-runtime-unreadable"]');
+    expect(engineWarning).toBeTruthy();
+    expect(engineWarning!.textContent).toContain(t("superAdmin.market.executionEngineRuntimeUnreadableTitle"));
+    expect(engineWarning!.textContent).toContain("agent-runtime connection refused");
+    const javaCell = document.querySelector(`[data-test="runtime-fact-${identityInstanceId}"]`);
+    expect(javaCell!.textContent).toContain(t("superAdmin.market.runtimeStatusLoaded"));
+    const table = document.querySelector(".market-installations-table");
+    expect(table!.textContent).toContain(t("superAdmin.market.runtimeStatusUnavailable"));
+  });
+
+  it("renders a pending_remove card for an execution engine pointing to agent-runtime", async () => {
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [],
+        [{
+          kind: "execution-engine-adapter",
+          pluginId: "retired-engine",
+          displayName: "Retired Engine",
+          runtimeStatus: "loaded",
+          loadedMarketId: "example:execution-engine-adapter:retired-engine",
+          loadedVersion: "1.2.0",
+          expectedApiVersion: 1,
+          pendingStatus: "pending_remove",
+          diskPresent: false,
+          restartRequired: true,
+          restartService: "agent-runtime",
+        }],
+        { executionEngineReadable: true },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    const remnant = document.querySelector('[data-test="pending-remove-list"]');
+    expect(remnant).toBeTruthy();
+    expect(remnant!.textContent).toContain(t("superAdmin.market.pendingRemoveTitle", { name: "retired-engine" }));
+    expect(remnant!.textContent).toContain("Retired Engine");
+    expect(remnant!.textContent).toContain(t("superAdmin.market.pendingRemoveHint", { service: "agent-runtime" }));
+    expect(remnant!.textContent).toContain(t("superAdmin.market.kindExecutionEngineAdapter"));
+  });
+
+  it("reconciles execution engine restart guidance against executionEngineReadable and preserves immediate-remove notices", async () => {
+    const engineInstanceId = "00000000-4000-8000-8000-000000000007";
+    const engineInstallation = {
+      ...installation,
+      instanceId: engineInstanceId,
+      id: "example:execution-engine-adapter:spark-agent",
+      title: "Spark Agent",
+      version: "1.0.0",
+      products: [{ kind: "execution-engine-adapter", id: "spark-agent", version: "1.0.0", ownership: "installed" }],
+    };
+    let plugins: unknown[] = [{
+      kind: "execution-engine-adapter",
+      pluginId: "spark-agent",
+      instanceId: engineInstanceId,
+      runtimeStatus: "not_found",
+      expectedApiVersion: 1,
+      pendingStatus: "pending_enable",
+      diskPresent: true,
+      diskVersion: "1.0.0",
+      diskDeclaredApiVersion: "1",
+      diskArchitectures: ["amd64"],
+      restartRequired: true,
+      restartService: "agent-runtime",
+    }];
+    let installed: unknown[] = [engineInstallation];
+    adminApi.getMarketDeploymentInstallations.mockImplementation(async () => installationsPayload(
+      installed,
+      plugins,
+      { executionEngineReadable: true },
+    ));
+    adminApi.applyMarketDeploymentSource.mockResolvedValue({
+      completed: [{
+        installation: engineInstallation,
+        restartRequired: true,
+        guidance: {
+          message: "Restart agent-runtime to enable Spark Agent",
+          settingsPath: "Agent Builder → open the target agent → Model → Execution Engine",
+          targets: [],
+          restartService: "agent-runtime",
+          restartHint: "Restart agent-runtime for the execution engine plugin to take effect.",
+          steps: [
+            "Restart agent-runtime",
+            "Select Spark Agent under Agent Builder → open the target agent → Model → Execution Engine",
+          ],
+        },
+      }],
     });
 
     await mountPage();
-    document.querySelector<HTMLButtonElement>(".test-action-market-adopt")!.click();
+    document.querySelector<HTMLElement>(".market-catalog-table .el-table__row")!.click();
     await flushPromises();
-    await clickAdoptAsset("Warehouse connectors");
-    const table = document.querySelector(".adopt-asset-table");
-    expect(table!.textContent).toContain("warehouse-connectors-2.1.0.jar");
-    expect(table!.textContent).toContain(t("superAdmin.market.spiIncompatible"));
+    await clickButton(t("superAdmin.market.install"));
+    await clickButton(t("superAdmin.market.confirmInstall"));
+    expect(document.body.textContent).toContain("Restart agent-runtime to enable Spark Agent");
 
-    const fileMode = [...document.querySelectorAll<HTMLElement>(".adopt-form .el-radio-button")]
-      .find(item => item.textContent?.trim() === t("superAdmin.market.verifyFromFile"));
-    fileMode!.click();
+    // Once agent-runtime restarts and reports active, the restart notice clears automatically
+    plugins = [{
+      kind: "execution-engine-adapter",
+      pluginId: "spark-agent",
+      instanceId: engineInstanceId,
+      runtimeStatus: "loaded",
+      loadedVersion: "1.0.0",
+      declaredApiVersion: "1",
+      expectedApiVersion: 1,
+      pendingStatus: "active",
+      diskPresent: true,
+      restartRequired: false,
+      restartService: "agent-runtime",
+    }];
+    await clickRefreshAction();
+    expect(document.querySelector('[data-test="post-install-guidance"]')).toBeNull();
+
+    // Uninstalling a staged-only engine with restartRequired: false keeps its informational notice visible
+    adminApi.preflightMarketDeploymentUninstall.mockResolvedValue({ installation: engineInstallation, issues: [], impacts: [] });
+    adminApi.uninstallMarketDeploymentInstallation.mockResolvedValue({
+      instanceId: engineInstanceId,
+      restartRequired: false,
+      guidance: {
+        message: "Removed immediately with no agent-runtime restart required",
+        settingsPath: "Agent Builder → open the target agent → Model → Execution Engine",
+        targets: [],
+      },
+    });
+    await clickInstalledTab();
+    await clickButton(t("superAdmin.market.uninstall"));
+    plugins = [];
+    installed = [];
+    await clickButton(t("superAdmin.market.confirmUninstall"));
+    expect(document.body.textContent).toContain("Removed immediately with no agent-runtime restart required");
+  });
+
+  it("renders placeholder acquisition for disk-synthesized plugins and omits loaded version on failed execution engine rows", async () => {
+    const failedEngineInstanceId = "00000000-4000-8000-8000-000000000008";
+    const { acquisition: _omitted, ...diskEngineBase } = installation;
+    const diskEngineInstallation = {
+      ...diskEngineBase,
+      instanceId: failedEngineInstanceId,
+      id: "example:execution-engine-adapter:broken-engine",
+      title: "Broken Engine",
+      version: "1.4.0",
+      products: [{ kind: "execution-engine-adapter", id: "broken-engine", version: "1.4.0", ownership: "installed" }],
+    };
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [diskEngineInstallation],
+        [{
+          kind: "execution-engine-adapter",
+          pluginId: "broken-engine",
+          displayName: "Broken Engine",
+          instanceId: failedEngineInstanceId,
+          runtimeStatus: "failed",
+          failureReason: "installed() check must return boolean true",
+          expectedApiVersion: 1,
+          pendingStatus: "active",
+          diskPresent: true,
+          diskMarketId: "example:execution-engine-adapter:broken-engine",
+          diskVersion: "1.4.0",
+          diskChecksum: "sha256:disk-attempt",
+          diskProblem: "Corrupted adapter declaration",
+          restartRequired: false,
+          restartService: "agent-runtime",
+        }],
+        { executionEngineReadable: true },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    // Omitted acquisition renders placeholder `—` instead of fabricating "Catalog"
+    const placeholder = document.querySelector('[data-test="acquisition-placeholder"]');
+    expect(placeholder?.textContent).toBe("—");
+    const table = document.querySelector(".market-installations-table");
+    expect(table!.textContent).not.toContain(t("superAdmin.market.acquisitionCatalog"));
+
+    // Failed execution engine runtime cell shows Failed + failureReason and NO loaded version/checksum
+    const runtimeCell = document.querySelector(`[data-test="runtime-fact-${failedEngineInstanceId}"]`);
+    const pendingCell = document.querySelector(`[data-test="pending-fact-${failedEngineInstanceId}"]`);
+    expect(runtimeCell!.textContent).toContain(t("superAdmin.market.runtimeStatusFailed"));
+    expect(runtimeCell!.textContent).toContain("installed() check must return boolean true");
+    expect(runtimeCell!.textContent).not.toContain("1.4.0");
+    expect(runtimeCell!.textContent).not.toContain("sha256:disk-attempt");
+
+    // Attempted version/checksum and diskProblem are displayed in the disk/pending column
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskMarketId", { id: "example:execution-engine-adapter:broken-engine" }));
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskVersion", { version: "1.4.0" }));
+    expect(pendingCell!.textContent).toContain(t("superAdmin.market.pendingDiskChecksum", { checksum: "sha256:disk-attempt" }));
+    expect(pendingCell!.querySelector('[data-test="disk-problem"]')?.textContent).toContain("Corrupted adapter declaration");
+  });
+
+  it("renders installation-less corrupt or failed runtime facts in dedicated diagnostic cards alongside pending_remove", async () => {
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload(
+        [],
+        [
+          {
+            kind: "execution-engine-adapter",
+            pluginId: "retiring-engine",
+            displayName: "Retiring Engine",
+            runtimeStatus: "loaded",
+            loadedMarketId: "example:execution-engine-adapter:retiring-engine",
+            loadedVersion: "1.0.0",
+            expectedApiVersion: 1,
+            pendingStatus: "pending_remove",
+            diskPresent: false,
+            restartRequired: true,
+            restartService: "agent-runtime",
+          },
+          {
+            kind: "execution-engine-adapter",
+            pluginId: "corrupt-loaded-engine",
+            displayName: "Corrupt Loaded Engine",
+            runtimeStatus: "loaded",
+            loadedMarketId: "example:execution-engine-adapter:corrupt-loaded-engine",
+            loadedVersion: "2.1.0",
+            expectedApiVersion: 1,
+            pendingStatus: null,
+            diskPresent: false,
+            diskProblem: "Engine plugin slot file is corrupt",
+            restartRequired: false,
+            restartService: "agent-runtime",
+          },
+          {
+            kind: "execution-engine-adapter",
+            pluginId: "failed-orphan-engine",
+            displayName: "Failed Orphan Engine",
+            runtimeStatus: "failed",
+            failureReason: "Missing ontoplato-market.json at startup",
+            expectedApiVersion: 1,
+            pendingStatus: "active",
+            diskPresent: true,
+            diskProblem: "Invalid or missing ontoplato-market.json",
+            restartRequired: false,
+            restartService: "agent-runtime",
+          },
+        ],
+        { executionEngineReadable: true },
+      ),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    // Normal pending_remove stays in the warning pending-remove list
+    const pendingRemoveList = document.querySelector('[data-test="pending-remove-list"]');
+    expect(pendingRemoveList).toBeTruthy();
+    expect(pendingRemoveList!.textContent).toContain("retiring-engine");
+    expect(pendingRemoveList!.textContent).not.toContain("corrupt-loaded-engine");
+    expect(pendingRemoveList!.textContent).not.toContain("failed-orphan-engine");
+
+    // Installation-less corrupt/failed runtime facts render clearly in orphan-runtime-diagnostics
+    const diagnostics = document.querySelector('[data-test="orphan-runtime-diagnostics"]');
+    expect(diagnostics).toBeTruthy();
+    expect(diagnostics!.textContent).toContain(t("superAdmin.market.orphanRuntimeDiagnosticTitle", { name: "corrupt-loaded-engine" }));
+    expect(diagnostics!.textContent).toContain(t("superAdmin.market.runtimeStatusLoaded"));
+    expect(diagnostics!.textContent).toContain("2.1.0");
+    expect(diagnostics!.textContent).toContain("Engine plugin slot file is corrupt");
+    expect(diagnostics!.textContent).toContain(t("superAdmin.market.orphanRuntimeDiagnosticTitle", { name: "failed-orphan-engine" }));
+    expect(diagnostics!.textContent).toContain(t("superAdmin.market.runtimeStatusFailed"));
+    expect(diagnostics!.textContent).toContain("Missing ontoplato-market.json at startup");
+    expect(diagnostics!.textContent).toContain("Invalid or missing ontoplato-market.json");
+  });
+
+  it("shows explicit inspecting and preflight loading text in the file install dialog", async () => {
+    let resolveInspect!: (value: unknown) => void;
+    let resolvePreflight!: (value: unknown) => void;
+    adminApi.inspectMarketDeploymentPackages.mockImplementation(() => new Promise(resolve => { resolveInspect = resolve; }));
+    adminApi.preflightMarketDeploymentFiles.mockImplementation(() => new Promise(resolve => { resolvePreflight = resolve; }));
+
+    await mountPage();
+    document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.click();
     await flushPromises();
-    const input = document.querySelector<HTMLInputElement>(".market-adopt-dialog input[type='file']");
-    const zip = new File([new Uint8Array([1])], "warehouse-connectors.zip", { type: "application/zip" });
+
+    const input = document.querySelector<HTMLInputElement>(".market-file-dialog input[type='file']");
+    const zip = new File([new Uint8Array([1, 2, 3])], "charts.zip", { type: "application/zip" });
     setInputFiles(input!, [zip]);
     await flushPromises();
 
-    await clickButton(t("superAdmin.market.verifyAdoption"));
-    expect(adminApi.preflightMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "data-adapter",
-      assetId: "warehouse-connectors",
-    }, zip);
-    await clickButton(t("superAdmin.market.confirmAdopt"));
-    expect(adminApi.applyMarketDeploymentAdopt).toHaveBeenCalledWith({
-      kind: "data-adapter",
-      assetId: "warehouse-connectors",
-    }, zip);
+    const inspectLoading = document.querySelector('[data-test="preflight-loading"]');
+    expect(inspectLoading).toBeTruthy();
+    expect(inspectLoading!.textContent).toContain(t("superAdmin.market.inspectingPackages"));
+
+    resolveInspect({
+      packages: [{ id: packageId, version: "1.1.0", kind: "component-package", title: "Charts", description: "Reusable charts" }],
+      root: { id: packageId, version: "1.1.0" },
+    });
+    await flushPromises();
+
+    const preflightLoading = document.querySelector('[data-test="preflight-loading"]');
+    expect(preflightLoading).toBeTruthy();
+    expect(preflightLoading!.textContent).toContain(t("superAdmin.market.preflightRunning"));
+
+    resolvePreflight([planStep("1.1.0")]);
+    await flushPromises();
+
+    expect(document.querySelector('[data-test="preflight-loading"]')).toBeNull();
+    expect(document.body.textContent).toContain(t("superAdmin.market.preflightSteps"));
+  });
+
+  it("keeps installed tab actions enabled while a slow remote catalog request is still pending", async () => {
+    adminApi.getMarketDeploymentCatalog.mockImplementation(() => new Promise(() => {}));
+    adminApi.getMarketDeploymentInstallations.mockResolvedValue(
+      installationsPayload([identityInstallation], [runtimeFact({ instanceId: identityInstanceId })]),
+    );
+
+    await mountPage();
+    await clickInstalledTab();
+
+    expect(document.body.textContent).toContain("CAS sign-in");
+    expect(elementByButtonText(t("superAdmin.market.upgradeOnline")).disabled).toBe(false);
+    expect(elementByButtonText(t("superAdmin.market.upgradeFromFile")).disabled).toBe(false);
+    expect(elementByButtonText(t("superAdmin.market.uninstall")).disabled).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(false);
+  });
+
+  it("shows unreadable empty state on startup outage instead of no-packages copy and reloads when switching to installed tab", async () => {
+    let available = false;
+    adminApi.getMarketDeploymentInstallations.mockImplementation(async () => (
+      available
+        ? installationsPayload([identityInstallation], [runtimeFact({ instanceId: identityInstanceId })])
+        : {
+          canRead: true,
+          canChange: false,
+          scope: { kind: "deployment" },
+          installations: null,
+          firstPublicationOptions: null,
+          pluginRuntime: { readable: false, error: "data-engine restarting", plugins: [] },
+        }
+    ));
+
+    await mountPage();
+    await clickInstalledTab();
+
+    const table = document.querySelector(".market-installations-table");
+    expect(table!.textContent).toContain(t("superAdmin.market.installationsUnreadableEmpty"));
+    expect(table!.textContent).not.toContain(t("superAdmin.market.installationsEmpty"));
+    expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(true);
+
+    // Once data-engine recovers, switching to the Installed tab reloads immediately and renders real rows.
+    available = true;
+    const installableTab = Array.from(document.querySelectorAll<HTMLElement>(".el-tabs__item"))
+      .find(tab => tab.textContent?.trim() === t("superAdmin.market.installable"));
+    installableTab!.click();
+    await flushPromises();
+    await clickInstalledTab();
+
+    expect(document.querySelector('[data-test="runtime-unreadable"]')).toBeNull();
+    expect(table!.textContent).toContain("CAS sign-in");
+    expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(false);
+    expect(elementByButtonText(t("superAdmin.market.uninstall")).disabled).toBe(false);
+  });
+
+  it("automatically recovers installed plugins after a startup transient without manual refresh", async () => {
+    vi.useFakeTimers();
+    try {
+      let recovered = false;
+      adminApi.getMarketDeploymentInstallations.mockImplementation(async () => (
+        recovered
+          ? installationsPayload([identityInstallation], [runtimeFact({ instanceId: identityInstanceId })])
+          : {
+            canRead: true,
+            canChange: false,
+            scope: { kind: "deployment" },
+            installations: null,
+            firstPublicationOptions: null,
+            pluginRuntime: { readable: false, error: "data-engine starting", plugins: [] },
+          }
+      ));
+
+      await mountPage();
+      await clickInstalledTab();
+
+      const table = document.querySelector(".market-installations-table");
+      expect(table!.textContent).toContain(t("superAdmin.market.installationsUnreadableEmpty"));
+      expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(true);
+
+      recovered = true;
+      await vi.advanceTimersByTimeAsync(2000);
+      await flushPromises();
+
+      expect(table!.textContent).toContain("CAS sign-in");
+      expect(document.querySelector('[data-test="runtime-unreadable"]')).toBeNull();
+      expect(document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("enables Install from file from sources canChange without waiting on slow installations loading", async () => {
+    let resolveInstallations!: (value: unknown) => void;
+    adminApi.getMarketDeploymentSources.mockResolvedValue({
+      publicConfigured: true,
+      privateConfigured: false,
+      platformVersion: "5.1.0-dev.1",
+      platformCoreVersion: "5.1.0",
+      canChange: true,
+    });
+    adminApi.getMarketDeploymentInstallations.mockImplementation(() => new Promise(resolve => {
+      resolveInstallations = resolve;
+    }));
+
+    await mountPage();
+
+    // Even while /installations is still pending (e.g., slow agent-runtime), Install from file is immediately enabled.
+    const installFromFileBtn = document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!;
+    expect(installFromFileBtn.disabled).toBe(false);
+
+    // If /installations later resolves with degraded canChange: false (e.g., data-engine outage), the button disables.
+    resolveInstallations({
+      canRead: true,
+      canChange: false,
+      scope: { kind: "deployment" },
+      installations: null,
+      firstPublicationOptions: null,
+      pluginRuntime: { readable: false, error: "data-engine unavailable", plugins: [] },
+    });
+    await flushPromises();
+    expect(installFromFileBtn.disabled).toBe(true);
+  });
+
+  it("does not schedule background retries when an in-flight degraded installations response settles after unmount", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveInstallations!: (value: unknown) => void;
+      adminApi.getMarketDeploymentInstallations.mockImplementation(() => new Promise(resolve => {
+        resolveInstallations = resolve;
+      }));
+
+      const wrapper = await mountPage();
+      expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(1);
+
+      // Unmount while the initial installations request is still in flight.
+      wrapper.unmount();
+
+      // Resolve with a degraded response after unmount; stale serial must ignore it and arm no retry timer.
+      resolveInstallations({
+        canRead: true,
+        canChange: false,
+        scope: { kind: "deployment" },
+        installations: null,
+        firstPublicationOptions: null,
+        pluginRuntime: { readable: false, error: "data-engine restarting", plugins: [] },
+      });
+      await flushPromises();
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      await flushPromises();
+      expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
 });

@@ -11,7 +11,7 @@ import { setupI18n } from './i18n'
 import { applyUiLocale } from './i18n/ui'
 import { getActiveLocale } from './i18n'
 import { t } from '@/i18n'
-
+import { ensureFusionAccessToken } from './utils/fusionSession.js'
 
 async function boot() {
   const compatibility = window.__APP_BROWSER_COMPATIBILITY__
@@ -31,6 +31,9 @@ async function boot() {
     console.error(t('[i18n] 组件库语言包初始化失败'), error)
   }
 
+  // Exchange the platform token before mounting when embedded in OntoPlato.
+  // Clears any prior governance session on failure so stale identities are never reused.
+  await ensureFusionAccessToken()
   const { mountApp } = await import('./main.js')
   {
     document.documentElement.dataset.datagovShell = 'ontoplato'

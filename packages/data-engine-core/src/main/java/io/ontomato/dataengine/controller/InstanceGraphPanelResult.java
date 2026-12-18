@@ -13,13 +13,18 @@ import java.util.Objects;
 
 final class InstanceGraphPanelResult {
     private static final String OBJECT_TYPE = "platform:ObjectType";
-    private static final Map<String, String> RELATION_REASONS = Map.of(
-            "RELATION_MISSING_JOIN_FIELDS", "relationMissingJoinFields",
-            "RELATION_GRAPH_TYPE_UNSUPPORTED", "relationGraphTypeUnsupported",
-            "RELATION_CROSS_SOURCE_UNSUPPORTED", "relationCrossSourceUnsupported",
-            "RELATION_SOURCE_UNSUPPORTED", "relationSourceUnsupported",
-            "RELATION_FORBIDDEN", "relationForbidden",
-            "RELATION_READ_FAILED", "relationReadFailed");
+    private static final Map<String, String> RELATION_REASONS = Map.ofEntries(
+            Map.entry("RELATION_MISSING_JOIN_FIELDS", "relationMissingJoinFields"),
+            Map.entry("RELATION_GRAPH_TYPE_UNSUPPORTED", "relationGraphTypeUnsupported"),
+            Map.entry("RELATION_CROSS_SOURCE_UNSUPPORTED", "relationCrossSourceUnsupported"),
+            Map.entry("RELATION_SOURCE_UNSUPPORTED", "relationSourceUnsupported"),
+            Map.entry("RELATION_FORBIDDEN", "relationForbidden"),
+            Map.entry("RELATION_READ_FAILED", "relationReadFailed"),
+            Map.entry("UPSTREAM_CREDENTIAL_REQUIRED", "upstreamCredentialRequired"),
+            Map.entry("UPSTREAM_CREDENTIAL_EXPIRED", "upstreamCredentialExpired"),
+            Map.entry("UPSTREAM_AUTH_REJECTED", "upstreamAuthRejected"),
+            Map.entry("UPSTREAM_ACCESS_DENIED", "upstreamAccessDenied"),
+            Map.entry("UPSTREAM_SERVICE_UNAVAILABLE", "upstreamServiceUnavailable"));
 
     private final LangService messages;
     private final String language;
@@ -36,7 +41,12 @@ final class InstanceGraphPanelResult {
             if ("GRAPH_SAMPLE_EXPIRED".equals(code)) throw new OwnerRefusal(null, text("graphSampleExpired"));
             if (LiveInstanceGraph.isClassFailureCode(code)) {
                 String status = LiveInstanceGraph.classStatusForReasonCode(code);
-                throw new OwnerRefusal(code, LiveInstanceGraph.classFailureReason(messages, language, status, code));
+                String replyMessage = reply.getString("message");
+                String message = LiveInstanceGraph.isUpstreamAuthCode(code)
+                        && replyMessage != null && !replyMessage.isBlank()
+                        ? replyMessage
+                        : LiveInstanceGraph.classFailureReason(messages, language, status, code);
+                throw new OwnerRefusal(code, message);
             }
             throw new OwnerRefusal(null, text("graphReadFailed"));
         }
@@ -239,7 +249,12 @@ final class InstanceGraphPanelResult {
                 case "unavailable" -> "relationSourceUnsupported";
                 default -> "relationReadFailed";
             };
-            result.put("reason", text(key));
+            String fullKey = "panels.objectDetail." + key;
+            String reason = text(key);
+            if (reason == null || reason.isBlank() || fullKey.equals(reason)) {
+                reason = LiveInstanceGraph.upstreamFailureFallback(code);
+            }
+            result.put("reason", reason != null ? reason : text("relationReadFailed"));
         }
         return result;
     }

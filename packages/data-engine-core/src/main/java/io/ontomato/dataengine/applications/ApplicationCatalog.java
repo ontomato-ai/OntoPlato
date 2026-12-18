@@ -231,6 +231,16 @@ public class ApplicationCatalog {
         return panelManaged(app) || !app.getList("panelUses", ApplicationPanelUse.class).isEmpty();
     }
 
+    /** The published panel entries of a domain application that may be shared; empty when it cannot be shared. */
+    Optional<Set<String>> shareablePanelUses(String domainId, String applicationId) {
+        return find(applicationId)
+                .filter(item -> domainId.equals(item.getString("domainId")) && panelManaged(item)
+                        && hasAssignedPanelPaths(item) && allowsStandalone(item))
+                .map(app -> app.getList("panelUses", ApplicationPanelUse.class).stream()
+                        .filter(ApplicationPanelUse::panelEntry).map(ApplicationPanelUse::id)
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet()));
+    }
+
     private List<JSONObject> applicationsInDomain(String domainId) {
         return all().stream().filter(app -> app.getString("domainId") == null
             || Objects.equals(app.getString("domainId"), domainId)).toList();
@@ -566,6 +576,18 @@ public class ApplicationCatalog {
             .map(app -> app.getString("id")).toArray(String[]::new);
         return JSONObject.of("total", db.queryForObject("SELECT COUNT(*) FROM sys_application WHERE id=ANY(?)",
             Long.class, new SqlArrayValue("varchar", ids)));
+    }
+
+    Map<String, String> namesInDomain(String domainId, Set<String> ids, Locale locale) {
+        if (ids.isEmpty()) return Map.of();
+        return db.query("""
+            SELECT id, names FROM sys_application WHERE kind IS NOT NULL AND domain_id=? AND id=ANY(?)
+            """, (row, index) -> {
+                String id = row.getString("id");
+                var name = localizedText(JSON.parseObject(row.getString("names")), locale);
+                return Map.entry(id, name == null ? id : name);
+            }, domainId, new SqlArrayValue("varchar", ids.toArray())).stream()
+            .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     private static String catalogueName(JSONObject app, Locale locale) {

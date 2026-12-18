@@ -251,6 +251,7 @@ class QueryPermissionPolicyTest {
     when(config.get("domain")).thenReturn(new io.ontomato.dataengine.config.BusinessConfig());
     var adapters = mock(io.ontomato.dataengine.dataAdapter.DataAdapterRegistry.class);
     var adapter = mock(io.ontomato.dataengine.dataAdapter.DataAdapter.class);
+    when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
     when(adapter.executeDsl(anyString(), any(), any(), any())).thenReturn("[{\"answer\":[{\"e_id\":\"emp-1\"}]}]");
     when(adapters.create(any(), any())).thenReturn(adapter);
     var engine = new io.ontomato.dataengine.service.impl.DslServiceImpl();
