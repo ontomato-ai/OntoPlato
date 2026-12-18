@@ -136,6 +136,43 @@ describe("governanceCompositeWriteOperations permissionPolicies.changeObjectPerm
       expect.any(Object),
     );
   });
+
+  it("forwards DRAFT state in resolved ownerFacts for draft domain panels", async () => {
+    vi.mocked(loadCurrentProduct).mockResolvedValueOnce({
+      domainId: "domain-a",
+      ownerId: "author-1",
+      status: "DRAFT",
+      definition: { name: "Draft Panel" },
+    } as never);
+    vi.mocked(backendPost).mockResolvedValueOnce({
+      text: JSON.stringify({
+        kind: "PANEL",
+        id: "panel-draft",
+        policyId: "pol-1",
+        action: "setPolicyGrant",
+        changed: true,
+      }),
+    } as never);
+
+    await operation.execute(host, null, {
+      kind: "PANEL",
+      id: "panel-draft",
+      action: "setPolicyGrant",
+      policyId: "pol-1",
+      level: "USE",
+    }, "intent-draft");
+
+    expect(backendPost).toHaveBeenCalledWith(
+      "permissionPolicies.changeObjectPermission",
+      expect.stringContaining("/authorization/objects/change"),
+      expect.objectContaining({
+        kind: "PANEL",
+        id: "panel-draft",
+        ownerFacts: { ownerId: "author-1", state: "DRAFT" },
+      }),
+      expect.any(Object),
+    );
+  });
 });
 
 describe("governanceCompositeWriteOperations objectCoauthors.update", () => {

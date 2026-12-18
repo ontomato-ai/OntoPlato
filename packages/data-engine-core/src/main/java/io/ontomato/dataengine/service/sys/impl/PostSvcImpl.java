@@ -88,11 +88,13 @@ public class PostSvcImpl implements PostSvc {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public String saveOrUpdate(SysPost post) {
         return saveOrUpdate(post, null);
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public String saveOrUpdate(SysPost post, String lang) {
         return persistPolicy(post, lang, false);
     }
@@ -122,6 +124,7 @@ public class PostSvcImpl implements PostSvc {
                 requireAcyclicParentChain(post, key -> key.equals(parent.getId()) ? parent
                         : findDomainPost(post.getDomainId(), key), new HashSet<>(), true);
             }
+            boolean clearDataRules = false;
             if (!preset && !SystemUtils.isEmpty(post.getId())) {
                 SysPost oldPost = postDao.getById(post.getId());
                 if (oldPost != null && !oldPost.getDomainId().equals(post.getDomainId())) {
@@ -130,12 +133,22 @@ public class PostSvcImpl implements PostSvc {
                 if (oldPost == null) throw GovernanceRefusals.policyNotFound();
                 domainMemberPolicy.requirePolicyTypeOnEdit(oldPost, post.getPostType());
                 domainMemberPolicy.requirePolicyNameOnEdit(oldPost, post.getPostName());
-                post.setFullData(oldPost.getFullData());
-            } else if (!preset || post.getFullData() == null) {
+                if (post.getFullData() == null || !Objects.equals(PolicyTypes.BUSINESS_DATA, post.getPostType())) {
+                    post.setFullData(oldPost.getFullData());
+                }
+                clearDataRules = PolicyTypes.isFullData(oldPost.getPostType(), oldPost.getFullData())
+                        || PolicyTypes.isFullData(post.getPostType(), post.getFullData());
+            }
+            if (post.getFullData() == null || !preset && SystemUtils.isEmpty(post.getId())
+                    && !Objects.equals(PolicyTypes.BUSINESS_DATA, post.getPostType())) {
                 post.setFullData(0);
             }
 
             requireKnownPolicyType(post);
+            if (Objects.equals(PolicyTypes.BUSINESS_DATA, post.getPostType())) {
+                SystemUtils.assertTrue(post.getFullData() == 0 || PolicyTypes.isFullData(post.getPostType(), post.getFullData()),
+                        "Full data must be 0 or 1.");
+            }
             if (preset) {
                 String baseName = post.getPostName();
                 String candidate = baseName;
@@ -157,7 +170,9 @@ public class PostSvcImpl implements PostSvc {
                         copy.get("policy.error.nameExists"));
             }
 
-            return postDao.saveOrUpdate(post);
+            String id = postDao.saveOrUpdate(post);
+            if (clearDataRules) permissionSvc.deleteDataPermissionByPost(id, post.getDomainId());
+            return id;
         } finally {
             SaTokenSession.invalidateAuthorizationCache();
         }

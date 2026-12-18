@@ -455,7 +455,7 @@ public class FunctionServiceImpl implements FunctionService {
 
   private Predicate<Function> visibleTo(SubjectContext subject) {
     return function -> Function.OPERATION_PRODUCT.equals(function.getOperation())
-        || definitions.canRead(subject, access(function, Verb.USE));
+        || definitions.canReadStored(subject, function);
   }
 
   @Override

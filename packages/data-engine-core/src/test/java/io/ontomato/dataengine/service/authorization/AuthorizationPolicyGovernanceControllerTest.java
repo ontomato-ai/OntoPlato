@@ -333,6 +333,7 @@ class AuthorizationPolicyGovernanceControllerTest {
         when(actions.queryById("approve-all")).thenReturn(new Object[]{action("approve-all", Action.STATUS_PUBLISHED), null});
         when(admin.getJSONRule("domain")).thenReturn(Map.of("classDef",
                 List.of(Map.of("className", "Order", "attrs", List.of(Map.of("name", "assignee"))))));
+        when(store.registeredTarget(new ObjectTarget("domain", Kind.ENTRY, "app/main"))).thenReturn(true);
         var body = """
                 {"policyId":"selected","entryIds":["app/main","app/main"],"acceptedObjects":[
                   {"kind":"ACTION","id":"approve","verb":"EXECUTE",
@@ -355,6 +356,8 @@ class AuthorizationPolicyGovernanceControllerTest {
 
     @Test
     void accessInspectionUsesAuthenticatedDomainAndBindsActionTargets() throws Exception {
+        when(store.registeredTarget(ACTION)).thenReturn(true);
+        when(store.isPublishedAction(ACTION)).thenReturn(true);
         permissions(true, false);
         when(subjects.resolveRoles("domain", "inspected")).thenReturn(roles(Set.of("reviewer")));
         when(store.policies("domain", Set.of("reviewer"))).thenReturn(List.of(new PolicyRef("reviewer", "selected", PolicyKind.OBJECT)));
@@ -385,8 +388,10 @@ class AuthorizationPolicyGovernanceControllerTest {
         ReflectionTestUtils.setField(catalog, "authorization", entryAuthorization);
         when(entryAuthorization.resolveSubject(any())).thenReturn(mock(AuthorizationService.SubjectContext.class));
         when(entryAuthorization.decide(any(), any())).thenReturn(Decision.denied("FORBIDDEN", "Access denied"));
-        when(entryAuthorization.decide(any(), argThat(req -> req instanceof AuthorizationService.Entry entry
-                && ENTRY.equals(entry.target())))).thenReturn(Decision.ALLOWED);
+        when(entryAuthorization.decideRegisteredApplicationEntry(any(), any())).thenAnswer(call -> {
+            AuthorizationService.Entry entry = call.getArgument(1);
+            return ENTRY.equals(entry.target()) ? Decision.ALLOWED : Decision.denied("FORBIDDEN", "Access denied");
+        });
         var app = application("app", "domain", "panel", "frame", null);
         app.put("panelUses", List.of(
                 new ApplicationPanelUse("main", "landing", "panel", "/applications/app", null, Map.of("en", "Landing")),

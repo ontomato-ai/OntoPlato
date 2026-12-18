@@ -97,12 +97,31 @@ await mountPanel({
       const managementOperationCount = positiveCount(summary.managementOperationCount);
       const objectGrantCount = positiveCount(summary.objectGrantCount);
       const dataRuleCount = positiveCount(summary.dataRuleCount);
-      if (managementOperationCount > 0) {
+      const wildcardObjectGrants = Array.isArray(summary.wildcardObjectGrants) ? summary.wildcardObjectGrants : [];
+      if (summary.allManagementOperations === true) {
+        items.push({
+          key: "all-management",
+          kind: "all-management",
+          type: "warning",
+          text: t("policies.summaryAllManagement"),
+        });
+      } else if (managementOperationCount > 0) {
         items.push({
           key: "management",
           kind: "management",
           type: "info",
           text: t("policies.summaryManagement", { count: managementOperationCount }),
+        });
+      }
+      if (wildcardObjectGrants.length > 0) {
+        items.push({
+          key: "wildcard-objects",
+          kind: "wildcard-objects",
+          type: "warning",
+          text: t("policies.summaryWildcardObjects", { count: wildcardObjectGrants.length }),
+          title: wildcardObjectGrants
+            .map((grant) => `${grant.kind}:${grant.targetKey}:${grant.verb}`)
+            .join(", "),
         });
       }
       if (objectGrantCount > 0) {

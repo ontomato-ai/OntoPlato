@@ -78,10 +78,41 @@ public class GovernedProductStorageService {
         this.marketInstallations = marketInstallations;
     }
 
+    public Map<String, AuthorizationTypes.OwnerFacts> publishedAuthorizationFacts(String domain, Kind kind) {
+        var published = AuthorizationTypes.DefinitionState.PUBLISHED;
+        var result = new LinkedHashMap<String, AuthorizationTypes.OwnerFacts>();
+        for (var row : store.list(new ListInput(domain, false, kind, null, null, null, false, false, null)).items()) {
+            result.put(row.id(), authorizationFacts(row));
+        }
+        for (var item : builtins.list(kind)) {
+            result.put(item.id(), new AuthorizationTypes.OwnerFacts(null, published));
+        }
+        if (kind == Kind.COMPONENT) {
+            for (String id : platformPackages.listComponentIds()) {
+                result.putIfAbsent(id, new AuthorizationTypes.OwnerFacts(null, published));
+            }
+        }
+        return result;
+    }
+
+    public AuthorizationTypes.OwnerFacts storedAuthorizationFacts(String domain, Kind kind, String id) {
+        var row = store.find(new Key(domain, kind, id), false, false);
+        if (row != null) return authorizationFacts(row);
+        return registeredDistributionProduct(kind, id)
+                ? new AuthorizationTypes.OwnerFacts(null, AuthorizationTypes.DefinitionState.PUBLISHED) : null;
+    }
+
+    public boolean authorizationReadOnly(String domain, Kind kind, String id, UUID installationId) {
+        return marketInstallations.blocksProductWrite(domain, kind.name(), id, installationId)
+                || kind == Kind.COMPONENT && componentPackageManaged(new Key(domain, kind, id));
+    }
+
+    private boolean registeredDistributionProduct(Kind kind, String id) {
+        return builtins.exists(kind, id) || kind == Kind.COMPONENT && platformPackages.existsComponent(id);
+    }
+
     public boolean registered(String domain, Kind kind, String id) {
-        return builtins.exists(kind, id)
-                || (kind == Kind.COMPONENT && platformPackages.existsComponent(id))
-                || store.exists(new Key(domain, kind, id));
+        return registeredDistributionProduct(kind, id) || store.exists(new Key(domain, kind, id));
     }
 
     /**
@@ -389,7 +420,7 @@ public class GovernedProductStorageService {
                 requireAllowed(authorization.decide(subject, new AuthorizationService.Management(OBJECT_DETAILS_CHANGE)));
             } else {
                 requireAllowed(authorization.decide(subject, ObjectSave.request(authorizationKind(key.kind()))));
-                if (!created) requireAllowed(edit(subject, existing));
+                if (!created) requireAllowed(edit(subject, existing, writingInstallationId));
             }
         }
         String ownerAppId = created ? requestedOwnerAppId : existing.ownerAppId();
@@ -457,7 +488,7 @@ public class GovernedProductStorageService {
         requireDeleteWrite(key, installationId);
         var row = store.find(key, false, false);
         if (row == null) throw productNotFound(key);
-        requireDeleteEdit(key, row, subject);
+        requireDeleteEdit(key, row, subject, installationId);
     }
 
     private void requireDeleteWrite(Key key, UUID writingInstallationId) {
@@ -468,10 +499,10 @@ public class GovernedProductStorageService {
         requireStandaloneComponentWrite(key, null);
     }
 
-    private void requireDeleteEdit(Key key, StoredRecord row, SubjectContext editor) {
+    private void requireDeleteEdit(Key key, StoredRecord row, SubjectContext editor, UUID installationId) {
         var decision = key.kind() == Kind.OBJECT_DETAIL
                 ? authorization.decide(editor, new AuthorizationService.Management(OBJECT_DETAILS_CHANGE))
-                : edit(editor, row);
+                : edit(editor, row, installationId);
         requireAllowed(decision);
     }
 
@@ -508,7 +539,7 @@ public class GovernedProductStorageService {
                 throw revisionConflict(key);
 
             var editor = preauthorized || input.enforceUserAuthorization() ? subject : null;
-            if (!preauthorized && editor != null) requireDeleteEdit(key, row, editor);
+            if (!preauthorized && editor != null) requireDeleteEdit(key, row, editor, writingInstallationId);
 
             if (key.kind() != Kind.OBJECT_DETAIL) {
                 var target = new UsedByInput(key.domainId(), TargetKind.valueOf(key.kind().name()), key.id(), false);
@@ -549,7 +580,7 @@ public class GovernedProductStorageService {
         var target = new UsedByInput(panel.domainId(), TargetKind.PROJECTION, id, false);
         boolean exclusive = store.referring(target).stream().allMatch(source -> source.key().equals(panel));
         if (!exclusive || !builtins.findReferencing(TargetKind.PROJECTION, id).isEmpty()) return;
-        if (subject != null && !edit(subject, projection).allowed()) {
+        if (subject != null && !edit(subject, projection, writingInstallationId).allowed()) {
             retainedWithoutEdit.add(id);
             return;
         }
@@ -760,12 +791,21 @@ public class GovernedProductStorageService {
     private void requireStandaloneComponentWrite(Key key, com.fasterxml.jackson.databind.JsonNode definition) {
         if (key.kind() != Kind.COMPONENT) return;
         boolean packageDefinition = definition != null && "domain-package".equals(definition.path("delivery").asText());
-        if (ComponentReferences.isDomainPackageComponentId(key.id())
-                || packageDefinition
-                || store.isDomainComponentPackageMember(key.domainId(), key.id())) {
+        if (packageDefinition || componentPackageManaged(key)) {
             throw new Conflict(HttpStatus.CONFLICT, "COMPONENT_PACKAGE_MANAGED",
                     "Domain package component must be updated or deleted as a whole package: " + key.id(), null);
         }
+    }
+
+    private boolean componentPackageManaged(Key key) {
+        return ComponentReferences.isDomainPackageComponentId(key.id())
+                || store.isDomainComponentPackageMember(key.domainId(), key.id());
+    }
+
+    static AuthorizationTypes.OwnerFacts authorizationFacts(StoredRecord row) {
+        var state = "DRAFT".equalsIgnoreCase(row.status())
+                ? AuthorizationTypes.DefinitionState.DRAFT : AuthorizationTypes.DefinitionState.PUBLISHED;
+        return new AuthorizationTypes.OwnerFacts(row.ownerId(), state, row.effectiveCoauthorIds());
     }
 
     private static Conflict idConflict(Key key) {
@@ -776,11 +816,8 @@ public class GovernedProductStorageService {
         return new Conflict(HttpStatus.CONFLICT, "REVISION_CONFLICT", "Product revision has changed: " + key.id(), null);
     }
 
-    private AuthorizationService.Decision edit(SubjectContext subject, StoredRecord row) {
-        return authorization.decide(subject, new AuthorizationService.ObjectAccess(authorizationTarget(row.key()),
-                AuthorizationTypes.Verb.EDIT,
-                new AuthorizationTypes.OwnerFacts(row.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED,
-                        row.effectiveCoauthorIds())));
+    private AuthorizationService.Decision edit(SubjectContext subject, StoredRecord row, UUID installationId) {
+        return authorization.decideEdit(subject, authorizationTarget(row.key()), authorizationFacts(row), installationId);
     }
 
     private static AuthorizationTypes.Kind authorizationKind(Kind kind) {

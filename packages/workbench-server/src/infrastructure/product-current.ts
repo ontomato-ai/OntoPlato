@@ -24,6 +24,7 @@ export interface CurrentProductRow {
   coauthorIds?: string[];
   effectiveCoauthorIds?: string[];
   ownerAppId?: string | null;
+  status?: string;
   definition: Record<string, unknown>;
   revision: number;
   createdAt: Date;
@@ -43,6 +44,7 @@ export function storedRecordToCurrentProductRow(record: StoredProductRecord): Cu
     ...(record.coauthorIds !== undefined && { coauthorIds: record.coauthorIds }),
     ...(record.effectiveCoauthorIds !== undefined && { effectiveCoauthorIds: record.effectiveCoauthorIds }),
     ...(record.ownerAppId !== undefined && { ownerAppId: record.ownerAppId }),
+    ...(record.status !== undefined && { status: record.status }),
     definition: (record.definition ?? {}) as Record<string, unknown>,
     revision: record.revision,
     createdAt: new Date(record.createdAt),

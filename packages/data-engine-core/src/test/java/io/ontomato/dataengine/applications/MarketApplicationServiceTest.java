@@ -124,6 +124,89 @@ class MarketApplicationServiceTest {
     }
 
     @Test
+    void verifiedInstallationCanUpgradeAndUninstallWhileLocalDeletionIsDenied() {
+        String domain = "target";
+        String appId = "app-market";
+        String owner = "owner";
+        var id = UUID.randomUUID();
+        var db = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
+        var transactions = new TransactionTemplate(txManager);
+        var installations = mock(MarketInstallationStore.class);
+        var facts = new MarketInstallationStore.Facts("example:application:market", "Market app", "1.0.0",
+                "^5.0.0", "sha256:" + "a".repeat(64), "public", "file", Map.of(),
+                List.of(new MarketInstallationStore.Product("APPLICATION", appId, "1.0.0", "installed", null)), List.of());
+        var previous = new MarketInstallationStore.Installation(id, domain, facts);
+        when(installations.findByProduct(domain, "APPLICATION", appId)).thenReturn(List.of(previous));
+        when(installations.blocksProductWrite(eq(domain), eq("APPLICATION"), eq(appId), nullable(UUID.class))).thenCallRealMethod();
+        when(installations.update(any())).thenAnswer(call -> call.getArgument(0));
+
+        // Keep the application row and its write boundary real while substituting the JDBC and installation records.
+        var dataSource = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", "");
+        var registryDb = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        registryDb.execute("CREATE TABLE sys_application (id text, domain_id text, kind text)");
+        registryDb.update("INSERT INTO sys_application VALUES (?, ?, 'product')", appId, domain);
+        var store = new JdbcAuthorizationStore(registryDb, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "installations", installations);
+        var subjects = mock(io.ontomato.dataengine.service.authorization.AuthorizationSubjects.class);
+        when(subjects.resolveRoles(domain, owner)).thenReturn(
+                new io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution(
+                        Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true));
+        var auth = new AuthorizationService(subjects, store, new io.ontomato.dataengine.service.authorization.ManagementOperations(
+                List.of(new io.ontomato.dataengine.service.authorization.ObjectSave())), null, null);
+        var identity = mock(SaTokenIdentityService.class);
+        var user = mock(User.class);
+        when(user.getDomainId()).thenReturn(domain);
+        when(user.getId()).thenReturn(owner);
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+        when(identity.workbenchSubjectId(user)).thenReturn(owner);
+        var access = mock(ApplicationAccess.class);
+        var app = JSONObject.of("id", appId, "domainId", domain, "ownerUserId", owner, "kind", "product",
+                "names", JSONObject.of("en", "Market app"), "panelSettings", new JSONObject(),
+                "entry", JSONObject.of("renderer", "panels", "path", "/applications/" + appId),
+                "groups", List.of(), "panelUses", List.of());
+        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(ApplicationIconCatalog.class),
+                identity, mock(io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory.class),
+                auth, EntryAuthorizationFixture.allPanelsPresent()));
+        doReturn(List.of(app)).when(catalog).all();
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "applications", catalog);
+        var products = mock(GovernedProductStorageService.class);
+        when(products.batchUpsertForMarket(any(), any(), eq(id))).thenReturn(new BatchResult(List.of()));
+        var service = new MarketApplicationService(transactions, catalog, installations, products,
+                mock(GovernedEntryDependencies.class), auth, mock(AuthorizationPolicies.class), store, identity);
+        var registration = new ApplicationController.PanelRegistration(
+                new ApplicationController.PanelEntry("/applications/" + appId, "panels"), List.of(), null, null);
+
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(new org.springframework.mock.web.MockHttpServletRequest()));
+        try {
+            assertEquals(403, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> catalog.deleteDomainApplication(appId, user)).getStatusCode().value());
+            assertEquals(403, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> catalog.prepareMarketPanelSource(appId, registration, user, false, UUID.randomUUID()))
+                    .getStatusCode().value());
+            var prepared = service.prepare(appId, new MarketApplicationService.Prepared("1.0.0", registration), user);
+            var artifact = new MarketApplicationService.PackageFacts(id, facts.id(), facts.title(), "1.1.0",
+                    facts.platformRange(), facts.checksum(), facts.sourceLevel(), facts.acquisition(), Map.of());
+            var installed = service.publish(appId, new MarketApplicationService.Publication(artifact, "1.0.0",
+                    registration, (ApplicationPanelReferences.References) prepared.get("references"), List.of(),
+                    AuthorizationPolicies.Selection.SELF), user);
+            assertEquals("1.1.0", installed.facts().version());
+
+            service.uninstall(appId, user);
+
+            verify(access, atLeastOnce()).requireProductWrite(app, id);
+            verify(db).update("DELETE FROM sys_application WHERE id=? AND domain_id=?", appId, domain);
+            verify(installations).delete(domain, id);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
     void localMaintenanceRequiresMarketChangeBeforeCallingTheApplicationOwner() throws Exception {
         var service = mock(MarketApplicationService.class);
         var management = mock(ManagementRequestAccess.class);

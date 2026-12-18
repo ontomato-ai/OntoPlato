@@ -374,9 +374,23 @@ await mountPanel({
       instance.state.set("accessCategory", nextCategory);
     }
 
+    const allManagementOperations = usePanelOutput("effectiveAccessCounts", "allManagementOperations");
+    const wildcardObjectGrantCount = usePanelOutput("effectiveAccessCounts", "wildcardObjectGrantCount");
     const categoryCountOutputs = Object.fromEntries(
       ACCESS_CATEGORIES.map(({ key, countOutput }) => [key, usePanelOutput("effectiveAccessCounts", countOutput)]),
     );
+
+    function wildcardSourceItems(raw) {
+      const list = raw && typeof raw === "object" && raw.kind === "json" ? raw.value : raw;
+      if (!Array.isArray(list)) return [];
+      return list
+        .filter((item) => item && typeof item === "object" && typeof item.targetKey === "string")
+        .map((item, idx) => ({
+          key: `${item.policyId ?? ""}:${item.targetKey}:${idx}`,
+          label: typeof item.label === "string" && item.label.trim() ? item.label.trim() : item.targetKey,
+          targetKey: item.targetKey,
+        }));
+    }
     const categoryOptions = computed(() =>
       ACCESS_CATEGORIES.map(({ key }) => {
         const count = categoryCountOutputs[key].value;
@@ -465,6 +479,9 @@ await mountPanel({
       accessCategory,
       setAccessCategory,
       categoryOptions,
+      allManagementOperations,
+      wildcardObjectGrantCount,
+      wildcardSourceItems,
       onAccessNavigate,
       requestGoBack,
       setTab,

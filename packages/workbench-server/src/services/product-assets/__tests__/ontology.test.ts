@@ -32,3 +32,25 @@ it("keeps policy edges within the caller's application maintenance scope", async
   ]);
   expect(graph.nodes).toContainEqual({ id: "entry:managed/main", kind: "entry", category: "ontology", name: "Main" });
 });
+
+it("filters wildcard policy grants (* and <appId>/*) out of product asset graph nodes and edges", () => {
+  const nodes = [
+    { id: "asset:managed", assetId: "managed", name: "managed", kind: "application", category: "bundle" as const },
+    { id: "panel:p-1", assetId: "p-1", name: "p-1", kind: "panel", category: "ontology" as const },
+  ];
+  const facts = {
+    rolePolicies: [{ roleId: "admin", policyId: "p-admin", kind: "OBJECT" as const }],
+    entries: [{ id: "managed/main", applicationId: "managed", names: { en: "Main" }, pageKey: "main" }],
+    policyGrants: [
+      { policyId: "p-admin", targetKind: "ENTRY", targetKey: "*", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "p-admin", targetKind: "ENTRY", targetKey: "managed/*", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "p-admin", targetKind: "PANEL", targetKey: "*", verb: "EDIT", levelLabel: "Edit" },
+      { policyId: "p-admin", targetKind: "APPLICATION", targetKey: "*", verb: "EDIT", levelLabel: "Edit" },
+    ],
+  };
+  const graph = presentAuthorizationEdges(
+    { graph: { nodes, edges: [] }, maintainableApplicationIds: new Set(["managed"]) }, facts,
+  );
+  expect(graph.edges.filter(edge => edge.storage === "governance")).toEqual([]);
+  expect(graph.nodes.some(node => node.id.includes("*"))).toBe(false);
+});

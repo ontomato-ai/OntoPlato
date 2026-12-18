@@ -790,6 +790,8 @@ describe("governance panel server operations", () => {
           businessDataCount: { kind: "scalar", type: "number" },
           workflowStepCount: { kind: "scalar", type: "number" },
           totalCount: { kind: "scalar", type: "number" },
+          allManagementOperations: { kind: "scalar", type: "boolean" },
+          wildcardObjectGrantCount: { kind: "scalar", type: "number" },
         },
       });
     }
