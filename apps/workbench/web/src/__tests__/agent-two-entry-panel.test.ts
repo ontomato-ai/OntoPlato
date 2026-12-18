@@ -79,6 +79,14 @@ const typeTable = {
                   inputSchema: { type: "object" },
                   target: { source: "none" },
                 },
+                {
+                  id: "objectCoauthors.update",
+                  kind: "action",
+                  effect: "write",
+                  batch: false,
+                  inputSchema: { type: "object" },
+                  target: { source: "none" },
+                },
               ]
             : [],
       }),
