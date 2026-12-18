@@ -30,7 +30,7 @@ import type {
   PanelImpactInspector, PanelOperationHost, PanelOperationTarget, PanelReadServerOperation, PanelRecordTarget, PanelServerOperation,
   SinglePanelOperationOutcome,
 } from "../product-panels/server-operations";
-import type { PanelUploadedFile } from "../product-panels/upload-store";
+import { readPanelUploadedBytes, type PanelUploadedFile } from "../product-panels/upload-store";
 import { reportDashboardInputSchema } from "./report-input";
 import { cleanSessionDisplayTitle, sessionText } from "./session-display";
 import { assistantStore, type SessionRow } from "./store";
@@ -127,9 +127,10 @@ async function stageSessionFile({ executor: { owner, credentials } }: PanelOpera
     throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
   // The host has replaced the validated upload reference with its staged file.
   const { file } = input as { file: PanelUploadedFile };
+  const bytes = await readPanelUploadedBytes(file, credentials.locale);
   await assistantStore.session(sessionId, owner);
   return await new RuntimeClient(owner.domainId, undefined, owner.userId)
-    .request(`/v1/sessions/${sessionId}/files`, "POST", { bytes: file.bytes.toString("base64") }) as z.infer<typeof stagedSessionFileSchema>;
+    .request(`/v1/sessions/${sessionId}/files`, "POST", { bytes: bytes.toString("base64") }) as z.infer<typeof stagedSessionFileSchema>;
 }
 
 async function createReportDashboard({ executor: { owner, credentials } }: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,

@@ -18,7 +18,7 @@ import {
 } from "./data-query-operations";
 import { COMMON_PANEL_ERROR_KEYS, type AffectedIdentity, type BoundOperation, type DeclaredOperation, type OperationOwner, type OwnerReadRequest } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
-import type { PanelUploadedFile } from "./upload-store";
+import { panelUploadedBlob, type PanelUploadedFile } from "./upload-store";
 import type {
   PanelBatchCalls, PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget,
   PanelReadServerOperation, PanelRecordTarget, PanelServerOperation, SinglePanelOperationOutcome,
@@ -238,7 +238,11 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
 
 export type DeclaredWriteOutcome = Extract<SinglePanelOperationOutcome, { kind: "success" | "refusal" | "failure" }>;
 
-function multipartBody(body: Record<string, unknown>, declaration: NonNullable<NonNullable<BoundOperation["request"]>["multipart"]>) {
+async function multipartBody(
+  body: Record<string, unknown>,
+  declaration: NonNullable<NonNullable<BoundOperation["request"]>["multipart"]>,
+  locale?: string,
+) {
   const { [declaration.field]: files, ...values } = body;
   for (const field of declaration.jsonFields) {
     const raw = values[field];
@@ -253,16 +257,20 @@ function multipartBody(body: Record<string, unknown>, declaration: NonNullable<N
     if (!runtimeJsonObjectSchema.safeParse(values[field]).success) return undefined;
   }
   const staged = Object.entries((files ?? {}) as Record<string, PanelUploadedFile | PanelFileInput | null>)
-    .filter((entry): entry is [string, PanelUploadedFile] => entry[1] !== null && "bytes" in entry[1]);
+    .filter((entry): entry is [string, PanelUploadedFile] =>
+      entry[1] !== null && ("path" in entry[1] || "bytes" in entry[1]),
+    );
   if (staged.length === 0) return values;
   const form = new FormData();
   for (const [key, value] of Object.entries(values)) {
     form.set(key, typeof value === "string" ? value : JSON.stringify(value));
   }
-  const fileMap = Object.fromEntries(staged.map(([name, file], index) => {
-    form.append(declaration.part, new Blob([new Uint8Array(file.bytes)], { type: file.mime }), file.name);
-    return [name, index];
-  }));
+  const fileMap: Record<string, number> = {};
+  for (let index = 0; index < staged.length; index++) {
+    const [name, file] = staged[index]!;
+    form.append(declaration.part, await panelUploadedBlob(file, locale), file.name);
+    fileMap[name] = index;
+  }
   form.set(declaration.map, JSON.stringify(fileMap));
   return form;
 }
@@ -378,7 +386,7 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
       if (!response.ok) throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
       ({ data, message, tone } = receipt);
     } else {
-      const transport = request.multipart ? multipartBody(body, request.multipart) : body;
+      const transport = request.multipart ? await multipartBody(body, request.multipart, host.locale) : body;
       if (transport === undefined) {
         const { code, messageKey } = request.multipart!.invalidJson;
         return { outcome: { kind: "refusal", code, message: operation.text(host.locale, messageKey) } };
@@ -420,7 +428,9 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
   };
 }
 
-const ownerInputFormSchema = panelOwnerOperationDescriptorSchema.pick({ inputSchema: true, uploads: true }).strict();
+const ownerInputFormSchema = panelOwnerOperationDescriptorSchema.pick({
+  inputSchema: true, uploads: true, uploadMaxTotalBytes: true,
+}).strict();
 
 function declaredInputForm(operation: BoundOperation): PanelOperationInputForm {
   const { scope, read: name } = operation.inputForm!;
@@ -434,6 +444,7 @@ function declaredInputForm(operation: BoundOperation): PanelOperationInputForm {
     }),
     schema: results => projection(results).inputSchema,
     uploads: results => projection(results).uploads,
+    uploadMaxTotalBytes: results => projection(results).uploadMaxTotalBytes,
   };
 }
 

@@ -1130,6 +1130,14 @@
     "value": "Aktion existiert nicht"
   },
   {
+    "key": "Action.fileTooLarge",
+    "value": "Die hochgeladene Datei überschreitet das Limit von {0} MB"
+  },
+  {
+    "key": "Action.filesTotalTooLarge",
+    "value": "Die Gesamtgröße der hochgeladenen Dateien überschreitet das Limit von {0} MB"
+  },
+  {
     "key": "Action.cannotModifySystem",
     "value": "Systemaktion kann nicht geändert werden"
   },

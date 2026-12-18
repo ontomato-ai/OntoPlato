@@ -615,6 +615,7 @@ watch(
         :fields="inputFields"
         :initial-values="initialValues"
         :server-errors="inputFieldErrors"
+        :upload-max-total-bytes="descriptor?.uploadMaxTotalBytes"
         :busy="running"
         @confirm="confirmInput"
       ></operation-input-dialog>

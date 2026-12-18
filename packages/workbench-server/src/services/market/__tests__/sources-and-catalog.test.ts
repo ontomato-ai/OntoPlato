@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import AdmZip from "adm-zip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PANEL_UPLOAD_MAX_BYTES } from "@ontomato/contracts/panel-upload";
 import {
   panelFormDescriptionSchema, panelRecordListSchema, panelRecordQuerySchema, panelRecordSchema,
 } from "@ontomato/contracts/panel-projection";
@@ -18,6 +17,7 @@ import { zhCN } from "../../../i18n/locales/zh-CN";
 import { zhTW } from "../../../i18n/locales/zh-TW";
 import {
   applyMarketFromSource, browseMarketCatalog, computeMarketCatalogPlan, downloadMarketBundle,
+  MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES,
   preflightMarketSource, prepareMarketCatalogPlanForm, prepareMarketSourceForm, prepareMarketUpgradeForm,
   readMarketCatalogEntry, readMarketCatalogVersions, setMarketBundleByteLimitForTest,
 } from "../catalog";
@@ -587,7 +587,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     }, { env: makeEnv({ includePrivate: false }), fetch: fetchMock });
     expect(plan.steps).toHaveLength(17);
     expect(plan.tooManyFiles).toBe(true);
-    expect(plan.maxBytes).toBe(PANEL_UPLOAD_MAX_BYTES);
+    expect(plan.maxBytes).toBe(MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES);
     expect(plan.crossScopeSteps).toEqual([{ id: "example:component-package:dep-0", version: "1.0.0", scope: "deployment" }]);
 
     await expect(downloadMarketBundle(readerCreds, {
@@ -612,7 +612,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       if (url.endsWith("/index.json")) return new Response(JSON.stringify(bigIndex), { status: 200 });
       if (url.endsWith(depOne.entry.versions[0]!.artifact.path)) return binaryResponse(depOne.bytes);
       return new Response(new Uint8Array(0), {
-        status: 200, headers: { "Content-Length": String(PANEL_UPLOAD_MAX_BYTES) },
+        status: 200, headers: { "Content-Length": String(MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES) },
       });
     });
     await expect(downloadMarketBundle(readerCreds, {
@@ -621,7 +621,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       status: 413,
       code: "MARKET_BUNDLE_TOO_LARGE",
       message: expect.stringContaining("256 MiB"),
-      details: { maxBytes: PANEL_UPLOAD_MAX_BYTES },
+      details: { maxBytes: MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES },
     });
 
     // Deployment scope allows up to 512 MiB and rejects bundles exceeding 512 MiB.

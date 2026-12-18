@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema, runtimeKeySchema } from "./agent-runtime-values";
 import { panelDownloadReceiptSchema } from "./panel-download";
-import { panelUploadDeclarationsSchema } from "./panel-upload";
+import { PANEL_UPLOAD_MAX_BYTES, panelUploadDeclarationsSchema } from "./panel-upload";
 import {
   panelFormTargetSchema, panelObjectIdentitySchema, panelOperationCallSchema, panelOperationIdSchema,
   panelOperationUnavailableSchema,
@@ -44,6 +44,8 @@ export const panelOperationDeclarationSchema = z.object({
   secretFields: z.array(z.string().min(1)).readonly().optional(),
   /** Write actions whose declared JSON Pointer inputs accept files the person stages first (see `panel-upload`). */
   uploads: panelUploadDeclarationsSchema.optional(),
+  /** Optional total byte limit across all declared upload inputs in one invocation. */
+  uploadMaxTotalBytes: z.number().int().positive().max(PANEL_UPLOAD_MAX_BYTES).optional(),
 }).strict();
 export type PanelOperationDeclaration = z.infer<typeof panelOperationDeclarationSchema>;
 
@@ -76,19 +78,27 @@ export type PanelOwnerOperationDescriptor = z.infer<typeof panelOwnerOperationDe
 
 /** Combine the same declaration shown to authors with facts of the admitted runtime operation. */
 export function describePanelOperationFromDeclaration(
-  { id, target, inputSchema: declaredInputSchema, uploads: declaredUploads, ...staticFields }: PanelOperationDeclaration,
-  { handlerRef = id, slot, target: placedTarget, inputSchema = declaredInputSchema, uploads = declaredUploads, ...runtime }: Pick<PanelOwnerOperationDescriptor, "label" | "resultSchema" | "inspectImpact" | "unavailable"> & {
+  {
+    id, target, inputSchema: declaredInputSchema, uploads: declaredUploads,
+    uploadMaxTotalBytes: declaredUploadMaxTotalBytes, ...staticFields
+  }: PanelOperationDeclaration,
+  {
+    handlerRef = id, slot, target: placedTarget, inputSchema = declaredInputSchema,
+    uploads = declaredUploads, uploadMaxTotalBytes = declaredUploadMaxTotalBytes, ...runtime
+  }: Pick<PanelOwnerOperationDescriptor, "label" | "resultSchema" | "inspectImpact" | "unavailable"> & {
     resultSections?: readonly PanelReadOperationSectionDeclaration[];
     handlerRef?: string;
     slot?: string;
     target?: PanelOwnerOperationDescriptor["target"];
     inputSchema?: PanelOwnerOperationDescriptor["inputSchema"];
     uploads?: PanelOwnerOperationDescriptor["uploads"];
+    uploadMaxTotalBytes?: PanelOwnerOperationDescriptor["uploadMaxTotalBytes"];
   },
 ): PanelOwnerOperationDescriptor {
   return panelOwnerOperationDescriptorSchema.parse({
     ...staticFields, ...runtime, handlerRef, inputSchema,
     ...(uploads !== undefined && { uploads }),
+    ...(uploadMaxTotalBytes !== undefined && { uploadMaxTotalBytes }),
     target: placedTarget ?? (target.source === "draft" ? { ...target, slot } : target),
   });
 }

@@ -600,6 +600,7 @@ export const ar = {
   "panels.upload.fileRequired": "اختر ملفًا لرفعه.",
   "panels.upload.typeUnsupported": "نوع الملف هذا غير مقبول. الأنواع المقبولة: {extensions}.",
   "panels.upload.tooLarge": "حجم الملف أكبر من {megabytes} ميغابايت.",
+  "panels.upload.totalTooLarge": "الحجم الإجمالي للملفات المرفوعة أكبر من {megabytes} ميغابايت.",
   "panels.upload.fileInvalid": "اسم الملف غير صالح.",
   "panels.upload.fileEmpty": "الملف فارغ.",
   "panels.action.explanation.details.class": "الفئة",

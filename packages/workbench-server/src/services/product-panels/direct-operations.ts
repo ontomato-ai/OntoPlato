@@ -197,6 +197,7 @@ async function admitBoundOperation(
     describe: (
       inputSchema?: PanelOwnerOperationDescriptor["inputSchema"],
       uploads?: PanelOwnerOperationDescriptor["uploads"],
+      uploadMaxTotalBytes?: PanelOwnerOperationDescriptor["uploadMaxTotalBytes"],
     ) => describeServerOperation(
       admitted.handler,
       actor.credentials.locale,
@@ -205,6 +206,7 @@ async function admitBoundOperation(
       inputSchema,
       uploads,
       { owner: actor.owner, credentials: actor.credentials, locale: actor.credentials.locale },
+      uploadMaxTotalBytes,
     ),
   };
 }
@@ -269,7 +271,7 @@ function admitPlatformOperation(
   };
 }
 
-const actionDescriptionFields = storedObjectActionSchema.pick({ id: true, name: true, target: true, maxFileBytes: true, function: true });
+const actionDescriptionFields = storedObjectActionSchema.pick({ id: true, name: true, target: true, maxFileBytes: true, maxTotalFileBytes: true, function: true });
 const actionDescriptionResult = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ready"), payload: storedObjectActionSchema }),
   z.object({ status: z.literal("forbidden"), code: z.string().nullish(), error: z.string(), payload: actionDescriptionFields.optional() }),
@@ -338,7 +340,12 @@ export async function planDescription(
       const hasFormFacts = Boolean(form && formReads.length > 0);
       const descriptor = await describe(hasFormFacts ? form!.schema(formResults, context) : undefined);
       const formUploads = hasFormFacts ? form!.uploads?.(formResults) : undefined;
-      const withUploads = formUploads?.length ? { ...descriptor, uploads: formUploads } : descriptor;
+      const formUploadMaxTotalBytes = hasFormFacts ? form!.uploadMaxTotalBytes?.(formResults) : undefined;
+      const withUploads = {
+        ...descriptor,
+        ...(formUploads?.length && { uploads: formUploads }),
+        ...(formUploadMaxTotalBytes !== undefined && { uploadMaxTotalBytes: formUploadMaxTotalBytes }),
+      };
       const refusal = managementRefusal ?? (availability && bindingRefusal(await availability.refuse(results.slice(0, count), calls!)));
       return refusal ? { ...withUploads, unavailable: panelOperationUnavailableSchema.parse(refusal) } : withUploads;
     },
@@ -559,6 +566,7 @@ async function resolvePlacedOperation(
   const resolvedDescriptor = await describe(
     form && formResults ? form.schema(formResults, reader) : undefined,
     form && formResults ? form.uploads?.(formResults) : undefined,
+    form && formResults ? form.uploadMaxTotalBytes?.(formResults) : undefined,
   );
   if (current.effect === "read") return { ...current, descriptor: resolvedDescriptor, boundParams };
   const operation = panelWriteOperationSnapshotSchema.parse({

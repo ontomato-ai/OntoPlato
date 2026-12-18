@@ -12,7 +12,7 @@ import { SdkFormItem } from "../ui/SdkFormItem";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelUploadExtensions, panelUploadSize } from "@ontomato/contracts/panel-upload";
 import { panelContextKey } from "@ontomato/panel-runtime/core/context";
-import { isBrowserFile, validatePickedFile } from "@ontomato/panel-runtime/core/operation-uploads";
+import { isBrowserFile, validatePickedFile, validateTotalUploadSize } from "@ontomato/panel-runtime/core/operation-uploads";
 import {
   buildOperationInput,
   initialOperationInputDraft,
@@ -36,6 +36,8 @@ const props = withDefaults(
     initialValues?: Readonly<Record<string, unknown>>;
     /** Field-level errors returned by the owner after submission, keyed by parameter name. */
     serverErrors?: Readonly<Record<string, string>>;
+    /** Optional total byte limit across all file inputs in one submission. */
+    uploadMaxTotalBytes?: number;
     busy?: boolean;
   }>(),
   {
@@ -43,6 +45,7 @@ const props = withDefaults(
     description: "",
     initialValues: undefined,
     serverErrors: undefined,
+    uploadMaxTotalBytes: undefined,
     busy: false,
   },
 );
@@ -108,6 +111,20 @@ function fileConstraintHint(field: OperationInputField): string {
   return extensions.length > 0 ? `${extensions.join(", ")} · ${maxText}` : maxText;
 }
 
+function checkTotalUploadLimit(changedFieldName?: string): string | null {
+  const pickedFiles: Array<{ readonly name: string; readonly size: number }> = [];
+  for (const field of props.fields) {
+    if (field.kind !== "file") continue;
+    const raw = draft[field.name];
+    if (isBrowserFile(raw)) pickedFiles.push({ name: field.name, size: raw.size });
+  }
+  const problem = validateTotalUploadSize(pickedFiles, props.uploadMaxTotalBytes, locale.value, t);
+  if (!problem) return null;
+  const targetName = changedFieldName ?? pickedFiles.at(-1)?.name;
+  if (targetName) fieldErrors[targetName] = problem;
+  return problem;
+}
+
 function onFileChange(field: OperationInputField, event: Event) {
   const inputEl = event.target as HTMLInputElement;
   const file = inputEl.files?.[0];
@@ -124,13 +141,24 @@ function onFileChange(field: OperationInputField, event: Event) {
   }
   draft[field.name] = file;
   delete fileValidationErrors[field.name];
-  clearError(field.name);
+  for (const item of props.fields) {
+    if (item.kind === "file" && !fileValidationErrors[item.name]) clearError(item.name);
+  }
+  const totalProblem = checkTotalUploadLimit(field.name);
+  if (totalProblem) {
+    draft[field.name] = null;
+    fileValidationErrors[field.name] = totalProblem;
+    fieldErrors[field.name] = totalProblem;
+  }
 }
 
 function clearPickedFile(field: OperationInputField) {
   draft[field.name] = null;
   delete fileValidationErrors[field.name];
-  clearError(field.name);
+  for (const item of props.fields) {
+    if (item.kind === "file" && !fileValidationErrors[item.name]) clearError(item.name);
+  }
+  checkTotalUploadLimit();
 }
 
 function resetForm() {
@@ -210,6 +238,7 @@ function submit() {
     for (const [name, message] of activeFileErrors) fieldErrors[name] = message;
     return;
   }
+  if (checkTotalUploadLimit()) return;
   const built = buildOperationInput(props.fields, draft);
   if (!built.ok) {
     for (const issue of built.issues) {

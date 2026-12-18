@@ -32,7 +32,7 @@ class ActionExecutionFilesTest {
   }
 
   @Test
-  void preparesSingleAndMultipleUploadedFilesWithMetadataAndBase64() {
+  void preparesSingleAndMultipleUploadedFilesWithMetadataAndStreamedContent() throws Exception {
     Function fn = writeFunction(
         param("doc", Parameter.TYPE_FILE),
         param("appendix", Parameter.TYPE_FILE),
@@ -63,9 +63,15 @@ class ActionExecutionFilesTest {
 
     assertEquals(2, prepared.files().size());
     assertEquals("_uploads/doc/contract_2026.pdf", prepared.files().get(0).path());
-    assertEquals(Base64.getEncoder().encodeToString(docBytes), prepared.files().get(0).base64Content());
+    assertEquals(docBytes.length, prepared.files().get(0).size());
+    try (var stream = prepared.files().get(0).openStream()) {
+      assertArrayEquals(docBytes, stream.readAllBytes());
+    }
     assertEquals("_uploads/appendix/annex.bin", prepared.files().get(1).path());
-    assertEquals(Base64.getEncoder().encodeToString(appendixBytes), prepared.files().get(1).base64Content());
+    assertEquals(appendixBytes.length, prepared.files().get(1).size());
+    try (var stream = prepared.files().get(1).openStream()) {
+      assertArrayEquals(appendixBytes, stream.readAllBytes());
+    }
   }
 
   @Test
@@ -105,36 +111,39 @@ class ActionExecutionFilesTest {
         param("f5", Parameter.TYPE_FILE),
         param("text", Parameter.TYPE_STRING));
 
-    var empty = new MockMultipartFile("file", "empty.txt", "text/plain", new byte[0]);
-    assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
-        fn, new JSONObject(), "{\"f1\":0}", List.of(empty), "ACTION_FILE_INVALID"));
+    ActionFileLimits previous = ActionFileLimits.setCurrentForTest(new ActionFileLimits(2, 3));
+    try {
+      var empty = new MockMultipartFile("file", "empty.txt", "text/plain", new byte[0]);
+      assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
+          fn, new JSONObject(), "{\"f1\":0}", List.of(empty), "ACTION_FILE_INVALID"));
 
-    var tooBig = new MockMultipartFile("file", "huge.bin", "application/octet-stream",
-        new byte[(int) ActionExecutionFiles.MAX_FILE_BYTES + 1]);
-    assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
-        fn, new JSONObject(), "{\"f1\":0}", List.of(tooBig), "ACTION_FILE_INVALID"));
+      var tooBig = new MockMultipartFile("file", "huge.bin", "application/octet-stream",
+          new byte[(int) (2L * 1024L * 1024L) + 1]);
+      OwnerRefusal singleExceeded = assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
+          fn, new JSONObject(), "{\"f1\":0}", List.of(tooBig), "ACTION_FILE_INVALID"));
+      assertTrue(singleExceeded.getMessage().contains("2 MB"), singleExceeded.getMessage());
 
-    byte[] nineMb = new byte[9 * 1024 * 1024];
-    var parts = List.<org.springframework.web.multipart.MultipartFile>of(
-        new MockMultipartFile("file", "1.bin", "application/octet-stream", nineMb),
-        new MockMultipartFile("file", "2.bin", "application/octet-stream", nineMb),
-        new MockMultipartFile("file", "3.bin", "application/octet-stream", nineMb),
-        new MockMultipartFile("file", "4.bin", "application/octet-stream", nineMb),
-        new MockMultipartFile("file", "5.bin", "application/octet-stream", nineMb));
-    OwnerRefusal totalExceeded = assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
-        fn, new JSONObject(), "{\"f1\":0,\"f2\":1,\"f3\":2,\"f4\":3,\"f5\":4}", parts, "ACTION_FILE_INVALID"));
-    assertTrue(totalExceeded.getMessage().contains("40MB"), totalExceeded.getMessage());
+      byte[] twoMb = new byte[2 * 1024 * 1024];
+      var parts = List.<org.springframework.web.multipart.MultipartFile>of(
+          new MockMultipartFile("file", "1.bin", "application/octet-stream", twoMb),
+          new MockMultipartFile("file", "2.bin", "application/octet-stream", twoMb));
+      OwnerRefusal totalExceeded = assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
+          fn, new JSONObject(), "{\"f1\":0,\"f2\":1}", parts, "ACTION_FILE_INVALID"));
+      assertTrue(totalExceeded.getMessage().contains("3 MB"), totalExceeded.getMessage());
 
-    var ok = new MockMultipartFile("file", "ok.txt", "text/plain", "hi".getBytes(StandardCharsets.UTF_8));
-    // Non-TYPE_FILE parameter refused
-    assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
-        fn, new JSONObject(), "{\"text\":0}", List.of(ok), "ACTION_FILE_INVALID"));
-    // Missing fileMap when file uploaded
-    assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
-        fn, new JSONObject(), null, List.of(ok), "ACTION_FILE_INVALID"));
-    // Duplicate index refused
-    assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
-        fn, new JSONObject(), "{\"f1\":0,\"f2\":0}", List.of(ok), "ACTION_FILE_INVALID"));
+      var ok = new MockMultipartFile("file", "ok.txt", "text/plain", "hi".getBytes(StandardCharsets.UTF_8));
+      // Non-TYPE_FILE parameter refused
+      assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
+          fn, new JSONObject(), "{\"text\":0}", List.of(ok), "ACTION_FILE_INVALID"));
+      // Missing fileMap when file uploaded
+      assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
+          fn, new JSONObject(), null, List.of(ok), "ACTION_FILE_INVALID"));
+      // Duplicate index refused
+      assertThrows(OwnerRefusal.class, () -> ActionExecutionFiles.prepare(
+          fn, new JSONObject(), "{\"f1\":0,\"f2\":0}", List.of(ok), "ACTION_FILE_INVALID"));
+    } finally {
+      ActionFileLimits.setCurrentForTest(previous);
+    }
   }
 
   @Test

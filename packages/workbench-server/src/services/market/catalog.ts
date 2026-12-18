@@ -8,7 +8,7 @@ import {
   type MarketKind, type MarketPreflightResponse, type MarketScope, type MarketSourcePreflightRequest,
   type MarketUpgradeCandidatesResponse,
 } from "@ontomato/contracts/market";
-import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES } from "@ontomato/contracts/panel-upload";
+import { PANEL_UPLOAD_MAX_FILES } from "@ontomato/contracts/panel-upload";
 import { readBuildInfo } from "../../content/build-info";
 import { resolveLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
@@ -106,10 +106,13 @@ export interface MarketCatalogPlanResult {
 
 let marketBundleByteLimitOverride: number | undefined;
 
+/** Single owner of the domain market panel upload ceiling (256 MiB); unaffected by Action file limit changes. */
+export const MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES = 256 * 1024 * 1024;
+
 /** Upload ceiling enforced by the target scope's file-install entrypoint (256 MiB domain panel vs 512 MiB deployment). */
 export function marketUploadByteLimitForScope(scope: MarketScope["kind"]): number {
   return scope === "domain"
-    ? Math.min(MARKET_PACKAGE_BYTE_LIMIT, PANEL_UPLOAD_MAX_BYTES)
+    ? MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES
     : MARKET_PACKAGE_BYTE_LIMIT;
 }
 
