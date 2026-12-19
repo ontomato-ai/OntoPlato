@@ -48318,7 +48318,7 @@ const RL = { class: "sync-v2-page" }, ML = { class: "v2-page-head" }, DL = { cla
                       type: "button",
                       "aria-haspopup": et($t) ? "dialog" : void 0,
                       class: ln(["v2-target-card", { selected: d.value === $t.id, blocked: et($t) }]),
-                      onClick: (e7) => et($t) ? At($t) : We($t)
+                      onClick: (t7) => et($t) ? At($t) : We($t)
                     }, [
                       k("div", WL, [
                         k("strong", null, z($t.name || $t.target_key || "目标系统"), 1),
@@ -48969,7 +48969,19 @@ function ZF(e) {
   for (const t of JF)
     t && (typeof t.install == "function" ? e.use(t) : t.name && e.component(t.name, t));
 }
-const n7 = Ce({
+function e7() {
+  try {
+    const e = window.location.hash || "", t = e.indexOf("?"), n = new URLSearchParams(t >= 0 ? e.slice(t + 1) : window.location.search), o = {};
+    for (const r of ["batch_id", "run"]) {
+      const a = n.get(r);
+      a && (o[r] = a);
+    }
+    return o;
+  } catch {
+    return {};
+  }
+}
+const o7 = Ce({
   name: "GewuDataSync",
   setup() {
     const e = q(null), t = q(""), n = q("/runs"), o = ot("gewu.dataSync.ops.v1", null);
@@ -48996,7 +49008,7 @@ const n7 = Ce({
           ]
         }), i.afterEach((d) => {
           n.value = d.path;
-        }), await i.push("/runs"), await i.isReady(), r = H1({ name: "GewuDataSyncRuntime", render: () => Pn(Jg) }), r.use(u), r.use(i), ZF(r), yl(u).setCurrentProject(s), r.mount(e.value);
+        }), await i.push({ path: "/runs", query: e7() }), await i.isReady(), r = H1({ name: "GewuDataSyncRuntime", render: () => Pn(Jg) }), r.use(u), r.use(i), ZF(r), yl(u).setCurrentProject(s), r.mount(e.value);
       } catch (s) {
         t.value = s?.message || "数据同步加载失败";
       }
@@ -49012,5 +49024,5 @@ const n7 = Ce({
   }
 });
 export {
-  n7 as default
+  o7 as default
 };

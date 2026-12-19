@@ -43,6 +43,24 @@ function installAntdComponents(app) {
   }
 }
 
+// Deep links from the platform hash route (for example a batch detail address
+// with ?batch_id=12) seed the memory router; the drawer can then be reloaded.
+function readInitialRouteQuery() {
+  try {
+    const hash = window.location.hash || ''
+    const question = hash.indexOf('?')
+    const params = new URLSearchParams(question >= 0 ? hash.slice(question + 1) : window.location.search)
+    const query = {}
+    for (const key of ['batch_id', 'run']) {
+      const value = params.get(key)
+      if (value) query[key] = value
+    }
+    return query
+  } catch {
+    return {}
+  }
+}
+
 export default defineComponent({
   name: 'GewuDataSync',
   setup() {
@@ -77,7 +95,7 @@ export default defineComponent({
           ],
         })
         router.afterEach((to) => { activePath.value = to.path })
-        await router.push('/runs')
+        await router.push({ path: '/runs', query: readInitialRouteQuery() })
         await router.isReady()
         inner = createApp({ name: 'GewuDataSyncRuntime', render: () => h(RouterView) })
         inner.use(pinia)
