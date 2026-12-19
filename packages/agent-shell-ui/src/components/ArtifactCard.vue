@@ -56,7 +56,7 @@ function open() {
     >
       <span class="artifact-card__icon" :data-kind="fileKind(path)"><component :is="icon" :size="18" /></span>
       <span class="artifact-card__text">
-        <span class="artifact-card__title">{{ title || fileName(path) }}</span>
+        <span class="artifact-card__title" :title="title || fileName(path)">{{ title || fileName(path) }}</span>
         <span class="artifact-card__meta">
           <template v-if="missing">{{ shell.labels.value.artifactMissing }}</template>
           <template v-else>
@@ -84,7 +84,8 @@ function open() {
 
 <style scoped>
 .artifact-card-group {
-  display: inline-flex;
+  display: flex;
+  box-sizing: border-box;
   flex-wrap: wrap;
   align-items: stretch;
   width: min(100%, 380px);
@@ -92,10 +93,16 @@ function open() {
   border: 1px solid var(--el-border-color-light);
   border-radius: var(--radius-md);
   background: var(--el-bg-color);
-  vertical-align: middle;
   white-space: normal;
   line-height: 1.4;
   overflow: hidden;
+  transition: background-color var(--transition-fast, 150ms);
+}
+.artifact-card-group:hover:not(.active, .missing) {
+  background: var(--el-fill-color-light);
+}
+.artifact-card-group:active:not(.active, .missing) {
+  background: var(--el-fill-color);
 }
 .artifact-card {
   display: flex;
@@ -110,17 +117,10 @@ function open() {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  vertical-align: middle;
   /* Rendered inside Markdown paragraphs, which preserve whitespace. */
   white-space: normal;
   line-height: 1.4;
-  transition:
-    background-color var(--transition-fast, 150ms);
 }
-.artifact-card:hover:not(:disabled) {
-  background: var(--el-fill-color-light);
-}
-.artifact-card:active:not(:disabled) { background: var(--el-fill-color); }
 .artifact-card-group.active {
   border-color: var(--el-color-primary-light-5);
   background: var(--el-color-primary-light-9);
@@ -134,7 +134,7 @@ function open() {
 }
 .artifact-card:focus-visible {
   outline: 2px solid var(--el-color-primary);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .artifact-card__icon {
   display: grid;
@@ -196,6 +196,6 @@ function open() {
 .artifact-card__download:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 .artifact-card__error { flex-basis: 100%; padding: 0 10px 8px; color: var(--el-color-danger); font-size: var(--text-xs, 12px); }
 @media (prefers-reduced-motion: reduce) {
-  .artifact-card { transition: none; }
+  .artifact-card-group { transition: none; }
 }
 </style>
