@@ -120,6 +120,10 @@ applications/gewu-data-sync/
 
 > **当前 B 实现的已知偏差（须与 A/平台确认）**：本版把授权会话交换与同源 `fetch` 放在面板 `panel.mjs` 的 ops 提供者中，域组件 bundle 本身不含直接网络调用。这与 A 在 155 的 `gewu-modeling` 面板做法一致、可在旧版 155 上运行，但新版 `checkAuthoringScript` 对 **panel module 也会**执行 `checkAuthoringDirectApiCalls`（`packages/contracts/src/panel-module.ts` 第 1127 行），因此本版面板 module 不能通过最新平台（新 SDK）的 `panel check`，也不满足「前端不直连治理 API」。彻底合规需要平台补充同步读法/具名操作（上表第 1 项），或由 A 明确登记的服务适配通道；本版定位为联调可运行版本，不把它当成最终合规形态。
 
+### 6.6 补上的越权阻断（B 自己范围内）
+
+实测发现 `data-gov-api` 的 `PluginApiProxyMiddleware` 只校验「已登录」，就带内部令牌把请求转给只按 `project_id` 过滤的 sync-engine：用管理员令牌请求 `GET /v1/application/releases?project_id=2` 曾返回 **200 空列表**（项目 2 不存在），普通登录用户也能改 `project_id` 读别人的批次/目标。已在 `services/data-gov-api/backend/app/middleware/plugin_api_proxy.py` 增加「按与首方项目 API 同一口径的 `verify_project_access`」校验（DTO 令牌解出 User，再在会话中校验项目可见性；失败返回 404，不泄露项目存在性）。重建 B 的 `data-gov-api` 镜像并在 155 复测：无权/不存在项目 `project_id=2` 的 releases 由 200 改为 **404**（`Project with id 2 not found`）；无令牌 401；管理员自己的 `project_id=1` 仍 200 且夹具列表可见。该修复对同步前端代理的所有 project-scoped 请求生效（包括 POST body 中的 `project_id`）。
+
 ### 6.5 B 模块配置与初始化依赖清单（交付 A 汇总）
 
 1. 资源登记（顺序）：`component register`（域组件，本次 id 见上，可设 `publicationAccess: {kind:"domain"}`）→ `PUT /api/product-projections/<id>` → `PUT /api/product-panels/<id>`（155 旧版面板 API 的 `content` 需带 `html`/`module`/`style`，而非新版源码的独立 `panel.html`/`panel.css` 分发形态）→ 应用入口声明（`application.json`；155 旧版没有 app-builder 的 `publish-source` 路由，本次用 `sys_application` + 对应 object_policy_grant 登记联调应用）→ 给目标角色授 ENTRY/PANEL/PROJECTION/COMPONENT 的 USE/ENTER。
