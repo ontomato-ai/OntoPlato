@@ -25,4 +25,6 @@ node <app-builder>/scripts/ontomato.mjs panel register applications/gewu-data-sy
 
 开发环境可在浏览器 `localStorage` 里用 `gewu.dataSync.apiBase` 指向独立的治理 API 代理（不改源码内默认值）；正式环境默认走 `/apps/app-datagov-workbench/api`。
 
+面板 ops 默认处于只读窗口：非 GET 请求在发出前被拒绝（只读预检 POST 例外）。只有在已具备可信发布回执、获批隔离目标且经过确认的窗口，才在该浏览器设置 `localStorage["gewu.dataSync.writes"] = "on"` 放开写入；不要把它当作长期开关。
+
 范围与缺口见 `docs/design/2026-12-19-gewu-data-sync-b.md`。

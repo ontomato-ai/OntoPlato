@@ -6,6 +6,34 @@ import { mountPanel, usePanelContext } from '@ontomato/sdk/panel'
 
 const DEFAULT_API_BASE = '/apps/app-datagov-workbench/api'
 const SESSION_PATH = '/api/datagov-session'
+const WRITES_KEY = 'gewu.dataSync.writes'
+
+// Read-only by default: none of the sync write APIs (create/run/retry/cancel/
+// delete/target config) may be called until an approved isolated target and the
+// platform confirmation flow are in place. The original views stay fully
+// rendered; mutating requests are refused before fetch leaves the browser.
+// An operator may opt in for an approved test window with
+// localStorage["gewu.dataSync.writes"] = "on".
+const READ_ONLY_POST_PATHS = [
+  /^\/v1\/application\/onn-sync-runs\/preflight$/,
+  /^\/v1\/application\/releases\/preflight$/,
+  /^\/v1\/application\/targets\/[^/]+\/structure-preflight$/,
+]
+
+function writesAllowed() {
+  try {
+    return localStorage.getItem(WRITES_KEY) === 'on'
+  } catch {
+    return false
+  }
+}
+
+function isReadOnlyRequest(method, path) {
+  const verb = String(method || 'GET').toUpperCase()
+  if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return true
+  const cleanPath = String(path || '').split('?')[0]
+  return verb === 'POST' && READ_ONLY_POST_PATHS.some(pattern => pattern.test(cleanPath))
+}
 
 function readPlatformToken() {
   try {
@@ -122,6 +150,12 @@ async function ensure() {
 async function apiRequest({ method = 'GET', url = '', query = '', body } = {}) {
   await ensure()
   const path = url.startsWith('/') ? url : `/${url}`
+  if (!writesAllowed() && !isReadOnlyRequest(method, path)) {
+    const error = new Error('当前处于只读联调窗口，写入未开启：需先有已发布的版本、获批隔离目标与平台确认。')
+    error.status = 403
+    error.detail = { code: 'read_only_window', message: error.message }
+    throw error
+  }
   return rawRequest(String(method).toUpperCase(), path, query, body, session.token)
 }
 
