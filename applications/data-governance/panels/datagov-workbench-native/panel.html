@@ -1,0 +1,457 @@
+<div id="app" class="dgov-project">
+  <div class="dgov-shell">
+    <!-- A 栏：原格物 shell-left（格物标题 / 平台菜单 / 会话列表） -->
+    <aside class="dgov-left" aria-label="格物导航">
+      <h1 class="dgov-rail-title">格物</h1>
+
+      <nav class="dgov-menu" :aria-label="t('dgov.navAria')">
+        <div
+          v-for="item in navItems"
+          :key="item.key"
+          class="dgov-menu-row"
+          :class="{ 'is-active': activeModule === item.key }"
+          :title="t(item.labelKey)"
+          @click="selectModule(item.key)"
+        >
+          <button
+            type="button"
+            class="dgov-menu-item"
+            :aria-label="t(item.labelKey)"
+            :aria-current="activeModule === item.key ? 'page' : undefined"
+          >
+            <component :is="item.icon" class="dgov-menu-icon" />
+            <span class="dgov-menu-label">{{ t(item.labelKey) }}</span>
+            <em v-if="item.countKey && menuCounts[item.countKey]" class="dgov-menu-count">{{ menuCounts[item.countKey] }}</em>
+            <span v-if="item.key === 'ontology'" class="dgov-menu-chip">{{ t('dgov.navOntologyChip') }}</span>
+          </button>
+        </div>
+      </nav>
+
+      <section class="dgov-conv-rail" aria-label="会话列表">
+        <div class="dgov-conv-header">
+          <button type="button" class="dgov-conv-new" @click="startNewConversation">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+              <path d="M8 3.5v9M3.5 8h9"/>
+            </svg>
+            <span>{{ t('dgov.newConversation') }}</span>
+          </button>
+          <button type="button" class="dgov-conv-icon" :aria-label="t('dgov.archive')" :title="t('dgov.archive')" @click="showNotice('dgov.archive')">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 5.5h12v8H2z"/>
+              <path d="M1.5 3h13v2.5h-13zM6.5 8.5h3"/>
+            </svg>
+          </button>
+          <button type="button" class="dgov-conv-icon" :aria-label="t('dgov.searchConversation')" :title="t('dgov.searchConversation')" @click="toggleConversationSearch">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.2"/>
+              <path d="M10.2 10.2 14 14"/>
+            </svg>
+          </button>
+        </div>
+        <div v-if="conversationSearchOpen" class="dgov-conv-search">
+          <input v-model="conversationSearch" type="search" :placeholder="t('dgov.searchConversationPlaceholder')" />
+        </div>
+        <div class="dgov-conv-items">
+          <p v-if="!filteredConversations.length" class="dgov-conv-empty">{{ t('dgov.noConversations') }}</p>
+          <button
+            v-for="session in filteredConversations"
+            :key="session.id"
+            type="button"
+            class="dgov-conv-item"
+            :class="{ 'is-active': conversationSessionId === session.id && conversationOpen }"
+            :title="session.title || t('dgov.untitledConversation')"
+            @click="openConversationSession(session)"
+          >
+            <span class="dgov-conv-item-title">{{ session.title || t('dgov.untitledConversation') }}</span>
+            <em class="dgov-conv-item-date">{{ formatConversationDate(session.updatedAt || session.createdAt) }}</em>
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- B 栏：新会话引导；开始对话后复用平台 AgentChat 会话面板 -->
+    <section class="dgov-center" aria-label="对话">
+      <div v-if="conversationOpen" class="dgov-conversation-host">
+        <header class="dgov-conversation-bar">
+          <strong>{{ t('dgov.chatTitle') }}</strong>
+          <button type="button" class="dgov-conversation-back" @click="closeConversation">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 3.5-4.5 4.5L10 12.5"/></svg>
+            <span>{{ t('dgov.backToGuide') }}</span>
+          </button>
+        </header>
+        <div class="dgov-conversation-body">
+          <projection slot="conversation"></projection>
+        </div>
+      </div>
+      <header v-else class="dgov-ai-head">
+        <div class="dgov-ai-title">
+          <strong>{{ t('dgov.newSessionTitle') }}</strong>
+          <button type="button" class="dgov-title-icon" :aria-label="t('dgov.editTitle')" :title="t('dgov.editTitle')" @click="showNotice('dgov.editTitle')">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11.3 2.4 13.6 4.7 5.6 12.7 2.8 13.2l.5-2.8z"/>
+              <path d="M9.7 4l2.3 2.3"/>
+            </svg>
+          </button>
+          <button type="button" class="dgov-title-icon" :aria-label="t('dgov.copyId')" :title="t('dgov.copyId')" @click="showNotice('dgov.copyId')">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+              <rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/>
+              <path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/>
+            </svg>
+          </button>
+          <span class="dgov-flex-spacer"></span>
+          <button type="button" class="dgov-title-icon" :aria-label="t('dgov.toggleRight')" :title="t('dgov.toggleRight')" @click="resourceVisible = !resourceVisible">
+            <svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.5" y="3.5" width="13" height="11" rx="2"/>
+              <path d="M10.5 3.5v11"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div v-if="!conversationOpen" class="dgov-chat-scroll">
+        <section class="dgov-empty-guide">
+          <h3 class="dgov-empty-title">{{ t('dgov.guideTitle') }}</h3>
+          <nav class="dgov-getting-started" aria-label="新手指南">
+            <button type="button" class="dgov-guide-link" @click="showNotice('dgov.guideWorkflow')">
+              {{ t('dgov.guideWorkflow') }}
+              <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
+            </button>
+            <button type="button" class="dgov-guide-link" @click="showNotice('dgov.guideMaterials')">
+              {{ t('dgov.guideMaterials') }}
+              <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
+            </button>
+          </nav>
+
+          <div class="dgov-suggestion-area">
+            <div class="dgov-angle-grid">
+              <button type="button" class="dgov-suggestion-chip" @click="prefillPrompt('interview')">
+                <span class="dgov-chip-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.2h12v8.2H8.8L5.2 16v-2.6H4z"/><path d="M7 8h6M7 10.5h4"/></svg>
+                </span>
+                <span class="dgov-chip-copy">
+                  <strong>{{ t('dgov.guideInterview') }}</strong>
+                  <em>{{ t('dgov.guideInterviewHint') }}</em>
+                </span>
+              </button>
+              <button type="button" class="dgov-suggestion-chip" @click="prefillPrompt('question')">
+                <span class="dgov-chip-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M8.2 7.6a2 2 0 1 1 3.2 1.6c-.8.6-1.4 1-1.4 1.9M10 13.8h.01"/></svg>
+                </span>
+                <span class="dgov-chip-copy">
+                  <strong>{{ t('dgov.guideQuestion') }}</strong>
+                  <em>{{ t('dgov.guideQuestionHint') }}</em>
+                </span>
+              </button>
+              <button type="button" class="dgov-suggestion-chip" @click="prefillPrompt('data')">
+                <span class="dgov-chip-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="10" cy="5.4" rx="5.8" ry="2.2"/><path d="M4.2 5.4v4.5c0 1.2 2.6 2.2 5.8 2.2s5.8-1 5.8-2.2V5.4"/><path d="M4.2 9.9v4.5c0 1.2 2.6 2.2 5.8 2.2s5.8-1 5.8-2.2V9.9"/></svg>
+                </span>
+                <span class="dgov-chip-copy">
+                  <strong>{{ t('dgov.guideData') }}</strong>
+                  <em>{{ t('dgov.guideDataHint') }}</em>
+                </span>
+              </button>
+            </div>
+
+            <div class="dgov-advance-row">
+              <button type="button" class="dgov-advance-button" @click="prefillPrompt('ai')">
+                <span class="dgov-advance-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><path d="M9.2 2.4c.3-.8 1.4-.8 1.7 0l1.3 3.4c.1.2.2.3.4.4l3.4 1.3c.8.3.8 1.4 0 1.7l-3.4 1.3c-.2.1-.3.2-.4.4l-1.3 3.4c-.3.8-1.4.8-1.7 0l-1.3-3.4c-.1-.2-.2-.3-.4-.4L4.1 9.2c-.8-.3-.8-1.4 0-1.7l3.4-1.3c.2-.1.3-.2.4-.4z"/><path d="M15.2 12.6c.2-.5.9-.5 1.1 0l.7 1.8 1.8.7c.5.2.5.9 0 1.1l-1.8.7-.7 1.8c-.2.5-.9.5-1.1 0l-.7-1.8-1.8-.7c-.5-.2-.5-.9 0-1.1l1.8-.7z"/></svg>
+                </span>
+                <span class="dgov-advance-text">{{ t('dgov.aiModeling') }}</span>
+                <span class="dgov-advance-hint">{{ t('dgov.aiAdvanceHint') }}</span>
+                <svg class="dgov-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
+              </button>
+            </div>
+
+            <div class="dgov-suggestion-links">
+              <button type="button" class="dgov-suggestion-link" @click="prefillPrompt('bySource')">
+                <span class="dgov-link-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.3 11.7 11.7 8.3"/><path d="M6.3 7.6 8 6a3.2 3.2 0 0 1 4.5 0M13.7 12.4 12 14a3.2 3.2 0 0 1-4.5 0"/></svg>
+                </span>
+                <span class="dgov-link-content">
+                  <strong>{{ t('dgov.bySource') }}</strong>
+                  <em>{{ t('dgov.bySourceHint') }}</em>
+                </span>
+                <svg class="dgov-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
+              </button>
+              <button type="button" class="dgov-suggestion-link" @click="prefillPrompt('manual')">
+                <span class="dgov-link-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="4.8" r="2"/><circle cx="4.8" cy="14.5" r="2"/><circle cx="15.2" cy="14.5" r="2"/><path d="m9 6.5-3 6M11 6.5l3 6"/></svg>
+                </span>
+                <span class="dgov-link-content">
+                  <strong>{{ t('dgov.manualModeling') }}</strong>
+                  <em>{{ t('dgov.manualModelingHint') }}</em>
+                </span>
+                <svg class="dgov-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
+              </button>
+            </div>
+
+            <div class="dgov-cognition-ticker">
+              <svg class="dgov-cognition-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12.8h4M6.5 14.2h3"/><path d="M5.2 9.6A4.6 4.6 0 1 1 10.8 9.6c-.5.5-.8 1-.8 1.6H6c0-.6-.3-1.1-.8-1.6z"/></svg>
+              <span class="dgov-cognition-line">{{ t('dgov.guideTip') }}</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer v-if="!conversationOpen" class="dgov-chat-footer">
+        <div class="dgov-chat-tools-row">
+          <button type="button" :title="t('dgov.analysisHint')" @click="prefillToolPrompt('analysis')">▥ {{ t('dgov.analysis') }}</button>
+          <button type="button" :title="t('dgov.noDataModelingHint')" @click="prefillToolPrompt('noData')">♧ {{ t('dgov.noDataModeling') }}</button>
+          <button type="button" :title="t('dgov.reportHint')" @click="prefillToolPrompt('report')">▤ {{ t('dgov.report') }}</button>
+          <span class="dgov-flex-spacer"></span>
+          <button type="button" class="dgov-tool-only" :title="t('dgov.reportHint')" :aria-label="t('dgov.report')" @click="prefillToolPrompt('report')">▢</button>
+        </div>
+        <div class="dgov-composer">
+          <textarea
+            v-model="draft"
+            class="dgov-composer-input"
+            rows="2"
+            :placeholder="t('dgov.composerPlaceholder')"
+            @keydown="onComposerKeydown"
+          ></textarea>
+          <div class="dgov-composer-row">
+            <div class="dgov-composer-tools">
+              <button type="button" class="dgov-c-add" title="上传文件（待接入）" @click="showNotice('dgov.citeResource')">+</button>
+              <button type="button" class="dgov-c-chip" @click="showNotice('dgov.skill')">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5 9.2 6l3.5 1.2-3.5 1.2L8 12l-1.2-3.6L3.3 7.2 6.8 6z"/></svg>
+                <span>{{ t('dgov.skill') }}</span>
+                <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
+              </button>
+              <button type="button" class="dgov-c-chip" @click="showNotice('dgov.citeResource')">
+                <span class="dgov-at">@</span>
+                <span>{{ t('dgov.citeResource') }}</span>
+              </button>
+            </div>
+            <div class="dgov-composer-end">
+              <button type="button" class="dgov-model-btn" @click="showNotice('dgov.modelDefault')">
+                {{ t('dgov.modelDefault') }}
+                <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
+              </button>
+              <button type="button" class="dgov-send-btn" :disabled="!draft.trim()" :aria-label="t('dgov.send')" :title="t('dgov.send')" @click="sendDraft">
+                <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9 15 3l-3.2 12-3-4.6L3 9z"/><path d="M8.8 10.4 15 3"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </section>
+
+    <!-- C 栏：原 ProjectWorkbench（左资源列表 + 右关系图谱），其余模块复用平台原生面板 -->
+    <section class="dgov-right" :class="{ 'is-module': activeModule !== 'ontology' }" aria-label="本体工作台">
+      <div v-if="activeModule === 'source'" class="dgov-module-host" aria-label="数据源">
+        <projection slot="sources"></projection>
+      </div>
+      <div v-else-if="activeModule === 'semantics'" class="dgov-module-host" aria-label="问数语义">
+        <projection slot="semantics"></projection>
+      </div>
+      <div v-else-if="activeModule === 'sync'" class="dgov-module-host" aria-label="数据同步">
+        <projection slot="sync"></projection>
+      </div>
+
+      <template v-if="activeModule === 'ontology'">
+      <aside v-show="resourceVisible" class="dgov-resource-pane dgov-onto-tree" aria-label="资源列表">
+        <div class="dgov-onto-search">
+          <input v-model="previewSearch" type="search" placeholder="搜索资源" />
+        </div>
+        <div class="dgov-onto-domains">
+          <template v-if="previewFilteredDomains.length">
+            <section v-for="domain in previewFilteredDomains" :key="domain.key" class="dgov-onto-domain-card">
+              <button type="button" class="dgov-onto-domain-head" :aria-expanded="openPreviewDomains.has(domain.key)" @click="togglePreviewDomain(domain.key)">
+                <span class="dgov-onto-chevron">{{ openPreviewDomains.has(domain.key) ? '▾' : '▸' }}</span>
+                <span class="dgov-onto-domain-icon" :style="{ background: domain.color }">▦</span>
+                <span class="dgov-onto-domain-copy">
+                  <strong>{{ domain.name }}</strong>
+                  <em>{{ domain.objectCount }} 个对象 · {{ domain.attributeCount }} 个属性</em>
+                </span>
+              </button>
+              <div v-show="openPreviewDomains.has(domain.key)" class="dgov-onto-class-list">
+                <button
+                  v-for="cls in domain.visibleClasses"
+                  :key="cls.className"
+                  type="button"
+                  class="dgov-onto-class-row"
+                  :class="{ 'is-selected': previewSelectedClass === cls.className }"
+                  @click="selectPreviewClass(cls.className)"
+                >
+                  <span class="dgov-onto-class-dot" :style="{ background: domain.color }"></span>
+                  <span class="dgov-onto-class-copy">
+                    <strong>{{ cls.alias || cls.className }}</strong>
+                    <em>{{ cls.className }}<template v-if="cls.description"> · {{ cls.description }}</template></em>
+                  </span>
+                </button>
+              </div>
+            </section>
+          </template>
+          <p v-else class="dgov-onto-empty">{{ previewLoading ? '正在读取本体模型…' : '没有匹配的对象' }}</p>
+        </div>
+        <footer class="dgov-onto-tree-foot">
+          <button type="button" @click="toggleAllPreviewDomains">{{ allPreviewDomainsOpen ? '全部折叠' : '全部展开' }}</button>
+        </footer>
+      </aside>
+
+      <button
+        type="button"
+        class="dgov-resource-toggle"
+        :class="{ 'is-hidden': !resourceVisible }"
+        :aria-label="resourceVisible ? t('dgov.collapseResources') : t('dgov.expandResources')"
+        :title="resourceVisible ? t('dgov.collapseResources') : t('dgov.expandResources')"
+        @click="resourceVisible = !resourceVisible"
+      >
+        <svg v-if="resourceVisible" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 3.5-4.5 4.5L10 12.5"/></svg>
+        <svg v-else viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+      </button>
+
+      <main class="dgov-canvas dgov-onto-canvas">
+        <header class="dgov-canvas-tabs dgov-onto-tabs">
+          <button type="button" class="is-active">{{ t('dgov.graphTab') }}</button>
+          <button type="button" disabled :title="t('dgov.pending')">{{ t('dgov.flowTab') }}</button>
+          <span class="dgov-flex-spacer"></span>
+          <button type="button" class="dgov-canvas-icon" :aria-label="t('dgov.toggleRight')" @click="resourceVisible = !resourceVisible">
+            <svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="13" height="11" rx="2"/><path d="M10.5 3.5v11"/></svg>
+          </button>
+        </header>
+
+        <div class="dgov-canvas-toolbar dgov-onto-toolbar">
+          <button type="button" class="dgov-modeling-btn" @click="openModelingCanvas">
+            <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h12v9H3z"/><path d="M6 5.5V3.5h6v2M6 9.5h6M6 12h4"/></svg>
+            <span>{{ t('dgov.toModelingCanvas') }}</span>
+          </button>
+          <span class="dgov-flex-spacer"></span>
+          <div class="dgov-toolbar-group dgov-onto-toolgroup">
+            <button type="button" :title="t('dgov.fullscreen')" :aria-label="t('dgov.fullscreen')" @click="toggleFullscreen">
+              <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V3h4M11 3h4v4M15 11v4h-4M7 15H3v-4"/></svg>
+            </button>
+            <button type="button" :title="t('dgov.refresh')" :aria-label="t('dgov.refresh')" :disabled="refreshing" @click="refresh">
+              <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.8 7.3A6 6 0 1 0 15 11"/><path d="M15.2 3.4v4h-4"/></svg>
+            </button>
+            <button type="button" :title="t('dgov.addNode')" :aria-label="t('dgov.addNode')" @click="openModelingCanvas">
+              <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11"/></svg>
+            </button>
+            <button type="button" :title="t('dgov.resetLayout')" :aria-label="t('dgov.resetLayout')" @click="resetPreviewLayout">
+              <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.6 6.2A6 6 0 1 0 15 10"/><path d="M15.2 3.3v4h-4"/></svg>
+            </button>
+            <button type="button" :title="t('dgov.preview')" :aria-label="t('dgov.preview')" @click="openPreview">
+              <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9s2.3-4.2 6.5-4.2S15.5 9 15.5 9s-2.3 4.2-6.5 4.2S2.5 9 2.5 9z"/><circle cx="9" cy="9" r="1.8"/></svg>
+            </button>
+            <button type="button" :title="t('dgov.issues')" :aria-label="t('dgov.issues')" @click="openQuality">
+              <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3 15.5 14.5h-13z"/><path d="M9 7.2v3.4M9 12.6h.01"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="dgov-graph-area dgov-onto-graph">
+          <projection slot="graph" style="position:absolute;inset:0"
+            :values="{ relationDomainFilter: previewDomainFilter, highlightedNodeId: previewSelectedClass }"
+            @node-click="selectPreviewClass($event.class_name)"
+            @canvas-empty-click="previewSelectedClass = ''"
+            @relation-click="previewSelectedClass = ''"></projection>
+
+          <aside class="dgov-onto-legend" aria-label="业务域图例">
+            <strong>业务域</strong>
+            <button type="button" :class="{ 'is-active': !previewDomainFilter }" @click="setPreviewDomainFilter('')">
+              <span>全部</span><em>{{ previewStats.objectCount }}</em>
+            </button>
+            <button
+              v-for="domain in (preview ? preview.domains : [])"
+              :key="domain.key"
+              type="button"
+              :class="{ 'is-active': previewDomainFilter === domain.key }"
+              @click="setPreviewDomainFilter(domain.key)"
+            >
+              <i :style="{ background: domain.color }"></i>
+              <span>{{ domain.name }}</span><em>{{ domain.objectCount }}</em>
+            </button>
+          </aside>
+
+          <section v-if="previewSelectedClassInfo" class="dgov-onto-detail" :aria-label="t('dgov.inspectorTitle')">
+            <header class="dgov-onto-detail-head">
+              <div>
+                <span class="dgov-onto-detail-kicker">{{ previewSelectedClassInfo.domainName }}</span>
+                <strong>{{ previewSelectedClassInfo.alias || previewSelectedClassInfo.className }}</strong>
+                <em>{{ previewSelectedClassInfo.className }}</em>
+              </div>
+              <div class="dgov-onto-detail-head-actions">
+                <button type="button" class="dgov-onto-detail-full" @click="openFullInspector(previewSelectedClass)">完整详情</button>
+                <button type="button" class="dgov-inspector-close" :aria-label="t('dgov.closeInspector')" @click="closePreviewDetail">
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+                </button>
+              </div>
+            </header>
+            <p v-if="previewSelectedClassInfo.description" class="dgov-onto-detail-desc">{{ previewSelectedClassInfo.description }}</p>
+            <div class="dgov-onto-detail-metrics">
+              <span><b>{{ previewSelectedClassInfo.attributes.length }}</b> 属性</span>
+              <span><b>{{ previewSelectedClassInfo.mappedCount }}</b> 有来源</span>
+              <span><b>{{ previewSelectedClassInfo.relations.length }}</b> 关系</span>
+            </div>
+            <div class="dgov-onto-detail-tabs">
+              <button type="button" :class="{ 'is-active': previewDetailTab === 'attributes' }" @click="previewDetailTab = 'attributes'">属性</button>
+              <button type="button" :class="{ 'is-active': previewDetailTab === 'relations' }" @click="previewDetailTab = 'relations'">关联关系</button>
+            </div>
+            <div v-if="previewDetailTab === 'attributes'" class="dgov-onto-detail-body">
+              <div v-for="attribute in previewSelectedClassInfo.attributes" :key="attribute.name" class="dgov-onto-attr-row">
+                <span class="dgov-onto-attr-state" :class="attribute.state"></span>
+                <div class="dgov-onto-attr-copy">
+                  <strong>{{ attribute.alias || attribute.name }}<i v-if="attribute.primaryKey">PK</i></strong>
+                  <em>{{ attribute.name }} · {{ attribute.type }} · {{ attribute.sourceText }}</em>
+                </div>
+              </div>
+            </div>
+            <div v-else class="dgov-onto-detail-body">
+              <p v-if="!previewSelectedClassInfo.relations.length" class="dgov-onto-empty">暂无关联关系</p>
+              <div v-for="relation in previewSelectedClassInfo.relations" :key="relation.key" class="dgov-onto-rel-row">
+                <strong>{{ relation.label }}</strong>
+                <em>{{ relation.fromAlias }} → {{ relation.toAlias }}<template v-if="relation.cardinality"> · {{ relation.cardinality }}</template></em>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <footer class="dgov-status dgov-onto-status">
+          <span class="dgov-onto-status-left">域 {{ previewStats.domainCount }} · 对象 {{ previewStats.objectCount }} · 属性 {{ previewStats.attributeCount }}<template v-if="previewStats.version"> · v{{ previewStats.version }}</template></span>
+          <span class="dgov-flex-spacer"></span>
+          <span class="dgov-onto-rate">源字段处置率 <b>{{ previewStats.dispositionRate !== null ? previewStats.dispositionRate + '%' : '--' }}</b></span>
+          <span class="dgov-onto-rate">本体属性覆盖 <b>{{ previewStats.attributeCoverage !== null ? previewStats.attributeCoverage + '%' : '--' }}</b></span>
+          <span class="dgov-onto-rate">可回答率 <b>--</b></span>
+          <button type="button" class="dgov-onto-ai" @click="prefillPrompt('ai')">✦ AI 建模</button>
+          <button type="button" class="dgov-onto-publish" :title="t('dgov.publishHint')" @click="prefillToolPrompt('publish')">发布</button>
+        </footer>
+      </main>
+      </template>
+    </section>
+  </div>
+
+  <section v-if="qualityOpen" class="dgov-quality-drawer" :aria-label="t('dgov.qualityPanelTitle')">
+    <header class="dgov-quality-bar">
+      <strong>{{ t('dgov.qualityPanelTitle') }}</strong>
+      <button type="button" class="dgov-quality-close" :aria-label="t('dgov.closeQuality')" :title="t('dgov.closeQuality')" @click="closeQuality">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+      </button>
+    </header>
+    <div class="dgov-quality-host">
+      <projection slot="quality"></projection>
+    </div>
+  </section>
+
+  <div v-if="modelingOpen" class="dgov-modeling-overlay" aria-label="手动建模画布">
+    <projection slot="modeling"></projection>
+  </div>
+
+  <aside v-if="inspectorOpen && selectedClass" class="dgov-inspector-drawer" :aria-label="t('dgov.inspectorTitle')">
+    <header class="dgov-inspector-drawer-head">
+      <div>
+        <span>{{ t('dgov.inspectorTitle') }}</span>
+        <strong>{{ selectedObjectLabel || previewSelectedClassInfo?.alias || t('dgov.inspectorTitle') }}</strong>
+      </div>
+      <button type="button" class="dgov-inspector-close" :aria-label="t('dgov.closeInspector')" :title="t('dgov.closeInspector')" @click="closeInspector">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+      </button>
+    </header>
+    <div class="dgov-inspector-host">
+      <projection slot="inspector"></projection>
+    </div>
+  </aside>
+
+  <div v-if="noticeText" class="dgov-toast" role="status" aria-live="polite">{{ noticeText }}</div>
+</div>

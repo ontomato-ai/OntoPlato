@@ -1,0 +1,20 @@
+{
+  "name": "数据同步",
+  "description": "格物数据同步工作区面板：沿用原数据治理数据同步子应用，在同一面板内提供概览、API 源、同步任务、同步编排与数据工具，并由平台会话令牌换取治理会话。",
+  "visibility": "domain",
+  "manifest": {
+    "state": {},
+    "members": {}
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "数据同步",
+        "dgov.sync.frameTitle": "数据同步工作区",
+        "dgov.sync.loading": "正在打开数据同步工作区…",
+        "dgov.sync.noToken": "平台登录凭据不可用，无法打开数据同步工作区",
+        "dgov.sync.noSession": "无法换取数据治理会话，无法打开数据同步工作区"
+      }
+    }
+  }
+}

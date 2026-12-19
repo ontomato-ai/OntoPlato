@@ -209,9 +209,9 @@ function handleSourceTableMenuAction(table, event = {}) {
 
 // 按钮点击：已收敛到 Harness——交由父级打开 AI 工作台，由 Agent 用确定性关系线索扫描识别
 function runRelationshipRecognition() {
-  const currentProjectId = Number(props.projectId)
-  if (!currentProjectId) {
-    message.warning(t('缺少项目上下文，无法识别表间关系'))
+  // The Gewu shell supplies project context through the bridge, so relationship recognition does not depend on the initial projectId.
+  if (!tables.value.length) {
+    message.warning(t('暂无可识别的表结构'))
     return
   }
   emit('recognize-relationships')
@@ -1464,17 +1464,17 @@ function renderSourceCytoscape() {
         // 边只留线：这个节点密度下 FK 标签会盖住表名，而表名才是要读的东西
         selector: 'edge',
         style: {
-          width: 1.3,
+          width: 2.4,
           'z-index-compare': 'manual',
-          'z-index': 1,
+          'z-index': 5,
           label: '',
           'font-size': 11,
           color: '#8b95a5',
           'text-background-color': '#ffffff',
           'text-background-opacity': 0.9,
           'text-background-padding': 2,
-          'line-color': '#d2d7de',
-          'target-arrow-color': '#d2d7de',
+          'line-color': '#475569',
+          'target-arrow-color': '#475569',
           'target-arrow-shape': 'triangle',
           'curve-style': 'bezier',
           'control-point-step-size': 34,

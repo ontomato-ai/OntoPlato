@@ -1,0 +1,1052 @@
+<div id="app" class="mcvx" :class="{ 'is-loading': loading }">
+  <header class="mcvx-head">
+    <div class="mcvx-head-left">
+      <button type="button" class="mcvx-back" @click="goBack">← {{ t('dgov.canvas.back') }}</button>
+      <div class="mcvx-brand">
+        <strong>{{ t('dgov.canvas.title') }}</strong>
+        <em>{{ projectName || (loadError ? t('dgov.canvas.readFailed') : t('dgov.canvas.loading')) }}</em>
+      </div>
+      <div v-if="sourceChip" class="mcvx-source-chip" :title="sourceChip.sourceName">
+        <span class="mcvx-source-dot"></span>
+        <span class="mcvx-source-name">{{ sourceChip.sourceName }}</span>
+        <span class="mcvx-source-type">{{ sourceChip.sourceType }}</span>
+      </div>
+      <div v-if="datasetReady" class="mcvx-stats">
+        <span>{{ tables.length }} 表 · {{ totalFields }} 字段 → {{ classes.length }} 对象 · {{ totalAttributes }} 属性</span>
+        <span class="mcvx-divider"></span>
+        <span class="mcvx-stat is-ok">{{ t('dgov.canvas.mapped') }} {{ stats.mapped }}</span>
+        <span class="mcvx-stat is-un">{{ t('dgov.canvas.unmapped') }} {{ stats.unmapped }}</span>
+        <span class="mcvx-stat is-cf">{{ t('dgov.canvas.conflict') }} {{ stats.conflict }}</span>
+      </div>
+    </div>
+    <div class="mcvx-head-right">
+      <button type="button" class="mcvx-btn" :disabled="saving || loading || !tables.length" @click="openInstanceDataset">生成实例数据集</button>
+      <button type="button" class="mcvx-btn" :disabled="saving || loading" @click="readRemapDraft">读取重映射草稿</button>
+      <span v-if="hasFormChanges" role="status">映射设置未应用</span>
+      <button type="button" class="mcvx-btn" @click="reload" :disabled="loading || saving">{{ t('dgov.canvas.refresh') }}</button>
+    </div>
+  </header>
+
+  <div v-if="loadError" class="mcvx-fatal">
+    <strong>{{ t('dgov.canvas.readFailed') }}</strong>
+    <p>{{ loadError }}</p>
+    <button type="button" class="mcvx-btn" :disabled="loading" @click="reload">{{ t('dgov.canvas.refresh') }}</button>
+  </div>
+
+  <div v-else-if="loading && !datasetReady" class="mcvx-loading">
+    <span class="mcvx-spinner" aria-hidden="true"></span>
+    <span>{{ t('dgov.canvas.loading') }}</span>
+  </div>
+
+  <div v-else class="mcvx-body">
+    <aside class="mcvx-queue" aria-label="数据源表">
+      <div class="mcvx-queue-head">
+        <span class="mcvx-pane-title">{{ t('dgov.canvas.source') }}</span>
+        <span class="mcvx-queue-progress">{{ doneCount }} / {{ tables.length }} {{ t('dgov.canvas.confirmed') }}</span>
+      </div>
+      <div class="mcvx-search">
+        <input v-model="queueSearch" type="search" :placeholder="t('dgov.canvas.searchTable')" />
+      </div>
+      <div class="mcvx-queue-list">
+        <section v-for="group in queueGroups" :key="group.key" class="mcvx-qgroup">
+          <button type="button" class="mcvx-qgroup-head" @click="toggleQueueGroup(group.key)">
+            <span class="mcvx-chevron">{{ openQueueGroups.has(group.key) ? '▾' : '▸' }}</span>
+            <span class="mcvx-qgroup-dot"></span>
+            <span class="mcvx-qgroup-copy">
+              <strong>{{ group.name }}</strong>
+              <em>{{ group.tables.length }} 表 · {{ group.fieldCount }} 字段</em>
+            </span>
+            <span class="mcvx-qgroup-check" aria-hidden="true">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.4"/><path d="m5.7 8.1 1.6 1.6 3-3.2"/></svg>
+            </span>
+          </button>
+          <template v-if="openQueueGroups.has(group.key)">
+            <div v-for="table in group.tables" :key="table.key" class="mcvx-qtable">
+              <div class="mcvx-queue-row" :class="{ 'is-active': (viewTab === 'lineage' ? (lineageTable && lineageTable.key === table.key) : selectedTableKey === table.key) }" @click="selectTable(table.key)">
+                <button
+                  type="button"
+                  class="mcvx-chevron-btn"
+                  :aria-expanded="openTables.has(table.key)"
+                  @click.stop="toggleTable(table.key)"
+                >{{ openTables.has(table.key) ? '▾' : '▸' }}</button>
+                <span class="mcvx-tree-text">
+                  <strong>{{ table.alias || table.tableName }}</strong>
+                  <em v-if="(table.alias || '') !== table.tableName">{{ table.tableName }}</em>
+                </span>
+                <svg viewBox="0 0 16 16" width="15" height="15" fill="none" :stroke="doneTables.has(table.key) ? '#059669' : '#94a3b8'" stroke-width="1.5">
+                  <title>{{ doneTables.has(table.key) ? '已确认' : '未确认' }} · {{ table.mappedFields }}/{{ table.fields.length }}</title>
+                  <circle cx="8" cy="8" r="6"/><path v-if="doneTables.has(table.key)" d="M5 8l2 2 4-4"/>
+                </svg>
+              </div>
+              <template v-if="openTables.has(table.key)">
+                <button
+                  v-for="field in table.fields"
+                  :key="field.key"
+                  type="button"
+                  class="mcvx-qfield"
+                  :class="{ 'is-selected': focusedFieldKey === field.key }"
+                  @mousedown.stop="startProjectionFieldDrag($event, table, field)"
+                  @click="focusField(table, field)"
+                >
+                  <span class="mcvx-qfield-main">
+                    <strong>{{ field.alias || field.name }}</strong>
+                    <em v-if="(field.alias || '') !== field.name">{{ field.name }}</em>
+                  </span>
+                  <span class="mcvx-qfield-state" :class="field.state">{{ field.kindLabel || t('dgov.canvas.attrUnmapped') }}</span>
+                </button>
+              </template>
+            </div>
+          </template>
+        </section>
+        <p v-if="!queueGroups.length" class="mcvx-empty">{{ t('dgov.canvas.empty') }}</p>
+      </div>
+    </aside>
+
+    <main class="mcvx-stage">
+      <div class="mcvx-modebar">
+        <div class="mcvx-modes" role="tablist">
+          <button type="button" role="tab" class="mcvx-mode" :class="{ 'is-on': viewTab === 'projection' }" :aria-selected="viewTab === 'projection'" @click="viewTab = 'projection'">{{ t('dgov.canvas.projection') }}</button>
+          <button type="button" role="tab" class="mcvx-mode" :class="{ 'is-on': viewTab === 'lineage' }" :aria-selected="viewTab === 'lineage'" @click="viewTab = 'lineage'">{{ t('dgov.canvas.lineage') }}</button>
+        </div>
+        <template v-if="viewTab === 'lineage'">
+          <div class="mcvx-focus-modes" role="group" aria-label="画布主体">
+            <span>以</span>
+            <button type="button" :class="{ 'is-on': mappingFocus === 'table' }" :aria-pressed="mappingFocus === 'table'" @click="setMappingFocus('table')">数据表为主体</button>
+            <button type="button" :class="{ 'is-on': mappingFocus === 'object' }" :aria-pressed="mappingFocus === 'object'" @click="setMappingFocus('object')">本体对象为主体</button>
+          </div>
+          <span class="mcvx-mode-hint">逐表查看字段 → 处理节点 → 本体属性的完整链路</span>
+          <button type="button" class="mcvx-mode-back" @click="viewTab = 'projection'">← 回投影</button>
+        </template>
+        <template v-else>
+          <span class="mcvx-mode-hint">{{ t('dgov.canvas.canvasNote') }}</span>
+          <span class="mcvx-flex-spacer"></span>
+          <button v-if="viewTab === 'projection'" type="button" class="mcvx-mini-btn" :aria-pressed="flattened" @click="flattened = !flattened; fitCanvas()">{{ flattened ? '恢复投影' : '展开铺平' }}</button>
+          <button type="button" class="mcvx-mini-btn" @click="fitCanvas">{{ t('dgov.canvas.fit') }}</button>
+        </template>
+      </div>
+
+      <!-- 投影视图：双层 2.5D（数据源层在上、本体层在下） -->
+      <template v-if="viewTab === 'projection'">
+        <div class="mcvx-proj">
+          <div class="mcvx-proj-stats">
+            <span class="item"><i class="dot is-merge"></i>合并 <b>{{ planeStats.merge }}</b></span>
+            <span class="item"><i class="dot is-split"></i>拆分 <b>{{ planeStats.split }}</b></span>
+            <span class="item"><i class="dot is-new"></i>新建 <b>{{ planeStats.create }}</b></span>
+            <span class="item"><i class="dot is-derive"></i>派生 <b>{{ planeStats.derive }}</b></span>
+            <span class="item is-warn"><i class="dot is-out"></i>不参与 <b>{{ planeStats.excluded }}</b></span>
+            <span class="item" :title="planeStats.unbuilt === '—' ? '缺少建模范围信息，不参与及未开始暂不可统计' : ''"><i class="dot is-idle"></i>未开始 <b>{{ planeStats.unbuilt }}</b></span>
+          </div>
+          <div class="mcvx-proj-legend">
+            <span class="mcvx-proj-legend-row"><i class="is-tab"></i>数据源表<i class="is-obj"></i>本体对象<i class="is-association"></i>关联实体</span>
+            <span class="mcvx-proj-legend-row"><i class="is-ok"></i>已映射<i class="is-un"></i>未映射<i class="is-cf"></i>冲突</span>
+            <span class="mcvx-proj-legend-row"><i class="is-merge"></i>多表合并<i class="is-split"></i>一表拆分<i class="is-derive"></i>派生</span>
+          </div>
+
+          <div
+            ref="stageEl"
+            class="mcvx-proj-viewport"
+            :class="{ 'is-panning': dragging, 'is-orbiting': Boolean(orbitDrag), 'is-dragging': Boolean(projDrag && projDrag.moved) }"
+            @wheel.prevent="onWheel"
+            @mousedown="startPan"
+            @contextmenu.prevent
+          >
+            <div class="mcvx-proj-stage" :style="stageStyle">
+              <svg
+                class="mcvx-proj-svg"
+                :viewBox="scene.viewBox"
+                preserveAspectRatio="xMidYMid meet"
+                role="img"
+                aria-label="数据源与本体映射画布"
+              >
+                <defs>
+                  <linearGradient id="mcvxPlateLower" x1="0" y1="0" x2="0.85" y2="1">
+                    <stop offset="0%" stop-color="#f0f5ff" />
+                    <stop offset="55%" stop-color="#eaf1ff" />
+                    <stop offset="100%" stop-color="#e4edff" />
+                  </linearGradient>
+                  <linearGradient id="mcvxPlateUpper" x1="0" y1="0" x2="0.8" y2="1">
+                    <stop offset="0%" stop-color="#f7f9ff" />
+                    <stop offset="100%" stop-color="#eef4ff" />
+                  </linearGradient>
+                  <filter id="mcvxPlateShadow" x="-10%" y="-10%" width="120%" height="130%">
+                    <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#2b4a8f" flood-opacity="0.10" />
+                  </filter>
+                </defs>
+
+                <!-- 下层：本体层底板 -->
+                <polygon
+                  :points="scene.plates.lower"
+                  fill="url(#mcvxPlateLower)"
+                  stroke="#dbe6fb"
+                  stroke-width="1"
+                  filter="url(#mcvxPlateShadow)"
+                />
+                <!-- 上层：数据源层底板 -->
+                <polygon
+                  :points="scene.plates.upper"
+                  fill="url(#mcvxPlateUpper)"
+                  fill-opacity="0.9"
+                  stroke="#e1ebfc"
+                  stroke-width="1"
+                />
+
+                <!-- 层标签 -->
+                <g class="mcvx-layer-tag is-source" :transform="`translate(${scene.layerTags.source.x}, ${scene.layerTags.source.y})`">
+                  <rect x="-48" y="-10" width="96" height="20" rx="6" />
+                  <text x="0" y="3" text-anchor="middle">{{ t('dgov.canvas.sourceLayer') }}</text>
+                </g>
+                <g class="mcvx-layer-tag is-ontology" :transform="`translate(${scene.layerTags.ontology.x}, ${scene.layerTags.ontology.y})`">
+                  <rect x="-2" y="-10" :width="scene.layerTags.ontology.width" height="20" rx="6" />
+                  <text x="9" y="3">{{ t('dgov.canvas.ontologyLayer') }}</text>
+                </g>
+
+                <!-- 业务域分组簇 -->
+                <g class="mcvx-proj-clusters">
+                  <g
+                    v-for="cluster in scene.clusters"
+                    :key="cluster.key"
+                    class="mcvx-proj-cluster"
+                    :class="{ 'is-drop': projDrop.kind === 'domain' && projDrop.key === cluster.key }"
+                    :data-proj-domain="cluster.key"
+                  >
+                    <polygon
+                      :points="cluster.points"
+                      :fill="cluster.fill"
+                      :stroke="cluster.color"
+                      stroke-opacity="0.5"
+                      stroke-width="1"
+                      stroke-dasharray="4 3"
+                    />
+                    <g :transform="`translate(${cluster.labelX}, ${cluster.labelY})`">
+                      <rect
+                        x="0"
+                        y="-11"
+                        :width="cluster.labelWidth"
+                        height="18"
+                        rx="5"
+                        :fill="cluster.tint"
+                        :stroke="cluster.color"
+                        stroke-opacity="0.35"
+                      />
+                      <circle cx="9" cy="-2" r="2.4" :fill="cluster.color" />
+                      <text x="16" y="1.5" :fill="cluster.color">{{ cluster.name }} · {{ cluster.count }}</text>
+                    </g>
+                  </g>
+                </g>
+
+                <!-- 本体层内部关系 -->
+                <g class="mcvx-proj-relations">
+                  <path
+                    v-for="wire in scene.relationWires"
+                    :key="wire.key"
+                    :d="wire.d"
+                    fill="none"
+                    stroke="#94a3b8"
+                    stroke-opacity="0.26"
+                    stroke-width="0.8"
+                  />
+                </g>
+                <g class="mcvx-proj-relation-tags">
+                  <g v-for="tag in scene.relationTags" :key="tag.key" :transform="`translate(${tag.x}, ${tag.y})`">
+                    <rect x="-10" y="-7.5" width="20" height="12" rx="3" fill="#ffffff" fill-opacity="0.86" stroke="#e2e8f0" stroke-width="0.7" />
+                    <text x="0" y="1.4" text-anchor="middle" class="mcvx-card-badge">{{ tag.label }}</text>
+                  </g>
+                </g>
+
+                <!-- 跨层映射连线 -->
+                <g class="mcvx-proj-wires">
+                  <path
+                    v-for="wire in scene.mapWires"
+                    :key="wire.key"
+                    :d="wire.d"
+                    fill="none"
+                    :stroke="wire.color"
+                    :stroke-opacity="wire.opacity"
+                    :stroke-width="wire.width"
+                  />
+                </g>
+
+                <g class="mcvx-flow" pointer-events="none" aria-hidden="true">
+                  <g v-for="(wire, index) in scene.mapWires" :key="wire.key" :fill="wire.danger ? '#ef4444' : '#818cf8'">
+                    <circle v-for="i in 4" :key="i" v-show="i <= 2 || hoverEndpoint === 't:' + wire.tableKey || hoverEndpoint === 'o:' + wire.className" r="2.6" opacity="0.48">
+                      <animateMotion :path="wire.d" :dur="wire.duration + 's'" :begin="-wire.duration * ((index * 0.07 + [0,0.5,0.25,0.75][i-1]) % 1) + 's'" repeatCount="indefinite" />
+                    </circle>
+                  </g>
+                </g>
+                <!-- 上层：数据源表节点 -->
+                <g class="mcvx-proj-tables">
+                  <g
+                    v-for="dot in scene.tables"
+                    @mouseenter="hoverEndpoint = 't:' + dot.key" @mouseleave="hoverEndpoint = ''"
+                    :key="dot.key"
+                    class="mcvx-proj-node"
+                    :class="{
+                      'is-active': dot.active,
+                      'is-drop': projDrop.kind === 'table' && projDrop.key === dot.key,
+                      'is-dragging': projDrag && projDrag.moved && projDrag.type === 'table' && projDrag.key === dot.key,
+                    }"
+                    :data-proj-table="dot.key"
+                    role="button"
+                    tabindex="0"
+                    @mousedown.stop="startProjectionNodeDrag($event, 'table', dot.key)"
+                    @click.stop="selectTable(dot.key)"
+                    @dblclick.stop="drillToLineage('table', dot.key)"
+                    @keydown.enter.stop="selectTable(dot.key)"
+                  >
+                    <circle :cx="dot.x" :cy="dot.y" :r="dot.active ? 4 : 2.3" fill="#f59e0b" stroke="#ffffff" stroke-width="1" />
+                    <title>{{ dot.label }}</title>
+                    <text :x="dot.x + 5" :y="dot.y + 2.8" class="mcvx-proj-slabel">{{ dot.caption }}</text>
+                  </g>
+                </g>
+
+                <!-- 下层：本体对象节点 -->
+                <g class="mcvx-proj-objects">
+                  <g
+                    v-for="dot in scene.classes"
+                    @mouseenter="hoverEndpoint = 'o:' + dot.className" @mouseleave="hoverEndpoint = ''"
+                    :key="dot.className"
+                    class="mcvx-proj-node"
+                    :class="{
+                      'is-active': dot.active,
+                      'is-drop': projDrop.kind === 'object' && projDrop.key === dot.className,
+                      'is-dragging': projDrag && projDrag.moved && projDrag.type === 'object' && projDrag.key === dot.className,
+                    }"
+                    :data-proj-object="dot.className"
+                    role="button"
+                    tabindex="0"
+                    @mousedown.stop="startProjectionNodeDrag($event, 'object', dot.className)"
+                    @click.stop="selectObject(dot.className)"
+                    @dblclick.stop="drillToLineage('object', dot.className)"
+                    @keydown.enter.stop="selectObject(dot.className)"
+                  >
+                    <circle :cx="dot.x" :cy="dot.y" :r="dot.active ? 4.2 : 2.8" :fill="dot.color" stroke="#ffffff" stroke-width="1" />
+                    <title>{{ dot.label }}</title>
+                    <text :x="dot.x + 5.5" :y="dot.y + 2.8" class="mcvx-proj-olabel">{{ dot.caption }}</text>
+                  </g>
+                </g>
+
+                <!-- 选中表：在画布上展开字段，可直接拖到对象 -->
+                <g v-if="scene.expandedFields.length" class="mcvx-proj-fields">
+                  <g
+                    v-for="chip in scene.expandedFields"
+                    :key="chip.key"
+                    class="mcvx-proj-field"
+                    :class="{
+                      'is-mapped': chip.mapped,
+                      'is-dragging': projDrag && projDrag.moved && projDrag.type === 'field' && projDrag.fieldKey === chip.fieldKey,
+                    }"
+                    :transform="`translate(${chip.x}, ${chip.y})`"
+                    :data-proj-field="chip.key"
+                    role="button"
+                    tabindex="0"
+                    @mousedown.stop="startProjectionFieldDragByKey($event, chip.tableKey, chip.fieldKey)"
+                  >
+                    <rect :width="chip.w" :height="chip.h" rx="3" />
+                    <circle cx="5.5" cy="6.5" r="2" :class="chip.mapped ? 'is-ok' : 'is-un'" />
+                    <text x="10" y="9.4">{{ chip.label }}</text>
+                  </g>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <div class="mcvx-proj-hint">
+            <span>左键拖空白平移 · 按住右键拖动旋转 · 滚轮缩放</span>
+            <span class="mcvx-proj-hint-strong">拖节点到对面＝整表映射 · 点表＝展开字段，再拖单个字段到对象 · 双击＝进血缘</span>
+          </div>
+        </div>
+      </template>
+
+      <!-- 血缘视图：逐表接线 -->
+      <template v-else>
+        <div class="mcvx-lineage-body">
+          <div v-if="mappingFocus === 'table'" class="mcvx-lineage-grid" @click="dismissMenus">
+            <div v-if="mappingPickKey" class="mcvx-pick-hint">
+              <span>{{ t('dgov.canvas.pickHint', { field: pickHint }) }}</span>
+              <button type="button" @click="mappingPickKey = ''">{{ t('dgov.canvas.cancel') }}</button>
+            </div>
+            <section v-if="lineageTable" class="mcvx-lcard" aria-label="来源表字段">
+              <header class="mcvx-lcard-head">
+                <div class="mcvx-lcard-title">
+                  <span class="mcvx-lcard-icon">▦</span>
+                  <div>
+                    <strong>{{ lineageTable.tableName }}</strong>
+                    <em>{{ lineageTable.alias || lineageTable.tableName }} · 源表</em>
+                  </div>
+                  <button type="button" class="mcvx-lcard-more" :aria-expanded="cardMenu === 'table'" aria-label="来源表操作" @click.stop="toggleCardMenu('table')">⋯</button>
+                  <div v-if="cardMenu === 'table'" class="mcvx-card-menu" role="menu" @click.stop>
+                    <button type="button" role="menuitem" :disabled="saving || !lineageTable" @click="markTableDone(); cardMenu = ''">{{ t('dgov.canvas.finishTable') }}</button>
+                    <button type="button" role="menuitem" @click="toggleUnresolved(); cardMenu = ''">{{ onlyUnresolved ? t('dgov.canvas.exitPending') : t('dgov.canvas.pendingFields') }}</button>
+                    <button type="button" role="menuitem" @click="loadData(); cardMenu = ''">{{ t('dgov.canvas.refresh') }}</button>
+                  </div>
+                </div>
+                <div class="mcvx-lcard-stats">
+                  <span class="is-ok">已映射 {{ lineageTable.mappedFields }}</span>
+                  <span class="is-un">未映射 {{ lineageTable.fields.length - lineageTable.mappedFields }}</span>
+                  <span>冲突 0</span>
+                </div>
+              </header>
+              <div class="mcvx-lcard-rows">
+                <div v-for="field in lineageTableRows" :key="field.key" class="mcvx-lfield-wrap">
+                  <div
+                    class="mcvx-lfield"
+                    :class="{
+                      'is-selected': focusedFieldKey === field.key,
+                      'is-dragging': dragState && dragState.fieldKey === field.key,
+                    }"
+                    role="button"
+                    tabindex="0"
+                    draggable="true"
+                    :title="t('dgov.canvas.dragHint')"
+                    @click.stop="focusField(lineageTable, field)"
+                    @keydown.enter="focusField(lineageTable, field)"
+                    @dragstart="startFieldDrag(lineageTable, field, $event)"
+                    @dragend="endFieldDrag"
+                  >
+                    <span class="mcvx-lfield-name">{{ field.name }}</span>
+                    <span class="mcvx-lfield-alias">{{ field.alias || field.name }}</span>
+                    <button
+                      v-if="field.mappings && field.mappings.length"
+                      type="button"
+                      class="mcvx-lfield-remove"
+                      :class="{ 'is-confirm': pendingDelete === `field:${field.key}` }"
+                      :disabled="saving"
+                      :title="pendingDelete === `field:${field.key}` ? t('dgov.canvas.confirmDelete') : t('dgov.canvas.deleteMapping')"
+                      @click.stop="askRemoveField(field)"
+                      @mousedown.stop
+                    >{{ pendingDelete === `field:${field.key}` ? t('dgov.canvas.confirmDeleteShort') : '×' }}</button>
+                    <i class="mcvx-port" :class="field.state"></i>
+                  </div>
+                  <div v-if="focusedFieldKey === field.key" class="mcvx-field-actions" @click.stop>
+                    <span class="mcvx-field-actions-label">{{ field.mappings && field.mappings.length ? t('dgov.canvas.fieldActions') : t('dgov.canvas.attrUnmapped') }}</span>
+                    <template v-if="field.mappings && field.mappings.length">
+                      <button type="button" :class="{ 'is-on': field.kind === 'direct' }" :disabled="saving" @click.stop="changeFieldKind(field, 'direct')">{{ t('dgov.canvas.kindDirect') }}</button>
+                      <button type="button" :class="{ 'is-on': field.kind === 'date_format' }" :disabled="saving" @click.stop="changeFieldKind(field, 'date_format')">{{ t('dgov.canvas.kindDateFormat') }}</button>
+                      <button type="button" :class="{ 'is-on': field.kind === 'type_cast' }" :disabled="saving" @click.stop="changeFieldKind(field, 'type_cast')">{{ t('dgov.canvas.kindTypeCast') }}</button>
+                      <button type="button" class="is-remove" :disabled="saving" @click.stop="askRemoveField(field)">{{ pendingDelete === `field:${field.key}` ? t('dgov.canvas.confirmDelete') : t('dgov.canvas.deleteMapping') }}</button>
+                    </template>
+                    <button type="button" class="is-pick" :class="{ 'is-on': mappingPickKey === field.key }" :disabled="saving" @click.stop="startMappingPick(field)">{{ mappingPickKey === field.key ? t('dgov.canvas.pickCancel') : t('dgov.canvas.pickTarget') }}</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section v-if="lineageClass" class="mcvx-ocard" aria-label="目标本体对象">
+              <header class="mcvx-ocard-head">
+                <div class="mcvx-ocard-title">
+                  <span class="mcvx-ocard-icon" :style="{ background: lineageClass.color }">▣</span>
+                  <div>
+                    <strong>{{ lineageClass.alias || lineageClass.className }}</strong>
+                    <em>{{ lineageClass.className }} · {{ lineageClass.domainName }}</em>
+                  </div>
+                  <button type="button" class="mcvx-lcard-more" :aria-expanded="cardMenu === 'object'" aria-label="本体对象操作" @click.stop="toggleCardMenu('object')">⋯</button>
+                  <div v-if="cardMenu === 'object'" class="mcvx-card-menu" role="menu" @click.stop>
+                    <button type="button" role="menuitem" @click="openEditClass(lineageClass.className); cardMenu = ''">{{ t('dgov.canvas.editObject') }}</button>
+                    <button type="button" role="menuitem" @click="openNewAttribute(lineageClass.className); cardMenu = ''">{{ t('dgov.canvas.addAttribute') }}</button>
+                    <button type="button" role="menuitem" @click="toggleUnresolved(); cardMenu = ''">{{ onlyUnresolved ? t('dgov.canvas.exitPending') : t('dgov.canvas.pendingFields') }}</button>
+                  </div>
+                </div>
+                <div class="mcvx-lcard-stats">
+                  <span class="is-ok">已映射 {{ lineageClass.mappedCount }}</span>
+                  <span class="is-un">无来源 {{ lineageClass.attributes.length - lineageClass.mappedCount }}</span>
+                  <span>冲突 0</span>
+                </div>
+              </header>
+              <div class="mcvx-ocard-rows">
+                <div v-if="onlyUnresolved" class="mcvx-lineage-empty">{{ t('dgov.canvas.pendingHint') }}</div>
+                <div
+                  v-for="attribute in lineageClass.attributes"
+                  :key="attribute.key"
+                  class="mcvx-lfield is-attr"
+                  :class="{
+                    'is-selected': focusedAttrKey === attribute.key,
+                    'is-drop-target': dropTargetKey === attribute.key,
+                    'is-pick-target': Boolean(mappingPickKey) && !attribute.system,
+                    'is-system': attribute.system,
+                  }"
+                  role="button"
+                  tabindex="0"
+                  @click.stop="focusAttribute(lineageClass, attribute)"
+                  @keydown.enter="focusAttribute(lineageClass, attribute)"
+                  @dragover.prevent="onAttrDragOver(lineageClass, attribute)"
+                  @dragleave="onAttrDragLeave(attribute)"
+                  @drop.prevent.stop="dropOnAttribute(lineageClass, attribute)"
+                >
+                  <i class="mcvx-port is-left" :class="attribute.state"></i>
+                  <span class="mcvx-lfield-name is-attr">{{ attribute.alias || attribute.name }}</span>
+                  <span class="mcvx-lfield-alias">{{ attribute.name }}</span>
+                  <span v-if="dropTargetKey === attribute.key" class="mcvx-drop-hint">{{ t('dgov.canvas.dropHere') }}</span>
+                  <span v-else class="mcvx-attr-type">{{ attribute.type || 'string' }}</span>
+                </div>
+                <button type="button" class="mcvx-lfield is-empty" @click.stop="openNewAttribute(lineageClass?.className)">＋ 属性</button>
+                <button
+                  type="button"
+                  class="mcvx-lfield is-empty"
+                  :class="{ 'is-drop-target': dropTargetKey === 'new-attr' }"
+                  @dragover.prevent="onNewAttrDragOver(lineageClass)"
+                  @dragleave="onNewAttrDragLeave"
+                  @drop.prevent.stop="dropOnNewAttribute(lineageClass)"
+                >拖字段到此新建属性</button>
+              </div>
+            </section>
+          </div>
+
+          <div v-else class="mcvx-object-focus" @click="dismissMenus">
+            <aside class="mcvx-of-list" aria-label="本体对象列表">
+              <div class="mcvx-of-search">
+                <input v-model="objectFocusSearch" type="search" placeholder="搜索对象 / 属性" />
+              </div>
+              <button
+                v-for="cls in focusObjectList"
+                :key="cls.className"
+                type="button"
+                class="mcvx-of-item"
+                :class="{ 'is-active': focusObject && focusObject.className === cls.className }"
+                @click.stop="focusObjectByClass(cls.className)"
+              >
+                <span class="mcvx-of-dot" :style="{ background: cls.color }"></span>
+                <span class="mcvx-of-copy">
+                  <strong>{{ cls.alias || cls.className }}</strong>
+                  <em>{{ cls.className }} · {{ cls.domainName }}</em>
+                </span>
+                <span class="mcvx-of-count">{{ cls.mappedCount }}/{{ cls.attributes.length }}</span>
+              </button>
+              <p v-if="!focusObjectList.length" class="mcvx-of-empty">没有匹配的本体对象</p>
+            </aside>
+            <section v-if="focusObject" class="mcvx-of-detail" :aria-label="focusObject.alias || focusObject.className">
+              <header class="mcvx-of-head">
+                <span class="mcvx-of-badge" :style="{ background: focusObject.color }">▣</span>
+                <div class="mcvx-of-title">
+                  <strong>{{ focusObject.alias || focusObject.className }}</strong>
+                  <em>{{ focusObject.className }} · {{ focusObject.domainName }}<template v-if="focusObject.description"> · {{ focusObject.description }}</template></em>
+                </div>
+                <div class="mcvx-of-stats">
+                  <span>属性 <b>{{ focusObjectStats.total }}</b></span>
+                  <span>已映射 <b class="is-ok">{{ focusObjectStats.mapped }}</b></span>
+                  <span>未映射 <b class="is-un">{{ focusObjectStats.unmapped }}</b></span>
+                  <span v-if="focusObjectStats.system">系统 <b>{{ focusObjectStats.system }}</b></span>
+                  <span>来源表 <b>{{ focusObjectStats.sources }}</b></span>
+                </div>
+                <button type="button" class="mcvx-tool" @click.stop="openNewAttribute(focusObject.className)">{{ t('dgov.canvas.addAttribute') }}</button>
+                <button type="button" class="mcvx-tool" @click.stop="openEditClass(focusObject.className)">{{ t('dgov.canvas.editObject') }}</button>
+              </header>
+              <div class="mcvx-of-sources">
+                <span class="mcvx-of-sources-label">来源表</span>
+                <button
+                  v-for="src in focusObjectSources"
+                  :key="src.key"
+                  type="button"
+                  class="mcvx-of-source"
+                  :title="`${src.rawName} · ${src.count} 个属性`"
+                  @click.stop="selectTable(src.key); setMappingFocus('table')"
+                >{{ src.tableName }} <em>{{ src.count }}</em></button>
+                <span v-if="!focusObjectSources.length" class="mcvx-of-none">暂无从数据源表映射的属性</span>
+              </div>
+              <div class="mcvx-of-attr-head">
+                <span>属性</span>
+                <span>映射与来源</span>
+                <span>操作</span>
+              </div>
+              <ul class="mcvx-of-attrs">
+                <li v-for="attr in focusObject.attributes" :key="attr.key" class="mcvx-of-attr" :class="attr.state">
+                  <span class="mcvx-of-attr-copy">
+                    <strong>{{ attr.alias || attr.name }}</strong>
+                    <em>{{ attr.name }} · {{ attr.type || '—' }}</em>
+                  </span>
+                  <span class="mcvx-of-attr-map" :class="attr.state">{{ attr.mappingLabel }}</span>
+                  <button
+                    type="button"
+                    class="mcvx-of-edit"
+                    :disabled="attr.system"
+                    :title="attr.system ? t('dgov.canvas.systemAttrLocked') : t('dgov.canvas.editAttributeTitle')"
+                    @click.stop="openEditAttribute(focusObject, attr)"
+                  >{{ attr.system ? t('dgov.canvas.systemAttr') : t('dgov.canvas.editAttributeTitle') }}</button>
+                </li>
+              </ul>
+            </section>
+          </div>
+
+          <div v-if="mappingFocus === 'table' && lineageTable" class="mcvx-ctx">
+            <div class="mcvx-nav">
+              <button type="button" aria-label="上一张表" @click="stepTable(-1)">‹</button>
+              <span>{{ lineagePosition.index + 1 }} / {{ lineagePosition.total }}</span>
+              <button type="button" aria-label="下一张表" @click="stepTable(1)">›</button>
+            </div>
+            <span class="mcvx-ctx-chip">
+              <em>表</em>
+              <span class="mcvx-mono">{{ lineageTable.tableName }}</span>
+              <b>→</b>
+              <em>对象</em>
+              <span>{{ lineageClass?.alias || lineageClass?.className || '未选择' }}</span>
+              <span class="mcvx-ctx-stat">已映射 {{ lineageTable.mappedFields }} / {{ lineageTable.fields.length }}</span>
+            </span>
+          </div>
+
+          <div v-if="mappingFocus === 'table'" class="mcvx-tools">
+            <button type="button" class="mcvx-tool" @click="openNewClass(lineageClass?.domainKey)">＋ 新建对象</button>
+            <button type="button" class="mcvx-tool" :class="{ 'is-on': onlyUnresolved }" @click="toggleUnresolved">{{ t('dgov.canvas.pendingFields') }}{{ unresolvedCount ? ` ${unresolvedCount}` : '' }}</button>
+            <div class="mcvx-help-wrap">
+              <button type="button" class="mcvx-tool is-help" :aria-expanded="cardMenu === 'help'" @click.stop="toggleCardMenu('help')">?</button>
+              <div v-if="cardMenu === 'help'" class="mcvx-help-pop" role="dialog" aria-label="画布操作说明" @click.stop>
+                <div class="mcvx-help-row">
+                  <b>{{ t('dgov.canvas.helpLineageTitle') }}</b>
+                  <p>{{ t('dgov.canvas.helpLineageBody') }}</p>
+                </div>
+                <div class="mcvx-help-row">
+                  <b>{{ t('dgov.canvas.helpPendingTitle') }}</b>
+                  <p>{{ t('dgov.canvas.helpPendingBody') }}</p>
+                </div>
+                <div class="mcvx-help-row">
+                  <b>{{ t('dgov.canvas.helpFinishTitle') }}</b>
+                  <p>{{ t('dgov.canvas.helpFinishBody') }}</p>
+                </div>
+                <div class="mcvx-help-row">
+                  <b>{{ t('dgov.canvas.helpProjTitle') }}</b>
+                  <p>{{ t('dgov.canvas.helpProjBody') }}</p>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="mcvx-tool is-primary" :disabled="saving || !lineageTable" @click="markTableDone">{{ t('dgov.canvas.finishTable') }}</button>
+          </div>
+
+          <svg v-if="mappingFocus === 'table'" class="mcvx-lineage-wires" aria-hidden="true">
+            <defs>
+              <marker id="mcvx-wire-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0L8 4L0 8Z" fill="#818cf8"></path>
+              </marker>
+            </defs>
+            <g
+              v-for="wire in lineageWires"
+              :key="wire.key"
+              class="mcvx-wire"
+              role="button"
+              tabindex="0"
+              :aria-label="`${wire.fieldName} → ${wire.targetLabel} · ${wire.kindLabel}`"
+              :class="{ 'is-active': selectedWire && selectedWire.key === wire.key }"
+              @click.stop="selectWire(wire)"
+              @keydown.enter.stop="selectWire(wire)"
+            >
+              <path :d="wire.d" fill="none" :stroke="wire.color" :stroke-width="selectedWire && selectedWire.key === wire.key ? 2 : 1.4" marker-end="url(#mcvx-wire-arrow)" />
+              <path
+                class="mcvx-wire-hit"
+                :d="wire.d"
+                fill="none"
+                stroke="transparent"
+                stroke-width="12"
+              />
+              <rect
+                v-if="wire.label"
+                :x="wire.labelX - wire.label.length * 5"
+                :y="wire.labelY - 9"
+                :width="wire.label.length * 10 + 12"
+                height="16"
+                rx="4"
+                fill="#e0f2fe"
+                stroke="#7dd3fc"
+              />
+              <text v-if="wire.label" :x="wire.labelX" :y="wire.labelY + 2" text-anchor="middle" class="mcvx-wire-label">{{ wire.label }}</text>
+            </g>
+          </svg>
+
+          <div
+            v-if="mappingFocus === 'table' && selectedWire && activeDefinition"
+            class="mcvx-wire-menu"
+            :style="{ left: `${selectedWire.menuX}px`, top: `${selectedWire.menuY}px` }"
+            @click.stop
+          >
+            <header>
+              <span>{{ t('dgov.canvas.wireMenu') }}</span>
+              <button type="button" class="mcvx-wire-close" :aria-label="t('dgov.canvas.cancel')" @click="dismissMenus">×</button>
+            </header>
+            <p class="mcvx-wire-pair">
+              <span>{{ selectedWire.fieldName }}</span>
+              <b>→</b>
+              <span>{{ selectedWire.targetLabel }}</span>
+            </p>
+            <div class="mcvx-wire-group">
+              <button
+                v-for="option in mappingKindOptions"
+                :key="option.key"
+                type="button"
+                :class="{ 'is-on': mappingForm.kind === option.key }"
+                :disabled="saving || mappingForm.saving"
+                @click="setMappingDraftKind(option.key)"
+              >{{ option.label }}</button>
+            </div>
+            <div v-if="mappingForm.kind === 'date_format'" class="mcvx-wire-params">
+              <label><span>输入日期格式</span><input v-model="mappingForm.inputFormat" type="text" placeholder="例如 yyyy-MM-dd" /></label>
+              <label><span>输出日期格式</span><input v-model="mappingForm.outputFormat" type="text" placeholder="例如 yyyy-MM-dd" /></label>
+            </div>
+            <div v-else-if="mappingForm.kind === 'null_normalize'" class="mcvx-wire-params">
+              <label><span>空值集合（逗号分隔）</span><input v-model="mappingForm.emptyValues" type="text" placeholder="例如 空字符串,NULL,N/A,-" /></label>
+            </div>
+            <div v-else-if="mappingForm.kind === 'enum_map'" class="mcvx-wire-params">
+              <label><span>枚举映射（JSON 对象）</span><textarea v-model="mappingForm.enumJson" rows="4" spellcheck="false"></textarea></label>
+              <label><span>未命中缺省值</span><input v-model="mappingForm.defaultValue" type="text" placeholder="可选，未匹配时输出" /></label>
+            </div>
+            <div v-else-if="mappingForm.kind === 'regex_extract'" class="mcvx-wire-params">
+              <label><span>正则表达式</span><input v-model="mappingForm.pattern" type="text" placeholder="例如 (\\d{4})-(\\d{2})" /></label>
+              <label><span>捕获组</span><input v-model="mappingForm.group" type="number" min="0" /></label>
+              <label><span>未命中缺省值</span><input v-model="mappingForm.defaultValue" type="text" placeholder="可选" /></label>
+            </div>
+            <p v-if="mappingForm.error" class="mcvx-wire-error" role="alert">{{ mappingForm.error }}</p>
+            <button
+              type="button"
+              class="mcvx-wire-save"
+              :disabled="saving || mappingForm.saving"
+              @click="saveMappingSettings"
+            >{{ mappingForm.saving ? t('dgov.canvas.saving') : t('dgov.canvas.saveMappingSettings') }}</button>
+            <button
+              type="button"
+              class="mcvx-wire-remove"
+              :class="{ 'is-confirm': pendingDelete === `wire:${selectedWire.key}` }"
+              :disabled="saving"
+              @click="removeSelectedWire"
+            >{{ pendingDelete === `wire:${selectedWire.key}` ? t('dgov.canvas.confirmDelete') : t('dgov.canvas.deleteMapping') }}</button>
+          </div>
+
+          <div v-if="mappingFocus === 'table' && lineageTipVisible" class="mcvx-lineage-tip">
+            <span>拖动字段右侧的圆点到属性即可映射；点连线可以改映射方式、拆分或合并。</span>
+            <button type="button" aria-label="收起提示" @click="lineageTipVisible = false">×</button>
+          </div>
+
+          <div class="mcvx-lineage-legend">
+            <span><i class="is-ok"></i>已映射</span>
+            <span><i class="is-un"></i>未映射</span>
+            <span><i class="is-cf"></i>冲突</span>
+            <span class="split"></span>
+            <span><i class="line is-direct"></i>直接</span>
+            <span><i class="line is-cast"></i>转换</span>
+            <span><i class="line is-split"></i>拆分</span>
+            <span><i class="line is-merge"></i>合并</span>
+            <span><i class="line is-derive"></i>派生</span>
+            <span class="split"></span>
+            <span><i class="line is-rel"></i>业务关系</span>
+            <span><i class="ring"></i>关系连接点</span>
+          </div>
+          <div class="mcvx-lineage-zoom">
+            <button type="button" @click="zoomBy(1 / 1.12)">−</button>
+            <span>{{ Math.round(scale * 100) }}%</span>
+            <button type="button" @click="zoomBy(1.12)">＋</button>
+            <button type="button" @click="fitCanvas">适</button>
+          </div>
+        </div>
+
+        <footer class="mcvx-lineage-foot">
+          <div class="mcvx-sample-pick">
+            <span class="mcvx-sample-label">▸ 数据样本</span>
+            <select :value="lineageTable?.key || ''" @change="selectTable($event.target.value)">
+              <option v-for="table in tables" :key="table.key" :value="table.key">{{ table.tableName }} · {{ table.alias || table.tableName }}</option>
+            </select>
+            <span class="mcvx-sample-current">当前建模表</span>
+          </div>
+          <span class="mcvx-flex-spacer"></span>
+          <span class="mcvx-sample-count">{{ lineageTable?.rowCount !== null && lineageTable?.rowCount !== undefined ? `样本 ${lineageTable.rowCount} 行 / 共 ${lineageTable.rowCount} 行` : '样本行数未知' }}</span>
+        </footer>
+      </template>
+    </main>
+
+    <aside class="mcvx-tree" aria-label="本体模型树">
+      <div class="mcvx-tree-head">
+        <div>
+          <strong>{{ t('dgov.canvas.treeTitle') }}</strong>
+          <span>{{ t('dgov.canvas.treeSummary', { domains: treeDomains.length, classes: classes.length, attributes: totalAttributes }) }}</span>
+        </div>
+        <div class="mcvx-tree-actions">
+          <button type="button" class="mcvx-mini-btn" @click="openNewClass()">{{ t('dgov.canvas.newObject') }}</button>
+          <button type="button" class="mcvx-mini-btn" @click="openNewDomain">{{ t('dgov.canvas.newDomain') }}</button>
+        </div>
+      </div>
+      <div class="mcvx-search mcvx-tree-search">
+        <input v-model="treeSearch" type="search" :placeholder="t('dgov.canvas.searchTree')" />
+      </div>
+      <div class="mcvx-tree-body">
+        <section v-for="domain in treeDomains" :key="domain.key" class="mcvx-domain">
+          <div class="mcvx-domain-head" role="button" tabindex="0" @click="toggleDomain(domain.key)" @keydown.enter="toggleDomain(domain.key)">
+            <span class="mcvx-chevron">{{ openDomains.has(domain.key) ? '▾' : '▸' }}</span>
+            <span class="mcvx-domain-dot" :style="{ background: domain.color }"></span>
+            <strong>{{ domain.name }}</strong>
+            <em>{{ domain.classes.length }} 对象 · {{ domain.attributeCount }} 属性</em>
+            <span class="mcvx-domain-acts">
+              <button type="button" class="mcvx-tree-act" :aria-label="t('dgov.canvas.newObject')" :title="t('dgov.canvas.newObject')" @click.stop="openNewClass(domain.key)">＋</button>
+              <button type="button" class="mcvx-tree-act" :aria-label="t('dgov.canvas.editDomainTitle')" :title="t('dgov.canvas.editDomainTitle')" :disabled="domain.key === '__ungrouped__'" @click.stop="openEditDomain(domain.key)">✎</button>
+              <button type="button" class="mcvx-tree-act is-danger" :aria-label="t('dgov.canvas.deleteDomainTitle')" :title="t('dgov.canvas.deleteDomainTitle')" :disabled="domain.key === '__ungrouped__'" @click.stop="askDeleteDomain(domain)">⌫</button>
+            </span>
+          </div>
+          <template v-if="openDomains.has(domain.key)">
+            <div v-if="!domain.classes.length" class="mcvx-domain-empty">
+              <span>该业务域暂无对象</span>
+              <button type="button" @click="openNewClass(domain.key)">＋ 新建对象</button>
+            </div>
+            <div v-for="cls in domain.classes" :key="cls.className" class="mcvx-object">
+              <div class="mcvx-object-head" role="button" tabindex="0" @click="toggleObject(cls.className)" @keydown.enter="toggleObject(cls.className)">
+                <span class="mcvx-chevron">{{ openObjects.has(cls.className) ? '▾' : '▸' }}</span>
+                <span class="mcvx-object-copy">
+                  <strong>{{ cls.alias || cls.className }}</strong>
+                  <em>{{ cls.className }}</em>
+                </span>
+                <span class="mcvx-object-count">{{ cls.mappedCount }}/{{ cls.attributes.length }}</span>
+                <span class="mcvx-object-acts">
+                  <button type="button" class="mcvx-tree-act" :aria-label="t('dgov.canvas.editObjectTitle')" :title="t('dgov.canvas.editObjectTitle')" @click.stop="openEditClass(cls.className)">✎</button>
+                  <button type="button" class="mcvx-tree-act is-danger" :aria-label="t('dgov.canvas.deleteObjectTitle')" :title="t('dgov.canvas.deleteObjectTitle')" @click.stop="askDeleteClass(cls)">⌫</button>
+                </span>
+              </div>
+              <template v-if="openObjects.has(cls.className)">
+                <div
+                  v-for="attribute in cls.attributes"
+                  :key="attribute.name"
+                  class="mcvx-attr-row"
+                  :class="{ 'is-selected': focusedAttrKey === attribute.key }"
+                  role="button"
+                  tabindex="0"
+                  @click="focusAttribute(cls, attribute)"
+                  @keydown.enter="focusAttribute(cls, attribute)"
+                >
+                  <span class="mcvx-attr-copy">
+                    <strong>{{ attribute.alias || attribute.name }}</strong>
+                    <em>{{ attribute.name }} · {{ attribute.mappingLabel }}</em>
+                  </span>
+                  <span v-if="!attribute.system" class="mcvx-attr-acts">
+                    <button type="button" class="mcvx-tree-act is-pencil" :aria-label="t('dgov.canvas.editAttributeTitle')" :title="t('dgov.canvas.editAttributeTitle')" @click.stop="openEditAttribute(cls, attribute)">
+                      <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 2.8 2.2 2.2-8 8-2.7.5.5-2.7z" /></svg>
+                    </button>
+                    <button type="button" class="mcvx-tree-act is-danger" :aria-label="t('dgov.canvas.deleteAttrTitle')" :title="t('dgov.canvas.deleteAttrTitle')" @click.stop="askDeleteAttribute(cls, attribute)">⌫</button>
+                  </span>
+                </div>
+              </template>
+            </div>
+          </template>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <div v-if="projDrag && projDrag.moved" class="mcvx-drag-ghost" :style="{ left: `${projDrag.x + 12}px`, top: `${projDrag.y + 10}px` }">{{ projDrag.label || t('dgov.canvas.dragging') }}</div>
+
+  <div v-if="dialog" class="mcvx-dialog-mask" @click.self="closeDialog">
+    <section class="mcvx-dialog" role="dialog" aria-modal="true" :aria-label="dialogTitle">
+      <header class="mcvx-dialog-head">
+        <strong>{{ dialogTitle }}</strong>
+        <button type="button" class="mcvx-dialog-close" :aria-label="t('dgov.canvas.cancel')" @click="closeDialog">×</button>
+      </header>
+
+      <template v-if="dialog === 'domain'">
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.domainName') }}</span>
+          <input v-model="form.name" type="text" :placeholder="t('dgov.canvas.domainNamePh')" autofocus />
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.domainKey') }}</span>
+          <input v-model="form.domain_key" type="text" :placeholder="t('dgov.canvas.domainKeyPh')" :disabled="editing.kind === 'domain'" :title="editing.kind === 'domain' ? t('dgov.canvas.techNameLocked') : ''" />
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.domainColor') }}</span>
+          <span class="mcvx-color-row">
+            <input v-model="form.color" type="color" />
+            <input v-model="form.color" type="text" />
+          </span>
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.description') }}</span>
+          <textarea v-model="form.description" rows="3" :placeholder="t('dgov.canvas.optional')"></textarea>
+        </label>
+      </template>
+
+      <template v-else-if="dialog === 'class'">
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.className') }}</span>
+          <input v-model="form.class_name" type="text" :placeholder="t('dgov.canvas.classNamePh')" :disabled="editing.kind === 'class'" :title="editing.kind === 'class' ? t('dgov.canvas.techNameLocked') : ''" autofocus />
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.classAlias') }}</span>
+          <input v-model="form.class_alias" type="text" :placeholder="t('dgov.canvas.classAliasPh')" />
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.ownerDomain') }}</span>
+          <select v-model="form.domain">
+            <option value="">{{ t('dgov.canvas.noDomain') }}</option>
+            <option v-for="domain in allDomains" :key="domain.key" :value="domain.key">{{ domain.name }}（{{ domain.key }}）</option>
+          </select>
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.description') }}</span>
+          <textarea v-model="form.description" rows="3" :placeholder="t('dgov.canvas.optional')"></textarea>
+        </label>
+      </template>
+
+      <template v-else-if="dialog === 'attribute'">
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.ownerObject') }}</span>
+          <select v-model="form.className" :disabled="editing.kind === 'attribute'">
+            <option v-for="cls in classes" :key="cls.className" :value="cls.className">{{ cls.alias || cls.className }}（{{ cls.className }}）</option>
+          </select>
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.attrName') }}</span>
+          <input v-model="form.name" type="text" :placeholder="t('dgov.canvas.attrNamePh')" :disabled="editing.kind === 'attribute'" :title="editing.kind === 'attribute' ? t('dgov.canvas.techNameLocked') : ''" autofocus />
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.attrAlias') }}</span>
+          <input v-model="form.alias" type="text" :placeholder="t('dgov.canvas.attrAliasPh')" />
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.attrType') }}</span>
+          <select v-model="form.type">
+            <option v-for="type in attrTypeOptions" :key="type" :value="type">{{ type }}</option>
+          </select>
+        </label>
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.description') }}</span>
+          <textarea v-model="form.description" rows="3" :placeholder="t('dgov.canvas.optional')"></textarea>
+        </label>
+        <label class="mcvx-check">
+          <input v-model="form.nullable" type="checkbox" />
+          <span>{{ t('dgov.canvas.nullable') }}</span>
+        </label>
+      </template>
+
+      <template v-else-if="dialog === 'remap'">
+        <div class="mcvx-remap">
+          <p class="mcvx-remap-meta">{{ t('dgov.canvas.remapRevision', { revision: remapDraft?.revision || 0 }) }}</p>
+          <template v-if="remapDraft && ((remapDraft.entities || []).length || (remapDraft.relationships || []).length || (remapDraft.field_mappings || []).length || (remapDraft.remove_mapping_keys || []).length)">
+            <section v-if="(remapDraft.entities || []).length" class="mcvx-remap-group">
+              <strong>{{ t('dgov.canvas.remapEntities') }} · {{ remapDraft.entities.length }}</strong>
+              <ul>
+                <li v-for="(item, idx) in remapDraft.entities" :key="`remap-entity-${idx}`">{{ item.entity_key || item.class_name || '对象' }} → {{ item.class_alias || item.name || item.new_name || '' }}</li>
+              </ul>
+            </section>
+            <section v-if="(remapDraft.relationships || []).length" class="mcvx-remap-group">
+              <strong>{{ t('dgov.canvas.remapRelationships') }} · {{ remapDraft.relationships.length }}</strong>
+              <ul>
+                <li v-for="(item, idx) in remapDraft.relationships" :key="`remap-rel-${idx}`">{{ item.relationship_key || item.edge_key || item.name || '关系' }}</li>
+              </ul>
+            </section>
+            <section v-if="(remapDraft.field_mappings || []).length" class="mcvx-remap-group">
+              <strong>{{ t('dgov.canvas.remapMappings') }} · {{ remapDraft.field_mappings.length }}</strong>
+              <ul>
+                <li v-for="(item, idx) in remapDraft.field_mappings" :key="`remap-map-${idx}`">{{ item.id || item.mapping_id || '映射' }}</li>
+              </ul>
+            </section>
+            <section v-if="(remapDraft.remove_mapping_keys || []).length" class="mcvx-remap-group">
+              <strong>{{ t('dgov.canvas.remapRemovals') }} · {{ remapDraft.remove_mapping_keys.length }}</strong>
+              <ul>
+                <li v-for="(key, idx) in remapDraft.remove_mapping_keys" :key="`remap-remove-${idx}`">{{ key }}</li>
+              </ul>
+            </section>
+          </template>
+          <p v-else class="mcvx-remap-empty">{{ t('dgov.canvas.remapEmpty') }}</p>
+        </div>
+      </template>
+
+      <p v-if="dialog !== 'remap' && formError" class="mcvx-dialog-error" role="alert">{{ formError }}</p>
+      <footer class="mcvx-dialog-foot">
+        <template v-if="dialog === 'remap'">
+          <button type="button" class="mcvx-btn is-primary" @click="closeDialog">{{ t('dgov.canvas.cancel') }}</button>
+        </template>
+        <template v-else>
+          <button type="button" class="mcvx-btn" :disabled="dialogSaving" @click="closeDialog">{{ t('dgov.canvas.cancel') }}</button>
+          <button type="button" class="mcvx-btn is-primary" :disabled="dialogSaving" @click="submitDialog">{{ dialogSaving ? t('dgov.canvas.saving') : editing.kind ? t('dgov.canvas.save') : t('dgov.canvas.confirmCreate') }}</button>
+        </template>
+      </footer>
+    </section>
+  </div>
+
+  <div v-if="confirmBox" class="mcvx-dialog-mask is-confirm" @click.self="cancelConfirm">
+    <section class="mcvx-dialog is-confirm" role="alertdialog" aria-modal="true" :aria-label="confirmBox.title">
+      <header class="mcvx-dialog-head">
+        <strong>{{ confirmBox.title }}</strong>
+        <button type="button" class="mcvx-dialog-close" :aria-label="t('dgov.canvas.cancel')" :disabled="confirmBusy" @click="cancelConfirm">×</button>
+      </header>
+      <p class="mcvx-confirm-msg">{{ confirmBox.message }}</p>
+      <footer class="mcvx-dialog-foot">
+        <button type="button" class="mcvx-btn" :disabled="confirmBusy" @click="cancelConfirm">{{ t('dgov.canvas.cancel') }}</button>
+        <button type="button" class="mcvx-btn is-primary is-danger" :disabled="confirmBusy" @click="runConfirm">{{ confirmBox.confirmText }}</button>
+      </footer>
+    </section>
+  </div>
+
+  <div v-if="datasetOpen" class="mcvx-dialog-mask" @click.self="closeInstanceDataset">
+    <section class="mcvx-dialog is-wide" role="dialog" aria-modal="true" :aria-label="t('dgov.canvas.instanceTitle')">
+      <header class="mcvx-dialog-head">
+        <strong>{{ t('dgov.canvas.instanceTitle') }}</strong>
+        <button type="button" class="mcvx-dialog-close" :aria-label="t('dgov.canvas.cancel')" :disabled="!!datasetBusy" @click="closeInstanceDataset">×</button>
+      </header>
+      <label class="mcvx-field">
+        <span>{{ t('dgov.canvas.instanceSource') }}</span>
+        <select v-model="datasetForm.tableKey" :disabled="!!datasetBusy" @change="changeDatasetTable">
+          <option v-for="table in tables" :key="table.key" :value="table.key">{{ table.sourceName }} / {{ table.alias || table.tableName }}</option>
+        </select>
+      </label>
+      <label class="mcvx-field">
+        <span>{{ t('dgov.canvas.instanceName') }}</span>
+        <input v-model="datasetForm.name" type="text" maxlength="80" :disabled="!!datasetBusy" />
+      </label>
+      <div class="mcvx-field">
+        <span>{{ t('dgov.canvas.instanceKind') }}</span>
+        <div class="mcvx-radio-row">
+          <label class="mcvx-check"><input v-model="datasetForm.kind" type="radio" value="project" :disabled="!!datasetBusy" /><span>{{ t('dgov.canvas.instanceProject') }}</span></label>
+          <label class="mcvx-check"><input v-model="datasetForm.kind" type="radio" value="expand" :disabled="!!datasetBusy" /><span>{{ t('dgov.canvas.instanceExpand') }}</span></label>
+          <label class="mcvx-check"><input v-model="datasetForm.kind" type="radio" value="group" :disabled="!!datasetBusy" /><span>{{ t('dgov.canvas.instanceGroup') }}</span></label>
+        </div>
+      </div>
+      <div class="mcvx-field">
+        <span>{{ t('dgov.canvas.instanceSourceKeys') }}</span>
+        <div class="mcvx-chips">
+          <button v-for="field in datasetFields" :key="`ds-sk-${field.name}`" type="button" class="mcvx-chip" :class="{ 'is-on': datasetForm.sourceKeys.includes(field.name) }" :disabled="!!datasetBusy" @click="toggleList('sourceKeys', field.name)">{{ field.alias || field.name }} <em>{{ field.name }}</em></button>
+        </div>
+      </div>
+      <div class="mcvx-field">
+        <span>{{ t('dgov.canvas.instanceColumns') }}</span>
+        <div class="mcvx-chips">
+          <button v-for="field in datasetFields" :key="`ds-col-${field.name}`" type="button" class="mcvx-chip" :class="{ 'is-on': datasetForm.columns.includes(field.name) }" :disabled="!!datasetBusy" @click="toggleList('columns', field.name)">{{ field.alias || field.name }} <em>{{ field.name }}</em></button>
+        </div>
+      </div>
+      <template v-if="datasetForm.kind === 'expand'">
+        <label class="mcvx-field">
+          <span>{{ t('dgov.canvas.instanceArrayField') }}</span>
+          <select v-model="datasetForm.arrayField" :disabled="!!datasetBusy">
+            <option value="">—</option>
+            <option v-for="field in datasetFields" :key="`ds-af-${field.name}`" :value="field.name">{{ field.alias || field.name }} ({{ field.name }})</option>
+          </select>
+        </label>
+        <div class="mcvx-grid-2">
+          <label class="mcvx-field">
+            <span>{{ t('dgov.canvas.instanceMemberField') }}</span>
+            <input v-model="datasetForm.memberField" type="text" :disabled="!!datasetBusy" />
+          </label>
+          <label class="mcvx-field">
+            <span>{{ t('dgov.canvas.instanceMemberKey') }}</span>
+            <input v-model="datasetForm.memberKey" type="text" :disabled="!!datasetBusy" />
+          </label>
+        </div>
+        <div class="mcvx-field">
+          <span>对象成员输出列</span>
+          <div v-for="(member, index) in datasetForm.members" :key="`ds-member-${index}`" class="mcvx-ds-row">
+            <input v-model="member.field" type="text" placeholder="成员属性" :disabled="!!datasetBusy" />
+            <input v-model="member.name" type="text" placeholder="结果列名" :disabled="!!datasetBusy" />
+            <button type="button" class="mcvx-btn" :disabled="!!datasetBusy" @click="removeDatasetMember(index)">{{ t('dgov.canvas.remove') }}</button>
+          </div>
+          <button type="button" class="mcvx-btn mcvx-ds-add" :disabled="!!datasetBusy" @click="addDatasetMember">＋ 成员列</button>
+        </div>
+        <label class="mcvx-check"><input v-model="datasetForm.skipEmpty" type="checkbox" :disabled="!!datasetBusy" /><span>{{ t('dgov.canvas.instanceSkipEmpty') }}</span></label>
+      </template>
+      <label v-else-if="datasetForm.kind === 'group'" class="mcvx-field">
+        <span>{{ t('dgov.canvas.instanceCountField') }}</span>
+        <input v-model="datasetForm.countField" type="text" :disabled="!!datasetBusy" />
+      </label>
+      <div class="mcvx-field">
+        <span>{{ t('dgov.canvas.instanceKeys') }}</span>
+        <div class="mcvx-chips">
+          <button v-for="key in datasetKeyOptions" :key="`ds-key-${key}`" type="button" class="mcvx-chip" :class="{ 'is-on': datasetForm.keys.includes(key) }" :disabled="!!datasetBusy" @click="toggleList('keys', key)">{{ key }}</button>
+        </div>
+      </div>
+      <p v-if="datasetError" class="mcvx-dialog-error" role="alert">{{ datasetError }}</p>
+      <p v-if="datasetResult" class="mcvx-dialog-result">{{ t('dgov.canvas.instanceResult', { source: datasetResult.source_row_count ?? 0, rows: datasetResult.row_count ?? 0 }) }}</p>
+      <footer class="mcvx-dialog-foot">
+        <button type="button" class="mcvx-btn" :disabled="!!datasetBusy" @click="closeInstanceDataset">{{ t('dgov.canvas.cancel') }}</button>
+        <button type="button" class="mcvx-btn" :disabled="!datasetValid || !!datasetBusy" @click="runInstanceDataset(true)">{{ datasetBusy === 'preview' ? t('dgov.canvas.instanceValidating') : t('dgov.canvas.instanceValidate') }}</button>
+        <button type="button" class="mcvx-btn is-primary" :disabled="!datasetResult || !!datasetBusy" @click="runInstanceDataset(false)">{{ datasetBusy === 'save' ? t('dgov.canvas.instanceCreating') : t('dgov.canvas.instanceCreate') }}</button>
+      </footer>
+    </section>
+  </div>
+</div>

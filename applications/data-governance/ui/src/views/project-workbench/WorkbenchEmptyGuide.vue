@@ -14,18 +14,13 @@
       <h3>{{ currentGuide.title }}</h3>
       <p>{{ currentGuide.description }}</p>
       <div class="empty-capability-grid">
-        <button
-          v-for="card in capabilityCards"
-          :key="card.key"
-          class="empty-capability-card"
-          type="button"
-          :aria-label="card.ariaLabel"
-          @click="handlePrimaryAction(card.action)"
+        <GovernanceCapabilityCard
+          v-for="card in capabilityCards" :key="card.key"
+          :label="card.label" :description="card.description" :aria-label="card.ariaLabel"
+          @activate="handlePrimaryAction(card.action)"
         >
-          <component :is="card.icon" class="empty-capability-icon" />
-          <span class="empty-capability-label">{{ card.label }}</span>
-          <span class="empty-capability-desc">{{ card.description }}</span>
-        </button>
+          <template #icon><component :is="card.icon" class="empty-capability-icon" /></template>
+        </GovernanceCapabilityCard>
       </div>
       <p class="empty-capability-footnote">
         {{ capabilityFootnote }}
@@ -48,6 +43,7 @@
 <script setup>
 import { computed } from 'vue'
 import { ApartmentOutlined, DatabaseOutlined, PlusOutlined, ThunderboltOutlined, UploadOutlined } from '@ant-design/icons-vue'
+import GovernanceCapabilityCard from './components/GovernanceCapabilityCard.vue'
 import WorkbenchEmptyActions from './components/WorkbenchEmptyActions.vue'
 import {
   CREATE_DATASOURCE_ACTION,
@@ -356,37 +352,6 @@ function handlePrimaryAction(action = {}) {
   gap: 10px;
   width: 100%;
   margin-top: 14px;
-}
-.empty-capability-card {
-  display: grid;
-  justify-items: start;
-  gap: 4px;
-  padding: 14px 16px;
-  border: 1px solid #e8ecf3;
-  border-radius: 12px;
-  background: #fff;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color .14s ease, border-color .14s ease;
-}
-.empty-capability-card:hover {
-  background: #f8faff;
-  border-color: #c7d2fe;
-}
-.empty-capability-icon {
-  color: #4f46e5;
-  font-size: 18px;
-}
-.empty-capability-label {
-  color: #1f2937;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 22px;
-}
-.empty-capability-desc {
-  color: #94a3b8;
-  font-size: 12px;
-  line-height: 18px;
 }
 .empty-capability-footnote {
   margin: 12px 0 0;

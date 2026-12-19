@@ -181,9 +181,8 @@
           'tree-toolbar--ontology': activeRailTab === 'objects',
         }"
       >
-        <a-input
+        <GovernanceResourceSearch
           v-model:value="treeSearchKeyword"
-          size="small"
           :placeholder="activeRailTab === 'data' ? $t('搜索数据源、表或字段') : $t('搜索资源')"
         />
         <template v-if="activeRailTab === 'data'">
@@ -1529,6 +1528,7 @@
 </template>
 
 <script setup>
+import GovernanceResourceSearch from './components/GovernanceResourceSearch.vue'
 import SourceTreeStatusIcon from './components/SourceTreeStatusIcon.vue'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SourceStructureMarkers from './components/SourceStructureMarkers.vue'

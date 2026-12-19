@@ -1,0 +1,114 @@
+{
+  "name": "质量问题",
+  "description": "可独立复用的质量问题面板：按当前数据源读取真实质量摘要与问题清单，查看问题定位信息，并可发起一次质量检查任务；可供格物工作台抽屉或其他应用在对象详情旁直接引用。",
+  "visibility": "domain",
+  "manifest": {
+    "state": {
+      "selectedDatasourceId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": ""
+      },
+      "selectedFindingId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "",
+        "external": true
+      },
+      "scopeTable": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "deepLink": true,
+        "default": ""
+      }
+    },
+    "members": {}
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "质量问题",
+        "dgov.quality.title": "质量问题",
+        "dgov.quality.filterSource": "数据源范围",
+        "dgov.quality.allSources": "全部数据源",
+        "dgov.quality.openCount": "待处理 {count}",
+        "dgov.quality.blockingCount": "阻塞 {count}",
+        "dgov.quality.runCheck": "发起检查",
+        "dgov.quality.running": "检查中…",
+        "dgov.quality.refresh": "刷新",
+        "dgov.quality.loading": "正在读取质量问题…",
+        "dgov.quality.loadFailed": "质量问题读取失败",
+        "dgov.quality.retry": "重试",
+        "dgov.quality.empty": "当前范围内暂未发现质量问题",
+        "dgov.quality.emptyHint": "可选择一个数据源发起质量检查，检查完成后回到这里查看结果。",
+        "dgov.quality.list": "问题列表",
+        "dgov.quality.detail": "问题明细",
+        "dgov.quality.close": "关闭",
+        "dgov.quality.severity": "严重程度",
+        "dgov.quality.rule": "检查规则",
+        "dgov.quality.locator": "问题定位",
+        "dgov.quality.status": "处理状态",
+        "dgov.quality.evidence": "依据与说明",
+        "dgov.quality.createdAt": "发现时间",
+        "dgov.quality.runStarted": "已提交质量检查任务，结果返回后请刷新查看",
+        "dgov.quality.runFailed": "发起检查失败：{error}",
+        "dgov.quality.sourceRequired": "请先选择要检查的数据源",
+        "dgov.quality.noDetail": "选择左侧问题查看定位、规则与说明",
+        "dgov.quality.unknown": "—",
+        "dgov.quality.askAgent": "请智能体解释",
+        "dgov.quality.askAgentSent": "已将问题交给智能体解释，可在右侧对话查看",
+        "dgov.quality.askAgentPrompt": "请解释这条数据质量问题并给出修订建议：\n问题：{title}\n定位：{locator}\n规则：{rule}\n状态：{status}\n说明：{description}\n原因：{cause}\n影响：{impact}\n建议：{recommendation}",
+        "dgov.quality.acknowledge": "标记已处理",
+        "dgov.quality.ignore": "忽略",
+        "dgov.quality.reopen": "重新打开",
+        "dgov.quality.notePlaceholder": "处置说明（可选，随状态一并记录）",
+        "dgov.quality.statusUpdated": "问题状态已更新",
+        "dgov.quality.statusUpdateFailed": "更新问题状态失败：{error}",
+        "dgov.quality.dimension": "检查维度",
+        "dgov.quality.issueKind": "问题类型",
+        "dgov.quality.affected": "受影响数据",
+        "dgov.quality.affectedValue": "{rows} 行 / {groups} 组",
+        "dgov.quality.cause": "原因分析",
+        "dgov.quality.impact": "下游影响",
+        "dgov.quality.recommendation": "处理建议",
+        "dgov.quality.description": "问题说明",
+        "dgov.quality.scopeChip": "当前对象：{table}",
+        "dgov.quality.emptyScoped": "当前对象暂未发现质量问题",
+        "dgov.quality.emptyScopedHint": "该对象在本次检查范围内未命中规则，可切换对象或返回全部问题查看。",
+        "dgov.quality.clearScope": "查看全部对象",
+        "dgov.quality.revisionOpen": "修订字段说明",
+        "dgov.quality.revisionTitle": "采纳字段说明修订",
+        "dgov.quality.revisionSubtitle": "确认后写入本体属性说明，不改动业务数据",
+        "dgov.quality.revisionLoading": "正在定位字段映射与本体属性…",
+        "dgov.quality.revisionTarget": "目标属性",
+        "dgov.quality.revisionCurrent": "当前说明",
+        "dgov.quality.revisionSuggestion": "建议说明（可编辑）",
+        "dgov.quality.revisionEmptyValue": "（尚未填写说明）",
+        "dgov.quality.revisionHint": "仅修改平台本体中的属性说明；采纳后会立即回读核对，本体管理器读取同一份定义。",
+        "dgov.quality.revisionSave": "确认采纳并更新本体",
+        "dgov.quality.revisionSaving": "保存并回读中…",
+        "dgov.quality.revisionCancel": "取消",
+        "dgov.quality.revisionSaveFailed": "更新本体失败：{error}",
+        "dgov.quality.revisionLoadFailed": "读取字段与本体映射失败：{error}",
+        "dgov.quality.revisionNeedLocator": "该问题未定位到具体表字段，无法关联本体属性",
+        "dgov.quality.revisionNoOntology": "当前项目还没有本体模型，无法采纳字段说明修订",
+        "dgov.quality.revisionUnmapped": "该字段尚未映射到本体属性，请先在建模画布建立映射",
+        "dgov.quality.revisionNoClass": "本体中未找到目标对象「{className}」",
+        "dgov.quality.revisionNoAttr": "本体中未找到目标属性「{attr}」",
+        "dgov.quality.revisionEmpty": "请填写建议说明后再采纳",
+        "dgov.quality.revisionReadbackMismatch": "写入本体后回读的说明与提交值不一致，请刷新后重试",
+        "dgov.quality.revisionSaved": "已写入本体并回读一致：{target} — {description}",
+        "dgov.quality.revisionSavedNotice": "字段说明修订已在本体生效，业务数据未改动"
+      }
+    }
+  }
+}

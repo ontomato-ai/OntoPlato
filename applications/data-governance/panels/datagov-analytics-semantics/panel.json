@@ -1,0 +1,85 @@
+{
+  "name": "问数语义",
+  "description": "按原数据治理问数语义页样式还原的独立面板：业务术语/业务指标列表、分组页签、分页、新增/编辑/删除语义资产，读取经平台会话桥接的数据治理接口。",
+  "visibility": "domain",
+  "manifest": {
+    "state": {
+      "activeType": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "term"
+      }
+    },
+    "members": {}
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "问数语义",
+        "dgov.semantics.tabTerm": "业务术语",
+        "dgov.semantics.tabMetric": "指标卡片",
+        "dgov.semantics.tabOther": "问数语义",
+        "dgov.semantics.aiExtract": "AI 提取",
+        "dgov.semantics.create": "新增语义",
+        "dgov.semantics.edit": "编辑",
+        "dgov.semantics.delete": "删除",
+        "dgov.semantics.loading": "正在读取问数语义…",
+        "dgov.semantics.loadFailed": "问数语义读取失败",
+        "dgov.semantics.retry": "重试",
+        "dgov.semantics.empty": "还没有问数语义，点击「新增语义」开始维护",
+        "dgov.semantics.total": "共 {count} 项",
+        "dgov.semantics.pageSize": "{size} 条/页",
+        "dgov.semantics.prev": "上一页",
+        "dgov.semantics.next": "下一页",
+        "dgov.semantics.modalCreate": "新增语义",
+        "dgov.semantics.modalEdit": "编辑语义",
+        "dgov.semantics.typeLabel": "语义类型",
+        "dgov.semantics.nameLabel": "名称",
+        "dgov.semantics.descLabel": "描述",
+        "dgov.semantics.aliasLabel": "别名",
+        "dgov.semantics.aliasHint": "多个别名用逗号分隔",
+        "dgov.semantics.exprLabel": "计算口径",
+        "dgov.semantics.cancel": "取消",
+        "dgov.semantics.save": "保存",
+        "dgov.semantics.saving": "保存中…",
+        "dgov.semantics.nameRequired": "请填写语义名称",
+        "dgov.semantics.saved": "问数语义已保存",
+        "dgov.semantics.saveFailed": "保存失败：{error}",
+        "dgov.semantics.deleted": "问数语义已删除",
+        "dgov.semantics.deleteFailed": "删除失败：{error}",
+        "dgov.semantics.deleteTitle": "删除问数语义",
+        "dgov.semantics.deleteConfirm": "确定删除「{name}」吗？",
+        "dgov.semantics.aiNotice": "AI 提取由平台智能体按对话发起，当前面板先提供人工维护与真实数据读取。",
+        "dgov.semantics.aiPrompt": "请基于当前数据源、本体模型和已有资料提取问数语义：整理业务术语、业务指标与维度，说明业务口径、计算公式和适用条件，并保存为可审阅的语义条目。",
+        "dgov.semantics.aiSent": "已打开智能对话并填入问数语义提取提示词，确认后再发送",
+        "dgov.semantics.close": "关闭",
+        "dgov.semantics.tabRule": "业务规则",
+        "dgov.semantics.exampleLabel": "示例",
+        "dgov.semantics.examplePh": "例如 查询最大并发接待数",
+        "dgov.semantics.tagsLabel": "标签",
+        "dgov.semantics.tagsPh": "多个标签用逗号分隔",
+        "dgov.semantics.exprPh": "用业务语言写清怎么算：分子、分母、统计周期和适用对象范围",
+        "dgov.semantics.aggregationLabel": "统计方式",
+        "dgov.semantics.aggCount": "计数（对象数量）",
+        "dgov.semantics.aggSum": "求和",
+        "dgov.semantics.aggAvg": "平均值",
+        "dgov.semantics.aggMin": "最小值",
+        "dgov.semantics.aggMax": "最大值",
+        "dgov.semantics.aggCustom": "自定义计算（由 Function 实现）",
+        "dgov.semantics.dimensionsLabel": "维度（分组统计口径）",
+        "dgov.semantics.dimensionsPh": "例如 部门、月份（逗号分隔）",
+        "dgov.semantics.filtersLabel": "筛选条件",
+        "dgov.semantics.filtersPh": "例如 一级期刊发文教师、45 岁以下（逗号分隔）",
+        "dgov.semantics.refreshLabel": "刷新方式",
+        "dgov.semantics.refreshRuntime": "实时计算",
+        "dgov.semantics.refreshScheduled": "定期更新",
+        "dgov.semantics.cronLabel": "更新计划（cron）",
+        "dgov.semantics.cronPh": "例如 0 0 * * *（每天零点）",
+        "dgov.semantics.exprRequired": "指标卡片必须填写计算口径"
+      }
+    }
+  }
+}

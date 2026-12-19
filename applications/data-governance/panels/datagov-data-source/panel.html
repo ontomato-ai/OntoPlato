@@ -1,0 +1,509 @@
+<div id="app" class="dgov-source" :class="{ 'is-loading': loading }">
+  <header class="dgs-toolbar" aria-label="数据源筛选">
+    <div class="dgs-toolbar-row">
+      <label class="dgs-search">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.2" />
+          <path d="m10.4 10.4 3.1 3.1" />
+        </svg>
+        <input v-model="query" type="search" :placeholder="t('dgov.source.searchPlaceholder')" />
+      </label>
+      <select v-model="sourceFilter" class="dgs-select" :aria-label="t('dgov.source.allSources')">
+        <option value="">{{ t('dgov.source.allSources') }}</option>
+        <option v-for="group in sourceOptions" :key="group.id" :value="String(group.id)">{{ group.name }}</option>
+      </select>
+      <select v-model="statusFilter" class="dgs-select" :aria-label="t('dgov.source.allStatus')">
+        <option value="">{{ t('dgov.source.allStatus') }}</option>
+        <option value="connected">{{ t('dgov.source.connected') }}</option>
+        <option value="attention">{{ t('dgov.source.attention') }}</option>
+      </select>
+      <button type="button" class="dgs-icon-btn" :title="t('dgov.source.refresh')" :aria-label="t('dgov.source.refresh')" :disabled="loading" @click="reload">
+        <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14.6 7.4A6 6 0 1 0 15 11" />
+          <path d="M15.2 3.4v4h-4" />
+        </svg>
+      </button>
+    </div>
+    <div class="dgs-toolbar-filters">
+      <label class="dgs-check">
+        <input v-model="onlyModeled" type="checkbox" />
+        <span>{{ t('dgov.source.onlyModeled') }}</span>
+      </label>
+      <label class="dgs-check">
+        <input v-model="onlyChanged" type="checkbox" />
+        <span>{{ t('dgov.source.onlyChanged') }}</span>
+      </label>
+    </div>
+  </header>
+
+  <div class="dgs-body">
+    <aside class="dgs-tree" aria-label="数据源列表">
+      <div v-if="loading && !loadedOnce" class="dgs-state">
+        <span class="dgs-spinner" aria-hidden="true"></span>
+        <span>{{ t('dgov.source.loading') }}</span>
+      </div>
+      <div v-else-if="error" class="dgs-state is-error" role="alert">
+        <strong>{{ t('dgov.source.loadFailed') }}</strong>
+        <span>{{ error }}</span>
+        <button type="button" class="dgs-btn" @click="reload">{{ t('dgov.source.retry') }}</button>
+      </div>
+      <p v-else-if="!filteredGroups.length" class="dgs-state">{{ t('dgov.source.empty') }}</p>
+      <template v-else>
+        <section v-for="group in filteredGroups" :key="group.id" class="dgs-group">
+          <div class="dgs-group-head-wrap" :class="{ 'is-batch': batchMode }">
+            <input
+              v-if="batchMode"
+              type="checkbox"
+              class="dgs-batch-check"
+              :checked="batchSelected.has(group.id)"
+              :aria-label="t('dgov.source.batchSelect', { name: group.name })"
+              @change="toggleBatchSelect(group.id)"
+            />
+            <button
+              type="button"
+              class="dgs-group-head"
+              :aria-expanded="isSourceOpen(group.id)"
+              @click="toggleSource(group.id)"
+            >
+              <span class="dgs-caret">{{ isSourceOpen(group.id) ? '▾' : '▸' }}</span>
+              <span class="dgs-group-copy">
+                <strong>{{ group.name }}</strong>
+                <em>{{ group.typeLabel }} · {{ t('dgov.source.tableCount', { count: group.tableCount }) }}</em>
+              </span>
+              <span class="dgs-status-dot" :class="{ 'is-ok': group.status === 'connected' }" :title="group.status === 'connected' ? t('dgov.source.connected') : t('dgov.source.attention')"></span>
+            </button>
+            <div class="dgs-group-acts">
+              <button type="button" class="dgs-mini-act" :title="t('dgov.source.editSource')" :aria-label="t('dgov.source.editSource')" @click.stop="openEditSource(group)">✎</button>
+              <button v-if="canRecognizeStructure(group)" type="button" class="dgs-mini-act" :disabled="recognizingIds.has(group.id)" :title="t('dgov.source.recognizeStructure')" :aria-label="t('dgov.source.recognizeStructure')" @click.stop="recognizeSource(group)">⌕</button>
+              <button type="button" class="dgs-mini-act" :disabled="scanningIds.has(group.id)" :title="t('dgov.source.scanChanges')" :aria-label="t('dgov.source.scanChanges')" @click.stop="scanSourceChanges(group)">⟳</button>
+              <button type="button" class="dgs-mini-act is-danger" :title="t('dgov.source.deleteSource')" :aria-label="t('dgov.source.deleteSource')" @click.stop="askDeleteSource(group)">⌫</button>
+            </div>
+          </div>
+          <div v-show="isSourceOpen(group.id)" class="dgs-tables">
+            <button
+              v-for="table in group.tables"
+              :key="table.key"
+              type="button"
+              class="dgs-table"
+              :class="{ 'is-selected': selectedTableKey === table.key }"
+              @click="selectTable(table.key)"
+            >
+              <span class="dgs-row-chevron" aria-hidden="true">›</span>
+              <span class="dgs-table-copy">
+                <strong>{{ table.tableName }}</strong>
+                <em><span>{{ table.alias || table.tableName }}</span><span class="dgs-row-count">{{ table.rowCount !== null ? t('dgov.source.rowCount', { count: table.rowCount }) : '' }}</span></em>
+              </span>
+              <span class="dgs-row-check" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.2" /><path d="m5.8 8.1 1.5 1.5 2.9-3.1" /></svg>
+              </span>
+              <svg class="dgs-eye" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1.8 8s2.2-4 6.2-4 6.2 4 6.2 4-2.2 4-6.2 4S1.8 8 1.8 8z" />
+                <circle cx="8" cy="8" r="1.7" />
+              </svg>
+            </button>
+          </div>
+        </section>
+      </template>
+    </aside>
+
+    <main class="dgs-canvas" aria-label="数据源结构">
+      <div class="dgs-canvas-head">
+        <strong>{{ t('dgov.source.structureGraph') }}</strong>
+        <span v-if="activeSource">{{ activeSource.name }} · {{ t('dgov.source.tableCount', { count: activeSource.tables.length }) }} · {{ t('dgov.source.fieldCount', { count: activeSource.fieldCount }) }}</span>
+      </div>
+
+      <div class="dgs-graph-scroll">
+        <div v-if="loading && !loadedOnce" class="dgs-state">
+          <span class="dgs-spinner" aria-hidden="true"></span>
+          <span>{{ t('dgov.source.loading') }}</span>
+        </div>
+        <div v-else-if="!graphTables.length" class="dgs-state">{{ t('dgov.source.empty') }}</div>
+        <svg
+          v-else
+          class="dgs-graph"
+          :viewBox="`0 0 ${GRAPH_W} ${GRAPH_H}`"
+          preserveAspectRatio="xMidYMid meet"
+          role="img"
+          :aria-label="t('dgov.source.structureGraph')"
+        >
+          <defs>
+            <radialGradient id="dgsHalo" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#f0f3ff" stop-opacity="0.62" />
+              <stop offset="100%" stop-color="#f0f3ff" stop-opacity="0.45" />
+            </radialGradient>
+          </defs>
+          <circle v-if="activeSource" class="dgs-halo" :cx="GRAPH_W / 2" :cy="GRAPH_H / 2" :r="haloR" fill="url(#dgsHalo)" />
+          <text v-if="activeSource" class="dgs-compound-title" :x="GRAPH_W / 2" :y="centerTitleY" text-anchor="middle">
+            {{ activeSource.name }} · {{ activeSource.tables.length }} 张表
+          </text>
+          <g class="dgs-nodes">
+            <g
+              v-for="node in graphNodes"
+              :key="node.table.key"
+              class="dgs-node"
+              :class="{ 'is-selected': selectedTableKey === node.table.key }"
+              role="button"
+              tabindex="0"
+              @click="selectTable(node.table.key)"
+              @keydown.enter="selectTable(node.table.key)"
+            >
+              <circle :cx="node.x" :cy="node.y" :r="selectedTableKey === node.table.key ? 5 : 4" class="dgs-node-dot" />
+              <circle v-if="selectedTableKey === node.table.key" :cx="node.x" :cy="node.y" r="9" class="dgs-node-ring" />
+              <text :x="node.x" :y="node.y - 10" text-anchor="middle" class="dgs-node-name">{{ node.label }}</text>
+            </g>
+          </g>
+        </svg>
+
+        <aside v-if="selectedTable" class="dgs-detail" :aria-label="t('dgov.source.tableDetail')">
+          <header class="dgs-detail-head">
+            <div>
+              <strong>{{ selectedTable.alias || selectedTable.tableName }}</strong>
+              <span>{{ selectedTable.tableName }}</span>
+            </div>
+            <button type="button" class="dgs-icon-btn" :aria-label="t('dgov.source.close')" :title="t('dgov.source.close')" @click="clearSelection">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
+            </button>
+          </header>
+          <dl class="dgs-detail-meta">
+            <div>
+              <dt>{{ t('dgov.source.tableComment') }}</dt>
+              <dd class="dgs-meta-value">
+                <span>{{ selectedTable.alias || '—' }}</span>
+                <button v-if="isFileSource(selectedTable)" type="button" class="dgs-inline-edit-btn" :title="t('dgov.source.editTableComment')" :aria-label="t('dgov.source.editTableComment')" @click="startTableEdit">✎</button>
+              </dd>
+            </div>
+            <div><dt>{{ t('dgov.source.dataSource') }}</dt><dd>{{ selectedTable.sourceName }}</dd></div>
+            <div><dt>{{ t('dgov.source.type') }}</dt><dd>{{ selectedTable.sourceType || '—' }}</dd></div>
+            <div><dt>{{ t('dgov.source.rows') }}</dt><dd>{{ selectedTable.rowCount !== null ? selectedTable.rowCount : '—' }}</dd></div>
+            <div>
+              <dt>{{ t('dgov.source.primaryKey') }}</dt>
+              <dd class="dgs-meta-value">
+                <span>{{ selectedTable.primaryKey.length ? selectedTable.primaryKey.join(', ') : '—' }}</span>
+                <button v-if="isFileSource(selectedTable)" type="button" class="dgs-inline-edit-btn" :title="t('dgov.source.editPrimaryKey')" :aria-label="t('dgov.source.editPrimaryKey')" @click="startPkEdit">✎</button>
+              </dd>
+            </div>
+          </dl>
+          <div v-if="pkEdit.open" class="dgs-detail-editor">
+            <span class="dgs-detail-editor-label">{{ t('dgov.source.primaryKeyHint') }}</span>
+            <div class="dgs-pk-options">
+              <label v-for="column in selectedTable.columns" :key="column.name" class="dgs-pk-option">
+                <input type="checkbox" :checked="pkEdit.selected.includes(column.name)" :disabled="pkEdit.saving" @change="togglePkColumn(column.name)" />
+                <span>{{ column.alias || column.name }}</span>
+                <em>{{ column.name }}</em>
+              </label>
+            </div>
+            <p class="dgs-pk-selected">{{ pkEdit.selected.length ? pkEdit.selected.join(', ') : t('dgov.source.primaryKeyNone') }}</p>
+            <p v-if="pkEdit.error" class="dgs-modal-error" role="alert">{{ pkEdit.error }}</p>
+            <div class="dgs-detail-editor-actions">
+              <button type="button" class="dgs-btn" :disabled="pkEdit.saving" @click="cancelPkEdit">{{ t('dgov.source.cancel') }}</button>
+              <button type="button" class="dgs-btn is-primary" :disabled="pkEdit.saving" @click="savePkEdit">{{ pkEdit.saving ? t('dgov.source.saving') : t('dgov.source.save') }}</button>
+            </div>
+          </div>
+          <div v-if="tableEdit.open" class="dgs-detail-editor">
+            <label>
+              <span>{{ t('dgov.source.tableComment') }}</span>
+              <input v-model="tableEdit.alias" class="dgs-input" type="text" :placeholder="t('dgov.source.tableCommentPh')" />
+            </label>
+            <p v-if="tableEdit.error" class="dgs-modal-error" role="alert">{{ tableEdit.error }}</p>
+            <div class="dgs-detail-editor-actions">
+              <button type="button" class="dgs-btn" :disabled="tableEdit.saving" @click="cancelTableEdit">{{ t('dgov.source.cancel') }}</button>
+              <button type="button" class="dgs-btn is-primary" :disabled="tableEdit.saving" @click="saveTableEdit">{{ tableEdit.saving ? t('dgov.source.saving') : t('dgov.source.save') }}</button>
+            </div>
+          </div>
+          <div class="dgs-preview-block">
+            <h4>{{ t('dgov.source.previewTitle') }}<span v-if="preview.rows.length"> · {{ preview.rows.length }}/{{ selectedTable.rowCount ?? '—' }}</span></h4>
+            <p v-if="preview.loading" class="dgs-preview-state">{{ t('dgov.source.previewLoading') }}</p>
+            <p v-else-if="preview.error" class="dgs-modal-error" role="alert">{{ preview.error }}</p>
+            <p v-else-if="!preview.rows.length" class="dgs-preview-state">{{ t('dgov.source.previewEmpty') }}</p>
+            <div v-else class="dgs-preview-wrap">
+              <table class="dgs-preview-table">
+                <thead>
+                  <tr><th v-for="column in preview.columns" :key="column">{{ column }}</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(row, index) in preview.rows" :key="index">
+                    <td v-for="column in preview.columns" :key="column" :title="row[column] == null ? 'NULL' : String(row[column])">{{ previewCell(row[column]) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <h4>{{ t('dgov.source.columns') }} · {{ selectedTable.columns.length }}</h4>
+          <ul class="dgs-columns">
+            <li v-for="column in selectedTable.columns" :key="column.name" :class="{ 'is-editing': columnEdit.name === column.name }">
+              <div class="dgs-col-row">
+                <span class="dgs-col-name">
+                  <strong>{{ column.alias || column.name }}</strong>
+                  <em>{{ column.name }}</em>
+                </span>
+                <span class="dgs-col-type">
+                  <i v-if="column.primaryKey" class="dgs-pk">PK</i>
+                  {{ column.type }}
+                </span>
+                <button v-if="isFileSource(selectedTable)" type="button" class="dgs-inline-edit-btn" :title="t('dgov.source.editColumn')" :aria-label="t('dgov.source.editColumn')" @click.stop="startColumnEdit(column)">✎</button>
+              </div>
+              <div v-if="columnEdit.name === column.name" class="dgs-detail-editor">
+                <label>
+                  <span>{{ t('dgov.source.columnAlias') }}</span>
+                  <input v-model="columnEdit.alias" class="dgs-input" type="text" :placeholder="t('dgov.source.columnAliasPh')" />
+                </label>
+                <label>
+                  <span>{{ t('dgov.source.columnDesc') }}</span>
+                  <textarea v-model="columnEdit.description" class="dgs-input dgs-textarea" rows="2" :placeholder="t('dgov.source.columnDescPh')"></textarea>
+                </label>
+                <p v-if="columnEdit.error" class="dgs-modal-error" role="alert">{{ columnEdit.error }}</p>
+                <div class="dgs-detail-editor-actions">
+                  <button type="button" class="dgs-btn" :disabled="columnEdit.saving" @click="cancelColumnEdit">{{ t('dgov.source.cancel') }}</button>
+                  <button type="button" class="dgs-btn is-primary" :disabled="columnEdit.saving" @click="saveColumnEdit">{{ columnEdit.saving ? t('dgov.source.saving') : t('dgov.source.save') }}</button>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </aside>
+      </div>
+
+      <footer class="dgs-footer" aria-label="数据源操作">
+        <div class="dgs-foot-grid">
+          <button type="button" class="dgs-foot-btn" @click="openPolicy"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 13 4v4.1c0 2.7-2.1 4.6-5 5.7-2.9-1.1-5-3-5-5.7V4z"/></svg>{{ t('dgov.source.changePolicy') }}</button>
+          <button type="button" class="dgs-foot-btn" @click="openChanges"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.2"/><path d="M8 5.2V8l2 1.2"/></svg>{{ t('dgov.source.changeRecords') }}</button>
+          <button type="button" class="dgs-foot-btn" @click="openScope"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 13 4.5v5L8 12 3 9.5v-5z"/><path d="M3 4.5 8 7l5-2.5M8 7v5"/></svg>{{ t('dgov.source.modelingScope') }}</button>
+          <button type="button" class="dgs-foot-btn" @click="openQuality"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 13 4v4.1c0 2.7-2.1 4.6-5 5.7-2.9-1.1-5-3-5-5.7V4z"/><path d="m5.8 8 1.5 1.5 2.8-3"/></svg>{{ t('dgov.source.quality') }}</button>
+        </div>
+        <div class="dgs-foot-main">
+          <template v-if="!batchMode">
+            <button type="button" class="dgs-foot-btn is-primary" @click="openCreate"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>{{ t('dgov.source.createSource') }}</button>
+            <button type="button" class="dgs-foot-btn" @click="uploadNotice"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10.5V3.5M5.3 6.1 8 3.4l2.7 2.7M3 11.5v1.2h10v-1.2"/></svg>{{ t('dgov.source.uploadFile') }}</button>
+            <button type="button" class="dgs-foot-btn is-danger-ghost" :disabled="!groups.length" @click="enterBatchMode">{{ t('dgov.source.batchDelete') }}</button>
+          </template>
+          <template v-else>
+            <span class="dgs-batch-count">{{ t('dgov.source.batchSelected', { count: batchSelected.size }) }}</span>
+            <button type="button" class="dgs-foot-btn" @click="exitBatchMode">{{ t('dgov.source.cancel') }}</button>
+            <button type="button" class="dgs-foot-btn is-danger" :disabled="!batchSelected.size" @click="askBatchDelete">{{ t('dgov.source.batchDeleteAction') }}</button>
+          </template>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <div v-if="modal.open" class="dgs-modal-mask" @click.self="closeModal">
+    <section class="dgs-modal" :class="{ 'is-wide': modal.kind === 'quality' }" role="dialog" aria-modal="true" :aria-label="modal.title">
+      <header class="dgs-modal-head">
+        <strong>{{ modal.title }}</strong>
+        <button type="button" class="dgs-icon-btn" :aria-label="t('dgov.source.close')" @click="closeModal">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
+        </button>
+      </header>
+
+      <div v-if="modal.kind === 'policy'" class="dgs-modal-body">
+        <p v-if="modal.loading" class="dgs-state">{{ t('dgov.source.loading') }}</p>
+        <p v-else-if="modal.error" class="dgs-modal-error">{{ modal.error }}</p>
+        <dl v-else-if="policy" class="dgs-modal-dl">
+          <div><dt>{{ t('dgov.source.policyEnabled') }}</dt><dd>{{ policy.enabled ? t('dgov.source.policyEnabledOn') : t('dgov.source.policyEnabledOff') }}</dd></div>
+          <div><dt>{{ t('dgov.source.policyMode') }}</dt><dd>{{ policy.observation?.mode || 'manual' }}</dd></div>
+          <div><dt>{{ t('dgov.source.policyInterval') }}</dt><dd>{{ t('dgov.source.policyIntervalValue', { seconds: policy.observation?.interval_seconds ?? '—' }) }}</dd></div>
+        </dl>
+      </div>
+
+      <div v-else-if="modal.kind === 'changes'" class="dgs-modal-body">
+        <p v-if="modal.loading" class="dgs-state">{{ t('dgov.source.loading') }}</p>
+        <p v-else-if="modal.error" class="dgs-modal-error">{{ modal.error }}</p>
+        <p v-else-if="!changes.length" class="dgs-modal-empty">{{ t('dgov.source.noChanges') }}</p>
+        <ul v-else class="dgs-change-list">
+          <li v-for="change in changes" :key="change.id">
+            <strong>{{ change.title || change.change_type || change.id }}</strong>
+            <span>{{ change.table_name || '' }} {{ change.summary || '' }}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div v-else-if="modal.kind === 'scope'" class="dgs-modal-body">
+        <p v-if="modal.loading" class="dgs-state">{{ t('dgov.source.loading') }}</p>
+        <p v-else-if="modal.error" class="dgs-modal-error">{{ modal.error }}</p>
+        <template v-else>
+          <div class="dgs-modal-dl">
+            <div><dt>{{ t('dgov.source.scopeIncluded') }}</dt><dd>{{ scopeSummary.included }}</dd></div>
+            <div><dt>{{ t('dgov.source.scopeExcluded') }}</dt><dd>{{ scopeSummary.excluded }}</dd></div>
+            <div><dt>{{ t('dgov.source.scopeRevision') }}</dt><dd>{{ scopeRevision ?? '—' }}</dd></div>
+          </div>
+          <p v-if="modal.error" class="dgs-modal-error" role="alert">{{ modal.error }}</p>
+          <div class="dgs-scope-block">
+            <h4>{{ t('dgov.source.scopeTableList') }}</h4>
+            <p v-if="!scopeItems.length" class="dgs-modal-empty">{{ t('dgov.source.scopeEmpty') }}</p>
+            <ul v-else class="dgs-scope-list">
+              <li v-for="item in scopeItems" :key="item.key">
+                <span class="dgs-scope-name">
+                  <strong>{{ item.tableName }}</strong>
+                  <em v-if="item.sourceName">{{ item.sourceName }}</em>
+                </span>
+                <span class="dgs-scope-row-actions">
+                  <span class="dgs-scope-state" :class="item.state === 'exclude' ? 'is-exclude' : 'is-include'">
+                    {{ item.state === 'exclude' ? t('dgov.source.scopeExcluded') : t('dgov.source.scopeIncluded') }}
+                  </span>
+                  <button type="button" class="dgs-scope-toggle" :disabled="scopeSaving" @click="toggleScopeItem(item)">
+                    {{ item.state === 'exclude' ? t('dgov.source.scopeIncludeAction') : t('dgov.source.scopeExcludeAction') }}
+                  </button>
+                </span>
+              </li>
+            </ul>
+          </div>
+        </template>
+      </div>
+
+      <div v-else-if="modal.kind === 'quality'" class="dgs-modal-body dgs-quality">
+        <p v-if="quality.loading && !quality.report" class="dgs-state">
+          <span class="dgs-spinner" aria-hidden="true"></span>
+          <span>{{ t('dgov.source.qualityLoading') }}</span>
+        </p>
+        <p v-else-if="quality.error && !quality.report" class="dgs-modal-error" role="alert">{{ quality.error }}</p>
+        <template v-else>
+          <div class="dgs-quality-head">
+            <div class="dgs-quality-score">
+              <span>{{ t('dgov.source.qualityScore') }}</span>
+              <strong>{{ qualityScore !== null ? t('dgov.source.qualityScoreValue', { score: Math.round(qualityScore * 10) / 10 }) : t('dgov.source.qualityUnscored') }}</strong>
+              <em>{{ qualityLevelLabel }}</em>
+            </div>
+            <div class="dgs-quality-meta">
+              <strong>{{ quality.sourceName }}</strong>
+              <span v-if="quality.report">
+                {{ t('dgov.source.qualityIssueCount', { count: qualityFindings.length }) }}
+                <template v-if="quality.summary?.open_count !== undefined"> · {{ t('dgov.source.qualityOpenCount', { count: quality.summary.open_count }) }}</template>
+                <template v-if="quality.report.completed_at"> · {{ String(quality.report.completed_at).replace('T', ' ').slice(0, 16) }}</template>
+              </span>
+              <span v-else>{{ t('dgov.source.qualityNoReport') }}</span>
+            </div>
+            <button type="button" class="dgs-btn is-primary dgs-quality-run" :disabled="quality.running || quality.loading" @click="runQuality">
+              {{ quality.running ? t('dgov.source.qualityRunning') : t('dgov.source.qualityRun') }}
+            </button>
+          </div>
+
+          <p v-if="quality.error" class="dgs-modal-error" role="alert">{{ quality.error }}</p>
+          <p v-if="quality.message" class="dgs-quality-message">{{ quality.message }}</p>
+
+          <template v-if="quality.report">
+            <p v-if="quality.report.summary?.user_summary" class="dgs-quality-summary">{{ quality.report.summary.user_summary }}</p>
+            <p v-if="quality.report.summary?.user_impact" class="dgs-quality-impact">{{ quality.report.summary.user_impact }}</p>
+            <div class="dgs-quality-dims" role="list" :aria-label="t('dgov.source.qualityDimensions')">
+              <div v-for="dim in qualityDims" :key="dim.key" class="dgs-quality-dim" :class="`is-${dim.tone}`" role="listitem">
+                <span class="dgs-quality-dim-label">{{ dim.label }}</span>
+                <span class="dgs-quality-bar"><i :style="{ width: dim.percent + '%' }"></i></span>
+                <strong>{{ dim.value !== null ? Math.round(dim.value) : '—' }}</strong>
+              </div>
+            </div>
+            <ul v-if="qualityFindings.length" class="dgs-quality-findings" :aria-label="t('dgov.source.qualityFindings')">
+              <li v-for="finding in qualityFindings" :key="finding.finding_id || finding.id">
+                <div class="dgs-quality-finding-head">
+                  <span class="dgs-quality-sev" :class="`is-${String(finding.severity || 'medium').toLowerCase()}`">{{ qualitySeverityLabel(finding.severity) }}</span>
+                  <strong>{{ finding.table_name || '—' }}<template v-if="finding.field_name">.{{ finding.field_name }}</template></strong>
+                  <span class="dgs-quality-status">{{ qualityFindingStatus(finding.status) }}</span>
+                  <em v-if="finding.affected_count">{{ t('dgov.source.qualityAffected', { count: finding.affected_count }) }}</em>
+                </div>
+                <p class="dgs-quality-finding-desc">{{ finding.description }}</p>
+                <p v-if="finding.recommendation" class="dgs-quality-finding-rec">{{ t('dgov.source.qualityAdvice') }}{{ finding.recommendation }}</p>
+              </li>
+            </ul>
+            <p v-else class="dgs-modal-empty">{{ t('dgov.source.qualityNoFindings') }}</p>
+          </template>
+          <p v-else class="dgs-modal-empty">{{ t('dgov.source.qualityNoReport') }}</p>
+        </template>
+      </div>
+
+      <form v-else-if="modal.kind === 'editSource'" class="dgs-create-form" @submit.prevent="submitEditSource">
+        <label class="dgs-field">
+          <span>{{ t('dgov.source.createName') }}</span>
+          <input v-model="editForm.name" class="dgs-input" type="text" autocomplete="off" autofocus />
+        </label>
+        <label class="dgs-field">
+          <span>{{ t('dgov.source.editDescription') }}</span>
+          <textarea v-model="editForm.description" class="dgs-input dgs-textarea" rows="3"></textarea>
+        </label>
+        <p v-if="editForm.message" class="dgs-form-message is-error" role="alert">{{ editForm.message }}</p>
+        <footer class="dgs-modal-actions">
+          <span class="dgs-spacer"></span>
+          <button type="button" class="dgs-btn" :disabled="editForm.saving" @click="closeModal">{{ t('dgov.source.cancel') }}</button>
+          <button type="submit" class="dgs-btn is-primary" :disabled="editForm.saving">
+            {{ editForm.saving ? t('dgov.source.saving') : t('dgov.source.save') }}
+          </button>
+        </footer>
+      </form>
+      <form v-else-if="modal.kind === 'create'" class="dgs-create-form" @submit.prevent="createSource">
+        <label class="dgs-field">
+          <span>{{ t('dgov.source.createType') }}</span>
+          <select v-model="createForm.type" class="dgs-input" @change="syncDefaultPort">
+            <option v-for="connector in connectorOptions" :key="connector.type" :value="connector.type">
+              {{ connector.name || connector.type }} ({{ connector.type }})
+            </option>
+          </select>
+        </label>
+        <label class="dgs-field">
+          <span>{{ t('dgov.source.createName') }}</span>
+          <input v-model="createForm.name" class="dgs-input" type="text" autocomplete="off" />
+        </label>
+        <div class="dgs-field-row">
+          <label class="dgs-field is-grow">
+            <span>{{ t('dgov.source.createHost') }}</span>
+            <input v-model="createForm.host" class="dgs-input" type="text" autocomplete="off" />
+          </label>
+          <label class="dgs-field is-port">
+            <span>{{ t('dgov.source.createPort') }}</span>
+            <input v-model="createForm.port" class="dgs-input" type="number" min="1" max="65535" />
+          </label>
+        </div>
+        <label class="dgs-field">
+          <span>{{ t('dgov.source.createDatabase') }}</span>
+          <input v-model="createForm.database" class="dgs-input" type="text" autocomplete="off" />
+        </label>
+        <label class="dgs-field">
+          <span>{{ t('dgov.source.createSchema') }}</span>
+          <input v-model="createForm.schema" class="dgs-input" type="text" autocomplete="off" />
+        </label>
+        <div class="dgs-field-row">
+          <label class="dgs-field is-grow">
+            <span>{{ t('dgov.source.createUsername') }}</span>
+            <input v-model="createForm.username" class="dgs-input" type="text" autocomplete="off" />
+          </label>
+          <label class="dgs-field is-grow">
+            <span>{{ t('dgov.source.createPassword') }}</span>
+            <input v-model="createForm.password" class="dgs-input" type="password" autocomplete="new-password" />
+          </label>
+        </div>
+        <p v-if="createForm.message" class="dgs-form-message" :class="createForm.messageTone">{{ createForm.message }}</p>
+        <footer class="dgs-modal-actions">
+          <button type="button" class="dgs-btn" :disabled="createForm.testing" @click="testConnection">
+            {{ createForm.testing ? t('dgov.source.testing') : t('dgov.source.testConnection') }}
+          </button>
+          <span class="dgs-spacer"></span>
+          <button type="button" class="dgs-btn" @click="closeModal">{{ t('dgov.source.cancel') }}</button>
+          <button type="submit" class="dgs-btn is-primary" :disabled="createForm.saving">
+            {{ createForm.saving ? t('dgov.source.saving') : t('dgov.source.save') }}
+          </button>
+        </footer>
+      </form>
+    </section>
+  </div>
+
+  <div v-if="confirmBox.open" class="dgs-modal-mask is-confirm" @click.self="closeConfirm">
+    <section class="dgs-modal dgs-confirm" role="dialog" aria-modal="true" :aria-label="confirmBox.title">
+      <header class="dgs-modal-head">
+        <strong>{{ confirmBox.title }}</strong>
+        <button type="button" class="dgs-icon-btn" :aria-label="t('dgov.source.close')" :disabled="confirmBox.running" @click="closeConfirm">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
+        </button>
+      </header>
+      <div class="dgs-modal-body">
+        <p class="dgs-confirm-msg">{{ confirmBox.message }}</p>
+        <p v-if="confirmBox.error" class="dgs-modal-error" role="alert">{{ confirmBox.error }}</p>
+        <footer class="dgs-modal-actions">
+          <span class="dgs-spacer"></span>
+          <button type="button" class="dgs-btn" :disabled="confirmBox.running" @click="closeConfirm">{{ t('dgov.source.cancel') }}</button>
+          <button
+            type="button"
+            class="dgs-btn"
+            :class="{ 'is-danger': confirmBox.danger, 'is-primary': !confirmBox.danger }"
+            :disabled="confirmBox.running"
+            @click="runConfirm"
+          >{{ confirmBox.running ? t('dgov.source.processing') : confirmBox.confirmText }}</button>
+        </footer>
+      </div>
+    </section>
+  </div>
+</div>

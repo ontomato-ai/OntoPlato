@@ -1,0 +1,285 @@
+{
+  "name": "格物 · 本体模型工作台",
+  "description": "按原数据治理工作台四栏结构拆分的原生面板：左栏导航与会话、中栏新会话引导、右栏资源列表与关系图谱；对象数据经平台投影读取。",
+  "visibility": "domain",
+  "theme": {
+    "light": {
+      "--sdk-color-primary": "#4f46e5",
+      "--sdk-brand-link": "#4f46e5",
+      "--sdk-bg-color": "#ffffff",
+      "--sdk-bg-color-page": "#f9fafb",
+      "--sdk-border-color": "#e5e7eb",
+      "--sdk-text-color-primary": "#0f172a",
+      "--sdk-text-color-regular": "#334155",
+      "--sdk-text-color-secondary": "#64748b"
+    }
+  },
+  "manifest": {
+    "state": {
+      "selectedClass": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ObjectType"
+        },
+        "deepLink": true
+      },
+      "selectedRelation": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Relationship"
+        }
+      },
+      "search": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": ""
+      },
+      "module": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "ontology"
+      },
+      "conversationOpen": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "deepLink": true,
+        "default": false
+      },
+      "modelingOpen": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "deepLink": true,
+        "default": false
+      },
+      "qualityOpen": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "deepLink": true,
+        "default": false
+      },
+      "conversationSessionId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": ""
+      },
+      "conversationAgentId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": ""
+      },
+      "conversationDraft": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": ""
+      },
+      "selectedSourceTableKey": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": ""
+      }
+    },
+    "members": {
+      "catalog": {
+        "target": {
+          "projectionId": "datagov-ontology-catalog"
+        },
+        "inputs": {
+          "search": {
+            "state": "search"
+          }
+        },
+        "outputs": {
+          "selected": {
+            "state": "selectedClass"
+          },
+          "search": {
+            "state": "search"
+          }
+        }
+      },
+      "graph": {
+        "target": {
+          "projectionId": "datagov-ontology-relation-graph"
+        },
+        "outputs": {
+          "selectedNode": {
+            "state": "selectedClass"
+          },
+          "selectedEdge": {
+            "state": "selectedRelation"
+          }
+        }
+      },
+      "inspector": {
+        "target": {
+          "panelId": "datagov-object-inspector"
+        },
+        "inputs": {
+          "selectedClass": {
+            "state": "selectedClass"
+          }
+        }
+      },
+      "conversation": {
+        "target": {
+          "panelId": "datagov-agent-conversation"
+        },
+        "inputs": {
+          "requestedSessionId": {
+            "state": "conversationSessionId"
+          },
+          "requestedAgentId": {
+            "state": "conversationAgentId"
+          },
+          "draft": {
+            "state": "conversationDraft"
+          }
+        }
+      },
+      "sources": {
+        "target": {
+          "panelId": "datagov-data-source"
+        },
+        "outputs": {
+          "selectedTableKey": {
+            "state": "selectedSourceTableKey"
+          }
+        }
+      },
+      "semantics": {
+        "target": {
+          "panelId": "datagov-analytics-semantics"
+        }
+      },
+      "sync": {
+        "target": {
+          "panelId": "datagov-data-sync"
+        }
+      },
+      "modeling": {
+        "target": {
+          "panelId": "datagov-modeling-canvas"
+        },
+        "inputs": {
+          "selectedTableKey": {
+            "state": "selectedSourceTableKey"
+          }
+        }
+      },
+      "quality": {
+        "target": {
+          "panelId": "datagov-quality-panel"
+        }
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "本体模型",
+        "datagov.ontology.searchPlaceholder": "搜索资源",
+        "datagov.ontology.catalogEmpty": "暂无资源",
+        "datagov.ontology.catalogNoMatch": "没有匹配的资源",
+        "dgov.railTitle": "格物",
+        "dgov.navAria": "数据治理模块",
+        "dgov.navOntology": "本体模型",
+        "dgov.navOntologyChip": "平台本体",
+        "dgov.navSource": "数据源",
+        "dgov.navSemantics": "问数语义",
+        "dgov.navSync": "数据同步",
+        "dgov.pending": "该模块尚未迁移到原生面板",
+        "dgov.newConversation": "新建会话",
+        "dgov.archive": "已归档会话",
+        "dgov.searchConversation": "搜索会话",
+        "dgov.noConversations": "暂无会话",
+        "dgov.newSessionTitle": "新会话",
+        "dgov.editTitle": "编辑会话标题",
+        "dgov.copyId": "复制会话 ID",
+        "dgov.toggleRight": "收起或展开工作台",
+        "dgov.guideTitle": "可以这样开始",
+        "dgov.guideWorkflow": "平台使用流程",
+        "dgov.guideMaterials": "资料准备指南",
+        "dgov.guideInterview": "需求访谈",
+        "dgov.guideInterviewHint": "先聊清业务",
+        "dgov.guideQuestion": "问题驱动",
+        "dgov.guideQuestionHint": "从业务问题出发",
+        "dgov.guideData": "数据驱动",
+        "dgov.guideDataHint": "从数据源结构切入",
+        "dgov.aiModeling": "AI 建模",
+        "dgov.aiAdvanceHint": "当前建议：增量完善现有本体",
+        "dgov.bySource": "按数据源铺本体",
+        "dgov.bySourceHint": "按表/列/外键直接铺出对象与关系",
+        "dgov.manualModeling": "手动建模",
+        "dgov.manualModelingHint": "打开画布，拖拽出对象、属性与关系",
+        "dgov.guideTip": "按当前业务目标选择要建模的数据源、表或字段。",
+        "dgov.composerPlaceholder": "输入消息，Enter 发送，Shift+Enter 换行",
+        "dgov.skill": "技能",
+        "dgov.citeResource": "引用资源",
+        "dgov.modelDefault": "平台模型",
+        "dgov.send": "发送",
+        "dgov.analysis": "数据分析",
+        "dgov.analysisHint": "预填数据分析提示词，确认后发送给治理智能体",
+        "dgov.noDataModeling": "无数据建模",
+        "dgov.noDataModelingHint": "预填无数据建模提示词，确认后发送给治理智能体",
+        "dgov.report": "生成报告",
+        "dgov.reportHint": "预填治理报告提示词，确认后发送给治理智能体",
+        "dgov.publishHint": "预填发布前检查提示词，确认后发送给治理智能体",
+        "dgov.graphTab": "关系图谱",
+        "dgov.flowTab": "业务流程",
+        "dgov.toModelingCanvas": "去建模画布",
+        "dgov.fullscreen": "全屏查看",
+        "dgov.refresh": "刷新",
+        "dgov.addNode": "新增",
+        "dgov.resetLayout": "重置布局",
+        "dgov.preview": "数据预览",
+        "dgov.issues": "问题检查",
+        "dgov.legendTitle": "对象范围",
+        "dgov.legendAll": "全部",
+        "dgov.collapseResources": "收起资源列表",
+        "dgov.expandResources": "展开资源列表",
+        "dgov.statObjects": "对象",
+        "dgov.currentObject": "当前对象",
+        "dgov.scopeDomain": "数据范围",
+        "dgov.scopeDomainValue": "平台当前数据域",
+        "dgov.readMode": "读取方式",
+        "dgov.readModeValue": "平台属主投影",
+        "dgov.inspectorTitle": "对象详情",
+        "dgov.openInspector": "查看当前对象详情",
+        "dgov.closeInspector": "关闭对象详情",
+        "dgov.pendingNotice": "该入口尚未接入原生能力，本轮先还原原工作台页面结构与投影读取。",
+        "dgov.composerNotice": "对话由平台的智能体会话组件承载，本页面暂未接入发送。",
+        "dgov.backToOntology": "返回本体模型",
+        "dgov.chatTitle": "智能对话",
+        "dgov.backToGuide": "返回新会话引导",
+        "dgov.openConversation": "打开智能对话",
+        "dgov.qualityPanelTitle": "质量问题",
+        "dgov.closeQuality": "关闭质量问题面板",
+        "dgov.searchConversationPlaceholder": "搜索会话标题",
+        "dgov.untitledConversation": "新会话"
+      }
+    }
+  }
+}

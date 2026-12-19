@@ -17,10 +17,10 @@
   },
   "panelUses": [
     {
-      "id": "datagov-overview",
-      "pageKey": "app-datagov-workbench-main",
-      "panelId": "datagov-workbench",
-      "path": "/applications/app-datagov-workbench/workbench",
+      "id": "datagov-workbench-main",
+      "pageKey": "datagov-workbench-main",
+      "panelId": "datagov-workbench-native",
+      "path": "/applications/app-datagov-workbench",
       "names": {
         "zh-CN": "格物工作台",
         "en": "Metron workbench"
