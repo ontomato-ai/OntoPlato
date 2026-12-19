@@ -39,6 +39,7 @@ const activeKey = computed(() => props.trail.at(-1)?.key ?? null);
     :back="index > 0"
     :inline="inline"
     :show-header="showHeader"
+    :active="visible && artifact.key === activeKey"
     @close="emit('close', artifact.key)"
     @loaded="emit('loaded', artifact.key, $event)"
   />
