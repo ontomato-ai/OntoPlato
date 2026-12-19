@@ -1,0 +1,44 @@
+{
+  "entry": {
+    "path": "/applications/app-gewu-data-sync",
+    "renderer": "panels"
+  },
+  "initialOpenEntryIds": [
+    "gewu-data-sync"
+  ],
+  "declaration": {
+    "names": {
+      "zh-CN": "格物 · 数据同步",
+      "en": "Gewu · Data sync"
+    },
+    "descriptions": {
+      "zh-CN": "格物数据同步任务列表与批次详情",
+      "en": "Gewu data-sync task list and batch details"
+    },
+    "groups": [],
+    "icon": "app-window"
+  },
+  "delivery": {
+    "panels": [
+      "gewu-data-sync"
+    ],
+    "projections": [
+      "gewu-data-sync-state"
+    ],
+    "packages": [],
+    "agents": [],
+    "skills": []
+  },
+  "panelUses": [
+    {
+      "id": "gewu-data-sync",
+      "pageKey": "gewu-data-sync",
+      "panelId": "gewu-data-sync",
+      "path": "/applications/app-gewu-data-sync/data-sync",
+      "names": {
+        "zh-CN": "数据同步",
+        "en": "Data sync"
+      }
+    }
+  ]
+}

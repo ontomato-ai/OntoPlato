@@ -1,0 +1,9 @@
+<component :is="'style'" v-text="originalStyles" />
+<div class="gewu-data-sync-root">
+  <nav v-if="!error" class="gewu-data-sync-nav" aria-label="数据同步导航">
+    <button type="button" :class="{ active: activePath === '/runs' }" @click="go('/runs')">同步任务</button>
+    <button type="button" :class="{ active: activePath === '/start' || activePath === '/start/data' }" @click="go('/start')">发起同步</button>
+  </nav>
+  <div v-if="error" class="gewu-data-sync-error" role="alert">{{ error }}</div>
+  <div ref="host" v-show="!error" class="gewu-data-sync-host"></div>
+</div>

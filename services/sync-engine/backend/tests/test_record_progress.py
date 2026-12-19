@@ -70,7 +70,7 @@ def test_publication_record_progress_separates_staging_and_target_acknowledgemen
     )
     assert progress.snapshot()["objects"] == [
         {"status": "queued", "key": "Order", "label": "订单", "processed": 0, "total": None,
-         "synced": 0, "failed": 0, "remaining": None},
+         "synced": 0, "released": 0, "failed": 0, "remaining": None},
     ]
     progress.add_staged({"object": {"Order": 12}, "relation": {"has_item": 1}})
     assert progress.snapshot()["objects"][0]["synced"] == 0
@@ -81,7 +81,7 @@ def test_publication_record_progress_separates_staging_and_target_acknowledgemen
         # 封账后的持久化总数是权威：暂存阶段累加的 12 包含随后被质量过滤掉
         # 的身份，不能出现「已处理 12 / 总数 10」。
         {"status": "queued", "key": "Order", "label": "订单", "processed": 10, "total": 10,
-         "synced": 2, "failed": 1, "remaining": 7},
+         "synced": 2, "released": 0, "failed": 1, "remaining": 7},
     ]
     assert current["relations"][0]["total"] == 0
     # 关系层同样以封账总数为上限：暂存过 1 条但没有任何一条进入可写集合，
