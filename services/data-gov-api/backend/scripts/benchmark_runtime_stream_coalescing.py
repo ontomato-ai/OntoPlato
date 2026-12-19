@@ -51,33 +51,35 @@ def main() -> None:
             (args.events / args.events_per_second) / args.control_poll_seconds
         )
     )
-    baseline_db_seconds = baseline * args.db_roundtrip_ms / 1000
-    optimized_db_seconds = optimized * args.db_roundtrip_ms / 1000
-    baseline_control_seconds = args.events * 2 * args.db_roundtrip_ms / 1000
-    optimized_control_seconds = control_polls * 2 * args.db_roundtrip_ms / 1000
-    concurrent_saved_seconds = (
-        baseline_db_seconds
-        + baseline_control_seconds
-        - optimized_db_seconds
-        - optimized_control_seconds
-    ) * max(args.concurrency, 1)
+    baseline_control_queries = args.events * 2
+    optimized_control_queries = control_polls * 2
+    baseline_db_operations = baseline + baseline_control_queries
+    optimized_db_operations = optimized + optimized_control_queries
+    baseline_db_seconds = baseline_db_operations * args.db_roundtrip_ms / 1000
+    optimized_db_seconds = optimized_db_operations * args.db_roundtrip_ms / 1000
+    operation_reduction = (
+        (baseline_db_operations - optimized_db_operations) / baseline_db_operations
+        if baseline_db_operations
+        else 0.0
+    )
     print(f"events={args.events} chars_per_event={args.chars_per_event}")
-    print(f"baseline_limit={args.baseline} persistence_batches={baseline}")
+    print("scenario,persist_batches,control_queries,total_db_operations,estimated_db_wait_s")
     print(
-        f"optimized_limit={args.optimized} event_batch_size={args.batch_size} "
-        f"persistence_batches={optimized}"
+        f"before(char_limit={args.baseline}),{baseline},{baseline_control_queries},"
+        f"{baseline_db_operations},{baseline_db_seconds:.3f}"
     )
     print(
-        f"control_poll_seconds={args.control_poll_seconds} "
-        f"control_db_poll_estimate={control_polls}"
+        f"after(char_limit={args.optimized},batch_size={args.batch_size},"
+        f"poll={args.control_poll_seconds}s),{optimized},{optimized_control_queries},"
+        f"{optimized_db_operations},{optimized_db_seconds:.3f}"
     )
+    print(f"persistence_batch_reduction={reduction:.1%}")
+    print(f"total_db_operation_reduction={operation_reduction:.1%}")
     print(
-        f"db_roundtrip_ms={args.db_roundtrip_ms} concurrency={args.concurrency} "
-        f"estimated_persist_seconds_per_run={optimized_db_seconds:.3f} "
-        f"estimated_control_seconds_per_run={optimized_control_seconds:.3f} "
-        f"concurrent_seconds_saved={concurrent_saved_seconds:.3f}"
+        f"concurrency={args.concurrency} estimated_aggregate_db_wait_saved_s="
+        f"{(baseline_db_seconds - optimized_db_seconds) * max(args.concurrency, 1):.3f}"
     )
-    print(f"batch_reduction={reduction:.1%} benchmark_ms={elapsed_ms:.3f}")
+    print(f"benchmark_calculation_ms={elapsed_ms:.3f}")
 
 
 if __name__ == "__main__":
