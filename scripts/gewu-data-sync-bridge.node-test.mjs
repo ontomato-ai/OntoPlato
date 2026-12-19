@@ -59,3 +59,12 @@ test("Gewu data-sync component, projection and panel ids stay wired together", (
   assert.match(panelModule, /mountPanel\(/);
   assert.match(panelModule, /\/api\/datagov-session/);
 });
+
+test("data-sync panel stays read-only by default and allows only read-only preflight POSTs", () => {
+  const panelModule = fs.readFileSync(path.join(moduleDir, "panels/gewu-data-sync/panel.mjs"), "utf8");
+  assert.match(panelModule, /const WRITES_KEY = 'gewu\.dataSync\.writes'/);
+  assert.match(panelModule, /function isReadOnlyRequest\(method, path\)/);
+  assert.match(panelModule, /READ_ONLY_POST_PATHS = \[/);
+  assert.match(panelModule, /当前处于只读联调窗口/);
+  assert.match(panelModule, /\\\/v1\\\/application\\\/onn-sync-runs\\\/preflight\$\//);
+});
