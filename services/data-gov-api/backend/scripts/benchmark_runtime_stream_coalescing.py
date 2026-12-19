@@ -32,6 +32,8 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--events-per-second", type=float, default=20)
     parser.add_argument("--control-poll-seconds", type=float, default=0.1)
+    parser.add_argument("--db-roundtrip-ms", type=float, default=5.0)
+    parser.add_argument("--concurrency", type=int, default=15)
     args = parser.parse_args()
 
     started = time.perf_counter()
@@ -49,6 +51,16 @@ def main() -> None:
             (args.events / args.events_per_second) / args.control_poll_seconds
         )
     )
+    baseline_db_seconds = baseline * args.db_roundtrip_ms / 1000
+    optimized_db_seconds = optimized * args.db_roundtrip_ms / 1000
+    baseline_control_seconds = args.events * 2 * args.db_roundtrip_ms / 1000
+    optimized_control_seconds = control_polls * 2 * args.db_roundtrip_ms / 1000
+    concurrent_saved_seconds = (
+        baseline_db_seconds
+        + baseline_control_seconds
+        - optimized_db_seconds
+        - optimized_control_seconds
+    ) * max(args.concurrency, 1)
     print(f"events={args.events} chars_per_event={args.chars_per_event}")
     print(f"baseline_limit={args.baseline} persistence_batches={baseline}")
     print(
@@ -58,6 +70,12 @@ def main() -> None:
     print(
         f"control_poll_seconds={args.control_poll_seconds} "
         f"control_db_poll_estimate={control_polls}"
+    )
+    print(
+        f"db_roundtrip_ms={args.db_roundtrip_ms} concurrency={args.concurrency} "
+        f"estimated_persist_seconds_per_run={optimized_db_seconds:.3f} "
+        f"estimated_control_seconds_per_run={optimized_control_seconds:.3f} "
+        f"concurrent_seconds_saved={concurrent_saved_seconds:.3f}"
     )
     print(f"batch_reduction={reduction:.1%} benchmark_ms={elapsed_ms:.3f}")
 
