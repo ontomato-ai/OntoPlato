@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     # Per-process limiter for local execution. Celery deployment capacity is
     # CELERY_WORKER_CONCURRENCY multiplied by the number of worker replicas.
     AI_RUNTIME_MAX_CONCURRENT_EXECUTIONS: int = 20
+    # 合并模型增量后再落时间线，减少高并发场景下每轮的数据库往返次数。
+    # 片段仍按字符上限及时刷新，避免前端长时间没有可见文本。
+    AI_RUNTIME_STREAM_DELTA_MAX_CHARS: int = 128
     # 默认走 Celery 后台 worker（ai-worker，datagov-heavy 队列），避免长耗时
     # Harness 回合占住 API 进程；仅当部署显式置为 local 时才回退进程内执行。
     AI_RUNTIME_EXECUTION_BACKEND: str = "celery"

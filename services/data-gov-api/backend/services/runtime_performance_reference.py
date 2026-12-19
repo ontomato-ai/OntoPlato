@@ -39,6 +39,13 @@ CONFIG_REFERENCE: list[dict[str, Any]] = [
     },
     {
         "scope": "主服务 API（backend）",
+        "keys": "AI_RUNTIME_STREAM_DELTA_MAX_CHARS",
+        "default": "128",
+        "restart": True,
+        "description": "模型增量合并后再写入时间线的字符上限。提高它可减少高并发流式任务的数据库往返；过大时前端单次文本刷新会变粗。",
+    },
+    {
+        "scope": "主服务 API（backend）",
         "keys": "AI_RUNTIME_MODEL_FIRST_TOKEN_TIMEOUT_SECONDS / AI_RUNTIME_MODEL_IDLE_TIMEOUT_SECONDS / AI_RUNTIME_TOOL_IDLE_TIMEOUT_SECONDS",
         "default": "300 / 180 / 300",
         "restart": True,

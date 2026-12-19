@@ -5301,11 +5301,14 @@ def _contract_assistant_delta(event: Dict[str, Any]) -> str:
 async def _coalesce_assistant_delta_events(
     events: AsyncIterator[Dict[str, Any]],
     *,
-    max_chars: int = 24,
+    max_chars: Optional[int] = None,
 ) -> AsyncIterator[Dict[str, Any]]:
     """Persist readable streaming fragments instead of one row per model token."""
 
-    char_limit = max(int(max_chars or 1), 1)
+    configured_limit = max_chars
+    if configured_limit is None:
+        configured_limit = getattr(settings, "AI_RUNTIME_STREAM_DELTA_MAX_CHARS", 128)
+    char_limit = max(int(configured_limit or 1), 1)
     pending_event: Optional[Dict[str, Any]] = None
     pending_parts: List[str] = []
     pending_chars = 0
