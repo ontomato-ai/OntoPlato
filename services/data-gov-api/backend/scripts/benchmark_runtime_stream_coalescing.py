@@ -29,16 +29,36 @@ def main() -> None:
     parser.add_argument("--chars-per-event", type=int, default=1)
     parser.add_argument("--baseline", type=int, default=24)
     parser.add_argument("--optimized", type=int, default=128)
+    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--events-per-second", type=float, default=20)
+    parser.add_argument("--control-poll-seconds", type=float, default=0.1)
     args = parser.parse_args()
 
     started = time.perf_counter()
     baseline = coalesced_batches(args.events, args.chars_per_event, args.baseline)
-    optimized = coalesced_batches(args.events, args.chars_per_event, args.optimized)
+    optimized = math.ceil(
+        coalesced_batches(args.events, args.chars_per_event, args.optimized)
+        / max(args.batch_size, 1)
+    )
     elapsed_ms = (time.perf_counter() - started) * 1000
     reduction = (baseline - optimized) / baseline if baseline else 0.0
+    control_polls = (
+        args.events
+        if args.control_poll_seconds <= 0 or args.events_per_second <= 0
+        else math.ceil(
+            (args.events / args.events_per_second) / args.control_poll_seconds
+        )
+    )
     print(f"events={args.events} chars_per_event={args.chars_per_event}")
     print(f"baseline_limit={args.baseline} persistence_batches={baseline}")
-    print(f"optimized_limit={args.optimized} persistence_batches={optimized}")
+    print(
+        f"optimized_limit={args.optimized} event_batch_size={args.batch_size} "
+        f"persistence_batches={optimized}"
+    )
+    print(
+        f"control_poll_seconds={args.control_poll_seconds} "
+        f"control_db_poll_estimate={control_polls}"
+    )
     print(f"batch_reduction={reduction:.1%} benchmark_ms={elapsed_ms:.3f}")
 
 
