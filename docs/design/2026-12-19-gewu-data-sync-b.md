@@ -79,3 +79,51 @@ applications/gewu-data-sync/
 2. 落 B 的第一版域组件 + 面板 + 投影，接 155 的 `data-gov-api` 只读批次列表与详情（`SyncRunsV2` + `BatchDetailDrawer`）。
 3. 补计划校验/目标资格/影响预览/无资格阻断（只读）并在 155 实页核对。
 4. 待 A 给出正式发布回执/计划与平台批量写入能力后，再接隔离目标执行、回执、取消/重试/对账。
+
+## 6. 截至 2026-12-19 19:20 的落地与验证记录
+
+### 6.1 分支与 155 环境（核对结果）
+
+- 远端没有 `feature-datagov-fusion-fix`；`git ls-remote` 只有 `feature-datagov-fusion` @ `1b00dcc0`。本工作从该最新提交切出 `feature/gewu-data-sync-b`，未改写共享分支历史。
+- 155 既有部署目录 `/data/ontoplato-fusion` 未改动。B 在 155 独立建了数据目录 `/data/gewu-b-src`、独立数据库 `datagov_b`（`datagov` 的 19:06 快照）与 `datagov_sync_b`、以及独立容器 `gewu-b-datagov-api` / `gewu-b-sync-api` / `gewu-b-sync-worker` / `gewu-b-gateway`（host 端口 13080）。A 的 `ontoplato-fusion-*` 容器和应用数据未重启、未覆盖。
+- B 的 `data-gov-api` 与 `sync-engine` 镜像用本分支源码在 155 上以 `ontoplato-data-gov-api:deploy-amd64`、`ontoplato-sync-engine:deploy-amd64` 构建（与 A 的 `data-gov-api` / `sync-engine` 镜像 tag 不同）。
+- 在 `datagov_b` 上登记了 B 自己的产品资源：域组件 `domain-component:32b5d889-fc93-446f-b6f8-94987a222182`（r2）、投影 `gewu-data-sync-state`（r1）、面板 `gewu-data-sync`（r1）、联调应用 `app-gewu-data-sync`（`/applications/app-gewu-data-sync`，入口「数据同步」）。另给管理员角色补了该入口/面板/投影/组件的 USE/ENTER 授权（只增本模块目标）。
+
+### 6.2 B 模块已实现
+
+- **域组件** `applications/gewu-data-sync/components/gewu-data-sync/`：Vite 把原版 `SyncRunsV2`、`SyncWizardV2`（data 模式）、`StartSyncV2`（含 `TargetsV2` 等）与原 CSS 打成一个 ESM 域组件（1.5 MB，CSS 内联 50 KB，仅 `vue` 为外部依赖）。原 `@/utils/request` 用别名替换为本目录的 `request-bridge.js`，所有读写经 `inject('gewu.dataSync.ops.v1')` 交给面板 module；域组件 bundle 内 **0 个** `fetch(`/`XMLHttpRequest`/`EventSource`/`WebSocket`/`/api/` 直接调用。用 memory history 嵌套 Vue 应用承接原 vue-router（不改变宿主 URL、无 iframe）。
+- **投影** `gewu-data-sync-state`：`componentId` 绑定上述域组件，`data: {}`、`inputs: {}`、`outputs: {}`、`operations: {}`。
+- **面板** `gewu-data-sync`：`projection slot="sync"` + panel module 提供会话交换（`POST /api/datagov-session`，`tk` 从平台 `data_agent_token` 读取，不清空/不复制旧治理令牌）、域项目解析（优先响应中的 projectId，缺省时读授权项目列表）、同源 API 请求。`apiBase` 默认 `/apps/app-datagov-workbench/api`，可用 `localStorage["gewu.dataSync.apiBase"]` / `window.__GEWU_DATA_SYNC_API_BASE__` 在联调环境指向独立代理。
+- **应用入口（B 联调用）** `applications/gewu-data-sync/application.json`：面板 id `gewu-data-sync`，路径 `/applications/app-gewu-data-sync/data-sync`。正式格物应用入口由 A 汇总（B 未改 A 的应用/声明）。
+- **导航**：面板内保留原版「同步任务」列表页；最小导航「同步任务 / 发起同步」进入原 `StartSyncV2` 概览——「数据发布」卡片 → 原 `SyncWizardV2`（data 模式）目标选择 → 发布范围/预检/执行确认流程。
+
+### 6.3 在 155 上实际验证的证据
+
+| 验证 | 结果 |
+| --- | --- |
+| 契约单测（在 B sync-engine 镜像内，155）：`tests/test_platform_handoff.py`、`test_publication_plan_contract.py`、`test_release_progress.py`、`test_record_progress.py` | **151 passed**（1.4s；先补 pytest/pytest-asyncio 到 155 测试依赖目录） |
+| 修掉的两处分支既有失败 | `test_record_progress` 期望缺少 `released` 字段（与 `record_progress.py` 现有快照不一致）；`README` 契约测试要求字面量 `data-sync-plan/v1`。均为测试/文档漂移，已最小对齐。 |
+| 新增 B 单测 `scripts/gewu-data-sync-bridge.node-test.mjs` | **4 passed**：查询串/错误脱敏口径、bundle 无直连 API、组件/投影/面板/应用 id 一致 |
+| 仓库布局测试 `scripts/repo-layout.node-test.mjs` | **5 passed**（无私有地址、application 声明、文档约束） |
+| 155 浏览器实页（headless Chromium，直连 155 平台） | 打开 `#/applications/app-gewu-data-sync` → 正常进入「数据同步」面板（原 `SyncRunsV2` UI，无 iframe）；列表读取 `GET /v1/data-sync/runs?project_id=1...` 返回本模块夹具批次（3 条，状态成功/失败/部分完成）；点「详情」→ `GET /v1/application/releases/1?project_id=1` 200，抽屉「同步详情」打开；点「发起同步」→ `StartSyncV2` 概览显示目标系统（占位目标已登记）→「开始数据发布」→ `SyncWizardV2` 显示目标卡/本体发布版本下拉 →「下一步」→ 调 `POST /v1/application/onn-sync-runs/preflight` 返回 409，页面显示「目标系统连接测试未通过，无法继续同步：[Errno -2] Name or service not known」且「下一步」禁用（无资格明确阻断）。 |
+| 数据说明 | 155 的 `datagov` 快照中发布候选为 0（模型 `gewu_demo` 仅 draft）、原 `data_sync.release_batches` 为 0；列表看到的 3 条是 **B 的联调只读夹具**（`B-FIXTURE-0001..0003`，明确标注「夹具」，无 release_jobs，不会触发 Worker），不是真实同步结果。占位目标 `b_fixture_blocked_pg` 指向 `placeholder.example`（不可达，不会写任何库），仅用于资格阻断验证。**未执行任何真实写入/发布**。 |
+
+### 6.4 仍缺的能力（需 A/平台明确负责人）
+
+| 能力 | 证据（分支 `1b00dcc0` + 155 实测） | 影响 |
+| --- | --- | --- |
+| 平台同步读法/具名操作 | 155 的 `panel type --all` 共 49 个对象类型，**无** sync/release/batch/target 读法或操作；投影 `data` 只能绑平台对象类型读法，故 B 采用域组件 + 注入 ops（读经由平台同源代理与现有授权通道） | 若要求全部走声明式投影读法，需平台/能力属主补充同步对象类型与操作；当前版本仍以域组件直接承载 |
+| 显式物化 / DataAdapter 批量 upsert / 关系边 / 批量删除 | `DataAdapter.java` 仅读 DSL 与沙箱 Action 写能力（`supportsSandbox`/`supportsWriteActions`/sandbox 写入），无 materialize / batch upsert / batch delete API；controller 无对应 REST 入口（检索 `materializ|batchWrite|upsertObjects` 只命中市场与 SQL CTE 的无关代码） | **阻塞 S3**：不能按落库红线在不私接目标库的前提下执行真实目标写入或对账 |
+| 调度授权与执行身份 | 平台有 Trigger/工作流，但没有同步引擎调度适配器；sync-engine 的 `execution_schedules` 是自身表，需浏览器或自身 worker 运行 | **阻塞 S4**：定时同步目前无法做到「脱离浏览器、平台登记执行身份」 |
+| 可信发布回执 / 计划 / 语义快照 | 155 `datagov.ontology_release_candidates` 为空、`ontology_versions=0`；`data-sync-plan/v1` 校验器在 sync-engine 已有，但没有可消费的正式发布结果 | **阻塞 S2 正向路径**（只能验证无版本/无资格/连接失败等阻断路径） |
+| 获批隔离目标 | 155 无已批准隔离业务库目标；B 仅有不可达占位目标 | **阻塞 S3** 的目标写入验收 |
+
+> **当前 B 实现的已知偏差（须与 A/平台确认）**：本版把授权会话交换与同源 `fetch` 放在面板 `panel.mjs` 的 ops 提供者中，域组件 bundle 本身不含直接网络调用。这与 A 在 155 的 `gewu-modeling` 面板做法一致、可在旧版 155 上运行，但新版 `checkAuthoringScript` 对 **panel module 也会**执行 `checkAuthoringDirectApiCalls`（`packages/contracts/src/panel-module.ts` 第 1127 行），因此本版面板 module 不能通过最新平台（新 SDK）的 `panel check`，也不满足「前端不直连治理 API」。彻底合规需要平台补充同步读法/具名操作（上表第 1 项），或由 A 明确登记的服务适配通道；本版定位为联调可运行版本，不把它当成最终合规形态。
+
+### 6.5 B 模块配置与初始化依赖清单（交付 A 汇总）
+
+1. 资源登记（顺序）：`component register`（域组件，本次 id 见上，可设 `publicationAccess: {kind:"domain"}`）→ `PUT /api/product-projections/<id>` → `PUT /api/product-panels/<id>`（155 旧版面板 API 的 `content` 需带 `html`/`module`/`style`，而非新版源码的独立 `panel.html`/`panel.css` 分发形态）→ 应用入口声明（`application.json`；155 旧版没有 app-builder 的 `publish-source` 路由，本次用 `sys_application` + 对应 object_policy_grant 登记联调应用）→ 给目标角色授 ENTRY/PANEL/PROJECTION/COMPONENT 的 USE/ENTER。
+2. 数据库：`datagov`（治理业务库）之外，B 需要 `datagov_sync_b`（同步引擎自有库，启动时自动建表）。本次 B 的 `datagov_b` 为 `datagov` 快照，避免碰 A 的活跃库；正式环境仍应共用 A 的已发布治理库并只读。
+3. `data-gov-api` 需要的环境：`AUTHORIZATION_PROVIDER=platform`、`PLATFORM_ASSERTION_SECRET`（= 平台 `DATAGOV_ASSERTION_SECRET`）、`PLATFORM_MEMBERS_URL=http://workbench:3000/api/domain-members`、`DATA_SYNC_SERVICE_AUTO_ENABLE=true`、`DATA_SYNC_SERVICE_PUBLIC_BASE_URL=<sync-api 内网地址>:19081`、`DATA_SYNC_SERVICE_PUBLIC_UI_URL=/apps/app-datagov-workbench/sync`、`DATA_SYNC_INTERNAL_TOKEN`（与 sync-engine 相同）、`PLUGIN_RUNTIME_CONTEXT_BASE_URL=<data-gov-api 内网地址>:8080`、`REDIS_URL`。155 旧治理 API 的 `SECRET_KEY` 为默认空值且 `DEBUG=true`，B 的克隆治理 API 用同样设置才可验证它签发的 DataGov 令牌；正式环境应统一配置真实密钥。
+4. `sync-engine`（api + worker 两个角色）：`DATA_SYNC_CONTEXT_MODE=host`、`DATA_SYNC_SERVICE_ROLE=api|worker`、`DATA_SYNC_DATABASE_URL=<datagov_sync_b>`、`DATA_SYNC_SOURCE_DATABASE_URL=<治理库>`、`DATA_SYNC_INTERNAL_TOKEN`、`MAIN_BACKEND_API_BASE` 与 `HOST_PLATFORM_API_BASE=<data-gov-api>/api/v1`、`PUBLIC_BASE_URL`、`PUBLIC_UI_URL`、`REDIS_URL`。**API 健康不等于 Worker 消费；必须同时起 worker 角色。**
+5. 浏览器入口：B 的独立同源代理 `/gewu-b/` → `<B data-gov-api>:8080/api/`（只在本次 155 联调，用 `gewu.dataSync.apiBase` 配置）；正式环境走平台网关已有 `/apps/app-datagov-workbench/api`。测试环境没有已发布的同步 API 代理时，可在浏览器 localStorage 设置 `gewu.dataSync.apiBase` 指向 B 的代理（不写死到源码）。
