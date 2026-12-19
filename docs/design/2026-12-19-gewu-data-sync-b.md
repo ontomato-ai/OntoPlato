@@ -133,3 +133,32 @@ applications/gewu-data-sync/
 5. 浏览器入口：B 的独立同源代理 `/gewu-b/` → `<B data-gov-api>:8080/api/`（只在本次 155 联调，用 `gewu.dataSync.apiBase` 配置）；正式环境走平台网关已有 `/apps/app-datagov-workbench/api`。测试环境没有已发布的同步 API 代理时，可在浏览器 localStorage 设置 `gewu.dataSync.apiBase` 指向 B 的代理（不写死到源码）。
 
 > 155 联调现状：线上登记的面板 module 已把默认 `DEFAULT_API_BASE` 指向同机 `http://<155-host>:13080/gewu-b`（只改 155 数据库记录，不改仓库源码；仓库默认仍是 `/apps/app-datagov-workbench/api`）。打开 `http://<155-host>:3000/#/applications/app-gewu-data-sync`（需有平台登录态的 admin）即可直接看到 B 面板与夹具批次，无需再手工设置 localStorage。演练用的 B 资源 id：panel `gewu-data-sync`、projection `gewu-data-sync-state`、component `domain-component:32b5d889-fc93-446f-b6f8-94987a222182`（域组件 r2）和联调应用 `app-gewu-data-sync`；A 的 `app-28a3cd57-3738-44aa-9371-0c011feb9749` 格物应用未改。
+
+### 6.7 第二轮补充验证（2026-12-19 晚）
+
+- 新增代理鉴权回归测试 `services/data-gov-api/backend/tests/unit/test_plugin_api_proxy_auth.py`：在 B 的 `data-gov-api` 镜像内（155）运行 **4 passed** — 覆盖「无权限项目在转发前被 404 拒绝、有权限项目才转发、无登录 401、POST body 的 project_id 也被校验」。`data-gov-api` 全量测试：25 passed / 5 failed；5 个失败均为既有环境问题（starlette TestClient 版本不接收 `app=` 关键字；`test_platform_ontology_pull::test_token_cache_expires` 期望空缓存但得到旧值），与本次代理改动无关（失败用例都不 import `plugin_api_proxy`）。
+- 浏览器实页补充验证：状态筛选「已取消」→ 显示「没有符合筛选条件的记录」，夹具从 DOM 消失；浏览器刷新 → 重新拉取并恢复 3 条夹具（`标准同步记录3`），说明列表刷新回读依赖服务端数据而非前端缓存。
+
+## 7. 交给 A/平台登记的具名读法与操作建议清单
+
+以下为面板当前实际调用后端的逻辑分组（等价端点见 `services/sync-engine/backend/app/main.py` 与 `services/data-gov-api/backend/app/api/data_sync_runs.py`）。建议平台按此登记读函数/动作（或由 A 确认走哪种服务适配通道），页面/智能体随后共用同一组操作与权限，不再需要 B 的 ops 桥：
+
+| 建议名 | 类型 | 等价实现 | 输入 | 输出/语义 |
+| --- | --- | --- | --- | --- |
+| `gewu.sync.batches.list` | 读 | `GET /api/v1/data-sync/runs`（`active-summary` / `releases`） | `project_id`、`status?`、`page?`、`page_size?` | 只读批次摘要（状态、目标摘要、计数、错误类别） |
+| `gewu.sync.batches.detail` | 读 | `GET /api/v1/application/releases/{batch_id}` | `project_id`、`batch_id` | 批次主记录 + 任务 + 计数（不含凭据/原始日志） |
+| `gewu.sync.batches.progress` / `tasks` | 读 | `GET .../releases/{batch_id}/progress`、`/tasks` | `project_id`、`batch_id` | 阶段与任务进度、可重试性 |
+| `gewu.sync.batches.failures` | 读 | `GET .../releases/{batch_id}/row-problems`、`/identity-conflicts` | `project_id`、`batch_id`、分页 | 脱敏失败原因与受权定位引用 |
+| `gewu.sync.targets.list` | 读 | `GET /api/v1/application/targets` | `project_id` | 目标引用、类型、连接/资格状态 |
+| `gewu.sync.targets.structurePreflight` | 读 | `GET .../targets/{target_id}/structure-preflight` | `project_id`、`target_id`、`refresh?` | 结构资格 ready/blocked 与定位信息 |
+| `gewu.sync.overview` | 读 | `GET /api/v1/application/overview` | `project_id` | 目标/发布概览与统计 |
+| `gewu.sync.releaseVersions` | 读（A 侧） | `GET /v1/ontology/` + `/v1/ontology/{model_id}/release-candidates` | `project_id` | 只列已发布/被取代的正式版本及可信回执引用 |
+| `gewu.sync.publishDiff` | 读（A 侧） | `GET /api/v1/application/releases/publish-diff` | `project_id` | 模型变动对目标的影响 |
+| `gewu.sync.releases.preflight` | 读-校验 | `POST /api/v1/application/onn-sync-runs/preflight`、`POST /api/v1/application/releases/preflight` | `project_id`、`target_id(s)`、`release_candidate_id`、范围选择 | 返回 blockers（资格/版本/结构/连接）、影响与范围摘要；**不执行写入** |
+| `gewu.sync.targets.create` / `.update` / `.test` / `.remove` | 写（目标配置） | `POST/PUT/DELETE /api/v1/application/targets...`、`POST .../targets/{id}/test` | 目标配置（凭据只经平台托管） | 目标引用/连接测试结果；不搬业务数据 |
+| `gewu.sync.releases.create` | 写（业务） | `POST /api/v1/application/releases`、`POST /api/v1/application/onn-sync-runs` | 可信发布回执、冻结计划、目标、范围、确认标识 | 新建/排队批次；**必须校验已发布状态 + 计划摘要 + 目标资格并二次确认** |
+| `gewu.sync.releases.run` / `.retry` / `.cancel` / `.pause` / `.resume` | 写（业务） | `POST .../releases/{batch_id}/run\\|retry\\|cancel\\|pause\\|resume` | `project_id`、`batch_id`、确认/原因 | 批次状态迁移；取消/重试须幂等且可由执行身份完成 |
+| `gewu.sync.releases.deleteRecord` | 写（记录） | `DELETE /api/v1/application/releases/{batch_id}` | `project_id`、`batch_id` | 仅清理执行记录，不等于撤销已写目标数据 |
+| `gewu.sync.targets.materialize` | 平台能力（必须由平台 DataAdapter 提供） | 当前 **不存在**（显式物化 / 迁移指令） | 明确点名的类/关系/属性与目标引用 | 幂等只增（建表/补可空列/中间表）；禁裸 SQL/扫库删列 |
+| `gewu.sync.objects.batchUpsert` / `relations.upsertEdges` / `objects.batchDelete` | 平台能力（必须由平台 DataAdapter 提供） | 当前 **不存在** | 已映射主键/正式端点/显式删除授权与范围 | 批量写入，按主键/端点幂等；回执可对账；删除需显式授权证据 |
+| `gewu.sync.schedules.list/create/enable/disable/runNow` | 写（S4，平台调度） | 平台 Trigger/调度适配器（当前同步引擎只有自有 `execution_schedules`） | 已发布计划引用、目标、范围、cron、执行身份 | 关闭页面后按登记执行身份触发；依赖平台调度授权 |
