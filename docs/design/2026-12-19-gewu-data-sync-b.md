@@ -141,6 +141,7 @@ applications/gewu-data-sync/
 - **只读窗口默认拦截写入**：`panel.mjs` 的 ops 现在默认处于只读窗口——非 `GET/HEAD/OPTIONS` 请求在 `fetch` 前即被拒绝（仅放行只读预检用 POST：`/v1/application/onn-sync-runs/preflight`、`/v1/application/releases/preflight`、`/v1/application/targets/{id}/structure-preflight`），要打开写入必须在该浏览器显式设置 `localStorage["gewu.dataSync.writes"]="on"`（只应在有发布回执、获批隔离目标的窗口使用）。155 实页点击夹具批次的「删除」并确认后：页面出现「当前处于只读联调窗口，写入未开启…」，网络记录中**没有任何非 GET 请求**发出，刷新后 3 条夹具仍在。线上面板已更新为 r3（同时保留 `DEFAULT_API_BASE` 指向联调 B 代理）。
 - **批次详情深链回读**：域组件启动时从平台 hash 路由读取 `batch_id`（或 `run`）初始 query 并注入 memory router；地址 `#/applications/app-gewu-data-sync/data-sync?batch_id=1` 直接展开该批次的「同步详情」抽屉，浏览器刷新后仍保持打开。155 实测两次加载都看到 `B-FIXTURE-0001` 的「同步详情」，无网络错误。域组件已升到 **r3**。
 - 只读闸门加入后复验：发起同步概览 →「开始数据发布」→「下一步」的 `POST /v1/application/onn-sync-runs/preflight` 仍在白名单内，服务端 409 正常返回并展示「目标系统连接测试未通过…」阻断文案；闸门只拦写操作，不误伤只读预检。另在 155 上重新跑了 5 个 B 单测仍全部通过。
+- 写入开关 opt-in 实测（只在 B 隔离夹具库）：浏览器显式设置 `gewu.dataSync.writes="on"` 后，点夹具批次 `B-FIXTURE-0003` 的「删除」并确认 → 发出 `DELETE /v1/application/releases/3?project_id=1`，提示「同步记录已删除」，列表剩 2 条（`B-FIXTURE-0001` / `0002`）；随后重跑夹具 SQL 恢复 `B-FIXTURE-0003`（新 id 6），列表回到 3 条。只读默认与显式写入窗口两个方向都工作；未触碰真实目标/数据。
 
 ## 7. 交给 A/平台登记的具名读法与操作建议清单
 
