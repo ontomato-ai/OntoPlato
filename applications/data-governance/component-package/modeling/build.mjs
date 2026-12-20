@@ -64,10 +64,20 @@ import {manualSections} from './adapters/manual-sections.mjs'
 const sections=manualSections({src,ui})
 const manualOpsPath=file('adapters/manual-operations.mjs')
 const chatContextPath=file('adapters/source-context.mjs')
+// Reuse the native graph's payload builders without importing its stores or HTTP client.
+const graphLogic=originals.canvas.descriptor.scriptSetup.content
+const objectFields=graphLogic.match(/const objectPayload = \{[\s\S]*?\n  \}/)?.[0]
+const relationPayload=graphLogic.match(/function buildRelationSavePayload\(\) \{[\s\S]*?\n\}/)?.[0]
+assert(objectFields&&relationPayload,'Native graph payload builders changed')
 const layout=`<script setup>
 import ManualWorkspace from 'gewu-manual-workspace'
+import ObjectModal from '@/views/ontology-modeling/components/ObjectModal.vue'
+import RelationModal from '@/views/ontology-modeling/components/RelationModal.vue'
+import CanvasAttributeEditor from '@/views/project-workbench/manual-canvas/CanvasAttributeEditor.vue'
+import {useOntologyModals} from '@/views/ontology-modeling/composables/useOntologyModals.js'
+import {relationshipDefinitionPayload,isObjectRelationship} from '@/views/ontology-modeling/objectRelationshipDefinition.js'
 import {createUuid} from '@/utils/uuid.js'
-import {sourceContext,modelGraph,proposalGraph,proposalsFor,adoptProposal,suggestedLabels,proposalConflicts} from '${chatContextPath}'
+import {sourceContext,modelGraph,proposalsFor,adoptProposal,assertWritable,proposalConflicts} from '${chatContextPath}'
 import { TableOutlined } from '@ant-design/icons-vue'
 import AModal from 'ant-design-vue/es/modal'
 import AInput from 'ant-design-vue/es/input'
@@ -139,69 +149,30 @@ const nodes=member.data.use('nodes'), edges=member.data.use('edges'), candidates
 const attributes=member.data.use('attributes')
 // Preview only one source at a time. Identical entity keys in two sources
 // are not evidence that the two business objects are identical.
-const graphMode=ref('working'), proposals=ref([]), proposalOwner=ref(''), reviewing=ref(false)
+const graphMode=ref('working')
 const isPlatform=computed(()=>graphMode.value==='platform')
-const activeProposal=computed(()=>proposals.value.find(p=>graphMode.value==='source:'+p.datasource_id))
-const aiLabels=computed(()=>{
- const p=activeProposal.value
- if(!p||!proposalOwner.value||proposalOwner.value!==id.value||busy.value)return new Map()
- const history=items.value||[]
- const at=history.findLastIndex(turn=>turn.role==='user'&&turn.sourceIds?.includes(p.datasource_id))
- if(at<0)return new Map()
- const reply=history.slice(at+1).find(turn=>turn.role==='user'||turn.role==='assistant')
- return suggestedLabels(reply?.role==='assistant'?reply.content:'',p)
-})
-const conflicts=computed(()=>proposalConflicts(activeProposal.value,nativeOntologyModel.value?.graph))
-function inspectExisting(){
- directMappingOpen.value=false;changeGraphMode('working')
- void openManualCanvas()
-}
-const checkedLabels=ref(new Map())
 const workingGraph=computed(()=>modelGraph(nativeOntologyModel.value?.graph))
 const platformGraph=computed(()=>modelSnapshot(nodes.value,edges.value,attributes.value))
-const graph=computed(()=>isPlatform.value?platformGraph.value:activeProposal.value?proposalGraph({...activeProposal.value,entities:activeProposal.value.entities.map(e=>aiLabels.value.has(e.table_name)?{...e,name_zh:aiLabels.value.get(e.table_name)}:e)}):workingGraph.value)
-const graphOptions=computed(()=>[
- {label:'本体工作稿 · '+workingGraph.value.classes.length+' 对象',value:'working'},
- ...proposals.value.map(p=>({label:(p===activeProposal.value&&aiLabels.value.size?'AI 建议 · 待采纳 · ':'待采纳 · ')+(p.table||p.datasource_name)+' · '+p.entities.length+' 对象 / '+p.relationships.length+' 关系',value:'source:'+p.datasource_id})),
- {label:'平台模型 · 独立编辑',value:'platform'}])
-const selected=ref(null), resources=computed(()=>resourceList(graph.value).map(r=>isPlatform.value?r:{...r,ref:{className:activeProposal.value?'proposal':'working',primaryKey:r.id}}))
-const graphKey=computed(()=>graphMode.value+':'+(activeProposal.value?.scope_hash||'')+':'+(nativeOntologyModel.value?.updated_at||''))
+const graph=computed(()=>isPlatform.value?platformGraph.value:workingGraph.value)
+const selected=ref(null),resources=computed(()=>resourceList(graph.value).map(r=>isPlatform.value?r:{...r,ref:{className:'working',primaryKey:r.id}}))
+const graphKey=computed(()=>graphMode.value+':'+(nativeOntologyModel.value?.updated_at||''))
+const conflicts=computed(()=>proposalConflicts(directMappingProposal.value,nativeOntologyModel.value?.graph))
 let previewSequence=0
-function changeGraphMode(mode){
- if(!graphOptions.value.some(item=>item.value===mode)||reviewing.value)return
- previewSequence++
- graphMode.value=mode
- selected.value=null;detailKey.value='';relationDomainFilter.value='';treeExpanded.value=[]
- graphViewMode.value='semantic';domainFrames.value=true;objectMenu.value=null
-}
 function clearProposals(){
- previewSequence++;proposals.value=[];proposalOwner.value=''
- if(graphMode.value.startsWith('source:')){reviewing.value=false;changeGraphMode('working')}
- directMappingOpen.value=false;directMappingProposal.value=null
+ previewSequence++;directMappingOpen.value=false;directMappingProposal.value=null
 }
-function showProposals(batch,owner){
- if(!batch?.length||manualOpen.value||reviewing.value||governanceTodoCenterOpen.value)return
- if(batch.some(p=>p.project_id!==nativeModelContext.value.projectId||p.ontology_id!==nativeModelContext.value.ontologyId))throw Error('建模上下文已变更，请刷新。')
- proposals.value=batch;proposalOwner.value=owner
- handleSelectPanel('ontology.model')
- changeGraphMode('source:'+batch[0].datasource_id)
- notice.value='右侧为来源提案，未写入工作稿。'+(batch.length>1?'可切换 '+batch.length+' 个来源逐项核对。':'')+'请核对后采纳，再手动调整或发布。'
-}
-async function previewSources(ids,table='',owner=''){
+function inspectExisting(){clearProposals();void openManualCanvas()}
+async function previewSources(ids,table=''){
  const stamp=++previewSequence,bridge=requireBridge()
  try{
   const scope=await bridge.readDataSources()
-  const rows=await proposalsFor(bridge,scope,ids,table)
-  if(stamp!==previewSequence||owner&&id.value!==owner)return
-  showProposals(rows,owner)
- }catch(e){if(stamp===previewSequence)notice.value=e.message}
-}
-function reviewPreview(){
- const p=activeProposal.value
- if(!p)return
- directMappingError.value='';directMappingResult.value=null
- directMappingSources.value=proposals.value.map(x=>({id:x.datasource_id,name:x.datasource_name,tables:x.entities}))
- checkedLabels.value=new Map();directMappingDatasourceId.value=p.datasource_id;directMappingProposal.value=p;directMappingOpen.value=true
+  const [p]=await proposalsFor(bridge,scope,ids,table)
+  if(stamp!==previewSequence||manualOpen.value)return
+  if(!p||p.project_id!==nativeModelContext.value.projectId||p.ontology_id!==nativeModelContext.value.ontologyId)throw Error('建模上下文已变更，请刷新。')
+  directMappingSources.value=scope.sources.filter(s=>s.tables?.length)
+  directMappingDatasourceId.value=p.datasource_id
+  directMappingError.value='';directMappingProposal.value=p;directMappingOpen.value=true
+ }catch(e){if(stamp===previewSequence)antMessage.error(e.message)}
 }
 async function syncWorking(){
  releaseLifecycleSummary.value=null
@@ -225,28 +196,28 @@ async function runDirectMappingProposal(){
  const stamp=++previewSequence
  try{const b=requireBridge(),scope=await b.readDataSources(),rows=await proposalsFor(b,scope,[sid])
  if(!directMappingOpen.value||stamp!==previewSequence||sid!==directMappingDatasourceId.value)return
- showProposals(rows,'');directMappingProposal.value=rows[0];directMappingOpen.value=false
+ directMappingProposal.value=rows[0]
  }catch(e){directMappingError.value=e.message}finally{directMappingLoading.value=false}
 }
 async function commitDirectMappingProposal(){
  const p=directMappingProposal.value
- if(conflicts.value.length||busy.value||!p||directMappingLoading.value||reviewing.value||p!==activeProposal.value||p.datasource_id!==directMappingDatasourceId.value)return
- reviewing.value=true;directMappingLoading.value=true;directMappingError.value=''
+ if(conflicts.value.length||busy.value||!p||directMappingLoading.value||p.datasource_id!==directMappingDatasourceId.value)return
+ directMappingLoading.value=true;directMappingError.value=''
  try{
   const ok=await new Promise(resolve=>AModal.confirm({title:'确认写入本体工作稿 #'+p.ontology_id+'？',
-    content:p.datasource_name+'：将写入或复用 '+p.entities.length+' 个对象、'+p.relationships.length+' 条关系、'+p.domains.length+' 个业务域及字段映射。已勾选 '+checkedLabels.value.size+' 个 AI 名称。不会发布本体版本。',okText:'确认写入工作稿',okType:'danger',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}}))
-  if(!ok||!directMappingOpen.value||p!==activeProposal.value)return
-  await adoptProposal(requireBridge(),p,new Map(checkedLabels.value))
+    content:p.datasource_name+'：将写入或复用 '+p.entities.length+' 个对象、'+p.relationships.length+' 条关系、'+p.domains.length+' 个业务域及字段映射。不会发布本体版本。',okText:'确认写入工作稿',okType:'danger',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}}))
+  if(!ok||!directMappingOpen.value||p!==directMappingProposal.value)return
+  await adoptProposal(requireBridge(),p,new Map())
   clearProposals()
   try{await syncWorking()
     if(!p.entities.every(e=>workingGraph.value.classes.some(c=>c.class_name===e.class_name)))throw Error('对象未完整回读')
     notice.value='已回读本体工作稿，请核对字段与关系；可继续手动建模或发布检查。'
   }catch(e){notice.value='已收到写入回执，请勿重复提交：'+e.message}
- }catch(e){directMappingError.value=e.message}finally{reviewing.value=false;directMappingLoading.value=false}
+ }catch(e){directMappingError.value=e.message}finally{directMappingLoading.value=false}
 }
 function openWorkingChecks(){
- if(activeProposal.value){notice.value='当前候选尚未采纳。请先审阅，或切回本体工作稿再检查已有模型。';antMessage.warning(notice.value);return}
- changeGraphMode('working');handleSelectPanel('ontology.model')
+ if(isPlatform.value)return antMessage.warning('发布检查只适用于本体工作稿')
+ handleSelectPanel('ontology.model')
  governanceCenterTab.value='check';governanceTodoCenterOpen.value=true
  void syncWorking().catch(e=>{notice.value=e.message})
 }
@@ -314,7 +285,9 @@ async function loadNativeModelContext(){
   const permissionCodes=Array.isArray(projectPermissions)?projectPermissions:(Array.isArray(projectPermissions?.permissions)?projectPermissions.permissions:[])
   const isSuperuser=snapshot.current_user?.is_superuser===true
   const operationIds=new Set(Object.values(member.projection?.operations||{}).map(item=>item?.operation?.id).filter(Boolean))
-  const relationEditingSupported=['platform:ObjectType.save','platform:Relationship.save','objectTypes.delete','relationships.delete'].every(id=>operationIds.has(id))
+  const relationEditingSupported=isPlatform.value
+    ? ['platform:ObjectType.save','platform:Relationship.save','objectTypes.delete','relationships.delete'].every(id=>operationIds.has(id))
+    : ['createObjectType','updateObjectType','deleteObjectType','createModelRelation','updateModelRelation','deleteModelRelation'].every(key=>typeof activeBridge[key]==='function')
   let mappingDefinitions=[]
   try{const mappingPayload=await activeBridge.readMappings(ontologyId);mappingDefinitions=Array.isArray(mappingPayload)?mappingPayload:(Array.isArray(mappingPayload?.mapping_definitions)?mappingPayload.mapping_definitions:(Array.isArray(mappingPayload?.data?.mapping_definitions)?mappingPayload.data.mapping_definitions:(Array.isArray(mappingPayload?.data)?mappingPayload.data:[])))}catch{}
   const tables=normalizeManualTables(scope)
@@ -579,8 +552,6 @@ async function openManualCanvas(options={}){
  try{payload=await requireBridge().readDataSources()}catch(error){notice.value='读取数据源上下文失败：'+(error?.message||String(error));return}
  const bridge=requireBridge();const projectId=Number(payload?.projectId||0),ontologyId=Number(payload?.ontologyId||0)
  if(!ontologyId||projectId!==nativeModelContext.value.projectId||ontologyId!==nativeModelContext.value.ontologyId){notice.value='工作稿已变化，请刷新模型。';return}
- if(activeProposal.value){reviewPreview();antMessage.info('候选尚未写入。请先采纳，或切回本体工作稿调整现有对象。');return}
- if(isPlatform.value)changeGraphMode('working')
  if(options?.tableName&&!options.sourceId&&manualTables.value.filter(t=>t.tableName===options.tableName).length!==1){notice.value='同名来源表不唯一，请从数据源重新定位。';return}
  const chosen=current.value
  const refs=chosen?.record?.source_field_refs||chosen?.record?.attributes?.flatMap(a=>a.source_field_refs||[])||[]
@@ -729,7 +700,7 @@ function choose(kind,key){selected.value=key?kind+':'+key:null}
 function domainName(id){return graph.value.domains.find(d=>d.id===id)?.name||id}
 function domainColor(id){return graph.value.domains.find(d=>d.id===id)?.color||WorkbenchRelationGraph.props.getDomainColor.default(id)}
 host.upload=(key,file)=>requireBridge().upload(key,file)
-const {input,items,notice,loading,busy,send,stop,title,id,question,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download}=conversation({member,host,agent,session,candidates,resources,current,sourceContext:text=>sourceContext(requireBridge(),text),onProposal:(rows,key)=>{previewSequence++;showProposals(rows,key)}})
+const {input,items,notice,loading,busy,send,stop,title,id,question,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download}=conversation({member,host,agent,session,candidates,resources,current,sourceContext:text=>sourceContext(requireBridge(),text),onProposal:()=>handleSelectPanel('ontology.model')})
 provide('gewu.files.download',download)
 const scrollRef=ref(null),surface='side-panel',primaryConversation=true,compactAi=false,aiPanelPosition='right',aiCollapsed=false
 const activeConversationTitle=title,editingTitle=false,hasPersistedConversationId=computed(()=>!!id.value)
@@ -811,7 +782,7 @@ onBeforeUnmount(()=>{release();observer?.disconnect();window.removeEventListener
 ${shell(388,401,'shellRightStyle').replaceAll('shellLayout.value','shellLayout').replace('shellLayout.rightWidth','effectiveRight.value')}
 const activeGraphView='relation',graphViewMode=ref('semantic'),relationDomainFilter=ref('')
 const refs=computed(()=>mentions(input.value,resources.value))
-const {form,saving,opening,error:formError,open:openEditor,save:saveEditor,attrs,options,change,label}=createModelEditor({graph,member,host,targets,focus:locate,notice,refresh:()=>host.refreshObjects()})
+const {form,saving,opening,error:formError,open:openPlatformEditor,save:saveEditor,attrs,options,change,label}=createModelEditor({graph,member,host,targets,focus:locate,notice,refresh:()=>host.refreshObjects()})
 const activeObject=computed(()=>graph.value.classes.find(c=>c.class_name===current.value?.focus))
 function manualProjectionNotice(message){manualNotice.value=message;notice.value=message}
 const commands=[
@@ -950,11 +921,10 @@ function toLayoutMap(coords){
 async function loadGraphLayoutFromBackend(){
  const view=isPlatform.value?'default':'gewu-working'
  const ontologyId=Number(nativeModelContext.value.ontologyId||0)
- if(activeProposal.value||!ontologyId){graphSavedPositions.value={};return}
- try{const bridge=requireBridge();if(typeof bridge.readLayout!=='function')throw Error('当前格物面板不支持布局读取');const payload=await bridge.readLayout(ontologyId,view);if(activeProposal.value||view!==(isPlatform.value?'default':'gewu-working')||ontologyId!==Number(nativeModelContext.value.ontologyId||0))return;const root=payload?.data??payload??{};graphSavedPositions.value=normalizeStoredLayoutNodes(root?.nodes)}catch(error){graphSavedPositions.value={};notice.value='布局读取失败：'+(error?.message||String(error))}
+ if(!ontologyId){graphSavedPositions.value={};return}
+ try{const bridge=requireBridge();if(typeof bridge.readLayout!=='function')throw Error('当前格物面板不支持布局读取');const payload=await bridge.readLayout(ontologyId,view);if(view!==(isPlatform.value?'default':'gewu-working')||ontologyId!==Number(nativeModelContext.value.ontologyId||0))return;const root=payload?.data??payload??{};graphSavedPositions.value=normalizeStoredLayoutNodes(root?.nodes)}catch(error){graphSavedPositions.value={};notice.value='布局读取失败：'+(error?.message||String(error))}
 }
 async function handleGraphSaveLayout(payload){
- if(activeProposal.value){antMessage.info('候选预览不保存工作稿布局。');return}
  const ontologyId=Number(nativeModelContext.value.ontologyId||0)
  if(!ontologyId){notice.value='当前没有可保存布局的本体上下文';return}
  if(!payload||typeof payload!=='object'){notice.value='当前没有可保存的布局';return}
@@ -992,7 +962,7 @@ function openGraphDataPreview(){
  if(!binding){notice.value='当前对象未在真实本体模型中找到同名来源定义，未打开预览。';return}
  const tableNames=item.type==='ontology_attribute'?(binding.attrs.get(String(item.record?.name||''))||[]):binding.tables
  if(!tableNames.length){notice.value='当前所选内容没有来源表映射，未打开预览。';return}
- const matches=manualTables.value.filter(table=>tableNames.includes(table.tableName)&&(!activeProposal.value||String(table.datasourceId)===String(activeProposal.value.datasource_id)))
+ const matches=manualTables.value.filter(table=>tableNames.includes(table.tableName))
  if(matches.length!==1){notice.value=matches.length>1?'当前所选内容对应多张来源表，存在歧义，未打开预览。':'来源表不在当前授权数据源范围内，未打开预览。';return}
  manualSampleTable.value=matches[0];manualSamplesOpen.value=true
 }
@@ -1006,7 +976,7 @@ const detailRelation=computed(()=>{const key=String(detailKey.value||'');return 
 const safeSections=computed(()=>{
  const c=detailObject.value,rel=detailRelation.value
  const info=(title,items)=>({title,type:'info',items})
- const canEdit=Boolean(isPlatform.value&&nativeModelContext.value.loaded&&nativeModelContext.value.canEditStructure)
+ const canEdit=Boolean(nativeModelContext.value.loaded&&nativeModelContext.value.canEditStructure)
  if(rel){
   const from=String(rel.from_class||rel.fromClass||rel.fromclass||''),to=String(rel.to_class||rel.toClass||rel.toclass||''),label=String(rel.edge_alias||rel.relation_name||rel.showName||rel.desc||rel.relationship_key||''),key=String(rel.relationship_key||rel.relation_key||rel.id||'')
   return [info('基本信息',[{label:'关系标识',value:key},{label:'关系名称',value:label||'—'},{label:'方向',value:(from||'—')+' → '+(to||'—'),wide:true},{label:'说明',value:rel.desc||rel.description||'—',wide:true}]),info('连接与基数',[{label:'起点属性',value:rel.fromField||rel.from_field||'—'},{label:'终点属性',value:rel.toField||rel.to_field||'—'},{label:'基数',value:rel.cardinality||rel.relation_cardinality||'平台未返回'}]),{title:'关系操作',type:'actions',actions:[{key:'edit_ontology_relation',label:'编辑关系',type:'primary',disabled:!canEdit},{key:'delete_ontology_relation',label:'删除关系',danger:true,disabled:!canEdit}]}]
@@ -1028,23 +998,101 @@ function findNativeAttributeResource(className,attributeName){return resources.v
 function openEditObject(node){const row=findNativeNodeResource(node?.class_name||node?.className);if(row&&graph.value.fieldsReady)void openEditor('node',{},row)}
 function handleNativeSelectNode(node){if(!node){selected.value=null;detailKey.value='';return}const className=node.class_name||node.className||node.payload?.class_name||node.id;selected.value=className?'node:'+className:null;if(detailKey.value)detailKey.value=String(className||'')}
 function handleNativeSelectRelation(relation){if(!relation){selected.value=null;if(detailRelation.value)detailKey.value='';return}const key=relation.relationship_key||relation.relation_key||relation.id||relation.edge_name;selected.value=key?'edge:'+key:null;if(key)detailKey.value=String(key)}
-function handleNativeOpenDetail(payload){const node=payload?.payload||payload;const key=node?.class_name||node?.className||payload?.key;if(!key)return;selected.value='node:'+key;detailKey.value=key}
-function handleNativeCreateObject(){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+function handleNativeOpenDetail(payload){const key=nativeNodeClassName(payload);if(!key)return;selected.value='node:'+key;detailKey.value=key}
+const {
+ showObjectModal,editingObject,objectForm,openCreateObjectModal,openEditObjectModal,closeObjectModal,
+ showRelationModal,editingRelation,relationForm,openCreateRelationModal,openEditRelationModal,closeRelationModal
+}=useOntologyModals()
+const workingAttribute=ref(null),structureSaving=ref(false)
+const editorScope=ref('')
+const objectNav=computed(()=>graph.value.classes.map(c=>({key:c.class_name,label:c.class_alias||c.class_name,subtitle:c.class_name})))
+const workTables=computed(()=>manualTables.value.map(t=>({...t,tableAlias:t.alias,fields:t.fields.map(f=>({...f,fieldName:f.name}))})))
+const structureScope=()=>JSON.stringify([nativeModelContext.value.projectId,nativeModelContext.value.ontologyId,nativeOntologyModel.value?.updated_at])
+function currentClass(key){return graph.value.classes.find(c=>c.class_name===key)}
+function openEditor(kind,values={},row=null){
+ if(isPlatform.value)return openPlatformEditor(kind,values,row)
+ const ctx=nativeModelContext.value
+ if(!ctx.loaded||!ctx.canEditStructure||!nativeOntologyModel.value)return antMessage.warning('当前账号没有本体编辑权限')
+ const data=row?.record
+ editorScope.value=structureScope()
+ if(kind==='node')return data?openEditObjectModal(JSON.parse(JSON.stringify(data))):openCreateObjectModal()
+ if(kind==='edge')return data?openEditRelationModal(JSON.parse(JSON.stringify(data))):openCreateRelationModal({from_class:values.fromclass||'',to_class:values.toclass||''})
+ const cls=currentClass(row?.focus||values.className)
+ if(!cls||!workingAttribute.value)return antMessage.warning('当前对象不可用，请刷新模型')
+ workingAttribute.value.open({className:cls.class_name,alias:cls.class_alias},data||null,data||{})
+}
+function editWorkingAttributes(){
+ const key=editingObject.value?.class_name
+ if(!key)return
+ closeObjectModal();openEditor('attr',{className:key})
+}
+async function validateWorkingIdentity(payload){
+ const key=String(objectForm.class_name||'').trim()
+ if(!key)return antMessage.warning('请先填写对象名称后再验证身份规则')
+ try{
+  const res=await requireBridge().validateClassIdentity(nativeModelContext.value.ontologyId,key,payload)
+  if(!showObjectModal.value||key!==objectForm.class_name||editorScope.value!==structureScope())return
+  objectForm.identity_validation=res?.data||res
+  if(objectForm.identity_validation?.identity_rule)objectForm.identity_rule=objectForm.identity_validation.identity_rule
+ }catch(e){antMessage.error(e.message)}
+}
+async function writeStructure(title,stamp,run){
+ if(structureSaving.value||!stamp||stamp!==structureScope()||!nativeModelContext.value.canEditStructure)return antMessage.warning('工作稿或权限已变化，请刷新后重试')
+ const {projectId,ontologyId}=nativeModelContext.value
+ const ops=requireBridge()
+ structureSaving.value=true
+ try{
+  await confirmReleaseWrite(title,'仅修改当前本体工作稿，不发布版本。请确认操作对象与影响。',async()=>{
+    await assertWritable(ops,projectId,ontologyId)
+    const res=await ops.readOntologyModel(ontologyId),model=res?.data||res
+    if(stamp!==structureScope()||!model?.updated_at||model.updated_at!==nativeOntologyModel.value?.updated_at||Number(model.id)!==ontologyId||Number(model.project_id)!==projectId)throw Error('工作稿已变化，请刷新后重试')
+    const receipt=await run(ops,ontologyId)
+    if(receipt?.success===false||receipt?.data?.success===false)throw Error(receipt.message||receipt.data?.message||'修改未成功')
+    closeObjectModal();closeRelationModal();detailKey.value=''
+    await syncWorking()
+  })
+ }catch(e){antMessage.error(e.message)}finally{structureSaving.value=false}
+}
+function saveWorkingObject(){
+ ${objectFields}
+ const key=editingObject.value?.class_name
+ return writeStructure((key?'修改对象：':'新建对象：')+objectPayload.class_name,editorScope.value,(ops,oid)=>
+  key?ops.updateObjectType(oid,key,objectPayload):ops.createObjectType(oid,{...objectPayload,ontology_id:oid}))
+}
+${relationPayload}
+function saveWorkingRelation(){
+ const data=buildRelationSavePayload(),rel=editingRelation.value
+ const key=rel?.relationship_key||rel?.relation_key||rel?.id
+ if(rel&&!key)return antMessage.warning('缺少关系标识')
+ return writeStructure((rel?'修改关系：':'新建关系：')+data.edge_name,editorScope.value,(ops,oid)=>
+  rel?ops.updateModelRelation(oid,key,data):ops.createModelRelation(oid,data))
+}
+function removeWorkingItem(kind,key,expected,label){
+ const row=resources.value.find(item=>item.key===expected)
+ if(!row||!key||row.id!==key)return antMessage.warning('删除目标已变化，请刷新后重试')
+ return writeStructure('确认删除'+({node:'对象',attr:'属性',edge:'关系'})[kind]+'：'+(label||key)+'？',structureScope(),(ops,oid)=>{
+  if(kind==='node')return ops.deleteObjectType(oid,key)
+  if(kind==='edge')return ops.deleteModelRelation(oid,key)
+  if(kind==='attr')return ops.deleteAttribute(oid,row.focus,row.record.name)
+  throw Error('未知删除目标')
+ })
+}
+function handleNativeCreateObject(){
 if(!nativeModelContext.value.canEditStructure||!nativeModelContext.value.canCreateObject){notice.value='当前角色没有新建本体模型的权限';return}void openEditor('node')}
-function handleNativeCreateRelation(payload={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+function handleNativeCreateRelation(payload={}){
 if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体关系的权限';return}void openEditor('edge',{fromclass:String(payload.fromclass||''),toclass:String(payload.toclass||'')})}
-function handleNativeEditObject(node){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+function handleNativeEditObject(node){
 const row=findNativeNodeResource(node?.class_name||node?.className);if(!row){notice.value='未找到要编辑的对象';return}if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体结构的权限';return}void openEditor('node',{},row)}
-function handleNativeDeleteObject(node){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+function handleNativeDeleteObject(node){
 if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有删除本体结构的权限';return}const className=String(node?.class_name||node?.className||node?.class_name||'');if(!className)return;void deleteNativeTarget('node',className,'node:'+className,node?.class_alias||className)}
-function handleNativeDetailAction(action={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+function handleNativeDetailAction(action={}){
 const key=String(action?.key||'');if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑或删除本体结构的权限';return}
  if(key==='edit_ontology_object'){const c=detailObject.value,row=c&&findNativeNodeResource(c.class_name);if(row)void openEditor('node',{},row);else notice.value='未找到可编辑的本体对象';return}
  if(key==='delete_ontology_object'){const c=detailObject.value;if(c)void deleteNativeTarget('node',c.class_name,'node:'+c.class_name,c.class_alias||c.class_name);return}
  if(key==='edit_ontology_relation'){const r=detailRelation.value,id=r&&String(r.relationship_key||r.relation_key||r.id||''),row=id&&resources.value.find(item=>item.key==='edge:'+id);if(row)void openEditor('edge',{},row);else notice.value='未找到可编辑的本体关系';return}
  if(key==='delete_ontology_relation'){const r=detailRelation.value,id=r&&String(r.relationship_key||r.relation_key||r.id||'');if(id)void deleteNativeTarget('edge',id,'edge:'+id,r.edge_alias||r.relation_name||id);return}
 }
-function handleNativeOntologyRowAction(payload={}){if(!isPlatform.value&&payload.action!=='view'){antMessage.info('请在工作稿的手动建模画布中调整，平台结构操作不适用于工作稿。');return}void runNativeRowAction(payload)}
+function handleNativeOntologyRowAction(payload={}){void runNativeRowAction(payload)}
 function toggleGraphItem(kind,key){objectMenu.value=null;detailKey.value='';choose(kind,selected.value===kind+':'+key?null:key)}
 function dismissGraphMenu(e){if(e.type==='keydown'){if(e.key!=='Escape')return;if(!objectMenu.value)detailKey.value=''}else if(objectMenuRef.value?.contains(e.target))return;objectMenu.value=null}
 onMounted(()=>{document.addEventListener('pointerdown',dismissGraphMenu,true);document.addEventListener('keydown',dismissGraphMenu)})
@@ -1129,6 +1177,7 @@ async function refreshNativeLocks(){
  try{const bridge=requireBridge();if(typeof bridge.readLocks!=='function')return nativeLocks.value;const payload=await bridge.readLocks(ontologyId);const root=payload?.data??payload??{};nativeLocks.value=Array.isArray(root?.locks)?root.locks:[];return nativeLocks.value}catch(error){notice.value='锁定清单刷新失败：'+(error?.message||String(error));return nativeLocks.value}
 }
 function openNativeLockModal(mode='lock',targetsList=[]){
+ if(isPlatform.value)return antMessage.warning('平台模型不使用本体锁定')
  ontologyLockModal.mode=mode==='list'?'list':'lock'
  ontologyLockModal.targets=Array.isArray(targetsList)?targetsList:[]
  ontologyLockModal.open=true
@@ -1136,7 +1185,7 @@ function openNativeLockModal(mode='lock',targetsList=[]){
 function nativeLockTargetsFromSelection(items=[]){
  return (items||[]).map(raw=>resolveOntologyLockTarget({nodeType:'ontology-object',className:raw?.class_name||raw?.className||raw?.entity_key,payload:raw||{}})).filter(Boolean)
 }
-function handleNativeOntologyLockBatch(payload={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+function handleNativeOntologyLockBatch(payload={}){
 
  if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有锁定或解锁本体内容的权限';return}
  const targetsList=Array.isArray(payload?.targets)?payload.targets:[]
@@ -1144,12 +1193,12 @@ function handleNativeOntologyLockBatch(payload={}){if(!isPlatform.value){antMess
  if(payload.action==='unlock'){void submitNativeUnlock(targetsList);return}
  openNativeLockModal('lock',targetsList)
 }
-function handleNativeOntologyLockManage(){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+function handleNativeOntologyLockManage(){
 
  if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有管理本体锁定的权限';return}
  void refreshNativeLocks();openNativeLockModal('list',[])
 }
-function handleNativeOntologyLockSelection(payload={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+function handleNativeOntologyLockSelection(payload={}){
 
  if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有锁定或解锁本体内容的权限';return}
  const targetsList=nativeLockTargetsFromSelection(payload.items||[])
@@ -1165,6 +1214,8 @@ async function submitNativeLock(payload={}){
  try{const bridge=requireBridge();if(typeof bridge.lockTargets!=='function')throw Error('当前格物面板不支持本体锁定');const response=await bridge.lockTargets(ontologyId,{targets:targetsList.map(item=>({target_type:String(item.target_type||''),target_key:String(item.target_key||'')})).filter(item=>item.target_type&&item.target_key),reason:String(payload.reason||'').trim()||null,cascade:payload.cascade!==false,allow_extend:Boolean(payload.allow_extend)});await refreshNativeLocks();ontologyLockModal.open=false;notice.value=response?.message||('已锁定 '+targetsList.length+' 项')}catch(error){notice.value='锁定失败：'+(error?.message||String(error))}finally{ontologyLockSaving.value=false}
 }
 async function submitNativeUnlock(targetsList=[]){
+ if(isPlatform.value)return antMessage.warning('平台模型不使用本体锁定')
+ if(!await new Promise(resolve=>AModal.confirm({title:'确认解锁所选本体内容？',okText:'确认解锁',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}})))return
  const ontologyId=Number(nativeModelContext.value.ontologyId||0),list=(targetsList||[]).map(item=>({target_type:String(item.target_type||''),target_key:String(item.target_key||'')})).filter(item=>item.target_type&&item.target_key)
  if(!ontologyId||!list.length){notice.value='请先选择要解锁的本体内容';return}
  if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有解锁本体内容的权限';return}
@@ -1183,6 +1234,7 @@ async function validateNativeRelations(keys=null){
  notice.value=(missing?'未评估 '+missing+' 条（治理工作稿中未找到对应关系，不能判定样本匹配为 0）。':'')+(measured.length?'关系试连校验完成：'+measured.map(row=>row.error?(row.key+' 失败（'+row.error+'）'):(row.key+' '+(({verified:'已验证',dataCondition:'数据条件未满足',failed:'失败',pending:'待确认'})[row.outcome]||row.outcome))).join('；'):'')
 }
 async function deleteNativeTarget(kind,primaryKey,expectedKey,label){
+ if(!isPlatform.value)return removeWorkingItem(kind,primaryKey,expectedKey,label)
  if(!nativeModelContext.value.loaded||!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑或删除本体结构的权限';return false}
  const spec={node:['deleteObjectType','platform:ObjectType'],attr:['deleteAttribute','platform:Attribute'],edge:['deleteRelationship','platform:Relationship']}[kind]
  const targetState=targets[kind]
@@ -1205,7 +1257,7 @@ async function runNativeRowAction(payload={}){
  const className=nativeNodeClassName(payload),attrName=nativeNodeAttributeName(payload),nodeType=String(node.nodeType||inner.nodeType||'')
  if(action==='create'){handleNativeCreateObject();return}
  if(action==='create-attribute'){if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体结构的权限';return}void openEditor('attr',{className});return}
- if(action==='view'){handleNativeOpenDetail(payload.node);return}
+ if(action==='view'){handleNativeOpenDetail(node);return}
  if(action==='edit'){const row=findNativeNodeResource(className);if(!row){notice.value='未找到要编辑的对象';return}if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体结构的权限';return}void openEditor('node',{},row);return}
  if(action==='edit-attribute'){const row=findNativeAttributeResource(className,attrName);if(!row){notice.value='未找到要编辑的属性';return}if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体属性的权限';return}void openEditor('attr',{},row);return}
  if(action==='delete'){if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有删除本体结构的权限';return}void deleteNativeTarget('node',className,'node:'+className,node.title||node.class_alias||className);return}
@@ -1221,7 +1273,7 @@ async function runNativeRowAction(payload={}){
  if(action==='create-domain'){openManualDomainEditor(null);return}if(action==='edit-domain'){openManualDomainEditor(payload?.payload||payload?.target||payload);return}if(action==='delete-domain'){deleteManualDomain(payload?.payload||payload?.target||payload);return}
  if(['batch-delete-all','delete-ontology-model'].includes(action)){notice.value='批量删除和删除整个本体属于高风险操作，当前未执行。';return}
 }
-async function handleNativeDeleteGraphTarget(payload={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+async function handleNativeDeleteGraphTarget(payload={}){
 
  const type=String(payload.type||''),target=payload.target||{}
  if(type==='node'){const className=String(target.class_name||target.className||target.entity_key||target.id||'');if(className)await deleteNativeTarget('node',className,'node:'+className,target.class_alias||target.label||className);return}
@@ -1231,16 +1283,13 @@ async function handleNativeDeleteGraphTarget(payload={}){if(!isPlatform.value){a
 function handleNativeReloadLayout(){void loadGraphLayoutFromBackend()}
 function handleNativeTreeAction(action){const key=String(action||'');if(key==='manual-modeling'){void openManualCanvas();return}const prompts={'ai-build-ontology':'请基于当前项目的数据源、知识资产和业务问题，先只读梳理对象、属性、关系和业务域候选，并给出增量完善计划；未经我确认不要写入正式模型。','ai-direct-mapping-modeling':'请按当前数据源的表、字段和外键做 1:1 直映候选分析，列出来源表、对象、属性和关系以及缺失项；未经我确认不要写入。','ai-no-data-modeling':'请基于当前项目知识和业务问题，先给出无数据本体建模草稿建议，区分假设与依据；未经我确认不要写入。'};if(prompts[key]){prefillAiSuggestion(prompts[key],'AI 建模指令');return}notice.value='未识别的建模入口：'+key}
 function handleNativeModuleAction(action){const key=String(action||'');if(key==='publish-version'){handleNativePublishVersion();return}if(key==='batch-delete-all'||key==='delete-ontology-model'){notice.value='批量删除和删除整个本体属于高风险操作，当前未执行。';return}notice.value='未识别的本体模块操作：'+key}
-function handleNativePublishVersion(){openWorkingChecks()}
+function handleNativePublishVersion(){void openReleasePublishModal()}
 function openProjectGovernanceTodos(){openWorkingChecks()}
-let restoredTurn=''
-watch(id,()=>{restoredTurn='';clearProposals()},{flush:'sync'})
-watch([items,()=>nativeModelContext.value.loaded],([messages,ready])=>{
- if(!ready||!id.value)return
- const turn=[...messages].reverse().find(x=>x.role==='user'&&x.sourceIds?.length)
- if(!turn||restoredTurn===turn.id)return
- restoredTurn=turn.id
- if(proposalOwner.value!==id.value)void previewSources(turn.sourceIds,'',id.value)
+watch(id,clearProposals,{flush:'sync'})
+// A conversation is not a working copy. Re-read persisted changes after a turn.
+watch(busy,(running,wasRunning)=>{
+ if(wasRunning&&!running&&!manualOpen.value&&!directMappingOpen.value&&!releaseFirstPublishOpen.value)
+  void syncWorking().catch(e=>{notice.value=e.message})
 })
 function openReportCoverage(label){if(!reportData.value){notice.value=graph.value.message||'属性信息不可用，暂不能生成报告。';return}rightMaximized.value=false;shellLayout.rightVisible=true;reportOpen.value=true;notice.value=label+'：已打开实时建模报告，请切换到对应页签查看真实数据。'}
 function handleNativeStructureUpdated(){void host.refreshObjects()}
@@ -1285,7 +1334,7 @@ const reportData=computed(()=>{
  return report
 })
 watch(reportData,data=>{if(!data)reportOpen.value=false})
-function openModelReport(){if(activeProposal.value){antMessage.info('提案未采纳，请回工作稿查看建模报告。');return}if(!reportData.value){notice.value=graph.value.message||'属性信息不可用，暂不能生成概览。';return}rightMaximized.value=false;shellLayout.rightVisible=true;reportOpen.value=true}
+function openModelReport(){if(!reportData.value){notice.value=graph.value.message||'属性信息不可用，暂不能生成概览。';return}rightMaximized.value=false;shellLayout.rightVisible=true;reportOpen.value=true}
 async function prefillAiSuggestion(prompt,label='AI 建议'){
  if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave(label))return}
  reportOpen.value=false;governanceTodoCenterOpen.value=false;manualOpen.value=false;rightMaximized.value=false;shellLayout.rightVisible=true
@@ -1295,10 +1344,10 @@ async function prefillAiSuggestion(prompt,label='AI 建议'){
 }
 function reportAiPrompt(action={}){
  if(action.key==='generate_modeling_report')return ['请基于当前项目的结构化本体事实源生成建模报告。','请读取当前对象、属性、关系、业务域、字段覆盖、质量发现、业务问题验证和变更历史。','不要只根据聊天摘要生成报告；请明确区分已验证结果、未验证项和仍需人工处理的风险。'].join('\\n')
- if(action.key==='quick_repair_modeling_all'){const rows=(action.items||[]).map((item,index)=>(index+1)+'. '+(item.title||'')+(item.detail?'：'+item.detail:'')).join('\\n');return '请逐项分析以下本体建模待办并给出可审阅的修复建议，写入前逐项确认：\\n'+(rows||'请先读取当前本体治理待办。')}
- const title=action.issue?.title||action.dimension?.title||action.label||'当前建模问题';const detail=action.issue?.detail||action.issue?.explanation||action.dimension?.summary||action.dimension?.detail||'';return '请优化建模报告中的「'+title+'」。'+(detail?'\\n依据：'+detail:'')+'\\n请先解释原因与影响，再给出可审阅的修改建议；未经确认不得写入正式模型。'
+ if(action.key==='quick_repair_modeling_all'){const rows=(action.items||[]).map((item,index)=>(index+1)+'. '+(item.title||'')+(item.detail?'：'+item.detail:'')).join('\\n');return '请逐项分析以下本体建模待办并给出具体的修复建议，写入前逐项确认：\\n'+(rows||'请先读取当前本体治理待办。')}
+ const title=action.issue?.title||action.dimension?.title||action.label||'当前建模问题';const detail=action.issue?.detail||action.issue?.explanation||action.dimension?.summary||action.dimension?.detail||'';return '请优化建模报告中的「'+title+'」。'+(detail?'\\n依据：'+detail:'')+'\\n请先解释原因与影响，再给出具体的修改建议；未经确认不得写入正式模型。'
 }
-function governanceTodoAiPrompt(item={}){return ['请分析当前本体治理待办并给出可审阅的处理建议：'+(item.title||'待处理问题'),'问题类型：'+(item.issue_kind||item.kind||'未分类'),'详情：'+(item.detail||item.suggestion||'暂无更多详情'),'目标：'+(item.target_text||(item.targets||[]).join('、')||'未指定'),'请说明证据、影响范围和建议处理步骤；未经确认不要写入正式模型。'].join('\\n')}
+function governanceTodoAiPrompt(item={}){return ['请分析当前本体治理待办并给出具体的处理建议：'+(item.title||'待处理问题'),'问题类型：'+(item.issue_kind||item.kind||'未分类'),'详情：'+(item.detail||item.suggestion||'暂无更多详情'),'目标：'+(item.target_text||(item.targets||[]).join('、')||'未指定'),'请说明证据、影响范围和建议处理步骤；未经确认不要写入正式模型。'].join('\\n')}
 function handleModelReportAction(action={}){const key=String(action?.key||'');if(key==='open-governance-todo-center'){reportOpen.value=false;governanceCenterTab.value='check';governanceTodoCenterOpen.value=true;return}if(key==='generate_modeling_report'){prefillAiSuggestion(reportAiPrompt(action),'建模报告 AI 指令');return}if(['quick_repair_modeling_all','quick_repair_modeling_dimension','quick_repair_modeling_principle'].includes(key)){prefillAiSuggestion(reportAiPrompt(action),'AI 优化建议');return}notice.value='未识别的报告动作，未执行写入。'}
 function applyGovernancePayload(root){const gov=root?.governance||root;if(!gov||!Array.isArray(gov.items))return false;governanceTodoState.value={loaded:true,loading:false,error:'',items:gov.items,count:Number(gov.count||gov.items.length||0),blockingCount:Number(gov.blocking_count||gov.blockingCount||0),ignoredCount:Number(gov.ignored_count||gov.ignoredCount||0),publishSteps:Array.isArray(gov.publish_steps)?gov.publish_steps:[],counts:gov.counts||{},qualityFindingItems:Array.isArray(gov.quality_finding_items)?gov.quality_finding_items:[],stats:gov.stats||governanceTodoState.value.stats};return true}
 async function refreshGovernanceState(usePost=false){const ontologyId=Number(nativeModelContext.value.ontologyId||0);if(!ontologyId)return false;const b=requireBridge();if(typeof b.readGovernanceTodos!=='function'){governanceTodoState.value={...governanceTodoState.value,loaded:false,error:'当前格物面板不支持读取治理待办'};return false}
@@ -1313,7 +1362,7 @@ async function refreshGovernanceState(usePost=false){const ontologyId=Number(nat
  }catch(error){governanceTodoState.value={...governanceTodoState.value,loading:false,loaded:false,error:error?.message||String(error)};notice.value='治理待办刷新失败：'+(error?.message||String(error));return false}finally{governanceCheckPending.value=false;if(governanceTodoState.value.loading)governanceTodoState.value={...governanceTodoState.value,loading:false}}
 }
 function runGovernanceCheck(){return refreshGovernanceState(true).then(result=>{void loadReleaseChainState();return result})}
-function prefillGovernanceBatchAi(items=[]){const rows=(items||[]).slice(0,20).map((item,index)=>(index+1)+'. '+(item.title||'待处理问题')+(item.detail?'：'+item.detail:'')).join('\\n');prefillAiSuggestion('请逐项分析以下本体治理待办并给出可审阅的处理建议，写入前逐项确认：\\n'+(rows||'请先读取当前本体治理待办。'),'批量治理 AI 指令')}
+function prefillGovernanceBatchAi(items=[]){const rows=(items||[]).slice(0,20).map((item,index)=>(index+1)+'. '+(item.title||'待处理问题')+(item.detail?'：'+item.detail:'')).join('\\n');prefillAiSuggestion('请逐项分析以下本体治理待办并给出具体的处理建议，写入前逐项确认：\\n'+(rows||'请先读取当前本体治理待办。'),'批量治理 AI 指令')}
 function governanceTodoLocatorText(item={}){return [item.target_text,...(Array.isArray(item.targets)?item.targets:[]),item.title,item.detail].filter(Boolean).join(' ')}
 function governanceTargetClass(item={},targetKey=''){const loc=item.locator||{},text=governanceTodoLocatorText(item);const raw=String(targetKey||loc.ontology_object_key||'').replace(/^object:/,'').trim();return graph.value.classes.find(row=>raw&&(String(row.class_name)===raw||String(row.entity_key||'')===raw||String(row.class_alias)===raw))||graph.value.classes.find(row=>text&&(text.includes(row.class_name)||text.includes(row.class_alias)))||null}
 async function saveNativeTodoDisposition(locator={},status='ignored'){const ontologyId=Number(nativeModelContext.value.ontologyId||0),b=requireBridge();if(status==='acknowledged'){notice.value='质量发现标记需要在对应质量阶段处理，本次未修改。';return false}if(typeof b.setWorkbenchIssueDisposition!=='function'){notice.value='当前格物面板不支持治理待办处置写入，本次未修改。';return false}if(String(locator.type||'')!=='ontology_issue'||!locator.issue_key){notice.value='该待办没有可持久化的问题标识，本次未修改。';return false}try{await b.setWorkbenchIssueDisposition(ontologyId,{issue_key:String(locator.issue_key),status});await refreshGovernanceState(false);notice.value=status==='ignored'?'问题已忽略，可随时重新打开':'问题已重新打开';return true}catch(error){notice.value='待办处置失败：'+(error?.message||String(error));return false}}
@@ -1430,7 +1479,28 @@ function workingStamp(){
  if(!nativeOntologyModel.value?.updated_at||!wc?.semantic_hash)return null
  return JSON.stringify([nativeOntologyModel.value.updated_at,wc.semantic_hash,wc.mapping_rule_version_ids,governanceCheckState.value?.current_fingerprint])
 }
-function openReleasePublishModal(){releaseReviewStamp.value=workingStamp();const c=releasePendingCandidate.value;releaseFirstPublishVersion.value=String(c?.version||releaseNextVersion.value||releaseLifecycleSummary.value?.suggested_next_version||'');releaseFirstPublishPublishedVersion.value='';releaseFirstPublishBlockedHint.value='';releaseFirstPublishBlockedKind.value='waiver';releaseFirstPublishError.value='';releaseFirstPublishOpen.value=true}
+let publishRequest=0
+async function openReleasePublishModal(){
+ const {projectId,ontologyId,canPublish}=nativeModelContext.value
+ if(isPlatform.value||!ontologyId||!nativeOntologyModel.value)return antMessage.warning('请先完成本体建模，再发布本体版本')
+ if(!canPublish)return antMessage.info('当前账号缺少直接发布工作稿所需的权限')
+ if(releaseFirstPublishPreparing.value||releaseFirstPublishSubmitting.value)return
+ const stamp=++publishRequest
+ releaseFirstPublishVersion.value='';releaseFirstPublishPublishedVersion.value='';releaseFirstPublishBlockedHint.value=''
+ releaseFirstPublishBlockedKind.value='waiver';releasePublishedDelivery.value=null;releaseFirstPublishError.value=''
+ releaseFirstPublishPreparing.value=true;releaseFirstPublishOpen.value=true
+ try{
+  await syncWorking()
+  if(stamp!==publishRequest||!releaseFirstPublishOpen.value)return
+  if(projectId!==nativeModelContext.value.projectId||ontologyId!==nativeModelContext.value.ontologyId||!nativeModelContext.value.canPublish)throw Error('本体或发布权限已变化，请重新打开。')
+  const version=releasePendingCandidate.value?.version||releaseNextVersion.value
+  if(!version)throw Error('版本信息加载失败，请重试')
+  releaseFirstPublishVersion.value=String(version)
+  releaseReviewStamp.value=workingStamp()
+  firstPublishRequest=null
+ }catch(e){if(stamp===publishRequest)releaseFirstPublishError.value=e.message}
+ finally{if(stamp===publishRequest)releaseFirstPublishPreparing.value=false}
+}
 async function confirmReleaseWrite(title,content,run){
  const ok=await new Promise(resolve=>{AModal.confirm({title,content,okText:'确认执行',okType:'danger',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}})})
  if(!ok)return false
@@ -1570,7 +1640,7 @@ function manualAction(action){
  rightMaximized.value=false;shellLayout.rightVisible=true
  if(action==='manual-modeling-canvas'){void openManualCanvas();return}notice.value='按数据源铺本体尚未接入。'
 }
-async function changeGraphView(mode){if(activeProposal.value&&mode==='process'){antMessage.info('待采纳的来源提案不包含工作稿流程。');return}if(mode!=='process'){graphViewMode.value=mode;return}const projectId=Number(nativeModelContext.value.projectId||manualProjectId.value||0),ontologyId=Number(nativeModelContext.value.ontologyId||manualOntologyId.value||0);if(!projectId||!ontologyId){notice.value='当前项目或本体上下文尚未就绪，未打开业务流程视图。';return}manualProjectId.value=projectId;manualOntologyId.value=ontologyId;graphViewMode.value=mode}
+async function changeGraphView(mode){if(mode!=='process'){graphViewMode.value=mode;return}const projectId=Number(nativeModelContext.value.projectId||manualProjectId.value||0),ontologyId=Number(nativeModelContext.value.ontologyId||manualOntologyId.value||0);if(!projectId||!ontologyId){notice.value='当前项目或本体上下文尚未就绪，未打开业务流程视图。';return}manualProjectId.value=projectId;manualOntologyId.value=ontologyId;graphViewMode.value=mode}
 function submitChat(text){if(busy.value||loading.value||switching.value){notice.value='请稍后再发送，草稿已保留';return}input.value=text;void send()}
 </script>
 <template>
@@ -1582,9 +1652,7 @@ ${shell(2477,2531,'shell-menu-item-icon').replace("'is-disabled': projectless","
                 <span>
                   <button class="shell-menu-chip shell-menu-chip--governance" type="button" @click.stop="openProjectGovernanceTodos">
                     {{ $t('发布检查') }}
-                    <span v-if="!activeProposal && governanceTodoState.loaded && governanceTodoState.blockingCount > 0" class="shell-menu-chip-badge is-danger">{{ governanceTodoState.blockingCount > 99 ? '99+' : governanceTodoState.blockingCount }}</span>
-                    <span v-else-if="activeProposal" class="shell-menu-chip-badge">待采纳</span>
-                    <span v-else-if="governanceTodoState.loaded && nativeModelContext.canPublish" class="shell-menu-chip-badge">{{ $t('检查') }}</span>
+                    <span v-if="governanceTodoState.loaded && governanceTodoState.blockingCount > 0" class="shell-menu-chip-badge is-danger">{{ governanceTodoState.blockingCount > 99 ? '99+' : governanceTodoState.blockingCount }}</span>
                   </button>
                 </span>
               </a-tooltip>
@@ -1618,11 +1686,6 @@ ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('right
  <ModelingSource :active="rightActivePanel==='ontology.data'" ref="sourcePage" :member="member" :bridge="bridge" :resources="resources" @model="fromTable" @locate="locate" @action="handleSourceAiAction"/>
 </div>
 <div class="gewu-source-panel-slot" style="flex-direction:column" v-show="rightActivePanel==='ontology.model'">
- <div class="gewu-dm-row" style="flex:none">
-  <ASelect aria-label="图谱数据范围" style="min-width:0;flex:1" :value="graphMode" :options="graphOptions" :disabled="reviewing" @change="changeGraphMode" />
-  <AButton v-if="activeProposal" type="primary" @click="reviewPreview">审阅提案</AButton>
-  <AButton v-if="graphMode!=='working'" @click="changeGraphMode('working')">回工作稿</AButton>
- </div>
  <div v-if="nativeModelContext.error&&!isPlatform" role="alert">{{nativeModelContext.error}}</div>
  <NativeWorkbench :key="graphKey"
   ref="graphRef"
@@ -1632,25 +1695,25 @@ ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('right
   :selected-keys="nativeTreeSelectedKeys"
   :view-mode="graphViewMode"
   :relation-domain-filter="relationDomainFilter"
-  :saved-positions="activeProposal?{}:graphSavedPositions"
+  :saved-positions="graphSavedPositions"
   :domain-frames="domainFrames"
   :selected-object-name="current?.focus||''"
   :selected-relation-key="current?.ref?.className==='platform:Relationship'?current.ref.primaryKey:''"
   :selected-relation-group-key="''"
   :relation-neighborhood-depth="0"
   :governance-issue-flags="{}"
-  :ontology-locks="activeProposal?[]:nativeLocks"
+  :ontology-locks="nativeLocks"
   :affected-class-names="[]"
-  :ontology-id="!activeProposal && nativeModelContext.loaded ? nativeModelContext.ontologyId : 0"
-  :ontology-model="activeProposal?null:nativeOntologyModel"
+  :ontology-id="nativeModelContext.loaded ? nativeModelContext.ontologyId : 0"
+  :ontology-model="nativeOntologyModel"
   :detail-open="Boolean(nativeDetailNode)"
   :detail-node="nativeDetailNode"
   :detail-sections="safeSections"
   :detail-title="nativeDetailNode?.title||''"
-  :can-edit-structure="isPlatform && nativeModelContext.loaded && nativeModelContext.canEditStructure"
+  :can-edit-structure="nativeModelContext.loaded && nativeModelContext.canEditStructure"
   :can-create-object="nativeModelContext.loaded && nativeModelContext.canCreateObject"
-  :relation-editing-supported="isPlatform && nativeModelContext.relationEditingSupported"
-  :modeling-scope-can-edit="isPlatform && nativeModelContext.modelingScopeCanEdit"
+  :relation-editing-supported="nativeModelContext.relationEditingSupported"
+  :modeling-scope-can-edit="nativeModelContext.modelingScopeCanEdit"
   :project-id="nativeModelContext.loaded ? nativeModelContext.projectId : 0"
   @tree-expand="treeExpanded=$event"
   @tree-select="selectTree"
@@ -1698,7 +1761,19 @@ ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('right
  <WorkbenchVersionDiffCanvas v-model:open="releaseDiffOpen" :loading="releaseDiffLoading" :draft-graph="releaseDiffData.draftGraph" :target-graph="releaseDiffData.targetGraph" :source-label="releaseDiffData.sourceLabel||'当前草稿'" :target-label="releaseDiffData.targetLabel" :diff="releaseDiffData.diff" />
  <WorkbenchOntologyLockModal :open="ontologyLockModal.open" :mode="ontologyLockModal.mode" :targets="ontologyLockModal.targets" :locks="nativeLockRows" :loading="ontologyLockSaving" :can-edit="nativeModelContext.canEditStructure" @update:open="ontologyLockModal.open=$event" @submit-lock="submitNativeLock" @submit-unlock="submitNativeUnlock" />
 </div></div></WorkbenchWindowHost></section></div></div>
-<ManualWorkspace v-if="manualOpen" :key="manualMountKey" :session="canvasSession" :bounds="manualHostRootStyle" @leave="manualOpen=false;canvasSession=null;syncWorking().catch(e=>notice=e.message)" @sources="manualOpen=false;canvasSession=null;handleSelectPanel('ontology.data')" />
+<ObjectModal v-if="showObjectModal" :open="showObjectModal" :is-editing="!!editingObject" :form-data="objectForm"
+ :domains="graph.domains" :source-schema-tables="workTables" :loading="structureSaving" :can-edit="nativeModelContext.canEditStructure"
+ :attribute-count="editingObject?editingObject.attributes?.length:-1" :nav-objects="objectNav" :nav-active-object-key="editingObject?.class_name||''"
+ @cancel="closeObjectModal" @ok="saveWorkingObject" @validate-identity="validateWorkingIdentity" @edit-attributes="editWorkingAttributes"
+ @select-object="key=>handleNativeEditObject({class_name:key?.key||key})" @create-object="handleNativeCreateObject" @add-domain="openManualDomainEditor()" />
+<RelationModal v-if="showRelationModal" :open="showRelationModal" :is-editing="!!editingRelation" :persisted="!!editingRelation"
+ :project-id="nativeModelContext.projectId" :ontology-id="nativeModelContext.ontologyId" :form-data="relationForm" :classes="graph.classes"
+ :source-schema-tables="workTables" :mapping-definitions="nativeModelContext.mappingDefinitions" :loading="structureSaving"
+ :relationship-key="editingRelation?.relationship_key||''" @cancel="closeRelationModal" @ok="saveWorkingRelation"
+ @open-modeling-scope="closeRelationModal();handleSelectPanel('ontology.data')" />
+<CanvasAttributeEditor ref="workingAttribute" :project-id="nativeModelContext.projectId" :ontology-id="nativeModelContext.ontologyId"
+ :tables="manualTables" :definitions="nativeModelContext.mappingDefinitions||[]" @changed="syncWorking" @open-object-editor="target=>handleNativeEditObject({class_name:target.className})" />
+<ManualWorkspace v-if="manualOpen"  :key="manualMountKey" :session="canvasSession" :bounds="manualHostRootStyle" @leave="manualOpen=false;canvasSession=null;syncWorking().catch(e=>notice=e.message)" @sources="manualOpen=false;canvasSession=null;handleSelectPanel('ontology.data')" />
 <AModal v-if="form" :open="true" :title="form.title" :confirm-loading="saving" :mask-closable="false" :closable="!saving" :cancel-button-props="{disabled:saving}" ok-text="确认采纳到正式模型" cancel-text="取消" @cancel="!saving&&(form=null)" @ok="saveEditor">
  <p v-if="form.original">{{form.original.label}} · {{form.original.id}}</p>
  <p v-for="key in form.keys" :key="key"><label>{{label[key]}}
@@ -1718,7 +1793,6 @@ ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('right
   <div v-if="directMappingSummary">
    <p v-if="!nativeModelContext.canEdit||!directMappingProposal.scope_hash" role="alert">缺少编辑权限或建模范围凭据，仅供预览。</p>
    <p v-if="conflicts.length" role="alert">来源或标识与工作稿重叠：{{conflicts.join('、')}}。不能按新对象重复写入。<AButton @click="inspectExisting">核对已有映射</AButton></p>
-   <p v-for="[table,label] in aiLabels" :key="table"><label><input type="checkbox" :disabled="reviewing" :checked="checkedLabels.has(table)" @change="$event.target.checked?checkedLabels.set(table,label):checkedLabels.delete(table)" /> 使用 AI 建议名：{{table}} → {{label}}</label></p>
    <details v-for="e in directMappingProposal.entities" :key="e.candidate_key"><summary>{{e.table_name}} → {{e.class_name}} · {{e.existing?'复用':'新建'}} · {{e.attributes.length}} 字段</summary>
     <div v-for="a in e.attributes" :key="a.candidate_key">{{a.name_en}} → {{a.name_zh}} · {{a.raw_type}} → {{a.governance_type}} {{a.is_identity?'· 标识':''}}</div>
    </details>
@@ -1823,7 +1897,16 @@ const api={ontology:{readModelingDraft:(pid,oid,opts={})=>__bridgeApi.readModeli
  code=code.replace("import api from '@/api'",shim);
  assert(!code.includes("from '@/api'"),'CanvasJointExtraction must not call the legacy API');
 }
+if(id.endsWith('/ontology-modeling/components/RelationModal.vue')){
+ code=code.replace("import api from '@/api'","import {inject as injectRelation} from 'vue';const relationOps=injectRelation('gewu.modeling.ops.v1');const api={ontology:{previewRelationshipEdit:(pid,oid,data)=>relationOps.previewModelRelation(oid,data),getRelationValidation:(pid,oid,key,scope)=>relationOps.readModelRelationValidation(oid,key,scope)},aiQuickTasks:{suggestOntologyRelationshipName:async()=>{throw Error('当前未接入关系命名服务')}}}")
+}
 if(id.endsWith('/CanvasAttributeEditor.vue')||id.endsWith('/WorkbenchAttributeEditModal.vue')){
+ if(id.endsWith('/CanvasAttributeEditor.vue')){
+  code=code.replace("import api from '@/api'", "import api from '@/api'\nconst confirmAttribute=()=>new Promise(resolve=>Modal.confirm({title:'确认保存本体属性？',content:'此操作会修改本体工作稿。涉及字段映射时会一并保存。',okText:'确认保存',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}}))")
+  const entry=code.match(/async function save\w*\([^)]*\) \{/)
+  assert(entry,'Attribute editor save entry changed')
+  code=code.replace(entry[0],entry[0]+'\n  if(!await confirmAttribute())return')
+ }
  code=code.replace("import api from '@/api'","import {inject as __injectAttrApi} from 'vue';const __attrBridge=__injectAttrApi('gewu.modeling.ops.v1',null);const api={ontology:{createAttribute:(pid,oid,className,payload)=>__attrBridge.createAttribute(Number(oid),className,payload||{}),updateAttribute:(pid,oid,className,name,payload)=>__attrBridge.updateAttribute(Number(oid),className,name,payload||{}),saveMappingDefinitions:(pid,oid,payload)=>__attrBridge.saveMapping(Number(oid),payload||{}),fetchAttributeTypeOptions:(pid,oid,attributeId)=>__attrBridge.fetchAttributeTypeOptions(Number(oid),attributeId),mappingTransformAdvice:(pid,oid,payload)=>__attrBridge.mappingTransformAdvice(Number(oid),payload||{})}}")
  assert(!code.includes("from '@/api'"),'Attribute editor must not call the legacy API')
 }
@@ -2440,7 +2523,7 @@ function handleSourceAiAction(payload={}){const action=String(payload.key||''),n
  .replace('shellLayout.rightVisible=true;selected.value=item.key;',"handleSelectPanel('ontology.model');selected.value=item.key;")
  .replace('function handleClosePanel(){if(shellLayout.rightVisible)layoutStore.toggleRight()}',`function handleClosePanel(key){if(!shellLayout.openPanels.includes(key))return;if(shellLayout.openPanels.length===1){layoutStore.toggleRight();if(key==='ontology.data')sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';return}shellLayout.openPanels=shellLayout.openPanels.filter(x=>x!==key);if(key==='ontology.data')sourceVisited.value=false;handleSelectPanel(shellLayout.openPanels[0])}`)
  .replace('const handleCloseAllPanels=handleClosePanel',"function handleCloseAllPanels(){sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';shellLayout.rightVisible=false;rightMaximized.value=false}")
- .replace('async function handleRefreshPanel(){try{',"async function handleRefreshPanel(key){if((key||rightActivePanel.value)==='ontology.data')return sourcePage.value?.refresh();if(activeProposal.value)return previewSources([activeProposal.value.datasource_id],activeProposal.value.table);if(!isPlatform.value)return syncWorking().catch(e=>notice.value=e.message);try{")
+ .replace('async function handleRefreshPanel(){try{',"async function handleRefreshPanel(key){if((key||rightActivePanel.value)==='ontology.data')return sourcePage.value?.refresh();if(!isPlatform.value)return syncWorking().catch(e=>notice.value=e.message);try{")
 
 };
 const sourceTransform=bind.transform;

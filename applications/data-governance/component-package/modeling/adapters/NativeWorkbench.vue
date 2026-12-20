@@ -312,6 +312,20 @@ function onOntologyTreeRowAction(action, node) {
   .project-workbench :deep(.relation-canvas-corner-tools) {
     top: 58px;
   }
+  .project-workbench :deep(.wb-domain-rail.is-right) {
+    top: auto;
+    bottom: 6rem;
+    transform: none;
+    max-height: 20%;
+  }
+}
+/* Wrap whole native command groups, never clip the selection button. */
+@container gewu-relation-stage (max-width: 270px) {
+  .project-workbench :deep(.relation-canvas-corner-tools) {
+    left: 12px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 /* Align the original bottom-left quality strip with the original fixed bottom-right zoom baseline (stage bottom is 11px above viewport bottom, zoom is 14px above it). */
 .project-workbench :deep(.graph-stage--relation .ontology-quality-status) {

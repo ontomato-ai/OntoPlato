@@ -267,17 +267,36 @@ async function handleRelationRelayout() { await graphViewRef.value?.relayout?.()
 function handleManualLayoutSave(payload = null) { emit('save-layout-request', payload) }
 let autoSaveTimer = null
 let autoSaveBuffer = null
+// Fit and resize emit the same event as a user pan. Never persist an initial
+// camera position or overwrite another view's layout when opening the graph.
+let layoutIntent = false
+watch(graphViewRef, (graph, previous, cleanup) => {
+  layoutIntent = false
+  clearTimeout(autoSaveTimer)
+  const root = graph?.$el
+  if (!root?.addEventListener) return
+  const mark = event => {
+    if (event.type === 'pointermove' && !event.buttons) return
+    if (event.target.closest('.workbench-relation-graph, .relation-canvas-zoom, [aria-label="重新计算布局"]')) layoutIntent = true
+  }
+  const events = ['pointermove', 'wheel', 'click']
+  for (const name of events) root.addEventListener(name, mark, true)
+  cleanup(() => {
+    for (const name of events) root.removeEventListener(name, mark, true)
+  })
+}, { flush: 'post' })
 function handleLayoutChanged(data) {
   autoSaveBuffer = data
   emit('layout-change', data)
   clearTimeout(autoSaveTimer)
-  if (!autoSaveLayout.value) return
+  if (!autoSaveLayout.value || !layoutIntent || !props.canEditStructure || !props.relationEditingSupported) return
   autoSaveTimer = window.setTimeout(async () => {
+    layoutIntent = false
     const payload = autoSaveBuffer
     const realOntologyId = Number(props.ontologyId || ontologyStore.currentModel?.id || 0)
     if (!autoSaveLayout.value || !payload || !props.projectId || !realOntologyId || typeof modelingBridge?.saveLayout !== 'function') return
     try {
-      await modelingBridge.saveLayout(realOntologyId, payload, 'default')
+      await modelingBridge.saveLayout(realOntologyId, payload, 'gewu-working')
     } catch (error) {
       console.warn('保存画布布局失败', error)
     }
