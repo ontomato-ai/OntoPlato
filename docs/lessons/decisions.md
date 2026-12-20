@@ -46,3 +46,5 @@
 - 2026-12-20：155 旧 workbench 的 registered-read-plan 对读 handler 抛错返回 flat `{status:"error",message,code}`，
   新前端 SDK 要 `{status:"error",error:{...}}`，会触发 ZodError（path ["error"]）。在旧镜像验证新读法错误路径前，
   需给旧容器补 `presentationFailure`/refusal 归一化或读 handler 自己返回合法 shape。
+- 2026-12-20：已给 B 容器旧 registered-read-plan 打 `refusal()`/ZodError 分支归一化补丁（patch-rrp.py），
+  向导第 2 步能正确显示 preflight 真实错误（目标连接失败），不再 ZodError。该补丁仅运行时旧镜像需要，仓库新源码已归一化。

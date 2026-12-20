@@ -292,3 +292,21 @@
   而返回显式结果），再重验向导预检错误展示与创建/取消流程。
 - 验证后仍按三步回退 155 DB 到 pre-P3 以保护 A 的旧前端；B workbench 保留新 web 与全部新读法/操作源码。
   本轮尚未在 UI 验证 createRecord/cancelRecord 点击（治理数据无已发布版本，预检即被阻断；无真实创建）。
+
+## 16. 向导第 2 步实机通过（读错误归一化后，2026-12-20 下午）
+
+- 根因确认：旧 B workbench 镜像 `registered-read-plan.ts` 的 `refusal()` / `presentationFailure()` 返回
+  flat `{status:"error",message,code}`，而新前端 contracts 期望 `{status:"error",error:{code,message}}`。
+  已对容器内旧文件做最小补丁（`patch-rrp.py`）：`refusal()` 与 ZodError 分支改成 `{status:"error",error:{...}}`，
+  保留原 `forbidden` 等形状；重启 health 200。
+- 重新三步注册 P3+向导投影后（final projection: 10 data / 3 operations / 3 inputs；panel revision 23；
+  component declaration 含 runtimeParams），Playwright 重跑向导：
+  点击“发起同步”→“开始数据发布”→“下一步”到达“选择数据范围”；
+  `syncPreflight` 读返回 200 后页面正确显示治理后端真实错误：
+  “目标系统连接测试未通过，无法继续同步：[Errno -2] Name or service not known”，
+  不再出现 ZodError/JSON；日志无 pageerror、无 >=400 HTTP。
+  该阻断来自占位目标 `placeholder.example`（夹具未连接）与无已发布版本，符合当前数据事实；
+  “下一步”应不可用，未真实创建同步运行。
+- 验证后再次按三步回退 155 DB 定义到 pre-P3，A 的 3000 页面不受影响；B workbench 保留新 web + 归一化补丁 + 全部新读法/操作。
+- 剩余：治理数据缺已发布候选/可达目标，向导无法在现有夹具下走到创建/取消；要完整验证 create/cancel 需要在获批隔离目标
+  上发布版本后回归。`prepareRebuildTarget` 未实现；P4 DataAdapter 写 / P5 调度身份未开始。
