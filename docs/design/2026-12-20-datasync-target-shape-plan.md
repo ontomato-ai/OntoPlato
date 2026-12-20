@@ -431,6 +431,23 @@
 - 本轮只完成调研；尚未新增 sync-engine platform writer、未改 sink/注册表、未跑回归。下一步优先：
   ① data-engine 为 sync 写请求提供 service 身份/目标绑定 token（或 workbench-server 作为中介）；② 新增 targets/platform/sink.py
   并注册；③ 逐目标替换后跑 sync-engine 契约/集成测试与获批隔离目标写入回归。
+
+## 26. P4 第六步：sync-engine 平台写通道客户端（2026-12-20 下午）
+
+- 新增 `services/sync-engine/backend/app/targets/platform_writer.py`：
+  - `PlatformWriteClient(base_url, headers=..., sender=..., timeout=...)`，异步 facade 基于可注入 `sender`；
+    默认 `_post_json` 用 stdlib `urllib.request` 在线程中 POST JSON。
+  - 方法：`materialize(class_names, edge_types, sandbox_id, domain_id)`、
+    `batch_upsert(class_name, objects, sandbox_id, domain_id)`、
+    `batch_delete(class_name, primary_keys, sandbox_id, domain_id)`、
+    `upsert_relations(edges, sandbox_id, domain_id)`；
+    分别调用 data-engine 的 `/writeFunctionOperation/materializeSyncTarget|batchUpsert|batchDelete|upsertRelations`，
+    返回 count 或摘要；响应 `success != true` / 非 200 抛 `PlatformWriteError(message,status)`。
+  - 请求体同时带 `sandboxId/domainId`，供后续平台授权桥（当前 controller 仍从 grant 里取 sandbox/domain）。
+- 新增 `services/sync-engine/backend/tests/test_platform_writer.py`（fake sender 断言 4 个端点路径/请求体/鉴权头/失败处理）：
+  本地 `python -m pytest tests/test_platform_writer.py -q` → 2 passed。
+- 尚未接线：现有 sink（m3/mysql/dm）与注册表未改为使用该客户端；未提供平台 service 身份/target 绑定 token；
+  未重新构建 sync-engine 镜像或做 155 集成测试。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 

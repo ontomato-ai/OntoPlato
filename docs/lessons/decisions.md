@@ -67,3 +67,6 @@
   `/writeFunctionOperation/materializeSyncTarget`（classNames/edgeTypes），mvnw 编译通过；sync-engine 仍未切换调用。
 - 2026-12-20：sync-engine 真实 sink 在 `app/targets/m3/sink.py`、`targets/plugins/mysql/sink.py`、`targets/plugins/dm/sink.py`，
   由 `targets/registry.py` 插件注册表加载；`release_pipeline.py:CollectingTargetSink` 只是预览 no-op。切换平台写通道要针对这些 sink。
+- 2026-12-20：新增 sync-engine `app/targets/platform_writer.py`（stdlib urllib + 可注入 sender）与 2 个单测（本地 pytest 通过）；
+  调用 data-engine 4 个 writeFunctionOperation 显式写端点，但尚无人调用（sink 未接线）；
+  端点目前仍用用户 grant 的 sandbox/domain，service 身份/目标绑定 token 待设计。
