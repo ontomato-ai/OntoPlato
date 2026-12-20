@@ -106,7 +106,9 @@ public class WriteFunctionOperationServiceImpl implements WriteFunctionOperation
 	@Override
 	public int upsertRelations(JSONArray edges, String sandboxId, String domainId) throws Exception {
 		if (edges == null || edges.isEmpty()) throw new IllegalArgumentException("edges: expected a nonempty array");
-		DataAdapter adapter = getDataAdapter(domainId, sandboxId);
+		// Relationship writes resolve classDefs/relationship_rule from the domain rule; unlike object writes,
+		// a null-rule adapter would NPE in createEdge.
+		DataAdapter adapter = getDataAdapter(domainId, jsonRuleDao.adapterView(domainId), sandboxId);
 		return adapter.upsertRelations(sandboxId, edges);
 	}
 

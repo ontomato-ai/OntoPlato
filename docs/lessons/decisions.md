@@ -134,3 +134,5 @@
 - 2026-12-20：真实 orchestrator 写入打通（batch 13 completed）：源库 datasource 指向可达本地 Postgres `gewu_demo_155`（customer3/sales_order4/
   inbound_order3）；identity 表达式须用 `{table.field}`（`{customer_id}` 是未知占位符）；PostgreAdapter varchar 允许非 String 值
   （null→null、其它 String.valueOf）；platform target class_names 必须含全部被同步类。测试库回读计数 3/4/3。
+- 2026-12-20：关系边端到端打通（batch 18）：声明 materialize owns 关系（key customer_owns_sales_order），隔离域 relationshipDefs 用同 key FK；
+  upsertRelations 需用带 jsonRule 的 adapter（getDataAdapter(domainId,jsonRuleDao.adapterView(domainId),sandbox)）；task objects_written 10 / relations_written 4。

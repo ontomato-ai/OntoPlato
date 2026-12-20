@@ -904,3 +904,10 @@
 - GET `/v1/ontology/1?project_id=1` 返回的 model_json：relationships 0、actions 0、functions 0、constraints 0；
   因此 batch 13/15 的 `relations_written=0` 与模型无关系一致，不能据此判断关系写入链路有问题。
 - 要实际验证 platform 目标的关系边写入，需要先在 data-gov 模型声明至少一条关系（并同步到隔离域 relationshipDefs），再重新发布并运行 release。
+
+## 50. 关系边端到端写入打通（2026-12-20，batch 18）
+- 在 B data-gov 用 POST /v1/ontology/1/relations 声明 materialize 关系（edge_name owns、edge_alias 拥有，from_class Customer、to_class SalesOrder、cardinality one_to_many，relationship_definition object-relationship/v1 + attribute_match customer_id=customer_id）；平台生成的 relationship key 为 customer_owns_sales_order（data-gov 会把关系键规范化为 endpoint_predicate_endpoint；不是 edge_name）。
+- 在隔离域 sync_iso 的 setSchema pretty relationshipDefs 加入 customer_owns_sales_order（fromClass Customer, fromField customer_id → toClass SalesOrder, toField customer_id, type fk），重新发布 candidate 4，接受继承的 identity_generation。
+- batch 16 到 write_relations 报 NPE（jsonRule null）：`WriteFunctionOperationServiceImpl.upsertRelations` 用的是 null-rule adapter；修为 `getDataAdapter(domainId, jsonRuleDao.adapterView(domainId), sandboxId)`（重建 data-engine/deploy）。
+- batch 17 报 `relationship 'customer_owns_sales_order' has no definition`：隔离域 relationshipDefs 的 key 还是 owns；改为规范化 key 后，batch 18 → completed 100%。
+- batch 18 task runtime：write_outcome completed，record_counts `{objects_written:10, relations_written:4, failure_count:0, failed_row_count:0, skipped_row_count:0}`；关系进度 拥有 (customer_owns_sales_order) 待写 4/已处理 4/目标已同步 4/失败 0；对象仍 3/4/3。关系为 FK 型（DataAdapter 更新 SalesOrder.customer_id = Customer.customer_id）。
