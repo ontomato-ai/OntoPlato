@@ -785,3 +785,8 @@
   同时把 `test_platform_connection` 从“仅检查 url 非空”加强为 TCP 连接 host:port（socket timeout 3s，不可达返回 failed）；
   单测改为不可达端口断言，平台相关 12 passed。重建 sync-engine 镜像并 `deploy-b.sh` 后复测通过。
 - 仍未做：release pipeline/编排器自动调用该目标、结构预检/receipts。
+- 结构预检探测：对自建域的 platform 目标调
+  `GET /v1/application/targets/{id}/structure-preflight?project_id=1&refresh=1` → 200
+  `{"status":"unsupported","hint":"该类型目标暂未开放结构预检（当前支持 PostgreSQL / MySQL）"}`。
+  说明编排层结构预检尚未支持 platform 目标，后续要么在 sync-engine 为 platform 实现结构预检（调用 data-engine/声明模型核对），
+  要么在向导流程明确跳过/提示；当前 release pipeline 端到端未完成。
