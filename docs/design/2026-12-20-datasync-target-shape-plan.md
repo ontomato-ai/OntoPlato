@@ -658,3 +658,11 @@
   4. 目标绑定短期身份（替代共享 service token）、目标归属授权校验、审计。
   5. MySQL 等其他适配器实现；Java 集成/数据库测试入 CI。
   6. P5 平台 Trigger 适配、执行身份、撤权与审计、无浏览器运行。
+
+### P5 接入点补充调研（2026-12-20）
+- `packages/workbench-server/src/services/scheduling/applications.ts` 的 `declarations` 注册 `ScheduleApplication`
+  （目前只有 `assistantScheduleApplication`、`operationsScheduleApplication`），提供 `form(context, access)`、
+  `authorize(context)`、`description(locale)`、`describeTargets(...)` 等；目录来自 data-engine `platform/applications?purpose=schedules`。
+- P5 若要加“数据同步计划”需要：① data-engine 应用目录登记应用的 `scheduleAdapter`（workbench:<id>）；② workbench-server
+  注册对应 `ScheduleApplication` provider（表单/权限/描述）；③ 平台 Trigger 执行时由已登记执行身份调 sync-engine 创建
+  run（不能依赖浏览器 session），回写状态并审计撤权。该路径未实现，也未做 P5 代码。
