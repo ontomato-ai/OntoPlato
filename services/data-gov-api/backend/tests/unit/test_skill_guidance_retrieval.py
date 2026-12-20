@@ -78,3 +78,57 @@ def test_llm_rerank_is_skipped_for_self_routing_and_can_be_overridden(monkeypatc
     assert not HarnessContextAssembler._allow_llm_skill_rerank(
         _entry().model_copy(update={"action": "explicit_action"})
     )
+
+
+def test_self_routed_business_questions_expose_only_safe_registered_read_tools():
+    definitions = {
+        "fetch_datasources": {
+            "operation_type": "read",
+            "risk_level": "low",
+            "mutates_business_state": False,
+        },
+        "export_source_rows": {
+            "operation_type": "read",
+            "risk_level": "low",
+            "mutates_business_state": False,
+        },
+        "fetch_schemas": {
+            "operation_type": "read",
+            "mutates_business_state": False,
+        },
+        "manage_source_data": {
+            "operation_type": "write",
+            "risk_level": "high",
+            "mutates_business_state": True,
+        },
+        "unrelated_read": {
+            "operation_type": "read",
+            "risk_level": "low",
+            "mutates_business_state": False,
+        },
+    }
+    entry = _entry().model_copy(
+        update={"module": "data_governance", "stage": "business_question"}
+    )
+
+    exposed = HarnessContextAssembler._self_routed_business_question_tools(
+        entry,
+        registered_tool_keys=list(definitions),
+        definitions=definitions,
+    )
+
+    assert exposed == [
+        "fetch_datasources",
+        "fetch_schemas",
+        "export_source_rows",
+    ]
+    assert HarnessContextAssembler._self_routed_business_question_tools(
+        entry.model_copy(update={"stage": "knowledge_question"}),
+        registered_tool_keys=list(definitions),
+        definitions=definitions,
+    ) == []
+    assert HarnessContextAssembler._self_routed_business_question_tools(
+        entry,
+        registered_tool_keys=["fetch_datasources", "fetch_schemas", "export_source_rows"],
+        definitions={"fetch_datasources": definitions["fetch_datasources"]},
+    ) == ["fetch_datasources"]

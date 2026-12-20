@@ -2006,7 +2006,14 @@ class HarnessContextAssembler:
             key for key in globally_available_tool_keys if key in filtered_tool_keys
         ]
         initial_tool_keys = (
-            globally_available_tool_keys
+            [
+                *globally_available_tool_keys,
+                *self._self_routed_business_question_tools(
+                    entry,
+                    registered_tool_keys=registered_tool_keys,
+                    definitions=definitions,
+                ),
+            ]
             if agent_self_routing
             else list(filtered_tool_keys)
         )
@@ -2041,6 +2048,32 @@ class HarnessContextAssembler:
             "artifact_types": list(skill_pack.get("artifact_types") or []),
             "connector_capability_context": connector_context,
         }
+
+    @staticmethod
+    def _self_routed_business_question_tools(
+        entry: EntryEvent,
+        *,
+        registered_tool_keys: list[str],
+        definitions: dict[str, Any],
+    ) -> list[str]:
+        """Expose the safe data lookup and row read tools for direct tool calling."""
+
+        if (
+            str(entry.module or "").strip().lower() != "data_governance"
+            or str(entry.stage or "").strip().lower() != "business_question"
+        ):
+            return []
+        allowed = {"fetch_datasources", "fetch_schemas", "export_source_rows"}
+        registered = set(registered_tool_keys)
+        return [
+            key
+            for key in ("fetch_datasources", "fetch_schemas", "export_source_rows")
+            if key in allowed
+            and key in registered
+            and isinstance(definitions.get(key), dict)
+            and definitions[key].get("operation_type") == "read"
+            and definitions[key].get("mutates_business_state") is not True
+        ]
 
     @staticmethod
     def _tool_definition_is_mutating(definition: dict[str, Any] | None) -> bool:
