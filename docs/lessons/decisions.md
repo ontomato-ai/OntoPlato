@@ -81,3 +81,5 @@
   同步计划触发适配器/执行身份/审计尚未设计实现。
 - 2026-12-20：新增 `targets/plugins/platform/plugin.json` 与 build_platform_sink/test_platform_connection（target_type=platform），
   registry 测试+platform sink/writer 测试共 10 passed；仍无目标列映射、结构预检，service_token 存储路径待对齐。
+- 2026-12-20：data-engine batchUpsert 增加 pipeline `object_id` → classDef 声明主键属性名的填充（缺失时），平台 sink payload
+  可直接带 object_id；mvnw 编译通过。values 逻辑名→DataAdapter attrs 名/系统列映射仍未做。

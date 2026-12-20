@@ -516,6 +516,16 @@
 - 补充测试（2026-12-20）：`build_platform_sink` 从 target.config/auth_config 读取并在 `auth_config.service_token` 写入
   `X-Data-Sync-Write-Token`（与 mysql 插件把 password 放 auth_config 一致）；缺 base_url/sandbox/domain 抛 ValueError；
   `test_platform_connection` 缺 url 返回 failed。3 个平台相关测试 + registry 共 11 passed。
+
+## 32. P4 第十步：pipeline object_id 到声明主键的映射（2026-12-20 下午）
+
+- 平台 sink 发送的对象 payload 为 `{object_id, **values}`；DataAdapter 的 batchUpsertObjects 按 classDef 的 primaryKey
+  属性名取主键。`WriteFunctionOperationServiceImpl.batchUpsert` 现在会先查 classDef 的 primaryKey 属性名（attrs 中
+  primaryKey=true），对每个对象若该主键属性缺失/空且存在 `object_id` 则填入 `object_id`，再交给 DataAdapter；
+  `object_id` 作为多余键被 DataAdapter 列清单忽略。
+- 本地 `./mvnw -q -pl packages/data-engine-core -am -DskipTests compile` 退出码 0。
+- 仍未解决：values 的逻辑属性名→目标列名映射（DataAdapter 的 classDef attrs 名可能与 pipeline values 的逻辑名不一致）、
+  system_values/stable_uuid、关系 FK 跳过、类型转换；platform sink 仍只是把 pipeline values 透传。下一步在隔离目标上对齐列映射。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 

@@ -70,8 +70,28 @@ public class WriteFunctionOperationServiceImpl implements WriteFunctionOperation
 		Map<String, Object> classDef = getClassDefByClassName(className, domainId);
 		if (classDef == null) throw new Exception("Unknown class: [" + className + "]");
 		if (objs == null || objs.isEmpty()) throw new IllegalArgumentException("objs: expected a nonempty array of object dictionaries");
+		String pk = primaryKeyAttribute(classDef);
+		if (pk != null) {
+			for (int i = 0; i < objs.size(); i++) {
+				JSONObject obj = objs.getJSONObject(i);
+				Object current = obj.get(pk);
+				if ((current == null || String.valueOf(current).isBlank()) && obj.get("object_id") != null) {
+					obj.put(pk, obj.get("object_id"));
+				}
+			}
+		}
 		DataAdapter adapter = getDataAdapter(domainId, sandboxId);
 		return adapter.batchUpsertObjects(sandboxId, classDef, objs);
+	}
+
+	private String primaryKeyAttribute(Map<String, Object> classDef) {
+		Object attrs = classDef.get("attrs");
+		if (!(attrs instanceof List<?> list)) return null;
+		for (Object item : list) {
+			if (!(item instanceof Map<?, ?> attr)) continue;
+			if (Boolean.TRUE.equals(attr.get("primaryKey"))) return (String) attr.get("name");
+		}
+		return null;
 	}
 
 	@Override
