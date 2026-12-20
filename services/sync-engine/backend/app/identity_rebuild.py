@@ -165,11 +165,6 @@ def rebuild_destination(plan, target, *, namespace=None, inspected=False):
         from app.targets.plugins.dm.driver import dm_connection_params
         params = dm_connection_params(target)
         actual = params.get("schema") or params.get("user")
-    elif kind == "platform":
-        # The platform target (data-engine domain/sandbox) is provisioned separately as an isolated
-        # write space; acceptance of the identity rebuild authorizes that namespace for this generation.
-        actual = generation or str((target.get("config") or {}).get("sandbox_id")
-                                   or (target.get("config") or {}).get("domain_id") or "")
     else:
         if generation:
             raise ValueError("该目标没有隔离全量重建能力，请选择独立 M3 命名空间或数据库目标。")

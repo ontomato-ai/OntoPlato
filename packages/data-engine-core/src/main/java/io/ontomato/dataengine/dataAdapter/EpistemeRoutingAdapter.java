@@ -440,27 +440,4 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 	public List<ConfigurationProblem> validateOntoMap(Map<String, Object> jsonRule) {
 		return businessAdapter().validateOntoMap(filteredView(jsonRule, false));
 	}
-
-	// Explicit data-sync writes target the domain's business data source; route them through the same
-	// business adapter the query path uses instead of falling back to the unsupported defaults.
-	@Override
-	public int batchUpsertObjects(String namespace, Map<String, Object> classDef, JSONArray objs) throws Exception {
-		return businessAdapter().batchUpsertObjects(namespace, classDef, objs);
-	}
-
-	@Override
-	public int batchDeleteObjects(String namespace, Map<String, Object> classDef, JSONArray primaryKeys) throws Exception {
-		return businessAdapter().batchDeleteObjects(namespace, classDef, primaryKeys);
-	}
-
-	@Override
-	public int upsertRelations(String namespace, JSONArray edges) throws Exception {
-		return businessAdapter().upsertRelations(namespace, edges);
-	}
-
-	@Override
-	public JSONObject materializeSyncTarget(String namespace, List<Map<String, Object>> classes, List<String> edgeTypes)
-			throws Exception {
-		return businessAdapter().materializeSyncTarget(namespace, classes, edgeTypes);
-	}
 }

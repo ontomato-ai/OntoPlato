@@ -1295,7 +1295,7 @@ async def _resolve_target_eligibility_from_control_plane(
             normalized_type = "m3"
         elif target_type in {"smart_qa", "smartqa"}:
             normalized_type = "smartqa"
-        elif target_type in {"postgresql", "mysql", "dm", "dameng", "platform"}:
+        elif target_type in {"postgresql", "mysql", "dm", "dameng"}:
             # 数据库目标（含达梦）同样按「连接测试成功 + 发布校验通过」逐目标判定资格，
             # 否则永远停在 not_evaluated，数据同步发布批次会被 release_target_not_ready 阻断。
             normalized_type = "dm" if target_type in {"dm", "dameng"} else target_type

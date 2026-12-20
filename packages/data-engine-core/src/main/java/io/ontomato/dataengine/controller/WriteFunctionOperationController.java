@@ -91,27 +91,6 @@ public class WriteFunctionOperationController {
 	@Autowired
 	private WriteFunctionOperationService writeFunctionOperationService;
 
-	private boolean syncWriteService() {
-		String expected = System.getenv("DATA_ENGINE_SYNC_WRITE_TOKEN");
-		String provided = current().getHeader("X-Data-Sync-Write-Token");
-		if (expected == null || expected.isBlank() || provided == null) return false;
-		return java.security.MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8));
-	}
-
-	/** Returns {sandboxId, domainId}: service-token callers carry them in the payload; readers keep their query grant. */
-	private String[] syncWriteContext(JSONObject param, String... classes) throws Exception {
-		if (syncWriteService()) {
-			// A platform write may target the domain's real business data source; only an explicitly supplied
-			// sandbox id selects the (validated) sandbox adapter, so an absent/empty sandbox is allowed here.
-			String sandboxId = param.getString("sandboxId");
-			return new String[] { sandboxId == null ? "" : sandboxId, requiredText(param, "domainId") };
-		}
-		previewRefusal();
-		checkClasses(classes);
-		JSONObject live = grant();
-		return new String[] { live.getString("sandboxId"), live.getString("domainId") };
-	}
-
 	@PostMapping("/writeFunctionOperation/insert")
     @ResponseBody
     public JSONObject insert(@RequestBody JSONObject param) throws Exception {
@@ -134,95 +113,6 @@ public class WriteFunctionOperationController {
 		return ret;
     }
 	
-	@PostMapping("/writeFunctionOperation/batchUpsert")
-    @ResponseBody
-    public JSONObject batchUpsert(@RequestBody JSONObject param) throws Exception {
-		JSONObject ret = new JSONObject();
-		try {
-			String className = requiredText(param, "className");
-			String[] context = syncWriteContext(param, className);
-			String sandboxId = context[0];
-			String domainId = context[1];
-			JSONArray objs = param.getJSONArray("objs");
-			ret.put("count", writeFunctionOperationService.batchUpsert(className, objs, sandboxId, domainId));
-			ret.put("success", true);
-		} catch (Exception e) {
-			log.error(e.getMessage(), e);
-			ret.put("success", false);
-			ret.put("message", errorMessage(e));
-		}
-		return ret;
-    }
-
-	@PostMapping("/writeFunctionOperation/batchDelete")
-    @ResponseBody
-    public JSONObject batchDelete(@RequestBody JSONObject param) throws Exception {
-		JSONObject ret = new JSONObject();
-		try {
-			String className = requiredText(param, "className");
-			String[] context = syncWriteContext(param, className);
-			String sandboxId = context[0];
-			String domainId = context[1];
-			JSONArray primaryKeys = param.getJSONArray("primaryKeys");
-			ret.put("count", writeFunctionOperationService.batchDelete(className, primaryKeys, sandboxId, domainId));
-			ret.put("success", true);
-		} catch (Exception e) {
-			log.error(e.getMessage(), e);
-			ret.put("success", false);
-			ret.put("message", errorMessage(e));
-		}
-		return ret;
-    }
-
-	@PostMapping("/writeFunctionOperation/upsertRelations")
-    @ResponseBody
-    public JSONObject upsertRelations(@RequestBody JSONObject param) throws Exception {
-		JSONObject ret = new JSONObject();
-		try {
-			JSONArray edges = param.getJSONArray("edges");
-			if (edges == null || edges.isEmpty()) throw new IllegalArgumentException("edges: expected a nonempty array");
-			java.util.Set<String> classes = new java.util.LinkedHashSet<String>();
-			for (int i = 0; i < edges.size(); i++) {
-				JSONObject edge = edges.getJSONObject(i);
-				classes.add(requiredText(edge, "sourceClassName"));
-				classes.add(requiredText(edge, "targetClassName"));
-			}
-			String[] context = syncWriteContext(param, classes.toArray(new String[0]));
-			String sandboxId = context[0];
-			String domainId = context[1];
-			ret.put("count", writeFunctionOperationService.upsertRelations(edges, sandboxId, domainId));
-			ret.put("success", true);
-		} catch (Exception e) {
-			log.error(e.getMessage(), e);
-			ret.put("success", false);
-			ret.put("message", errorMessage(e));
-		}
-		return ret;
-    }
-
-	@PostMapping("/writeFunctionOperation/materializeSyncTarget")
-    @ResponseBody
-    public JSONObject materializeSyncTarget(@RequestBody JSONObject param) throws Exception {
-		JSONObject ret = new JSONObject();
-		try {
-			JSONArray classNames = param.getJSONArray("classNames");
-			if (classNames == null || classNames.isEmpty()) throw new IllegalArgumentException("classNames: expected a nonempty array");
-			java.util.List<String> names = new java.util.ArrayList<String>();
-			for (int i = 0; i < classNames.size(); i++) names.add(classNames.getString(i));
-			String[] context = syncWriteContext(param, names.toArray(new String[0]));
-			String sandboxId = context[0];
-			String domainId = context[1];
-			JSONObject summary = writeFunctionOperationService.materializeSyncTarget(classNames, param.getJSONArray("edgeTypes"), sandboxId, domainId);
-			ret.putAll(summary);
-			ret.put("success", true);
-		} catch (Exception e) {
-			log.error(e.getMessage(), e);
-			ret.put("success", false);
-			ret.put("message", errorMessage(e));
-		}
-		return ret;
-    }
-
 	@PostMapping("/writeFunctionOperation/update")
     @ResponseBody
     public JSONObject update(@RequestBody JSONObject param) throws Exception {

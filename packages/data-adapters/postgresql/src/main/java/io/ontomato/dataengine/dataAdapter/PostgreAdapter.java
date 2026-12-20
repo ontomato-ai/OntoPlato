@@ -1012,132 +1012,6 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
-	public JSONObject materializeSyncTarget(String namespace, List<Map<String, Object>> classes, List<String> edgeTypes)
-			throws Exception {
-		JSONArray createdTables = new JSONArray();
-		JSONArray addedColumns = new JSONArray();
-		JSONArray materializedEdges = new JSONArray();
-		try (Connection conn = openConnection()) {
-			for (Map<String, Object> classDef : classes) {
-				String className = (String) classDef.get("className");
-				String fullClassName = classIdentifier(namespace, className);
-				boolean exists;
-				try (PreparedStatement check = conn.prepareStatement("select to_regclass(?) is not null")) {
-					check.setString(1, fullClassName);
-					try (ResultSet rs = check.executeQuery()) {
-						rs.next();
-						exists = rs.getBoolean(1);
-					}
-				}
-				List<Map<String, Object>> attrs = (List<Map<String, Object>>) classDef.get("attrs");
-				List<Map<String, Object>> enabledAttrs = new ArrayList<Map<String, Object>>();
-				if (attrs != null) {
-					for (Map<String, Object> attr : attrs) {
-						if (attr.get("enable") == null || (Boolean) attr.get("enable")) enabledAttrs.add(attr);
-					}
-				}
-				if (!exists) {
-					List<String> columns = new ArrayList<String>();
-					for (Map<String, Object> attr : enabledAttrs) {
-						columns.add(physicalIdentifier((String) attr.get("name")) + " " + columnType((String) attr.get("type")));
-					}
-					StringBuilder sql = new StringBuilder("create table ").append(fullClassName).append(" (\n");
-					for (int i = 0; i < columns.size(); i++) {
-						sql.append(" ").append(columns.get(i)).append(i == columns.size() - 1 ? "" : ",").append("\n");
-					}
-					sql.append(" );");
-					try (Statement st = conn.createStatement()) {
-						st.execute(sql.toString());
-					}
-					createdTables.add(className);
-				} else {
-					Set<String> existing = new HashSet<String>();
-					String physicalTable = physicalName(sandboxClassName(namespace, className));
-					try (ResultSet rs = conn.getMetaData().getColumns(null, null, physicalTable, null)) {
-						while (rs.next()) existing.add(rs.getString("COLUMN_NAME"));
-					}
-					for (Map<String, Object> attr : enabledAttrs) {
-						String field = (String) attr.get("name");
-						String physical = physicalName(field);
-						if (existing.contains(physical)) continue;
-						String sql = "alter table " + fullClassName + " add column if not exists "
-								+ physicalIdentifier(field) + " " + columnType((String) attr.get("type"));
-						try (Statement st = conn.createStatement()) {
-							st.execute(sql);
-						}
-						addedColumns.add(JSONObject.of("className", className, "field", field));
-					}
-				}
-			}
-		}
-		if (edgeTypes != null) {
-			for (String edge : edgeTypes) {
-				createEdgeType(namespace, edge);
-				materializedEdges.add(edge);
-			}
-		}
-		JSONObject summary = new JSONObject();
-		summary.put("createdTables", createdTables);
-		summary.put("addedColumns", addedColumns);
-		summary.put("edgeTypes", materializedEdges);
-		return summary;
-	}
-
-	@Override
-	public int batchUpsertObjects(String namespace, Map<String, Object> classDef, JSONArray objs) throws Exception {
-		if (objs == null || objs.isEmpty()) return 0;
-		SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd");
-		SimpleDateFormat ymdhms = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-		String fullClassName = classIdentifier(namespace, (String) classDef.get("className"));
-		int idIndex = -1;
-		List<String> fields = new ArrayList<String>();
-		Map<String, String> attrTypeMap = new HashMap<String, String>();
-		if (classDef.get("attrs") != null) {
-			List<Map<String, Object>> attrDefs = (List<Map<String, Object>>) classDef.get("attrs");
-			for (Map<String, Object> attrDef : attrDefs) {
-				if (attrDef.get("enable") == null || (Boolean) attrDef.get("enable")) {
-					if (attrDef.get("primaryKey") != null && (Boolean) attrDef.get("primaryKey")) idIndex = fields.size();
-					fields.add((String) attrDef.get("name"));
-					attrTypeMap.put((String) attrDef.get("name"), (String) attrDef.get("type"));
-				}
-			}
-		}
-		if (idIndex < 0) throw new Exception("The upsert statement must contain the primary key field");
-		String pk = fields.get(idIndex);
-		for (int i = 0; i < objs.size(); i++) {
-			JSONObject obj = objs.getJSONObject(i);
-			if (obj.get(pk) == null || "".equals(obj.getString(pk).trim())) {
-				throw new Exception("The upsert statement must contain the primary key [" + pk + "] field");
-			}
-			List<String> literals = new ArrayList<String>();
-			for (int j = 0; j < fields.size(); j++) {
-				String type = attrTypeMap.get(fields.get(j));
-				Object value = obj.get(fields.get(j));
-				literals.add(value != null ? toSqlValue(type, value, ymd, ymdhms) : "null");
-			}
-			String pkLiteral = literals.get(idIndex);
-			String wherePk = physicalIdentifier(pk) + " = " + pkLiteral;
-			StringBuilder update = new StringBuilder("update ").append(fullClassName).append(" set ");
-			boolean firstSet = true;
-			for (int j = 0; j < fields.size(); j++) {
-				String field = fields.get(j);
-				if (field.equals(pk)) continue;
-				if (!firstSet) update.append(",");
-				firstSet = false;
-				update.append(physicalIdentifier(field)).append("=").append(literals.get(j));
-			}
-			// Sandbox class tables have no unique constraint on the declared primary key, so ON CONFLICT is not
-			// available; update-then-conditional-insert is repeatable on the tables this adapter creates.
-			if (!firstSet) executeSql(update.append(" where ").append(wherePk).toString());
-			String insert = "insert into " + fullClassName + "("
-					+ fields.stream().map(PostgreAdapter::physicalIdentifier).collect(Collectors.joining(",")) + ") select "
-					+ String.join(",", literals) + " where not exists (select 1 from " + fullClassName + " where " + wherePk + ")";
-			executeSql(insert);
-		}
-		return objs.size();
-	}
-
-	@Override
 	public void updateObjects(String namespace, Map<String, Object> classDef, JSONObject setValues, JSONObject where)
 			throws Exception {
 		SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd");
@@ -1316,16 +1190,9 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	private String toSqlValue(String type, Object value, SimpleDateFormat ymd, SimpleDateFormat ymdhms) throws Exception {
 		String valueSql = "";
 		if ("varchar".equals(type) || "text".equals(type) || "vector".equals(type)) {
-			String strValue;
-			if ("vector".equals(type) && value != null && !(value instanceof String)) {
-				strValue = JSON.toJSONString(value);
-			} else if (value == null) {
-				strValue = null;
-			} else {
-				// Source rows may carry typed numbers/booleans into a varchar target column (or vice versa).
-				strValue = value instanceof String ? (String) value : String.valueOf(value);
-			}
-			valueSql = strValue == null ? "null" : "'" + strValue.replace("'", "''") + "'";
+			String strValue = "vector".equals(type) && value != null && !(value instanceof String)
+					? JSON.toJSONString(value) : (String)value;
+            valueSql = "'" + strValue.replace("'", "''") + "'";
 		} else if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
 			valueSql = value + "";
 		} else if ("boolean".equals(type)) {
@@ -1372,38 +1239,6 @@ public class PostgreAdapter extends SandboxDataAdapter {
 		}
 
 		executeSql(sql);
-	}
-
-	@Override
-	public int batchDeleteObjects(String namespace, Map<String, Object> classDef, JSONArray primaryKeys) throws Exception {
-		if (primaryKeys == null || primaryKeys.isEmpty()) return 0;
-		SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd");
-		SimpleDateFormat ymdhms = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-		String fullClassName = classIdentifier(namespace, (String) classDef.get("className"));
-		String pk = null;
-		String pkType = "varchar";
-		if (classDef.get("attrs") != null) {
-			List<Map<String, Object>> attrDefs = (List<Map<String, Object>>) classDef.get("attrs");
-			for (Map<String, Object> attrDef : attrDefs) {
-				if (attrDef.get("primaryKey") != null && (Boolean) attrDef.get("primaryKey")) {
-					pk = (String) attrDef.get("name");
-					pkType = (String) attrDef.get("type");
-					break;
-				}
-			}
-		}
-		if (pk == null) throw new Exception("The delete statement must contain the primary key field");
-		List<String> sqls = new ArrayList<String>();
-		for (int i = 0; i < primaryKeys.size(); i++) {
-			Object value = primaryKeys.get(i);
-			if (value == null || "".equals(String.valueOf(value).trim())) {
-				throw new Exception("The delete statement must contain the primary key [" + pk + "] value");
-			}
-			sqls.add("delete from " + fullClassName + " where " + physicalIdentifier(pk) + " = "
-					+ toSqlValue(pkType, value, ymd, ymdhms));
-		}
-		executeSql(sqls);
-		return primaryKeys.size();
 	}
 
 	@Override

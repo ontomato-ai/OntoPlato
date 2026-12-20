@@ -139,3 +139,5 @@
 - 2026-12-20：用户指示不走 Java data-engine。改用 sync-engine 现有 PostgreSQL sink：隔离 schema dg_rebuild_a3695... + target id=8
   (target_type=postgresql, scope Customer/SalesOrder) → batch 19 completed, objects_written=7, relations_written=4，回读 3/4 行。
 - 2026-12-20：scope 选 Customer+SalesOrder；InboundOrder.external_id 缺可执行取值规则会被 postgresql sink preflight 拒绝（required_fields）。
+- 2026-12-20：按用户要求清理废弃 Java data-engine 写通道/DataAdapter 显式写、data-gov eligibility 白名单、sync-engine platform target 插件与测试，
+  恢复到 A 基线；保留 P1–P3 平台投影/操作与 sync-engine README/test 小改。主路线仅 Python SQL sink（batch 19 已验证）。

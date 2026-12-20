@@ -922,3 +922,12 @@
 - 任务回执 `objects_written:7, relations_written:4, failure_count:0`；隔离 schema 回读 customer=3、sales_order=4（另有 inbound_order 表但不在本次 scope）。
 - 结论：数据同步写入目标库不需要 Java data-engine；旧 Python sync-engine/现有 SQL sink 可独立完成对象+关系写入及身份重建 schema。
   Java data-engine DataAdapter/HTTP 写端点及 platform target 变成非必需/可选的先前路径（暂保留在分支，不作为主路线；是否清理待定）。
+
+## 52. 清理废弃的 Java data-engine 写通道路线（2026-12-20）
+- 按用户要求清理废弃平台路径：恢复 DataAdapter 契约/PostgreSQL/MySQL 显式写方法、WriteFunctionOperation 四个显式写端点与 service-token 分支、
+  data-engine Sa-Token 放行与 EpistemeRoutingAdapter 委托到 A 基线（2a4b26cd）；恢复 data-gov 的 target eligibility 白名单（去掉 platform）；
+  删除 sync-engine 的 platform_writer.py / platform_sink.py / plugins/platform/plugin.json 及对应测试；恢复 identity_rebuild.py。
+- 保留：P1–P3 的平台读法/具名操作/投影/组件与相关 TS 代码；sync-engine README 与 test_record_progress 的小改动；data-gov plugin_api_proxy 的既有 P1 代理改动。
+- 当前主路线：sync-engine 自带 Python PostgreSQL sink（batch 19：target id=8，`postgresql_sync`，objects_written=7, relations_written=4；
+  隔离 schema 回读 customer 3/sales_order 4，scope Customer+SalesOrder，InboundOrder.external_id 缺映射）。
+- 清理后 sync-engine 相关 pytest（test_target_plugin_registry.py + test_record_progress.py）20 passed；Java data-engine 文件已与 A 基线一致，不再带本分支 P4 写通道改动。
