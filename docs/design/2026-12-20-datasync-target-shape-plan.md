@@ -602,3 +602,16 @@
 - 恢复后 HTTP 复测：经 A workbench `/api/datagov-session`（tk）换 token → B gateway
   `GET /gewu-b/v1/application/target-plugins?project_id=1` 返回 200，插件列表包含 `builtin.platform_target`
   （target_type platform / target_label 平台写通道 / config_schema 完整），HTTP 层确认新 sync-engine 镜像生效。
+
+## 37. P4 第十二步：platform 目标可通过 sync-engine API 创建（2026-12-20 下午）
+
+- 首次 `POST /gewu-b/v1/application/targets?project_id=1`（target_type=platform）返回 409 “目标数据库驱动未安装”；
+  原因是 platform 插件声明 `target_category=database` 但没有 `driver.module`，registry 计算 `driver.installed=false`。
+- 已在 `targets/plugins/platform/plugin.json` 增加 `"driver": {"package": "", "module": "app.targets.platform_writer"}`（真实可导入模块），
+  重建 sync-engine 镜像（增量约 45s）、`deploy-b.sh` 重建 B 容器后重试：
+  - POST targets（body: target_key=b_p4_platform_probe, target_type=platform, endpoint=http://gewu-b-data-engine:18087,
+    auth_type=token, auth_config.service_token=…, config.platform_base_url/sandbox_id=gewu_demo/domain_id=705322286250000/
+    class_names=["Customer"], edge_types=[]）→ 200 `code:201`，返回 data.id=2、target_type=platform；
+  - GET targets 列表包含该目标（200）；DELETE target id 2 → 200（已清理探测目标）。
+- 说明：auth_config 在响应中隐藏（为空对象），配置可正常保存。尚未用该目标真正执行 release/sync（会触发 materialize/write 到
+  sandbox `gewu_demo`，需先确认隔离目标/数据，当前不做真实写入）。下一步：在隔离验收目标上跑真实写入与回读回归。

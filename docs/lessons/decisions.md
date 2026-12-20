@@ -93,3 +93,5 @@
   已在 gewu-b-sync-api 容器内存在且可 import；还没在 155 实跑 platform 目标写入。
 - 2026-12-20：新 data-engine 连共享 `ontoplato_engine` 会跑新迁移，旧 A data-engine 随即 `bad SQL grammar`/认证 502；用新镜像
   `docker compose up -d --no-build data-engine` 重建 A 容器即恢复（A session 200）。A/B 新 data-engine 可同时运行。
+- 2026-12-20：platform 插件声明 target_category=database 但缺 driver.module 时创建目标 409 “目标数据库驱动未安装”；
+  在 plugin.json 加 driver.module=app.targets.platform_writer 后重建 sync-engine，platform 目标可 POST 创建（201，id=2）/GET 列出/DELETE 清理。

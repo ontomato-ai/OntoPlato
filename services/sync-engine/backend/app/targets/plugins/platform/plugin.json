@@ -10,6 +10,7 @@
   "target_category": "database",
   "factory": "app.targets.platform_sink:build_platform_sink",
   "connection_test": "app.targets.platform_sink:test_platform_connection",
+  "driver": {"package": "", "module": "app.targets.platform_writer"},
   "config_schema": {
     "platform_base_url": {"type": "string", "label": "平台写通道地址", "required": true},
     "sandbox_id": {"type": "string", "label": "沙箱命名空间", "required": true},
