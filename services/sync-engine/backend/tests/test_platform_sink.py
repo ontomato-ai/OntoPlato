@@ -1,6 +1,6 @@
 import asyncio
 
-from app.targets.platform_sink import PlatformTargetSink
+from app.targets.platform_sink import PlatformTargetSink, build_platform_sink, test_platform_connection as probe_platform_connection
 
 
 class FakeClient:
@@ -45,3 +45,28 @@ def test_platform_sink_materializes_and_maps_objects_relations_deletes():
     asyncio.run(sink.tombstone_objects([{"class_name": "customer", "object_id": "c1"}]))
     assert client.calls[3] == ("batch_delete", {"class_name": "customer", "primary_keys": ["c1"], "sandbox_id": "sb_", "domain_id": "d1"})
     assert asyncio.run(sink.finish()) == {"objects_written": 2, "relations_written": 1, "objects_deleted": 1}
+
+
+def test_build_platform_sink_reads_target_config_and_auth():
+    target = {
+        "target_key": "platform_write",
+        "config": {"platform_base_url": "http://data-engine.example/", "sandbox_id": "sb_", "domain_id": "d1",
+                   "class_names": ["customer"], "edge_types": ["owns"]},
+        "auth_config": {"service_token": "secret-token"},
+    }
+    sink = build_platform_sink(target)
+    assert isinstance(sink, PlatformTargetSink)
+    assert sink.target_key == "platform_write"
+    assert sink._client._base_url == "http://data-engine.example"
+    assert sink._client._headers["X-Data-Sync-Write-Token"] == "secret-token"
+    assert sink._sandbox_id == "sb_" and sink._domain_id == "d1"
+    assert probe_platform_connection(target) == {"status": "success", "target_type": "platform"}
+    assert probe_platform_connection({"config": {}})["status"] == "failed"
+    for missing in ("platform_base_url", "sandbox_id", "domain_id"):
+        broken = {"config": {**target["config"]}, "auth_config": target["auth_config"]}
+        del broken["config"][missing]
+        try:
+            build_platform_sink(broken)
+            raise AssertionError(f"expected ValueError for missing {missing}")
+        except ValueError:
+            pass

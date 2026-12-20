@@ -513,6 +513,9 @@
   → 10 passed（registry 可加载 platform 插件）。
 - 限制：secret `service_token` 在 config_schema 与 auth_config 读取路径待与 target secrets 存储对齐；plugin 已可被选择，
   但目标表模型列映射、结构预检/驱动测试、真实写入与 155 集成均未验证；共享 service token 非目标绑定身份。
+- 补充测试（2026-12-20）：`build_platform_sink` 从 target.config/auth_config 读取并在 `auth_config.service_token` 写入
+  `X-Data-Sync-Write-Token`（与 mysql 插件把 password 放 auth_config 一致）；缺 base_url/sandbox/domain 抛 ValueError；
+  `test_platform_connection` 缺 url 返回 failed。3 个平台相关测试 + registry 共 11 passed。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 
