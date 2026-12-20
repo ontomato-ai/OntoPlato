@@ -785,6 +785,12 @@
   同时把 `test_platform_connection` 从“仅检查 url 非空”加强为 TCP 连接 host:port（socket timeout 3s，不可达返回 failed）；
   单测改为不可达端口断言，平台相关 12 passed。重建 sync-engine 镜像并 `deploy-b.sh` 后复测通过。
 - 仍未做：release pipeline/编排器自动调用该目标、结构预检/receipts。
+
+### 编排器目标 sink 选择核对（2026-12-20）
+- `services/sync-engine/backend/app/release_pipeline.py` 对非 m3/mql 目标走 `target_plugin_registry.publishable(target_type)` →
+  `sink_factory = lambda: target_plugin_registry.build_sink(target)`（platform 插件满足 publishable，可构造成 PlatformTargetSink），
+  没有仅限 postgresql/mysql 的上游白名单；`reconcile_target_relations` 等只有 postgresql 专属配置，platform 走通用路径。
+- 仍需实际构造 frozen release plan + release batch 运行一次完整编排（缺 published release candidate / 真实 plan），未完成。
 - 结构预检探测：对自建域的 platform 目标调
   `GET /v1/application/targets/{id}/structure-preflight?project_id=1&refresh=1` → 200
   `{"status":"unsupported","hint":"该类型目标暂未开放结构预检（当前支持 PostgreSQL / MySQL）"}`。
