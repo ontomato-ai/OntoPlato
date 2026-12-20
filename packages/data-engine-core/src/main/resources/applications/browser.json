@@ -1,7 +1,7 @@
 {
   "id": "browser",
   "kind": "native",
-  "rail": "shortcuts",
+  "rail": "top",
   "category": "business",
   "sort": 40,
   "entry": {
